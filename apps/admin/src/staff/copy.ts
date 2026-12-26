@@ -50,6 +50,7 @@ const vi = {
   staff_username_exists: 'Tên đăng nhập này đã có tài khoản.',
   staff_last_owner: 'Cần giữ ít nhất một chủ quản trị đang hoạt động.',
   staff_self_lock: 'Bạn không thể tự tắt tài khoản, thu quyền chủ quản trị hoặc đặt lại TOTP của mình.',
+  staff_owner_cli_only: 'Đặt lại TOTP hoặc đổi mật khẩu của chủ quản trị khác chỉ thực hiện được bằng CLI trên máy chủ.',
   staff_not_found: 'Tài khoản này không còn trong danh sách.',
   staff_weak_password: 'Mật khẩu chưa đủ mạnh.',
   totp_invalid: 'Mã TOTP sai hoặc đã dùng. Hãy nhập mã mới.',
@@ -107,6 +108,7 @@ const en: typeof vi = {
   staff_username_exists: 'An account already uses this username.',
   staff_last_owner: 'Keep at least one enabled owner.',
   staff_self_lock: 'You cannot disable your account, revoke your owner role, or reset your own TOTP.',
+  staff_owner_cli_only: 'Resetting TOTP or changing the password of another owner can only be done with the server CLI.',
   staff_not_found: 'This staff account is no longer listed.',
   staff_weak_password: 'The password is too weak.',
   totp_invalid: 'This TOTP code is invalid or has already been used. Enter a new code.',
@@ -122,6 +124,7 @@ export function staffError(copy: typeof vi, error: unknown, fallback: 'loadError
     case 'staff_username_exists':
     case 'staff_last_owner':
     case 'staff_self_lock':
+    case 'staff_owner_cli_only':
     case 'staff_not_found':
     case 'staff_weak_password':
     case 'totp_invalid':

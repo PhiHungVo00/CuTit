@@ -1,5 +1,5 @@
 import { captureCallHint } from './callHint';
-import type { PushBridge, PushOpen, PushPermission } from '@vietlearning/native/push';
+import { ANNOUNCEMENT_PATHS, type PushBridge, type PushOpen, type PushPermission } from '@vietlearning/native/push';
 
 /**
  * Nối cầu nối push (packages/native) với Gateway (Dự án 4, Task 11). Tách khỏi plugin để test được:
@@ -38,6 +38,8 @@ export function pushOpenPath(o: PushOpen): string | null {
       return '/ban-be';
     case 'feedback':
       return '/gop-y';
+    case 'announcement':
+      return o.path && ANNOUNCEMENT_PATHS.includes(o.path) ? o.path : null;
     default:
       return null;
   }
@@ -58,6 +60,11 @@ const INVITE = /^[A-Za-z0-9][A-Za-z0-9-]{2,38}[A-Za-z0-9]$/;
  * Dữ liệu ngoài: chỉ nhận đúng scheme, đúng một đoạn đường dẫn, id đúng dạng; còn lại ⇒ null.
  */
 export function deepLinkPath(url: string): string | null {
+  const appMatch = /^becutit:\/\/app(\/[^?#]*)?(?:[?#].*)?$/i.exec(url);
+  if (appMatch) {
+    const p = appMatch[1] || '/';
+    return ANNOUNCEMENT_PATHS.includes(p) ? p : null;
+  }
   const m = /^becutit:\/\/([a-z]+)\/([^/?#]+)\/?(?:[?#].*)?$/i.exec(url);
   if (!m) return null;
   const [, host, arg] = m;
@@ -236,6 +243,120 @@ export function createPushSync(deps: PushSyncDeps) {
       // Trong lúc chờ DELETE, phiên mới có thể đã đăng ký lại: lần hủy cũ không được xóa đăng ký của phiên mới
       if (mine !== gen) return;
       await deps.push.unregisterPush();
+    }
+  };
+}
+
+export interface AnnouncementRest {
+  setAnnouncementOptIn(input: {
+    optIn: true;
+    consentId: string;
+    token: string;
+    platform: 'android';
+    appBuild: number;
+    locale: 'vi' | 'en';
+    announcementCapable: true;
+  }): Promise<unknown>;
+  revokeAnnouncementConsent(consentId: string): Promise<unknown>;
+}
+
+export interface AnnouncementSyncDeps {
+  push: Pick<PushBridge, 'registerPush' | 'onPushToken' | 'pushPermission'>;
+  rest: () => Promise<AnnouncementRest>;
+  appBuild: () => number;
+  locale: () => 'vi' | 'en';
+  onRegistered?: (consentId: string) => void;
+  canSend: (consentId: string) => Promise<boolean>;
+}
+
+/**
+ * Đồng bộ opt-in thông báo hàng loạt: tách riêng khỏi chat/gọi, KHÔNG gọi `unregisterPush()` khi tắt
+ * để không làm đứt thông báo tin nhắn/cuộc gọi nếu người dùng vẫn đang bật.
+ */
+export function createAnnouncementSync(deps: AnnouncementSyncDeps) {
+  let active: string | undefined;
+  let sent: string | undefined;
+  const posting = new Map<string, number>();
+  let offToken: (() => void) | undefined;
+  let enabling: Promise<PushPermission> | undefined;
+  let gen = 0;
+
+  const sendToken = async (token: string): Promise<void> => {
+    const consentId = active;
+    if (!consentId || token === sent) return;
+    const mine = gen;
+    try {
+      const rest = await deps.rest();
+      if (mine !== gen || !(await deps.canSend(consentId)) || mine !== gen) return;
+      posting.set(consentId, (posting.get(consentId) ?? 0) + 1);
+      try {
+        await rest.setAnnouncementOptIn({
+          optIn: true,
+          consentId,
+          token,
+          platform: 'android',
+          appBuild: deps.appBuild(),
+          locale: deps.locale(),
+          announcementCapable: true
+        });
+      } finally {
+        const left = (posting.get(consentId) ?? 1) - 1;
+        if (left) posting.set(consentId, left);
+        else posting.delete(consentId);
+      }
+      if (mine === gen) {
+        sent = token;
+        deps.onRegistered?.(consentId);
+      } else if (active !== consentId) {
+        await rest.revokeAnnouncementConsent(consentId);
+      }
+    } catch {
+      /* giữ trạng thái chưa xác nhận; thử lại khi mở lại màn hoặc có mạng */
+    }
+  };
+
+  return {
+    registering: (id: string): boolean => posting.has(id),
+    enable(consentId: string): Promise<PushPermission> {
+      if (!consentId) return Promise.resolve('denied');
+      if (active !== consentId) {
+        gen++;
+        active = consentId;
+        sent = undefined;
+      }
+      return (enabling ??= (async () => {
+        offToken ??= deps.push.onPushToken((t) => void sendToken(t));
+        const r = await deps.push.registerPush();
+        if (r !== 'granted') {
+          offToken?.();
+          offToken = undefined;
+        }
+        return r;
+      })().finally(() => {
+        enabling = undefined;
+      }));
+    },
+    async onUserChange(reason: string): Promise<void> {
+      if (reason !== 'password-changed') return this.disable();
+      sent = undefined;
+      gen++;
+      const id = active;
+      if (id && (await deps.push.pushPermission()) === 'granted' && active === id) await this.enable(id).catch(() => undefined);
+    },
+    async disable(): Promise<void> {
+      const consentId = active;
+      active = undefined;
+      gen++;
+      offToken?.();
+      offToken = undefined;
+      sent = undefined;
+      if (consentId) {
+        try {
+          await (await deps.rest()).revokeAnnouncementConsent(consentId);
+        } catch {
+          /* hàng đợi native sẽ thu hồi lại khi có mạng */
+        }
+      }
     }
   };
 }

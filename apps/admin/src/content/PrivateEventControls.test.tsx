@@ -12,7 +12,16 @@ function view(changes: Partial<AdminManagedEvent>, canReview = false, lang: 'vi'
     questions: [], participation: { registered: 0, completed: 0 }, rejectionReason: null,
     ...changes
   };
-  const client = { updatePrivateEventDraft: vi.fn().mockResolvedValue(event), rejectPrivateEvent: vi.fn().mockResolvedValue(event) };
+  const client = {
+    updatePrivateEventDraft: vi.fn().mockResolvedValue(event),
+    rejectPrivateEvent: vi.fn().mockResolvedValue(event),
+    cancelPrivateEvent: vi.fn().mockResolvedValue({
+      id: event.id,
+      state: 'cancelled' as const,
+      cancelledAt: new Date().toISOString(),
+      cancelledReason: 'Lỗi'
+    })
+  };
   render(<I18nProvider initial={lang}>
     <PrivateEventControls event={event} canReview={canReview} client={client} working={false} run={async (change) => { await change(); }} />
   </I18nProvider>);
@@ -50,7 +59,26 @@ it('reviewer phải nhập lý do để trả sự kiện về bản nháp', asy
 });
 
 it('hiển thị số liệu gộp của sự kiện đang diễn ra bằng tiếng Anh', () => {
-  view({ state: 'live', participation: { registered: 12, completed: 5 } }, true, 'en');
+  view({ state: 'live', participation: { registered: 12, completed: 5 } }, false, 'en');
   expect(screen.getByText('Registered 12 · Completed 5')).toBeTruthy();
+  expect(screen.queryByRole('button')).toBeNull();
+});
+
+it('reviewer hủy sự kiện đã lên lịch hoặc đang diễn ra kèm lý do', async () => {
+  const { client, event } = view({ state: 'live', participation: { registered: 12, completed: 5 } }, true);
+  fireEvent.click(screen.getByRole('button', { name: 'Hủy sự kiện' }));
+  const reason = screen.getByLabelText('Lý do hủy sự kiện');
+  fireEvent.change(reason, { target: { value: '   ' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Xác nhận hủy' }));
+  expect(client.cancelPrivateEvent).not.toHaveBeenCalled();
+  fireEvent.change(reason, { target: { value: '  Lỗi câu hỏi  ' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Xác nhận hủy' }));
+  await waitFor(() => expect(client.cancelPrivateEvent).toHaveBeenCalledWith(event.id, { reason: 'Lỗi câu hỏi' }));
+});
+
+it('hiển thị trạng thái đã hủy kèm lý do', () => {
+  view({ state: 'cancelled', cancelledReason: 'Bảo trì hệ thống', cancelledAt: new Date().toISOString() }, true);
+  expect(screen.getByText(/Đã hủy sự kiện/)).toBeTruthy();
+  expect(screen.getByText(/Bảo trì hệ thống/)).toBeTruthy();
   expect(screen.queryByRole('button')).toBeNull();
 });

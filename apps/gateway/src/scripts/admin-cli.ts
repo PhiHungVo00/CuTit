@@ -5,7 +5,7 @@ import { EmailSchema, StaffRoleSchema, UsernameSchema } from '@vietlearning/cont
 import { loadConfig } from '../config.js';
 import { createDbProvider, type Db } from '../db/client.js';
 import { createMailProvider, type MailProvider } from '../services/mail/MailProvider.js';
-import { sendAdminAlert } from '../services/admin/alerts.js';
+import { sendAdminAlert, type AdminAlertKind } from '../services/admin/alerts.js';
 import {
   adminPasswordProblem, changeStaffAccount, createStaffAccount, findAdminAccount, lockStaffWrites,
   StaffChangeError, type StaffChange
@@ -96,6 +96,11 @@ export async function runAdminCli(argv: string[], ctx: CliContext): Promise<CliR
   const actor = { actorKind: 'cli' as const, actorUserId: null };
   const context = { actor, now, crypto, counters: ctx.pepper ? new RateCounters(ctx.pepper) : undefined };
   if (command === 'create' || command === 'set-password') {
+    const existing = await findAdminAccount(ctx.db, username);
+    if (command === 'create' && existing) return { code: 1, message: 'Đã có tài khoản quản trị với tên này. Dùng admin:grant để thêm vai trò.' };
+    if (command === 'set-password' && !existing) {
+      return { code: 1, message: 'Không tìm thấy tài khoản quản trị với tên này (tạo bằng admin:create trước; tài khoản học không dùng được).' };
+    }
     if (!ctx.readPassword) return { code: 1, message: 'Không đọc được mật khẩu: chạy trong terminal (hỏi ẩn ký tự) hoặc dùng --password-stdin.' };
     const password = await ctx.readPassword();
     const problem = adminPasswordProblem(password, username);
@@ -108,7 +113,7 @@ export async function runAdminCli(argv: string[], ctx: CliContext): Promise<CliR
         return createStaffAccount(tx, context, crypto!, { username, email, role: role!, passwordHash });
       });
       if (!created) return { code: 1, message: 'Đã có tài khoản quản trị với tên này. Dùng admin:grant để thêm vai trò.' };
-      await notifyGrant(ctx, created.id, now);
+      await notifyAdmin(ctx, 'role_granted', created.id, now);
       return { code: 0, inviteCode: created.inviteCode, message: `Đã tạo tài khoản quản trị với vai trò ${role}. ${inviteMessage(created.inviteCode)}` };
     }
     return applyChange(ctx, context, username, { action: 'set-password', passwordHash });
@@ -135,8 +140,8 @@ function inviteMessage(inviteCode: string): string {
 Đăng nhập trang quản trị, nhập mã mời rồi đăng ký mã 6 số.`;
 }
 
-async function notifyGrant(ctx: CliContext, id: string, now: Date): Promise<void> {
-  if (ctx.mail) await sendAdminAlert(ctx.db, ctx.mail, { MAIL_DAILY_CAP: ctx.mailDailyCap ?? 450 }, 'role_granted', id, now).catch(() => undefined);
+async function notifyAdmin(ctx: CliContext, kind: AdminAlertKind, id: string, now: Date): Promise<void> {
+  if (ctx.mail) await sendAdminAlert(ctx.db, ctx.mail, { MAIL_DAILY_CAP: ctx.mailDailyCap ?? 450 }, kind, id, now).catch(() => undefined);
 }
 
 async function applyChange(
@@ -145,15 +150,22 @@ async function applyChange(
   username: string,
   change: StaffChange
 ): Promise<CliResult> {
-  const account = await findAdminAccount(ctx.db, username);
-  if (!account) return { code: 1, message: 'Không tìm thấy tài khoản quản trị với tên này (tạo bằng admin:create trước; tài khoản học không dùng được).' };
   try {
-    const result = await ctx.db.transaction(async (tx) => {
+    const outcome = await ctx.db.transaction(async (tx) => {
       await lockStaffWrites(tx);
-      return changeStaffAccount(tx, context, account.id, change);
+      const account = await findAdminAccount(tx, username);
+      if (!account) return null;
+      return { id: account.id, ...(await changeStaffAccount(tx, context, account.id, change)) };
     });
-    if (change.action === 'grant' && result.changed) await notifyGrant(ctx, account.id, context.now);
-    const { changed, inviteCode } = result;
+    if (!outcome) return { code: 1, message: 'Không tìm thấy tài khoản quản trị với tên này (tạo bằng admin:create trước; tài khoản học không dùng được).' };
+    const { id, changed, inviteCode, targetIsOwner } = outcome;
+    if (change.action === 'grant' && changed) await notifyAdmin(ctx, 'role_granted', id, context.now);
+    if (targetIsOwner) {
+      if (change.action === 'revoke' && changed) await notifyAdmin(ctx, 'role_revoked', id, context.now);
+      if (change.action === 'disable' && changed) await notifyAdmin(ctx, 'account_disabled', id, context.now);
+      if (change.action === 'reset-totp') await notifyAdmin(ctx, 'totp_reset', id, context.now);
+      if (change.action === 'set-password') await notifyAdmin(ctx, 'password_changed', id, context.now);
+    }
     switch (change.action) {
       case 'grant':
         return {

@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import {
-  EventDraftUpdateSchema, EventRejectSchema, type AdminEvent, type AdminManagedEvent,
-  type EventDraftUpdate, type EventReject
+  EventCancelSchema, EventDraftUpdateSchema, EventRejectSchema, type AdminEvent, type AdminEventCancelResult, type AdminManagedEvent,
+  type EventCancel, type EventDraftUpdate, type EventReject
 } from '@vietlearning/contracts/api/private-event';
 import { Button } from '@vietlearning/ui';
 import { useI18n } from '../i18n';
@@ -10,6 +10,7 @@ import { privateEventControlsMessages } from './privateEventControlsMessages';
 export interface PrivateEventControlsClient {
   updatePrivateEventDraft(id: string, body: EventDraftUpdate): Promise<AdminEvent>;
   rejectPrivateEvent(id: string, body: EventReject): Promise<AdminEvent>;
+  cancelPrivateEvent(id: string, body: EventCancel): Promise<AdminEventCancelResult>;
 }
 
 const DAY = 86_400_000;
@@ -37,6 +38,7 @@ export function PrivateEventControls({ event, canReview, client, working, run }:
   const [error, setError] = useState('');
   const canEdit = event.mine && event.state === 'draft';
   const canReject = !event.mine && canReview && event.state === 'pending';
+  const canCancel = canReview && (event.state === 'scheduled' || event.state === 'live');
 
   function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -72,33 +74,49 @@ export function PrivateEventControls({ event, canReview, client, working, run }:
         await client.rejectPrivateEvent(event.id, body.data);
         setOpen(false);
       });
+    } else if (canCancel) {
+      const body = EventCancelSchema.safeParse({ reason: data.get('reason') });
+      if (!body.success) {
+        setError(c.invalidCancelReason);
+        return;
+      }
+      void run(async () => {
+        await client.cancelPrivateEvent(event.id, body.data);
+        setOpen(false);
+      });
     }
   }
 
   const { registered, completed } = event.participation;
   return <>
-    {['scheduled', 'live', 'finalized'].includes(event.state) &&
+    {['scheduled', 'live', 'finalized', 'cancelled'].includes(event.state) &&
       <p className="muted">{c.registered} {registered.toLocaleString(lang)} · {c.completed} {completed.toLocaleString(lang)}</p>}
+    {event.state === 'cancelled' && (
+      <p className="muted">
+        <strong>{c.cancelledNotice}</strong>
+        {event.cancelledReason ? ` · ${event.cancelledReason}` : ''}
+      </p>
+    )}
     {event.rejectionReason && <p className="muted"><strong>{c.rejectionReason}</strong> · {event.rejectionReason}</p>}
-    {(canEdit || canReject) && (open ? <form onSubmit={submit}>
+    {(canEdit || canReject || canCancel) && (open ? <form onSubmit={submit}>
       <fieldset disabled={working} className="content-fieldset">
         <div className="content-fields">
           {canEdit ? <>
             <label>{c.title}<input name="title" defaultValue={event.title} required maxLength={60} /></label>
             <label>{c.starts}<input type="datetime-local" name="starts" defaultValue={localInput(event.startsAt)} required /></label>
             <label>{c.ends}<input type="datetime-local" name="ends" defaultValue={localInput(event.endsAt)} required /></label>
-          </> : <label>{c.reason}<textarea name="reason" required maxLength={500} /></label>}
+          </> : <label>{canCancel ? c.cancelReason : c.reason}<textarea name="reason" required maxLength={500} /></label>}
         </div>
         {canEdit && <p className="muted">{c.schedule}</p>}
         {error && <p role="alert">{error}</p>}
         <div className="content-actions">
-          <Button type="submit" variant="secondary">{canEdit ? c.save : c.confirmReject}</Button>
+          <Button type="submit" variant="secondary">{canEdit ? c.save : canCancel ? c.confirmCancelEvent : c.confirmReject}</Button>
           <Button type="button" variant="secondary" onClick={() => { setOpen(false); setError(''); }}>{c.cancel}</Button>
         </div>
       </fieldset>
     </form> : <div className="content-actions">
       <Button type="button" variant="secondary" disabled={working} onClick={() => setOpen(true)}>
-        {canEdit ? c.edit : c.reject}
+        {canEdit ? c.edit : canCancel ? c.cancelEvent : c.reject}
       </Button>
     </div>)}
   </>;

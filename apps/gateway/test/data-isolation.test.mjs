@@ -440,6 +440,17 @@ const CASES = [
     prep: async () => ok(await send(w.b, 'POST', '/v1/chat/push-tokens', pushBody(w.token, w.consent))), body: () => pushBody(w.token, randomUUID()) },
   { route: 'DELETE /v1/chat/push-consents/:consentId', status: 204,
     prep: async () => ok(await send(w.b, 'POST', '/v1/chat/push-tokens', pushBody(w.token, w.consent))), p: () => ({ consentId: w.consent }), owner: ['b', 204] },
+  own('GET /v1/push/preferences', 200),
+  { route: 'PUT /v1/push/announcements', status: 204, may: () => ['push_tokens '], why: 'tắt opt-in chỉ đụng thiết bị của chính mình; không lộ token người khác',
+    body: () => ({ optIn: false, consentId: w.consent }) },
+  { route: 'DELETE /v1/push/announcements/:consentId', status: 204,
+    prep: async () => {
+      await db.insert(schema.pushTokens).values({
+        userId: w.b.userId, token: 'a'.repeat(28) + '99', platform: 'android', appBuild: 1, locale: 'vi',
+        announcementsOptIn: true, announcementsConsentId: w.consent
+      });
+    },
+    p: () => ({ consentId: w.consent }), owner: ['b', 204] },
 
   // ===== hủy quan hệ =====
   deny('POST /v1/friends/requests/:id/accept', { p: () => ({ id: w.request }) }),

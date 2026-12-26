@@ -242,7 +242,7 @@ export const AdminFeatureKeySchema = z.enum([
   'chat', 'liveCall', 'privateEvents', 'friendChallenges', 'diligence', 'push',
   'tutor', 'stt', 'tts', 'vision', 'aiImport', 'privateEventSharing',
   'tutorCards', 'tutorQuiz', 'tutorQuickReplies', 'messagePush', 'callPush',
-  'friendCalls', 'chatImages', 'chatVoice', 'googleSignIn'
+  'broadcastPush', 'friendCalls', 'chatImages', 'chatVoice', 'googleSignIn'
 ]);
 export type AdminFeatureKey = z.infer<typeof AdminFeatureKeySchema>;
 
@@ -264,7 +264,8 @@ const AdditionalRuntimeLimitsSchema = z.object({
   GUEST_QUOTA_FACTOR: z.number().min(0).max(1),
   MAIL_DAILY_CAP: Count,
   MAIL_USER_DAILY_CAP: Count,
-  CALL_MAX_PARTICIPANTS: z.number().int().min(2).max(6)
+  CALL_MAX_PARTICIPANTS: z.number().int().min(2).max(6),
+  BROADCAST_MAX_PER_DAY: Count
 });
 const AllRuntimeLimitsSchema = RuntimeLimitsSchema.merge(AdditionalRuntimeLimitsSchema);
 export const AdminRuntimeLimitKeySchema = AllRuntimeLimitsSchema.keyof();
@@ -282,6 +283,7 @@ const AdditionalFeaturesSchema = z.object({
   tutorQuickReplies: z.boolean(),
   messagePush: z.boolean(),
   callPush: z.boolean(),
+  broadcastPush: z.boolean(),
   friendCalls: z.boolean(),
   chatImages: z.boolean(),
   chatVoice: z.boolean(),
@@ -355,7 +357,7 @@ const OverridesSchema = AllRuntimeLimitsSchema.extend({
   chat: Off, liveCall: Off, privateEvents: Off, friendChallenges: Off, diligence: Off, push: Off,
   tutor: Off, stt: Off, tts: Off, vision: Off, aiImport: Off, privateEventSharing: Off,
   tutorCards: Off, tutorQuiz: Off, tutorQuickReplies: Off,
-  messagePush: Off, callPush: Off, friendCalls: Off,
+  messagePush: Off, callPush: Off, broadcastPush: Off, friendCalls: Off,
   chatImages: Off, chatVoice: Off, googleSignIn: Off,
   appVersions: AppVersionsOverridesSchema,
   maintenance: AdminMaintenanceSchema
@@ -375,7 +377,7 @@ export const AdminSettingsUpdateSchema = z.object({
   LIVE_MAX_CALL_SECONDS: Count.nullish(),
   LIVE_MAX_SECONDS_PER_DAY: Count.nullish(),
   tutorCards: Off.nullish(), tutorQuiz: Off.nullish(), tutorQuickReplies: Off.nullish(),
-  messagePush: Off.nullish(), callPush: Off.nullish(), friendCalls: Off.nullish(),
+  messagePush: Off.nullish(), callPush: Off.nullish(), broadcastPush: Off.nullish(), friendCalls: Off.nullish(),
   chatImages: Off.nullish(), chatVoice: Off.nullish(), googleSignIn: Off.nullish(),
   LIVE_MAX_SESSIONS_PER_DAY: Count.nullish(),
   MAX_CHAT_TURNS_PER_DAY: Count.nullish(),
@@ -386,6 +388,7 @@ export const AdminSettingsUpdateSchema = z.object({
   MAIL_DAILY_CAP: Count.nullish(),
   MAIL_USER_DAILY_CAP: Count.nullish(),
   CALL_MAX_PARTICIPANTS: z.number().int().min(2).max(6).nullish(),
+  BROADCAST_MAX_PER_DAY: Count.nullish(),
   appVersions: AppVersionsUpdateSchema.optional(),
   maintenance: AdminMaintenanceSchema.nullish()
 }).strict().refine((body) => Object.keys(body).length > 0);
@@ -575,7 +578,8 @@ export const AUDIT_ACTIONS = [
   'settings.update',
   'content.import.queue',
   'content.import.accept',
-  'event.create', 'event.submit', 'event.approve', 'event.publish',
+  'event.create', 'event.submit', 'event.approve', 'event.publish', 'event.cancel',
+  'broadcast.create', 'broadcast.update', 'broadcast.preview', 'broadcast.send_now', 'broadcast.schedule', 'broadcast.cancel',
   'content.publish',
   'content.rollback',
   'content.audio_upload',

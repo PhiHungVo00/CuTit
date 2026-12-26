@@ -16,12 +16,14 @@ type Action = AdminStaffUpdate['action'];
 
 function actionsFor(account: AdminStaffAccount): Action[] {
   const actions: Action[] = [];
+  const otherOwner = !account.isSelf && account.roles.includes('owner');
   if (account.roles.length < StaffRoleSchema.options.length) actions.push('grant');
   if (account.roles.some((role) => !account.isSelf || role !== 'owner')) actions.push('revoke');
   if (account.disabled) actions.push('enable');
   else if (!account.isSelf) actions.push('disable');
-  actions.push('unlock', 'set-password');
-  if (!account.isSelf) actions.push('reset-totp');
+  actions.push('unlock');
+  if (!otherOwner) actions.push('set-password');
+  if (!account.isSelf && !otherOwner) actions.push('reset-totp');
   return actions;
 }
 

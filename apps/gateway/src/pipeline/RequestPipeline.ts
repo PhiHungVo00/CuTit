@@ -218,41 +218,52 @@ export class RequestPipeline {
    * `providerCall: false` = trả lời mẫu/giả lập không gọi nhà cung cấp ⇒ chỉ trừ hạn mức người dùng, KHÔNG trừ trần chung
    * (trần chung bảo vệ hạn mức của nhà cung cấp; trừ cho trả lời mẫu làm một người đốt hết trần của cả app).
    */
+  private async globalCapFor(capability: Capability): Promise<{ limit: number; capped: boolean } | null> {
+    const key = GLOBAL_LIMIT_KEYS[capability];
+    if (!this.globalQuota || !key) return null;
+    const settings = await this.settings?.read();
+    const configured = settings?.effective[key];
+    const limit = configured === undefined
+      ? this.globalLimits[capability] ?? 0
+      : capability === 'live_session' ? Math.ceil(configured / 30) : configured;
+    // Env 0 keeps its legacy unlimited meaning for older capabilities. An explicit 0 blocks provider calls.
+    const capped = limit > 0 || capability === 'live' || settings?.overrides[key] !== undefined;
+    return { limit, capped };
+  }
+
   async consume(request: FastifyRequest, capability: Capability, units: number, opts: { providerCall?: boolean } = {}): Promise<number> {
-    return this.charge(request, capability, units, quotaDay(this.clock()), opts.providerCall ?? true);
+    return (await this.chargeWithCap(request, capability, units, quotaDay(this.clock()), opts.providerCall ?? true)).used;
   }
 
   /** Trừ người dùng rồi trần chung, cùng một khóa ngày `day`; trần chung từ chối HOẶC lỗi => hoàn phần của người dùng */
-  private async charge(request: FastifyRequest, capability: Capability, units: number, day: string, providerCall = true): Promise<number> {
+  private async chargeWithCap(
+    request: FastifyRequest,
+    capability: Capability,
+    units: number,
+    day: string,
+    providerCall = true
+  ): Promise<{ used: number; globalCapped: boolean }> {
     const id = this.principalId(request);
     const r = await this.quota.tryConsume(id, capability, units, await this.limitFor(request, capability), day);
     if (!r.ok) {
       throw new GatewayError(429, 'quota_exceeded', `Đã hết hạn mức ${capability} hôm nay`, { capability, resetAt: quotaResetAt(this.clock()) });
     }
-    const key = GLOBAL_LIMIT_KEYS[capability];
-    if (providerCall && this.globalQuota && key) {
-      const settings = await this.settings?.read();
-      const configured = settings?.effective[key];
-      const globalLimit = configured === undefined
-        ? this.globalLimits[capability] ?? 0
-        : capability === 'live_session' ? Math.ceil(configured / 30) : configured;
-      // Env 0 keeps its legacy unlimited meaning for older capabilities. An explicit 0 blocks provider calls.
-      const capped = globalLimit > 0 || capability === 'live' ||
-        (capability !== 'live_session' && settings?.overrides[key] !== undefined);
-      if (!capped) return r.used;
+    const globalCap = providerCall ? await this.globalCapFor(capability) : null;
+    if (globalCap?.capped && this.globalQuota) {
       let g: { ok: boolean };
       try {
-        g = await this.globalQuota.tryConsume(capability, units, globalLimit, day);
+        g = await this.globalQuota.tryConsume(capability, units, globalCap.limit, day);
       } catch (err) {
-        await this.refundFor(id, capability, units, false, day);
+        await this.refundWithGlobal(id, capability, units, false, day);
         throw err;
       }
       if (!g.ok) {
-        await this.refundFor(id, capability, units, false, day);
+        await this.refundWithGlobal(id, capability, units, false, day);
         throw new GatewayError(429, 'quota_exceeded', 'Cu Tít hôm nay đã học rất nhiều, mai quay lại nhé', { capability, resetAt: quotaResetAt(this.clock()), scope: 'global' });
       }
+      return { used: r.used, globalCapped: true };
     }
-    return r.used;
+    return { used: r.used, globalCapped: false };
   }
 
   /**
@@ -264,14 +275,19 @@ export class RequestPipeline {
     await this.refundFor(this.principalId(request), capability, units, includeGlobal, day);
   }
 
-  async refundFor(userId: string, capability: Capability, units: number, includeGlobal: boolean, day?: string): Promise<void> {
+  private async refundWithGlobal(userId: string, capability: Capability, units: number, refundGlobal: boolean, day?: string): Promise<void> {
     if (units <= 0) return;
     const refunds = [Promise.resolve().then(() => this.quota.refund(userId, capability, units, day))];
-    const global = this.globalQuota;
-    if (includeGlobal && global && (this.globalLimits[capability] ?? 0) > 0) {
-      refunds.push(Promise.resolve().then(() => global.refund(capability, units, day)));
+    if (refundGlobal && this.globalQuota) {
+      refunds.push(Promise.resolve().then(() => this.globalQuota!.refund(capability, units, day)));
     }
     await Promise.allSettled(refunds);
+  }
+
+  async refundFor(userId: string, capability: Capability, units: number, includeGlobal: boolean, day?: string): Promise<void> {
+    if (units <= 0) return;
+    const globalCap = includeGlobal && this.globalQuota ? await this.globalCapFor(capability).catch(() => null) : null;
+    await this.refundWithGlobal(userId, capability, units, Boolean(globalCap?.capped), day);
   }
 
   /**
@@ -281,14 +297,15 @@ export class RequestPipeline {
    * và lặp lại được tùy ý => KHÔNG hoàn (nếu hoàn, một người đốt được hết trần chung của cả app mà không tốn lượt nào).
    */
   async reserve(request: FastifyRequest, charges: [Capability, number][], day = quotaDay(this.clock())): Promise<{ refund: (cause?: unknown) => Promise<void> }> {
-    const done: [Capability, number][] = [];
+    const id = this.principalId(request);
+    const done: [Capability, number, boolean][] = [];
     try {
       for (const [cap, units] of charges) {
-        await this.charge(request, cap, units, day);
-        done.push([cap, units]);
+        const { globalCapped } = await this.chargeWithCap(request, cap, units, day);
+        done.push([cap, units, globalCapped]);
       }
     } catch (err) {
-      await Promise.all(done.map(([c, u]) => this.refund(request, c, u, true, day)));
+      await Promise.all(done.map(([c, u, gc]) => this.refundWithGlobal(id, c, u, gc, day)));
       throw err;
     }
     let refunded = false;
@@ -298,7 +315,7 @@ export class RequestPipeline {
         refunded = true;
         if (NO_REFUND.has(String((cause as { code?: unknown } | undefined)?.code))) return;
         const includeGlobal = !providerWasCalled(cause);
-        await Promise.all(done.map(([c, u]) => this.refund(request, c, u, includeGlobal, day)));
+        await Promise.all(done.map(([c, u, gc]) => this.refundWithGlobal(id, c, u, includeGlobal && gc, day)));
       }
     };
   }
@@ -337,7 +354,8 @@ export class RequestPipeline {
   async addUsage(request: FastifyRequest, capability: Capability, units: number): Promise<void> {
     if (units <= 0) return;
     await this.quota.add(this.principalId(request), capability, units);
-    if (this.globalQuota && (this.globalLimits[capability] ?? 0) > 0) await this.globalQuota.add(capability, units).catch(() => undefined);
+    const globalCap = this.globalQuota ? await this.globalCapFor(capability).catch(() => null) : null;
+    if (globalCap?.capped && this.globalQuota) await this.globalQuota.add(capability, units).catch(() => undefined);
   }
 
   limit(capability: Capability): number {

@@ -50,7 +50,7 @@ export function PrivateEventsWorkspace({ client, canReview }: { client: AdminCli
   const copy = privateEventControlsMessages[lang];
   const managed = feed.data?.events.filter((event) =>
     (event.mine && event.state === 'draft') || (canReview && !event.mine && event.state === 'pending') ||
-    ['scheduled', 'live', 'finalized'].includes(event.state)
+    ['scheduled', 'live', 'finalized', 'cancelled'].includes(event.state)
   );
   const unavailable = feed.error instanceof AdminRequestError && feed.error.status === 404;
   return <>
