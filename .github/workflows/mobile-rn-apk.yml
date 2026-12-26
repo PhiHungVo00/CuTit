@@ -56,8 +56,7 @@ jobs:
       - name: Dựng APK debug x86_64
         working-directory: apps/mobile/android
         run: |
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install \
-            'platforms;android-37' 'build-tools;37.0.0' 'ndk;27.1.12297006'
+          # compileSdk 37 / NDK: để Android Gradle plugin tự tải (giấy phép đã nhận sẵn trên runner).
           chmod +x gradlew
           ./gradlew assembleDebug -PreactNativeArchitectures=x86_64 --no-daemon
 
@@ -103,6 +102,15 @@ jobs:
           done
           echo 'Gateway thử chưa sẵn sàng trên cổng 4030.' >&2
           exit 1
+
+      - name: Thiết bị âm thanh ảo cho máy ảo
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq pulseaudio >/dev/null
+          pulseaudio --start --exit-idle-time=-1
+          pactl load-module module-null-sink sink_name=cutit
+          pactl set-default-sink cutit
+          pactl set-default-source cutit.monitor
 
       - name: Khởi động AVD Android 35
         id: avd
