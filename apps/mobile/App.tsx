@@ -22,12 +22,12 @@ import {
 import { PracticeScreen } from './src/practice/PracticeScreen';
 import { ProfileScreen } from './src/profile/ProfileScreen';
 import { ChatScreen } from './src/chat';
+import { FriendsScreen } from './src/friends';
 import { CallScreen } from './src/screens/CallScreen';
 import { HomeScreen, type SubScreen } from './src/screens/HomeScreen';
 import { LoginScreen } from './src/screens/LoginScreen';
 import { RecordScreen } from './src/screens/RecordScreen';
 import { RemoteScreen } from './src/screens/RemoteScreen';
-import { PlaceholderTab } from './src/shell/PlaceholderTab';
 import { TabBar, type TabId } from './src/shell/TabBar';
 import { TabStudyBar } from './src/shell/TabStudyBar';
 import { theme } from './src/theme';
@@ -115,11 +115,7 @@ function AppContent() {
         return <ChatScreen onCall={() => setSubScreen('call')} />;
       case 'ban-be':
         return (
-          <PlaceholderTab
-            eyebrow="Bảng tin của xóm"
-            title="Bạn bè"
-            zoneColor={theme.colors.zoneFriends}
-          />
+          <FriendsScreen onOpenProfile={() => setActiveTab('ho-so')} />
         );
       case 'ho-so':
         return <ProfileScreen onOpen={setSubScreen} />;
