@@ -66,7 +66,7 @@ export function maxNumericId(kind: Exclude<ContentKind, 'course'>, ids: Iterable
  * Bundle từ các bản ĐÃ DUYỆT (bỏ mục `deprecated`, nhưng giữ danh sách mã người học bị ngừng dùng để `withPublished`
  * gỡ cả bản đóng gói). Thứ tự unit theo `unitIds` của mục `course` đã duyệt. Mỗi mảng sắp theo mã (số học).
  */
-export async function loadApproved(db: Db): Promise<ApprovedState> {
+export async function loadApproved(db: Pick<Db, 'select'>): Promise<ApprovedState> {
   const rows = await db
     .select()
     .from(contentEntries)

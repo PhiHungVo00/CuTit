@@ -38,22 +38,19 @@ test('job góp ý và chat giữ nguyên content, kể cả khóa đã lọt và
   assert.throws(() => blobs.assertPurgeable('chat/../content/x.json'), { code: 'invalid_blob_key' });
 });
 
-test('audio, tranh và các pack ưu tiên BlobStore, có thể dùng lại tệp cũ khi thiếu blob', async (t) => {
+test('audio và tranh ưu tiên BlobStore (dự phòng đĩa); pack chưa phát hành bỏ qua kho cũ', async (t) => {
   const dir = await mkdtemp(join(tmpdir(), 'content-routes-'));
   t.after(() => rm(dir, { recursive: true, force: true }));
   const blob = blobs.createBlobStore({ BLOB_PROVIDER: 'fs', BLOB_DIR: join(dir, 'blobs') });
   const app = await makeApp({ TTS_AUDIO_DIR: join(dir, 'audio'), MEDIA_DIR: join(dir, 'media') }, { blob });
   t.after(() => app.close());
-  const cases = [
+  const fileCases = [
     [`audio/${'a'.repeat(64)}.wav`, 'audio/wav', 'wav'],
-    ['audio/packs/u0a-north.json', 'application/json', 'json'],
     [`media/${'b'.repeat(64)}.svg`, 'image/svg+xml', 'svg'],
-    ['media/packs/u0a.json', 'application/json', 'json']
   ];
-
-  for (const [path, type, format] of cases) {
+  for (const [path, type, format] of fileCases) {
     const file = join(dir, path);
-    const data = (origin) => format === 'json' ? JSON.stringify({ origin }) : `${format}-${origin}`;
+    const data = (origin) => `${format}-${origin}`;
     await mkdir(dirname(file), { recursive: true });
     await writeFile(file, data('local'));
     await put(blob, `content/${path}`, data('blob'));
@@ -63,9 +60,23 @@ test('audio, tranh và các pack ưu tiên BlobStore, có thể dùng lại tệ
       assert.equal(response.body, data(origin), path);
       assert.equal(response.headers['content-type'].split(';')[0], type);
       assert.equal(response.headers['cross-origin-resource-policy'], 'cross-origin');
-      assert.equal(response.headers['cache-control'], format === 'json' ? 'public, max-age=300' : 'public, max-age=31536000, immutable');
+      assert.equal(response.headers['cache-control'], 'public, max-age=31536000, immutable');
       if (format === 'svg') assert.equal(response.headers['content-security-policy'], "default-src 'none'; style-src 'unsafe-inline'");
       if (origin === 'blob') await blob.delete(`content/${path}`);
     }
+  }
+
+  for (const path of ['audio/packs/u0a-north.json', 'media/packs/u0a.json']) {
+    const file = join(dir, path);
+    const data = (origin) => JSON.stringify({ origin });
+    await mkdir(dirname(file), { recursive: true });
+    await writeFile(file, data('local'));
+    await put(blob, `content/${path}`, data('blob'));
+    const response = await app.inject({ url: `/${path}` });
+    assert.equal(response.statusCode, 200, path);
+    assert.equal(response.body, data('local'), path);
+    assert.equal(response.headers['content-type'].split(';')[0], 'application/json');
+    assert.equal(response.headers['cross-origin-resource-policy'], 'cross-origin');
+    assert.equal(response.headers['cache-control'], 'public, max-age=300');
   }
 });

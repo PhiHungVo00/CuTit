@@ -13,7 +13,9 @@ export interface BlobStore {
   /** Xóa tệp; tệp không tồn tại thì KHÔNG lỗi (idempotent, để thử lại an toàn). */
   delete(key: string): Promise<void>;
   /** Tổng số byte của các khóa bắt đầu bằng prefix; bỏ qua prefix để tính cả kho. */
-  totalBytes(prefix?: string): Promise<number>;
+  totalBytes(prefix?: string, options?: { fresh: boolean }): Promise<number>;
+  /** Liệt kê khóa để đối chiếu với dữ liệu đã chốt trong DB. */
+  listKeys?(prefix: string): AsyncIterable<string>;
   /** Tùy chọn: dọn tệp tạm bị bỏ lại (tiến trình chết giữa lúc ghi) cũ hơn `olderThanMs` so với `now`. Trả số tệp đã dọn. */
   sweepTemp?(olderThanMs: number, now: Date): Promise<number>;
 }

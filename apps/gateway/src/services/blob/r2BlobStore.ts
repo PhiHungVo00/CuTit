@@ -82,7 +82,8 @@ export class R2BlobStore implements BlobStore {
     if (this.usage && key.startsWith(this.usage.prefix)) this.usage = undefined;
   }
 
-  totalBytes(prefix = ''): Promise<number> {
+  totalBytes(prefix = '', { fresh = false } = {}): Promise<number> {
+    if (fresh) return this.listBytes(prefix);
     // Góp ý kiểm trần ở mỗi chunk. Dùng chung một lần liệt kê giữa các chunk và các lượt đang tải.
     const now = Date.now();
     if (this.usage?.prefix === prefix && this.usage.expiresAt > now) return this.usage.bytes;
@@ -96,15 +97,25 @@ export class R2BlobStore implements BlobStore {
 
   private async listBytes(prefix: string): Promise<number> {
     let total = 0;
+    for await (const item of this.list(prefix)) total += item.Size ?? 0;
+    return total;
+  }
+
+  async *listKeys(prefix: string): AsyncGenerator<string> {
+    for await (const item of this.list(prefix)) {
+      if (item.Key) yield item.Key;
+    }
+  }
+
+  private async *list(prefix: string) {
     let token: string | undefined;
     do {
       const page = await this.client.send(new ListObjectsV2Command({ Bucket: this.bucket, Prefix: prefix, ContinuationToken: token }));
-      for (const item of page.Contents ?? []) total += item.Size ?? 0;
+      yield* page.Contents ?? [];
       if (page.IsTruncated && (!page.NextContinuationToken || page.NextContinuationToken === token)) {
         throw new Error('R2 không trả về mã trang kế tiếp');
       }
       token = page.IsTruncated ? page.NextContinuationToken : undefined;
     } while (token);
-    return total;
   }
 }
