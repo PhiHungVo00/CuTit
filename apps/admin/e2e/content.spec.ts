@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { expect, test, type Page, type Locator } from '@playwright/test';
@@ -6,9 +7,13 @@ import type { ContentEntry, ReleaseHistory, ReleasePreview } from '@vietlearning
 import { ADMIN_PORT, GATEWAY_PORT } from '../playwright.config';
 
 const at = '2026-12-12T00:00:00.000Z';
+function hashEntry(id: string, rev: number, status: string, doc: object): string {
+  return createHash('sha256').update(JSON.stringify({ id, rev, status, doc })).digest('hex');
+}
 function entry(id: string, kind: ContentEntry['kind'], label: string, doc: object, status: ContentEntry['status'] = 'draft') {
+  const fullDoc = { id, ...doc };
   return {
-    id, kind, label, rev: 2, status, doc: { id, ...doc }, editedAt: at,
+    id, kind, label, rev: 2, status, hash: hashEntry(id, 2, status, fullDoc), doc: fullDoc, editedAt: at,
     origin: 'manual', editedByShort: 'editor01', reviewedAt: status === 'approved' ? at : null,
     reviewedByShort: status === 'approved' ? 'editor01' : null,
     rejectReason: null, deprecated: false, hasApproved: status === 'approved',
@@ -40,7 +45,8 @@ async function mockContent(page: Page, releases?: { preview: ReleasePreview; his
     { id: '22222222-2222-4222-8222-222222222222', text: 'cà tím', dialect: 'north', key: 'b'.repeat(64), status: 'approved', origin: 'record', createdAt: at, needsHuman: false, canReview: false, rejectReason: null },
     { id: '33333333-3333-4333-8333-333333333333', text: 'cà rốt', dialect: 'north', key: 'c'.repeat(64), status: 'approved', origin: 'seed', createdAt: at, needsHuman: false, canReview: false, rejectReason: null },
   ];
-  const calls: Array<{ id: string; body: { baseRev: number; doc: Record<string, unknown> } }> = [];
+  const calls: Array<{ id: string; body: { baseRev: number; baseHash: string; doc: Record<string, unknown> } }> = [];
+  const audioPreviews: Array<{ key: string; auth: string | null }> = [];
   const fold = (s: string) => s.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/g, 'd');
   await page.route(`http://localhost:${GATEWAY_PORT}/**`, async (route) => {
     const request = route.request();
@@ -87,6 +93,30 @@ async function mockContent(page: Page, releases?: { preview: ReleasePreview; his
       data.push(created);
       return send({ current: created, approved: created, revisions: [created] });
     }
+    const mediaPreviewMatch = url.pathname.match(/\/content\/media\/([a-f0-9]{64}\.(svg|webp))$/);
+    if (mediaPreviewMatch && request.method() === 'GET') {
+      if (!request.headers().authorization) return send({ error: 'unauthorized' }, 401);
+      const isSvg = mediaPreviewMatch[2] === 'svg';
+      return route.fulfill({
+        status: 200,
+        headers: { ...headers, 'content-type': isSvg ? 'image/svg+xml' : 'image/webp' },
+        path: isSvg
+          ? resolve('../gateway/data/fluent/Cow/Flat/cow_flat.svg')
+          : resolve('../../packages/ui/assets/cutit/cutit-chao.webp'),
+      });
+    }
+    const audioPreviewMatch = url.pathname.match(/\/content\/audio\/([a-f0-9]{64})\.wav$/);
+    if (audioPreviewMatch && request.method() === 'GET') {
+      const auth = request.headers().authorization ?? null;
+      if (!auth) return send({ error: 'unauthorized' }, 401);
+      audioPreviews.push({ key: audioPreviewMatch[1]!, auth });
+      if (!audioEntries.some((row) => row.key === audioPreviewMatch[1])) return send({ error: 'not_found' }, 404);
+      return route.fulfill({
+        status: 200,
+        headers: { ...headers, 'content-type': 'audio/wav' },
+        body: wavBytes(),
+      });
+    }
     if (releases && url.pathname.endsWith('/content/release/preview')) return send(releases.preview);
     if (releases && url.pathname.endsWith('/content/releases')) return send({ items: releases.history });
     if (releases && url.pathname.endsWith('/content/releases/3/rollback')) {
@@ -128,16 +158,19 @@ async function mockContent(page: Page, releases?: { preview: ReleasePreview; his
     if (request.method() === 'PUT') {
       const body = request.postDataJSON() as typeof calls[number]['body'];
       calls.push({ id: item.id, body });
-      if (body.baseRev !== item.rev) return send({ error: 'stale' }, 409);
-      Object.assign(item, { doc: body.doc, rev: item.rev + 1, status: 'draft' });
+      if (body.baseRev !== item.rev || body.baseHash !== item.hash) {
+        return send({ error: 'stale', currentRev: item.rev, currentHash: item.hash }, 409);
+      }
+      const nextRev = item.rev + 1;
+      Object.assign(item, { doc: body.doc, rev: nextRev, status: 'draft', hash: hashEntry(item.id, nextRev, 'draft', body.doc) });
     }
     return send({ current: item, approved, revisions: [item] });
   });
-  return calls;
+  return { calls, audioPreviews };
 }
 
 test('kho nội dung: từ thẻ đến chi tiết và về đúng thẻ trên màn hẹp; không đổi tiêu điểm desktop', async ({ page }) => {
-  const writes = await mockContent(page);
+  const { calls: writes } = await mockContent(page);
   await page.goto(`http://localhost:${ADMIN_PORT}/`);
   await page.getByRole('button', { name: 'Kho nội dung', exact: true }).click();
   const item = page.getByRole('button', { name: /cà tím.*w801/ });
@@ -247,7 +280,7 @@ test('chuyển mục và xem trước: các nút không trượt khi xuất hi�
 
 test('soạn từ, xếp unit và bài, xem trước nội dung nháp', async ({ page }) => {
   page.setDefaultTimeout(10_000);
-  const calls = await mockContent(page);
+  const { calls } = await mockContent(page);
   const shots = process.env.E2E_CONTENT_SHOTS;
   if (shots) await mkdir(shots, { recursive: true });
   const screenshot = async (name: string) => {
@@ -267,7 +300,7 @@ test('soạn từ, xếp unit và bài, xem trước nội dung nháp', async ({
   await page.getByLabel('Tiếng Việt', { exact: true }).fill('cà tím Nhật');
   await page.getByRole('button', { name: 'Lưu', exact: true }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Đã lưu bản chỉnh sửa.' })).toBeVisible();
-  expect(calls[0]).toMatchObject({ id: 'w801', body: { baseRev: 2, doc: { vi: 'cà tím Nhật' } } });
+  expect(calls[0]).toMatchObject({ id: 'w801', body: { baseRev: 2, baseHash: expect.stringMatching(/^[a-f0-9]{64}$/), doc: { vi: 'cà tím Nhật' } } });
 
   await page.getByRole('button', { name: 'Chủ đề & bài học', exact: true }).click();
   await page.getByRole('button', { name: /Đi chợ cùng Cu Tít.*u801/ }).click();
@@ -276,7 +309,7 @@ test('soạn từ, xếp unit và bài, xem trước nội dung nháp', async ({
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
   await page.getByRole('button', { name: 'Đưa Bữa cơm gia đình lên' }).click();
   await page.getByRole('button', { name: 'Lưu thứ tự chủ đề' }).click();
-  await expect.poll(() => calls[1]).toMatchObject({ id: 'vi-a1', body: { baseRev: 2, doc: { unitIds: ['u802', 'u801'] } } });
+  await expect.poll(() => calls[1]).toMatchObject({ id: 'vi-a1', body: { baseRev: 2, baseHash: expect.stringMatching(/^[a-f0-9]{64}$/), doc: { unitIds: ['u802', 'u801'] } } });
 
   await page.getByRole('button', { name: 'Đưa Hỏi giá lên' }).click();
   await page.getByRole('button', { name: 'Đưa 2. Nghe chọn từ lên' }).click();
@@ -285,7 +318,7 @@ test('soạn từ, xếp unit và bài, xem trước nội dung nháp', async ({
   await page.getByRole('button', { name: /bí đỏ.*w803/ }).click();
   await page.getByRole('button', { name: 'Thêm bài tập', exact: true }).click();
   await page.getByRole('button', { name: 'Lưu', exact: true }).click();
-  await expect.poll(() => calls[2]).toMatchObject({ id: 'u801', body: { baseRev: 2, doc: { lessons: [
+  await expect.poll(() => calls[2]).toMatchObject({ id: 'u801', body: { baseRev: 2, baseHash: expect.stringMatching(/^[a-f0-9]{64}$/), doc: { lessons: [
     { id: 'u801-l2' }, { id: 'u801-l1', exercises: [{ type: 'listen' }, { type: 'meaning', word: 'w801' }, { type: 'meaning', word: 'w803' }] },
   ] } } });
 
@@ -432,7 +465,7 @@ test('âm thanh: trạng thái rỗng, nghe bản chờ duyệt rồi duyệt v�
   page.setDefaultTimeout(10_000);
   await page.setViewportSize({ width: 1120, height: 780 });
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await mockContent(page, releases);
+  const { audioPreviews } = await mockContent(page, releases);
   await page.goto(`http://localhost:${ADMIN_PORT}/`);
   await page.getByRole('button', { name: 'Kho nội dung', exact: true }).click();
   await page.getByRole('combobox', { name: 'Loại nội dung', exact: true }).selectOption('word');
@@ -445,7 +478,8 @@ test('âm thanh: trạng thái rỗng, nghe bản chờ duyệt rồi duyệt v�
   await page.getByLabel('Tìm nội dung').fill('ca tim');
   await page.getByRole('button', { name: /cà tím.*w801/ }).click();
   await expect(page.locator('audio')).toHaveCount(2);
-  await expect(page.locator('audio').first()).toHaveAttribute('src', new RegExp(`/audio/${'a'.repeat(64)}\\.wav$`));
+  await expect(page.locator('audio').first()).toHaveAttribute('src', /^blob:/);
+  await expect.poll(() => audioPreviews).toContainEqual({ key: 'a'.repeat(64), auth: 'Bearer fixture-admin' });
   await expect(page.locator('fieldset.audio-panel .badge', { hasText: 'Chờ duyệt' })).toBeVisible();
   await screenshot('02-ban-ghi-cho-duyet.png');
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);

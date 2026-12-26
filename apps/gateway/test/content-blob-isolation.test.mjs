@@ -44,9 +44,13 @@ test('audio và tranh ưu tiên BlobStore (dự phòng đĩa); pack chưa phát 
   const blob = blobs.createBlobStore({ BLOB_PROVIDER: 'fs', BLOB_DIR: join(dir, 'blobs') });
   const app = await makeApp({ TTS_AUDIO_DIR: join(dir, 'audio'), MEDIA_DIR: join(dir, 'media') }, { blob });
   t.after(() => app.close());
+  // Tranh phải thuộc gói mang sẵn trước khi kiểm tra thứ tự đọc blob và đĩa.
+  const image = 'b'.repeat(64) + '.svg';
+  await mkdir(join(dir, 'media', 'packs'), { recursive: true });
+  await writeFile(join(dir, 'media', 'packs', 'u0a.json'), JSON.stringify({ items: { m1: image } }));
   const fileCases = [
     [`audio/${'a'.repeat(64)}.wav`, 'audio/wav', 'wav'],
-    [`media/${'b'.repeat(64)}.svg`, 'image/svg+xml', 'svg'],
+    [`media/${image}`, 'image/svg+xml', 'svg'],
   ];
   for (const [path, type, format] of fileCases) {
     const file = join(dir, path);
