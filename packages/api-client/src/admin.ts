@@ -12,9 +12,14 @@
  */
 import type { ZodTypeAny, z } from 'zod';
 import {
-  AdminEventSchema, AdminEventsSchema, AdminManagedEventsSchema, type AdminEvent,
-  type AdminManagedEvents, type EventDraft, type EventDraftUpdate, type EventReject, type EventTransition
+  AdminEventCancelResultSchema, AdminEventSchema, AdminEventsSchema, AdminManagedEventsSchema, type AdminEvent,
+  type AdminEventCancelResult, type AdminManagedEvents, type EventCancel, type EventDraft, type EventDraftUpdate, type EventReject, type EventTransition
 } from '@vietlearning/contracts/api/private-event';
+import {
+  BroadcastItemSchema, BroadcastListResponseSchema, BroadcastPreviewResponseSchema, BroadcastStatsSchema,
+  type BroadcastConfirm, type BroadcastDraftCreate, type BroadcastDraftUpdate, type BroadcastItem,
+  type BroadcastListResponse, type BroadcastPreviewResponse, type BroadcastStats
+} from '@vietlearning/contracts/api/broadcasts';
 import { AdminStatsSchema, type AdminStats } from '@vietlearning/contracts/api/adminStats';
 import { createAdminStaffClient, type AdminStaffClient } from './adminStaff.js';
 import {
@@ -201,6 +206,14 @@ export interface AdminClient {
   reviewPrivateEvent(id: string, action: EventTransition): Promise<AdminEvent>;
   updatePrivateEventDraft(id: string, body: EventDraftUpdate): Promise<AdminEvent>;
   rejectPrivateEvent(id: string, body: EventReject): Promise<AdminEvent>;
+  cancelPrivateEvent(id: string, body: EventCancel): Promise<AdminEventCancelResult>;
+  broadcasts(): Promise<BroadcastListResponse>;
+  broadcastStats(): Promise<BroadcastStats>;
+  createBroadcast(body: BroadcastDraftCreate): Promise<BroadcastItem>;
+  updateBroadcast(id: string, body: BroadcastDraftUpdate): Promise<BroadcastItem>;
+  previewBroadcast(id: string): Promise<BroadcastPreviewResponse>;
+  confirmBroadcast(id: string, body: BroadcastConfirm): Promise<BroadcastItem>;
+  cancelBroadcast(id: string): Promise<BroadcastItem>;
   contentReleasePreview(): Promise<ReleasePreview>;
   contentReleaseHistory(): Promise<ReleaseHistory>;
   contentPublish(): Promise<PublishResult>;
@@ -437,6 +450,15 @@ export function createAdminClient(baseUrl: string, opts: AdminClientOptions = {}
       authed(`/admin/v1/private-events/${encodeURIComponent(id)}`, 'PUT', body, AdminEventSchema),
     rejectPrivateEvent: (id, body) =>
       authed(`/admin/v1/private-events/${encodeURIComponent(id)}/reject`, 'POST', body, AdminEventSchema),
+    cancelPrivateEvent: (id, body) =>
+      authed(`/admin/v1/private-events/${encodeURIComponent(id)}/cancel`, 'POST', body, AdminEventCancelResultSchema),
+    broadcasts: () => authed('/admin/v1/broadcasts', 'GET', undefined, BroadcastListResponseSchema),
+    broadcastStats: () => authed('/admin/v1/broadcasts/stats', 'GET', undefined, BroadcastStatsSchema),
+    createBroadcast: (body) => authed('/admin/v1/broadcasts', 'POST', body, BroadcastItemSchema),
+    updateBroadcast: (id, body) => authed(`/admin/v1/broadcasts/${encodeURIComponent(id)}`, 'PATCH', body, BroadcastItemSchema),
+    previewBroadcast: (id) => authed(`/admin/v1/broadcasts/${encodeURIComponent(id)}/preview`, 'POST', undefined, BroadcastPreviewResponseSchema),
+    confirmBroadcast: (id, body) => authed(`/admin/v1/broadcasts/${encodeURIComponent(id)}/confirm`, 'POST', body, BroadcastItemSchema),
+    cancelBroadcast: (id) => authed(`/admin/v1/broadcasts/${encodeURIComponent(id)}/cancel`, 'POST', undefined, BroadcastItemSchema),
     contentReleasePreview: () => authed('/admin/v1/content/release/preview', 'GET', undefined, ReleasePreviewSchema),
     contentReleaseHistory: () => authed('/admin/v1/content/releases', 'GET', undefined, ReleaseHistorySchema),
     contentPublish: () => authed('/admin/v1/content/release', 'POST', undefined, PublishResultSchema),

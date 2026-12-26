@@ -27,7 +27,7 @@ export const callRoutes: FastifyPluginAsync<CallRouteDeps> = async (server, { se
     if (!effective.chat) throw new GatewayError(404, 'chat_disabled', 'Tính năng nhắn tin chưa được bật');
     if (!effective.friendCalls) throw new GatewayError(404, 'call_not_found');
   };
-  // Tắt bằng env thì chặn mọi route; tạm tắt ở trang quản trị vẫn cho rời/từ chối cuộc gọi đang mở.
+  // Tắt bằng env thì chặn mọi route; tạm tắt ở trang quản trị vẫn cho rời/từ chối và ghi nhận lưu lượng TURN của cuộc gọi đang mở.
   server.addHook('preHandler', async (req: FastifyRequest) => {
     if (!config.CHAT_ENABLED) throw new GatewayError(404, 'chat_disabled', 'Tính năng nhắn tin chưa được bật');
     requireUserId(req);
@@ -71,7 +71,7 @@ export const callRoutes: FastifyPluginAsync<CallRouteDeps> = async (server, { se
     return reply.code(204).send();
   });
 
-  server.post('/calls/:id/stats', { ...perRoute, preHandler: requireCallsOn }, async (req, reply) => {
+  server.post('/calls/:id/stats', perRoute, async (req, reply) => {
     const p = parseOr400(CallIdParamsSchema, req.params, reply);
     const body = parseOr400(CallStatsSchema, req.body, reply);
     if (!p || !body) return reply;

@@ -42,6 +42,7 @@ export function QuyenRiengTu() {
         </Rows>
       </SettingBlock>
       <div data-chat-push="revoke" hidden />
+      <div data-announcement-push="toggle" hidden />
       <p className="note">{t('consentRevokeHint')}</p>
       <Suspense fallback={null}>
         <DownloadData />

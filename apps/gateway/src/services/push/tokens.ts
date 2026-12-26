@@ -1,9 +1,10 @@
 import { and, asc, eq, inArray, isNotNull, isNull, lt, ne, or, sql } from 'drizzle-orm';
 import type { PushToken } from '@vietlearning/contracts/api';
+import type { AnnouncementOptIn } from '@vietlearning/contracts/api/broadcasts';
 import { schema, type Db } from '../../db/client.js';
 import { lockUserSessions } from '../auth/tokens.js';
 
-const { pushTokens } = schema;
+const { pushTokens, users } = schema;
 
 /** Trần số token/người (một người có vài máy; vượt thì bỏ token cũ nhất của CHÍNH người đó). */
 export const PUSH_TOKENS_PER_USER = 10;
@@ -40,7 +41,20 @@ export async function registerPushToken(db: Db, userId: string, t: PushToken, no
       .values({ userId, token: t.token, platform: t.platform, appBuild: t.appBuild, locale: t.locale, callActions: t.callActions ?? false, consentId: t.consentId, createdAt: now, lastSeenAt: now })
       .onConflictDoUpdate({
         target: pushTokens.token,
-        set: { userId, platform: t.platform, appBuild: t.appBuild, locale: t.locale, callActions: t.callActions ?? false, consentId: t.consentId, lastSeenAt: now, disabledAt: null }
+        set: {
+          userId,
+          platform: t.platform,
+          appBuild: t.appBuild,
+          locale: t.locale,
+          callActions: t.callActions ?? false,
+          consentId: t.consentId,
+          // Đổi tài khoản trên cùng thiết bị: xóa opt-in thông báo hàng loạt của tài khoản cũ
+          announcementsOptIn: sql`CASE WHEN ${pushTokens.userId} = ${userId}::uuid THEN ${pushTokens.announcementsOptIn} ELSE false END`,
+          announcementsConsentId: sql`CASE WHEN ${pushTokens.userId} = ${userId}::uuid THEN ${pushTokens.announcementsConsentId} ELSE NULL END`,
+          announcementsUpdatedAt: sql`CASE WHEN ${pushTokens.userId} = ${userId}::uuid THEN ${pushTokens.announcementsUpdatedAt} ELSE NULL END`,
+          lastSeenAt: now,
+          disabledAt: null
+        }
       });
     const mine = await tx
       .select({ id: pushTokens.id })
@@ -64,8 +78,145 @@ export async function removePushToken(db: Db, userId: string, token: string): Pr
 export async function revokePushConsent(db: Db, userId: string, consentId: string): Promise<void> {
   await db.transaction(async (tx) => {
     await lockUserSessions(tx, userId);
-    await tx.delete(pushTokens).where(and(eq(pushTokens.userId, userId), eq(pushTokens.consentId, consentId)));
+    // Nếu thiết bị còn bật thông báo hàng loạt thì chỉ gỡ consent chat/gọi, không xóa dòng.
+    await tx
+      .update(pushTokens)
+      .set({ consentId: null, callActions: false })
+      .where(and(eq(pushTokens.userId, userId), eq(pushTokens.consentId, consentId)));
+    await tx
+      .delete(pushTokens)
+      .where(and(eq(pushTokens.userId, userId), isNull(pushTokens.consentId), isNull(pushTokens.announcementsConsentId)));
   });
+}
+
+export type AnnouncementOptInResult = 'ok' | 'guest' | 'session_revoked' | 'unavailable';
+
+/** Bật/tắt nhận thông báo đẩy hàng loạt trên một thiết bị. Tách riêng khỏi consent chat/gọi. */
+export async function setAnnouncementOptIn(
+  db: Db,
+  userId: string,
+  input: AnnouncementOptIn,
+  now = new Date(),
+  family?: string
+): Promise<AnnouncementOptInResult> {
+  return db.transaction(async (tx) => {
+    const [u] = await tx
+      .select({ isGuest: users.isGuest, deletedAt: users.deletedAt, deleteAt: users.deleteAt, lockedAt: users.lockedAt })
+      .from(users)
+      .where(eq(users.id, userId));
+    if (!u || u.deletedAt || u.deleteAt || u.lockedAt) return 'unavailable';
+    if (u.isGuest) return 'guest';
+
+    if (!input.optIn) {
+      await lockUserSessions(tx, userId);
+      const conds = [
+        eq(pushTokens.userId, userId),
+        input.token ? eq(pushTokens.token, input.token) : undefined,
+        input.consentId ? eq(pushTokens.announcementsConsentId, input.consentId) : undefined
+      ].filter((c): c is NonNullable<typeof c> => Boolean(c));
+      await tx
+        .update(pushTokens)
+        .set({ announcementsOptIn: false, announcementsConsentId: null, announcementsUpdatedAt: now })
+        .where(and(...conds));
+      await tx
+        .delete(pushTokens)
+        .where(and(eq(pushTokens.userId, userId), isNull(pushTokens.consentId), isNull(pushTokens.announcementsConsentId)));
+      return 'ok';
+    }
+
+    if (family) {
+      await lockUserSessions(tx, userId);
+      const r = schema.refreshTokens;
+      const [live] = await tx
+        .select({ id: r.id })
+        .from(r)
+        .where(and(eq(r.userId, userId), eq(r.familyId, family), isNull(r.revokedAt)))
+        .limit(1)
+        .for('share');
+      if (!live) return 'session_revoked';
+    }
+    await tx
+      .insert(pushTokens)
+      .values({
+        userId,
+        token: input.token,
+        platform: input.platform,
+        appBuild: input.appBuild,
+        locale: input.locale,
+        callActions: false,
+        consentId: null,
+        announcementsOptIn: true,
+        announcementsConsentId: input.consentId,
+        announcementsUpdatedAt: now,
+        createdAt: now,
+        lastSeenAt: now
+      })
+      .onConflictDoUpdate({
+        target: pushTokens.token,
+        set: {
+          userId,
+          platform: input.platform,
+          appBuild: input.appBuild,
+          locale: input.locale,
+          // Đổi tài khoản trên cùng máy: không giữ consent chat/gọi của tài khoản cũ
+          consentId: sql`CASE WHEN ${pushTokens.userId} = ${userId}::uuid THEN ${pushTokens.consentId} ELSE NULL END`,
+          callActions: sql`CASE WHEN ${pushTokens.userId} = ${userId}::uuid THEN ${pushTokens.callActions} ELSE false END`,
+          announcementsOptIn: true,
+          announcementsConsentId: input.consentId,
+          announcementsUpdatedAt: now,
+          lastSeenAt: now,
+          disabledAt: null
+        }
+      });
+    const mine = await tx
+      .select({ id: pushTokens.id })
+      .from(pushTokens)
+      .where(and(eq(pushTokens.userId, userId), ne(pushTokens.token, input.token)))
+      .orderBy(sql`${pushTokens.disabledAt} is null`, asc(pushTokens.lastSeenAt));
+    const excess = mine.length + 1 - PUSH_TOKENS_PER_USER;
+    if (excess > 0) {
+      await tx.delete(pushTokens).where(inArray(pushTokens.id, mine.slice(0, excess).map((r) => r.id)));
+    }
+    return 'ok';
+  });
+}
+
+export async function revokeAnnouncementConsent(db: Db, userId: string, consentId: string, now = new Date()): Promise<void> {
+  await db.transaction(async (tx) => {
+    await lockUserSessions(tx, userId);
+    await tx
+      .update(pushTokens)
+      .set({ announcementsOptIn: false, announcementsConsentId: null, announcementsUpdatedAt: now })
+      .where(and(eq(pushTokens.userId, userId), eq(pushTokens.announcementsConsentId, consentId)));
+    await tx
+      .delete(pushTokens)
+      .where(and(eq(pushTokens.userId, userId), isNull(pushTokens.consentId), isNull(pushTokens.announcementsConsentId)));
+  });
+}
+
+export async function getAnnouncementPref(
+  db: Db,
+  userId: string,
+  consentId?: string
+): Promise<{ isGuest: boolean; announcementsOptIn: boolean; deviceOptIn?: boolean }> {
+  const [u] = await db.select({ isGuest: users.isGuest }).from(users).where(eq(users.id, userId));
+  if (!u || u.isGuest) return { isGuest: true, announcementsOptIn: false };
+  const rows = await db
+    .select({ consentId: pushTokens.announcementsConsentId })
+    .from(pushTokens)
+    .where(
+      and(
+        eq(pushTokens.userId, userId),
+        eq(pushTokens.announcementsOptIn, true),
+        isNotNull(pushTokens.announcementsConsentId),
+        isNull(pushTokens.disabledAt)
+      )
+    );
+  return {
+    isGuest: false,
+    announcementsOptIn: rows.length > 0,
+    ...(consentId ? { deviceOptIn: rows.some((r) => r.consentId === consentId) } : {})
+  };
 }
 
 export async function activeTokensOf(db: Db, userId: string): Promise<Array<{ token: string; locale: 'vi' | 'en'; callActions: boolean; consentId: string | null }>> {

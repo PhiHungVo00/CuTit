@@ -67,6 +67,8 @@ import { startFeedbackPurgeJob } from './jobs/feedbackPurge.js';
 import { chatSocialRoutes } from './routes/chatSocial.js';
 import { chatAttachmentRoutes, chatBlobRoutes } from './routes/chatAttachments.js';
 import { pushTokenRoutes } from './routes/pushTokens.js';
+import { announcementRoutes } from './routes/announcements.js';
+import { startBroadcastDispatchJob } from './jobs/broadcastDispatch.js';
 import { createPushProvider, type PushProvider } from './services/push/PushProvider.js';
 import { startPushNotifier, type PushNotifier } from './services/push/notify.js';
 import { chatGroupRoutes } from './routes/chatGroups.js';
@@ -443,6 +445,17 @@ export async function buildApp(config: GatewayConfig, opts: BuildOptions = {}): 
   app.decorate('sessions', sessions);
   // Dự án 4 Task 18: dọn hằng ngày. Chạy cả khi chat tắt (thời hạn lưu vẫn phải đúng); tắt ở test.
   const stopChatCleanup = startChatCleanupJob({ db, blob, log: app.log, enabled: config.NODE_ENV !== 'test', now: clock, sweepCalls: () => calls.sweep() });
+  const broadcastJob = startBroadcastDispatchJob({
+    db,
+    provider: pushProvider,
+    minAppBuild: config.MIN_ANNOUNCEMENT_BUILD,
+    pushEnabled: () => settings.enabled('push'),
+    broadcastEnabled: () => settings.enabled('broadcastPush'),
+    log: app.log,
+    enabled: config.NODE_ENV !== 'test',
+    now: clock
+  });
+  app.addHook('onClose', async () => broadcastJob.stop());
   hub.onClientFrame((userId, frame) => void calls.handleFrame(userId, frame));
   // việc nền: hết 45 giây không ai nhấc / quá 6 giờ (tắt khi test: test gọi `calls.sweep()`/`sweepIfNeeded()` với đồng hồ giả).
   // Không có cuộc gọi mở thì bộ hẹn giờ không đụng DB, Neon được ngủ.
@@ -583,6 +596,7 @@ export async function buildApp(config: GatewayConfig, opts: BuildOptions = {}): 
       await v1.register(meExportRoutes, deps);
       await v1.register(chatAttachmentRoutes, { ...deps, eligibility: opts.chatEligibility ?? chatEligibility });
       await v1.register(pushTokenRoutes, { ...deps, eligibility: opts.chatEligibility ?? chatEligibility });
+      await v1.register(announcementRoutes, { ...deps, pushAvailable: Boolean(pushProvider) });
     },
     { prefix: '/v1' }
   );
@@ -608,7 +622,7 @@ export async function buildApp(config: GatewayConfig, opts: BuildOptions = {}): 
   if (config.CHAT_ENABLED) await app.register(chatBlobRoutes, deps);
 
   // Dự án 5a: khối quản trị /admin/v1 — CHỈ đăng ký khi ADMIN_API_ENABLED (tắt => 404, không có route nào)
-  if (adminAlerts) await app.register(adminRoutes, { ...deps, adminAlerts, prefix: '/admin/v1' });
+  if (adminAlerts) await app.register(adminRoutes, { ...deps, adminAlerts, pushProviderReady: Boolean(pushProvider), kickBroadcasts: broadcastJob.kick, prefix: '/admin/v1' });
 
   return app;
 }

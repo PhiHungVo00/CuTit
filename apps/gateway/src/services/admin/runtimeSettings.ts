@@ -48,6 +48,7 @@ export function runtimeCeilings(
     tutorQuickReplies: true,
     messagePush: config.CHAT_ENABLED && push,
     callPush: config.CHAT_ENABLED && push,
+    broadcastPush: config.CHAT_ENABLED && push,
     friendCalls: config.CHAT_ENABLED,
     chatImages: config.CHAT_ENABLED,
     chatVoice: config.CHAT_ENABLED,
@@ -61,6 +62,7 @@ export function runtimeCeilings(
     MAIL_DAILY_CAP: config.MAIL_DAILY_CAP,
     MAIL_USER_DAILY_CAP: config.MAIL_USER_DAILY_CAP,
     CALL_MAX_PARTICIPANTS: config.CALL_MAX_PARTICIPANTS,
+    BROADCAST_MAX_PER_DAY: config.BROADCAST_MAX_PER_DAY,
     GLOBAL_MAX_TURNS_PER_DAY: config.GLOBAL_MAX_TURNS_PER_DAY,
     GLOBAL_MAX_LLM_TOKENS_PER_DAY: config.GLOBAL_MAX_LLM_TOKENS_PER_DAY,
     GLOBAL_MAX_STT_SECONDS_PER_DAY: config.GLOBAL_MAX_STT_SECONDS_PER_DAY,
@@ -149,6 +151,7 @@ export class RuntimeSettings {
     }
     effective.messagePush = effective.push && effective.messagePush;
     effective.callPush = effective.push && effective.friendCalls && effective.callPush;
+    effective.broadcastPush = effective.push && effective.broadcastPush;
     if (!effective.tutor) {
       effective.tutorCards = effective.tutorQuiz = effective.tutorQuickReplies = false;
     }

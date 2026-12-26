@@ -32,9 +32,11 @@ test('staff: quyền owner, xác thực lại, thao tác nguyên tử, thu phiê
     const guard = createAdminGuard({ db, clock, key }).requireAdmin;
     const cli = (...args) => runAdminCli(args, { db: d, now: clock, mfaKey: MFA, pepper: PEPPER, readPassword: async () => PASSWORD });
     const notifications = [];
+    const rateLimited = [];
     await app.register(adminStaffRoutes, {
       prefix: '/admin/v1', db, config: { AUTH_OTP_PEPPER: PEPPER }, clock, guard, adminCrypto: crypto,
-      audit: { hashIp: () => 'test-ip-hash' }, adminAlerts: { notify: (...args) => notifications.push(args) }
+      audit: { hashIp: () => 'test-ip-hash', noteRateLimited: (...args) => rateLimited.push(args) },
+      adminAlerts: { notify: (...args) => notifications.push(args) }
     });
     await app.ready();
     const endpoint = '/admin/v1/staff';
@@ -130,6 +132,131 @@ test('staff: quyền owner, xác thực lại, thao tác nguyên tử, thu phiê
       cli('revoke', '--username', 'kiem.duyet', '--role', 'owner')
     ]);
     assert.deepEqual(concurrent.map((result) => result.code).sort(), [0, 1]);
+  } finally {
+    await app.close();
+    await db.close();
+  }
+});
+
+test('staff: bảo vệ owner khác (chỉ CLI reset-totp/set-password, gửi cảnh báo owner), không tính owner chưa TOTP, cảnh báo khi sai TOTP quá ngưỡng', async () => {
+  const app = Fastify();
+  const db = createDbProvider({ PGLITE_DIR: 'memory://' });
+  try {
+    const d = await db.get();
+    const crypto = new AdminCrypto(MFA);
+    const key = adminKeyOf('test-jwt-key-0123456789abcdef');
+    let now = new Date('2026-12-26T12:00:00Z');
+    const clock = () => now;
+    const guard = createAdminGuard({ db, clock, key }).requireAdmin;
+    const cli = (...args) => runAdminCli(args, { db: d, now: clock, mfaKey: MFA, pepper: PEPPER, readPassword: async () => PASSWORD });
+    const notifications = [];
+    const rateLimited = [];
+    await app.register(adminStaffRoutes, {
+      prefix: '/admin/v1', db, config: { AUTH_OTP_PEPPER: PEPPER }, clock, guard, adminCrypto: crypto,
+      audit: { hashIp: () => 'test-ip-hash', noteRateLimited: (...args) => rateLimited.push(args) },
+      adminAlerts: { notify: (...args) => notifications.push(args) }
+    });
+    await app.ready();
+    const call = (token, body, id, ip = '10.0.0.1') => app.inject({
+      method: 'POST', url: `/admin/v1/staff/${id}`,
+      remoteAddress: ip,
+      headers: { authorization: `Bearer ${token}` },
+      payload: body
+    });
+    const codeFor = (secret) => new OTPAuth.TOTP({ secret: OTPAuth.Secret.fromBase32(secret) }).generate({ timestamp: now.getTime() });
+    const prepareSession = async (id) => {
+      const { secret } = await enrollTotp(d, crypto, id, id);
+      assert.ok(await confirmTotp(d, crypto, id, codeFor(secret), now));
+      const { sessionId } = await createSession(d, id, now, {});
+      return { secret, sessionId, token: await signAccess(key, id, sessionId, now) };
+    };
+
+    assert.equal((await cli('create', '--username', 'owner.a', '--role', 'owner')).code, 0);
+    assert.equal((await cli('create', '--username', 'owner.b', '--role', 'owner')).code, 0);
+    assert.equal((await cli('create', '--username', 'owner.c', '--role', 'owner')).code, 0);
+    const accounts = await d.query.adminAccounts.findMany();
+    const idOf = (u) => accounts.find((a) => a.username === u).id;
+    const ownerAId = idOf('owner.a');
+    const ownerBId = idOf('owner.b');
+    const ownerCId = idOf('owner.c');
+    const ownerA = await prepareSession(ownerAId);
+    const nextA = () => { now = new Date(now.getTime() + 31_000); return codeFor(ownerA.secret); };
+
+    // owner.b và owner.c CHƯA xác nhận TOTP => không được tính là owner dùng được khác để tắt/thu owner.a
+    assert.equal((await call(ownerA.token, { action: 'disable', code: nextA() }, ownerAId)).json().error, 'staff_self_lock');
+    assert.equal((await cli('disable', '--username', 'owner.a')).code, 1);
+    assert.equal((await cli('revoke', '--username', 'owner.a', '--role', 'owner')).code, 1);
+
+    // Xác nhận TOTP cho owner.b => owner.b là owner dùng được thứ hai
+    const ownerB = await prepareSession(ownerBId);
+
+    // Qua web API: owner.a KHÔNG được reset-totp / set-password lên owner.b
+    const hashBefore = (await adminAccountById(d, ownerBId)).passwordHash;
+    const resReset = await call(ownerA.token, { action: 'reset-totp', code: nextA() }, ownerBId);
+    assert.equal(resReset.statusCode, 403);
+    assert.equal(resReset.json().error, 'staff_owner_cli_only');
+    assert.equal(resReset.json().inviteCode, undefined);
+    assert.ok(await getTotpRow(d, ownerBId));
+
+    const resPw = await call(ownerA.token, { action: 'set-password', password: 'mat-khau-moi-cua-chu-99', code: nextA() }, ownerBId);
+    assert.equal(resPw.statusCode, 403);
+    assert.equal(resPw.json().error, 'staff_owner_cli_only');
+    assert.equal((await adminAccountById(d, ownerBId)).passwordHash, hashBefore);
+
+    // owner.a TỰ đổi mật khẩu của mình qua web vẫn được và gửi cảnh báo password_changed
+    const resSelfPw = await call(ownerA.token, { action: 'set-password', password: 'mat-khau-rieng-moi-99', code: nextA() }, ownerAId);
+    assert.equal(resSelfPw.statusCode, 200);
+    assert.deepEqual(notifications.at(-1), ['password_changed', ownerAId]);
+
+    // Tạo phiên mới cho owner.a (set-password đã đóng phiên cũ)
+    const { sessionId: freshSid } = await createSession(d, ownerAId, now, {});
+    const freshToken = await signAccess(key, ownerAId, freshSid, now);
+
+    // disable và revoke owner.b qua web gửi cảnh báo tương ứng
+    const resDisable = await call(freshToken, { action: 'disable', code: nextA() }, ownerBId);
+    assert.equal(resDisable.statusCode, 200);
+    assert.deepEqual(notifications.at(-1), ['account_disabled', ownerBId]);
+
+    const resRevoke = await call(freshToken, { action: 'revoke', role: 'owner', code: nextA() }, ownerBId);
+    assert.equal(resRevoke.statusCode, 200);
+    assert.deepEqual(notifications.at(-1), ['role_revoked', ownerBId]);
+
+    // Sai TOTP 6 lần từ cùng IP => lần 6 trả 429, ghi audit rate_limited, gọi totp_failures đúng 1 lần và noteRateLimited
+    notifications.length = 0;
+    const wrongCode = () => {
+      const real = nextA();
+      return real === '111111' ? '222222' : '111111';
+    };
+    for (let i = 0; i < 5; i++) {
+      const r = await call(freshToken, { action: 'disable', code: wrongCode() }, ownerCId, '198.51.100.7');
+      assert.equal(r.statusCode, 403);
+      assert.equal(r.json().error, 'totp_invalid');
+    }
+    assert.equal(notifications.length, 0);
+    const blocked6 = await call(freshToken, { action: 'disable', code: wrongCode() }, ownerCId, '198.51.100.7');
+    assert.equal(blocked6.statusCode, 429);
+    assert.equal(blocked6.json().error, 'rate_limited');
+    assert.deepEqual(notifications, [['totp_failures', ownerAId]]);
+    assert.equal(rateLimited.length, 1);
+
+    // Lần 7 không gửi cảnh báo totp_failures trùng
+    const blocked7 = await call(freshToken, { action: 'disable', code: wrongCode() }, ownerCId, '198.51.100.7');
+    assert.equal(blocked7.statusCode, 429);
+    assert.deepEqual(notifications, [['totp_failures', ownerAId]]);
+    assert.equal(rateLimited.length, 2);
+
+    const rateAudit = (await listAdminAudit(d)).filter((row) => row.action === 'auth.failed' && row.meta?.reason === 'rate_limited');
+    assert.equal(rateAudit.length, 1);
+    assert.equal(rateAudit[0].meta.stage, 'staff_totp');
+
+    // Giới hạn theo IP cũng chặn một owner khác dùng cùng IP
+    const ownerC = await prepareSession(ownerCId);
+    const ipBlocked = await call(ownerC.token, { action: 'disable', code: codeFor(ownerC.secret) }, ownerAId, '198.51.100.7');
+    assert.equal(ipBlocked.statusCode, 429);
+    assert.equal(ipBlocked.json().error, 'rate_limited');
+    // ownerC có IP khác vẫn bị từ chối vì ownerA chưa có owner thay thế hợp lệ sau khi ownerB bị thu quyền
+    assert.equal((await cli('disable', '--username', 'owner.a')).code, 0);
+    void ownerB;
   } finally {
     await app.close();
     await db.close();

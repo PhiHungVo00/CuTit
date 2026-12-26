@@ -78,6 +78,10 @@
       "types": "./dist/api/avatar.d.ts",
       "default": "./dist/api/avatar.js"
     },
+    "./api/broadcasts": {
+      "types": "./dist/api/broadcasts.d.ts",
+      "default": "./dist/api/broadcasts.js"
+    },
     "./api/content-import": {
       "types": "./dist/api/content-import.d.ts",
       "default": "./dist/api/content-import.js"

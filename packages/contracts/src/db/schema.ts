@@ -5,6 +5,7 @@ import {
   timestamp,
   date,
   integer,
+  smallint,
   jsonb,
   boolean,
   real,
@@ -1121,6 +1122,10 @@ export const pushTokens = pgTable(
     callActions: boolean('call_actions').notNull().default(false),
     // Mỗi lần chủ động Bật được một mã mới. NULL = máy cũ/chưa hỏi: không được gửi, kể cả sau khi bật lại máy chủ.
     consentId: uuid('consent_id'),
+    // Thông báo hàng loạt do chủ app soạn: tách riêng khỏi push chat/gọi, mặc định tắt.
+    announcementsOptIn: boolean('announcements_opt_in').notNull().default(false),
+    announcementsConsentId: uuid('announcements_consent_id'),
+    announcementsUpdatedAt: ts('announcements_updated_at'),
     createdAt: ts('created_at').notNull().defaultNow(),
     lastSeenAt: ts('last_seen_at').notNull().defaultNow(),
     disabledAt: ts('disabled_at')
@@ -1131,7 +1136,75 @@ export const pushTokens = pgTable(
     check('push_tokens_build_ck', sql`${t.appBuild} >= 0`),
     check('push_tokens_len_ck', sql`char_length(${t.token}) between 20 and 4096`),
     index('push_tokens_user_idx').on(t.userId),
-    index('push_tokens_last_seen_idx').on(t.lastSeenAt)
+    index('push_tokens_last_seen_idx').on(t.lastSeenAt),
+    index('push_tokens_announcements_idx')
+      .on(t.locale, t.appBuild)
+      .where(sql`${t.announcementsOptIn} = true and ${t.announcementsConsentId} is not null and ${t.disabledAt} is null`)
+  ]
+);
+
+/** Chiến dịch thông báo đẩy hàng loạt do chủ app soạn (chỉ lưu số liệu gộp, không lưu danh sách người nhận). */
+export const pushBroadcasts = pgTable(
+  'push_broadcasts',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    status: text('status').$type<'draft' | 'scheduled' | 'sending' | 'sent' | 'cancelled' | 'failed'>().notNull().default('draft'),
+    titleVi: text('title_vi').notNull(),
+    bodyVi: text('body_vi').notNull(),
+    titleEn: text('title_en').notNull(),
+    bodyEn: text('body_en').notNull(),
+    targetPath: text('target_path').notNull(),
+    localeFilter: text('locale_filter').$type<'all' | 'vi' | 'en'>().notNull().default('all'),
+    scheduledAt: ts('scheduled_at'),
+    confirmedAt: ts('confirmed_at'),
+    startedAt: ts('started_at'),
+    sentAt: ts('sent_at'),
+    cancelledAt: ts('cancelled_at'),
+    previewedAt: ts('previewed_at'),
+    createdBy: adminActor('created_by'),
+    confirmedBy: adminActor('confirmed_by'),
+    targetCount: integer('target_count').notNull().default(0),
+    sentCount: integer('sent_count').notNull().default(0),
+    failedCount: integer('failed_count').notNull().default(0),
+    invalidTokenCount: integer('invalid_token_count').notNull().default(0),
+    skippedCount: integer('skipped_count').notNull().default(0),
+    createdAt: ts('created_at').notNull().defaultNow(),
+    updatedAt: ts('updated_at').notNull().defaultNow()
+  },
+  (t) => [
+    check('push_broadcasts_status_ck', sql`${t.status} in ('draft', 'scheduled', 'sending', 'sent', 'cancelled', 'failed')`),
+    check('push_broadcasts_locale_ck', sql`${t.localeFilter} in ('all', 'vi', 'en')`),
+    check('push_broadcasts_title_vi_ck', sql`char_length(${t.titleVi}) between 1 and 65`),
+    check('push_broadcasts_title_en_ck', sql`char_length(${t.titleEn}) between 1 and 65`),
+    check('push_broadcasts_body_vi_ck', sql`char_length(${t.bodyVi}) between 1 and 180`),
+    check('push_broadcasts_body_en_ck', sql`char_length(${t.bodyEn}) between 1 and 180`),
+    check(
+      'push_broadcasts_counts_ck',
+      sql`${t.targetCount} >= 0 and ${t.sentCount} >= 0 and ${t.failedCount} >= 0 and ${t.invalidTokenCount} >= 0 and ${t.skippedCount} >= 0`
+    ),
+    index('push_broadcasts_status_sched_idx').on(t.status, t.scheduledAt)
+  ]
+);
+
+/** Sổ chống gửi trùng ngắn hạn khi retry/restart (tự dọn sau 14 ngày; không hiển thị danh sách cá nhân ở admin). */
+export const pushBroadcastDeliveries = pgTable(
+  'push_broadcast_deliveries',
+  {
+    broadcastId: uuid('broadcast_id')
+      .notNull()
+      .references(() => pushBroadcasts.id, { onDelete: 'cascade' }),
+    tokenId: uuid('token_id')
+      .notNull()
+      .references(() => pushTokens.id, { onDelete: 'cascade' }),
+    status: text('status').$type<'queued' | 'sent' | 'failed' | 'invalid'>().notNull().default('queued'),
+    attempts: smallint('attempts').notNull().default(0),
+    updatedAt: ts('updated_at').notNull().defaultNow()
+  },
+  (t) => [
+    primaryKey({ columns: [t.broadcastId, t.tokenId] }),
+    check('push_broadcast_deliveries_status_ck', sql`${t.status} in ('queued', 'sent', 'failed', 'invalid')`),
+    check('push_broadcast_deliveries_attempts_ck', sql`${t.attempts} >= 0`),
+    index('push_broadcast_deliveries_updated_idx').on(t.updatedAt)
   ]
 );
 
@@ -1405,7 +1478,7 @@ export const privateEvents = pgTable('private_events', {
   // NULL = sự kiện chung cho mọi nhóm; có giá trị = sự kiện cũ của một nhóm
   groupId: uuid('group_id').references(() => conversations.id, { onDelete: 'cascade' }),
   title: text('title').notNull(),
-  state: text('state').$type<'draft' | 'pending' | 'approved' | 'published'>().notNull(),
+  state: text('state').$type<'draft' | 'pending' | 'approved' | 'published' | 'cancelled'>().notNull(),
   createdBy: adminActor('created_by'),
   version: integer('version').notNull(),
   questions: jsonb('questions').$type<{ prompt: string; options: string[]; correct: number }[]>().notNull(),
@@ -1413,13 +1486,17 @@ export const privateEvents = pgTable('private_events', {
   endsAt: ts('ends_at').notNull(),
   publishedAt: ts('published_at'),
   publishedSeq: bigint('published_seq', { mode: 'number' }),
+  cancelledAt: ts('cancelled_at'),
+  cancelledReason: text('cancelled_reason'),
   expiresAt: ts('expires_at').notNull()
 }, (t) => [
   index('private_events_group_idx').on(t.groupId, t.startsAt),
   index('private_events_expiry_idx').on(t.expiresAt),
   check('private_events_schedule_ck', sql`${t.startsAt} < ${t.endsAt} AND ${t.endsAt} < ${t.expiresAt}`),
-  check('private_events_step_ck', sql`${t.state} in ('draft', 'pending', 'approved', 'published')`),
-  check('private_events_publish_ck', sql`(${t.state} = 'published') = (${t.publishedAt} IS NOT NULL AND ${t.publishedSeq} IS NOT NULL)`)
+  check('private_events_step_ck', sql`${t.state} in ('draft', 'pending', 'approved', 'published', 'cancelled')`),
+  check('private_events_publish_ck', sql`(${t.state} in ('published', 'cancelled')) = (${t.publishedAt} IS NOT NULL AND ${t.publishedSeq} IS NOT NULL)`),
+  check('private_events_cancel_ck', sql`(${t.state} = 'cancelled') = (${t.cancelledAt} IS NOT NULL)`),
+  check('private_events_cancel_reason_ck', sql`${t.cancelledReason} is null or char_length(${t.cancelledReason}) between 1 and 500`)
 ]);
 
 export const privateEventEntries = pgTable('private_event_entries', {
