@@ -6,7 +6,10 @@ import {
   SYLLABLES,
   findLetter,
   findMedia,
+  findSyllable,
   findWord,
+  introPieceIds,
+  introSpellingTwins,
   isIntroUnit,
   rimeText,
   type ExerciseRef,
@@ -261,7 +264,7 @@ describe('buildItem – per-type contracts & A6/A7 dialect parity with web', () 
     expect(wordSouth.kind === 'teach' && wordSouth.sound).toBe('thơm');
   });
 
-  it('pickImage sets image metadata when available and falls back prompt when missing', () => {
+  it('pickImage sets image metadata when available and converts to listenPick when missing', () => {
     const withImg = buildItem(
       { type: 'pickImage', target: { kind: 'syllable', id: 'y1' } },
       1,
@@ -271,18 +274,17 @@ describe('buildItem – per-type contracts & A6/A7 dialect parity with web', () 
     expect(findMedia(withImg.image!)?.file).toBeTruthy();
     expect(withImg.prompt).toBe('Nhìn tranh và chọn');
 
-    // LỆCH VỚI WEB: missing image keeps variant='pickImage' with prompt='Nghe và chọn'
     const noImg = buildItem(
       { type: 'pickImage', target: { kind: 'syllable', id: 'y2' } },
       1,
     );
     if (noImg.kind !== 'choice') throw new Error('Expected choice');
     expect(noImg.image).toBeUndefined();
-    expect(noImg.variant).toBe('pickImage');
+    expect(noImg.variant).toBe('listenPick');
     expect(noImg.prompt).toBe('Nghe và chọn');
   });
 
-  it('throws on unknown non-intro refs (word/sentence/pronoun/dialect/situation/story/assemble)', () => {
+  it('throws on unknown refs including missing teach target and unknown tone', () => {
     expect(() =>
       buildItem({ type: 'meaning', word: 'w999', dir: 'vi-en' }, 1),
     ).toThrow();
@@ -303,10 +305,18 @@ describe('buildItem – per-type contracts & A6/A7 dialect parity with web', () 
     ).toThrow();
     expect(() => buildItem({ type: 'story', story: 'st999' }, 1)).toThrow();
     expect(() => buildItem({ type: 'assemble', syllable: 'y999' }, 1)).toThrow();
+    expect(() =>
+      buildItem({ type: 'teach', target: { kind: 'word', id: 'w999' } }, 1),
+    ).toThrow();
+    expect(() =>
+      buildItem(
+        { type: 'tone', tone: 'bogus' as 'ngang', word: 'ma' },
+        1,
+      ),
+    ).toThrow();
   });
 
-  it('LỆCH VỚI WEB: mobile intro listenPick ignores central/south homophones (v/d, rimes, hỏi/ngã)', () => {
-    // Check across all intro listenPick refs with dialect='south' whether any homophone pair appears
+  it('filters intro listenPick homophones across north, central, and south dialects', () => {
     const northGroups = ['i y', 'c k q', 'g gh', 'ng ngh', 'd gi r', 's x', 'ch tr'];
     const southGroups = ['i y', 'c k q', 'g gh', 'ng ngh', 'd gi r v', 's x', 'ch tr'];
     const mapOf = (groups: string[]) => {
@@ -319,64 +329,112 @@ describe('buildItem – per-type contracts & A6/A7 dialect parity with web', () 
     };
     const southLetterMap = mapOf(southGroups);
     const northLetterMap = mapOf(northGroups);
-    const southRimeMap = new Map<string, string>([
+    const commonRimeMap = new Map<string, string>([
       ['yêu', 'iêu'], ['yên', 'iên'],
+    ]);
+    const northRimeMap = new Map<string, string>([
+      ['ưu', 'iu'], ['ươu', 'iêu'],
+    ]);
+    const southRimeMap = new Map<string, string>([
       ['inh', 'in'], ['ênh', 'ên'], ['ich', 'it'], ['êch', 'êt'],
       ['iêm', 'im'], ['iêp', 'ip'], ['iêu', 'iu'], ['uôi', 'ui'],
       ['ươi', 'ưi'], ['uôm', 'um'], ['ươm', 'ưm'],
     ]);
-    const southLetter = (t: string) => southLetterMap.get(norm(t)) ?? norm(t);
-    const northLetter = (t: string) => northLetterMap.get(norm(t)) ?? norm(t);
-    const southRime = (t: string) => {
-      const base = norm(t).replace(/ng$/u, 'n').replace(/c$/u, 't');
-      return southLetter(southRimeMap.get(base) ?? base);
+    const letterKey = (dialect: 'north' | 'central' | 'south') => (t: string) =>
+      (dialect === 'north' ? northLetterMap : southLetterMap).get(norm(t)) ?? norm(t);
+    const rimeKey = (dialect: 'north' | 'central' | 'south') => (t: string) => {
+      const base = commonRimeMap.get(norm(t)) ?? norm(t);
+      if (dialect === 'north') return letterKey(dialect)(northRimeMap.get(base) ?? base);
+      const adjusted = base.replace(/ng$/u, 'n').replace(/c$/u, 't');
+      return letterKey(dialect)(southRimeMap.get(adjusted) ?? adjusted);
     };
-    const sylMap = new Map(
-      SYLLABLES.map(s => [
-        norm(s.text),
-        [
-          s.onset ? southLetter(findLetter(s.onset)?.glyph ?? s.onset) : '',
-          southRime(rimeText(s.rime) ?? s.rime),
-          s.tone === 'nga' ? 'hoi' : s.tone,
-        ].join(':'),
-      ]),
-    );
+    const sylKey = (dialect: 'north' | 'central' | 'south') => {
+      const map = new Map(
+        SYLLABLES.map(s => [
+          norm(s.text),
+          [
+            s.onset ? letterKey(dialect)(findLetter(s.onset)?.glyph ?? s.onset) : '',
+            rimeKey(dialect)(rimeText(s.rime) ?? s.rime),
+            dialect !== 'north' && s.tone === 'nga' ? 'hoi' : s.tone,
+          ].join(':'),
+        ]),
+      );
+      return (t: string) => map.get(norm(t)) ?? norm(t);
+    };
 
-    const northCollisions: string[] = [];
-    const southCollisions: string[] = [];
+    const collisions: string[] = [];
     const introUnits = COURSE.units.filter(isIntroUnit);
-    for (const u of introUnits) {
-      const refs = [...u.lessons.flatMap(l => l.exercises), ...u.testOut];
-      for (const ref of refs) {
-        if (ref.type !== 'listenPick') continue;
-        for (let seed = 1; seed <= 10; seed++) {
-          const itemN = buildItem(ref, seed, 4, 'north');
-          if (itemN.kind === 'choice' && ref.target.kind === 'letter') {
-            const ks = itemN.options.map(northLetter);
+    for (const dialect of DIALECTS) {
+      for (const u of introUnits) {
+        const refs = [...u.lessons.flatMap(l => l.exercises), ...u.testOut];
+        for (const ref of refs) {
+          if (ref.type !== 'listenPick') continue;
+          const keyFn =
+            ref.target.kind === 'letter'
+              ? letterKey(dialect)
+              : ref.target.kind === 'rime'
+                ? rimeKey(dialect)
+                : sylKey(dialect);
+          for (let seed = 1; seed <= 10; seed++) {
+            const item = buildItem(ref, seed, 4, dialect);
+            if (item.kind !== 'choice') continue;
+            const ks = item.options.map(keyFn);
             if (new Set(ks).size !== ks.length) {
-              northCollisions.push(`${itemN.key} seed=${seed}: ${itemN.options.join(', ')}`);
-            }
-          }
-          const itemS = buildItem(ref, seed, 4, 'south');
-          if (itemS.kind === 'choice') {
-            const keyFn =
-              ref.target.kind === 'letter'
-                ? southLetter
-                : ref.target.kind === 'rime'
-                  ? southRime
-                  : (t: string) => sylMap.get(norm(t)) ?? norm(t);
-            const ks = itemS.options.map(keyFn);
-            if (new Set(ks).size !== ks.length) {
-              southCollisions.push(`${itemS.key} seed=${seed}: ${itemS.options.join(', ')}`);
+              collisions.push(`${dialect} ${item.key} seed=${seed}: ${item.options.join(', ')}`);
             }
           }
         }
       }
     }
-    // North letter homophones (i/y, c/k/q, g/gh, ng/ngh, d/gi/r, s/x, ch/tr) are deduplicated
-    expect(northCollisions).toEqual([]);
-    // South homophones leak through in current mobile code (documented in report)
-    expect(southCollisions.length).toBeGreaterThan(0);
+    expect(collisions).toEqual([]);
+  });
+
+  it('assemble restricts pieces to learned introPieceIds and prioritizes spelling twins', () => {
+    const problems: string[] = [];
+    for (const { ref } of allEntries) {
+      if (ref.type !== 'assemble') continue;
+      const syl = findSyllable(ref.syllable)!;
+      const allowed = introPieceIds(syl);
+      const allowedOnsets = new Set(['', ...allowed.onsets]);
+      const allowedRimes = new Set(allowed.rimes);
+      const twins = syl.onset ? introSpellingTwins(syl.onset) : [];
+      const learnedTwins = twins.filter(t => allowedOnsets.has(t));
+      for (const seed of SEEDS) {
+        const item = buildItem(ref, seed, 4, 'north');
+        if (item.kind !== 'assemble') continue;
+        for (const o of item.onsets) {
+          if (!allowedOnsets.has(o)) {
+            problems.push(`${item.key} seed=${seed}: unexpected onset ${o}`);
+          }
+        }
+        for (const rm of item.rimes) {
+          if (!allowedRimes.has(rm)) {
+            problems.push(`${item.key} seed=${seed}: unexpected rime ${rm}`);
+          }
+        }
+        if (
+          learnedTwins.length > 0 &&
+          !item.onsets.some(o => learnedTwins.includes(o))
+        ) {
+          problems.push(`${item.key} seed=${seed}: missing spelling twin`);
+        }
+      }
+    }
+    expect(problems).toEqual([]);
+  });
+
+  it('localizes word options in pickImage/listenPick before deduplicating', () => {
+    const expectedAnswer = { north: 'dứa', central: 'thơm', south: 'thơm' } as const;
+    for (const dialect of DIALECTS) {
+      const ref: ExerciseRef = { type: 'pickImage', target: { kind: 'word', id: 'w32' } };
+      const item = buildItem(ref, 7, 4, dialect);
+      if (item.kind !== 'choice') throw new Error('Expected choice');
+      expect(item.variant).toBe('listenPick');
+      expect(item.answer).toBe(expectedAnswer[dialect]);
+      expect(item.speak).toBe(expectedAnswer[dialect]);
+      expect(item.options).toHaveLength(4);
+      expect(new Set(item.options.map(norm)).size).toBe(4);
+    }
   });
 
   it('letters list contains i and y and buildItem keeps them separate on north listenPick', () => {
@@ -487,10 +545,10 @@ describe('refKey, parseRefKey, helpers', () => {
 
     expect(isResolvable({ type: 'meaning', word: 'w1', dir: 'vi-en' })).toBe(true);
     expect(isResolvable({ type: 'meaning', word: 'w999', dir: 'vi-en' })).toBe(false);
-    // LỆCH VỚI WEB: web returns false for pickImage without image metadata; mobile returns true
+    // Matches web: pickImage without image metadata is not resolvable
     expect(
       isResolvable({ type: 'pickImage', target: { kind: 'syllable', id: 'y2' } }),
-    ).toBe(true);
+    ).toBe(false);
 
     const first = nextLessonAfter({});
     expect(first?.id).toBe(COURSE.units[0].lessons[0].id);

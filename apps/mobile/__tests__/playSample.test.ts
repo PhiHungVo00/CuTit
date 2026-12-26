@@ -28,7 +28,20 @@ jest.mock('@react-native-async-storage/async-storage', () => ({
   },
 }));
 
+class MockGatewayRequestError extends Error {
+  constructor(
+    public readonly kind: string,
+    message: string,
+    public readonly status?: number,
+    public readonly code?: string,
+  ) {
+    super(message);
+    this.name = 'GatewayRequestError';
+  }
+}
+
 jest.mock('@vietlearning/api-client', () => ({
+  GatewayRequestError: MockGatewayRequestError,
   gatewayBaseUrl: () => BASE,
   request: (...args: unknown[]) => mockRequest(...args),
 }));
@@ -387,15 +400,55 @@ describe('playSample – rates, voices, validation, chunking, focus, abort', () 
     expect(mockNative.speak).toHaveBeenCalledTimes(1);
   });
 
-  it('handles missing native module in playRemoteAudio and alerts in playSample', async () => {
+  it('handles missing native module in playRemoteAudio and fails fast in playSample without fetching manifests', async () => {
     mockActiveNative = undefined;
     const audio = loadAudio();
     await expect(audio.playRemoteAudio(`${BASE}/x.wav`)).rejects.toThrow(
       'playback-unavailable',
     );
-    await audio.playSample('Xin chào', { dialect: 'north' });
+    await audio.playSample('Xin chào', { pack: 'u1', dialect: 'north' });
+    expect(mockFetch).not.toHaveBeenCalled();
     expect(mockAlert).toHaveBeenCalledTimes(1);
     expect(isAudioBusy()).toBe(false);
+  });
+
+  it('remembers 503 tts_provider_not_configured so synthesize is only called once per session', async () => {
+    mockNative.speak.mockRejectedValue(new Error('no-tts'));
+    mockRequest.mockRejectedValueOnce(
+      new MockGatewayRequestError(
+        'unavailable',
+        'TTS not configured',
+        503,
+        'tts_provider_not_configured',
+      ),
+    );
+    const audio = loadAudio();
+    await audio.playSample('Một', { dialect: 'north' });
+    await audio.playSample('Hai', { dialect: 'north' });
+    expect(mockRequest).toHaveBeenCalledTimes(1);
+    expect(mockAlert).toHaveBeenCalledTimes(2);
+  });
+
+  it('reuses already-loaded unit pack audio before chung pack when options.pack is omitted', async () => {
+    mockFetch.mockImplementation(async (url: string) => {
+      if (url === `${BASE}/audio/packs/u1-south.json`) {
+        return packResponse({ 'Xin chào': KEY_A });
+      }
+      if (url === `${BASE}/audio/packs/chung-south.json`) {
+        return packResponse({ 'Xin chào': KEY_B });
+      }
+      return packResponse({}, 404);
+    });
+    const audio = loadAudio();
+    await audio.playSample('Xin chào', { pack: 'u1', dialect: 'south' });
+    expect(mockNative.play).toHaveBeenCalledWith(`${BASE}/audio/${KEY_A}.wav`, 1);
+
+    mockNative.play.mockClear();
+    mockFetch.mockClear();
+    mockNative.speak.mockRejectedValueOnce(new Error('no-tts'));
+    await audio.playSample('Xin chào', { dialect: 'south' });
+    expect(mockFetch).not.toHaveBeenCalled();
+    expect(mockNative.play).toHaveBeenCalledWith(`${BASE}/audio/${KEY_A}.wav`, 0.85);
   });
 
   it('playRemoteAudio plays URL at rate 1 and releases audio focus on error', async () => {

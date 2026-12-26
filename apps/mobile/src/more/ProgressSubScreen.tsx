@@ -48,7 +48,7 @@ export function ProgressSubScreen({ open }: SubRouteProps) {
   const days = buildDayLabels();
   const dailySeconds = days.map(day => learning.studySecondsByDay[day.key] ?? 0);
   const stats = {
-    streakDays: getCurrentStreak(learning.xpByDay),
+    streakDays: getCurrentStreak(learning.xpByDay, new Date(), learning.frozenDays),
     weekMinutes: Math.floor(dailySeconds.reduce((sum, sec) => sum + sec, 0) / 60),
     dailyMinutes: dailySeconds.map(sec => Math.floor(sec / 60)),
     levelLabel: levels[(learning.onboarding?.level ?? 0) - 1] ?? '—',
