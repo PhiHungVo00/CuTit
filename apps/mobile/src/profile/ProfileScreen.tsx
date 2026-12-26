@@ -123,10 +123,13 @@ export function ProfileScreen({ onOpen, onOpenRoute }: ProfileScreenProps) {
   const [bannerSize, setBannerSize] = useState({ width: 0, height: 0 });
 
   const streak = getCurrentStreak(learning.xpByDay);
+  const studyMinutes = Math.round(Object.values(learning.studySecondsByDay).reduce((sum, sec) => sum + sec, 0) / 60);
   const stats: StatItem[] = STATS.map(stat => {
     if (stat.key === 'streak') return { ...stat, value: `${streak} ngày` };
+    if (stat.key === 'minutes') return { ...stat, value: `${studyMinutes} phút` };
+    if (stat.key === 'badges') return { ...stat, value: String(learning.badges.length) };
     if (stat.key === 'words') {
-      return { ...stat, value: `${Object.keys(learning.srs).length}` };
+      return { ...stat, value: String(Object.values(learning.srs).filter(card => card.intervalDays >= 6).length) };
     }
     return stat;
   });
@@ -361,7 +364,7 @@ export function ProfileScreen({ onOpen, onOpenRoute }: ProfileScreenProps) {
       </View>
 
       {/* Sổ huy hiệu + XP trong 7 ngày qua */}
-      <ProfileInsights xpByDay={learning.xpByDay} />
+      <ProfileInsights xpByDay={learning.xpByDay} badges={learning.badges} />
 
       {/* Thẻ lối vào (Tiến độ học, Trợ giúp & góp ý) */}
       <View style={styles.linksCard}>

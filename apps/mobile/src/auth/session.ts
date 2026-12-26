@@ -21,6 +21,13 @@ export interface AuthUser {
   providers: AuthProvider[];
 }
 
+const accountLockedListeners = new Set<() => void>();
+
+export function onAccountLocked(listener: () => void) {
+  accountLockedListeners.add(listener);
+  return () => { accountLockedListeners.delete(listener); };
+}
+
 /** Lỗi đã chuẩn hoá, message tiếng Việt ngắn để hiển thị thẳng cho người dùng. */
 export class AuthError extends Error {
   readonly code?: string;
@@ -134,6 +141,7 @@ export function configureAuth(options?: { baseUrl?: string; storage?: KeyValue }
     storage: options?.storage ?? authStorage,
     getToken: () => session.getToken(),
     onUnauthorized: () => session.handleUnauthorized(),
+    onAccountLocked: () => accountLockedListeners.forEach(listener => listener()),
   });
 }
 

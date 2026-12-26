@@ -1,0 +1,70 @@
+import { useEffect, useRef, useState } from 'react';
+import { Image, StyleSheet, Text, View } from 'react-native';
+import { playSample, stopSample } from '../audio/playSample';
+import { useChatVoice } from '../chat/useChatVoice';
+import { useConversation } from '../chat/useConversation';
+import { DetailButton, DetailField } from '../more/DetailParts';
+import { theme } from '../theme';
+
+const mascot = require('../assets/cutit/cutit-noi.webp');
+
+/** Chế độ gọi theo lượt: một bản ghi gửi STT, một lượt hội thoại, rồi đọc câu trả lời. */
+export function TutorCallScreen({ video, onBack }: { video: boolean; onBack(): void }) {
+  const chat = useConversation();
+  const [text, setText] = useState('');
+  const [typing, setTyping] = useState(false);
+  const [speaking, setSpeaking] = useState(false);
+  const spoken = useRef<number>(0);
+  const voice = useChatVoice(message => { chat.send(message); });
+  const messages = chat.conversation.messages;
+  const reply = [...messages].reverse().find(message => message.role === 'tutor' && !message.pending);
+  const failed = messages.at(-1)?.failure;
+  const busy = Boolean(chat.phase || voice.uploading);
+
+  useEffect(() => {
+    if (!reply?.text || reply.mock || spoken.current === reply.id) return;
+    spoken.current = reply.id;
+    let active = true;
+    setSpeaking(true);
+    void playSample(reply.text).finally(() => { if (active) setSpeaking(false); });
+    return () => { active = false; stopSample(); };
+  }, [reply?.id]);
+
+  const status = voice.recording ? 'Đang nghe bạn nói' : busy ? 'Cu Tít đang nghĩ…'
+    : speaking ? 'Cu Tít đang nói…' : 'Mỗi câu nói = 1 lượt';
+
+  return <View style={styles.screen}>
+    <View style={styles.header}>
+      <DetailButton label="Về trang trò chuyện" onPress={onBack} />
+      {chat.remaining && <Text style={styles.caption}>Còn {chat.remaining.turns} lượt hôm nay</Text>}
+    </View>
+    <View style={styles.stage}>
+      <Image source={mascot} style={styles.mascot} />
+      <Text style={styles.title}>Bé Cu Tít</Text>
+      <Text accessibilityLiveRegion="polite" style={styles.caption}>{status}</Text>
+      {video && <Text style={styles.caption}>Cuộc gọi tiếp tục bằng giọng nói.</Text>}
+      {(failed?.text || reply?.text || (typing ? '' : voice.note)) ? <Text style={styles.reply} numberOfLines={6}>
+        {failed?.text || reply?.text || voice.note}
+      </Text> : null}
+    </View>
+    {typing && <DetailField accessibilityLabel="Gõ cho Cu Tít" placeholder="Gõ cho Cu Tít" value={text}
+      onChangeText={setText} maxLength={500} editable={!busy} returnKeyType="send"
+      onSubmitEditing={() => { if (chat.send(text)) setText(''); }} />}
+    <View style={styles.controls}>
+      <DetailButton label={typing ? 'Ẩn bàn phím' : 'Gõ cho Cu Tít'} onPress={() => setTyping(!typing)} />
+      <DetailButton primary label={voice.recording ? 'Dừng' : 'Micro'} disabled={busy} onPress={voice.toggle} />
+      <DetailButton label="Kết thúc" onPress={onBack} />
+    </View>
+  </View>;
+}
+
+const styles = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: theme.colors.canvas, padding: 16, gap: 12 },
+  header: { gap: 8, alignItems: 'flex-start' },
+  stage: { flex: 1, justifyContent: 'center', alignItems: 'center', gap: 8 },
+  mascot: { width: 148, height: 148, resizeMode: 'contain' },
+  title: { fontFamily: theme.fonts.display, fontSize: 32, color: theme.colors.heading },
+  caption: { fontFamily: theme.fonts.body, fontSize: 14, color: theme.colors.inkMuted, textAlign: 'center' },
+  reply: { fontFamily: theme.fonts.display, fontSize: 20, color: theme.colors.ink, textAlign: 'center' },
+  controls: { flexDirection: 'row', justifyContent: 'center', flexWrap: 'wrap', gap: 8 },
+});

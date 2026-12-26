@@ -1,3 +1,4 @@
+import { useReduceMotion } from '../more/deviceSettings';
 import { playSample } from '../audio/playSample';
 import { useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import {
@@ -275,6 +276,7 @@ export function ChatScreen({
   onPhotoStudy,
   onListen = (text, slow) => void playSample(text, { slow, baseRate: 1 }),
 }: ChatScreenProps = {}) {
+  const reduceMotion = useReduceMotion();
   const { width } = useWindowDimensions();
   const narrow = width <= 380;
   const [draft, setDraft] = useState('');
@@ -615,7 +617,7 @@ export function ChatScreen({
       {history && (
         <Modal
           transparent
-          animationType="slide"
+          animationType={reduceMotion ? 'none' : 'slide'}
           onRequestClose={() => setHistory(false)}
         >
           <View style={styles.sheetBackground}>

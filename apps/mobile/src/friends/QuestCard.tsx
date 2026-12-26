@@ -2,6 +2,7 @@
  * Thẻ nhiệm vụ tuần chung của một cặp bạn — khớp `Quest` trong
  * `apps/mfe-learner/src/friends/FriendsPanel.tsx` và `.friend-list` trong `cu-social.css`.
  */
+import { useReduceMotion } from '../more/deviceSettings';
 import { useState } from 'react';
 import {
   ActivityIndicator,
@@ -42,6 +43,7 @@ export function QuestCard({
   onRemove,
   onMessage,
 }: QuestCardProps) {
+  const reduceMotion = useReduceMotion();
   const [confirm, setConfirm] = useState(false);
   const [goalPickerOpen, setGoalPickerOpen] = useState(false);
   const q = friend.quest;
@@ -197,7 +199,7 @@ export function QuestCard({
       <Modal
         visible={goalPickerOpen}
         transparent
-        animationType="fade"
+        animationType={reduceMotion ? 'none' : 'fade'}
         onRequestClose={() => setGoalPickerOpen(false)}
       >
         <Pressable

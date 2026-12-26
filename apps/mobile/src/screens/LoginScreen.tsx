@@ -33,12 +33,13 @@ import {
   login,
   logout,
   register,
+  session,
   type AuthUser,
 } from '../auth/session';
 import { theme } from '../theme';
 
 type Tab = 'login' | 'register';
-type Action = Tab | 'check' | 'logout';
+type Action = Tab | 'check' | 'logout' | 'restore';
 
 const labels = { login: 'Đăng nhập', register: 'Tạo tài khoản' };
 const badUsername =
@@ -80,7 +81,11 @@ function signInError(error: unknown) {
   return (error.code && signInErrors.get(error.code)) || fallback;
 }
 
-export function LoginScreen({ initialTab = 'login' }: { initialTab?: Tab } = {}) {
+export function LoginScreen({ initialTab = 'login', open, onBack }: {
+  initialTab?: Tab;
+  open?(path: string): void;
+  onBack?(): void;
+} = {}) {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [initializing, setInitializing] = useState(true);
   const [busyAction, setBusyAction] = useState<Action | null>(null);
@@ -90,6 +95,7 @@ export function LoginScreen({ initialTab = 'login' }: { initialTab?: Tab } = {})
   const [password, setPassword] = useState('');
   const [suggested, setSuggested] = useState(false);
   const [backupCode, setBackupCode] = useState<string>();
+  const [restoreAt, setRestoreAt] = useState<string>();
   const [usernameError, setUsernameError] = useState<string>();
   const [passwordError, setPasswordError] = useState<string>();
   const [error, setError] = useState<string>();
@@ -197,7 +203,12 @@ export function LoginScreen({ initialTab = 'login' }: { initialTab?: Tab } = {})
         const result = await register(name.data, password);
         setBackupCode(result.backupCode);
       } else {
-        await login(name.data, password);
+        const result = await login(name.data, password);
+        if (result.restorable) {
+          setPassword('');
+          setRestoreAt(result.restorable.deleteAt);
+          return;
+        }
       }
       setUser(await currentUser());
       setPassword('');
@@ -220,6 +231,10 @@ export function LoginScreen({ initialTab = 'login' }: { initialTab?: Tab } = {})
     });
 
   const openPolicy = (path: 'dieu-khoan' | 'quyen-rieng-tu') => {
+    if (open) {
+      open('/' + path);
+      return;
+    }
     Linking.openURL(`https://app.becutit.me/${path}`).catch(() =>
       setError('Chưa mở được trang. Bạn thử lại sau nhé.'),
     );
@@ -248,7 +263,26 @@ export function LoginScreen({ initialTab = 'login' }: { initialTab?: Tab } = {})
       keyboardShouldPersistTaps="handled"
       showsVerticalScrollIndicator={false}
     >
-      {signedIn ? (
+      {restoreAt ? (
+        <>
+          <AuthHero title="Khôi phục tài khoản?" />
+          <AuthCard>
+            <Text style={authStyles.caption}>Tài khoản đang chờ xóa vào {new Date(restoreAt).toLocaleDateString('vi-VN')}.</Text>
+            {error && <AuthMessage error>{error}</AuthMessage>}
+            <AuthButton primary label="Khôi phục tài khoản" disabled={isBusy} onPress={() => run('restore', async () => {
+              await session.restore();
+              setUser(await currentUser());
+              setRestoreAt(undefined);
+              setNotice('Đã khôi phục tài khoản.');
+            })} />
+            <AuthButton label="Không, đăng xuất" disabled={isBusy} onPress={() => run('restore', async () => {
+              await logout();
+              setUser(null);
+              setRestoreAt(undefined);
+            })} />
+          </AuthCard>
+        </>
+      ) : signedIn ? (
         <>
           <AuthCard>
             <Text testID="login-status" style={styles.status}>
@@ -279,7 +313,12 @@ export function LoginScreen({ initialTab = 'login' }: { initialTab?: Tab } = {})
               disabled={isBusy}
               onPress={() =>
                 run('check', async () => {
-                  if (await checkAuth()) setNotice('Phiên đăng nhập hợp lệ.');
+                  try {
+                    if (await checkAuth()) setNotice('Phiên đăng nhập hợp lệ.');
+                  } catch (err) {
+                    if (open && err instanceof AuthError && err.code === 'account_locked') open('/tai-khoan-bi-khoa');
+                    else throw err;
+                  }
                 })
               }
             />
@@ -430,9 +469,12 @@ export function LoginScreen({ initialTab = 'login' }: { initialTab?: Tab } = {})
                 onPress={() => showForgot(true)}
               />
             )}
+            {!isRegister && open && <AuthButton label="Mã khôi phục" disabled={isBusy}
+              onPress={() => open('/cai-dat/tai-khoan')} />}
           </AuthCard>
         </>
       )}
+      {onBack && !restoreAt && <AuthButton label="Quay lại" disabled={isBusy} onPress={onBack} />}
     </ScrollView>
   );
 }

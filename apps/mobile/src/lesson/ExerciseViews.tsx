@@ -9,20 +9,20 @@ import { useEffect, useRef, useState } from 'react';
 import { gatewayBaseUrl, request } from '@vietlearning/api-client';
 import { AssessResponseSchema } from '@vietlearning/contracts/api/speech';
 import { checkSentenceOrder, type SentenceItem } from '@vietlearning/contracts/a8';
-import { analyzeTone, type ToneAnalysisResult } from '../../../../packages/audio-dsp/src/pitch/analyze';
+import type { ToneAnalysisResult } from '../../../../packages/audio-dsp/src/pitch/analyze';
 import { SPEAK_PASS, toneVerdict } from '../../../../packages/audio-dsp/src/pitch/passing';
 import { playSample, stopSample } from '../audio/playSample';
 import { session } from '../auth/session';
 import {
   Alert,
   Image,
-  NativeModules,
   Pressable,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
 import { usePcmRecorder } from '../record/usePcmRecorder';
+import { analyzeRecording } from '../record/analyzeRecording';
 import { theme } from '../theme';
 import {
   displayPiece,
@@ -32,15 +32,11 @@ import {
   type ExerciseResult,
 } from './buildExercise';
 import { ContourChart } from './ContourChart';
-import { findMedia, getTone, sentenceText, TONES, type ToneId } from './contentData';
+import { findMedia, getTone, sentenceText, type ToneId } from './contentData';
 import { SpeakerIcon } from './LessonIcons';
 
 const cutitPraise = require('../assets/cutit/cutit-khen.webp');
 const cutitCoach = require('../assets/cutit/cutit-dong-vien.webp');
-
-const toneReferences = Object.fromEntries(
-  TONES.map(tone => [tone.id, [...tone.contour]]),
-) as Record<ToneId, number[]>;
 
 function LessonImage({ id, onError }: { id: string; onError?(): void }) {
   const image = findMedia(id);
@@ -284,12 +280,14 @@ export function ChoiceExerciseView({
   retryAtEnd,
   onDone,
   onSkip,
+  onListenFallback,
 }: {
   pack?: string;
   item: Extract<ExerciseItem, { kind: 'choice' }>;
   retryAtEnd?: boolean;
   onDone(r: ExerciseResult): void;
   onSkip?(): void;
+  onListenFallback?(fallback: boolean): void;
 }) {
   const [chosen, setChosen] = useState<string | null>(null);
   const [imageFailed, setImageFailed] = useState(false);
@@ -297,6 +295,9 @@ export function ChoiceExerciseView({
   const intro = item.variant === 'pickImage' || item.variant === 'listenPick';
   const listen = item.variant === 'listen' || intro;
   const correct = chosen === item.answer;
+  useEffect(() => {
+    if (item.variant === 'pickImage') onListenFallback?.(!hasImage);
+  }, [item.variant, hasImage, onListenFallback]);
 
   return (
     <View style={styles.exBody}>
@@ -439,15 +440,11 @@ export function ToneExerciseView({
 
   useEffect(() => {
     if (!recorder.result) return;
-    const { path, sampleRate } = recorder.result;
     let current = true;
     setBusy(true);
     setAnalysisError(false);
-    const read = NativeModules.CuTitRecord as { samples(path: string): Promise<number[]> };
-    void read.samples(path).then(samples => {
-      if (!current) return;
-      const pcm = Float32Array.from(samples, sample => sample / 32768);
-      setAnalysis(analyzeTone({ pcm, sampleRate, target: item.tone, references: toneReferences }));
+    void analyzeRecording(recorder.result, item.tone).then(value => {
+      if (current) setAnalysis(value);
     }).catch(() => {
       if (current) setAnalysisError(true);
     }).finally(() => {
@@ -806,12 +803,13 @@ export function SpeakExerciseView({
   item: Extract<ExerciseItem, { kind: 'speak' }>;
   pack?: string;
   onDone(result: ExerciseResult): void;
-  onSkip(): void;
+  onSkip(why?: 'unavailable'): void;
 }) {
   const recorder = usePcmRecorder({ discardAfterUse: true });
   const [result, setResult] = useState<ExerciseResult>();
   const [message, setMessage] = useState('');
   const [sending, setSending] = useState(false);
+  const [unavailable, setUnavailable] = useState(false);
   const consent = useRef(false);
   const recording = recorder.state === 'recording';
 
@@ -843,6 +841,7 @@ export function SpeakExerciseView({
       });
       if (abort.signal.aborted) return;
       if (data.mock) {
+        setUnavailable(true);
         setMessage('Máy chủ chưa chấm được giọng nói. Bạn có thể thử lại hoặc bỏ qua.');
         return;
       }
@@ -871,6 +870,7 @@ export function SpeakExerciseView({
       stopSample();
       setResult(undefined);
       setMessage('');
+      setUnavailable(false);
       void recorder.start();
     };
     if (consent.current) start();
@@ -898,7 +898,8 @@ export function SpeakExerciseView({
         <FeedbackBox correct={result.correct} title={result.correct ? 'Đọc tốt lắm!' : 'Mình thử lại nhé!'}
           body={`Điểm phát âm: ${result.score}/100`} onNext={() => onDone(result)} />
       ) : (
-        <QuietButton label="🤫 Không nói được lúc này" fullWidth muted disabled={recording || sending} onPress={onSkip} />
+        <QuietButton label={unavailable ? 'Bỏ qua' : '🤫 Không nói được lúc này'} fullWidth muted
+          disabled={recording || sending} onPress={() => onSkip(unavailable ? 'unavailable' : undefined)} />
       )}
     </View>
   );

@@ -5,9 +5,9 @@
  */
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { calculateSM2 } from '@vietlearning/shared';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import type { Dialect } from '../audio/playSample';
-import type { ToneId } from './contentData';
+import { COURSE, TONES, type ToneId } from './contentData';
 import type { SessionState } from './lessonSession';
 
 const STORAGE_KEY = 'cutit_rn_learning_v1';
@@ -38,8 +38,11 @@ export interface LessonRecord {
 
 export interface LearningState {
   xpByDay: Record<string, number>;
+  studySecondsByDay: Record<string, number>;
+  reviewedQuestDay?: string;
   lessons: Record<string, LessonRecord>;
   testedOut: Record<string, string>;
+  badges: string[];
   onboarding?: { goal: string; nativeLang: string; dialect: Dialect; level: number; skipIntro: boolean };
   lessonsDone: number;
   drafts: Record<string, SessionState>;
@@ -52,8 +55,10 @@ export interface LearningState {
 
 const initialState = (): LearningState => ({
   xpByDay: {},
+  studySecondsByDay: {},
   lessons: {},
   testedOut: {},
+  badges: [],
   lessonsDone: 0,
   drafts: {},
   freezes: 0,
@@ -139,7 +144,32 @@ function emit() {
 
 let writing = Promise.resolve();
 
+// Điều kiện huy hiệu như packages/state/src/badges.ts, tính từ tiến độ trên máy.
+function updateBadges() {
+  const earned = new Set(state.badges);
+  const longTerm = Object.values(state.srs).filter(card => card.intervalDays >= 21).length;
+  if (longTerm >= 25) earned.add('cards25');
+  if (longTerm >= 100) earned.add('cards100');
+  if (TONES.every(tone => {
+    const stats = state.toneStats[tone.id];
+    return stats && stats.n >= 3 && stats.sum / stats.n >= 80;
+  })) earned.add('tones80');
+  if (Object.keys(state.testedOut).length) earned.add('testout');
+  for (const unit of COURSE.units.filter(item => item.group !== 'intro')) {
+    const lessons = unit.lessons.filter(lesson => !lesson.roleplay);
+    if (state.testedOut[unit.id] || (lessons.length && lessons.every(lesson => state.lessons[lesson.id]))) {
+      earned.add('unit:' + unit.id);
+    }
+    if (unit.lessons.some(lesson => lesson.roleplay && (state.lessons[lesson.id]?.best ?? 0) >= 0.6)) earned.add('roleplay');
+  }
+  if (earned.size !== state.badges.length) {
+    state = { ...state, badges: [...earned] };
+    emit();
+  }
+}
+
 function persist() {
+  updateBadges();
   const snapshot = JSON.stringify(state);
   writing = writing.then(() => AsyncStorage.setItem(STORAGE_KEY, snapshot)).catch(() => undefined);
 }
@@ -153,8 +183,11 @@ function hydrate(): Promise<void> {
         const parsed = JSON.parse(raw) as Partial<LearningState>;
         state = {
           xpByDay: parsed.xpByDay ?? {},
+          studySecondsByDay: parsed.studySecondsByDay ?? {},
+          reviewedQuestDay: parsed.reviewedQuestDay,
           lessons: parsed.lessons ?? {},
           testedOut: parsed.testedOut ?? {},
+          badges: parsed.badges ?? [],
           onboarding: parsed.onboarding,
           lessonsDone: parsed.lessonsDone ?? 0,
           drafts: parsed.drafts ?? {},
@@ -168,10 +201,12 @@ function hydrate(): Promise<void> {
         };
       }
       hydrated = true;
+      updateBadges();
       emit();
     })
     .catch(() => {
       hydrated = true;
+      emit();
     })
     .finally(() => {
       hydrating = null;
@@ -219,6 +254,25 @@ export function getLearningState(): LearningState {
   return state;
 }
 
+export function addStudySeconds(seconds: number, day: string): void {
+  if (!hydrated) {
+    void hydrate().then(() => addStudySeconds(seconds, day));
+    return;
+  }
+  state = { ...state, studySecondsByDay: {
+    ...state.studySecondsByDay,
+    [day]: (state.studySecondsByDay[day] ?? 0) + seconds,
+  } };
+  emit();
+  persist();
+}
+
+export function completeReviewQuest(day: string): void {
+  state = { ...state, reviewedQuestDay: day };
+  emit();
+  persist();
+}
+
 export function useLearningState(): LearningState {
   const [snap, setSnap] = useState<LearningState>(state);
   useEffect(() => {
@@ -231,6 +285,16 @@ export function useLearningState(): LearningState {
     };
   }, []);
   return snap;
+}
+
+function subscribeLearning(listener: () => void) {
+  listeners.add(listener);
+  return () => { listeners.delete(listener); };
+}
+
+export function useLearningReady() {
+  useEffect(() => { void hydrate(); }, []);
+  return useSyncExternalStore(subscribeLearning, () => hydrated);
 }
 
 export function addXp(amount: number, now = new Date()): void {

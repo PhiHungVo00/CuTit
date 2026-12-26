@@ -18,6 +18,8 @@ import { CuIcon, type CuIconId } from '../ui/CuIcon';
 import { MoreBackButton, MoreIcon, MoreZoneHeader } from './MoreParts';
 import type { SubRouteProps } from './index';
 import { ExerciseSettings } from './SettingsPages';
+import { updateDeviceSettings, useDeviceSettings } from './deviceSettings';
+import { DetailText } from './DetailParts';
 import { request } from '@vietlearning/api-client';
 import { AppVersionResponseSchema } from '@vietlearning/contracts/api/appVersion';
 
@@ -207,6 +209,12 @@ const DIALECT_LABELS: Record<Dialect, string> = { north: 'Bắc', central: 'Trun
 
 export function StudySettingsSubScreen({ onBack }: SubRouteProps) {
   const [prefs, setPrefs] = useState<SpeechPreferences>();
+  const settings = useDeviceSettings();
+  const [error, setError] = useState('');
+  const apply = (patch: Parameters<typeof updateDeviceSettings>[0]) => {
+    setError('');
+    void updateDeviceSettings(patch).catch(() => setError('Chưa lưu được cài đặt.'));
+  };
   useEffect(() => { void getSpeechPreferences().then(setPrefs); }, []);
 
   const update = (next: SpeechPreferences) => {
@@ -250,6 +258,18 @@ export function StudySettingsSubScreen({ onBack }: SubRouteProps) {
             onPress={() => void playSample('Xin chào, mình là Bé Cu Tít. Hôm nay mình cùng học tiếng Việt nhé!', { baseRate: 1 })}>
             <Text style={styles.rowTitle}>Nghe thử</Text>
           </Pressable>
+          <Text style={styles.insetTitle}>Gia sư</Text>
+          <View style={styles.preferenceRow} accessibilityRole="radiogroup" accessibilityLabel="Tính cách gia sư">
+            {choice('Bé Cu Tít', settings.persona === 'be_cu_tit', () => apply({ persona: 'be_cu_tit' }))}
+            {choice('Cô giáo', settings.persona === 'co_giao', () => apply({ persona: 'co_giao' }))}
+          </View>
+          <Text style={styles.rowTitle}>Mức sửa lỗi</Text>
+          <View style={styles.preferenceRow} accessibilityRole="radiogroup" accessibilityLabel="Mức sửa lỗi">
+            {choice('Nhẹ nhàng', settings.correctionLevel === 'gentle', () => apply({ correctionLevel: 'gentle' }))}
+            {choice('Kỹ', settings.correctionLevel === 'strict', () => apply({ correctionLevel: 'strict' }))}
+            {choice('Tắt', settings.correctionLevel === 'off', () => apply({ correctionLevel: 'off' }))}
+          </View>
+          {error && <DetailText>{error}</DetailText>}
           <ExerciseSettings />
         </View>
       ) : null}

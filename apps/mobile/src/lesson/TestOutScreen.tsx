@@ -24,6 +24,7 @@ export function TestOutScreen({ unitId, onBack, onOpen }: {
 }) {
   const unit = COURSE.units.find(item => item.id === unitId);
   const count = unit?.testOut.filter(ref => ref.type !== 'teach').length ?? 0;
+  const visible = Boolean(unit && count && (unit.group !== 'intro' || unit.reviewed));
   const saveKey = 'kiem-tra:' + unitId;
   const [phase, setPhase] = useState<Phase>({ kind: 'loading' });
 
@@ -31,7 +32,7 @@ export function TestOutScreen({ unitId, onBack, onOpen }: {
     let active = true;
     void loadLessonDraft(saveKey).then(draft => {
       if (!active) return;
-      const valid = draft && unit && draft.maxRetries === 0 &&
+      const valid = draft && unit && visible && draft.maxRetries === 0 &&
         unit.testOut.every((ref, slot) => draft.queue[slot]?.key === refKey(ref));
       if (valid && draft.done && draft.pending.length) {
         setPhase({ kind: 'run', draft: resumePending(draft) });
@@ -42,9 +43,9 @@ export function TestOutScreen({ unitId, onBack, onOpen }: {
       }
     });
     return () => { active = false; };
-  }, [saveKey, unit]);
+  }, [saveKey, unit, visible]);
 
-  if (!unit || !count) {
+  if (!unit || !visible) {
     return <ScrollView contentContainerStyle={styles.page}>
       <Text style={styles.title}>Không tìm thấy bài học này.</Text>
       <Action label="Về lộ trình" onPress={onBack} />
@@ -52,9 +53,11 @@ export function TestOutScreen({ unitId, onBack, onOpen }: {
   }
   if (phase.kind === 'loading') return null;
   if (phase.kind === 'run') {
-    return <SessionRunner refs={unit.testOut} seedKey={saveKey} title={unit.title}
+    return <SessionRunner refs={unit.testOut} seedKey={saveKey} title={unit.title} pack={unit.id}
       maxRetries={0} initialState={phase.draft}
-      onClose={onBack} onStateChange={draft => saveLessonDraft(saveKey, draft)}
+      onClose={onBack} onStateChange={draft => {
+        if (!draft.done || draft.pending.length) saveLessonDraft(saveKey, draft);
+      }}
       onFinish={(outcome, draft) => {
         if (outcome.pending) {
           setPhase({ kind: 'pending', draft });
@@ -102,6 +105,7 @@ export function TestOutScreen({ unitId, onBack, onOpen }: {
     : `Còn ${pending?.pending} câu ${skill} chưa làm. Câu bỏ qua không tính sai, nhưng bài kiểm tra chưa có kết quả. Lúc ${skill} được, vào lại để làm nốt.`;
   return <ScrollView contentContainerStyle={styles.page}>
     <Text accessibilityRole="header" style={styles.title}>Kiểm tra vượt “{unit.title}”</Text>
+    {!pending && <Text style={styles.rules}>{count} câu, không làm lại câu sai. Đúng từ {PASS * 100}% trở lên là vượt unit: mọi bài trong unit được tính là đã xong.</Text>}
     <View style={[styles.panel, styles.result]}>
       <Image source={phase.kind === 'result' && phase.passed ? happy : coach} style={styles.mascot} />
       <Text accessibilityLiveRegion="polite" style={styles.resultText}>{message}</Text>

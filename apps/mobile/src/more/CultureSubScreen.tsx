@@ -1,3 +1,4 @@
+import { useReduceMotion } from './deviceSettings';
 import { playSample } from '../audio/playSample';
 /**
  * Màn Cẩm nang văn hóa (`/van-hoa`) — dựng theo web `CultureGuideScreen.tsx`
@@ -81,6 +82,7 @@ async function askCulture(question: string): Promise<AskState> {
 }
 
 export function CultureSubScreen({ onBack, open }: SubRouteProps) {
+  const reduceMotion = useReduceMotion();
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState(ALL);
   const [question, setQuestion] = useState('');
@@ -119,7 +121,7 @@ export function CultureSubScreen({ onBack, open }: SubRouteProps) {
       if (y !== undefined) {
         scrollRef.current?.scrollTo({
           y: Math.max(0, listOffsetY.current + y - 80),
-          animated: true,
+          animated: !reduceMotion,
         });
       }
     }, 60);

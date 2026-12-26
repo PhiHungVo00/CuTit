@@ -77,7 +77,12 @@ function Gate({ title, friendsOnly, children, onBack, open }: SubRouteProps & {
         }
       }).catch(() => { if (active) setFailed(true); });
     };
-    const off = session.onUserChange(() => { if (active) setRevision(value => value + 1); });
+    const off = session.onUserChange(() => {
+      if (!active) return;
+      setMe(undefined);
+      setFailed(false);
+      setRevision(value => value + 1);
+    });
     fetchMe();
     return () => { active = false; off(); controller.abort(); };
   }, [revision, friendsOnly]);

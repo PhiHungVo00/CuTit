@@ -3,13 +3,14 @@ import { Alert, Platform } from 'react-native';
 import { GatewayRequestError } from '@vietlearning/api-client';
 import { usePcmRecorder } from '../record/usePcmRecorder';
 import { transcribe } from './chatGateway';
+import { updateDeviceSettings, useDeviceSettings } from '../more/deviceSettings';
 
 export function useChatVoice(onTranscript: (text: string) => void) {
-  const recorder = usePcmRecorder();
+  const recorder = usePcmRecorder({ discardAfterUse: true });
   const { start, stop, result, state, error } = recorder;
   const [note, setNote] = useState('');
   const [uploading, setUploading] = useState(false);
-  const consent = useRef(false);
+  const { voiceConsent } = useDeviceSettings();
   const request = useRef<AbortController | null>(null);
   const receive = useRef(onTranscript);
   receive.current = onTranscript;
@@ -34,7 +35,7 @@ export function useChatVoice(onTranscript: (text: string) => void) {
     void transcribe(result.path, controller.signal)
       .then(({ text, mock }) => {
         if (controller.signal.aborted) return;
-        if (text) receive.current(text);
+        if (text && !mock) receive.current(text);
         setNote(
           mock
             ? 'Chữ mẫu: dịch vụ nhận dạng giọng nói chưa được nối.'
@@ -74,7 +75,7 @@ export function useChatVoice(onTranscript: (text: string) => void) {
       setNote('Thiết bị này không thu âm được trong ứng dụng. Hãy gõ chữ.');
       return;
     }
-    if (consent.current) {
+    if (voiceConsent) {
       void start();
       return;
     }
@@ -86,8 +87,8 @@ export function useChatVoice(onTranscript: (text: string) => void) {
         {
           text: 'Đồng ý, ghi âm',
           onPress: () => {
-            consent.current = true;
-            void start();
+            void updateDeviceSettings({ voiceConsent: true }).then(start)
+              .catch(() => setNote('Chưa lưu được cài đặt. Hãy thử lại.'));
           },
         },
       ],

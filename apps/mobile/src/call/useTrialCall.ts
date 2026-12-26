@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { configureGateway, GatewayRequestError } from '@vietlearning/api-client';
+import { GatewayRequestError } from '@vietlearning/api-client';
+import { AppState, PermissionsAndroid, Platform } from 'react-native';
 import { createRealtime, createSocialRest } from '@vietlearning/api-client/social';
 import type { CallJoinInfo, CallParticipant, WsServerFrame } from '@vietlearning/contracts/api';
 import type { MediaStream as NativeStream } from 'react-native-webrtc';
@@ -10,6 +11,7 @@ import { createNativePeer, openMicrophone, readAudioStats, stopMicrophone, type 
 
 type Status = 'signed-out' | 'loading' | 'ready' | 'calling' | 'ringing' | 'connecting' | 'connected' | 'ended' | 'error';
 type Friend = { id: string; name: string };
+export type CallTarget = { callId?: string; conversationId?: string; video: boolean; accept?: boolean };
 type CallView = {
   status: Status;
   detail: string | null;
@@ -17,6 +19,8 @@ type CallView = {
   peerName: string | null;
   muted: boolean;
   stats: CallStats | null;
+  video: boolean;
+  streams: Record<string, NativeStream>;
 };
 
 type CallFrame = Extract<WsServerFrame, { t: 'call.state' | 'call.signal' | 'call.end' }>;
@@ -29,6 +33,7 @@ type Attempt = {
   stream: NativeStream | null;
   mesh: MeshTransport | null;
   peer: PcLike | null;
+  video: boolean;
   participants: CallParticipant[] | null;
   early: CallFrame[];
   receiveSignal?: (from: string, data: Signal['data']) => void;
@@ -37,7 +42,7 @@ type Attempt = {
 };
 
 const initialView: CallView = {
-  status: 'loading', detail: null, friends: [], peerName: null, muted: false, stats: null,
+  status: 'loading', detail: null, friends: [], peerName: null, muted: false, stats: null, video: false, streams: {},
 };
 const endDetails: Record<Extract<CallFrame, { t: 'call.end' }>['reason'], string> = {
   hangup: 'Cuộc gọi đã kết thúc.',
@@ -56,11 +61,11 @@ function describeError(error: unknown): string {
   return error instanceof Error ? error.message : 'Không thể thực hiện cuộc gọi.';
 }
 
-function newAttempt(id: string | null, exit: Exit, cid?: string): Attempt {
-  return { id, cid, exit, stream: null, mesh: null, peer: null, participants: null, early: [] };
+function newAttempt(id: string | null, exit: Exit, cid?: string, video = false): Attempt {
+  return { id, cid, exit, video, stream: null, mesh: null, peer: null, participants: null, early: [] };
 }
 
-function createTrialCall(publish: (view: CallView) => void) {
+function createTrialCall(publish: (view: CallView) => void, target?: CallTarget) {
   const rest = createSocialRest();
   let view = initialView;
   let closed = false;
@@ -71,6 +76,7 @@ function createTrialCall(publish: (view: CallView) => void) {
   let friendsLoaded = false;
   let onlineTimer: ReturnType<typeof setTimeout> | undefined;
   let active: Attempt | null = null;
+  let started = false;
 
   function update(next: Partial<CallView>) {
     if (closed) return;
@@ -99,13 +105,17 @@ function createTrialCall(publish: (view: CallView) => void) {
     } finally {
       stopMicrophone(call.stream);
       if (tellGateway && call.id) exitCall(call.id, call.exit, preferRest);
-      update({ status, detail, muted: false });
+      update({ status, detail, muted: false, streams: {} });
     }
   }
 
   function applyParticipants(call: Attempt, participants: CallParticipant[]) {
     call.participants = participants;
     const ids = participants.filter((p) => p.state === 'joined').map((p) => p.userId);
+    const peer = participants.find(p => p.userId !== selfId && p.state === 'joined')
+      ?? participants.find(p => p.userId !== selfId);
+    if (peer && !view.peerName) update({ peerName: peer.displayName });
+    if (call.video) update({ streams: Object.fromEntries(Object.entries(view.streams).filter(([id]) => ids.includes(id))) });
     if (ids.some((id) => id !== selfId) && view.status === 'calling') {
       update({ status: 'connecting', detail: 'Đang kết nối âm thanh…' });
       timeConnection(call);
@@ -133,12 +143,13 @@ function createTrialCall(publish: (view: CallView) => void) {
   function onFrame(frame: WsServerFrame) {
     if (frame.t === 'call.invite') {
       if (active?.id === frame.callId) return;
-      if (active || frame.kind !== 'voice') {
+      if (active) {
         exitCall(frame.callId, 'decline');
         return;
       }
-      active = newAttempt(frame.callId, 'decline', frame.cid);
-      update({ status: 'ringing', detail: 'Có cuộc gọi đến.', peerName: frame.from.displayName, muted: false, stats: null });
+      active = newAttempt(frame.callId, 'decline', frame.cid, frame.kind === 'video');
+      update({ status: 'ringing', detail: 'Có cuộc gọi đến.', peerName: frame.from.displayName, muted: false,
+        stats: null, video: active.video });
     } else if (active && (frame.t === 'call.state' || frame.t === 'call.signal' || frame.t === 'call.end')) {
       try {
         receiveCallFrame(active, frame);
@@ -156,6 +167,20 @@ function createTrialCall(publish: (view: CallView) => void) {
     socket = null;
   }
 
+  function ready() {
+    if (active || !friendsLoaded || socket?.state !== 'online') return;
+    if (target?.callId) {
+      active = newAttempt(target.callId, 'decline', undefined, target.video);
+      update({ status: 'ringing', detail: null, video: target.video });
+      if (target.accept) void accept();
+    } else if (target?.conversationId && !started) {
+      started = true;
+      void startCall(undefined, target.conversationId, target.video);
+    } else {
+      update({ status: 'ready', detail: null });
+    }
+  }
+
   function openSocket(owner: string) {
     const ws = createRealtime({
       getToken: () => session.getAccountToken(owner),
@@ -170,7 +195,7 @@ function createTrialCall(publish: (view: CallView) => void) {
       ws.onState((state) => {
         if (state === 'online') {
           clearTimeout(onlineTimer);
-          if (friendsLoaded && !active) update({ status: 'ready', detail: null });
+          ready();
         } else if (state === 'reconnecting') {
           if (active) finish('error', 'Đã mất kết nối báo hiệu.');
           else update({ status: 'loading', detail: 'Đang kết nối lại Gateway…' });
@@ -199,6 +224,7 @@ function createTrialCall(publish: (view: CallView) => void) {
     closeSocket();
     selfId = null;
     friendsLoaded = false;
+    started = false;
     update(initialView);
     try {
       const user = await currentUser();
@@ -208,27 +234,34 @@ function createTrialCall(publish: (view: CallView) => void) {
         return;
       }
       selfId = user.userId;
-      // Social REST and the rest of the API client use the same session as login.
-      configureGateway({
-        getToken: async () => {
-          const current = await currentUser();
-          return current?.kind === 'account' ? session.getAccountToken(current.userId) : null;
-        },
-        onUnauthorized: async () => (await currentUser())?.kind === 'account' && session.handleUnauthorized(),
-      });
+      const me = await rest.getSocialMe(request.signal);
+      if (request.signal.aborted) return;
+      if (me.chatAvailable === false || me.ineligible) {
+        update({ status: 'error', detail: 'Mở Tin nhắn để kiểm tra điều kiện gọi.' });
+        return;
+      }
       openSocket(user.userId);
-      const { friends } = await rest.listFriends(undefined, request.signal);
+      const friends = target ? [] : (await rest.listFriends(undefined, request.signal)).friends;
       if (request.signal.aborted) return;
       friendsLoaded = true;
       update({ friends: friends.map(({ id, displayName }) => ({ id, name: displayName })) });
-      if (!active && socket?.state === 'online') update({ status: 'ready', detail: null });
+      ready();
     } catch (error) {
       if (!request.signal.aborted && !active) update({ status: 'error', detail: describeError(error) });
     }
   }
 
   async function attachMicrophone(call: Attempt) {
-    const stream = await openMicrophone();
+    if (Platform.OS === 'android') {
+      const permissions = [PermissionsAndroid.PERMISSIONS.RECORD_AUDIO];
+      const requested = call.video ? [...permissions, PermissionsAndroid.PERMISSIONS.CAMERA] : permissions;
+      const result = await PermissionsAndroid.requestMultiple(requested);
+      if (!requested.every(permission => result[permission] === PermissionsAndroid.RESULTS.GRANTED)) {
+        throw new Error(call.video ? 'Cần cấp quyền micro và camera.' : 'Cần cấp quyền micro.');
+      }
+    }
+    if (!isCurrent(call)) return false;
+    const stream = await openMicrophone(call.video);
     if (!isCurrent(call)) {
       stopMicrophone(stream);
       return false;
@@ -243,27 +276,30 @@ function createTrialCall(publish: (view: CallView) => void) {
     if (!ws || !selfId) throw new Error('Đã mất kết nối báo hiệu.');
     const ice = await rest.getIceServers(id).catch(() => null);
     if (!isCurrent(call)) return;
-    let initialDescriptionSent = false;
-    const pendingIce: Signal['data'][] = [];
+    const descriptions = new Set<string>();
+    const pendingIce = new Map<string, Signal['data'][]>();
     const mesh = new MeshTransport({
       selfId,
-      createPc: () => {
+      createPc: (_config, peerId) => {
         const pc = createNativePeer({ iceServers: ice?.iceServers.length ? ice.iceServers : info.iceServers });
         call.peer = pc;
-        initialDescriptionSent = false;
-        pendingIce.length = 0;
+        descriptions.delete(peerId);
+        pendingIce.delete(peerId);
         return pc;
       },
       send: (to, data) => {
         if (!isCurrent(call)) return;
-        if (data.candidate && !initialDescriptionSent) {
-          if (pendingIce.length < 64) pendingIce.push(data);
+        if (data.candidate && !descriptions.has(to)) {
+          const queued = pendingIce.get(to) ?? [];
+          if (queued.length < 64) queued.push(data);
+          pendingIce.set(to, queued);
           return;
         }
         ws.send({ t: 'call.signal', callId: id, to, data });
-        if (data.description && !initialDescriptionSent) {
-          initialDescriptionSent = true;
-          for (const candidate of pendingIce.splice(0)) ws.send({ t: 'call.signal', callId: id, to, data: candidate });
+        if (data.description && !descriptions.has(to)) {
+          descriptions.add(to);
+          for (const candidate of pendingIce.get(to) ?? []) ws.send({ t: 'call.signal', callId: id, to, data: candidate });
+          pendingIce.delete(to);
         }
       },
       onSignal: (receive) => {
@@ -281,6 +317,11 @@ function createTrialCall(publish: (view: CallView) => void) {
       return;
     }
     call.mesh = mesh;
+    mesh.on('track', ({ userId, stream: remote }) => {
+      if (isCurrent(call) && call.video) {
+        update({ streams: { ...view.streams, [userId]: remote as unknown as NativeStream } });
+      }
+    });
     mesh.on('participants', (participants) => {
       if (!isCurrent(call)) return;
       if (participants.some((peer) => peer.state === 'connected')) {
@@ -312,18 +353,20 @@ function createTrialCall(publish: (view: CallView) => void) {
     }, 25_000);
   }
 
-  async function startCall(friendId: string) {
+  async function startCall(friendId?: string, conversationId?: string, video = false) {
     if (active || socket?.state !== 'online') return;
     const friend = view.friends.find((candidate) => candidate.id === friendId);
-    if (!friend) return;
-    const call = newAttempt(null, 'leave');
+    if (!friend && !conversationId) return;
+    const call = newAttempt(null, 'leave', conversationId, video);
     const owner = selfId;
     active = call;
-    update({ status: 'calling', detail: 'Đang gọi…', peerName: friend.name, muted: false, stats: null });
+    update({ status: 'calling', detail: 'Đang gọi…', peerName: friend?.name ?? null, muted: false, stats: null, video, streams: {} });
     try {
-      const conversation = await rest.createDm(friendId);
+      const conversation = conversationId ? await rest.getConversation(conversationId) : await rest.createDm(friend!.id);
+      if (!isCurrent(call)) return;
+      update({ peerName: conversation.peer?.displayName ?? conversation.title ?? friend?.name ?? null });
       if (!isCurrent(call) || !await attachMicrophone(call) || !call.stream) return;
-      const result = await rest.startCall({ conversationId: conversation.id, kind: 'voice' });
+      const result = await rest.startCall({ conversationId: conversation.id, kind: video ? 'video' : 'voice' });
       if (!isCurrent(call)) {
         exitCall(result.callId, 'leave', true, owner);
         return;
@@ -342,13 +385,10 @@ function createTrialCall(publish: (view: CallView) => void) {
   async function accept() {
     const call = active;
     const id = call?.id;
-    if (!call?.cid || !id || view.status !== 'ringing' || socket?.state !== 'online') return;
+    if (!call || !id || view.status !== 'ringing' || socket?.state !== 'online') return;
     update({ status: 'connecting', detail: 'Đang kết nối âm thanh…' });
     const owner = selfId;
     try {
-      const conversation = await rest.getConversation(call.cid);
-      if (!isCurrent(call)) return;
-      if (conversation.kind !== 'dm') throw new Error('Bản thử chỉ hỗ trợ gọi trực tiếp giữa hai người.');
       if (!await attachMicrophone(call) || !call.stream) return;
       call.exit = 'leave';
       timeConnection(call);
@@ -358,6 +398,7 @@ function createTrialCall(publish: (view: CallView) => void) {
         return;
       }
       call.participants ??= result.participants;
+      applyParticipants(call, call.participants);
       await connectMedia(call, id, result.join, call.stream);
     } catch (error) {
       if (isCurrent(call)) finish('error', describeError(error));
@@ -389,7 +430,7 @@ function createTrialCall(publish: (view: CallView) => void) {
   };
 }
 
-export function useTrialCall(): CallView & {
+export function useTrialCall(target?: CallTarget): CallView & {
   refresh(): void;
   startCall(friendId: string): void;
   accept(): void;
@@ -400,11 +441,15 @@ export function useTrialCall(): CallView & {
   const [view, setView] = useState<CallView>(initialView);
   const controller = useRef<ReturnType<typeof createTrialCall> | null>(null);
   useEffect(() => {
-    const trial = createTrialCall(setView);
+    const trial = createTrialCall(setView, target);
     controller.current = trial;
     void trial.refresh();
+    const off = session.onUserChange(() => { trial.hangUp(); void trial.refresh(); });
+    const app = AppState.addEventListener('change', state => { if (state === 'background') trial.hangUp(); });
     return () => {
       controller.current = null;
+      app.remove();
+      off();
       trial.close();
     };
   }, []);

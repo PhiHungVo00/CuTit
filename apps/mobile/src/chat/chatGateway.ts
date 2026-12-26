@@ -21,6 +21,8 @@ import {
 } from '@vietlearning/contracts/api/chat';
 import { TranscribeResponseSchema } from '@vietlearning/contracts/api/endpoints';
 import { session, type AuthUser } from '../auth/session';
+import { readDeviceSettings } from '../more/deviceSettings';
+import { getSpeechPreferences } from '../audio/playSample';
 
 type Done = Extract<ChatEvent, { type: 'done' }>;
 type Owner = Pick<AuthUser, 'userId' | 'kind'>;
@@ -49,8 +51,12 @@ export async function sendTurn(
   onEvent: (event: ChatEvent) => void,
   signal: AbortSignal,
 ): Promise<Done> {
+  const [settings, speech] = await Promise.all([readDeviceSettings(), getSpeechPreferences()]);
   const parsed = VoiceTurnRequestSchema.safeParse({
     ...input,
+    persona: settings.persona,
+    correctionLevel: settings.correctionLevel,
+    dialect: speech.dialect,
     supportedBlocks: InteractiveBlockType.options,
   });
   if (!parsed.success)

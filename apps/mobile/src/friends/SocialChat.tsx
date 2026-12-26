@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Alert, AppState, View } from 'react-native';
+import { Alert, AppState, StyleSheet, Text, View } from 'react-native';
 import { createRealtime } from '@vietlearning/api-client/social';
 import { CHAT_LIMITS, REPORT_REASONS, type Conversation, type Message, type ReportCreate } from '@vietlearning/contracts/api/chat-social';
 import type { FriendQuest } from '@vietlearning/contracts/api/friends';
@@ -7,8 +7,10 @@ import { authErrorMessage, session } from '../auth/session';
 import { DetailButton, DetailCard, DetailField, DetailPage, DetailText } from '../more/DetailParts';
 import { theme } from '../theme';
 import { social, useSocialAction, type SocialProps } from './SocialRoutes';
+import { ChatAttachment } from './ChatAttachment';
 
 const conversationTitle = (conversation: Conversation) => conversation.title ?? conversation.peer?.displayName ?? 'Tin nhắn';
+type GroupMember = Awaited<ReturnType<typeof social.listGroupMembers>>['members'][number];
 
 export function InboxPage({ onBack, open }: SocialProps) {
   const [items, setItems] = useState<Conversation[]>();
@@ -114,6 +116,7 @@ export function ConversationPage({ cid, onBack, open }: ChatProps) {
   const [group, setGroup] = useState(false);
   const [report, setReport] = useState<Target>();
   const [blocked, setBlocked] = useState(false);
+  const [connection, setConnection] = useState('Đang kết nối…');
   const sentReads = useRef(0);
   const draftId = useRef<{ text: string; id: string } | null>(null);
   const send = useSocialAction();
@@ -138,10 +141,10 @@ export function ConversationPage({ cid, onBack, open }: ChatProps) {
         if (!signal.aborted && number === requestNumber) setError(authErrorMessage(err));
       }
     };
+    let owner: string | undefined;
     const realtime = createRealtime({
       build: 1,
-      getToken: () => session.getToken(),
-      refreshToken: async () => await session.handleUnauthorized() ? session.getToken() : null,
+      getToken: async () => owner ? session.getAccountToken(owner) : null,
       visibility: {
         isVisible: () => AppState.currentState === 'active',
         subscribe: callback => {
@@ -150,7 +153,10 @@ export function ConversationPage({ cid, onBack, open }: ChatProps) {
         },
       },
     });
-    const offState = realtime.onState(state => { if (state === 'online') void load(); });
+    const offState = realtime.onState(state => {
+      setConnection(state === 'online' ? '' : state === 'reconnecting' ? 'Đang kết nối lại…' : 'Đang kết nối…');
+      if (state === 'online') void load();
+    });
     const offFrame = realtime.on(frame => {
       if (signal.aborted) return;
       if (frame.t === 'msg' && frame.message.cid === cid) setMessages(current => mergeMessages(current, [frame.message]));
@@ -161,9 +167,14 @@ export function ConversationPage({ cid, onBack, open }: ChatProps) {
       }
       if ((frame.t === 'member' || frame.t === 'conv') && frame.cid === cid) void load();
     });
-    void load();
-    realtime.connect();
-    return () => { controller.abort(); offState(); offFrame(); realtime.close(); };
+    const offUser = session.onUserChange(() => { controller.abort(); realtime.close(); });
+    void session.info().then(user => {
+      if (signal.aborted || user?.kind !== 'account') return;
+      owner = user.userId;
+      void load();
+      realtime.connect();
+    }).catch(err => { if (!signal.aborted) setError(authErrorMessage(err)); });
+    return () => { controller.abort(); offUser(); offState(); offFrame(); realtime.close(); };
   }, [cid, revision]);
 
   const lastSeq = messages.at(-1)?.seq ?? 0;
@@ -190,6 +201,11 @@ export function ConversationPage({ cid, onBack, open }: ChatProps) {
   return <DetailPage title={conversation ? conversationTitle(conversation) : 'Tin nhắn'} zone="friends" eyebrow="Bạn bè" onBack={onBack}>
     {error && <DetailCard><DetailText>{error}</DetailText><DetailButton label="Thử lại" onPress={() => setRevision(n => n + 1)} /></DetailCard>}
     {!loaded && !error && <DetailText>Đang tải…</DetailText>}
+    {loaded && connection && <DetailText>{connection}</DetailText>}
+    {conversation && !blocked && <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+      <DetailButton label="Gọi thoại" onPress={() => open(`/goi/moi?cid=${cid}&video=0`)} />
+      <DetailButton label="Gọi video" onPress={() => open(`/goi/moi?cid=${cid}&video=1`)} />
+    </View>}
     {conversation?.kind === 'group' && <DetailButton label="Thông tin nhóm" onPress={() => setGroup(value => !value)} />}
     {group && conversation && <GroupPanel conversation={conversation} onChanged={() => setRevision(n => n + 1)} onLeft={() => open('/tin-nhan')} />}
     {conversation?.peer && <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
@@ -203,7 +219,7 @@ export function ConversationPage({ cid, onBack, open }: ChatProps) {
       }} />
     </View>}
     {safety.notice && <DetailText>{safety.notice}</DetailText>}
-    {report && <ReportPanel cid={cid} target={report} onClose={() => setReport(undefined)} />}
+    {report && <ReportPanel key={report.messageId ?? report.userId} cid={cid} target={report} onClose={() => setReport(undefined)} />}
     {hasMore && <DetailButton label="Xem tin cũ hơn" disabled={older.busy} onPress={() => void older.run(async signal => {
       const beforeSeq = messages[0]?.seq;
       if (!beforeSeq) return;
@@ -213,16 +229,28 @@ export function ConversationPage({ cid, onBack, open }: ChatProps) {
     })} />}
     {older.notice && <DetailText>{older.notice}</DetailText>}
     {loaded && !messages.length && <DetailText>Hãy gửi lời chào đầu tiên!</DetailText>}
-    {messages.map(message => <View key={message.id} style={{ alignSelf: message.mine ? 'flex-end' : 'flex-start', maxWidth: '95%' }}>
-      <DetailCard>
-        {!message.mine && message.sender && <DetailText title>{message.sender.displayName}</DetailText>}
-        <DetailText>{message.blocked ? 'Tin của người bạn đã chặn' : message.deleted ? 'Tin nhắn đã thu hồi'
-          : message.body ?? (message.kind === 'image' ? 'Ảnh đã gửi' : message.kind === 'voice' ? 'Tin nhắn thoại' : 'Hoạt động nhóm')}</DetailText>
-        {conversation?.kind === 'group' && !message.mine && message.sender && <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+    {messages.map(message => <View key={message.id} style={[chatStyles.message, message.mine && chatStyles.ownMessage]}>
+        {!message.mine && message.sender && !message.deleted && <Text style={chatStyles.caption}>{message.sender.displayName}</Text>}
+        {message.attachment && !message.deleted && !message.blocked
+          ? <ChatAttachment key={message.attachment.id} attachment={message.attachment} />
+          : <Text style={[chatStyles.bubble, message.mine && chatStyles.ownBubble, (message.deleted || message.blocked) && chatStyles.removed]}>
+          {message.blocked ? 'Tin của người bạn đã chặn' : message.deleted ? 'Tin nhắn đã thu hồi'
+            : message.body ?? (message.kind === 'image' ? 'Ảnh đã gửi' : message.kind === 'voice' ? 'Tin nhắn thoại' : 'Hoạt động nhóm')}
+        </Text>}
+        <Text style={chatStyles.caption}>{new Date(message.createdAt).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}</Text>
+        {message.mine && message.kind !== 'system' && !message.blocked && <DetailButton
+          label={message.deleted ? 'Hoàn tác' : 'Thu hồi'} disabled={safety.busy}
+          onPress={() => void safety.run(async signal => {
+            await (message.deleted ? social.restoreMessage(message.id, signal) : social.recallMessage(message.id, signal));
+            if (!message.deleted) setMessages(current => current.map(item => item.id === message.id
+              ? { ...item, body: undefined, attachment: undefined, deleted: true } : item));
+            const page = await social.listMessages(cid, { afterSeq: message.seq - 1, limit: 1 }, signal);
+            setMessages(current => mergeMessages(current, page.messages));
+          })} />}
+        {!message.mine && !message.deleted && message.sender && <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
           <DetailButton label="Báo cáo" onPress={() => setReport({ userId: message.sender!.id, messageId: message.id })} />
-          <DetailButton label="Chặn" onPress={() => confirmBlock({ userId: message.sender!.id })} />
+          {conversation?.kind === 'group' && <DetailButton label="Chặn" onPress={() => confirmBlock({ userId: message.sender!.id })} />}
         </View>}
-      </DetailCard>
     </View>)}
     {loaded && !blocked && <View style={{ gap: 8, padding: 10, borderRadius: theme.radius.md, backgroundColor: theme.colors.surface }}>
       <DetailField accessibilityLabel="Tin nhắn" placeholder="Nhắn gì đó…" value={body} onChangeText={setBody}
@@ -243,6 +271,17 @@ export function ConversationPage({ cid, onBack, open }: ChatProps) {
     </View>}
   </DetailPage>;
 }
+
+const chatStyles = StyleSheet.create({
+  message: { alignSelf: 'flex-start', alignItems: 'flex-start', maxWidth: '82%', gap: 4 },
+  ownMessage: { alignSelf: 'flex-end', alignItems: 'flex-end' },
+  caption: { color: theme.colors.inkMuted, fontFamily: theme.fonts.body, fontSize: 12, paddingHorizontal: 4 },
+  bubble: { backgroundColor: theme.colors.surface, borderColor: theme.colors.line, borderWidth: 1,
+    paddingHorizontal: 12, paddingVertical: 8, borderRadius: 16, color: theme.colors.ink,
+    fontFamily: theme.fonts.body, fontSize: 14, lineHeight: 21 },
+  ownBubble: { backgroundColor: theme.colors.zoneTrail },
+  removed: { borderStyle: 'dashed', color: theme.colors.inkMuted, backgroundColor: theme.colors.canvas },
+});
 
 const reasons: Record<ReportCreate['reason'], string> = {
   spam: 'Tin rác', harassment: 'Quấy rối', sexual: 'Nội dung tình dục',
@@ -279,16 +318,45 @@ function GroupPanel({ conversation, onChanged, onLeft }: { conversation: Convers
   const [title, setTitle] = useState(conversation.title ?? '');
   const [picked, setPicked] = useState<string[]>([]);
   const [adding, setAdding] = useState(false);
-  const [members, setMembers] = useState<Awaited<ReturnType<typeof social.listGroupMembers>>['members']>();
+  const [members, setMembers] = useState<GroupMember[]>([]);
+  const [cursor, setCursor] = useState<string | null>(null);
+  const [successor, setSuccessor] = useState<string>();
+  const [leaving, setLeaving] = useState(false);
+  const [muted, setMuted] = useState(conversation.muted);
   const manage = useSocialAction();
   const load = useSocialAction();
-  const read = () => void load.run(async signal => { setMembers((await social.listGroupMembers(cid, undefined, signal)).members); });
+  const read = (after?: string) => void load.run(async signal => {
+    const page = await social.listGroupMembers(cid, after, signal);
+    setMembers(current => after ? [...current, ...page.members.filter(member => !current.some(old => old.id === member.id))] : page.members);
+    setCursor(page.nextCursor);
+  });
   useEffect(() => { read(); }, [cid]);
   const canEdit = conversation.myRole === 'owner' || conversation.myRole === 'admin';
+  const owner = conversation.myRole === 'owner';
+  const changed = () => { read(); onChanged(); };
   return <DetailCard>
     <DetailText title>Thông tin nhóm</DetailText>
-    {members?.map(member => <DetailText key={member.id}>{member.displayName}{member.role === 'owner' ? ' · Chủ nhóm' : member.role === 'admin' ? ' · Quản trị viên' : ''}</DetailText>)}
-    {load.notice && <><DetailText>{load.notice}</DetailText><DetailButton label="Thử lại" onPress={read} /></>}
+    {members.map(member => <View key={member.id} style={{ gap: 6 }}>
+      <DetailText>{member.displayName}{member.role === 'owner' ? ' · Chủ nhóm' : member.role === 'admin' ? ' · Quản trị viên' : ''}</DetailText>
+      {owner && member.role !== 'owner' && <DetailButton label={member.role === 'admin' ? 'Đổi thành thành viên' : 'Đặt làm quản trị viên'}
+        disabled={manage.busy} onPress={() => void manage.run(async signal => {
+          const role = member.role === 'admin' ? 'member' : 'admin';
+          await social.setGroupRole(cid, member.id, role, signal);
+          setMembers(current => current.map(item => item.id === member.id ? { ...item, role } : item));
+        })} />}
+      {canEdit && (member.role === 'member' || (owner && member.role === 'admin')) && <DetailButton label="Xóa khỏi nhóm"
+        disabled={manage.busy} onPress={() => Alert.alert(`Xóa ${member.displayName} khỏi nhóm?`, undefined, [
+          { text: 'Thôi', style: 'cancel' },
+          { text: 'Xóa', style: 'destructive', onPress: () => void manage.run(async signal => {
+            await social.removeGroupMember(cid, member.id, signal);
+            setMembers(current => current.filter(item => item.id !== member.id));
+            if (successor === member.id) setSuccessor(undefined);
+            onChanged();
+          }) },
+        ])} />}
+    </View>)}
+    {load.notice && <><DetailText>{load.notice}</DetailText><DetailButton label="Thử lại" onPress={() => read()} /></>}
+    {cursor && <DetailButton label="Xem thêm thành viên" disabled={load.busy} onPress={() => read(cursor)} />}
     {canEdit && <>
       <DetailField accessibilityLabel="Tên nhóm" value={title} onChangeText={setTitle} maxLength={CHAT_LIMITS.groupTitleMax} />
       <DetailButton label="Lưu tên nhóm" disabled={manage.busy || !title.trim() || title.trim() === conversation.title} onPress={() => void manage.run(async signal => {
@@ -299,16 +367,23 @@ function GroupPanel({ conversation, onChanged, onLeft }: { conversation: Convers
         <FriendPicker picked={picked} setPicked={setPicked} disabled={manage.busy} />
         <DetailButton primary label="Thêm" disabled={manage.busy || !picked.length} onPress={() => void manage.run(async signal => {
           await social.addGroupMembers(cid, await resolvePeers(picked, signal), signal);
-          setPicked([]); setAdding(false); read();
+          setPicked([]); setAdding(false); changed();
         })} />
       </>}
     </>}
     {manage.notice && <DetailText>{manage.notice}</DetailText>}
-    {conversation.myRole !== 'owner' && <DetailButton label="Rời nhóm" disabled={manage.busy} onPress={() => Alert.alert('Rời nhóm?', undefined, [
-      { text: 'Thôi', style: 'cancel' },
-      { text: 'Rời nhóm', style: 'destructive', onPress: () => void manage.run(async signal => {
-        await social.leaveGroup(cid, undefined, signal); onLeft();
-      }) },
-    ])} />}
+    <DetailButton label={muted ? 'Bật thông báo' : 'Tắt thông báo'} disabled={manage.busy} onPress={() => void manage.run(async signal => {
+      await social.muteConversation(cid, muted ? null : new Date(Date.now() + 100 * 365 * 86400000).toISOString(), signal);
+      setMuted(!muted);
+    })} />
+    {leaving ? <>
+      {owner && <><DetailText>Chọn người tiếp quản nhóm trước khi rời.</DetailText>
+        {members.filter(member => member.role !== 'owner').map(member => <DetailButton key={member.id}
+          label={member.displayName} selected={successor === member.id} onPress={() => setSuccessor(member.id)} />)}
+      </>}
+      <DetailButton label="Xác nhận rời nhóm" disabled={manage.busy || (owner && !successor)}
+        onPress={() => void manage.run(async signal => { await social.leaveGroup(cid, successor, signal); onLeft(); })} />
+      <DetailButton label="Thôi" onPress={() => setLeaving(false)} />
+    </> : <DetailButton label="Rời nhóm" onPress={() => setLeaving(true)} />}
   </DetailCard>;
 }
