@@ -120,6 +120,22 @@ describe('coursePlayer báo điều phối âm thanh (nhạc nền phải dừng
     return seenBusy;
   };
 
+  it('hủy khi tệp truyện còn tải thì không phát tệp hoặc TTS', async () => {
+    await ready();
+    let finishCache!: (response: Response) => void;
+    const match = vi.fn(() => new Promise<Response>((resolve) => { finishCache = resolve; }));
+    vi.stubGlobal('caches', { open: async () => ({ match }) });
+    const seen = fakeAudio('ended');
+    const controller = new AbortController();
+    const playback = playText('Xin chào', 'north', { signal: controller.signal });
+    await vi.waitFor(() => expect(match).toHaveBeenCalled());
+    controller.abort();
+    finishCache(new Response('test bytes'));
+    await playback;
+    expect(seen).toEqual([]);
+    expect(speak).not.toHaveBeenCalled();
+  });
+
   it('nghe thay tranh: không mượn tệp cùng từ ở gói khác, không lùi về TTS', async () => {
     await ready();
     const seen = fakeAudio('ended');

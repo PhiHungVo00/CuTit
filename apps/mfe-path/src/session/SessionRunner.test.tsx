@@ -7,7 +7,7 @@ import { progressStore } from '@vietlearning/state/progress';
 import { holdKindOf, isListening, SessionRunner } from './SessionRunner';
 
 vi.mock('@vietlearning/shared/audio', () => ({ playSfx: vi.fn(), haptic: vi.fn() }));
-vi.mock('@vietlearning/native', () => ({ getDeviceSpeech: () => ({ speak: vi.fn(async () => undefined) }) }));
+vi.mock('@vietlearning/native', () => ({ getDeviceSpeech: () => ({ speak: vi.fn(async () => undefined), stop: vi.fn(async () => undefined) }) }));
 
 const first = { type: 'meaning', word: 'w1', dir: 'vi-en' } as const;
 const second = { ...first, word: 'w2' };
@@ -30,6 +30,21 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('Câu sai trong phiên học', () => {
+  it('đoạn đọc đúng 2/3 kết thúc ngay và đưa câu sai vào ôn tập', async () => {
+    const finish = vi.fn();
+    render(<SessionRunner refs={[{ type: 'story', story: 'st1' }]} seedKey="story" title="Đọc" onFinish={finish} onClose={vi.fn()} />);
+    fireEvent.click(await screen.findByRole('button', { name: /Trả lời câu hỏi/ }));
+    for (const selected of ['Lan', 'em', 'Nam khỏe.']) {
+      click(selected);
+      next();
+    }
+    expect(learnerStore.getState().srs['path:story:st1']).toMatchObject({
+      front: 'Gặp bạn mới — Nam gọi Lan là gì?', back: 'chị'
+    });
+    expect(progressStore.getState().mistakes).toEqual([expect.objectContaining({ key: 'story:st1' })]);
+    expect(finish).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ total: 3, firstTryCorrect: 2, accuracy: 2 / 3 }));
+  });
+
   it('giải thích ngay, đi tiếp rồi mới làm lại; không tính hai lần lịch ôn, lỗi hoặc kết quả', () => {
     const finish = vi.fn();
     render(<SessionRunner refs={[first, second]} seedKey="u1l1" title="Xin chào!" onFinish={finish} onClose={vi.fn()} />);

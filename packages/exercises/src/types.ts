@@ -63,6 +63,8 @@ export interface ExerciseResult {
   selected?: string | number[];
   /** Chỉ giữ lựa chọn lần đầu của truyện trong phiên xác minh, không lưu lịch sử. */
   selectedStory?: string[];
+  /** Điểm từng câu và ngưỡng đạt của truyện. `correct` chỉ đúng khi trả lời đúng hết. */
+  storyScore?: { correct: number; total: number; passed: boolean };
   key: string;
   correct: boolean;
   /** người học bấm “không nghe/nói được lúc này”: không tính đúng/sai */
