@@ -196,7 +196,7 @@ const checks = [
     shell('settings', 'put', 'secure', 'show_ime_with_hard_keyboard', '1');
     await home();
     await screenshot('01-trang-chu');
-    for (const [tab, name] of [['tab-practice', '06-luyen-tap'], ['tab-profile', '07-ho-so'], ['tab-cutit', '08-cu-tit']]) {
+    for (const [tab, name] of [['tab-practice', '06-luyen-tap'], ['tab-profile', '07-ho-so'], ['tab-cutit', '08-cu-tit'], ['tab-friends', '09-ban-be']]) {
       await tap(tab);
       await delay(1_500);
       await screenshot(name);
