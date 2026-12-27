@@ -1,26 +1,24 @@
 import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { eq } from 'drizzle-orm';
 import { z } from 'zod';
-import { EmailSchema, PASSWORD_MAX, StaffRoleSchema, UsernameSchema } from '@vietlearning/contracts/api';
+import { EmailSchema, StaffRoleSchema, UsernameSchema } from '@vietlearning/contracts/api';
 import { loadConfig } from '../config.js';
-import { createDbProvider, schema, type Db } from '../db/client.js';
+import { createDbProvider, type Db } from '../db/client.js';
 import { createMailProvider, type MailProvider } from '../services/mail/MailProvider.js';
-import { sendAdminAlert } from '../services/admin/alerts.js';
-import { createAdminAccount, findAdminAccount, setAdminDisabled, setAdminPassword } from '../services/admin/accounts.js';
-import { insertAdminAudit, withAdminAudit } from '../services/admin/audit.js';
-import { grantRole, getRoles, revokeRole } from '../services/admin/roles.js';
-import { revokeAllSessions } from '../services/admin/sessions.js';
+import { sendAdminAlert, type AdminAlertKind } from '../services/admin/alerts.js';
+import {
+  adminPasswordProblem, changeStaffAccount, createStaffAccount, findAdminAccount, lockStaffWrites,
+  StaffChangeError, type StaffChange
+} from '../services/admin/accounts.js';
 import { AdminCrypto } from '../services/admin/crypto.js';
-import { issueInvite } from '../services/admin/invite.js';
-import { adminRateKeys } from '../services/admin/rateKeys.js';
-import { getTotpRow } from '../services/admin/totp.js';
-import { hashPassword, isWeakAdminPassword } from '../services/auth/password.js';
+import { hashPassword } from '../services/auth/password.js';
 import { RateCounters } from '../services/auth/rateCounter.js';
 
+export { adminPasswordProblem } from '../services/admin/accounts.js';
+export { ADMIN_STAFF_PASSWORD_MIN as ADMIN_PASSWORD_MIN } from '@vietlearning/contracts/api/admin-staff';
+
 /**
- * CLI tài khoản quản trị (spec §5.4 + spec 2026-12-21 tách tài khoản quản trị) — KHÔNG có API hay biến môi trường nào tạo tài khoản
- * hay cấp quyền; chỉ ai chạy được lệnh này (có quyền vào DB) mới làm được.
+ * CLI tài khoản quản trị. Người vận hành có quyền DB dùng CLI để tạo chủ đầu tiên hoặc quản lý nhân viên.
  *   pnpm --filter @vietlearning/gateway admin:create --username <x> --role owner [--email <địa chỉ>]   (hỏi mật khẩu 2 lần, ẩn ký tự)
  *   pnpm --filter @vietlearning/gateway admin:grant --username <x> --role <owner|editor|reviewer|support>
  *   pnpm --filter @vietlearning/gateway admin:revoke --username <x> --role <owner|editor|reviewer|support>
@@ -33,14 +31,11 @@ import { RateCounters } from '../services/auth/rateCounter.js';
  * `create`/`grant` (khi chưa có mã 6 số xác nhận) và `reset-totp` IN RA MÃ MỜI dùng một lần (hết hạn 24 giờ): bắt buộc ở bước đăng ký
  * mã 6 số đầu tiên => biết mật khẩu mà không có mã mời thì không giành được đăng ký TOTP của chủ. Cần ADMIN_MFA_KEY để băm mã mời.
  * Mỗi lệnh ghi `admin_audit_log` với tác nhân `cli` TRONG CÙNG transaction với thay đổi. Có hiệu lực ngay (hook đọc DB mỗi request).
- * - revoke: thu hết vai trò thì đóng luôn mọi phiên quản trị; reset-totp / set-password / disable: đóng mọi phiên.
+ * - grant/revoke/reset-totp/set-password/disable: đóng phiên khi thay đổi quyền hoặc thông tin đăng nhập.
  * - PGlite (dev): dừng Gateway trước khi chạy lệnh (một thư mục dữ liệu chỉ một tiến trình mở).
  * - Không in ra khóa/mật khẩu/mã (trừ mã mời, chỉ hiện một lần); tên đăng nhập là thứ người vận hành tự gõ nên được phép hiện lại.
  */
 const Args = z.object({ username: UsernameSchema, role: StaffRoleSchema.optional(), email: EmailSchema.optional() });
-
-/** Mật khẩu quản trị: dài hơn mật khẩu học (tài khoản quyền cao) */
-export const ADMIN_PASSWORD_MIN = 12;
 
 export interface CliContext {
   db: Db;
@@ -81,14 +76,6 @@ const COMMANDS = ['create', 'grant', 'revoke', 'reset-totp', 'set-password', 'di
 const USAGE =
   'Cách dùng: admin-cli <create|grant|revoke|reset-totp|set-password|disable|enable|unlock> --username <tên> [--role <owner|editor|reviewer|support>] [--email <địa chỉ>] [--password-stdin]';
 
-/** Kiểm mật khẩu quản trị; trả lý do từ chối hoặc null */
-export function adminPasswordProblem(password: string, username: string): string | null {
-  if (password.length < ADMIN_PASSWORD_MIN) return `Mật khẩu quản trị cần ít nhất ${ADMIN_PASSWORD_MIN} ký tự.`;
-  if (password.length > PASSWORD_MAX) return `Mật khẩu quá dài (tối đa ${PASSWORD_MAX} ký tự).`;
-  if (isWeakAdminPassword(password, username)) return 'Mật khẩu quá dễ đoán (phổ biến hoặc chứa tên đăng nhập). Chọn mật khẩu khác.';
-  return null;
-}
-
 /** Chạy một lệnh; không gọi process.exit (test gọi trực tiếp). */
 export async function runAdminCli(argv: string[], ctx: CliContext): Promise<CliResult> {
   const [command, ...rest] = argv;
@@ -106,149 +93,106 @@ export async function runAdminCli(argv: string[], ctx: CliContext): Promise<CliR
     return { code: 1, message: 'Thiếu ADMIN_MFA_KEY: cần khóa này để băm mã mời đăng ký mã 6 số. Đặt biến môi trường rồi chạy lại.' };
   }
 
-  if (command === 'create') {
-    if (await findAdminAccount(ctx.db, username)) return { code: 1, message: 'Đã có tài khoản quản trị với tên này. Dùng admin:grant để thêm vai trò.' };
-    if (!ctx.readPassword) return { code: 1, message: 'Không đọc được mật khẩu: chạy trong terminal (hỏi ẩn ký tự) hoặc dùng --password-stdin.' };
-    const password = await ctx.readPassword();
-    const problem = adminPasswordProblem(password, username);
-    if (problem) return { code: 1, message: problem };
-    const passwordHash = await hashPassword(password);
-    // Tạo tài khoản + vai trò + mã mời + nhật ký trong MỘT transaction (id chỉ có sau khi tạo nên ghi nhật ký trực tiếp):
-    // không bao giờ còn tài khoản có vai trò mà thiếu mã mời (rà kiến trúc 21/12/2026)
-    const created = await ctx.db
-      .transaction(async (tx) => {
-        const id = await createAdminAccount(tx, { username, passwordHash, email: email ?? null }, now);
-        if (!id) throw new AlreadyDone();
-        await grantRole(tx, id, role!, null);
-        const code = await issueInvite(tx, crypto!, id, now);
-        await insertAdminAudit(tx, { actorUserId: null, actorKind: 'cli', action: 'account.create', targetType: 'admin_account', targetId: id, meta: { role } });
-        return { id, code };
-      })
-      .catch((err: unknown) => {
-        if (err instanceof AlreadyDone) return null;
-        throw err;
-      });
-    if (!created) return { code: 1, message: 'Đã có tài khoản quản trị với tên này. Dùng admin:grant để thêm vai trò.' };
-    const inviteCode = created.code;
-    // Cảnh báo "được cấp vai trò" như admin:grant (spec §5.4), best effort
-    if (ctx.mail) await sendAdminAlert(ctx.db, ctx.mail, { MAIL_DAILY_CAP: ctx.mailDailyCap ?? 450 }, 'role_granted', created.id, now).catch(() => undefined);
-    return {
-      code: 0,
-      inviteCode,
-      message: `Đã tạo tài khoản quản trị với vai trò ${role}. MÃ MỜI đăng ký mã 6 số (dùng một lần, hết hạn sau 24 giờ, chỉ hiện lần này): ${inviteCode}
-Đăng nhập trang quản trị NGAY, nhập mã mời rồi đăng ký mã 6 số.`
-    };
-  }
-
-  const account = await findAdminAccount(ctx.db, username);
-  if (!account) return { code: 1, message: 'Không tìm thấy tài khoản quản trị với tên này (tạo bằng admin:create trước; tài khoản học không dùng được).' };
-  const adminId = account.id;
-
-  if (command === 'unlock') {
-    if (!ctx.pepper) return { code: 1, message: 'Thiếu AUTH_OTP_PEPPER: cần đúng giá trị mà Gateway đang dùng để gỡ bộ đếm.' };
-    const counters = new RateCounters(ctx.pepper);
-    await counters.clear(ctx.db, adminRateKeys.name(username));
-    await counters.clear(ctx.db, adminRateKeys.totpUser(adminId));
-    return { code: 0, message: 'Đã gỡ khóa đăng nhập theo tên và theo tài khoản. (Bộ đếm theo IP của kẻ gõ sai không ảnh hưởng chủ app và tự hết sau 15 phút.)' };
-  }
-
-  if (command === 'set-password') {
-    if (!ctx.readPassword) return { code: 1, message: 'Không đọc được mật khẩu: chạy trong terminal (hỏi ẩn ký tự) hoặc dùng --password-stdin.' };
-    const password = await ctx.readPassword();
-    const problem = adminPasswordProblem(password, username);
-    if (problem) return { code: 1, message: problem };
-    const passwordHash = await hashPassword(password);
-    await withAdminAudit(
-      ctx.db,
-      { actorUserId: null, actorKind: 'cli', action: 'account.password', targetType: 'admin_account', targetId: adminId, meta: {} },
-      async (tx) => {
-        await setAdminPassword(tx, adminId, passwordHash, now);
-        await revokeAllSessions(tx, adminId, now);
-      }
-    );
-    return { code: 0, message: 'Đã đổi mật khẩu quản trị và đóng mọi phiên đang mở.' };
-  }
-
-  if (command === 'disable' || command === 'enable') {
-    const disable = command === 'disable';
-    if (Boolean(account.disabledAt) === disable) return { code: 0, message: disable ? 'Tài khoản đã bị khóa từ trước (không đổi gì).' : 'Tài khoản đang mở (không đổi gì).' };
-    await withAdminAudit(
-      ctx.db,
-      { actorUserId: null, actorKind: 'cli', action: disable ? 'account.disable' : 'account.enable', targetType: 'admin_account', targetId: adminId, meta: {} },
-      async (tx) => {
-        await setAdminDisabled(tx, adminId, disable ? now : null);
-        if (disable) await revokeAllSessions(tx, adminId, now);
-      }
-    );
-    return { code: 0, message: disable ? 'Đã khóa tài khoản quản trị và đóng mọi phiên.' : 'Đã mở lại tài khoản quản trị.' };
-  }
-
-  if (command === 'grant') {
-    const granted = await withAdminAudit(
-      ctx.db,
-      { actorUserId: null, actorKind: 'cli', action: 'role.grant', targetType: 'admin_account', targetId: adminId, meta: { role } },
-      async (tx) => {
-        const added = await grantRole(tx, adminId, role!, null);
-        if (!added) throw new AlreadyDone();
-        return true;
-      }
-    ).catch((err: unknown) => {
-      if (err instanceof AlreadyDone) return false;
-      throw err;
-    });
-    const confirmed = Boolean((await getTotpRow(ctx.db, adminId))?.confirmedAt);
-    const inviteCode = confirmed ? undefined : await issueInvite(ctx.db, crypto!, adminId, now);
-    if (!granted && !inviteCode) return { code: 0, message: `Tài khoản đã có vai trò ${role} (không đổi gì, không ghi nhật ký thêm).` };
-    if (granted && ctx.mail) await sendAdminAlert(ctx.db, ctx.mail, { MAIL_DAILY_CAP: ctx.mailDailyCap ?? 450 }, 'role_granted', adminId, now).catch(() => undefined);
-    const lead = granted ? `Đã cấp vai trò ${role}.` : `Tài khoản đã có vai trò ${role}; cấp MÃ MỜI mới (mã cũ vô hiệu).`;
-    return {
-      code: 0,
-      inviteCode,
-      message: inviteCode
-        ? `${lead} MÃ MỜI đăng ký mã 6 số (dùng một lần, hết hạn sau 24 giờ, chỉ hiện lần này): ${inviteCode}
-Đăng nhập quản trị NGAY, nhập mã mời rồi đăng ký mã 6 số.`
-        : `${lead} Tài khoản đã có mã 6 số nên không cần mã mời.`
-    };
-  }
-
-  if (command === 'revoke') {
-    const result = await withAdminAudit(
-      ctx.db,
-      { actorUserId: null, actorKind: 'cli', action: 'role.revoke', targetType: 'admin_account', targetId: adminId, meta: { role } },
-      async (tx) => {
-        const removed = await revokeRole(tx, adminId, role!);
-        if (!removed) throw new AlreadyDone();
-        const left = await getRoles(tx, adminId);
-        if (left.length === 0) await revokeAllSessions(tx, adminId, now);
-        return left.length;
-      }
-    ).catch((err: unknown) => {
-      if (err instanceof AlreadyDone) return null;
-      throw err;
-    });
-    if (result === null) return { code: 0, message: `Tài khoản không có vai trò ${role} (không đổi gì).` };
-    return { code: 0, message: `Đã thu vai trò ${role}${result === 0 ? ' (hết vai trò: đã đóng mọi phiên quản trị)' : ''}. Có hiệu lực ngay ở request kế tiếp.` };
-  }
-
-  // reset-totp
-  const inviteCode = await withAdminAudit(
-    ctx.db,
-    { actorUserId: null, actorKind: 'cli', action: 'totp.reset', targetType: 'admin_account', targetId: adminId, meta: {} },
-    async (tx) => {
-      await tx.delete(schema.staffTotp).where(eq(schema.staffTotp.adminId, adminId));
-      await revokeAllSessions(tx, adminId, now);
-      // Mã mời mới trong CÙNG transaction: không có khoảng hở nơi chỉ cần mật khẩu là đăng ký lại được
-      return issueInvite(tx, crypto!, adminId, now);
+  const actor = { actorKind: 'cli' as const, actorUserId: null };
+  const context = { actor, now, crypto, counters: ctx.pepper ? new RateCounters(ctx.pepper) : undefined };
+  if (command === 'create' || command === 'set-password') {
+    const existing = await findAdminAccount(ctx.db, username);
+    if (command === 'create' && existing) return { code: 1, message: 'Đã có tài khoản quản trị với tên này. Dùng admin:grant để thêm vai trò.' };
+    if (command === 'set-password' && !existing) {
+      return { code: 1, message: 'Không tìm thấy tài khoản quản trị với tên này (tạo bằng admin:create trước; tài khoản học không dùng được).' };
     }
-  );
-  return {
-    code: 0,
-    inviteCode,
-    message: `Đã xóa mã 6 số + mã dự phòng và đóng mọi phiên quản trị. MÃ MỜI đăng ký lại (dùng một lần, hết hạn sau 24 giờ, chỉ hiện lần này): ${inviteCode}`
-  };
+    if (!ctx.readPassword) return { code: 1, message: 'Không đọc được mật khẩu: chạy trong terminal (hỏi ẩn ký tự) hoặc dùng --password-stdin.' };
+    const password = await ctx.readPassword();
+    const problem = adminPasswordProblem(password, username);
+    if (problem) return { code: 1, message: problem };
+    const passwordHash = await hashPassword(password);
+
+    if (command === 'create') {
+      const created = await ctx.db.transaction(async (tx) => {
+        await lockStaffWrites(tx);
+        return createStaffAccount(tx, context, crypto!, { username, email, role: role!, passwordHash });
+      });
+      if (!created) return { code: 1, message: 'Đã có tài khoản quản trị với tên này. Dùng admin:grant để thêm vai trò.' };
+      await notifyAdmin(ctx, 'role_granted', created.id, now);
+      return { code: 0, inviteCode: created.inviteCode, message: `Đã tạo tài khoản quản trị với vai trò ${role}. ${inviteMessage(created.inviteCode)}` };
+    }
+    return applyChange(ctx, context, username, { action: 'set-password', passwordHash });
+  }
+
+  switch (command) {
+    case 'grant':
+    case 'revoke':
+      return applyChange(ctx, context, username, { action: command, role: role! });
+    case 'unlock':
+      if (!context.counters) return { code: 1, message: 'Thiếu AUTH_OTP_PEPPER: cần đúng giá trị mà Gateway đang dùng để gỡ bộ đếm.' };
+      return applyChange(ctx, context, username, { action: command });
+    case 'enable':
+    case 'disable':
+    case 'reset-totp':
+      return applyChange(ctx, context, username, { action: command });
+    default:
+      return { code: 2, message: USAGE };
+  }
 }
 
-class AlreadyDone extends Error {}
+function inviteMessage(inviteCode: string): string {
+  return `MÃ MỜI đăng ký mã 6 số (dùng một lần, hết hạn sau 24 giờ, chỉ hiện lần này): ${inviteCode}
+Đăng nhập trang quản trị, nhập mã mời rồi đăng ký mã 6 số.`;
+}
+
+async function notifyAdmin(ctx: CliContext, kind: AdminAlertKind, id: string, now: Date): Promise<void> {
+  if (ctx.mail) await sendAdminAlert(ctx.db, ctx.mail, { MAIL_DAILY_CAP: ctx.mailDailyCap ?? 450 }, kind, id, now).catch(() => undefined);
+}
+
+async function applyChange(
+  ctx: CliContext,
+  context: Parameters<typeof changeStaffAccount>[1],
+  username: string,
+  change: StaffChange
+): Promise<CliResult> {
+  try {
+    const outcome = await ctx.db.transaction(async (tx) => {
+      await lockStaffWrites(tx);
+      const account = await findAdminAccount(tx, username);
+      if (!account) return null;
+      return { id: account.id, ...(await changeStaffAccount(tx, context, account.id, change)) };
+    });
+    if (!outcome) return { code: 1, message: 'Không tìm thấy tài khoản quản trị với tên này (tạo bằng admin:create trước; tài khoản học không dùng được).' };
+    const { id, changed, inviteCode, targetIsOwner } = outcome;
+    if (change.action === 'grant' && changed) await notifyAdmin(ctx, 'role_granted', id, context.now);
+    if (targetIsOwner) {
+      if (change.action === 'revoke' && changed) await notifyAdmin(ctx, 'role_revoked', id, context.now);
+      if (change.action === 'disable' && changed) await notifyAdmin(ctx, 'account_disabled', id, context.now);
+      if (change.action === 'reset-totp') await notifyAdmin(ctx, 'totp_reset', id, context.now);
+      if (change.action === 'set-password') await notifyAdmin(ctx, 'password_changed', id, context.now);
+    }
+    switch (change.action) {
+      case 'grant':
+        return {
+          code: 0, inviteCode,
+          message: `${changed ? `Đã cấp vai trò ${change.role} và đóng mọi phiên.` : `Tài khoản đã có vai trò ${change.role}.`}${inviteCode ? ` ${inviteMessage(inviteCode)}` : ''}`
+        };
+      case 'revoke':
+        return { code: 0, message: changed ? `Đã thu vai trò ${change.role} và đóng mọi phiên quản trị.` : `Tài khoản không có vai trò ${change.role}.` };
+      case 'enable':
+        return { code: 0, message: changed ? 'Đã mở lại tài khoản quản trị.' : 'Tài khoản đang mở.' };
+      case 'disable':
+        return { code: 0, message: changed ? 'Đã khóa tài khoản quản trị và đóng mọi phiên.' : 'Tài khoản đã bị khóa từ trước.' };
+      case 'unlock':
+        return { code: 0, message: 'Đã gỡ khóa đăng nhập theo tên và tài khoản. Giới hạn theo IP tự hết hạn sau 15 phút.' };
+      case 'reset-totp':
+        return { code: 0, inviteCode, message: `Đã xóa mã 6 số và mã dự phòng, đồng thời đóng mọi phiên. ${inviteMessage(inviteCode!)}` };
+      case 'set-password':
+        return { code: 0, message: 'Đã đổi mật khẩu quản trị và đóng mọi phiên đang mở.' };
+    }
+  } catch (error) {
+    if (!(error instanceof StaffChangeError)) throw error;
+    return {
+      code: 1,
+      message: error.code === 'staff_last_owner' ? 'Phải giữ ít nhất một owner đang hoạt động.' : 'Không thể thay đổi tài khoản quản trị này.'
+    };
+  }
+}
 
 /** `--password-stdin`: đọc hết stdin, bỏ MỘT ký tự xuống dòng ở cuối (như `docker login --password-stdin`) */
 async function readStdin(): Promise<string> {
