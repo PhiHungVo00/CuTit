@@ -13,6 +13,7 @@ import {
 } from '@vietlearning/contracts/api';
 import type { RouteDeps } from '../app.js';
 import { schema, type Db } from '../db/client.js';
+import { ipRateLimitKey } from '../lib/clientIp.js';
 import { redactDbErrorText } from '../lib/dbErrorRedact.js';
 import { parseOr400, respond } from '../lib/validate.js';
 import { GatewayError } from '../pipeline/RequestPipeline.js';
@@ -243,7 +244,8 @@ export const passwordAuthRoutes: FastifyPluginAsync<RouteDeps> = async (server, 
     const d = await db.get();
     const now = clock();
     const ctx = AuditLog.context(req);
-    if (await loginAttempt(d, req.ip, body.username, now)) {
+    const ip = ipRateLimitKey(req);
+    if (await loginAttempt(d, ip, body.username, now)) {
       audit.noteRateLimited(ctx, '/v1/auth/login');
       return reply.status(429).send(RATE_LIMITED);
     }
@@ -259,7 +261,7 @@ export const passwordAuthRoutes: FastifyPluginAsync<RouteDeps> = async (server, 
       audit.noteAuthFailure(ctx, 'invalid_credentials');
       return reply.status(401).send(INVALID_CREDENTIALS);
     }
-    await loginSucceeded(d, req.ip, body.username);
+    await loginSucceeded(d, ip, body.username);
     await d
       .update(schema.identities)
       .set({ lastUsedAt: now })
@@ -272,7 +274,7 @@ export const passwordAuthRoutes: FastifyPluginAsync<RouteDeps> = async (server, 
   server.post('/password/forgot', async (req, reply) => {
     const body = parseOr400(PasswordForgotRequestSchema, req.body, reply);
     if (!body) return reply;
-    void sendResetCode(server, deps, otp, counters, body.usernameOrEmail, req.ip).catch((err: unknown) =>
+    void sendResetCode(server, deps, otp, counters, body.usernameOrEmail, ipRateLimitKey(req)).catch((err: unknown) =>
       server.log.warn({ err: redactDbErrorText(err), code: errCode(err), report: true }, 'password/forgot background failed')
     );
     return reply.status(202).send({});
@@ -288,8 +290,9 @@ export const passwordAuthRoutes: FastifyPluginAsync<RouteDeps> = async (server, 
     // Mọi kiểm tra TRƯỚC khi tra tài khoản chỉ dựa trên chuỗi người gọi gõ => phản hồi giống hệt nhau dù tài khoản có thật
     // hay không (không lộ qua weak_password / otp_locked)
     const typed = body.usernameOrEmail.normalize('NFC').toLowerCase();
-    const pairKey = keys.failResetPair(req.ip, typed);
-    const ipKey = keys.failResetIp(req.ip);
+    const ip = ipRateLimitKey(req);
+    const pairKey = keys.failResetPair(ip, typed);
+    const ipKey = keys.failResetIp(ip);
     const slowKey = keys.failResetTypedSlow(typed);
     const [pairFails, ipFails] = await Promise.all([counters.count(d, pairKey, now), counters.count(d, ipKey, now)]);
     if (pairFails >= OTP_FAIL_EMAIL_MAX || ipFails >= OTP_FAIL_IP_MAX) return reply.status(400).send({ error: 'otp_locked' });
@@ -334,7 +337,8 @@ export const passwordAuthRoutes: FastifyPluginAsync<RouteDeps> = async (server, 
     const d = await db.get();
     const now = clock();
     const ctx = AuditLog.context(req);
-    if (await loginAttempt(d, req.ip, body.username, now)) {
+    const ip = ipRateLimitKey(req);
+    if (await loginAttempt(d, ip, body.username, now)) {
       audit.noteRateLimited(ctx, '/v1/auth/password/reset-backup');
       return reply.status(429).send(RATE_LIMITED);
     }
@@ -349,7 +353,7 @@ export const passwordAuthRoutes: FastifyPluginAsync<RouteDeps> = async (server, 
     if (!account || account.backupCodeHash !== oldHash) return fail();
     if (isWeakLearnerPassword(body.newPassword, account.username)) {
       // mã đúng nhưng mật khẩu yếu: không tính là lần đoán sai (trả lại lượt đã đếm trước)
-      await Promise.all([counters.unhit(d, keys.pair(req.ip, body.username)), counters.unhit(d, keys.ip(req.ip))]);
+      await Promise.all([counters.unhit(d, keys.pair(ip, body.username)), counters.unhit(d, keys.ip(ip))]);
       return reply.status(400).send({ error: 'weak_password' });
     }
     const passwordHash = await hashPassword(body.newPassword);
@@ -369,7 +373,7 @@ export const passwordAuthRoutes: FastifyPluginAsync<RouteDeps> = async (server, 
     if (!swapped) return fail();
     forgetAccessSessions(d, account.userId);
     await server.sessions.revokedAll(account.userId);
-    await loginSucceeded(d, req.ip, body.username);
+    await loginSucceeded(d, ip, body.username);
     audit.record('auth.password_reset', { outcome: 'success', userId: account.userId, ctx, metadata: { method: 'backup' } });
     return respond(BackupCodeResponseSchema, { backupCode: formatRecoveryCode(fresh) });
   });
