@@ -5,9 +5,9 @@ import {
   setContentSource, setLessonMinBuilds, setTestOutMinBuilds, withPublished
 } from '@vietlearning/content';
 import {
-  AuthoringBundleSchema, lessonMinAppBuild, refsMinAppBuild,
+  AuthoringBundleSchema, EXTRA_APP_PAGE_IDS, lessonMinAppBuild, refsMinAppBuild,
   type AuthoringBundle,
-  type AuthoringContentKind as ContentKind, type ContentManifest, type SharedPack, type UnitPack
+  type AuthoringContentKind as ContentKind, type ContentManifest, type SharedPack, type Unit, type UnitPack
 } from '@vietlearning/contracts/course';
 import type { PublishFailure, PublishResult, ReleasePreview } from '@vietlearning/contracts/api';
 import { schema, type Db } from '../../db/client.js';
@@ -63,12 +63,26 @@ async function putPack(blob: BlobStore, json: string): Promise<string> {
 type Entry = { kind: ContentKind; id: string; doc: unknown };
 const key = (kind: ContentKind, id: string) => `${kind}:${id}`;
 
+const EXTRA_APP_PAGE_SET: ReadonlySet<string> = new Set(EXTRA_APP_PAGE_IDS);
+
+/** Lọc chương/bài ngừng dùng (kể cả chương mà mọi bài đều ngừng) để gói phát hành cho mọi bản app đều ẩn chúng. */
+export function activeCourseBundle<T extends { course: { id: string; units: readonly Unit[] } }>(bundle: T): T {
+  const units = bundle.course.units.flatMap((unit) => {
+    if (unit.inactive) return [];
+    const lessons = unit.lessons.filter((lesson) => !lesson.inactive);
+    if (!lessons.length) return [];
+    return lessons.length === unit.lessons.length ? [unit] : [{ ...unit, lessons }];
+  });
+  return { ...bundle, course: { ...bundle.course, units } };
+}
+
 /** Gói ảnh đi theo tham chiếu của từng unit, kể cả từ/âm tiết dùng chung. */
 function mediaPacks(bundle: AuthoringBundle) {
-  const images = new Map(bundle.media.map(({ id, file }) => [id, file]));
-  const words = new Map(bundle.words.map(({ id, image }) => [id, image]));
-  const syllables = new Map(bundle.syllables.map(({ id, image }) => [id, image]));
-  return new Map(bundle.course.units.map((unit) => {
+  const active = activeCourseBundle(bundle);
+  const images = new Map(active.media.map(({ id, file }) => [id, file]));
+  const words = new Map(active.words.map(({ id, image }) => [id, image]));
+  const syllables = new Map(active.syllables.map(({ id, image }) => [id, image]));
+  return new Map(active.course.units.map((unit) => {
     const items: Record<string, string> = {};
     for (const ref of collectRefs('unit', unit)) {
       const id = ref.kind === 'word' ? words.get(ref.id) : ref.kind === 'syllable' ? syllables.get(ref.id) : undefined;
@@ -81,16 +95,17 @@ function mediaPacks(bundle: AuthoringBundle) {
 
 /** Chia bundle thành gói theo unit + gói dùng chung. Mục được đúng một unit tham chiếu vào gói unit đó, còn lại vào `shared`. */
 export function splitPacks(bundle: AuthoringBundle): { units: Map<string, UnitPack>; shared: SharedPack } {
+  const active = activeCourseBundle(bundle);
   const items = new Map<string, Entry>();
-  for (const e of bundleEntries(bundle)) {
+  for (const e of bundleEntries(active)) {
     if (e.kind !== 'placement_question' && e.kind !== 'course' && e.kind !== 'unit') items.set(key(e.kind, e.id), e);
   }
   const owners = new Map<string, Set<string>>();
-  for (const unit of bundle.course.units) {
+  for (const unit of active.course.units) {
     const stack: { kind: ContentKind; id: string }[] = [
       ...collectRefs('unit', unit),
-      ...bundle.stories.filter((s) => s.unit === unit.id).map((s) => ({ kind: 'story' as const, id: s.id })),
-      ...bundle.dialogues.filter((d) => d.unit === unit.id).map((d) => ({ kind: 'dialogue' as const, id: d.id }))
+      ...active.stories.filter((s) => s.unit === unit.id).map((s) => ({ kind: 'story' as const, id: s.id })),
+      ...active.dialogues.filter((d) => d.unit === unit.id).map((d) => ({ kind: 'dialogue' as const, id: d.id }))
     ];
     const seen = new Set<string>();
     while (stack.length) {
@@ -106,18 +121,21 @@ export function splitPacks(bundle: AuthoringBundle): { units: Map<string, UnitPa
     }
   }
   const units = new Map<string, UnitPack>();
-  for (const unit of bundle.course.units) units.set(unit.id, { unit, items: {} });
+  for (const unit of active.course.units) units.set(unit.id, { unit, items: {} });
   const shared: Record<string, unknown[]> = {};
   const sortedKeys = [...items.keys()].sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
   for (const k of sortedKeys) {
     const item = items.get(k)!;
     const own = owners.get(k);
-    const field = FIELD[item.kind as keyof typeof FIELD];
+    // App cũ chỉ nhận 4 mã appPages; 2 trang mới đi riêng ở extraAppPages để app cũ bỏ qua mà không rơi cả mảng.
+    const field = item.kind === 'app_page' && EXTRA_APP_PAGE_SET.has(item.id)
+      ? 'extraAppPages'
+      : FIELD[item.kind as keyof typeof FIELD];
     const toShared = !own || own.size !== 1 || (item.kind === 'sentence' && !item.id.startsWith('cs'));
     const bucket = toShared ? shared : ((units.get([...own!][0])!.items as Record<string, unknown[]>));
     (bucket[field] ??= []).push(item.doc);
   }
-  if (bundle.deprecatedLearnerIds) (shared as Record<string, unknown>).deprecatedLearnerIds = bundle.deprecatedLearnerIds;
+  if (active.deprecatedLearnerIds) (shared as Record<string, unknown>).deprecatedLearnerIds = active.deprecatedLearnerIds;
   return { units, shared: shared as SharedPack };
 }
 
@@ -258,10 +276,11 @@ async function writeRelease(
     throw new AppPageOwnerRequiredError();
   }
   const version = (previous?.version ?? 0) + 1;
+  const active = activeCourseBundle(bundle);
   const { units, shared } = splitPacks(bundle);
   const manifestUnits: ContentManifest['units'] = {};
   let order = 0;
-  for (const unit of bundle.course.units) {
+  for (const unit of active.course.units) {
     const hash = await putPack(blob, stableStringify(units.get(unit.id)));
     manifestUnits[unit.id] = {
       hash,
@@ -273,7 +292,7 @@ async function writeRelease(
   const sharedHash = await putPack(blob, stableStringify(shared));
 
   const manifest: ContentManifest = { version, publishedAt: opts.now.toISOString(), units: manifestUnits, shared: { hash: sharedHash } };
-  const audioMap = opts.audioMap ?? await buildAudioMap(tx, bundle);
+  const audioMap = opts.audioMap ?? await buildAudioMap(tx, active);
   await tx.insert(contentReleases).values({
     version,
     publishedAt: opts.now,
@@ -359,7 +378,7 @@ async function releaseTransaction<T>(db: Db, blob: BlobStore, run: (tx: Tx) => P
 
 /** Nạp bản phát hành vào tiến trình Gateway (nguồn nội dung + bảng build tối thiểu). */
 export function applyToProcess(bundle: AuthoringBundle, manifest: ContentManifest): void {
-  const { placementQuestions: _questions, deprecatedPlacementIds: _ids, ...learnerBundle } = bundle;
+  const { placementQuestions: _questions, deprecatedPlacementIds: _ids, ...learnerBundle } = activeCourseBundle(bundle);
   setContentSource(learnerBundle);
   const lessons: Record<string, number> = {};
   const testOut: Record<string, number> = {};
@@ -488,7 +507,7 @@ export async function previewRelease(
   const changedUnits = bundle.course.units.flatMap((unit, index) => {
     const old = oldUnits.get(unit.id);
     const changed = nextPacks
-      ? stableStringify(nextPacks.units.get(unit.id)) !== stableStringify(oldPacks?.units.get(unit.id) ?? null)
+      ? stableStringify(nextPacks.units.get(unit.id) ?? null) !== stableStringify(oldPacks?.units.get(unit.id) ?? null)
       : stableStringify(unit) !== stableStringify(old?.unit ?? null);
     return changed || old?.index !== index ? [{ id: unit.id, label: unit.title }] : [];
   });

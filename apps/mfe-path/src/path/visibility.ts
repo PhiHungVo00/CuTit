@@ -1,4 +1,4 @@
-import { getDialogues, findLesson, isIntroUnit, lessonSupported, testOutSupported, type ExerciseRef, type Lesson, type Unit } from '@vietlearning/content';
+import { dialogueForLesson as matchDialogueForLesson, findLesson, isIntroUnit, lessonSupported, testOutSupported, type ExerciseRef, type Lesson, type Unit } from '@vietlearning/content';
 
 // Như SessionRunner: thẻ dạy không có đáp án, kể cả khi nằm trong bộ kiểm tra.
 export const questionCount = (refs: readonly ExerciseRef[]): number => refs.filter((ref) => ref.type !== 'teach' && ref.type !== 'trace').length;
@@ -20,9 +20,7 @@ export function draftsEnabled(): boolean {
 export const isInactive = (item: Lesson | Unit): boolean => 'inactive' in item && item.inactive === true;
 
 export function dialogueForLesson(unitId: string, lesson: Lesson, includeUnreviewed: boolean) {
-  if (!lesson.roleplay) return undefined;
-  return getDialogues().find((dialogue) => dialogue.unit === unitId && dialogue.aiScenarioId === lesson.roleplay &&
-    (dialogue.reviewed || includeUnreviewed));
+  return matchDialogueForLesson(unitId, lesson, { includeUnreviewed });
 }
 
 /**
@@ -42,8 +40,11 @@ export type LessonFilter = (lesson: Lesson) => boolean;
 /** Bộ lọc mặc định theo môi trường chạy (đọc lúc gọi để đổi được khóa nháp mà không tải lại mô-đun) */
 export const defaultVisible: LessonFilter = (l) => lessonVisible(l, draftsEnabled());
 
-/** Unit chỉ ẩn vì build khi MỌI bài của nó cần bản app mới hơn. */
-const unitSupported = (unit: Unit): boolean => unit.lessons.length === 0 || unit.lessons.some((l) => lessonSupported(l.id));
+/** Unit ẩn khi mọi bài đã ngừng hoặc mọi bài còn lại cần bản app mới hơn. */
+const unitSupported = (unit: Unit): boolean => {
+  const activeLessons = unit.lessons.filter((l) => !isInactive(l));
+  return activeLessons.length > 0 && activeLessons.some((l) => lessonSupported(l.id));
+};
 
 export function unitVisible(unit: Unit, includeUnreviewed = draftsEnabled()): boolean {
   return !isInactive(unit) && (!isIntroUnit(unit) || unit.reviewed || includeUnreviewed) && unitSupported(unit);

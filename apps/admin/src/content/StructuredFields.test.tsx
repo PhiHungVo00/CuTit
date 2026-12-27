@@ -314,7 +314,7 @@ describe('ItemEditor với situation, story và dialogue', () => {
 describe('SentenceFields showInBuilder', () => {
   it('mặc định bỏ chọn với câu mới và cs*, chọn với s*, có nhãn vi/en và lưu boolean', async () => {
     const api = makeApi();
-    const { rerender } = render(
+    render(
       <I18nProvider initial="vi">
         <ItemEditor api={api} roles={['editor']} kind="sentence" onSaved={vi.fn()} />
       </I18nProvider>,
@@ -354,7 +354,8 @@ describe('SentenceFields showInBuilder', () => {
       rejectReason: null,
       deprecated: false,
     };
-    rerender(
+    cleanup();
+    render(
       <I18nProvider initial="en">
         <ItemEditor api={api} roles={['editor']} kind="sentence"
           detail={{ current: legacyEntry, approved: null, revisions: [legacyEntry] }} onSaved={vi.fn()} />

@@ -1,7 +1,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { getContentSource, getCourse, getDialogues, findLesson, setContentSource, setLessonMinBuilds, setRuntimeAppBuild, setTestOutMinBuilds, type Lesson } from '@vietlearning/content';
 import { hasUnsupportedLessons, lessonVisible, unitVisible } from './visibility';
-import { lessonStatuses, nextLesson, unitProgress } from './pathModel';
+import { introSkipped, lessonStatuses, nextLesson, unitProgress } from './pathModel';
 import { lessonAfter, lessonHref } from './lessonHref';
 import { badgeFacts } from '../motivation/facts';
 
@@ -42,9 +42,11 @@ describe('tình huống đã duyệt hiện ở bản phát hành', () => {
 
 it('bỏ qua chương và bài đã ngừng, dùng lại tiến độ theo mã khi bật lại', () => {
   const first = unitOne.lessons[0];
-  const inactiveLesson = { ...first, inactive: true };
-  const inactiveUnit = { ...unitOne, inactive: true };
+  const inactiveLesson = { ...first, inactive: true as const };
+  const inactiveUnit = { ...unitOne, inactive: true as const };
+  const allLessonsInactiveUnit = { ...unitOne, lessons: unitOne.lessons.map((l) => ({ ...l, inactive: true as const })) };
   expect(unitVisible(inactiveUnit, true)).toBe(false);
+  expect(unitVisible(allLessonsInactiveUnit, true)).toBe(false);
   expect(lessonVisible(inactiveLesson, true)).toBe(false);
   expect(lessonAfter({ id: 'vi-a1', units: [inactiveUnit] }, first.id)).toBeNull();
   const done = { [first.id]: rec };
@@ -52,6 +54,8 @@ it('bỏ qua chương và bài đã ngừng, dùng lại tiến độ theo mã k
   const withInactive = { ...course, units: [{ ...unitOne, lessons: [inactiveLesson, ...unitOne.lessons.slice(1)] }] };
   expect(lessonStatuses(withInactive, done, {})[first.id]).toBeUndefined();
   expect(lessonStatuses(course, done, {})[first.id]).toBe('done');
+  expect(introSkipped({ id: 'vi-a1', units: [inactiveUnit] }, done, {}, false)).toBe(false);
+  expect(introSkipped(withInactive, done, {}, false)).toBe(false);
 });
 
 describe('tình huống chưa duyệt không khóa tiến độ (Review Focus 4)', () => {
