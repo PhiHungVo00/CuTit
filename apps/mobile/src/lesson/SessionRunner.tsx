@@ -32,11 +32,13 @@ import {
 import {
   answerSession,
   currentEntry,
+  isCard,
   startSession,
   summarizeSession,
   type HoldKind,
   type SessionState,
 } from './lessonSession';
+import { TraceExerciseView } from './TraceExerciseView';
 
 export interface SessionOutcome extends ReturnType<typeof summarizeSession> {
   weakTones: string[];
@@ -44,7 +46,7 @@ export interface SessionOutcome extends ReturnType<typeof summarizeSession> {
 
 function holdKindOf(item: ExerciseItem): HoldKind | null {
   if (item.kind === 'tone' || item.kind === 'speak') return 'speak';
-  if (item.kind === 'story') return 'listen';
+  if (item.kind === 'story' || item.kind === 'assemble') return 'listen';
   if (
     item.kind === 'choice' &&
     (item.variant === 'listen' ||
@@ -103,7 +105,7 @@ export function SessionRunner({
   let questionSlot = 0;
   let firstCount = 0;
   for (const [slot, ref] of refs.entries()) {
-    if (ref.type !== 'teach') {
+    if (!isCard(ref)) {
       firstCount++;
       if (slot < (entry?.slot ?? 0)) questionSlot++;
     }
@@ -154,7 +156,7 @@ export function SessionRunner({
 
   const onDone = (r: ExerciseResult) => {
     if (!entry || !item || r.key !== entry.key || submitted.current === state.pos) return;
-    if (item.kind === 'teach' || retry || r.skipped) {
+    if (isCard(entry.ref) || retry || r.skipped) {
       advance(r);
       return;
     }
@@ -164,7 +166,7 @@ export function SessionRunner({
       skill: entry.ref.type,
       itemRef: `path:${r.key}`,
       mistakeKey: r.key,
-      front: r.front ?? ((item.kind === 'choice' && item.display) || item.prompt),
+      front: r.front ?? ((item.kind === 'choice' && item.display) || (item as Exclude<ExerciseItem, { kind: 'teach' }>).prompt),
       back: r.answer,
       correct: r.correct,
       quality: r.quality,
@@ -182,7 +184,7 @@ export function SessionRunner({
     : 'teach';
   const introChoice = itemKind === 'pickImage' || itemKind === 'listenPick';
   const label =
-    entry?.ref.type === 'teach'
+    entry && isCard(entry.ref)
       ? title
       : `${title} · ${tp('itemOf', { i: number, n: firstCount })}`;
   const kindKey = `kind.${itemKind}` as Parameters<typeof te>[0];
@@ -227,7 +229,7 @@ export function SessionRunner({
         </View>
 
         <Text style={styles.counter}>
-          {retry ? tp('retry') : `${number} / ${Math.max(1, firstCount)}`}
+          {retry ? tp('retry') : `${firstCount ? number : state.pos + 1} / ${firstCount || state.queue.length}`}
         </Text>
       </View>
 
@@ -237,6 +239,9 @@ export function SessionRunner({
 
           {item.kind === 'teach' && (
             <TeachCardView key={state.pos} pack={pack} item={item} onDone={onDone} />
+          )}
+          {item.kind === 'trace' && (
+            <TraceExerciseView key={state.pos} item={item} onDone={onDone} />
           )}
           {item.kind === 'choice' && (
             <ChoiceExerciseView
@@ -279,6 +284,14 @@ export function SessionRunner({
               item={item}
               retryAtEnd={!review && state.maxRetries ? entry.attempt <= state.maxRetries : undefined}
               onDone={onDone}
+              onSkip={() =>
+                advance({
+                  key: entry.key,
+                  correct: false,
+                  skipped: true,
+                  hold: 'listen',
+                })
+              }
             />
           )}
           {item.kind === 'build' && (

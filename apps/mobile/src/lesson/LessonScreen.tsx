@@ -24,6 +24,7 @@ import {
 import {
   findLesson,
   findWord,
+  lessonSupported,
   type ToneId,
 } from './contentData';
 import {
@@ -106,10 +107,12 @@ function PendingCard({
       <View style={styles.celebrate}>
         <LessonScene pose="coach" />
         <Text style={styles.sumTitle}>
-          {t('pendingTitle', { n: pending, what })}
+          {pending ? t('pendingTitle', { n: pending, what }) : t('unscoredTitle')}
         </Text>
         <Text style={styles.sumBody}>
-          {t('pendingBody', { what, lesson: lessonTitle, can, n: pending })}
+          {pending
+            ? t('pendingBody', { what, lesson: lessonTitle, can, n: pending })
+            : t('unscoredBody', { lesson: lessonTitle })}
         </Text>
         <Text style={styles.caption}>
           {t('pendingSettings')}{' '}
@@ -189,7 +192,7 @@ export function LessonScreen({
     return () => { mounted = false; };
   }, [lessonId]);
 
-  if (!found) {
+  if (!found || !lessonSupported(found.lesson.id)) {
     return (
       <ScrollView
         style={styles.root}
@@ -199,7 +202,9 @@ export function LessonScreen({
         ]}
       >
         <View style={styles.summaryCard}>
-          <Text style={styles.sumTitle}>{t('notFound')}</Text>
+          <Text style={styles.sumTitle}>
+            {t(found ? 'updateForLessons' : 'notFound')}
+          </Text>
           <Pressable
             accessibilityRole="button"
             onPress={onBack}
@@ -225,7 +230,9 @@ export function LessonScreen({
   const refs = withTeachCards(lesson);
 
   const handleFinish = (outcome: SessionOutcome, finalState: SessionState) => {
-    if (outcome.pending > 0) {
+    // pending = 0 mà total = 0 và có câu bị bỏ: chưa câu nào được chấm, cũng không tính là xong.
+    // (total = 0 mà không bỏ câu nào là bài chỉ có thẻ dạy / tô chữ: vẫn xong.)
+    if (outcome.pending > 0 || (!outcome.total && outcome.skipped)) {
       setPaused({
         pending: outcome.pending,
         speak: outcome.pendingSpeak,

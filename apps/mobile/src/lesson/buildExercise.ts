@@ -27,6 +27,7 @@ import {
   introSpellingTwins,
   introToneSiblings,
   isIntroUnit,
+  lessonSupported,
   rimeText,
   sentenceText,
   type ExerciseRef,
@@ -35,6 +36,7 @@ import {
   type Syllable,
   type TeachTarget,
   type ToneId,
+  type TraceGlyph,
 } from './contentData';
 import { refKey } from './lessonSession';
 
@@ -122,6 +124,12 @@ export type ExerciseItem =
       title: string;
       lines: { speaker: string; text: string; en: string }[];
       questions: { question: string; options: string[]; answer: string }[];
+    }
+  | {
+      kind: 'trace';
+      key: string;
+      prompt: string;
+      glyph: TraceGlyph;
     };
 
 export const KIND_LABELS: Record<string, string> = {
@@ -137,6 +145,7 @@ export const KIND_LABELS: Record<string, string> = {
   story: 'Truyện ngắn',
   teach: 'Học trước',
   assemble: 'Ghép tiếng',
+  trace: 'Tô chữ',
   pickImage: 'Nhìn tranh',
   listenPick: 'Nghe chọn',
 };
@@ -357,7 +366,7 @@ function buildIntroChoice(
   };
 }
 
-function assemblePieces(syl: Syllable, r: () => number) {
+function assemblePieces(syl: Syllable, r: () => number, dialect: Dialect) {
   const choose = <T,>(ans: T, pool: readonly T[], preferred: readonly T[] = []): T[] => {
     const distractors = shuffle(pool.filter(piece => piece !== ans), r);
     const first = distractors.findIndex(piece => preferred.includes(piece));
@@ -367,10 +376,25 @@ function assemblePieces(syl: Syllable, r: () => number) {
   const { onsets, rimes } = introPieceIds(syl);
   const onset = syl.onset ?? '';
   const tonePool: ToneId[] = ['ngang', 'huyen', 'sac', 'hoi', 'nga', 'nang'];
+  // Người học chỉ nghe: bỏ mảnh mà giọng miền này đọc giống đáp án. c/k/q, g/gh, ng/ngh giữ lại vì vần quyết định cách viết.
+  const twins = introSpellingTwins(onset);
+  const onsetSound = (id: string) => soundOf(findLetter(id)?.glyph ?? id, dialect);
+  const rimeSoundOf = (id: string) => rimeSound(rimeText(id) ?? id, dialect);
+  const toneSound = (id: string) => (dialect !== 'north' && id === 'nga' ? 'hoi' : id);
   return {
-    onsets: choose(onset, onsets, introSpellingTwins(onset)),
-    rimes: choose(syl.rime, rimes),
-    tones: choose(syl.tone, tonePool),
+    onsets: choose(
+      onset,
+      onsets.filter(id => twins.includes(id) || onsetSound(id) !== onsetSound(onset)),
+      twins,
+    ),
+    rimes: choose(
+      syl.rime,
+      rimes.filter(id => rimeSoundOf(id) !== rimeSoundOf(syl.rime)),
+    ),
+    tones: choose(
+      syl.tone,
+      tonePool.filter(id => toneSound(id) !== toneSound(syl.tone)),
+    ),
   };
 }
 
@@ -422,6 +446,8 @@ export function buildItem(
   switch (ref.type) {
     case 'teach':
       return buildTeach(ref.target, key, dialect);
+    case 'trace':
+      return { kind: 'trace', key, prompt: 'Tô theo nét', glyph: ref.glyph };
     case 'pickImage':
     case 'listenPick':
       return buildIntroChoice(ref, key, choices, r, dialect);
@@ -573,7 +599,7 @@ export function buildItem(
     case 'assemble': {
       const syl = findSyllable(ref.syllable);
       if (!syl) throw new Error(`Không có tiếng ${ref.syllable}`);
-      const pieces = assemblePieces(syl, r);
+      const pieces = assemblePieces(syl, r, dialect);
       return {
         kind: 'assemble',
         key,
@@ -671,6 +697,8 @@ export function parseRefKey(key: string): ExerciseRef | null {
         : null;
     case 'assemble':
       return b === undefined ? { type, syllable: a } : null;
+    case 'trace':
+      return b === undefined ? { type, glyph: a as TraceGlyph } : null;
     default:
       return null;
   }
@@ -755,7 +783,7 @@ export function nextLessonAfter(
 ): Lesson | undefined {
   for (const unit of COURSE.units) {
     for (const lesson of unit.lessons) {
-      if (!lessonsDoneMap[lesson.id]) return lesson;
+      if (lessonSupported(lesson.id) && !lessonsDoneMap[lesson.id]) return lesson;
     }
   }
   return undefined;
