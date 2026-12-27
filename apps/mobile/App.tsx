@@ -1,5 +1,6 @@
 import { playSfx, startAppAudio, triggerHaptic } from './src/audio/appAudio';
 import { stopSample } from './src/audio/playSample';
+import { useContentRelease } from './src/content/useContentRelease';
 import { startAccountSync } from './src/sync/syncEngine';
 /**
  * Bé Cu Tít — Bản làm thử React Native
@@ -142,6 +143,7 @@ function AppContent() {
   const activeRoute = routeStack.length > 0 ? routeStack[routeStack.length - 1] : null;
   const onCallRoute = Boolean(activeRoute?.startsWith('/goi/') || activeRoute?.startsWith('/goi-thoai'));
   const incoming = useIncomingCall(!photoStudy && !onCallRoute && subScreen !== 'call');
+  useContentRelease(activeRoute, photoStudy || subScreen === 'call' || subScreen === 'record' || Boolean(incoming.invite));
   const totalXp = getTotalXp(learning.xpByDay);
   const streak = getCurrentStreak(learning.xpByDay);
 

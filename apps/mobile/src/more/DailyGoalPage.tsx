@@ -1,3 +1,4 @@
+import { contentRevision } from '../content/source';
 /**
  * Màn Thêm trên lộ trình (`/hoc/them`) và Huy hiệu & nhắc học (`/muc-tieu`).
  * Dựng theo web `apps/mfe-path/src/screens/PathInfo.tsx`, `GoalPanel.tsx`,
@@ -14,7 +15,7 @@ import {
 import { useUiLanguage } from '../i18n';
 import { motivationMessages, pathFullMessages } from '../i18n/lesson';
 import { shellMessages } from '../i18n/messages';
-import { COURSE, TONES, getTone, type ToneId } from '../lesson/contentData';
+import { getCourse, TONES, getTone, type ToneId } from '../lesson/contentData';
 import { dayKey, useLearningState, weeklySummary } from '../lesson/learningStore';
 import {
   canPickStudyReminderTime,
@@ -229,13 +230,14 @@ function MotivationSection() {
     ? getTone(summary.bestTone.tone as ToneId)
     : undefined;
 
+  const revision = contentRevision();
   const badgeItems = useMemo<BadgeStatusItem[]>(() => {
     const longTerm = Object.values(learning.srs).filter(card => card.intervalDays >= 21).length;
     const solidTones = TONES.filter(tone => {
       const st = learning.toneStats[tone.id];
       return st && st.n >= 3 && st.sum / st.n >= 80;
     }).length;
-    const contentUnits = COURSE.units.filter(unit => unit.group !== 'intro');
+    const contentUnits = getCourse().units.filter(unit => unit.group !== 'intro');
     const roleplayPassed = contentUnits.some(unit =>
       unit.lessons.some(lesson => lesson.roleplay && (learning.lessons[lesson.id]?.best ?? 0) >= 0.6),
     );
@@ -300,7 +302,7 @@ function MotivationSection() {
       },
     ];
     return list;
-  }, [en, learning.badges, learning.lessons, learning.srs, learning.testedOut, learning.toneStats, tm]);
+  }, [revision, en, learning.badges, learning.lessons, learning.srs, learning.testedOut, learning.toneStats, tm]);
 
   const got = badgeItems.filter(item => item.earned).length;
 

@@ -16,6 +16,9 @@ const mockNative = {
   play: jest.fn<Promise<void>, [string, number]>(async () => undefined),
   speak: jest.fn<Promise<void>, [string, number]>(async () => undefined),
 };
+let mockContentVersion = 0;
+jest.mock('../src/content/source', () => ({ getContentVersion: () => mockContentVersion }));
+
 let mockActiveNative: typeof mockNative | undefined = mockNative;
 
 jest.mock('@react-native-async-storage/async-storage', () => ({
@@ -88,6 +91,7 @@ function packResponse(items: Record<string, unknown>, status = 200) {
 
 beforeEach(() => {
   mockStorage.clear();
+  mockContentVersion = 0;
   mockActiveNative = mockNative;
   mockAlert.mockReset();
   mockRequest.mockReset();
@@ -508,4 +512,27 @@ describe('playSample – rates, voices, validation, chunking, focus, abort', () 
     expect(mockFetch).not.toHaveBeenCalled();
     expect(mockNative.speak).toHaveBeenCalledWith('Xin chào', 0.85);
   });
+});
+
+it('pins audio to the applied release and ignores pack maps from the previous release', async () => {
+  const audio = loadAudio();
+  mockContentVersion = 1;
+  mockFetch.mockImplementation(async (url: string) => {
+    if (url === `${BASE}/audio/packs/u1-north.json?v=1`) return packResponse({ 'Xin chào': KEY_A });
+    if (url === `${BASE}/audio/packs/chung-north.json?v=3`) return packResponse({ 'Xin chào': KEY_B });
+    return packResponse({}, 404);
+  });
+  await audio.playSample('Xin chào', { pack: 'u1' });
+  expect(mockNative.play).toHaveBeenLastCalledWith(`${BASE}/audio/${KEY_A}.wav`, 1);
+
+  mockContentVersion = 3;
+  mockNative.play.mockClear();
+  mockNative.speak.mockRejectedValue(new Error('no voice'));
+  await audio.playSample('Xin chào');
+  expect(mockNative.play).toHaveBeenCalledTimes(1);
+  expect(mockNative.play.mock.calls[0][0]).toBe(`${BASE}/audio/${KEY_B}.wav`);
+  expect(mockFetch.mock.calls.map(([url]) => url)).toEqual([
+    `${BASE}/audio/packs/u1-north.json?v=1`,
+    `${BASE}/audio/packs/chung-north.json?v=3`,
+  ]);
 });

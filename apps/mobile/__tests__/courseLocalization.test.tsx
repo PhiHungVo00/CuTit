@@ -1,8 +1,8 @@
 import React from 'react';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
-import { COURSE } from '../src/lesson/contentData';
+import { getCourse } from '../src/lesson/contentData';
 import type { LearningState } from '../src/lesson/learningStore';
-import { COURSE_UNITS } from '../src/shell/courseData';
+import { getCourseUnits } from '../src/shell/courseData';
 
 let mockLang: 'vi' | 'en' = 'vi';
 const mockAlert = jest.fn();
@@ -120,9 +120,9 @@ describe('course title localization', () => {
   });
 
   test('COURSE_UNITS matches title and titleEn from unit-*.json', () => {
-    expect(COURSE_UNITS.length).toBe(COURSE.units.length);
-    for (const unit of COURSE_UNITS) {
-      const source = COURSE.units.find(item => item.id === unit.id);
+    expect(getCourseUnits().length).toBe(getCourse().units.length);
+    for (const unit of getCourseUnits()) {
+      const source = getCourse().units.find(item => item.id === unit.id);
       expect(source).toBeDefined();
       expect(unit.title).toBe(source!.title);
       expect(unit.titleEn).toBe(source!.titleEn);

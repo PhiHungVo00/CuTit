@@ -1,3 +1,4 @@
+import { getRoleplayScenarios } from '../../../../packages/content/src/scenarios/scenarios';
 import { useReduceMotion } from './deviceSettings';
 import { getSpeechPreferences, playSample, stopSample, type Dialect } from '../audio/playSample';
 /**
@@ -41,7 +42,6 @@ import { theme } from '../theme';
 import { CuIcon } from '../ui/CuIcon';
 import {
   CAST_IMAGES,
-  ROLEPLAY_SCENARIOS,
   type RoleplayScenario,
 } from './moreData';
 import { MoreIcon, MoreZoneHeader } from './MoreParts';
@@ -663,7 +663,7 @@ export function RoleplaySubScreen({ open, onBack, scenarioId, lessonId }: SubRou
   const t = conversationMessages.useT();
   const lang = useUiLanguage();
   const [scenario, setScenario] = useState<RoleplayScenario | null>(
-    () => ROLEPLAY_SCENARIOS.find(item => item.id === scenarioId) ?? null,
+    () => getRoleplayScenarios().find(item => item.id === scenarioId) ?? null,
   );
 
   return (
@@ -736,7 +736,7 @@ export function RoleplaySubScreen({ open, onBack, scenarioId, lessonId }: SubRou
 
           {/* Danh sách tình huống */}
           <View style={styles.scenarioList}>
-            {ROLEPLAY_SCENARIOS.map((s, i) => (
+            {getRoleplayScenarios().map((s, i) => (
               <Pressable
                 key={s.id}
                 testID={`roleplay-scenario-${s.id}`}
