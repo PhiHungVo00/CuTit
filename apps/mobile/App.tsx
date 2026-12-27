@@ -8,7 +8,7 @@ import { startAccountSync } from './src/sync/syncEngine';
  * @format
  */
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   AppState,
@@ -56,6 +56,8 @@ import { LoginScreen } from './src/screens/LoginScreen';
 import { RecordScreen } from './src/screens/RecordScreen';
 import { RemoteScreen } from './src/screens/RemoteScreen';
 import { deepLinkRoute } from './src/shell/deepLink';
+import { PushBanner } from './src/push/PushPromptCard';
+import { openAnnouncementFromDeepLink, startPushWiring } from './src/push/pushWiring';
 import { ServiceNotice } from './src/shell/ServiceNotice';
 import { TabBar, type TabId } from './src/shell/TabBar';
 import { TabStudyBar } from './src/shell/TabStudyBar';
@@ -141,6 +143,8 @@ function AppContent() {
   const [bubbleDismissed, setBubbleDismissed] = useState(false);
 
   const activeRoute = routeStack.length > 0 ? routeStack[routeStack.length - 1] : null;
+  const currentRouteRef = useRef('/');
+  currentRouteRef.current = activeRoute ?? (activeTab === 'hoc' ? '/' : activeTab === 'luyen-tap' ? '/luyen-tap-chung' : activeTab === 'cu-tit' ? '/hoi-thoai' : activeTab === 'ban-be' ? '/ban-be' : '/ho-so');
   const onCallRoute = Boolean(activeRoute?.startsWith('/goi/') || activeRoute?.startsWith('/goi-thoai'));
   const incoming = useIncomingCall(!photoStudy && !onCallRoute && subScreen !== 'call');
   useContentRelease(activeRoute, photoStudy || subScreen === 'call' || subScreen === 'record' || Boolean(incoming.invite));
@@ -215,8 +219,11 @@ function AppContent() {
     let active = true;
     const follow = (url: string | null | undefined) => {
       const route = url ? deepLinkRoute(url) : null;
-      if (active && route) {
-        setPhotoStudy(false);
+      if (!active || !route) return;
+      setPhotoStudy(false);
+      if (/^becutit:\/\/app(\/|$)/i.test(url ?? '')) {
+        openAnnouncementFromDeepLink(route);
+      } else {
         openRoute(route);
       }
     };
@@ -251,6 +258,19 @@ function AppContent() {
       stopReminders?.();
     };
   }, []);
+
+  useEffect(() => {
+    let alive = true;
+    let stopPush: (() => void) | undefined;
+    void resumeDeleteCleanup().catch(() => undefined).then(() => {
+      if (!alive) return;
+      stopPush = startPushWiring(openRoute, () => currentRouteRef.current);
+    });
+    return () => {
+      alive = false;
+      stopPush?.();
+    };
+  }, [openRoute]);
 
   const selectTab = useCallback((tab: TabId) => {
     playSfx('chuyen_tab');
@@ -563,6 +583,7 @@ function AppContent() {
 
   return <>
     {renderScreen()}
+    <PushBanner topInset={safeAreaInsets.top} onOpen={openRoute} />
     {photoStudy && <Modal visible animationType="none" onRequestClose={() => setPhotoStudy(false)}>
       <View style={[styles.container, { paddingTop: safeAreaInsets.top, paddingBottom: safeAreaInsets.bottom }]}>
         <CameraStudyPage
