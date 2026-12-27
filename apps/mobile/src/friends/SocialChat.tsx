@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
-import { Alert, AppState, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useRef, useState, type ComponentRef } from 'react';
+import { Alert, AppState, Image, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { createRealtime } from '@vietlearning/api-client/social';
 import { CHAT_LIMITS, REPORT_REASONS, type Conversation, type Message, type ReportCreate } from '@vietlearning/contracts/api/chat-social';
 import type { FriendQuest } from '@vietlearning/contracts/api/friends';
@@ -11,6 +11,8 @@ import { liveCallMessages } from '../i18n/messages';
 import { useUiLanguage } from '../i18n';
 import { DetailButton, DetailCard, DetailField, DetailPage, DetailText } from '../more/DetailParts';
 import { theme } from '../theme';
+import { CuIcon } from '../ui/CuIcon';
+import { AvatarCircle } from './FriendParts';
 import { social, useSocialAction, type SocialProps } from './SocialRoutes';
 import { ChatAttachment } from './ChatAttachment';
 import {
@@ -22,8 +24,26 @@ import {
   uploadChatAttachment,
 } from './mediaPicker';
 
-const conversationTitle = (conversation: Conversation) => conversation.title ?? conversation.peer?.displayName ?? 'Tin nhắn';
+const cutitSleep = require('../assets/cutit/cutit-ngu.webp');
+const cutitThink = require('../assets/cutit/cutit-suy-nghi.webp');
+const cutitSad = require('../assets/cutit/cutit-buon.webp');
+
+const conversationTitle = (conversation: Conversation, fallback: string) =>
+  conversation.peer?.displayName ?? conversation.title ?? fallback;
+
+// Ghép dấu tiếng Việt khi tìm, bao gồm đ/Đ (giống ConversationList.tsx trên web).
+const fold = (s: string) =>
+  s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/\s+/g, ' ');
+
 type GroupMember = Awaited<ReturnType<typeof social.listGroupMembers>>['members'][number];
+
+function formatWhen(iso: string, lang: 'vi' | 'en') {
+  const date = new Date(iso);
+  const locale = lang === 'vi' ? 'vi-VN' : 'en-GB';
+  return date.toDateString() === new Date().toDateString()
+    ? date.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' })
+    : date.toLocaleDateString(locale, { day: 'numeric', month: 'numeric' });
+}
 
 export function InboxPage({ onBack, open }: SocialProps) {
   const t = socialFullMessages.useT();
@@ -32,27 +52,235 @@ export function InboxPage({ onBack, open }: SocialProps) {
   const lang = useUiLanguage();
   const [items, setItems] = useState<Conversation[]>();
   const [cursor, setCursor] = useState<string | null>();
+  const [query, setQuery] = useState('');
   const action = useSocialAction();
+  const inputRef = useRef<ComponentRef<typeof TextInput>>(null);
   const load = (more?: string) => void action.run(async signal => {
     const page = await social.listConversations({ cursor: more }, signal);
-    setItems(items => more ? [...(items ?? []), ...page.conversations.filter(item => !items?.some(old => old.id === item.id))] : page.conversations);
+    setItems(prev => more
+      ? [...(prev ?? []), ...page.conversations.filter(item => !prev?.some(old => old.id === item.id))]
+      : page.conversations);
     setCursor(page.nextCursor);
   });
   useEffect(() => { load(); }, []); // Tải khi vào danh sách.
-  return <DetailPage title={t('list.title')} zone="friends" eyebrow={ts('friendsScreenTitle')} onBack={onBack}>
-    <DetailButton primary label={t('group.create')} onPress={() => open('/tin-nhan/moi')} />
-    {action.notice && <DetailText>{action.notice}</DetailText>}
-    {!items && action.busy && <DetailText>{t('loading')}</DetailText>}
-    {items?.length === 0 && <DetailText>{lang === 'en' ? t('list.empty') : 'Chưa có cuộc trò chuyện nào.'}</DetailText>}
-    {items?.map(item => <DetailCard key={item.id}>
-      <DetailButton label={`${item.title ?? item.peer?.displayName ?? t('list.title')}${item.unread ? ` · ${t('list.unread', { n: item.unread })}` : ''}`}
-        onPress={() => open(`/tin-nhan/${item.id}`)} />
-      {item.lastMessage?.preview && <DetailText>{item.lastMessage.preview}</DetailText>}
-    </DetailCard>)}
-    {cursor && <DetailButton label={tg('group.more')} disabled={action.busy} onPress={() => load(cursor)} />}
-    <DetailButton label={items ? (lang === 'en' ? 'Refresh' : 'Làm mới') : t('retry')} disabled={action.busy} onPress={() => load()} />
-  </DetailPage>;
+
+  const word = fold(query.trim());
+  const list = items ?? [];
+  const matches = word
+    ? list.filter(c => fold(conversationTitle(c, t('list.group'))).includes(word))
+    : list;
+
+  return (
+    <DetailPage title={t('list.title')} zone="friends" eyebrow={ts('friendsEyebrow')} hideBack onBack={onBack}>
+      {/* Thanh thao tác hộp thư giống .inbox-actions trên web */}
+      <View style={inboxStyles.actions}>
+        <Pressable accessibilityRole="button" accessibilityLabel={t('back')} onPress={onBack} style={inboxStyles.iconBtn}>
+          <CuIcon id="back" size={20} />
+        </Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel={t('list.privacy')} onPress={() => open('/cai-dat/quyen-rieng-tu')} style={inboxStyles.iconBtn}>
+          <CuIcon id="lock" size={20} />
+        </Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel={t('group.create')} onPress={() => open('/tin-nhan/moi')} style={inboxStyles.iconBtn}>
+          <CuIcon id="people" size={20} />
+        </Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel={t('list.addFriend')} onPress={() => open('/ban-be/tim')} style={inboxStyles.iconBtn}>
+          <CuIcon id="user" size={20} />
+        </Pressable>
+      </View>
+
+      {action.notice ? (
+        <View style={inboxStyles.emptyWrap}>
+          <Image source={cutitSad} style={inboxStyles.emptyMascot} resizeMode="contain" accessible={false} />
+          <Text style={inboxStyles.emptyTitle}>{action.notice}</Text>
+          <DetailButton label={t('retry')} onPress={() => load()} />
+        </View>
+      ) : !items && action.busy ? (
+        <View style={inboxStyles.emptyWrap}>
+          <Image source={cutitThink} style={inboxStyles.emptyMascot} resizeMode="contain" accessible={false} />
+          <Text style={inboxStyles.emptyTitle}>{t('loading')}</Text>
+        </View>
+      ) : items && items.length === 0 ? (
+        <View style={inboxStyles.emptyWrap}>
+          <Image source={cutitSleep} style={inboxStyles.emptyMascot} resizeMode="contain" accessible={false} />
+          <Text style={inboxStyles.emptyTitle}>{t('list.empty')}</Text>
+          <Text style={inboxStyles.emptyHint}>{t('list.emptyHint')}</Text>
+          <DetailButton primary label={t('list.addFriend')} onPress={() => open('/ban-be/tim')} />
+        </View>
+      ) : items ? (
+        <View style={inboxStyles.searchStack}>
+          <View style={inboxStyles.searchRow}>
+            <TextInput
+              ref={inputRef}
+              value={query}
+              onChangeText={setQuery}
+              placeholder={t('list.search')}
+              placeholderTextColor={theme.colors.inkMuted}
+              accessibilityLabel={t('list.search')}
+              autoCorrect={false}
+              returnKeyType="search"
+              maxLength={100}
+              style={inboxStyles.searchInput}
+            />
+            {query ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={t('list.clearSearch')}
+                onPress={() => { setQuery(''); inputRef.current?.focus(); }}
+                style={inboxStyles.clearBtn}
+              >
+                <Text style={inboxStyles.clearText}>×</Text>
+              </Pressable>
+            ) : null}
+          </View>
+          {word ? (
+            <Text accessibilityLiveRegion="polite" style={inboxStyles.note}>
+              {matches.length
+                ? t(matches.length === 1 ? 'list.foundOne' : 'list.found', { n: matches.length })
+                : t('list.notFound')}{' '}
+              {t('list.searchScope')}
+            </Text>
+          ) : null}
+          <View style={inboxStyles.rowsCard}>
+            {matches.map((item, idx) => {
+              const name = conversationTitle(item, t('list.group'));
+              const lm = item.lastMessage;
+              const preview = !lm
+                ? t('list.noMessages')
+                : lm.kind === 'image'
+                  ? t('list.image')
+                  : lm.kind === 'voice'
+                    ? t('list.voice')
+                    : lm.kind === 'system'
+                      ? t('list.system')
+                      : (lm.preview ?? t('list.recalled'));
+              return (
+                <Pressable
+                  key={item.id}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${name}${item.unread ? `, ${t('list.unread', { n: item.unread })}` : ''}`}
+                  onPress={() => open(`/tin-nhan/${item.id}`)}
+                  style={({ pressed }) => [
+                    inboxStyles.row,
+                    idx > 0 && inboxStyles.rowBorder,
+                    pressed && inboxStyles.rowPressed,
+                  ]}
+                >
+                  {item.kind === 'group' ? (
+                    <View style={inboxStyles.groupAvatar} accessible={false}>
+                      <CuIcon id="people" size={20} />
+                    </View>
+                  ) : (
+                    <AvatarCircle name={name} />
+                  )}
+                  <View style={inboxStyles.who}>
+                    <Text numberOfLines={1} style={[inboxStyles.rowName, item.unread > 0 && inboxStyles.rowUnread]}>
+                      {name}
+                    </Text>
+                    <Text numberOfLines={1} style={inboxStyles.rowPreview}>{preview}</Text>
+                  </View>
+                  <View style={inboxStyles.when}>
+                    {lm ? <Text style={inboxStyles.time}>{formatWhen(lm.createdAt, lang)}</Text> : null}
+                    {item.unread > 0 ? (
+                      <View style={inboxStyles.badge}>
+                        <Text style={inboxStyles.badgeText}>{item.unread > 99 ? '99+' : item.unread}</Text>
+                      </View>
+                    ) : null}
+                  </View>
+                </Pressable>
+              );
+            })}
+          </View>
+          {cursor ? <DetailButton label={tg('group.more')} disabled={action.busy} onPress={() => load(cursor)} /> : null}
+        </View>
+      ) : null}
+
+      <View style={inboxStyles.footer}>
+        <DetailButton label={t('list.requests')} onPress={() => open('/ban-be/tim')} />
+        <DetailButton label={items ? (lang === 'en' ? 'Refresh' : 'Làm mới') : t('retry')} disabled={action.busy} onPress={() => load()} />
+      </View>
+    </DetailPage>
+  );
 }
+
+const inboxStyles = StyleSheet.create({
+  actions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
+  iconBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    borderWidth: 1,
+    borderColor: theme.colors.line,
+    backgroundColor: theme.colors.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  emptyWrap: { alignItems: 'center', paddingVertical: 24, paddingHorizontal: 16, gap: 10 },
+  emptyMascot: { width: 108, height: 108 },
+  emptyTitle: { fontFamily: theme.fonts.bodyExtraBold, fontSize: 18, color: theme.colors.heading, textAlign: 'center' },
+  emptyHint: { fontFamily: theme.fonts.body, fontSize: 14, color: theme.colors.inkMuted, textAlign: 'center' },
+  searchStack: { gap: 10 },
+  searchRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  searchInput: {
+    flex: 1,
+    minWidth: 0,
+    minHeight: 48,
+    paddingHorizontal: 12,
+    borderWidth: 1,
+    borderColor: theme.colors.line,
+    borderRadius: theme.radius.md,
+    backgroundColor: theme.colors.surface,
+    color: theme.colors.ink,
+    fontFamily: theme.fonts.body,
+    fontSize: 15,
+  },
+  clearBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: theme.radius.md,
+    borderWidth: 1,
+    borderColor: theme.colors.line,
+    backgroundColor: theme.colors.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  clearText: { fontFamily: theme.fonts.bodyBold, fontSize: 20, color: theme.colors.ink },
+  note: { fontFamily: theme.fonts.body, fontSize: 13, color: theme.colors.inkMuted },
+  rowsCard: {
+    backgroundColor: theme.colors.surface,
+    borderWidth: 1,
+    borderColor: theme.colors.line,
+    borderRadius: theme.radius.lg,
+    overflow: 'hidden',
+  },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, paddingVertical: 10, minHeight: 68 },
+  rowBorder: { borderTopWidth: 1, borderTopColor: theme.colors.line },
+  rowPressed: { backgroundColor: theme.colors.surface2 },
+  groupAvatar: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: theme.colors.surface2,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
+  who: { flex: 1, minWidth: 0, gap: 2 },
+  rowName: { fontFamily: theme.fonts.display, fontSize: 17, lineHeight: 20, color: theme.colors.ink },
+  rowUnread: { color: theme.colors.accentText },
+  rowPreview: { fontFamily: theme.fonts.body, fontSize: 13, color: theme.colors.inkMuted },
+  when: { alignItems: 'flex-end', gap: 4, flexShrink: 0 },
+  time: { fontFamily: theme.fonts.body, fontSize: 12, color: theme.colors.inkMuted },
+  badge: {
+    minWidth: 24,
+    paddingHorizontal: 8,
+    paddingVertical: 1,
+    borderRadius: 12,
+    backgroundColor: theme.colors.accent,
+    alignItems: 'center',
+  },
+  badgeText: { fontFamily: theme.fonts.bodyExtraBold, fontSize: 12, color: theme.colors.accentInk },
+  footer: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+});
 
 export function OpenDirectPage({ onBack, open, replace, friendshipId }: SocialProps & { friendshipId: string }) {
   const t = socialFullMessages.useT();
@@ -82,12 +310,12 @@ export function CreateGroupPage({ onBack, open, replace }: SocialProps) {
     <DetailCard>
       <DetailText title>{tg('group.name')}</DetailText>
       <DetailField accessibilityLabel={tg('group.name')} value={title} onChangeText={setTitle} maxLength={CHAT_LIMITS.groupTitleMax} editable={!action.busy} />
-      <DetailText title>{lang === 'en' ? tg('group.pickFriends') : 'Chọn bạn bè'}</DetailText>
+      <DetailText title>{tg('group.pickFriends')}</DetailText>
       <FriendPicker picked={picked} setPicked={setPicked} disabled={action.busy} />
       {action.notice && <DetailText>{action.notice}</DetailText>}
       <DetailButton primary label={t('group.create')} disabled={action.busy || !title.trim() || !picked.length}
         onPress={() => void action.run(async signal => {
-          const memberIds = await resolvePeers(picked, signal);
+          const memberIds = await resolvePeers(picked, signal, lang);
           const result = await social.createGroup({ title: title.trim(), memberIds }, signal);
           if (!signal.aborted) (replace ?? open)(`/tin-nhan/${result.id}`);
         })} />
@@ -95,11 +323,11 @@ export function CreateGroupPage({ onBack, open, replace }: SocialProps) {
   </DetailPage>;
 }
 
-async function resolvePeers(friendships: string[], signal: AbortSignal) {
+async function resolvePeers(friendships: string[], signal: AbortSignal, lang: 'vi' | 'en') {
   const ids = [];
   for (const friendship of friendships) {
     const dm = await social.createDm(friendship, signal);
-    if (!dm.peer) throw new Error('Thiếu thông tin bạn bè');
+    if (!dm.peer) throw new Error(lang === 'en' ? 'Missing friend details' : 'Thiếu thông tin bạn bè');
     ids.push(dm.peer.id);
   }
   return ids;
@@ -110,14 +338,13 @@ function FriendPicker({ picked, setPicked, disabled }: {
 }) {
   const t = socialFullMessages.useT();
   const tg = socialGroupMessages.useT();
-  const lang = useUiLanguage();
   const [friends, setFriends] = useState<FriendQuest[]>();
   const load = useSocialAction();
   const refresh = () => void load.run(async signal => { setFriends((await social.listFriends(undefined, signal)).friends); });
   useEffect(() => { refresh(); }, []); // Danh sách quan hệ lấy từ Gateway.
   if (load.notice) return <><DetailText>{load.notice}</DetailText><DetailButton label={t('retry')} onPress={refresh} /></>;
   if (!friends) return <DetailText>{t('loading')}</DetailText>;
-  if (!friends.length) return <DetailText>{lang === 'en' ? tg('group.noFriends') : 'Bạn chưa có bạn bè.'}</DetailText>;
+  if (!friends.length) return <DetailText>{tg('group.noFriends')}</DetailText>;
   return <>{friends.map(friend => <DetailButton key={friend.id} label={friend.displayName} disabled={disabled}
     selected={picked.includes(friend.id)} onPress={() => setPicked(picked.includes(friend.id)
       ? picked.filter(id => id !== friend.id) : [...picked, friend.id])} />)}</>;
@@ -255,12 +482,12 @@ export function ConversationPage({ cid, onBack, open }: ChatProps) {
     return () => controller.abort();
   }, [cid, lastSeq]);
 
-  const confirmBlock = (target: Target) => Alert.alert(
-    lang === 'en' ? 'Block this person?' : 'Chặn người này?',
-    lang === 'en' ? 'You will no longer receive messages from this person.' : 'Bạn sẽ không còn nhận được tin nhắn từ người này.',
+  const confirmBlock = (target: Target, targetName?: string) => Alert.alert(
+    t('safety.block'),
+    targetName ? t('safety.blockConfirm', { name: targetName }) : (lang === 'en' ? 'You will no longer receive messages from this person.' : 'Bạn sẽ không còn nhận được tin nhắn từ người này.'),
     [
       { text: t('safety.cancel'), style: 'cancel' },
-      { text: lang === 'en' ? 'Block' : 'Chặn', style: 'destructive', onPress: () => void safety.run(async signal => {
+      { text: t('safety.blockYes'), style: 'destructive', onPress: () => void safety.run(async signal => {
         await social.blockUser(target.userId, signal);
         if (conversation?.peer?.id === target.userId) setBlocked(true);
         setMessages(current => current.map(message => message.sender?.id === target.userId
@@ -274,7 +501,7 @@ export function ConversationPage({ cid, onBack, open }: ChatProps) {
     ? (lang === 'en' ? 'Reconnecting…' : 'Đang kết nối lại…')
     : connection === 'connecting' ? t('chat.reconnecting') : '';
 
-  return <DetailPage title={conversation ? conversationTitle(conversation) : t('list.title')} zone="friends" eyebrow={ts('friendsScreenTitle')} onBack={onBack}>
+  return <DetailPage title={conversation ? conversationTitle(conversation, t('list.group')) : t('list.title')} zone="friends" eyebrow={ts('friendsScreenTitle')} onBack={onBack}>
     {error && <DetailCard><DetailText>{error}</DetailText><DetailButton label={t('retry')} onPress={() => setRevision(n => n + 1)} /></DetailCard>}
     {!loaded && !error && <DetailText>{t('loading')}</DetailText>}
     {loaded && connectionLabel && <DetailText>{connectionLabel}</DetailText>}
@@ -286,9 +513,9 @@ export function ConversationPage({ cid, onBack, open }: ChatProps) {
     {group && conversation && <GroupPanel conversation={conversation} onChanged={() => setRevision(n => n + 1)} onLeft={() => open('/tin-nhan')} />}
     {conversation?.peer && <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
       <DetailButton label={t('safety.report')} onPress={() => setReport({ userId: conversation.peer!.id })} />
-      <DetailButton label={blocked ? (lang === 'en' ? 'Unblock' : 'Bỏ chặn') : (lang === 'en' ? 'Block' : 'Chặn')} disabled={safety.busy} onPress={() => {
+      <DetailButton label={blocked ? (lang === 'en' ? 'Unblock' : 'Bỏ chặn') : t('safety.block')} disabled={safety.busy} onPress={() => {
         const peer = conversation.peer!;
-        if (!blocked) confirmBlock({ userId: peer.id });
+        if (!blocked) confirmBlock({ userId: peer.id }, peer.displayName);
         else void safety.run(async signal => {
           await social.unblockUser(peer.id, signal); setBlocked(false); setRevision(n => n + 1); return lang === 'en' ? 'Unblocked.' : 'Đã bỏ chặn.';
         });
@@ -304,14 +531,17 @@ export function ConversationPage({ cid, onBack, open }: ChatProps) {
       setMessages(current => mergeMessages(current, page.messages));
     })} />}
     {older.notice && <DetailText>{older.notice}</DetailText>}
-    {loaded && !messages.length && <DetailText>{t('chat.empty')}</DetailText>}
+    {loaded && !messages.length && <View style={chatStyles.emptyWrap}>
+      <Image source={cutitSleep} style={chatStyles.emptyMascot} resizeMode="contain" accessible={false} />
+      <DetailText title>{t('chat.empty')}</DetailText>
+    </View>}
     {messages.map(message => <View key={message.id} style={[chatStyles.message, message.mine && chatStyles.ownMessage]}>
         {!message.mine && message.sender && !message.deleted && <Text style={chatStyles.caption}>{message.sender.displayName}</Text>}
         {message.attachment && !message.deleted && !message.blocked
           ? <ChatAttachment key={message.attachment.id} attachment={message.attachment} />
           : <Text style={[chatStyles.bubble, message.mine && chatStyles.ownBubble, (message.deleted || message.blocked) && chatStyles.removed]}>
-          {message.blocked ? t('chat.blockedMsg') : message.deleted ? (lang === 'en' ? t('chat.recalledTheirs') : 'Tin nhắn đã thu hồi')
-            : message.body ?? (message.kind === 'image' ? t('media.imageAlt') : message.kind === 'voice' ? (lang === 'en' ? t('list.voice') : 'Tin nhắn thoại') : t('list.system'))}
+          {message.blocked ? t('chat.blockedMsg') : message.deleted ? (message.mine ? t('chat.recalledMine') : t('chat.recalledTheirs'))
+            : message.body ?? (message.kind === 'image' ? t('media.imageAlt') : message.kind === 'voice' ? t('list.voice') : t('list.system'))}
         </Text>}
         <Text style={chatStyles.caption}>{new Date(message.createdAt).toLocaleTimeString(lang === 'en' ? 'en-GB' : 'vi-VN', { hour: '2-digit', minute: '2-digit' })}</Text>
         {message.mine && message.kind !== 'system' && !message.blocked && <DetailButton
@@ -325,11 +555,11 @@ export function ConversationPage({ cid, onBack, open }: ChatProps) {
           })} />}
         {!message.mine && !message.deleted && message.sender && <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
           <DetailButton label={t('safety.report')} onPress={() => setReport({ userId: message.sender!.id, messageId: message.id })} />
-          {conversation?.kind === 'group' && <DetailButton label={lang === 'en' ? 'Block' : 'Chặn'} onPress={() => confirmBlock({ userId: message.sender!.id })} />}
+          {conversation?.kind === 'group' && <DetailButton label={t('safety.block')} onPress={() => confirmBlock({ userId: message.sender!.id }, message.sender!.displayName)} />}
         </View>}
     </View>)}
     {loaded && !blocked && <View style={{ gap: 8, padding: 10, borderRadius: theme.radius.md, backgroundColor: theme.colors.surface }}>
-      <DetailField accessibilityLabel={lang === 'en' ? 'Message' : 'Tin nhắn'} placeholder={tSocial('chat.compose')} value={body} onChangeText={setBody}
+      <DetailField accessibilityLabel={tSocial('chat.compose')} placeholder={tSocial('chat.compose')} value={body} onChangeText={setBody}
         maxLength={CHAT_LIMITS.bodyMax} editable={!send.busy && !mediaAction.busy} />
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
         <DetailButton testID="chat-send-image" label={tSocial('media.pickImage')} disabled={send.busy || mediaAction.busy || recordingVoice || preparingVoice}
@@ -425,20 +655,17 @@ export function ConversationPage({ cid, onBack, open }: ChatProps) {
 }
 
 const chatStyles = StyleSheet.create({
+  emptyWrap: { alignItems: 'center', paddingVertical: 20, gap: 8 },
+  emptyMascot: { width: 108, height: 108 },
   message: { alignSelf: 'flex-start', alignItems: 'flex-start', maxWidth: '82%', gap: 4 },
   ownMessage: { alignSelf: 'flex-end', alignItems: 'flex-end' },
   caption: { color: theme.colors.inkMuted, fontFamily: theme.fonts.body, fontSize: 12, paddingHorizontal: 4 },
-  bubble: { backgroundColor: theme.colors.surface, borderColor: theme.colors.line, borderWidth: 1,
+  bubble: { backgroundColor: theme.colors.zoneFriends, borderColor: theme.colors.line, borderWidth: 1,
     paddingHorizontal: 12, paddingVertical: 8, borderRadius: 16, color: theme.colors.ink,
-    fontFamily: theme.fonts.body, fontSize: 14, lineHeight: 21 },
-  ownBubble: { backgroundColor: theme.colors.zoneTrail },
+    fontFamily: theme.fonts.body, fontSize: 15, lineHeight: 22 },
+  ownBubble: { backgroundColor: theme.colors.surface2 },
   removed: { borderStyle: 'dashed', color: theme.colors.inkMuted, backgroundColor: theme.colors.canvas },
 });
-
-const reasons: Record<ReportCreate['reason'], string> = {
-  spam: 'Tin rác', harassment: 'Quấy rối', sexual: 'Nội dung tình dục',
-  minor_safety: 'An toàn trẻ em', scam: 'Lừa đảo', other: 'Khác',
-};
 
 function ReportPanel({ cid, target, onClose }: { cid: string; target: Target; onClose(): void }) {
   const t = socialFullMessages.useT();
@@ -447,14 +674,14 @@ function ReportPanel({ cid, target, onClose }: { cid: string; target: Target; on
   const [note, setNote] = useState('');
   const [done, setDone] = useState(false);
   const action = useSocialAction();
-  const reasonLabel: Record<ReportCreate['reason'], string> = lang === 'en' ? {
+  const reasonLabel: Record<ReportCreate['reason'], string> = {
     spam: t('safety.reason.spam'),
     harassment: t('safety.reason.harassment'),
     sexual: t('safety.reason.sexual'),
     minor_safety: t('safety.reason.minor_safety'),
     scam: t('safety.reason.scam'),
     other: t('safety.reason.other'),
-  } : reasons;
+  };
   return <DetailCard>
     <DetailText title>{t('safety.report')}</DetailText>
     {!done && <>
@@ -502,14 +729,14 @@ function GroupPanel({ conversation, onChanged, onLeft }: { conversation: Convers
   return <DetailCard>
     <DetailText title>{t('group.info')}</DetailText>
     {members.map(member => <View key={member.id} style={{ gap: 6 }}>
-      <DetailText>{member.displayName}{member.role === 'owner' ? ` · ${tg('group.role.owner')}` : member.role === 'admin' ? ` · ${lang === 'en' ? tg('group.role.admin') : 'Quản trị viên'}` : ''}</DetailText>
-      {owner && member.role !== 'owner' && <DetailButton label={member.role === 'admin' ? (lang === 'en' ? tg('group.unmakeAdmin', { name: member.displayName }) : 'Đổi thành thành viên') : (lang === 'en' ? tg('group.makeAdmin', { name: member.displayName }) : 'Đặt làm quản trị viên')}
+      <DetailText>{member.displayName}{member.role === 'owner' ? ` · ${tg('group.role.owner')}` : member.role === 'admin' ? ` · ${tg('group.role.admin')}` : ''}</DetailText>
+      {owner && member.role !== 'owner' && <DetailButton label={member.role === 'admin' ? tg('group.unmakeAdmin', { name: member.displayName }) : tg('group.makeAdmin', { name: member.displayName })}
         disabled={manage.busy} onPress={() => void manage.run(async signal => {
           const role = member.role === 'admin' ? 'member' : 'admin';
           await social.setGroupRole(cid, member.id, role, signal);
           setMembers(current => current.map(item => item.id === member.id ? { ...item, role } : item));
         })} />}
-      {canEdit && (member.role === 'member' || (owner && member.role === 'admin')) && <DetailButton label={lang === 'en' ? tg('group.remove', { name: member.displayName }) : 'Xóa khỏi nhóm'}
+      {canEdit && (member.role === 'member' || (owner && member.role === 'admin')) && <DetailButton label={tg('group.remove', { name: member.displayName })}
         disabled={manage.busy} onPress={() => Alert.alert(tg('group.removeAsk', { name: member.displayName }), undefined, [
           { text: t('safety.cancel'), style: 'cancel' },
           { text: tg('group.removeShort'), style: 'destructive', onPress: () => void manage.run(async signal => {
@@ -521,17 +748,17 @@ function GroupPanel({ conversation, onChanged, onLeft }: { conversation: Convers
         ])} />}
     </View>)}
     {load.notice && <><DetailText>{load.notice}</DetailText><DetailButton label={t('retry')} onPress={() => read()} /></>}
-    {cursor && <DetailButton label={lang === 'en' ? tg('group.more') : 'Xem thêm thành viên'} disabled={load.busy} onPress={() => read(cursor)} />}
+    {cursor && <DetailButton label={tg('group.more')} disabled={load.busy} onPress={() => read(cursor)} />}
     {canEdit && <>
       <DetailField accessibilityLabel={tg('group.name')} value={title} onChangeText={setTitle} maxLength={CHAT_LIMITS.groupTitleMax} />
-      <DetailButton label={lang === 'en' ? tg('group.saveName') : 'Lưu tên nhóm'} disabled={manage.busy || !title.trim() || title.trim() === conversation.title} onPress={() => void manage.run(async signal => {
+      <DetailButton label={tg('group.saveName')} disabled={manage.busy || !title.trim() || title.trim() === conversation.title} onPress={() => void manage.run(async signal => {
         await social.setGroupTitle(cid, title.trim(), signal); onChanged();
       })} />
       <DetailButton label={tg('group.add')} onPress={() => setAdding(value => !value)} />
       {adding && <>
         <FriendPicker picked={picked} setPicked={setPicked} disabled={manage.busy} />
-        <DetailButton primary label={lang === 'en' ? tg('group.addConfirm') : 'Thêm'} disabled={manage.busy || !picked.length} onPress={() => void manage.run(async signal => {
-          await social.addGroupMembers(cid, await resolvePeers(picked, signal), signal);
+        <DetailButton primary label={tg('group.addConfirm')} disabled={manage.busy || !picked.length} onPress={() => void manage.run(async signal => {
+          await social.addGroupMembers(cid, await resolvePeers(picked, signal, lang), signal);
           setPicked([]); setAdding(false); changed();
         })} />
       </>}
@@ -542,7 +769,7 @@ function GroupPanel({ conversation, onChanged, onLeft }: { conversation: Convers
       setMuted(!muted);
     })} />
     {leaving ? <>
-      {owner && <><DetailText>{lang === 'en' ? tg('group.successorAsk') : 'Chọn người tiếp quản nhóm trước khi rời.'}</DetailText>
+      {owner && <><DetailText>{tg('group.successorAsk')}</DetailText>
         {members.filter(member => member.role !== 'owner').map(member => <DetailButton key={member.id}
           label={member.displayName} selected={successor === member.id} onPress={() => setSuccessor(member.id)} />)}
       </>}

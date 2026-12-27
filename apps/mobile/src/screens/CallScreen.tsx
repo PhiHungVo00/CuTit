@@ -74,7 +74,20 @@ export function CallScreen({ target, onBack }: { target?: CallTarget; onBack?():
 
     return (
       <View style={styles.callScreen}>
+        {onBack ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={tsp('back')}
+            onPress={hangUp}
+            style={({ pressed }) => [styles.stageBack, pressed && styles.roundBtnPressed]}
+          >
+            <Text style={styles.stageBackText}>←</Text>
+          </Pressable>
+        ) : null}
         <View style={styles.callTop}>
+          <Text style={styles.peerName} numberOfLines={2}>
+            {displayName}
+          </Text>
           <View style={styles.statusPill}>
             <Text testID="call-status" style={styles.statusPillText}>
               {STATUS_LABELS[status]}
@@ -93,16 +106,15 @@ export function CallScreen({ target, onBack }: { target?: CallTarget; onBack?():
               </Text>
             </View>
           </View>
-          <Text style={styles.peerName} numberOfLines={2}>
-            {displayName}
-          </Text>
-          <Text testID="call-stats" style={styles.statsLine}>
-            {stats
-              ? lang === 'en'
+          {stats ? (
+            <Text testID="call-stats" style={styles.statsLine}>
+              {lang === 'en'
                 ? `Sent: ${stats.bytesSent} B · Received: ${stats.bytesReceived} B`
-                : `Gửi: ${stats.bytesSent} B · Nhận: ${stats.bytesReceived} B`
-              : ''}
-          </Text>
+                : `Gửi: ${stats.bytesSent} B · Nhận: ${stats.bytesReceived} B`}
+            </Text>
+          ) : (
+            <Text testID="call-stats" style={styles.statsLineHidden} />
+          )}
         </View>
 
         <View style={styles.callBar}>
@@ -114,7 +126,7 @@ export function CallScreen({ target, onBack }: { target?: CallTarget; onBack?():
                   accessibilityLabel={tc('call.decline')}
                   onPress={decline}
                   style={({ pressed }) => [
-                    styles.roundBtn,
+                    styles.roundBtnBig,
                     styles.roundBtnDanger,
                     pressed && styles.roundBtnPressed,
                   ]}
@@ -129,7 +141,7 @@ export function CallScreen({ target, onBack }: { target?: CallTarget; onBack?():
                   accessibilityLabel={tc('call.accept')}
                   onPress={accept}
                   style={({ pressed }) => [
-                    styles.roundBtn,
+                    styles.roundBtnBig,
                     styles.roundBtnAccept,
                     pressed && styles.roundBtnPressed,
                   ]}
@@ -464,25 +476,43 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: theme.colors.canvas,
     justifyContent: 'space-between',
-    paddingHorizontal: theme.spacing.xl,
-    paddingTop: theme.spacing.xl,
-    paddingBottom: theme.spacing.xxl,
+    paddingHorizontal: 18,
+    paddingTop: 72,
+    paddingBottom: 26,
+    gap: 18,
+  },
+  stageBack: {
+    position: 'absolute',
+    top: 14,
+    left: 14,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    borderWidth: 1,
+    borderColor: theme.colors.line,
+    backgroundColor: theme.colors.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 2,
+  },
+  stageBackText: {
+    fontFamily: theme.fonts.display,
+    fontSize: 20,
+    color: theme.colors.ink,
   },
   callTop: {
     alignItems: 'center',
-    gap: theme.spacing.sm,
+    gap: 8,
   },
   statusPill: {
-    backgroundColor: theme.colors.surface,
-    borderWidth: 1,
-    borderColor: theme.colors.line,
+    backgroundColor: theme.colors.surface2,
     borderRadius: theme.radius.pill,
-    paddingHorizontal: theme.spacing.lg,
-    paddingVertical: theme.spacing.xs,
+    paddingHorizontal: 20,
+    paddingVertical: 6,
   },
   statusPillText: {
-    fontSize: 14,
-    fontWeight: '700',
+    fontFamily: theme.fonts.bodyExtraBold,
+    fontSize: 15,
     color: theme.colors.accentText,
   },
   callDetail: {
@@ -491,38 +521,42 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   callCenter: {
+    flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: theme.spacing.md,
+    gap: 12,
   },
   avatarRing: {
-    width: 144,
-    height: 144,
-    borderRadius: theme.radius.pill,
-    backgroundColor: theme.colors.zoneFriends,
+    width: 196,
+    height: 196,
+    borderRadius: 98,
+    borderWidth: 2,
+    borderColor: theme.colors.surface2,
     alignItems: 'center',
     justifyContent: 'center',
   },
   avatarLarge: {
-    width: 116,
-    height: 116,
-    borderRadius: theme.radius.pill,
-    backgroundColor: theme.colors.surface,
-    borderWidth: 2,
-    borderColor: theme.colors.line,
+    width: 176,
+    height: 176,
+    borderRadius: 88,
+    backgroundColor: theme.colors.zoneFriends,
+    borderWidth: 5,
+    borderColor: '#fff',
     alignItems: 'center',
     justifyContent: 'center',
+    boxShadow: '0 2px 12px rgba(22, 70, 46, 0.12)',
   },
   avatarLargeText: {
-    fontSize: 48,
-    fontWeight: '800',
-    color: theme.colors.heading,
+    fontFamily: theme.fonts.display,
+    fontSize: 78,
+    lineHeight: 86,
+    color: theme.colors.accentText,
   },
   peerName: {
-    fontSize: 26,
-    lineHeight: 32,
-    fontWeight: '800',
-    color: theme.colors.heading,
+    fontFamily: theme.fonts.display,
+    fontSize: 34,
+    lineHeight: 38,
+    color: theme.colors.ink,
     textAlign: 'center',
   },
   statsLine: {
@@ -534,50 +568,52 @@ const styles = StyleSheet.create({
     paddingHorizontal: theme.spacing.md,
     paddingVertical: theme.spacing.xs,
   },
+  statsLineHidden: {
+    height: 0,
+  },
   callBar: {
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'flex-start',
     justifyContent: 'center',
-    gap: theme.spacing.xxl,
-    backgroundColor: theme.colors.surface,
-    borderWidth: 1,
-    borderColor: theme.colors.line,
-    borderRadius: theme.radius.pill,
-    paddingHorizontal: theme.spacing.xxl,
-    paddingVertical: theme.spacing.lg,
+    gap: 28,
+    width: '100%',
   },
   controlItem: {
     alignItems: 'center',
   },
   roundBtn: {
-    width: 84,
-    height: 64,
-    borderRadius: theme.radius.pill,
+    minWidth: 76,
+    height: 68,
+    borderRadius: 34,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: theme.spacing.sm,
+    paddingHorizontal: 14,
+  },
+  roundBtnBig: {
+    minWidth: 96,
+    height: 96,
+    borderRadius: 48,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 14,
   },
   roundBtnPressed: {
     opacity: 0.85,
     transform: [{ scale: 0.96 }],
   },
   roundBtnNeutral: {
-    backgroundColor: theme.colors.surface2,
+    backgroundColor: theme.colors.surface,
     borderWidth: 1,
-    borderColor: theme.colors.lineStrong,
+    borderColor: theme.colors.line,
   },
   roundBtnMuted: {
-    backgroundColor: theme.colors.ink,
+    backgroundColor: theme.colors.accent,
   },
   roundBtnAccept: {
     backgroundColor: theme.colors.accent,
-    borderBottomWidth: 3,
-    borderBottomColor: theme.colors.btnEdge,
   },
   roundBtnDanger: {
-    backgroundColor: theme.colors.danger,
-    borderBottomWidth: 3,
-    borderBottomColor: theme.colors.dangerInk,
+    backgroundColor: '#d8453b',
   },
   roundBtnTextLight: {
     fontSize: 14,

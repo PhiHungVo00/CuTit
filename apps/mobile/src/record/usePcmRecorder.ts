@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { acquireAudio } from '@vietlearning/shared/audio/focus';
+import { getUiLanguage } from '../i18n';
 import { stopSample } from '../audio/playSample';
 import { NativeModules, PermissionsAndroid, Platform } from 'react-native';
 
@@ -72,9 +73,10 @@ export function usePcmRecorder({ discardAfterUse = false } = {}): {
     setResult(null);
     setError(null);
 
+    const en = getUiLanguage() === 'en';
     const native = NativeModules.CuTitRecord as NativeRecorder | undefined;
     if (!native) {
-      setError('Thiết bị chưa hỗ trợ ghi âm.');
+      setError(en ? 'This device does not support recording.' : 'Thiết bị chưa hỗ trợ ghi âm.');
       setState('error');
       return;
     }
@@ -99,14 +101,14 @@ export function usePcmRecorder({ discardAfterUse = false } = {}): {
         ? await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.RECORD_AUDIO)
         : PermissionsAndroid.RESULTS.GRANTED;
     } catch {
-      fail('Không thể xin quyền micro.');
+      fail(en ? 'Could not request microphone permission.' : 'Không thể xin quyền micro.');
       return;
     }
     if (active.current !== session) {
       return;
     }
     if (permission !== PermissionsAndroid.RESULTS.GRANTED) {
-      fail('Cần cấp quyền micro.');
+      fail(en ? 'Microphone permission is required.' : 'Cần cấp quyền micro.');
       return;
     }
 
@@ -131,12 +133,12 @@ export function usePcmRecorder({ discardAfterUse = false } = {}): {
           const code = (cause as { code?: string } | null)?.code;
           fail(
             code === 'E_RECORD_BUSY'
-              ? 'Micro đang được sử dụng.'
+              ? (en ? 'The microphone is in use.' : 'Micro đang được sử dụng.')
               : code === 'E_RECORD_EMPTY'
-              ? 'Bản ghi quá ngắn.'
+              ? (en ? 'The recording is too short.' : 'Bản ghi quá ngắn.')
               : code === 'E_RECORD_PERMISSION'
-              ? 'Cần cấp quyền micro.'
-              : 'Không thể ghi âm.',
+              ? (en ? 'Microphone permission is required.' : 'Cần cấp quyền micro.')
+              : (en ? 'Could not record audio.' : 'Không thể ghi âm.'),
           );
         } finally {
           session.releaseAudio?.();

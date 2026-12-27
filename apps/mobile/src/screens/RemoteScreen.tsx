@@ -1,11 +1,13 @@
 import { StyleSheet, Text, View } from 'react-native';
+import { useUiLanguage } from '../i18n';
 import RemoteExerciseHost from '../remote/RemoteExerciseHost';
 import { theme } from '../theme';
 
 export function RemoteScreen() {
+  const en = useUiLanguage() === 'en';
   return (
     <View style={styles.container}>
-      <Text style={styles.title}>Bài tập nạp động</Text>
+      <Text style={styles.title}>{en ? 'Dynamic exercise' : 'Bài tập nạp động'}</Text>
       <View style={styles.host}>
         <RemoteExerciseHost />
       </View>

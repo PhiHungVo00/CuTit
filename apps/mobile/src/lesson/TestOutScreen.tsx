@@ -60,8 +60,9 @@ export function TestOutScreen({ unitId, onBack, onOpen }: {
     </ScrollView>;
   }
   if (phase.kind === 'loading') return null;
+  const unitTitle = lang === 'en' ? unit.titleEn : unit.title;
   if (phase.kind === 'run') {
-    return <SessionRunner refs={unit.testOut} seedKey={saveKey} title={unit.title} pack={unit.id}
+    return <SessionRunner refs={unit.testOut} seedKey={saveKey} title={unitTitle} pack={unit.id}
       maxRetries={0} initialState={phase.draft}
       onClose={onBack} onStateChange={draft => {
         if (!draft.done || draft.pending.length) saveLessonDraft(saveKey, draft);
@@ -112,7 +113,7 @@ export function TestOutScreen({ unitId, onBack, onOpen }: {
             <Image source={coach} style={styles.sceneMascot} />
           </View>
           <Text style={styles.kicker}>{t('testOutKicker').toUpperCase()}</Text>
-          <Text accessibilityRole="header" style={styles.title}>{unit.title}</Text>
+          <Text accessibilityRole="header" style={styles.title}>{unitTitle}</Text>
         </View>
         <View style={styles.body}>
           <View style={styles.stats}>
@@ -138,7 +139,7 @@ export function TestOutScreen({ unitId, onBack, onOpen }: {
       : t('testOutRepeatPassed', { pct: phase.pct })
     : t('testOutPending', { n: pending?.pending ?? 0, what: t(whatKey), can: t(canKey) });
   return <ScrollView contentContainerStyle={styles.page}>
-    <Text accessibilityRole="header" style={styles.title}>{t('testOutTitle', { unit: unit.title })}</Text>
+    <Text accessibilityRole="header" style={styles.title}>{t('testOutTitle', { unit: unitTitle })}</Text>
     {!pending && <Text style={styles.rules}>{t('testOutIntro', { n: count, pct: PASS * 100 })}</Text>}
     <View style={[styles.panel, styles.result]}>
       <Image source={phase.kind === 'result' && phase.passed ? happy : coach} style={styles.mascot} />
