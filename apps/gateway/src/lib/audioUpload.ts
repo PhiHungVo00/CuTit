@@ -2,6 +2,7 @@ import type { FastifyRequest } from 'fastify';
 import { AUDIO_UPLOAD_MIME_TYPES, AudioUploadFieldsSchema, type AudioUploadFields } from '@vietlearning/contracts';
 import { readWavInfo } from '@vietlearning/audio-dsp';
 import { GatewayError } from '../pipeline/RequestPipeline.js';
+import { validationIssues } from './validationIssues.js';
 
 export interface AudioUpload {
   bytes: Buffer;
@@ -41,8 +42,8 @@ export async function readAudioUpload(req: FastifyRequest): Promise<AudioUpload>
   }
   if (!file || file.bytes.length === 0) throw new GatewayError(400, 'missing_audio', 'Thiếu phần file "audio"');
 
-  const parsed = AudioUploadFieldsSchema.safeParse(rawFields);
-  if (!parsed.success) throw new GatewayError(400, 'invalid_request', parsed.error.issues.map((i) => i.message).join('; '));
+  const parsed = AudioUploadFieldsSchema.safeParse(rawFields, { reportInput: true });
+  if (!parsed.success) throw new GatewayError(400, 'invalid_request', validationIssues(parsed.error).map((i) => i.message).join('; '));
 
   let durationSec: number;
   if (file.mimetype.includes('wav') || file.mimetype === 'audio/wave') {

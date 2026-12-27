@@ -40,8 +40,8 @@ const notFound = () => new AdminHttpError(404, 'not_found', 'Không có góp ý 
 /** Dừng giữa transaction khi KHÔNG có gì đổi: rollback => không có dòng nhật ký thừa */
 class NoChange extends Error {}
 
-const IdParams = z.object({ id: z.string().uuid() });
-const FileParams = z.object({ id: z.string().uuid(), fileId: z.string().uuid() });
+const IdParams = z.object({ id: z.guid() });
+const FileParams = z.object({ id: z.guid(), fileId: z.guid() });
 const EXCERPT_MAX = 120;
 
 function excerptOf(body: string): string {
