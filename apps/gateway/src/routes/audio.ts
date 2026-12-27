@@ -23,8 +23,9 @@ export const audioRoutes: FastifyPluginAsync<{ store: FileAudioStore; blob: Blob
   server.get<{ Params: { file: string } }>('/audio/:file', async (request, reply) => {
     const m = /^([a-f0-9]{64})\.wav$/.exec(request.params.file);
     if (!m || !KEY_RE.test(m[1])) return reply.status(404).send({ error: 'not_found' });
-    if (!(await publicAudioAllowed(await db.get(), store, m[1]))) return reply.status(404).send({ error: 'not_found' });
-    const object = await blob.get(`content/audio/${m[1]}.wav`);
+    const access = await publicAudioAllowed(await db.get(), store, m[1]);
+    if (!access) return reply.status(404).send({ error: 'not_found' });
+    const object = access === 'any' ? await blob.get(`content/audio/${m[1]}.wav`) : null;
     const wav = object?.stream ?? await store.read(m[1]);
     if (!wav) return reply.status(404).send({ error: 'not_found' });
     if (object) reply.header('content-length', object.bytes);
