@@ -1,0 +1,85 @@
+# Diễn tập khôi phục logic PostgreSQL 16 độc lập bằng dữ liệu giả. Không dùng máy chủ, secret, hay backup thật.
+name: Restore smoke (PostgreSQL 16)
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/restore-smoke-postgres.yml'
+      - 'apps/gateway/scripts/backup-db.ts'
+      - 'apps/gateway/scripts/restore-test.ts'
+      - 'apps/gateway/scripts/restore-smoke.mjs'
+      - 'apps/gateway/drizzle/**'
+      - 'packages/contracts/src/db/**'
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/restore-smoke-postgres.yml'
+      - 'apps/gateway/scripts/backup-db.ts'
+      - 'apps/gateway/scripts/restore-test.ts'
+      - 'apps/gateway/scripts/restore-smoke.mjs'
+      - 'apps/gateway/drizzle/**'
+      - 'packages/contracts/src/db/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: restore-smoke-postgres-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PNPM_VERSION: '12.9.1'
+  NODE_VERSION: '24'
+
+jobs:
+  restore-smoke-postgres:
+    # Ảnh Ubuntu 24.04 chính thức có PostgreSQL 16; không dùng dịch vụ PostgreSQL mặc định của runner.
+    # Dùng đường dẫn major cố định và kiểm phiên bản, không tải binary hay tự đổi qua PostgreSQL khác.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+        with:
+          version: ${{ env.PNPM_VERSION }}
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Build Gateway and workspace dependencies
+        run: pnpm exec turbo run build --filter=@vietlearning/gateway...
+
+      - name: Synthetic backup and independent restore (no production access)
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(id -u)" -ne 0
+          pg_bin=/usr/lib/postgresql/16/bin
+          for tool in postgres initdb pg_ctl pg_dump pg_restore; do
+            test -x "$pg_bin/$tool"
+            "$pg_bin/$tool" --version | grep -E '\(PostgreSQL\) 16\.'
+          done
+          qa_tmp="$(mktemp -d "$RUNNER_TEMP/pg16-restore-XXXXXX")"
+          cleanup() {
+            # restore-smoke tự dừng cluster trong finally; đây là lớp dọn dẹp bổ sung khi kiểm thử hỏng.
+            for data in "$qa_tmp"/cutit-restore-*/pg; do
+              if [[ -f "$data/postmaster.pid" ]]; then
+                "$pg_bin/pg_ctl" -D "$data" -m fast -w stop >/dev/null 2>&1 || true
+              fi
+            done
+            rm -rf -- "$qa_tmp"
+          }
+          trap cleanup EXIT
+          trap 'exit 130' INT
+          trap 'exit 143' TERM
+          # Môi trường trống; restore-smoke nhận không tham số, tự sinh DB + object trên loopback và tự xóa.
+          # Không upload dump hoặc artifact. Chỉ log kết quả kiểm mẫu giả.
+          env -i PATH="$pg_bin:$PATH" TMPDIR="$qa_tmp" LANG=C TZ=UTC node apps/gateway/scripts/restore-smoke.mjs
