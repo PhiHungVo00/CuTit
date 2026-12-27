@@ -11,8 +11,10 @@ import type { RouteDeps } from '../../app.js';
 import { schema, type Db } from '../../db/client.js';
 import { expireZipPreviews, importQueueFull } from '../../jobs/contentJobs.js';
 import { parseOr400, respond } from '../../lib/validate.js';
+import { multipartParts, MULTIPART_OVERHEAD_BYTES } from '../../lib/multipartBody.js';
 import { insertAdminAudit, type Tx } from '../../services/admin/audit.js';
 import { AuditLog } from '../../services/audit/audit.js';
+import { uniqueViolation } from '../../services/auth/accounts.js';
 import { BlobError, BlobTooLargeError } from '../../services/blob/BlobStore.js';
 import { CONTENT_LIMITS, contentBytesRemaining, lockContentStorage } from '../../services/content/limits.js';
 import { acceptImport, ImportAcceptError } from '../../services/content/import/accept.js';
@@ -63,10 +65,10 @@ export const adminContentImportRoutes: FastifyPluginAsync<RouteDeps & { guard: G
     let queued = false;
     const capBytes = config.CONTENT_BLOB_CAP_MB * 1024 ** 2;
     try {
-      const parts = req.parts({
+      const parts = multipartParts(req, reply, CONTENT_LIMITS.zipBytes + MULTIPART_OVERHEAD_BYTES, {
         throwFileSizeLimit: false,
         limits: { fileSize: CONTENT_LIMITS.zipBytes + 1, files: 1, fields: 0, parts: 2 },
-      } as Parameters<typeof req.parts>[0]);
+      });
       for await (const part of parts) {
         if (part.type !== 'file' || part.fieldname !== 'file') {
           if (part.type === 'file') part.file.resume();
@@ -186,7 +188,7 @@ export const adminContentImportRoutes: FastifyPluginAsync<RouteDeps & { guard: G
       if (err instanceof ImportAcceptError) return reply.status(err.status).send({ error: err.code, row: err.row });
       if (err instanceof WorkflowError || err instanceof BlobError) return reply.status(err.statusCode).send({ error: err.code });
       if (err instanceof ImportReadError) return reply.status(409).send({ error: 'import_expired' });
-      if ((err as { code?: string })?.code === '23505') return reply.status(409).send({ error: 'stale' });
+      if (uniqueViolation(err)) return reply.status(409).send({ error: 'stale' });
       throw err;
     }
   });

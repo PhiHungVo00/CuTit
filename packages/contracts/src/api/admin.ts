@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { IsoDateTimeSchema, UuidSchema } from './wire-formats.js';
 import { PASSWORD_MAX, USERNAME_MAX } from './account.js';
 import {
   FEEDBACK_LIMITS,
@@ -41,7 +42,7 @@ export const AdminErrorCode = {
 } as const;
 export type AdminErrorCodeValue = (typeof AdminErrorCode)[keyof typeof AdminErrorCode];
 
-const IsoDate = z.string().datetime();
+const IsoDate = IsoDateTimeSchema;
 /** Vé là JWT ký (~350 ký tự): trần 512 để chừa chỗ */
 const Ticket = z.string().min(16).max(512);
 
@@ -127,14 +128,14 @@ export const QueueQuerySchema = z
     kind: FeedbackKindSchema.optional(),
     /** con trỏ mờ do server cấp */
     cursor: z.string().min(1).max(256).optional(),
-    limit: z.coerce.number().int().min(1).max(QUEUE_PAGE.max).default(QUEUE_PAGE.default)
+    limit: z.coerce.number<number | string>().int().min(1).max(QUEUE_PAGE.max).default(QUEUE_PAGE.default)
   })
   .strict();
 export type QueueQuery = z.infer<typeof QueueQuerySchema>;
 
 export const QueueItemSchema = z.object({
   type: z.literal('feedback'),
-  id: z.string().uuid(),
+  id: UuidSchema,
   kind: FeedbackKindSchema,
   /** đoạn đầu nội dung */
   excerpt: z.string().max(120),
@@ -161,7 +162,7 @@ export type QueueResponse = z.infer<typeof QueueResponseSchema>;
 /** Mục hàng chờ báo cáo: KHÔNG có nội dung tin (chỉ xem trong chi tiết, có ghi nhật ký) và không có email */
 export const ChatReportQueueItemSchema = z.object({
   type: z.literal('chat_report'),
-  id: z.string().uuid(),
+  id: UuidSchema,
   reason: ReportReasonSchema,
   status: ReportStatusSchema,
   reportedUserIdShort: z.string().min(1).max(16).nullable(),
@@ -193,7 +194,7 @@ export const ChatReportSnapshotItemSchema = z.object({
   deleted: z.boolean(),
   attachment: z
     .object({
-      id: z.string().uuid(),
+      id: UuidSchema,
       media: z.enum(['image', 'voice']),
       contentType: z.string().max(60),
       durationMs: z.number().int().min(0).nullable(),
@@ -205,7 +206,7 @@ export const ChatReportSnapshotItemSchema = z.object({
 export type ChatReportSnapshotItem = z.infer<typeof ChatReportSnapshotItemSchema>;
 
 export const AdminChatReportDetailSchema = z.object({
-  id: z.string().uuid(),
+  id: UuidSchema,
   reason: ReportReasonSchema,
   note: z.string().max(CHAT_LIMITS.reportNoteMax).nullable(),
   status: ReportStatusSchema,
@@ -226,7 +227,7 @@ export const ChatReportResolveRequestSchema = z
   .object({
     action: ReportActionSchema,
     note: z.string().trim().max(CHAT_LIMITS.reportNoteMax).optional(),
-    until: z.string().datetime().nullable().optional()
+    until: IsoDateTimeSchema.nullable().optional()
   })
   .strict()
   .refine((v) => v.action === 'restrict' || v.until === undefined || v.until === null, { message: 'until chỉ dùng cho restrict', path: ['until'] });
@@ -240,7 +241,9 @@ export const ChatLiftResponseSchema = z.object({ lifted: z.number().int().min(0)
 const Count = z.number().int().min(0);
 export const AdminFeatureKeySchema = z.enum([
   'chat', 'liveCall', 'privateEvents', 'friendChallenges', 'diligence', 'push',
-  'tutor', 'stt', 'tts', 'vision', 'aiImport', 'privateEventSharing'
+  'tutor', 'stt', 'tts', 'vision', 'aiImport', 'privateEventSharing',
+  'tutorCards', 'tutorQuiz', 'tutorQuickReplies', 'messagePush', 'callPush',
+  'broadcastPush', 'friendCalls', 'chatImages', 'chatVoice', 'googleSignIn'
 ]);
 export type AdminFeatureKey = z.infer<typeof AdminFeatureKeySchema>;
 
@@ -253,7 +256,20 @@ const RuntimeLimitsSchema = z.object({
   LIVE_MAX_CALL_SECONDS: Count,
   LIVE_MAX_SECONDS_PER_DAY: Count
 }).strict();
-export const AdminRuntimeLimitKeySchema = RuntimeLimitsSchema.keyof();
+const AdditionalRuntimeLimitsSchema = z.object({
+  LIVE_MAX_SESSIONS_PER_DAY: Count,
+  MAX_CHAT_TURNS_PER_DAY: Count,
+  MAX_LLM_TOKENS_PER_DAY: Count,
+  MAX_STT_SECONDS_PER_DAY: Count,
+  MAX_TTS_CHARS_PER_DAY: Count,
+  GUEST_QUOTA_FACTOR: z.number().min(0).max(1),
+  MAIL_DAILY_CAP: Count,
+  MAIL_USER_DAILY_CAP: Count,
+  CALL_MAX_PARTICIPANTS: z.number().int().min(2).max(6),
+  BROADCAST_MAX_PER_DAY: Count
+});
+const AllRuntimeLimitsSchema = RuntimeLimitsSchema.merge(AdditionalRuntimeLimitsSchema);
+export const AdminRuntimeLimitKeySchema = AllRuntimeLimitsSchema.keyof();
 export type AdminRuntimeLimitKey = z.infer<typeof AdminRuntimeLimitKeySchema>;
 
 const FeaturesSchema = z.object({
@@ -262,7 +278,22 @@ const FeaturesSchema = z.object({
   tutor: z.boolean(), stt: z.boolean(), tts: z.boolean(),
   vision: z.boolean(), aiImport: z.boolean(), privateEventSharing: z.boolean()
 }).strict();
-const RuntimeValuesSchema = FeaturesSchema.merge(RuntimeLimitsSchema);
+const AdditionalFeaturesSchema = z.object({
+  tutorCards: z.boolean(),
+  tutorQuiz: z.boolean(),
+  tutorQuickReplies: z.boolean(),
+  messagePush: z.boolean(),
+  callPush: z.boolean(),
+  broadcastPush: z.boolean(),
+  friendCalls: z.boolean(),
+  chatImages: z.boolean(),
+  chatVoice: z.boolean(),
+  googleSignIn: z.boolean()
+});
+const AllFeaturesSchema = FeaturesSchema.merge(AdditionalFeaturesSchema);
+// Gateway cũ không gửi các trường mới. UI chỉ cho sửa những trường Gateway thực sự trả về.
+const RuntimeValuesSchema = FeaturesSchema.merge(RuntimeLimitsSchema)
+  .merge(AdditionalFeaturesSchema.partial()).merge(AdditionalRuntimeLimitsSchema.partial());
 const Off = z.literal(false);
 
 const AppVersionNotesOverrideSchema = AppVersionNotesSchema.extend({
@@ -286,12 +317,14 @@ const AppVersionChannelUpdateSchema = z.object({
 const AppVersionsChannelsStateSchema = z.object({
   web: AppVersionChannelStateSchema,
   play: AppVersionChannelStateSchema,
-  apk: AppVersionChannelStateSchema
+  apk: AppVersionChannelStateSchema,
+  rn: AppVersionChannelStateSchema.optional()
 }).strict();
 export const AppVersionsOverridesSchema = z.object({
   web: AppVersionChannelOverrideSchema.optional(),
   play: AppVersionChannelOverrideSchema.optional(),
-  apk: AppVersionChannelOverrideSchema.optional()
+  apk: AppVersionChannelOverrideSchema.optional(),
+  rn: AppVersionChannelOverrideSchema.optional()
 }).strict();
 export const AppVersionsAdminSchema = z.object({
   file: AppVersionsChannelsStateSchema,
@@ -301,7 +334,8 @@ export const AppVersionsAdminSchema = z.object({
 export const AppVersionsUpdateSchema = z.object({
   web: AppVersionChannelUpdateSchema.optional(),
   play: AppVersionChannelUpdateSchema.optional(),
-  apk: AppVersionChannelUpdateSchema.optional()
+  apk: AppVersionChannelUpdateSchema.optional(),
+  rn: AppVersionChannelUpdateSchema.optional()
 }).strict().refine((v) => Object.keys(v).length > 0 && Object.values(v).some((ch) => ch !== undefined && Object.keys(ch).length > 0));
 export type AppVersionsAdmin = z.infer<typeof AppVersionsAdminSchema>;
 export type AppVersionsOverrides = z.infer<typeof AppVersionsOverridesSchema>;
@@ -323,15 +357,18 @@ export const AdminMaintenanceSchema = z
   });
 export type AdminMaintenance = z.infer<typeof AdminMaintenanceSchema>;
 
-const OverridesSchema = RuntimeLimitsSchema.extend({
+const OverridesSchema = AllRuntimeLimitsSchema.extend({
   chat: Off, liveCall: Off, privateEvents: Off, friendChallenges: Off, diligence: Off, push: Off,
   tutor: Off, stt: Off, tts: Off, vision: Off, aiImport: Off, privateEventSharing: Off,
+  tutorCards: Off, tutorQuiz: Off, tutorQuickReplies: Off,
+  messagePush: Off, callPush: Off, broadcastPush: Off, friendCalls: Off,
+  chatImages: Off, chatVoice: Off, googleSignIn: Off,
   appVersions: AppVersionsOverridesSchema,
   maintenance: AdminMaintenanceSchema
-}).partial();
+}).partial().strip();
 
 /** PUT applies only the supplied keys. Null removes the override and restores the environment/file default. */
-export const AdminSettingsUpdateSchema = RuntimeLimitsSchema.partial().extend({
+export const AdminSettingsUpdateSchema = z.object({
   chat: Off.nullish(), liveCall: Off.nullish(), privateEvents: Off.nullish(),
   friendChallenges: Off.nullish(), diligence: Off.nullish(), push: Off.nullish(),
   tutor: Off.nullish(), stt: Off.nullish(), tts: Off.nullish(),
@@ -343,14 +380,28 @@ export const AdminSettingsUpdateSchema = RuntimeLimitsSchema.partial().extend({
   GLOBAL_MAX_LIVE_SECONDS_PER_DAY: Count.nullish(),
   LIVE_MAX_CALL_SECONDS: Count.nullish(),
   LIVE_MAX_SECONDS_PER_DAY: Count.nullish(),
+  tutorCards: Off.nullish(), tutorQuiz: Off.nullish(), tutorQuickReplies: Off.nullish(),
+  messagePush: Off.nullish(), callPush: Off.nullish(), broadcastPush: Off.nullish(), friendCalls: Off.nullish(),
+  chatImages: Off.nullish(), chatVoice: Off.nullish(), googleSignIn: Off.nullish(),
+  LIVE_MAX_SESSIONS_PER_DAY: Count.nullish(),
+  MAX_CHAT_TURNS_PER_DAY: Count.nullish(),
+  MAX_LLM_TOKENS_PER_DAY: Count.nullish(),
+  MAX_STT_SECONDS_PER_DAY: Count.nullish(),
+  MAX_TTS_CHARS_PER_DAY: Count.nullish(),
+  GUEST_QUOTA_FACTOR: z.number().min(0).max(1).nullish(),
+  MAIL_DAILY_CAP: Count.nullish(),
+  MAIL_USER_DAILY_CAP: Count.nullish(),
+  CALL_MAX_PARTICIPANTS: z.number().int().min(2).max(6).nullish(),
+  BROADCAST_MAX_PER_DAY: Count.nullish(),
   appVersions: AppVersionsUpdateSchema.optional(),
   maintenance: AdminMaintenanceSchema.nullish()
-}).refine((body) => Object.keys(body).length > 0);
+}).strict().refine((body) => Object.keys(body).length > 0);
 export const AdminSettingsSchema = z.object({
   ceilings: RuntimeValuesSchema,
   effective: RuntimeValuesSchema,
   overrides: OverridesSchema,
-  appVersions: AppVersionsAdminSchema
+  appVersions: AppVersionsAdminSchema,
+  providers: z.object({ mailConfigured: z.boolean(), googleConfigured: z.boolean() }).optional()
 });
 export type AdminSettings = z.infer<typeof AdminSettingsSchema>;
 export type AdminSettingsUpdate = z.infer<typeof AdminSettingsUpdateSchema>;
@@ -412,7 +463,7 @@ export const AdminFeedbackDetailSchema = MyFeedbackSchema.omit({ files: true, un
   doneAt: IsoDate.nullable(),
   files: z.array(
     z.object({
-      id: z.string().uuid(),
+      id: UuidSchema,
       media: FeedbackMediaSchema,
       contentType: FeedbackFileTypeSchema,
       bytes: z.number().int().min(0),
@@ -448,7 +499,7 @@ export const AdminUsersQuerySchema = z
     kind: z.enum(['guest', 'account']).optional(),
     chatRestricted: z.enum(['true', 'false']).optional(),
     cursor: z.string().min(1).max(256).optional(),
-    limit: z.coerce.number().int().min(1).max(QUEUE_PAGE.max).default(QUEUE_PAGE.default)
+    limit: z.coerce.number<number | string>().int().min(1).max(QUEUE_PAGE.max).default(QUEUE_PAGE.default)
   })
   .strict();
 export type AdminUsersQuery = z.input<typeof AdminUsersQuerySchema>;
@@ -461,7 +512,7 @@ export const AdminChatRestrictionSchema = z.object({
 export type AdminChatRestriction = z.infer<typeof AdminChatRestrictionSchema>;
 
 export const AdminUserItemSchema = z.object({
-  id: z.string().uuid(),
+  id: UuidSchema,
   kind: z.enum(['guest', 'account']),
   status: UserStatusSchema,
   username: z.string().nullable(),
@@ -531,7 +582,8 @@ export const AUDIT_ACTIONS = [
   'settings.update',
   'content.import.queue',
   'content.import.accept',
-  'event.create', 'event.submit', 'event.approve', 'event.publish',
+  'event.create', 'event.submit', 'event.approve', 'event.publish', 'event.cancel',
+  'broadcast.create', 'broadcast.update', 'broadcast.preview', 'broadcast.send_now', 'broadcast.schedule', 'broadcast.cancel',
   'content.publish',
   'content.rollback',
   'content.audio_upload',
@@ -562,7 +614,7 @@ export const AdminAuditQuerySchema = z
     from: AuditDateParam.optional(),
     to: AuditDateParam.optional(),
     cursor: z.string().regex(/^[1-9]\d{0,15}$/).optional(),
-    limit: z.coerce.number().int().min(1).max(100).default(50)
+    limit: z.coerce.number<number | string>().int().min(1).max(100).default(50)
   })
   .strict()
   .refine((q) => !q.from || !q.to || q.from <= q.to, { message: 'from phải nhỏ hơn hoặc bằng to', path: ['to'] });
@@ -576,7 +628,7 @@ export const AuditEntrySchema = z.object({
   action: AuditFilterActionSchema,
   targetType: z.string().min(1).max(40),
   targetId: z.string().max(200).nullable(),
-  meta: z.record(z.unknown())
+  meta: z.record(z.string(), z.unknown())
 });
 export type AuditEntry = z.infer<typeof AuditEntrySchema>;
 export const AuditListResponseSchema = z.object({ items: z.array(AuditEntrySchema), nextCursor: z.string().nullable() });
@@ -594,13 +646,13 @@ export const AdminContentJobsQuerySchema = z
     kind: ContentJobKindSchema.optional(),
     status: ContentJobStatusSchema.optional(),
     cursor: z.string().min(1).max(256).optional(),
-    limit: z.coerce.number().int().min(1).max(QUEUE_PAGE.max).default(QUEUE_PAGE.default)
+    limit: z.coerce.number<number | string>().int().min(1).max(QUEUE_PAGE.max).default(QUEUE_PAGE.default)
   })
   .strict();
 export type AdminContentJobsQuery = z.input<typeof AdminContentJobsQuerySchema>;
 
 export const AdminContentJobItemSchema = z.object({
-  id: z.string().uuid(),
+  id: UuidSchema,
   kind: ContentJobKindSchema,
   status: ContentJobStatusSchema,
   format: ContentJobFormatSchema.nullable(),

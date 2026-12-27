@@ -5,10 +5,12 @@ import {
 } from '@vietlearning/contracts/api';
 import type { RouteDeps } from '../../app.js';
 import { parseOr400, respond } from '../../lib/validate.js';
+import { multipartParts, MULTIPART_OVERHEAD_BYTES } from '../../lib/multipartBody.js';
 import { AuditLog } from '../../services/audit/audit.js';
 import { BlobTooLargeError } from '../../services/blob/BlobStore.js';
 import { listAudio, reviewAudio, synthesizeAudio, uploadAudio } from '../../services/content/audio.js';
 import { CONTENT_LIMITS } from '../../services/content/limits.js';
+import { readMediaFile } from '../../services/content/mediaFiles.js';
 import type { Guard } from './feedback.js';
 
 const maxBytes = CONTENT_LIMITS.audioBytes;
@@ -34,7 +36,9 @@ export const adminContentAudioRoutes: FastifyPluginAsync<RouteDeps & { guard: Gu
     let invalid = false;
     // Busboy marks a file truncated at the exact limit, so keep one extra byte to distinguish that case.
     try {
-      for await (const part of req.parts({ limits: { files: 1, fields: 3, parts: 5, fieldSize: 2048, fileSize: maxBytes + 1 } })) {
+      for await (const part of multipartParts(req, reply, maxBytes + MULTIPART_OVERHEAD_BYTES, {
+        limits: { files: 1, fields: 3, parts: 5, fieldSize: 2048, fileSize: maxBytes + 1 }
+      })) {
         if (part.type === 'file') {
           const bytes = await part.toBuffer();
           if (bytes.length > maxBytes) throw new BlobTooLargeError(maxBytes);
@@ -55,6 +59,22 @@ export const adminContentAudioRoutes: FastifyPluginAsync<RouteDeps & { guard: Gu
     if (!input) return reply;
     const row = await uploadAudio(await db.get(), blob, data, input, config.CONTENT_BLOB_CAP_MB * 1024 ** 2, clock(), staff(req));
     return reply.status(201).send(respond(ContentAudioEntrySchema, row));
+  });
+
+  // Xem trước WAV (kể cả bản chờ duyệt) qua phiên quản trị, không cache.
+  server.get('/audio/:file', { preHandler: edit }, async (req, reply) => {
+    const file = (req.params as { file?: string }).file ?? '';
+    const key = /^([a-f0-9]{64})\.wav$/.exec(file)?.[1];
+    if (!key) return reply.status(404).send({ error: 'not_found' });
+    const object = await blob.get(`content/audio/${key}.wav`);
+    const wav = object?.stream ?? await readMediaFile(config.TTS_AUDIO_DIR, `${key}.wav`);
+    if (!wav) return reply.status(404).send({ error: 'not_found' });
+    if (object) reply.header('content-length', object.bytes);
+    return reply
+      .header('content-type', 'audio/wav')
+      .header('cross-origin-resource-policy', 'cross-origin')
+      .header('cache-control', 'no-store')
+      .send(wav);
   });
 
   for (const decision of ['approve', 'reject'] as const) {

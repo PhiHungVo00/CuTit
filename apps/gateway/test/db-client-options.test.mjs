@@ -41,6 +41,20 @@ test('withPreparedStatements: câu có tham số được giữ lại, kể cả
   ]);
 });
 
+test('withPreparedStatements force: ghi đè prepare:false mà drizzle tự truyền, kể cả trong giao dịch', async () => {
+  const calls = [];
+  const fake = () => ({ unsafe: (q, args, options) => calls.push([q, options]), begin: async (fn) => fn(fake()) });
+  const client = withPreparedStatements(fake(), { force: true });
+  client.unsafe('select $1', [1], { prepare: false });
+  client.unsafe('select 1', [], { prepare: false });
+  await client.begin(async (tx) => tx.unsafe('a $1', [1], { prepare: false }));
+  assert.deepEqual(calls, [
+    ['select $1', { prepare: true }],
+    ['select 1', { prepare: false }],
+    ['a $1', { prepare: true }]
+  ]);
+});
+
 test('Postgres thật: câu drizzle chạy lại dùng câu lệnh đã chuẩn bị', { skip: !process.env.TEST_DATABASE_URL && 'cần TEST_DATABASE_URL' }, async () => {
   const dbp = testDbProvider();
   try {

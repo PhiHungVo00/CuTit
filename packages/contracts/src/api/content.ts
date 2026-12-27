@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { IsoDateTimeSchema } from './wire-formats.js';
 import { ContentManifestSchema, CONTENT_KINDS, AUTHORING_CONTENT_KINDS, LEARNER_CONTENT_KINDS } from '../course/bundle.js';
 
 /**
@@ -56,7 +57,7 @@ export const ReleasePreviewSchema = z.object({
 export const ReleaseHistorySchema = z.object({
   items: z.array(z.object({
     version: ReleaseVersionSchema,
-    publishedAt: z.string().datetime(),
+    publishedAt: IsoDateTimeSchema,
     publishedByShort: z.string().nullable(),
     rolledBackFrom: ReleaseVersionSchema.nullable(),
   })),
@@ -82,8 +83,8 @@ export const ContentItemsQuerySchema = z.object({
   status: ContentStatusSchema.optional(),
   origin: ContentOriginSchema.optional(),
   q: z.string().trim().max(100).optional(),
-  limit: z.coerce.number().int().min(1).max(500).default(100),
-  offset: z.coerce.number().int().min(0).default(0)
+  limit: z.coerce.number<number | string>().int().min(1).max(500).default(100),
+  offset: z.coerce.number<number | string>().int().min(0).default(0)
 });
 
 export const ContentItemSummarySchema = z.object({
@@ -101,13 +102,17 @@ export const ContentItemSummarySchema = z.object({
 });
 export const ContentItemsResponseSchema = z.object({ items: z.array(ContentItemSummarySchema), total: z.number().int().min(0) });
 
+export const ContentHashSchema = z.string().regex(/^[a-f0-9]{64}$/);
+
 export const ContentEntrySchema = z.object({
   id: z.string(),
   kind: ContentKindSchema,
   rev: z.number().int().min(1),
   status: ContentStatusSchema,
   origin: ContentOriginSchema,
-  doc: z.unknown(),
+  /** Băm ổn định của bản ghi (id, rev, trạng thái, nội dung) — gửi kèm khi sửa/duyệt để chặn bản đã cũ. */
+  hash: ContentHashSchema,
+  doc: z.unknown().optional(),
   editedByShort: z.string().nullable(),
   editedAt: z.string(),
   reviewedByShort: z.string().nullable(),
@@ -131,7 +136,7 @@ export const ContentItemDetailSchema = z.object({
 });
 
 /** POST /items — `doc` không mang `id` / `reviewed`: máy chủ tự đặt. */
-export const ContentCreateRequestSchema = z.object({ kind: ContentKindSchema.exclude(['course']), doc: z.record(z.unknown()) });
+export const ContentCreateRequestSchema = z.object({ kind: ContentKindSchema.exclude(['course']), doc: z.record(z.string(), z.unknown()) });
 export const AuthoringContentItemsQuerySchema = ContentItemsQuerySchema.extend({ kind: AuthoringContentKindSchema.optional() });
 export const AuthoringContentItemsResponseSchema = ContentItemsResponseSchema.extend({
   items: z.array(ContentItemSummarySchema.extend({ kind: AuthoringContentKindSchema })),
@@ -148,11 +153,20 @@ export const AuthoringContentDeprecateResponseSchema = z.discriminatedUnion('rem
   z.object({ removed: z.literal(true) }),
   z.object({ removed: z.literal(false), entry: AuthoringContentEntrySchema }),
 ]);
-export const ContentUpdateRequestSchema = z.object({ doc: z.record(z.unknown()), baseRev: z.number().int().min(1) });
+export const ContentUpdateRequestSchema = z.object({
+  doc: z.record(z.string(), z.unknown()),
+  baseRev: z.number().int().min(1),
+  baseHash: ContentHashSchema,
+});
 export const ContentRejectRequestSchema = z.object({ reason: z.string().trim().min(1).max(500) });
+export const ContentBaseHashRequestSchema = z.object({ baseHash: ContentHashSchema });
+export const ContentItemRejectRequestSchema = z.object({
+  baseHash: ContentHashSchema,
+  reason: z.string().trim().min(1).max(500),
+});
 export const ContentIdParamsSchema = z.object({ id: z.string().min(1).max(40).regex(/^[A-Za-z0-9_-]+$/) });
 
-export const FluentSearchQuerySchema = z.object({ q: z.string().trim().max(100).default('') }).strict();
+export const FluentSearchQuerySchema = z.object({ q: z.string().trim().max(100).prefault('') }).strict();
 const FluentNameSchema = z.string().min(1).max(120);
 export const FluentNameParamsSchema = z.object({ fluentName: FluentNameSchema }).strict();
 export const FluentSearchResponseSchema = z.object({
@@ -170,7 +184,11 @@ export type UploadMediaFields = z.infer<typeof UploadMediaFieldsSchema>;
 
 export const ContentWriteErrorSchema = z.object({
   error: z.enum(['invalid_request', 'not_found', 'stale', 'self_review', 'bad_state', 'schema', 'broken_ref', 'in_use', 'forbidden',
-    'image_too_large', 'unsupported_image', 'invalid_image', 'invalid_image_fields', 'content_storage_full', 'intro_dialect']),
+    'image_too_large', 'unsupported_image', 'invalid_image', 'invalid_image_fields', 'content_storage_full', 'intro_dialect',
+    'missing_file']),
   issues: z.array(z.unknown()).optional(),
-  refs: z.array(z.object({ from: z.string(), to: z.string() })).optional()
+  refs: z.array(z.object({ from: z.string(), to: z.string() })).optional(),
+  file: z.string().optional(),
+  currentRev: z.number().int().min(1).optional(),
+  currentHash: ContentHashSchema.optional(),
 });
