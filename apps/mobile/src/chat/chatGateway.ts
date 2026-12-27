@@ -93,7 +93,7 @@ function streamNative(
       return;
     }
     const xhr = new XMLHttpRequest();
-    const { baseUrl, appBuild, appChannel, timeoutMs } = gatewayConfig();
+    const { baseUrl, appBuild, appChannel, timeoutMs, onAccountLocked } = gatewayConfig();
     let offset = 0;
     let buffer = '';
     let settled = false;
@@ -176,6 +176,7 @@ function streamNative(
         }
         const code =
           typeof details?.error === 'string' ? details.error : undefined;
+        if (code === 'account_locked') onAccountLocked?.();
         fail(
           new GatewayRequestError(
             kindForStatus(xhr.status),
