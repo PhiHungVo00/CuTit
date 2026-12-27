@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import WebSocket from 'ws';
 import { createDbProvider, schema } from '../dist/db/client.js';
+import { issueTokens } from '../dist/services/auth/tokens.js';
 import { makeApp } from './helpers.mjs';
 
 /**
@@ -37,6 +38,7 @@ export async function startWs({ env = {}, realtime = {}, versions } = {}) {
   const port = app.server.address().port;
   const db = await dbp.get();
   const clients = new Set();
+  const families = new Map();
   const uncaught = [];
   const onUncaught = (e) => uncaught.push(e);
   process.on('uncaughtException', onUncaught);
@@ -64,10 +66,12 @@ export async function startWs({ env = {}, realtime = {}, versions } = {}) {
           ...(over.settings ?? {})
         });
       }
+      const session = await issueTokens(app, db, u.id);
+      families.set(u.id, app.jwt.decode(session.accessToken).fam);
       return u;
     },
     token(userId, { typ = 'access', expiresIn = 900 } = {}) {
-      return app.jwt.sign({ sub: userId, typ }, { expiresIn });
+      return app.jwt.sign({ sub: userId, typ, fam: families.get(userId) ?? randomUUID() }, { expiresIn });
     },
     /** mở kết nối; `hello` mặc định tự gửi khi `auth !== false` */
     connect(userId, o = {}) {
