@@ -41,11 +41,28 @@ test('logout also deletes a stale legacy session left by interrupted migration',
   await expect(storage.get('session')).resolves.toBeNull();
 });
 
+test('logout still removes secure session when legacy storage removal fails', async () => {
+  const legacy = memory('old session');
+  const secure = memory('new session');
+  legacy.remove.mockRejectedValueOnce(new Error('disk error'));
+  const storage = migratingSessionStorage(secure, legacy);
+  await expect(storage.remove('session')).rejects.toThrow('disk error');
+  expect(secure.remove).toHaveBeenCalledWith('session');
+  await expect(secure.get('session')).resolves.toBeNull();
+});
+
 test('rejects release cleartext and accepts a configured debug emulator Gateway', () => {
   expect(() => gatewayUrl('http://10.0.2.2:4030', false)).toThrow('HTTPS');
   expect(() => gatewayUrl('', false)).toThrow('GATEWAY_URL');
   expect(() => gatewayUrl('https://name:password@example.test', false)).toThrow();
+  expect(() => gatewayUrl('https://example.test:99999', false)).toThrow();
+  expect(() => gatewayUrl('https://example.test:0', false)).toThrow();
+  expect(() => gatewayUrl('https://..example.test', false)).toThrow();
+  expect(() => gatewayUrl('https://example.test\u0000', false)).toThrow();
+  expect(() => gatewayUrl('https://example.test\\evil', false)).toThrow();
   expect(gatewayUrl('http://10.0.2.2:4030/', true)).toBe('http://10.0.2.2:4030');
+  expect(gatewayUrl('http://localhost:4030', true)).toBe('http://localhost:4030');
+  expect(gatewayUrl('https://[::1]:443/api/', false)).toBe('https://[::1]:443/api');
   expect(gatewayUrl('https://example.test/base/', false)).toBe('https://example.test/base');
 });
 
@@ -53,6 +70,8 @@ test('blocks local media and only sends a Live credential over WSS', () => {
   expect(isRemoteAudioUrl('file:///private.wav', true)).toBe(false);
   expect(isRemoteAudioUrl('content://private/audio', true)).toBe(false);
   expect(isRemoteAudioUrl('http://example.test/audio', false)).toBe(false);
+  expect(isRemoteAudioUrl('https://example.test:70000/audio', false)).toBe(false);
+  expect(isRemoteAudioUrl('https://example.test/audio\r\nX-Inject: 1', false)).toBe(false);
   expect(isRemoteAudioUrl('https://example.test/audio?version=1', false)).toBe(true);
   expect(() => websocketUrl('ws://example.test/live', 'test')).toThrow();
   expect(websocketUrl('wss://example.test/live?version=1', 'test value'))

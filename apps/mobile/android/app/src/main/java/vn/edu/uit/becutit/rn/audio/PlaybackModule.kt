@@ -59,15 +59,24 @@ class PlaybackModule(private val context: ReactApplicationContext) :
         timeout = null
     }
 
+    private fun clampRate(rate: Double): Float =
+        (if (rate.isFinite()) rate else 1.0).coerceIn(0.25, 4.0).toFloat()
+
     @ReactMethod
     fun play(url: String, rate: Double, promise: Promise) {
+        if (url.isBlank() || url.any { it <= ' ' || it.code == 127 || it == '\\' }) {
+            promise.reject("E_PLAYBACK", "invalid-audio-url")
+            return
+        }
         val source = runCatching { URI(url) }.getOrNull()
         val scheme = source?.scheme?.lowercase()
-        if (source?.host == null || source.userInfo != null ||
+        val validPort = source != null && (source.port == -1 || source.port in 1..65535)
+        if (source?.host.isNullOrBlank() || source?.userInfo != null || !validPort ||
             (scheme != "https" && !(BuildConfig.DEBUG && scheme == "http"))) {
             promise.reject("E_PLAYBACK", "invalid-audio-url")
             return
         }
+        val safeRate = clampRate(rate)
         main.post {
             val id = begin(promise)
             try {
@@ -77,7 +86,7 @@ class PlaybackModule(private val context: ReactApplicationContext) :
                 media.setOnPreparedListener {
                     if (player !== media) return@setOnPreparedListener
                     try {
-                        media.playbackParams = PlaybackParams().setSpeed(rate.toFloat()).setPitch(1f)
+                        media.playbackParams = PlaybackParams().setSpeed(safeRate).setPitch(1f)
                         media.start()
                         started()
                     } catch (_: Exception) {
@@ -99,6 +108,11 @@ class PlaybackModule(private val context: ReactApplicationContext) :
 
     @ReactMethod
     fun speak(text: String, rate: Double, promise: Promise) {
+        if (text.length > 4000) {
+            promise.reject("E_PLAYBACK", "text-too-long")
+            return
+        }
+        val safeRate = clampRate(rate)
         main.post {
             val id = begin(promise)
             val read = {
@@ -107,7 +121,7 @@ class PlaybackModule(private val context: ReactApplicationContext) :
                     finish("no-vietnamese-voice")
                 } else {
                     tts.setAudioAttributes(attributes)
-                    tts.setSpeechRate(rate.toFloat())
+                    tts.setSpeechRate(safeRate)
                     if (tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, id.toString()) == TextToSpeech.ERROR) {
                         finish("cannot-speak")
                     }
