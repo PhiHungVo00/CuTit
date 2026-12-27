@@ -261,6 +261,8 @@ export function HomeScreen({ onAskCuTit, onOpenRoute, showBubble = true, onDismi
   const currentChapter = nextChapter < 0 ? Math.max(0, visibleUnits.length - 1) : nextChapter;
   const chapterIndex = Math.min(pickedChapter ?? currentChapter, Math.max(0, visibleUnits.length - 1));
   const chapter: CourseUnit = visibleUnits[chapterIndex] ?? visibleUnits[0] ?? COURSE_UNITS[0];
+  const unitName = (u: CourseUnit) => (lang === 'en' ? u.titleEn : u.title);
+  const lessonName = (l: CourseLesson) => (lang === 'en' ? l.titleEn : l.title);
   const chapterNo = chapterIndex + 1;
   const stops = chapter.lessons.filter(lesson => lessonSupported(lesson.id));
   const doneCount = stops.filter(lesson => Boolean(learning.lessons[lesson.id])).length;
@@ -357,7 +359,7 @@ export function HomeScreen({ onAskCuTit, onOpenRoute, showBubble = true, onDismi
 
                   <Pressable
                     accessibilityRole="button"
-                    accessibilityLabel={`${tp('chapterPicker', { n: chapterNo, total: visibleUnits.length })}: ${chapter.title}`}
+                    accessibilityLabel={`${tp('chapterPicker', { n: chapterNo, total: visibleUnits.length })}: ${unitName(chapter)}`}
                     onPress={() => setPickerOpen(true)}
                     style={styles.chapterButton}
                   >
@@ -372,7 +374,7 @@ export function HomeScreen({ onAskCuTit, onOpenRoute, showBubble = true, onDismi
                       />
                     </View>
                     <Text style={styles.chapterTitle} numberOfLines={2}>
-                      {chapter.title}
+                      {unitName(chapter)}
                     </Text>
                   </Pressable>
                 </View>
@@ -478,10 +480,10 @@ export function HomeScreen({ onAskCuTit, onOpenRoute, showBubble = true, onDismi
                                 text={tp('stopEyebrow', { n: pad2(i + 1), q: Math.max(activeLesson.questionCount, 1) })}
                               />
                               <Text style={styles.missionTitle}>
-                                {activeLesson.title}
+                                {lessonName(activeLesson)}
                               </Text>
                               <Text style={styles.missionSub}>
-                                {chapter.title}
+                                {unitName(chapter)}
                               </Text>
 
                               <Pressable
@@ -545,12 +547,12 @@ export function HomeScreen({ onAskCuTit, onOpenRoute, showBubble = true, onDismi
                       >
                         <Pressable
                           accessibilityRole="button"
-                          accessibilityLabel={lesson.title}
+                          accessibilityLabel={lessonName(lesson)}
                           onPress={() => {
                             if (!onOpenRoute) {
                               notifyUnavailable(
                                 tp('studyEarly'),
-                                lang === 'en' ? `“${lesson.title}” will open once the lesson screen is ready.` : `Chặng “${lesson.title}” sẽ mở khi màn bài học sẵn sàng.`,
+                                lang === 'en' ? `“${lessonName(lesson)}” will open once the lesson screen is ready.` : `Chặng “${lessonName(lesson)}” sẽ mở khi màn bài học sẵn sàng.`,
                               );
                               return;
                             }
@@ -560,7 +562,7 @@ export function HomeScreen({ onAskCuTit, onOpenRoute, showBubble = true, onDismi
                             }
                             Alert.alert(
                               tp('studyEarly'),
-                              lang === 'en' ? `“${lesson.title}” is ahead of your current lesson.` : `Chặng “${lesson.title}” nằm sau bài bạn đang học.`,
+                              lang === 'en' ? `“${lessonName(lesson)}” is ahead of your current lesson.` : `Chặng “${lessonName(lesson)}” nằm sau bài bạn đang học.`,
                               [
                                 { text: tp('studyLater'), style: 'cancel' },
                                 {
@@ -589,7 +591,7 @@ export function HomeScreen({ onAskCuTit, onOpenRoute, showBubble = true, onDismi
                               ]}
                               numberOfLines={2}
                             >
-                              {lesson.title}
+                              {lessonName(lesson)}
                             </Text>
                           </View>
                         </Pressable>
@@ -788,7 +790,7 @@ export function HomeScreen({ onAskCuTit, onOpenRoute, showBubble = true, onDismi
                       </Text>
                     </View>
                     <View style={styles.sheetRowBody}>
-                      <Text style={styles.sheetRowTitle}>{unit.title}</Text>
+                      <Text style={styles.sheetRowTitle}>{unitName(unit)}</Text>
                       <Text style={styles.sheetRowMeta}>
                         {tp('stopsCount', { n: supportedCount })}
                         {idx === currentChapter ? ` · ${tp('currentChapter')}` : ''}
