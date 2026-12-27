@@ -137,7 +137,8 @@ test('Máy chủ tắt Chăm chỉ: tài khoản đã tham gia vẫn rút đư�
       const page = former.page;
       const revision = '12345678-1234-4234-8234-123456789abc';
       let sharing = true;
-      await page.route(/\/v1\/friends\?today=/, async route => {
+      await former.context.route(/\/v1\/friends\?today=/, async route => {
+        if (!sharing) return route.continue();
         const original = await route.fetch();
         const data = await original.json();
         await route.fulfill({ response: original, json: sharing ? { ...data, verifiedXpShared: true } : data });
@@ -163,10 +164,17 @@ test('Máy chủ tắt Chăm chỉ: tài khoản đã tham gia vẫn rút đư�
       await button(page, 'Ngừng chia sẻ').click();
       await expect(region(page)).toHaveCount(0);
       expect(sharing).toBe(false);
+      // Drain the friends stub before navigating away. After withdrawal the live response is used.
+      await former.context.unrouteAll({ behavior: 'wait' });
       await page.reload();
+      await expect(page.getByText(/Chưa có bạn học/)).toBeVisible();
       await expect(region(page)).toHaveCount(0);
       await newcomer.page.goto('/ban-be');
+      await expect(newcomer.page.getByText(/Chưa có bạn học/)).toBeVisible();
       await expect(region(newcomer.page)).toHaveCount(0);
     } finally { await newcomer.context.close(); }
-  } finally { await former.context.close(); }
+  } finally {
+    try { await former.context.unrouteAll({ behavior: 'wait' }); }
+    finally { await former.context.close(); }
+  }
 });

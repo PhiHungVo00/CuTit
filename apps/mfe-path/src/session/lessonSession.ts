@@ -11,6 +11,8 @@
 import type { ExerciseRef } from '@vietlearning/content';
 import { refKey, type ExerciseResult } from '@vietlearning/exercises';
 
+export { summarizeExercises as summarize } from '@vietlearning/exercises';
+
 export const MAX_RETRIES = 2;
 
 export interface QueueEntry {
@@ -98,24 +100,4 @@ export function resumePending(s: SessionState): SessionState {
   });
   const queue = [...s.queue, ...again];
   return { ...s, queue, pending: [], off: [], done: s.pos >= queue.length };
-}
-
-/** Câu nói/thanh điệu (cần micro); còn lại có nút bỏ qua là câu nghe. */
-export const isSpeakRef = (ref: ExerciseRef) => ref.type === 'speak' || ref.type === 'tone';
-
-export function summarize(s: SessionState): { total: number; firstTryCorrect: number; accuracy: number; mistakes: string[]; skipped: number; pending: number; pendingSpeak: number } {
-  let total = 0;
-  let firstTryCorrect = 0;
-  const mistakes = new Set<string>();
-  for (const [slot, score] of Object.entries(s.firstTry)) {
-    const count = typeof score === 'boolean' ? 1 : score.total;
-    const right = typeof score === 'boolean' ? Number(score) : score.correct;
-    total += count;
-    firstTryCorrect += right;
-    if (right < count) mistakes.add(s.queue[Number(slot)]!.key);
-  }
-  const traced = s.queue.some((q, i) => i < s.pos && q.ref.type === 'trace' && !s.skipped.includes(q.slot));
-  const skipped = traced ? s.skipped.filter((slot) => s.queue[slot]?.ref.type !== 'trace').length : s.skipped.length;
-  return { total, firstTryCorrect, accuracy: total ? firstTryCorrect / total : 0, mistakes: [...mistakes], skipped, pending: s.pending.length,
-    pendingSpeak: s.pending.filter((slot) => { const q = s.queue.find((e) => e.slot === slot); return q ? isSpeakRef(q.ref) : false; }).length };
 }

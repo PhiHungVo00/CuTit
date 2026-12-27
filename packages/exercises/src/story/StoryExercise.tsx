@@ -1,23 +1,22 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { learnerStore } from '@vietlearning/state';
 import { playText, stopPlayback } from '../audio/coursePlayer';
 import { Icon, scrollExerciseFeedback } from '@vietlearning/ui';
-import { answerFeedback, FeedbackMascot } from '../feedback';
+import { answerFeedback, FeedbackMascot, gradeStory } from '../feedback';
 import { useT } from '../i18n';
 import type { ExerciseItem, ExerciseResult } from '../types';
 
+export { gradeStory };
+
 type StoryItem = Extract<ExerciseItem, { kind: 'story' }>;
 
-/**
- * Chấm cả truyện bằng phép đếm (không phải thuật toán học mới): đạt khi đúng ≥ 2/3 số câu hỏi ở lần trả lời
- * duy nhất. SM-2 (A4): đúng hết 5, đạt 3, chưa đạt 1.
- */
-export function gradeStory(right: number, total: number): { correct: boolean; quality: number } {
-  const correct = right >= Math.ceil((total * 2) / 3);
-  return { correct, quality: right === total ? 5 : correct ? 3 : 1 };
-}
-
 const btn = 'min-h-12 rounded-xl border border-line bg-surface-2 px-4 font-bold text-ink';
+const primary = 'min-h-12 w-full rounded-xl bg-accent font-extrabold text-accent-ink!';
+
+function stopReading(playback?: AbortController) {
+  playback?.abort();
+  stopPlayback();
+}
 
 /**
  * Truyện ngắn / đoạn hội thoại nghe (GĐ2b): nghe cả truyện hoặc từng câu (tệp dựng sẵn theo miền nếu có, không
@@ -35,28 +34,18 @@ export default function StoryExercise({ item, retryAtEnd, onDone, onSkip }: { it
   const firstAnswers = useRef<string[]>([]);
   const feedbackRef = useRef<HTMLDivElement>(null);
 
-  const stopReading = useCallback(() => {
-    playback.current?.abort();
-    playback.current = undefined;
-    stopPlayback();
-  }, []);
-  useEffect(() => stopReading, [stopReading]);
+  useEffect(() => () => stopReading(playback.current), []);
   useEffect(() => {
     if (chosen !== null) scrollExerciseFeedback(feedbackRef.current);
   }, [chosen]);
 
-  const playAll = async () => {
+  const readLines = async (lines: StoryItem['lines']) => {
     playback.current?.abort();
     const { signal } = (playback.current = new AbortController());
-    for (const l of item.lines) {
+    for (const { text } of lines) {
       if (signal.aborted) return;
-      await playText(l.text, undefined, { signal });
+      await playText(text, undefined, { signal });
     }
-  };
-  const playOne = (text: string) => {
-    playback.current?.abort();
-    const { signal } = (playback.current = new AbortController());
-    void playText(text, undefined, { signal });
   };
 
   const multiSpeaker = new Set(item.lines.map((l) => l.speaker)).size > 1;
@@ -64,7 +53,7 @@ export default function StoryExercise({ item, retryAtEnd, onDone, onSkip }: { it
     <ol className="m-0 flex list-none flex-col gap-2 p-0">
       {item.lines.map((l, i) => (
         <li key={i} className="flex items-start gap-2 rounded-xl bg-sunken p-2">
-          <button type="button" aria-label={t('storyLine', { i: i + 1 })} onClick={() => playOne(l.text)} className="grid min-h-11 min-w-11 shrink-0 place-items-center rounded-lg border border-line bg-surface text-lg">
+          <button type="button" aria-label={t('storyLine', { i: i + 1 })} onClick={() => void readLines([l])} className="grid min-h-11 min-w-11 shrink-0 place-items-center rounded-lg border border-line bg-surface text-lg">
             <Icon name="loa" size={20} />
           </button>
           <span className="flex flex-col">
@@ -87,7 +76,7 @@ export default function StoryExercise({ item, retryAtEnd, onDone, onSkip }: { it
           {en && <span className="block text-sm font-bold text-ink-soft">{item.titleEn}</span>}
         </h3>
         <div className="flex flex-wrap gap-2">
-          <button type="button" onClick={() => void playAll()} className={btn}>
+          <button type="button" onClick={() => void readLines(item.lines)} className={btn}>
             {t('storyPlayAll')}
           </button>
           <button type="button" aria-pressed={showEn} onClick={() => setShowEn((v) => !v)} className={btn}>
@@ -100,7 +89,7 @@ export default function StoryExercise({ item, retryAtEnd, onDone, onSkip }: { it
           )}
         </div>
         {lines}
-        <button type="button" onClick={() => { stopReading(); setQi(0); }} className="min-h-12 w-full rounded-xl bg-accent font-extrabold text-accent-ink!">
+        <button type="button" onClick={() => { stopReading(playback.current); setQi(0); }} className={primary}>
           {t('storyStart')}
         </button>
       </div>
@@ -109,8 +98,10 @@ export default function StoryExercise({ item, retryAtEnd, onDone, onSkip }: { it
 
   const q = item.questions[qi];
   const correct = chosen === q.answer;
-  const last = qi === item.questions.length - 1;
+  const total = item.questions.length;
+  const last = qi === total - 1;
   const right = results.filter(Boolean).length;
+  const grade = gradeStory(right, total);
 
   const next = () => {
     if (!last) {
@@ -118,15 +109,14 @@ export default function StoryExercise({ item, retryAtEnd, onDone, onSkip }: { it
       setChosen(null);
       return;
     }
-    const g = gradeStory(right, item.questions.length);
     const missed = item.questions.find((_, i) => !results[i]);
     onDone({
       key: item.key,
-      correct: right === item.questions.length,
+      correct: right === total,
       skipped: false,
       selectedStory: [...firstAnswers.current],
-      storyScore: { correct: right, total: item.questions.length, passed: g.correct },
-      quality: g.quality,
+      storyScore: { correct: right, total, passed: grade.correct },
+      quality: grade.quality,
       answer: missed ? missed.answer : item.title,
       front: missed ? `${item.title} — ${missed.question}` : undefined
     });
@@ -135,13 +125,14 @@ export default function StoryExercise({ item, retryAtEnd, onDone, onSkip }: { it
   const choose = (o: string) => {
     firstAnswers.current[qi] ??= o;
     setChosen(o);
-    answerFeedback(o === q.answer);
-    setResults((r) => [...r, o === q.answer]);
+    const isCorrect = o === q.answer;
+    answerFeedback(isCorrect);
+    setResults((r) => [...r, isCorrect]);
   };
 
   return (
     <div className="flex flex-col gap-3">
-      <p className="m-0 text-xs font-bold uppercase tracking-wide text-ink-muted">{t('storyQ', { i: qi + 1, n: item.questions.length })}</p>
+      <p className="m-0 text-xs font-bold uppercase tracking-wide text-ink-muted">{t('storyQ', { i: qi + 1, n: total })}</p>
       <p lang="vi" className="m-0 rounded-xl bg-sunken p-3 text-xl font-extrabold text-ink">
         {q.question}
       </p>
@@ -152,7 +143,8 @@ export default function StoryExercise({ item, retryAtEnd, onDone, onSkip }: { it
       </details>
       <div className="grid grid-cols-1 gap-2 min-[360px]:grid-cols-2" role="group" aria-label={t('choices')}>
         {q.options.map((o) => {
-          const state = chosen === null ? 'idle' : o === q.answer ? 'right' : o === chosen ? 'wrong' : 'idle';
+          const state = chosen !== null && o === q.answer ? 'border-accent bg-accent text-accent-ink!'
+            : o === chosen ? 'border-danger bg-danger-soft text-danger-ink' : 'border-line bg-surface-2 text-ink';
           return (
             <button
               key={o}
@@ -160,10 +152,7 @@ export default function StoryExercise({ item, retryAtEnd, onDone, onSkip }: { it
               lang="vi"
               disabled={chosen !== null}
               onClick={() => choose(o)}
-              className={[
-                'min-h-14 break-words rounded-xl border-2 px-2 py-1 text-base font-bold',
-                state === 'right' ? 'border-accent bg-accent text-accent-ink!' : state === 'wrong' ? 'border-danger bg-danger-soft text-danger-ink' : 'border-line bg-surface-2 text-ink'
-              ].join(' ')}
+              className={`min-h-14 break-words rounded-xl border-2 px-2 py-1 text-base font-bold ${state}`}
             >
               {o}
             </button>
@@ -176,9 +165,9 @@ export default function StoryExercise({ item, retryAtEnd, onDone, onSkip }: { it
             <FeedbackMascot correct={correct} />
             <strong>{correct ? t('right') : t('wrong', { answer: q.answer })}</strong>
           </div>
-          {last && <span className="block">{t('storyScore', { r: right, n: item.questions.length })}</span>}
-          {last && retryAtEnd && !gradeStory(right, item.questions.length).correct && <span className="block">{t('retryAtEnd')}</span>}
-          <button type="button" onClick={next} className="mt-2 block min-h-12 w-full rounded-xl bg-accent font-extrabold text-accent-ink!">
+          {last && <span className="block">{t('storyScore', { r: right, n: total })}</span>}
+          {last && retryAtEnd && !grade.correct && <span className="block">{t('retryAtEnd')}</span>}
+          <button type="button" onClick={next} className={`mt-2 block ${primary}`}>
             {t('next')}
           </button>
         </div>
