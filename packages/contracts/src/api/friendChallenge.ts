@@ -1,18 +1,19 @@
 import { z } from 'zod';
+import { IsoDateTimeSchema, UuidSchema } from './wire-formats.js';
 
 /** Vòng riêng tư theo cặp. Không có trường đáp án đúng hoặc XP ở API. */
 export const CHALLENGE_LENGTH = 5;
 export const CHALLENGE_CHOICES = 4;
-const roundId = z.string().uuid();
+const roundId = UuidSchema;
 const question = z.object({
   prompt: z.string().min(1).max(120),
   options: z.array(z.string().min(1).max(120)).length(CHALLENGE_CHOICES)
 }).strict();
 const common = {
-  friendshipId: z.string().uuid(),
+  friendshipId: UuidSchema,
   roundId,
   version: z.number().int().positive(),
-  expiresAt: z.string().datetime()
+  expiresAt: IsoDateTimeSchema
 };
 const score = z.number().int().min(0).max(CHALLENGE_LENGTH);
 
@@ -25,7 +26,7 @@ export const FriendChallengeSchema = z.discriminatedUnion('state', [
   z.object({ ...common, state: z.literal('result'), mine: score, theirs: score }).strict()
 ]);
 export const FriendChallengesSchema = z.object({ rounds: z.array(FriendChallengeSchema) }).strict();
-export const ChallengeFriendParams = z.object({ friendshipId: z.string().uuid() }).strict();
+export const ChallengeFriendParams = z.object({ friendshipId: UuidSchema }).strict();
 export const FriendChallengeActionSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('invite') }).strict(),
   z.object({ action: z.literal('accept'), roundId }).strict(),

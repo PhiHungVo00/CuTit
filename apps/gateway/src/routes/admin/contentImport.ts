@@ -13,6 +13,7 @@ import { expireZipPreviews, importQueueFull } from '../../jobs/contentJobs.js';
 import { parseOr400, respond } from '../../lib/validate.js';
 import { insertAdminAudit, type Tx } from '../../services/admin/audit.js';
 import { AuditLog } from '../../services/audit/audit.js';
+import { uniqueViolation } from '../../services/auth/accounts.js';
 import { BlobError, BlobTooLargeError } from '../../services/blob/BlobStore.js';
 import { CONTENT_LIMITS, contentBytesRemaining, lockContentStorage } from '../../services/content/limits.js';
 import { acceptImport, ImportAcceptError } from '../../services/content/import/accept.js';
@@ -186,7 +187,7 @@ export const adminContentImportRoutes: FastifyPluginAsync<RouteDeps & { guard: G
       if (err instanceof ImportAcceptError) return reply.status(err.status).send({ error: err.code, row: err.row });
       if (err instanceof WorkflowError || err instanceof BlobError) return reply.status(err.statusCode).send({ error: err.code });
       if (err instanceof ImportReadError) return reply.status(409).send({ error: 'import_expired' });
-      if ((err as { code?: string })?.code === '23505') return reply.status(409).send({ error: 'stale' });
+      if (uniqueViolation(err)) return reply.status(409).send({ error: 'stale' });
       throw err;
     }
   });

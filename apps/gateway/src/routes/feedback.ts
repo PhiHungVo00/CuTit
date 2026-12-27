@@ -2,6 +2,7 @@ import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
 import { randomUUID } from 'node:crypto';
 import { Readable } from 'node:stream';
 import { z } from 'zod';
+import { validationIssues } from '../lib/validationIssues.js';
 import {
   FEEDBACK_LIMITS,
   FeedbackCreateMetaSchema,
@@ -41,7 +42,7 @@ const tooLarge = (what: string) => new FeedbackHttpError(413, FeedbackErrorCode.
 const storageFull = () => new FeedbackHttpError(507, FeedbackErrorCode.storageFull, 'Kho tệp đang đầy: gửi bản chỉ có chữ nhé');
 const aborted = () => new FeedbackHttpError(400, 'upload_aborted', 'Kết nối bị ngắt khi đang gửi');
 
-const IdParams = z.object({ id: z.string().uuid() });
+const IdParams = z.object({ id: z.guid() });
 
 /** Rút bỏ phần thân còn lại (có giới hạn) để phản hồi lỗi tới được client; vượt giới hạn thì cắt kết nối */
 function discardRest(req: FastifyRequest): void {
@@ -190,10 +191,10 @@ export const feedbackRoutes: FastifyPluginAsync<RouteDeps> = async (server, { db
         if (req.raw.readableAborted || req.raw.aborted) throw aborted();
 
         if (metaRaw === undefined) throw new FeedbackHttpError(400, 'invalid_request', 'Thiếu phần `meta`');
-        const meta = FeedbackCreateMetaSchema.safeParse(metaRaw);
+        const meta = FeedbackCreateMetaSchema.safeParse(metaRaw, { reportInput: true });
         if (!meta.success) {
           await deleteKeysOrQueue(d, blob, written.map((w) => w.key), 'feedback_rejected');
-          return reply.status(400).send({ error: 'invalid_request', issues: meta.error.issues });
+          return reply.status(400).send({ error: 'invalid_request', issues: validationIssues(meta.error) });
         }
         if (written.some((w) => w.bytes <= 0)) throw badType(); // tệp rỗng
 

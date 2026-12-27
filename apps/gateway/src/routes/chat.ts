@@ -7,6 +7,7 @@ import { PublishedRoleplayScenariosSchema } from '@vietlearning/contracts/course
 import type { AgentUIBlockType } from '@vietlearning/contracts/api';
 import type { RuntimeSettingsSnapshot } from '../services/admin/runtimeSettings.js';
 import type { RouteDeps } from '../app.js';
+import { redactDbErrorText } from '../lib/dbErrorRedact.js';
 import { parseOr400, respond } from '../lib/validate.js';
 import { GatewayError } from '../pipeline/RequestPipeline.js';
 import { interactiveLog, uiActionContext } from '../services/chat/interactiveBlocks.js';
@@ -151,7 +152,7 @@ export const chatRoutes: FastifyPluginAsync<RouteDeps> = async (server, { settin
       try {
         produced = await produce();
       } catch (err) {
-        yield sse({ type: 'error', code: (err as { code?: string }).code ?? 'internal_error', message: (err as Error).message });
+        yield sse({ type: 'error', code: (err as { code?: string }).code ?? 'internal_error', message: redactDbErrorText(err) });
         return;
       }
       const { turn, audioUrl, remaining } = produced;
