@@ -328,7 +328,7 @@ function AppContent() {
       case 'luyen-tap':
         return <PracticeScreen onOpenRoute={openRoute} />;
       case 'cu-tit':
-        return <ChatScreen onRoleplay={() => openRoute('/nhap-vai')}
+        return <ChatScreen onRoleplay={() => openRoute('/nhap-vai')} onOpenRoute={openRoute}
           capturePhoto={canPickStudyPhoto ? signal => pickStudyPhoto(true, signal) : undefined}
           onPhotoStudy={canPickStudyPhoto ? () => setPhotoStudy(true) : undefined}
           onCall={video => openRoute(`/goi-thoai?video=${video ? 1 : 0}`)} />;
