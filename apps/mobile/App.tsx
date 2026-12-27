@@ -55,6 +55,7 @@ import { LoginScreen } from './src/screens/LoginScreen';
 import { RecordScreen } from './src/screens/RecordScreen';
 import { RemoteScreen } from './src/screens/RemoteScreen';
 import { deepLinkRoute } from './src/shell/deepLink';
+import { ServiceNotice } from './src/shell/ServiceNotice';
 import { TabBar, type TabId } from './src/shell/TabBar';
 import { TabStudyBar } from './src/shell/TabStudyBar';
 import { introSteps, TourOverlay, WelcomeSheet } from './src/shell/WelcomeIntro';
@@ -116,7 +117,7 @@ function App() {
     <SafeAreaProvider>
       <StatusBar barStyle="dark-content" hidden={false} />
       <View style={styles.container} onTouchStart={touch}>
-        <AppContent />
+        <ServiceNotice><AppContent /></ServiceNotice>
       </View>
     </SafeAreaProvider>
   );

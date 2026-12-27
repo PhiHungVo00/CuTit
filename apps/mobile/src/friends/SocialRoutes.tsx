@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Image, StyleSheet, Text, View, type ImageSourcePropType } from 'react-native';
+import { AppState, Image, StyleSheet, Text, View, type ImageSourcePropType } from 'react-native';
 import { GatewayRequestError } from '@vietlearning/api-client';
 import { createSocialRest } from '@vietlearning/api-client/social';
 import { AgeDeclareRequestSchema, HandleSchema } from '@vietlearning/contracts/api/account';
@@ -87,17 +87,40 @@ export function useSocialAction() {
 
 export function useSocialChatAvailable(enabled: boolean) {
   const [available, setAvailable] = useState<boolean>();
+  const [revision, setRevision] = useState(0);
   useEffect(() => {
     if (!enabled) return;
     const controller = new AbortController();
-    void social
-      .getSocialMe(controller.signal)
-      .then(me => {
-        if (!controller.signal.aborted) setAvailable(me.chatAvailable !== false);
-      })
-      .catch(() => undefined);
-    return () => controller.abort();
-  }, [enabled]);
+    let pending = false;
+    const refresh = async () => {
+      if (pending) return;
+      pending = true;
+      try {
+        const me = await social.getSocialMe(controller.signal);
+        if (!controller.signal.aborted) {
+          setAvailable(previous => me.chatAvailable ?? previous ?? true);
+        }
+      } catch {
+        // Giữ trạng thái đã biết khi chưa kết nối được.
+      } finally {
+        pending = false;
+      }
+    };
+    void refresh();
+    const app = AppState.addEventListener('change', state => {
+      if (state === 'active') void refresh();
+    });
+    const off = session.onUserChange(() => {
+      controller.abort();
+      setAvailable(undefined);
+      setRevision(value => value + 1);
+    });
+    return () => {
+      controller.abort();
+      app.remove();
+      off();
+    };
+  }, [enabled, revision]);
   return available;
 }
 

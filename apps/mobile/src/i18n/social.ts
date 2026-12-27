@@ -574,7 +574,7 @@ export const socialCallMessages = defineMessages(
     'call.endedTimeout': 'Cuộc gọi đã hết thời gian chờ.',
     'call.endedError': 'Cuộc gọi bị gián đoạn.',
     // lỗi từ máy chủ
-    'call.err.call_full': 'Cuộc gọi đã đủ người (6).',
+    'call.err.call_full': 'Cuộc gọi đã đủ người.',
     'call.err.call_busy': 'Bạn đang trong một cuộc gọi khác.',
     'call.err.call_rate': 'Bạn gọi hơi nhiều. Hãy thử lại sau một lúc.',
     'call.err.call_not_found': 'Cuộc gọi này đã kết thúc.',
@@ -640,7 +640,7 @@ export const socialCallMessages = defineMessages(
     'call.endedBusy': 'They are busy.',
     'call.endedTimeout': 'The call timed out.',
     'call.endedError': 'The call was interrupted.',
-    'call.err.call_full': 'This call is full (6 people).',
+    'call.err.call_full': 'This call is full.',
     'call.err.call_busy': 'You are already in another call.',
     'call.err.call_rate': 'You are calling a lot. Please try again in a while.',
     'call.err.call_not_found': 'This call has already ended.',
