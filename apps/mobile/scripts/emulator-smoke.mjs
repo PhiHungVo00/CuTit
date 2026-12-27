@@ -60,7 +60,7 @@ async function waitFor(description, read, timeout = 25_000) {
   let lastError;
   do {
     try {
-      const value = read();
+      const value = await read();
       if (value) return value;
     } catch (error) {
       lastError = error.message;
@@ -91,18 +91,22 @@ async function tap(id, matches = () => true) {
   return node;
 }
 
-async function enterCredentials() {
-  const nameField = await tap('login-username');
-  if (nameField.text !== username) shell('input', 'text', username);
-  await tap('login-password');
-  shell('input', 'text', password);
-  // Ẩn bàn phím để nút gửi hiện trọn vẹn.
+async function hideKeyboard() {
   if (/\bmInputShown=true\b/.test(shell('dumpsys', 'input_method'))) {
     shell('input', 'keyevent', 'KEYCODE_BACK');
     // Chờ bàn phím ẩn hẳn, nếu không cú bấm kế tiếp dễ trúng lúc bố cục còn đang trượt.
     await waitFor('bàn phím ẩn', () => !/\bmInputShown=true\b/.test(shell('dumpsys', 'input_method')));
     await delay(600);
   }
+}
+
+async function enterCredentials() {
+  const nameField = await tap('login-username');
+  if (nameField.text !== username) shell('input', 'text', username);
+  await tap('login-password');
+  shell('input', 'text', password);
+  // Ẩn bàn phím để nút gửi hiện trọn vẹn.
+  await hideKeyboard();
 }
 
 async function home() {
@@ -393,6 +397,36 @@ async function seedConversation(token, data, body) {
   await gatewayRequest('POST', '/v1/chat/conversations/' + id + '/messages', token, {
     clientMsgId: randomUUID(), kind: 'text', body,
   });
+  return id;
+}
+
+async function openFriendsTab() {
+  await home();
+  await tap('tab-friends');
+  await element('friends-scroll');
+}
+
+async function openChapterLesson(chapter, lessonTitle) {
+  await home();
+  const picker = await scrollToMatch('chọn chương', nodes => nodes.find(node =>
+    node.clickable === 'true' && /^Chương \d+\/\d+:/.test(node['content-desc'])));
+  await tapNode('chọn chương', picker);
+  await tapNode(chapter, await scrollToLabel(chapter));
+  if (lessonTitle) {
+    await tapNode(lessonTitle, await scrollToLabel(lessonTitle));
+    const proceed = await waitFor('mở bài học', () => {
+      const nodes = ui();
+      if (findId(nodes, 'lesson-close')) return { opened: true };
+      const anyway = findLabel(nodes, 'Vẫn học');
+      if (anyway) return { anyway };
+    }, 10_000);
+    if (proceed.anyway) {
+      await tapNode('Vẫn học', proceed.anyway);
+    }
+  } else {
+    await tapNode('bắt đầu bài', await scrollToId('start-first-lesson'));
+  }
+  await element('lesson-close');
 }
 
 async function openInbox() {
@@ -432,8 +466,11 @@ function printFailureLogs() {
   }
 }
 
-assert(process.env.GITHUB_ACTIONS === 'true' && process.platform === 'linux' &&
-  process.env.RUNNER_TEMP, 'Cần runner Linux của GitHub Actions');
+assert(process.env.RUNNER_TEMP && (
+  (process.env.GITHUB_ACTIONS === 'true' && process.platform === 'linux') ||
+  (process.env.CUTIT_LOCAL_SMOKE === '1' &&
+    adb('emu', 'avd', 'name').toString().split(/\s+/)[0] === 'BeCuTit_Pixel_API35')
+), 'Cần AVD CI hoặc BeCuTit_Pixel_API35 với CUTIT_LOCAL_SMOKE=1');
 assert(shell('getprop', 'ro.kernel.qemu').trim() === '1' &&
   shell('getprop', 'ro.build.version.sdk').trim() === '35', 'Cần giả lập Android 35');
 
@@ -808,6 +845,73 @@ const checks = [
       });
     }
 
+    await captureStep('60-to-chu', async () => {
+      await openChapterLesson('Dấu thanh', 'Tập tô dấu thanh');
+      await element('trace-board');
+      await tapNode('xem nét mẫu', await scrollToId('trace-replay'));
+      await element('trace-board');
+    });
+    await captureStep('61-thi-dua-ban-be', async () => {
+      const { owner, peer } = await friends;
+      const { friends: list } = await gatewayRequest('GET', '/v1/friends', owner.accessToken);
+      const friend = list.find(entry => entry.displayName === peerName);
+      assert(friend, 'Thiếu bạn thử để tạo vòng thi đua');
+      await gatewayRequest('POST', '/v1/friend-challenges/' + friend.id, peer.accessToken, { action: 'invite' });
+      await openFriendsTab();
+      await tapNode('nhận lời thi đua', await scrollToId('challenge-accept-btn'));
+      const prompt = await waitFor('Gateway mở vòng thi đua', async () => {
+        const { rounds } = await gatewayRequest('GET', '/v1/friend-challenges', owner.accessToken);
+        return rounds.find(round => round.friendshipId === friend.id)?.questions?.[0]?.prompt;
+      }, 8_000);
+      await scrollToLabel(prompt);
+    });
+    await captureStep('62-cham-chi-xp', async () => {
+      const { owner, peer } = await friends;
+      for (const { accessToken } of [owner, peer]) {
+        const state = await gatewayRequest('GET', '/v1/diligence/xp', accessToken);
+        assert(state?.mode === 'off', 'Thiếu quyền bật chia sẻ XP thử');
+        await gatewayRequest('POST', '/v1/diligence/xp/choice', accessToken, {
+          share: true, policy: 'verified-xp-v2', revision: state.revision,
+        });
+      }
+      await openFriendsTab();
+      await scrollToLabel('XP đã xác minh');
+    });
+    await captureStep('63-su-kien-nhom', async () => {
+      const group = fixtures[1];
+      if (group.status === 'rejected') throw group.reason;
+      const { owner } = await friends;
+      const { id } = await gatewayRequest('POST', '/smoke/group-event/' + group.value);
+      const { events } = await gatewayRequest('GET', '/v1/private-events', owner.accessToken);
+      assert(events.some(event => event.id === id), 'Gateway chưa trả lời mời sự kiện');
+      await openFriendsTab();
+      await tapNode('đồng ý tham gia', await scrollToId('event-consent-' + id));
+      await tapNode('tham gia sự kiện', await scrollToId('event-join-' + id));
+      await waitFor('sự kiện đã tham gia', () => {
+        const nodes = ui();
+        return findLabel(nodes, 'Chung sức ôn từ') && !findId(nodes, 'event-join-' + id);
+      }, 12_000);
+    });
+    await captureStep('64-the-gia-su', async () => {
+      await home();
+      await tap('tab-cutit');
+      await tapLabel('Tin nhắn');
+      shell('input', 'text', 'do%svui%sthanh%sdieu');
+      await hideKeyboard();
+      await tapLabel('Gửi');
+      await waitFor('câu đố từ Gia sư', () => findLabel(ui(), 'Từ nào có dấu nặng?'), 15_000);
+    });
+    await captureStep('65-chinh-ta', async () => {
+      await openChapterLesson('Vần dễ', 'Chính tả');
+      await waitFor('bài ghép tiếng chính tả', () => findLabel(ui(), 'Ghép thành tiếng'), 12_000);
+    });
+    await captureStep('66-noi-dung-phat-hanh', async () => {
+      const manifest = await gatewayRequest('GET', '/v1/content/manifest');
+      assert(manifest.version > 0, 'Gateway chưa phát hành nội dung thử');
+      await home();
+      await waitFor('tên chương từ gói phát hành', () => findLabel(ui(), 'Nguyên âm · Bản phát hành thử'));
+    });
+
     for (const [tab, label, name] of [
       ['tab-learn', 'Learn', '54-en-hoc'],
       ['tab-practice', 'Practice', '55-en-luyen-tap'],
@@ -833,6 +937,14 @@ const checks = [
     await captureStep('59-en-cai-dat', async () => {
       await openSettings('Settings');
       await waitFor('trang Settings', () => findLabel(ui(), 'Settings'), 10_000);
+    });
+    await captureStep('67-en-ban-do-hoc', async () => {
+      await home();
+      await element('tab-learn', node => node['content-desc'] === 'Learn' && node.selected === 'true');
+      await waitFor('tên chương và bài tiếng Anh', () => {
+        const nodes = ui();
+        return findLabel(nodes, 'Vowels') && findLabel(nodes, 'a and o');
+      });
     });
   }],
 ];
