@@ -53,6 +53,12 @@ export interface MediaAsset {
   reviewed: boolean;
 }
 
+/** Trùng `TRACE_GLYPHS` của contracts (gói này không phụ thuộc contracts); test ở exercises giữ hai bên khớp. */
+export const TRACE_GLYPHS = [
+  'a', 'ă', 'â', 'b', 'c', 'd', 'đ', 'e', 'ê', 'g', 'h', 'i', 'k', 'l', 'm', 'n', 'o', 'ô', 'ơ', 'p', 'q', 'r', 's', 't', 'u', 'ư', 'v', 'x', 'y', 'huyen', 'sac', 'hoi', 'nga', 'nang',
+] as const;
+export type TraceGlyph = (typeof TRACE_GLYPHS)[number];
+
 export type ExerciseRef =
   /** trắc nghiệm nghĩa: vi-en = thấy từ Việt chọn nghĩa; en-vi = thấy nghĩa chọn từ Việt */
   | { type: 'meaning'; word: string; dir: 'vi-en' | 'en-vi' }
@@ -77,7 +83,9 @@ export type ExerciseRef =
   | { type: 'teach'; target: TeachTarget }
   | { type: 'pickImage'; target: { kind: 'word' | 'syllable'; id: string } }
   | { type: 'listenPick'; target: { kind: 'syllable' | 'letter' | 'rime'; id: string } }
-  | { type: 'assemble'; syllable: string };
+  | { type: 'assemble'; syllable: string }
+  /** tô theo nét mẫu, không chấm điểm: chữ cái thường hoặc tên dấu thanh (TRACE_GLYPHS) */
+  | { type: 'trace'; glyph: TraceGlyph };
 
 export interface CourseWord {
   id: string;

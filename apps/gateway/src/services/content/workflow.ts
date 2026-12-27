@@ -1,10 +1,18 @@
 import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
-import { draftSchemaFor, schemaFor, type ContentKind } from '@vietlearning/contracts/course';
+import { CULTURE_CARDS, DIALECT_DICTIONARY, HONORIFIC_PAIRS_20, ROLEPLAY_SCENARIOS, TONE_SETS } from '@vietlearning/content';
+import { PLACEMENT_QUESTIONS } from '@vietlearning/content/placement-server';
+import { APP_PAGES, appPageBaseHash, isGuardedAppPage } from '@vietlearning/content/pages';
+import { AppPageSchema, draftSchemaFor, hasReviewedField, schemaFor, type AuthoringContentKind as ContentKind } from '@vietlearning/contracts/course';
 import type { ContentWriteErrorSchema } from '@vietlearning/contracts/api';
 import { schema, type Db } from '../../db/client.js';
 import type { Tx } from '../admin/audit.js';
+import type { BlobStore } from '../blob/BlobStore.js';
+import { entryHash } from './hash.js';
+import { mediaFileExists } from './mediaFiles.js';
 import { allocateId, listCurrent, type EntryRow } from './repo.js';
-import { collectRefs } from './refs.js';
+import { BUNDLE_FIELDS, collectRefs } from './refs.js';
+
+export { entryHash } from './hash.js';
 
 const { contentEntries, contentReleases } = schema;
 type Origin = EntryRow['origin'];
@@ -35,7 +43,9 @@ function strings(v: unknown, out: string[] = []): string[] {
 /** Nhãn ngắn của một mục (từ/tiêu đề/văn bản) để hiện trong danh sách. */
 export function labelOf(id: string, doc: unknown): string {
   const d = (doc ?? {}) as Record<string, unknown>;
-  for (const k of ['vi', 'title', 'text', 'translation', 'syllable', 'ipa', 'altVi']) if (typeof d[k] === 'string' && d[k]) return d[k] as string;
+  const page = APP_PAGES.find((item) => item.id === id);
+  if (page) return page.vi.title ?? page.vi.termsTitle ?? id;
+  for (const k of ['vi', 'title', 'text', 'translation', 'syllable', 'ipa', 'altVi', 'relationName', 'north', 'prompt', 'base']) if (typeof d[k] === 'string' && d[k]) return d[k] as string;
   if (Array.isArray(d.tokens)) return (d.tokens as { text?: string }[]).map((t) => t.text ?? '').join(' ').trim() || id;
   return id;
 }
@@ -65,9 +75,20 @@ function checkedDoc(kind: ContentKind, id: string, input: unknown): Record<strin
   const draft = draftSchemaFor(kind).safeParse(input);
   if (!draft.success) throw new WorkflowError(422, 'schema', { issues: draft.error.issues });
   const doc: Record<string, unknown> = { ...(draft.data as Record<string, unknown>), id };
-  if ('reviewed' in schemaFor(kind).shape) doc.reviewed = kind === 'media';
+  if (hasReviewedField(kind)) doc.reviewed = kind === 'media';
   const full = schemaFor(kind).safeParse(doc);
   if (!full.success) throw new WorkflowError(422, 'schema', { issues: full.error.issues });
+  if (kind === 'app_page') {
+    const page = AppPageSchema.parse(full.data);
+    const base = APP_PAGES.find((item) => item.id === id)!;
+    const issues = (['vi', 'en'] as const).flatMap((lang) => Object.keys(page[lang])
+      .filter((key) => !Object.hasOwn(base[lang], key))
+      .map((key) => ({ code: 'custom', path: [lang, key], message: 'Unknown page message' })));
+    if (issues.length) throw new WorkflowError(422, 'schema', { issues });
+    const { baseHash: _ignored, ...rest } = page;
+    void _ignored;
+    return isGuardedAppPage(id) ? { ...rest, baseHash: appPageBaseHash(base) } : rest;
+  }
   return full.data as Record<string, unknown>;
 }
 
@@ -88,11 +109,31 @@ function approvalFields(kind: ContentKind, actorUserId: string, now: Date) {
     : { status: 'draft' as const };
 }
 
-export async function createItem(db: Db, input: { kind: Exclude<ContentKind, 'course'>; doc: unknown; actorUserId: string; now: Date }): Promise<EntryRow> {
+type MediaDeps = { blob: Pick<BlobStore, 'exists'>; mediaDir?: string };
+
+function assertFresh(row: EntryRow, baseRev: number | undefined, baseHash: string) {
+  const hash = entryHash(row);
+  if ((baseRev !== undefined && row.rev !== baseRev) || hash !== baseHash) {
+    throw new WorkflowError(409, 'stale', { currentRev: row.rev, currentHash: hash });
+  }
+}
+
+async function assertMediaFile(kind: ContentKind, doc: unknown, deps: MediaDeps) {
+  if (kind !== 'media') return;
+  const file = (doc as { file?: unknown }).file;
+  if (file === undefined) return;
+  if (typeof file !== 'string' || !(await mediaFileExists(deps.blob, deps.mediaDir, file))) {
+    throw new WorkflowError(422, 'missing_file', { file });
+  }
+}
+
+export async function createItem(db: Db, input: { kind: Exclude<ContentKind, 'course'>; doc: unknown; actorUserId: string; now: Date } & MediaDeps): Promise<EntryRow> {
+  if (input.kind === 'app_page') throw new WorkflowError(409, 'bad_state');
   return db.transaction(async (tx) => {
     const id = await allocateId(tx as unknown as Db, input.kind);
     const doc = checkedDoc(input.kind, id, input.doc);
     await assertRefs(tx, input.kind, id, doc);
+    await assertMediaFile(input.kind, doc, input);
     const [row] = await tx
       .insert(contentEntries)
       .values({ id, kind: input.kind, rev: 1, origin: 'manual', doc, editedBy: input.actorUserId, editedAt: input.now,
@@ -103,53 +144,61 @@ export async function createItem(db: Db, input: { kind: Exclude<ContentKind, 'co
 }
 
 /**
- * Lưu tranh thành bản đã duyệt. Với nội dung khác, cập nhật bản đang sửa hoặc tạo bản nháp mới.
- * `baseRev` phải là rev mới nhất của mục, lệch ⇒ 409 stale.
+ * Lưu tranh thành bản đã duyệt — trừ khi đổi tệp của tranh đã duyệt: khi đó tạo bản nháp mới (chưa phát hành).
+ * Với nội dung khác, cập nhật bản đang sửa (bản chờ duyệt về lại nháp) hoặc tạo bản nháp mới.
+ * `baseRev` và `baseHash` phải khớp bản mới nhất của mục, lệch ⇒ 409 stale.
  */
-export async function updateItem(tx: Tx, id: string, input: { doc: unknown; baseRev: number; actorUserId: string; now: Date }): Promise<EntryRow> {
+export async function updateItem(tx: Tx, id: string, input: { doc: unknown; baseRev: number; baseHash: string; actorUserId: string; now: Date } & MediaDeps): Promise<EntryRow> {
   const rows = await lockedRevisions(tx, id);
   if (!rows.length) throw new WorkflowError(404, 'not_found');
   const latest = rows[0];
-  if (latest.rev !== input.baseRev) throw new WorkflowError(409, 'stale', { currentRev: latest.rev });
+  assertFresh(latest, input.baseRev, input.baseHash);
   const kind = latest.kind as ContentKind;
   const doc = checkedDoc(kind, id, input.doc);
   await assertRefs(tx, kind, id, doc);
-  const approval = approvalFields(kind, input.actorUserId, input.now);
-  const approved = approval.status === 'approved' ? rows.find((row) => row.status === 'approved') : undefined;
-  const publication = approved ? { deprecated: approved.deprecated } : {};
+  await assertMediaFile(kind, doc, input);
+  const editing = editingOf(rows);
+  const existingApproved = rows.find((row) => row.status === 'approved');
+  // Tranh: chỉ tự duyệt khi sửa bản đã duyệt mà không đổi tệp. Đổi tệp, đang có bản nháp/chờ duyệt/từ chối ⇒ giữ nháp để duyệt lại.
+  const mediaNeedsReview = kind === 'media' && (Boolean(editing) || latest.status === 'rejected' ||
+    (Boolean(existingApproved) && (doc.file as string | undefined) !== (existingApproved!.doc as { file?: string }).file));
+  const approval = mediaNeedsReview ? { status: 'draft' as const } : approvalFields(kind, input.actorUserId, input.now);
+  const superseded = approval.status === 'approved' ? existingApproved : undefined;
+  const publication = superseded ? { deprecated: superseded.deprecated } : {};
   if (approval.status === 'approved') {
     await tx.update(contentEntries).set({ status: 'superseded' })
       .where(and(eq(contentEntries.id, id), eq(contentEntries.status, 'approved')));
   }
-  const editing = editingOf(rows);
+  const savedDoc = kind === 'media' && approval.status === 'draft' && hasReviewedField(kind) ? { ...doc, reviewed: false } : doc;
   if (editing) {
     const [row] = await tx
       .update(contentEntries)
-      .set({ doc, ...approval, ...publication, editedBy: input.actorUserId, editedAt: input.now, rejectReason: null })
+      .set({ doc: savedDoc, ...approval, ...publication, editedBy: input.actorUserId, editedAt: input.now, rejectReason: null })
       .where(and(eq(contentEntries.id, id), eq(contentEntries.rev, editing.rev)))
       .returning();
     return row;
   }
   const [row] = await tx
     .insert(contentEntries)
-    .values({ id, kind, rev: latest.rev + 1, origin: 'manual', doc, editedBy: input.actorUserId, editedAt: input.now,
+    .values({ id, kind, rev: latest.rev + 1, origin: 'manual', doc: savedDoc, editedBy: input.actorUserId, editedAt: input.now,
       ...approval, ...publication })
     .returning();
   return row;
 }
 
-async function editingFor(tx: Tx, id: string, want: 'draft' | 'in_review'): Promise<EntryRow> {
+async function editingFor(tx: Tx, id: string, want: 'draft' | 'in_review', baseHash: string): Promise<EntryRow> {
   const rows = await lockedRevisions(tx, id);
   if (!rows.length) throw new WorkflowError(404, 'not_found');
   const editing = editingOf(rows);
-  if (rows[0].kind === 'media' || !editing || editing.status !== want) {
+  if (!editing || editing.status !== want) {
     throw new WorkflowError(409, 'bad_state', { status: editing?.status ?? rows[0].status });
   }
+  assertFresh(rows[0], rows[0].rev, baseHash);
   return editing;
 }
 
-export async function submitItem(tx: Tx, id: string, actorUserId: string, now: Date): Promise<EntryRow> {
-  const e = await editingFor(tx, id, 'draft');
+export async function submitItem(tx: Tx, id: string, actorUserId: string, now: Date, baseHash: string): Promise<EntryRow> {
+  const e = await editingFor(tx, id, 'draft', baseHash);
   const [row] = await tx
     .update(contentEntries)
     .set({ status: 'in_review', editedAt: now, editedBy: e.editedBy ?? actorUserId })
@@ -159,13 +208,14 @@ export async function submitItem(tx: Tx, id: string, actorUserId: string, now: D
 }
 
 /** Duyệt: bản `approved` cũ → `superseded`, bản này → `approved` với `doc.reviewed = true`. Không tự duyệt bài mình sửa. */
-export async function approveItem(tx: Tx, id: string, reviewerId: string, now: Date): Promise<EntryRow> {
-  const e = await editingFor(tx, id, 'in_review');
+export async function approveItem(tx: Tx, id: string, reviewerId: string, now: Date, baseHash: string, deps: MediaDeps): Promise<EntryRow> {
+  const e = await editingFor(tx, id, 'in_review', baseHash);
   if (e.editedBy === reviewerId) throw new WorkflowError(403, 'self_review');
   const kind = e.kind as ContentKind;
   await assertRefs(tx, kind, id, e.doc);
+  await assertMediaFile(kind, e.doc, deps);
   await tx.update(contentEntries).set({ status: 'superseded' }).where(and(eq(contentEntries.id, id), eq(contentEntries.status, 'approved')));
-  const doc = 'reviewed' in schemaFor(kind).shape ? { ...(e.doc as object), reviewed: true } : e.doc;
+  const doc = hasReviewedField(kind) ? { ...(e.doc as object), reviewed: true } : e.doc;
   const [row] = await tx
     .update(contentEntries)
     .set({ status: 'approved', doc, reviewedBy: reviewerId, reviewedAt: now, rejectReason: null })
@@ -174,8 +224,8 @@ export async function approveItem(tx: Tx, id: string, reviewerId: string, now: D
   return row;
 }
 
-export async function rejectItem(tx: Tx, id: string, reviewerId: string, reason: string, now: Date): Promise<EntryRow> {
-  const e = await editingFor(tx, id, 'in_review');
+export async function rejectItem(tx: Tx, id: string, reviewerId: string, reason: string, now: Date, baseHash: string): Promise<EntryRow> {
+  const e = await editingFor(tx, id, 'in_review', baseHash);
   const [row] = await tx
     .update(contentEntries)
     .set({ status: 'rejected', reviewedBy: reviewerId, reviewedAt: now, rejectReason: reason })
@@ -184,16 +234,21 @@ export async function rejectItem(tx: Tx, id: string, reviewerId: string, reason:
   return row;
 }
 
-const SNAPSHOT_FIELD: Record<string, string> = {
-  word: 'words', sentence: 'sentences', letter: 'letters', rime: 'rimes', syllable: 'syllables', media: 'media',
-  situation: 'situations', story: 'stories', dialogue: 'dialogues'
+const BUNDLED_LEARNER_IDS: Partial<Record<ContentKind, ReadonlySet<string>>> = {
+  roleplay_scenario: new Set(ROLEPLAY_SCENARIOS.map((item) => item.id)),
+  culture_card: new Set(CULTURE_CARDS.map((item) => item.id)),
+  honorific_pair: new Set(HONORIFIC_PAIRS_20.map((item) => item.id)),
+  dialect_entry: new Set(DIALECT_DICTIONARY.map((item) => item.id)),
+  placement_question: new Set(PLACEMENT_QUESTIONS.map((item) => item.id)),
+  tone_set: new Set(TONE_SETS.map((item) => item.id)),
 };
 
-/** Mục đã từng nằm trong một bản phát hành nào chưa. */
+/** Mục đã từng nằm trong một bản phát hành nào chưa (mục gốc nội dung người học luôn coi như đã phát hành). */
 export async function everPublished(tx: Tx | Db, kind: ContentKind, id: string): Promise<boolean> {
+  if (BUNDLED_LEARNER_IDS[kind]?.has(id)) return true;
   const probe = JSON.stringify([{ id }]);
   const target =
-    kind === 'unit' ? sql`${contentReleases.snapshot} -> 'course' -> 'units'` : kind === 'course' ? null : sql`${contentReleases.snapshot} -> ${SNAPSHOT_FIELD[kind]}::text`;
+    kind === 'unit' ? sql`${contentReleases.snapshot} -> 'course' -> 'units'` : kind === 'course' ? null : sql`${contentReleases.snapshot} -> ${BUNDLE_FIELDS[kind]}::text`;
   if (!target) return true;
   const rows = await tx.select({ v: contentReleases.version }).from(contentReleases).where(sql`${target} @> ${probe}::jsonb`).limit(1);
   return rows.length > 0;

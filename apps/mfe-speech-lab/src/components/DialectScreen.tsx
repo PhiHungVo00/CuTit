@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
-import { lazy, Suspense, useMemo, useState } from 'react';
-import { DIALECT_DICTIONARY, foldVietnamese, getCourse, type Dialect, type DialectEntry } from '@vietlearning/content';
+import { lazy, Suspense, useMemo, useState, useSyncExternalStore } from 'react';
+import { contentRevision, getDialectEntries, foldVietnamese, getCourse, type Dialect, type DialectEntry } from '@vietlearning/content';
+import { EventBus } from '@vietlearning/shared';
 import { getDeviceSpeech } from '@vietlearning/native';
 import { speechRate, useLearner } from '@vietlearning/state';
 import { CuPage, CuProp } from '@vietlearning/ui/cu';
@@ -10,6 +11,7 @@ import { meaningFor, useT } from '../i18n';
 
 const REGIONS: Dialect[] = ['north', 'central', 'south'];
 const DialectCard = lazy(() => import('./DialectCard'));
+const subscribe = (notify: () => void) => EventBus.getInstance().subscribe('content:updated', notify);
 
 /**
  * Màn hình M6: đối chiếu từ vựng Bắc / Trung / Nam (A7), nghe từng từ, lưu vào thẻ ôn tập (A4).
@@ -31,16 +33,18 @@ export function DialectScreen({ back }: { back?: ReactNode } = {}) {
   const chapters = getCourse().units.filter((unit) => unit.dialectNotes?.length);
   const chapter = chapters.find((unit) => unit.id === chapterId) ?? chapters[0];
 
-  const featured = DIALECT_DICTIONARY.find((e) => e.id === 'd3') ?? DIALECT_DICTIONARY[0];
+  const revision = useSyncExternalStore(subscribe, contentRevision, contentRevision);
+  const dictionary = useMemo(() => getDialectEntries(), [revision]);
+  const featured = dictionary.find((e) => e.id === 'd3') ?? dictionary[0];
 
   const entries = useMemo(() => {
     const q = foldVietnamese(query.trim());
-    return DIALECT_DICTIONARY.filter(
+    return dictionary.filter(
       (e) =>
         (!onlyDifferent || new Set([e.north, e.central, e.south]).size === 3) &&
         (!q || foldVietnamese(`${e.north} ${e.central} ${e.south} ${e.meaning}`).includes(q))
     );
-  }, [query, onlyDifferent]);
+  }, [dictionary, query, onlyDifferent]);
 
   const speak = (key: string, word: string) => {
     setSpeaking(key);
@@ -96,7 +100,7 @@ export function DialectScreen({ back }: { back?: ReactNode } = {}) {
               </select>
             </div>
             <Suspense fallback={<div aria-busy="true" className="h-24" />}>
-              <DialectCard ids={chapter.dialectNotes!} />
+              <DialectCard ids={chapter.dialectNotes!} dictionary={dictionary} />
             </Suspense>
           </>}
         </details>}

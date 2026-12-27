@@ -9,11 +9,12 @@ import { AuditLog } from '../../services/audit/audit.js';
 import { BlobTooLargeError } from '../../services/blob/BlobStore.js';
 import { listAudio, reviewAudio, synthesizeAudio, uploadAudio } from '../../services/content/audio.js';
 import { CONTENT_LIMITS } from '../../services/content/limits.js';
+import { readMediaFile } from '../../services/content/mediaFiles.js';
 import type { Guard } from './feedback.js';
 
 const maxBytes = CONTENT_LIMITS.audioBytes;
 
-export const adminContentAudioRoutes: FastifyPluginAsync<RouteDeps & { guard: Guard }> = async (server, { guard, db, blob, config, clock, audit, contentTts: tts }) => {
+export const adminContentAudioRoutes: FastifyPluginAsync<RouteDeps & { guard: Guard }> = async (server, { settings, guard, db, blob, config, clock, audit, contentTts: tts }) => {
   const edit = guard(['editor', 'reviewer']);
   const review = guard('reviewer');
   function staff(req: FastifyRequest) {
@@ -57,6 +58,22 @@ export const adminContentAudioRoutes: FastifyPluginAsync<RouteDeps & { guard: Gu
     return reply.status(201).send(respond(ContentAudioEntrySchema, row));
   });
 
+  // Xem trước WAV (kể cả bản chờ duyệt) qua phiên quản trị, không cache.
+  server.get('/audio/:file', { preHandler: edit }, async (req, reply) => {
+    const file = (req.params as { file?: string }).file ?? '';
+    const key = /^([a-f0-9]{64})\.wav$/.exec(file)?.[1];
+    if (!key) return reply.status(404).send({ error: 'not_found' });
+    const object = await blob.get(`content/audio/${key}.wav`);
+    const wav = object?.stream ?? await readMediaFile(config.TTS_AUDIO_DIR, `${key}.wav`);
+    if (!wav) return reply.status(404).send({ error: 'not_found' });
+    if (object) reply.header('content-length', object.bytes);
+    return reply
+      .header('content-type', 'audio/wav')
+      .header('cross-origin-resource-policy', 'cross-origin')
+      .header('cache-control', 'no-store')
+      .send(wav);
+  });
+
   for (const decision of ['approve', 'reject'] as const) {
     server.post(`/audio/:id/${decision}`, { preHandler: review }, async (req, reply) => {
       const params = parseOr400(ContentAudioIdSchema, req.params, reply);
@@ -73,7 +90,7 @@ export const adminContentAudioRoutes: FastifyPluginAsync<RouteDeps & { guard: Gu
   }, async (req, reply) => {
     const body = parseOr400(ContentAudioSynthesizeSchema, req.body, reply);
     if (!body) return reply;
-    if (!tts) return reply.status(503).send({ error: 'tts_disabled' });
+    if (!tts || !(await settings.enabled('tts'))) return reply.status(503).send({ error: 'tts_disabled' });
     const row = await synthesizeAudio(await db.get(), blob, tts, body, config.CONTENT_BLOB_CAP_MB * 1024 ** 2, clock(), staff(req));
     return reply.status(201).send(respond(ContentAudioEntrySchema, row));
   });

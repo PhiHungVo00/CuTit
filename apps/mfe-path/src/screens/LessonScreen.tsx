@@ -63,7 +63,9 @@ function LessonBody({ lessonId }: { lessonId: string }) {
   if (lesson.roleplay && !defaultVisible(lesson)) return <Navigate replace to="/" />;
   const lessonTitle = en ? lesson.titleEn : lesson.title;
   const finish = (outcome: SessionOutcome, playSound = true) => {
-    if (outcome.pending > 0) {
+    // pending = 0 mà total = 0 và có câu bị bỏ: chưa câu nào được chấm, cũng không tính là xong.
+    // (total = 0 mà không bỏ câu nào là bài chỉ có thẻ dạy: vẫn xong.)
+    if (outcome.pending > 0 || (!outcome.total && outcome.skipped)) {
       setPaused({ pending: outcome.pending, speak: outcome.pendingSpeak });
       return;
     }
@@ -130,11 +132,10 @@ function LessonBody({ lessonId }: { lessonId: string }) {
   const next = nextLesson({ ...course, units: course.units.filter((entry) => unitVisible(entry)) }, done, testedOut, defaultVisible, skipIntro);
   const nextUnit = next && findLesson(next.id)?.unit;
   const showNext = next && next.id !== lessonId && !done[next.id] && !(nextUnit && testedOut[nextUnit.id]);
-  const pct = Math.round(result.accuracy * 100);
 
   return (
     <Page>
-      <SummaryCard result={result} lessonTitle={lessonTitle} pct={pct}>
+      <SummaryCard result={result} lessonTitle={lessonTitle}>
         <EarnedMoment moment={result.moment} />
         <Suspense fallback={null}>
           <Motivation part="notice" />
@@ -155,7 +156,7 @@ function LessonBody({ lessonId }: { lessonId: string }) {
         {result.weakTones.length > 0 && (
           <section aria-labelledby="ct-sum-tones" className="ct-sum-block">
             <h2 id="ct-sum-tones" className="tray-label">{t('summaryTones')}</h2>
-            <p>{result.weakTones.map((id) => (en ? PitchReferenceFlyweight.get(id as ToneId).nameEn : PitchReferenceFlyweight.get(id as ToneId).name)).join(' · ')}</p>
+            <p>{result.weakTones.map((id) => PitchReferenceFlyweight.get(id as ToneId)[en ? 'nameEn' : 'name']).join(' · ')}</p>
           </section>
         )}
 
@@ -175,7 +176,7 @@ function LessonBody({ lessonId }: { lessonId: string }) {
   );
 }
 
-/** Bài còn câu nghe/nói để dành: không tính sai, cũng chưa tính xong (như nút “Không nghe/nói được lúc này” của Duolingo). */
+/** Bài chưa tính xong: còn câu nghe/nói để dành (như nút “Không nghe/nói được lúc này” của Duolingo), hoặc chưa câu nào được chấm (pending = 0). */
 function PendingCard({ lessonTitle, pending, speak, onResume }: { lessonTitle: string; pending: number; speak: number; onResume(): void }) {
   const t = useT();
   const kind = speak === 0 ? 'listen' : speak === pending ? 'speak' : 'both';
@@ -184,22 +185,22 @@ function PendingCard({ lessonTitle, pending, speak, onResume }: { lessonTitle: s
     <section role="status" aria-labelledby="ct-pending" className="q-card card game-finish">
       <div className="celebrate">
         <LessonScene pose="coach" />
-        <h1 id="ct-pending" className="ct-sum-title">{t('pendingTitle', { n: pending, what })}</h1>
-        <p>{t('pendingBody', { lesson: lessonTitle, n: pending, what, can: t(`pendingCan.${kind}`) })}</p>
+        <h1 id="ct-pending" className="ct-sum-title">{pending ? t('pendingTitle', { n: pending, what }) : t('unscoredTitle')}</h1>
+        <p>{pending ? t('pendingBody', { lesson: lessonTitle, n: pending, what, can: t(`pendingCan.${kind}`) }) : t('unscoredBody', { lesson: lessonTitle })}</p>
         <p className="caption">
-          {t('pendingSettings')} <Link to="/cai-dat/hoc" className="ct-inline-link">{t('pendingSettingsLink')}</Link>
+          {pending ? t('pendingSettings') : null} <Link to="/cai-dat/hoc" className="ct-inline-link">{t('pendingSettingsLink')}</Link>
         </p>
       </div>
       <div className="thumb-bar finish-bar">
-        <button type="button" className="cta urgent" onClick={onResume}>{t('pendingResume')}</button>
-        <Link to="/" className="quiet">{t('pendingLater')}</Link>
+        {pending > 0 && <button type="button" className="cta urgent" onClick={onResume}>{t('pendingResume')}</button>}
+        <Link to="/" className="quiet">{t(pending ? 'pendingLater' : 'backToPath')}</Link>
       </div>
     </section>
   );
 }
 
 /** Thẻ tổng kết: hiện ngay XP đã nhận; nếu chưa có câu đúng ngay lần đầu thì mời ôn lại. */
-function SummaryCard({ result, lessonTitle, pct, children }: { result: Finished; lessonTitle: string; pct: number; children?: ReactNode }) {
+function SummaryCard({ result, lessonTitle, children }: { result: Finished; lessonTitle: string; children?: ReactNode }) {
   const t = useT();
   const mistakes = result.mistakes.length;
   return (
@@ -209,7 +210,7 @@ function SummaryCard({ result, lessonTitle, pct, children }: { result: Finished;
         <h1 id="ct-sum" className="ct-sum-title">
           {t('summaryTitle', { lesson: lessonTitle })}
         </h1>
-        {result.firstTryCorrect >= 1 && <p>{t('summaryAccuracy', { pct })}</p>}
+        {result.firstTryCorrect >= 1 && <p>{t('summaryAccuracy', { pct: Math.round(result.accuracy * 100) })}</p>}
       </div>
       <p className="game-xp ticket">
         <strong className="ct-reward-xp">
@@ -221,15 +222,17 @@ function SummaryCard({ result, lessonTitle, pct, children }: { result: Finished;
       <div className="ct-sum-notes">
         {result.skipped > 0 && <p className="caption">{t('summarySkipped', { n: result.skipped })}</p>}
         {result.freezeEarned && <p className="unlocked"><strong>{t('summaryFreeze')}</strong></p>}
-        {mistakes > 0 && result.firstTryCorrect >= 1 && <p className="caption">{t('summaryMistakes')}</p>}
-        {mistakes > 0 && result.firstTryCorrect < 1 && (
-          <>
-            <p className="unlocked"><strong>{t('summaryReview', { n: mistakes })}</strong></p>
-            <Link to="/on-tap" className="quiet ct-sum-review">
-              {t('summaryReviewBtn')}
-            </Link>
-          </>
-        )}
+        {mistakes > 0 &&
+          (result.firstTryCorrect ? (
+            <p className="caption">{t('summaryMistakes')}</p>
+          ) : (
+            <>
+              <p className="unlocked"><strong>{t('summaryReview', { n: mistakes })}</strong></p>
+              <Link to="/on-tap" className="quiet ct-sum-review">
+                {t('summaryReviewBtn')}
+              </Link>
+            </>
+          ))}
       </div>
       {children}
     </section>
