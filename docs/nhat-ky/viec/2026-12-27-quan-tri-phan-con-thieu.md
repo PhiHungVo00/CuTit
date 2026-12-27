@@ -19,3 +19,7 @@ Claude điều phối; Codex và agy (Gemini) viết.
 - Chưa nghe duyệt bằng tai trên trình duyệt, chưa phát hành nội dung thật, chưa thử APK.
 - Chạy lại việc nhập giữ transaction trong lúc ghi tệp (kế thừa từ đường nhập cũ).
 - Báo cáo hồ sơ/nhóm/cuộc gọi (tính năng mới cho người học), đường cao độ mẫu: chưa làm.
+
+## Bàn giao kiểm thử E2E (27/12)
+- Giữ lại hai sửa kiểm thử chưa commit từ Claude trong `apps/admin/e2e/content.spec.ts`: dung sai viewport 0,1% cho sai lệch làm tròn dưới 1px (vẫn kiểm tra focus, vị trí cuộn và bàn phím); cập nhật số nút điều hướng 15/16 tương ứng mục Tiếng đọc mới, khớp kiểm thử `App.test.tsx`.
+- Đã đối chiếu mã và log CI của chính PR #465; không sửa giao diện hay bỏ ca kiểm thử. E2E cloud đang được kiểm lại độc lập, chưa xác nhận CI của commit bàn giao xanh. PR còn xung đột với main; chưa gộp, chưa cập nhật máy chủ.

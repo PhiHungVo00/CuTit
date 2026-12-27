@@ -189,7 +189,7 @@ test('kho nội dung: từ thẻ đến chi tiết và về đúng thẻ trên m
     await field.fill('cà tím đang sửa');
     await back.click();
     await expect(item).toBeFocused();
-    await expect(item).toBeInViewport({ ratio: 1 });
+    await expect(item).toBeInViewport({ ratio: 0.999 }); // lệch dưới 1px khi menu thêm mục
     expect(Math.abs(await page.evaluate(() => window.scrollY) - before)).toBeLessThanOrEqual(1);
     await page.keyboard.press('Enter');
     await expect(detail).toBeFocused();
@@ -582,7 +582,7 @@ test('menu chủ app: chữ nằm trong từng nút, đủ vùng chạm và Tab 
   await expect(buttons.first()).toBeVisible();
   const count = await buttons.count();
   const eventsOn = process.env.VITE_PRIVATE_EVENTS_ENABLED === 'true';
-  expect(count).toBe(eventsOn ? 15 : 14);
+  expect(count).toBe(eventsOn ? 16 : 15);
   const groupLabels = page.locator('#ops-nav .ops-nav-group-label');
   for (const lang of ['vi', 'en']) {
     if (lang === 'en') await page.getByRole('button', { name: 'English', exact: true }).click();
