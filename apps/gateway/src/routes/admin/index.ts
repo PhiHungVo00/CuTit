@@ -17,8 +17,11 @@ import { adminChatReportRoutes } from './chatReports.js';
 import { adminUserRoutes } from './users.js';
 import { adminSettingsRoutes } from './settings.js';
 import { adminMetricsRoutes } from './metrics.js';
+import { adminStaffRoutes } from './staff.js';
+import { adminStatsRoutes } from './stats.js';
 import { adminJobsRoutes } from './jobs.js';
 import { adminEventRoutes } from './privateEvents.js';
+import { adminBroadcastRoutes } from './broadcasts.js';
 import { adminContentRoutes } from './content.js';
 import { adminContentImportRoutes } from './contentImport.js';
 import { createBlobUrlSigner } from '../../services/admin/signedUrl.js';
@@ -30,7 +33,7 @@ import { createBlobUrlSigner } from '../../services/admin/signedUrl.js';
  * Route hàng chờ/chi tiết/nhật ký (Task 5) gắn `preHandler: guard(<vai trò>)`; `/admin/v1/blob` (URL ký) đăng ký NGOÀI requireAdmin
  * (chữ ký HMAC là xác thực). Thiếu ADMIN_BLOB_URL_SECRET: chỉ cấp URL tệp và /blob trả 503 admin_disabled.
  */
-export const adminRoutes: FastifyPluginAsync<RouteDeps & { adminAlerts: AdminAlerts }> = async (server, opts) => {
+export const adminRoutes: FastifyPluginAsync<RouteDeps & { adminAlerts: AdminAlerts; pushProviderReady?: boolean; kickBroadcasts?: () => void }> = async (server, opts) => {
   // Bỏ `prefix` (Fastify nhét cả vào opts): chuyển tiếp xuống plugin con sẽ nhân đôi tiền tố đường dẫn
   const { prefix: _prefix, ...deps } = opts as typeof opts & { prefix?: string };
   void _prefix;
@@ -102,10 +105,18 @@ export const adminRoutes: FastifyPluginAsync<RouteDeps & { adminAlerts: AdminAle
     await scope.register(adminAuditRoutes, feedbackDeps);
     await scope.register(adminUserRoutes, feedbackDeps);
     await scope.register(adminMetricsRoutes, feedbackDeps);
+    await scope.register(adminStatsRoutes, feedbackDeps);
+    await scope.register(adminStaffRoutes, { ...feedbackDeps, adminCrypto });
     await scope.register(adminJobsRoutes, feedbackDeps);
     await scope.register(adminSettingsRoutes, feedbackDeps);
     if (config.CHAT_ENABLED) await scope.register(adminChatReportRoutes, feedbackDeps);
     await scope.register(adminEventRoutes, feedbackDeps);
+    await scope.register(adminBroadcastRoutes, {
+      ...feedbackDeps,
+      adminCrypto,
+      pushProviderReady: Boolean(deps.pushProviderReady),
+      kickBroadcasts: deps.kickBroadcasts
+    });
     await scope.register(adminContentRoutes, { ...feedbackDeps, prefix: '/content' });
     await scope.register(adminContentImportRoutes, { ...feedbackDeps, prefix: '/content' });
   });
