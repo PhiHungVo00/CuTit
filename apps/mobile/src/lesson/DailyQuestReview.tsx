@@ -5,18 +5,11 @@ import { useUiLanguage } from '../i18n';
 import { DetailButton, DetailCard, DetailPage, DetailText } from '../more/DetailParts';
 import type { SubRouteProps } from '../more';
 import { SettingPaper, PrimaryButton } from '../more/WebControls';
-import { COURSE, type ExerciseRef } from './contentData';
+import { getCourse, lessonSupported } from './contentData';
+import { dailyPractice, finishedRegularPath } from '../../../../packages/content/src/course/dailyPractice';
 import { completeReviewQuest, dayKey, getDueCards, useLearningState, type SrsCard } from './learningStore';
-import { refKey } from './lessonSession';
 import { CardReview } from './ReviewScreen';
 import { SessionRunner } from './SessionRunner';
-
-// Cùng tập câu khách quan đã duyệt với packages/content/src/course/dailyPractice.ts.
-const practice = Array.from(new Map(COURSE.units
-  .filter(unit => unit.reviewed && unit.group !== 'intro')
-  .flatMap(unit => unit.lessons.filter(lesson => !lesson.roleplay).flatMap(lesson => lesson.exercises))
-  .filter(ref => ref.type === 'meaning' || ref.type === 'fill' || ref.type === 'pronoun')
-  .map(ref => [refKey(ref), ref])).values()).slice(0, 3);
 
 // Web chỉ bật sau cờ VITE_DAILY_QUEST_PREVIEW === 'true' (ProgressRoute.tsx, routes.tsx); mặc định ẩn.
 export const DAILY_QUEST_PREVIEW = false;
@@ -27,6 +20,7 @@ export function DailyQuestReview({ onBack }: SubRouteProps) {
   const lang = useUiLanguage();
   const learning = useLearningState();
   const cards = getDueCards(learning.srs).slice(0, 20);
+  const [practice] = useState(() => dailyPractice(getCourse(), lessonSupported));
   const [day, setDay] = useState(dayKey);
   const [mode, setMode] = useState<'ready' | 'practice' | 'done' | SrsCard[]>('ready');
   const reviewed = () => completeReviewQuest(day);
@@ -38,7 +32,7 @@ export function DailyQuestReview({ onBack }: SubRouteProps) {
   if (Array.isArray(mode)) return <ScrollView contentContainerStyle={{ padding: 14 }}>
     <CardReview cards={mode} onClose={onBack} onGoHome={onBack} onReviewed={reviewed} />
   </ScrollView>;
-  if (mode === 'practice') return <SessionRunner refs={practice as ExerciseRef[]} seedKey="quest-review" title={td('practice')}
+  if (mode === 'practice') return <SessionRunner refs={practice} seedKey="quest-review" title={td('practice')}
     maxRetries={0} onClose={() => setMode('ready')} onFinish={outcome => {
       if (outcome.total === practice.length) reviewed();
       setMode(outcome.total === practice.length ? 'done' : 'ready');
@@ -80,9 +74,7 @@ export function DailyQuestPanel({ open }: Pick<SubRouteProps, 'open'>) {
   }, []);
   const today = dayKey(now);
   const reviewed = learning.reviewedQuestDay === today;
-  const finished = COURSE.units.filter(unit => unit.reviewed && unit.group !== 'intro').every(unit =>
-    Boolean(learning.testedOut[unit.id]) || unit.lessons.every(lesson => Boolean(learning.lessons[lesson.id])),
-  );
+  const finished = finishedRegularPath(getCourse(), lessonSupported, learning.lessons, learning.testedOut);
   const entries = [
     { label: 'lesson', done: Object.values(learning.lessons).some(lesson => dayKey(new Date(lesson.at)) === today), route: '/', action: 'learn' },
     { label: reviewed ? 'reviewed' : getDueCards(learning.srs, now).length ? 'review' : 'practice', done: reviewed, route: '/on-tap/nhiem-vu', action: 'revise' },

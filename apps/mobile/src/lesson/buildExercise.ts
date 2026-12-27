@@ -5,13 +5,13 @@ import { localizeText, type Dialect } from '../../../../packages/content/src/dia
  * Xác định theo seed để cùng bài + cùng seed => cùng đề & thứ tự đáp án.
  */
 import {
-  COURSE,
-  DIALECT_ENTRIES,
-  HONORIFIC_PAIRS,
-  LETTERS,
-  SYLLABLES,
-  WORDS,
-  SENTENCES,
+  getCourse,
+  getDialectEntries,
+  getHonorificPairs,
+  getLetters,
+  getSyllables,
+  getCourseWords,
+  getAllSentences,
   findLetter,
   findMedia,
   findStory,
@@ -223,7 +223,7 @@ function introSoundKey(kind: TeachTarget['kind'], dialect: Dialect): (text: stri
   if (kind === 'letter') return text => soundOf(norm(text), dialect);
   if (kind === 'rime') return text => rimeSound(text, dialect);
   if (kind !== 'syllable') return norm;
-  const byText = new Map(SYLLABLES.map(s => [norm(s.text), s]));
+  const byText = new Map(getSyllables().map(s => [norm(s.text), s]));
   return text => {
     const n = norm(text);
     const syl = byText.get(n);
@@ -264,13 +264,13 @@ const numericId = (id: string) => Number(id.slice(1));
 
 function nearWords(id: string, count = 8) {
   const n = numericId(id);
-  return WORDS.filter(w => w.id !== id)
+  return getCourseWords().filter(w => w.id !== id)
     .sort((a, b) => Math.abs(numericId(a.id) - n) - Math.abs(numericId(b.id) - n))
     .slice(0, count);
 }
 
 function* introFallback(kind: TeachTarget['kind'], dialect: Dialect): Iterable<string> {
-  for (const unit of COURSE.units) {
+  for (const unit of getCourse().units) {
     if (!isIntroUnit(unit)) continue;
     for (const lesson of unit.lessons) {
       for (const ref of lesson.exercises) {
@@ -417,19 +417,19 @@ const pairLabel = (speaker: string, listener: string) =>
 
 function pronounDistractors(answer: string, listener: string): string[] {
   const listeners = new Set(listener.split('/').map(norm));
-  const sameListener = HONORIFIC_PAIRS.filter(x =>
+  const sameListener = getHonorificPairs().filter(x =>
     x.listener.split('/').some(l => listeners.has(norm(l))),
   ).map(x => norm(x.speaker));
   const kin = ['cháu', 'con'].includes(norm(answer)) ? ['cháu', 'con'] : [];
   const banned = new Set([...sameListener, ...kin, 'tôi']);
-  return HONORIFIC_PAIRS.map(x => x.speaker).filter(sp => !banned.has(norm(sp)));
+  return getHonorificPairs().map(x => x.speaker).filter(sp => !banned.has(norm(sp)));
 }
 
 function situationDistractors(speaker: string, listener: string): string[] {
   const peers = new Set(['mình – bạn', 'tớ – cậu']);
   const answer = pairLabel(speaker, listener);
   const out = new Set<string>();
-  for (const p of HONORIFIC_PAIRS) {
+  for (const p of getHonorificPairs()) {
     const sp = norm(firstTerm(p.speaker));
     const li = norm(firstTerm(p.listener));
     const label = pairLabel(p.speaker, p.listener);
@@ -521,7 +521,7 @@ export function buildItem(
       const shown = order
         .map(i => (i === ref.blank ? '____' : loc(s.tokens[i].text)))
         .join(' ');
-      const pool = SENTENCES.flatMap(x =>
+      const pool = getAllSentences().flatMap(x =>
         x.tokens.filter(k => k.tag === tok.tag).map(k => k.text),
       );
       return {
@@ -537,7 +537,7 @@ export function buildItem(
       };
     }
     case 'pronoun': {
-      const p = HONORIFIC_PAIRS.find(x => x.id === ref.pair);
+      const p = getHonorificPairs().find(x => x.id === ref.pair);
       if (!p) throw new Error(`Không có cặp ${ref.pair}`);
       return {
         kind: 'choice',
@@ -555,13 +555,13 @@ export function buildItem(
       };
     }
     case 'dialect': {
-      const e = DIALECT_ENTRIES.find(x => x.id === ref.entry);
+      const e = getDialectEntries().find(x => x.id === ref.entry);
       if (!e || e[ref.region] === e.north) {
         throw new Error(`Không có mục ${ref.entry}/${ref.region}`);
       }
       const answer = e[ref.region];
       const banned = new Set([e.north, e.central, e.south].map(norm));
-      const pool = DIALECT_ENTRIES.filter(x => x.id !== e.id)
+      const pool = getDialectEntries().filter(x => x.id !== e.id)
         .flatMap(x => [x[ref.region], x.north])
         .filter(p => !banned.has(norm(p)));
       return {
@@ -763,7 +763,7 @@ function wordAsked(ref: ExerciseRef): string | undefined {
 export function withTeachCards(lesson: Lesson): ExerciseRef[] {
   const first = new Map<string, { lessonId: string; index: number }>();
   const introLessons = new Set<string>();
-  for (const unit of COURSE.units) {
+  for (const unit of getCourse().units) {
     for (const l of unit.lessons) {
       if (isIntroUnit(unit)) introLessons.add(l.id);
       l.exercises.forEach((ref, index) => {
@@ -791,7 +791,7 @@ export function withTeachCards(lesson: Lesson): ExerciseRef[] {
 export function nextLessonAfter(
   lessonsDoneMap: Record<string, unknown>,
 ): Lesson | undefined {
-  for (const unit of COURSE.units) {
+  for (const unit of getCourse().units) {
     for (const lesson of unit.lessons) {
       if (lessonSupported(lesson.id) && !lessonsDoneMap[lesson.id]) return lesson;
     }

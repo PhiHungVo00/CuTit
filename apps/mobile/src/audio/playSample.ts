@@ -5,6 +5,7 @@ import { SynthesizeResponseSchema } from '@vietlearning/contracts/api/endpoints'
 import { acquireAudio } from '@vietlearning/shared/audio/focus';
 import { Alert, NativeModules } from 'react-native';
 import { getUiLanguage } from '../i18n';
+import { getContentVersion } from '../content/source';
 import { session } from '../auth/session';
 
 export type Dialect = 'north' | 'central' | 'south';
@@ -46,6 +47,7 @@ const speechChangeListeners = new Set<() => void>();
 const defaults: SpeechPreferences = { dialect: 'north', speed: 1, voiceId: speechVoices.north[0].id };
 let active: AbortController | undefined;
 const packs = new Map<string, Promise<Record<string, string>>>();
+let packVersion: number | undefined;
 let providerUnavailable: Error | undefined;
 let releaseAudio: (() => void) | undefined;
 const keyPattern = /^[a-f0-9]{64}$/;
@@ -110,11 +112,11 @@ export async function resetSpeechPreferences(): Promise<void> {
   await preferenceWrites;
 }
 
-function readPack(base: string, pack: string, dialect: Dialect): Promise<Record<string, string>> {
+function readPack(base: string, pack: string, dialect: Dialect, query: string): Promise<Record<string, string>> {
   if (!packPattern.test(pack) || (dialect !== 'north' && dialect !== 'central' && dialect !== 'south')) {
     return Promise.resolve({});
   }
-  const url = `${base}/audio/packs/${pack}-${dialect}.json`;
+  const url = `${base}/audio/packs/${pack}-${dialect}.json${query}`;
   if (!isRemoteAudioUrl(url)) return Promise.resolve({});
   let pending = packs.get(url);
   if (!pending) {
@@ -139,7 +141,7 @@ function readPack(base: string, pack: string, dialect: Dialect): Promise<Record<
         clearTimeout(timer);
       }
     })().catch(() => {
-      packs.delete(url);
+      if (packs.get(url) === pending) packs.delete(url);
       return {};
     });
     packs.set(url, pending);
@@ -178,6 +180,12 @@ export async function playSample(input: string | readonly string[], options: Opt
   try {
     if (!native) throw new Error('playback-unavailable');
     const base = gatewayBaseUrl();
+    const version = getContentVersion();
+    if (packVersion !== version) {
+      packs.clear();
+      packVersion = version;
+    }
+    const query = version > 0 ? `?v=${version}` : '';
     const prefs = await getSpeechPreferences();
     const dialect = options.dialect ?? prefs.dialect;
     const voiceId = dialect === prefs.dialect ? prefs.voiceId : speechVoices[dialect][0].id;
@@ -189,7 +197,7 @@ export async function playSample(input: string | readonly string[], options: Opt
       if (!text) continue;
       const tried = new Set<string>();
       const playPack = async (pack: string, voice: Dialect, speed: number) => {
-        const items = await readPack(base, pack, voice);
+        const items = await readPack(base, pack, voice, query);
         const key = Object.hasOwn(items, text) ? items[text] : undefined;
         if (!live() || !key || tried.has(key) || !native) return false;
         tried.add(key);
@@ -203,7 +211,7 @@ export async function playSample(input: string | readonly string[], options: Opt
       if (!live()) return;
       if (!options.pack) {
         const prefix = `${base}/audio/packs/`;
-        const suffix = `-${dialect}.json`;
+        const suffix = `-${dialect}.json${query}`;
         let playedLoaded = false;
         for (const [url, pending] of packs) {
           if (!url.startsWith(prefix) || !url.endsWith(suffix) || url === `${prefix}chung${suffix}`) continue;
