@@ -25,6 +25,32 @@ import situationsData from '../../../../packages/content/src/data/course/situati
 import tonesData from '../../../../packages/content/src/data/tones.json';
 import honorificsData from '../../../../packages/content/src/data/honorifics.json';
 import dialectsData from '../../../../packages/content/src/data/dialects.json';
+import {
+  lessonSupported,
+  setLessonMinBuilds,
+  setRuntimeAppBuild,
+  setTestOutMinBuilds,
+  testOutSupported,
+} from '../../../../packages/content/src/source';
+
+/** Khớp `versionToBuild` của bản web đầu tiên hỗ trợ tô chữ (`apps/host-shell` 1.0.60, `MIN_APP_BUILD_BY_TYPE.trace`). */
+export const RN_APP_BUILD = 1_000_060;
+setRuntimeAppBuild(RN_APP_BUILD);
+
+export {
+  lessonSupported,
+  setLessonMinBuilds,
+  setRuntimeAppBuild,
+  setTestOutMinBuilds,
+  testOutSupported,
+};
+
+/** Trùng `TRACE_GLYPHS` của `packages/content/src/course/course.ts`. */
+export const TRACE_GLYPHS = [
+  'a', 'ă', 'â', 'b', 'c', 'd', 'đ', 'e', 'ê', 'g', 'h', 'i', 'k', 'l', 'm', 'n', 'o', 'ô', 'ơ', 'p', 'q', 'r', 's',
+  't', 'u', 'ư', 'v', 'x', 'y', 'huyen', 'sac', 'hoi', 'nga', 'nang',
+] as const;
+export type TraceGlyph = (typeof TRACE_GLYPHS)[number];
 
 export type ToneId = 'ngang' | 'huyen' | 'sac' | 'hoi' | 'nga' | 'nang';
 
@@ -156,7 +182,8 @@ export type ExerciseRef =
   | { type: 'teach'; target: TeachTarget }
   | { type: 'pickImage'; target: { kind: 'word' | 'syllable'; id: string } }
   | { type: 'listenPick'; target: { kind: 'syllable' | 'letter' | 'rime'; id: string } }
-  | { type: 'assemble'; syllable: string };
+  | { type: 'assemble'; syllable: string }
+  | { type: 'trace'; glyph: TraceGlyph };
 
 export interface Lesson {
   id: string;

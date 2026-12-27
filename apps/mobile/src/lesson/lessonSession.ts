@@ -54,6 +54,8 @@ export function refKey(ref: ExerciseRef): string {
       return `${ref.type}:${ref.target.kind}:${ref.target.id}`;
     case 'assemble':
       return `${ref.type}:${ref.syllable}`;
+    case 'trace':
+      return `${ref.type}:${ref.glyph}`;
   }
 }
 
@@ -83,6 +85,10 @@ export function currentEntry(s: SessionState): QueueEntry | undefined {
   return s.done ? undefined : s.queue[s.pos];
 }
 
+/** Thẻ dạy và thẻ tô chữ: không chấm điểm, không tính vào số câu. */
+export const isCard = (ref: ExerciseRef) =>
+  ref.type === 'teach' || ref.type === 'trace';
+
 export function answerSession(
   s: SessionState,
   r: { key: string; correct: boolean; skipped: boolean; hold?: HoldKind },
@@ -90,7 +96,7 @@ export function answerSession(
   const cur = currentEntry(s);
   if (!cur || cur.key !== r.key) return s;
   const pos = s.pos + 1;
-  if (cur.ref.type === 'teach') {
+  if (isCard(cur.ref)) {
     return { ...s, pos, done: pos >= s.queue.length };
   }
 
