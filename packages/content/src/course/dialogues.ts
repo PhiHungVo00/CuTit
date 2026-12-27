@@ -58,3 +58,15 @@ export function dialogueForUnit(unitId: string, opts: { includeUnreviewed: boole
   const d = getDialogues().find((x) => x.unit === unitId);
   return d && (d.reviewed || opts.includeUnreviewed) ? d : undefined;
 }
+
+/** Tình huống khớp bài nhập vai (`lesson.roleplay === aiScenarioId`); bỏ bài ngừng và kịch bản chưa duyệt khi phát hành. */
+export function dialogueForLesson(
+  unitId: string,
+  lesson: { roleplay?: string; inactive?: true },
+  opts: { includeUnreviewed: boolean },
+): Dialogue | undefined {
+  if (!lesson.roleplay || lesson.inactive) return undefined;
+  return getDialogues().find(
+    (x) => x.unit === unitId && x.aiScenarioId === lesson.roleplay && (x.reviewed || opts.includeUnreviewed),
+  );
+}

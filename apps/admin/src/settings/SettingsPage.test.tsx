@@ -125,7 +125,7 @@ describe('SettingsPage', () => {
         visionChatImage: true,
         GROUP_SOFT_CAP: 100,
         MAIL_RESET_RESERVE_RATIO: 0.2,
-        AUTH_RATE_LIMIT_PER_MINUTE: 10
+        AUTH_RATE_LIMIT_PER_MINUTE: 20
       }
     });
     const update = vi.fn().mockResolvedValue(data);
@@ -154,6 +154,8 @@ describe('SettingsPage', () => {
     fireEvent.change(ratioField, { target: { value: '0,1' } });
 
     fireEvent.change(authLimit, { target: { value: '5' } });
+    expect(screen.getByText(/từ 10 trở lên/)).toBeTruthy();
+    fireEvent.change(authLimit, { target: { value: '10' } });
 
     fireEvent.submit(groupCap.closest('form')!);
     const dialog = await screen.findByRole('dialog');
@@ -165,7 +167,7 @@ describe('SettingsPage', () => {
       friendVideoCalls: false,
       GROUP_SOFT_CAP: 50,
       MAIL_RESET_RESERVE_RATIO: 0.1,
-      AUTH_RATE_LIMIT_PER_MINUTE: 5
+      AUTH_RATE_LIMIT_PER_MINUTE: 10
     }));
   });
 

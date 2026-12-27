@@ -42,13 +42,27 @@ test('độ phủ hợp nhất hai nguồn và hàng chờ giữ quyền, cấm 
   story.lines = story.lines.slice(0, 2);
   story.lines[0].text = 'Bé đi học.';
   story.lines[1].text = 'Bé đi về.';
-  unit.lessons = [{ ...unit.lessons[0], exercises: [
-    ...words.map(({ id }) => ({ type: 'listen', word: id })),
-    { type: 'listen', word: words[0].id },
-    { type: 'story', story: story.id }, { type: 'situation', situation: situation.id },
-  ] }];
+  unit.lessons = [
+    { ...unit.lessons[0], exercises: [
+      ...words.map(({ id }) => ({ type: 'listen', word: id })),
+      { type: 'listen', word: words[0].id },
+      { type: 'story', story: story.id }, { type: 'situation', situation: situation.id },
+    ] },
+    { id: 'u1l-rp', title: 'Nhập vai', titleEn: 'Roleplay', roleplay: dialogue.aiScenarioId, exercises: [] },
+    { id: 'u1l-off', title: 'Bài ngừng', titleEn: 'Inactive lesson', inactive: true, exercises: [{ type: 'listen', word: bundle.words[3].id }] },
+  ];
+  const unlinkedDialogue = {
+    ...dialogue,
+    id: 'd-u1-other',
+    aiScenarioId: 'sc-unlinked',
+    nodes: [{ id: 'n1', cutit: 'Câu hội thoại không gắn bài nào.', cutitEn: 'Unlinked line.', options: [] }],
+  };
+  bundle.dialogues.push(unlinkedDialogue);
+  const inactiveUnit = { ...bundle.course.units.find(({ id }) => id === 'u2'), inactive: true };
+  const allInactiveUnit = bundle.course.units.find(({ id }) => id === 'u3');
+  allInactiveUnit.lessons = allInactiveUnit.lessons.map((lesson) => ({ ...lesson, inactive: true }));
   unit.testOut = [];
-  bundle.course.units = [unit];
+  bundle.course.units = [unit, inactiveUnit, allInactiveUnit];
   const key = 'a'.repeat(64);
   await db.insert(schema.contentReleases).values([
     { version: 1, snapshot: BUNDLED, manifest: {}, audioMap: { 'u1-north': { [pending]: key } } },
@@ -77,7 +91,12 @@ test('độ phủ hợp nhất hai nguồn và hàng chờ giữ quyền, cấm 
   assert.equal(group('storyLine').covered, 1);
   assert.deepEqual(group('storyLine').missing, [story.lines[1].text]);
   assert.equal(group('situation').covered, 1);
-  assert.equal(group('dialogue').covered, 1);
+  assert.deepEqual(group('dialogue'), {
+    kind: 'dialogue', dialect: 'north', total: group('dialogue').total, covered: 1,
+    missing: group('dialogue').missing,
+  });
+  assert.equal(group('dialogue').missing.includes('Câu hội thoại không gắn bài nào.'), false);
+  assert.equal(group('word').missing.includes(bundle.words[3].vi), false);
 
   const queueFor = async ({ headers }, suffix = '') => {
     const res = await get(headers, '/audio-review' + suffix);

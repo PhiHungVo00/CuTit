@@ -63,20 +63,24 @@ const renderPage = (metrics: ReturnType<typeof vi.fn>) => {
 };
 
 describe('MetricsPage', () => {
-  it.each([200, 404])('kiểm sức khỏe riêng khi API số liệu gặp lỗi, health trả %s', async (status) => {
+  it.each(['db_unavailable', 'not_found', 'offline'] as const)('kiểm sức khỏe riêng khi API số liệu gặp lỗi, health: %s', async (mode) => {
     const client = {
       metrics: vi.fn().mockRejectedValue(new AdminRequestError('server', 'unavailable', 500)),
-      healthProbe: status === 200
+      healthProbe: mode === 'db_unavailable'
         ? vi.fn().mockResolvedValue({ gateway: 'healthy', database: 'db_unavailable', timestamp: sample().generatedAt })
-        : vi.fn().mockRejectedValue(new AdminRequestError('not-found', 'missing', 404))
+        : mode === 'not_found'
+          ? vi.fn().mockRejectedValue(new AdminRequestError('not-found', 'missing', 404))
+          : vi.fn().mockRejectedValue(new AdminRequestError('offline', 'network'))
     } as unknown as AdminClient;
     render(<I18nProvider initial="vi"><MetricsPage client={client} /></I18nProvider>);
     const health = within(await screen.findByRole('region', { name: 'Sức khỏe dịch vụ' }));
-    if (status === 200) {
+    if (mode === 'db_unavailable') {
       expect(await health.findByText('Hoạt động')).toBeTruthy();
       expect(health.getByText('Cơ sở dữ liệu không phản hồi')).toBeTruthy();
-    } else {
+    } else if (mode === 'not_found') {
       expect(await health.findAllByText('Máy chủ chưa hỗ trợ.')).toHaveLength(2);
+    } else {
+      expect(await health.findAllByText('Chưa đo được')).toHaveLength(2);
     }
     expect(await screen.findByRole('alert')).toBeTruthy();
   });

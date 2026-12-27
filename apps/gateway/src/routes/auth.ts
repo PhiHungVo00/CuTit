@@ -18,11 +18,13 @@ import { logoutByRefreshToken } from '../services/auth/lifecycle.js';
 import { tombstoneReason } from '../services/auth/accounts.js';
 import { passwordAuthRoutes } from './authPassword.js';
 
+const AUTH_RATE_LIMIT_FLOOR = 10;
 const AUTH_WINDOW_MS = 60_000;
+const AUTH_BUCKET_LIMIT = 5000;
 const authBuckets = new WeakMap<object, Map<string, { count: number; resetAt: number }>>();
 
 /** Giới hạn động theo IP dùng chung cho /v1/auth/* khi chủ app hạ AUTH_RATE_LIMIT_PER_MINUTE dưới trần môi trường. */
-function installDynamicAuthLimit(server: Parameters<FastifyPluginAsync>[0], deps: RouteDeps): void {
+export function installDynamicAuthLimit(server: Parameters<FastifyPluginAsync>[0], deps: RouteDeps): void {
   let map = authBuckets.get(deps.settings);
   if (!map) {
     map = new Map();
@@ -31,14 +33,20 @@ function installDynamicAuthLimit(server: Parameters<FastifyPluginAsync>[0], deps
   const buckets = map;
   server.addHook('onRequest', async (req, reply) => {
     const { effective } = await deps.settings.read();
-    const max = effective.AUTH_RATE_LIMIT_PER_MINUTE;
+    const max = Math.max(AUTH_RATE_LIMIT_FLOOR, effective.AUTH_RATE_LIMIT_PER_MINUTE);
     if (max >= deps.config.AUTH_RATE_LIMIT_PER_MINUTE) return;
     const now = deps.clock().getTime();
     const key = ipRateLimitKey(req);
     let entry = buckets.get(key);
     if (!entry || entry.resetAt <= now) {
-      if (buckets.size > 5000) {
+      if (entry) buckets.delete(key);
+      if (buckets.size >= AUTH_BUCKET_LIMIT) {
         for (const [k, v] of buckets) if (v.resetAt <= now) buckets.delete(k);
+        while (buckets.size >= AUTH_BUCKET_LIMIT) {
+          const oldest = buckets.keys().next().value;
+          if (oldest === undefined) break;
+          buckets.delete(oldest);
+        }
       }
       entry = { count: 0, resetAt: now + AUTH_WINDOW_MS };
       buckets.set(key, entry);
@@ -63,7 +71,6 @@ function installDynamicAuthLimit(server: Parameters<FastifyPluginAsync>[0], deps
  */
 export const authRoutes: FastifyPluginAsync<RouteDeps> = async (server, deps) => {
   const { db, audit } = deps;
-  installDynamicAuthLimit(server, deps);
   // Dự án 3 Task 2: đăng ký/đăng nhập mật khẩu, quên/đặt lại mật khẩu (routes/authPassword.ts, cùng prefix + giới hạn IP)
   await server.register(passwordAuthRoutes, deps);
 
@@ -129,7 +136,6 @@ export const authRoutes: FastifyPluginAsync<RouteDeps> = async (server, deps) =>
 // ===== Task 4 (dự án 3): đăng xuất — khối riêng, giữ ở CUỐI tệp để gộp với Task 2/3 không xung đột =====
 export const authLogoutRoutes: FastifyPluginAsync<RouteDeps> = async (server, deps) => {
   const { db, audit } = deps;
-  installDynamicAuthLimit(server, deps);
   // POST /v1/auth/logout: xác thực bằng chính refresh token (access token có thể đã hết hạn).
   // Thu hồi cả HỌ token của máy này; everywhere:true = mọi máy của tài khoản. Luôn 204 (token lạ/lặp lại cũng vậy: không lộ gì).
   server.post('/logout', async (req, reply) => {

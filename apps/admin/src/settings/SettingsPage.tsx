@@ -30,8 +30,9 @@ const CHAT_DEPENDENTS = new Set<AdminFeatureKey>([
 ]);
 const POSITIVE_LIMIT_KEYS = new Set<AdminRuntimeLimitKey>([
   'GROUP_SOFT_CAP', 'CHAT_RATE_LIMIT_PER_MINUTE', 'FRIEND_INVITE_RATE_LIMIT_PER_MINUTE',
-  'FEEDBACK_IP_PER_HOUR', 'AUTH_RATE_LIMIT_PER_MINUTE'
+  'FEEDBACK_IP_PER_HOUR'
 ]);
+const AUTH_RATE_LIMIT_MIN = 10;
 const DECIMAL_LIMIT_KEYS = new Set<AdminRuntimeLimitKey>(['GUEST_QUOTA_FACTOR', 'MAIL_RESET_RESERVE_RATIO']);
 
 function settingsErrorText(t: T, e: unknown): string {
@@ -223,7 +224,11 @@ export function SettingsPage({ client }: { client: AdminClient }) {
       } else if (ratio && (!/^\d+(?:[.,]\d+)?$/.test(raw) || num > 0.9)) {
         out[key] = t('settingsRatioBadNumber');
       } else if (!factor && !ratio && (!/^\d+$/.test(raw) || !Number.isSafeInteger(num))) {
-        out[key] = t(POSITIVE_LIMIT_KEYS.has(key) ? 'settingsPositiveLimitBadNumber' : 'settingsLimitBadNumber');
+        out[key] = t(key === 'AUTH_RATE_LIMIT_PER_MINUTE'
+          ? 'settingsAuthLimitMinimum'
+          : POSITIVE_LIMIT_KEYS.has(key) ? 'settingsPositiveLimitBadNumber' : 'settingsLimitBadNumber');
+      } else if (key === 'AUTH_RATE_LIMIT_PER_MINUTE' && num < AUTH_RATE_LIMIT_MIN) {
+        out[key] = t('settingsAuthLimitMinimum');
       } else if (POSITIVE_LIMIT_KEYS.has(key) && num < 1) {
         out[key] = t('settingsPositiveLimitBadNumber');
       } else if (key === 'CALL_MAX_PARTICIPANTS' && num < 2) {
@@ -621,7 +626,7 @@ export function SettingsPage({ client }: { client: AdminClient }) {
                   const id = `setting-limit-${key}`;
                   const hintId = `${id}-hint`;
                   const errId = `${id}-err`;
-                  const min = key === 'CALL_MAX_PARTICIPANTS' ? 2 : POSITIVE_LIMIT_KEYS.has(key) ? 1 : 0;
+                  const min = key === 'CALL_MAX_PARTICIPANTS' ? 2 : key === 'AUTH_RATE_LIMIT_PER_MINUTE' ? AUTH_RATE_LIMIT_MIN : POSITIVE_LIMIT_KEYS.has(key) ? 1 : 0;
                   const locked = max <= min && val.trim() === '';
 
                   return (

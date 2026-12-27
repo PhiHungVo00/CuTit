@@ -1,12 +1,13 @@
 import { asc, eq } from 'drizzle-orm';
 import {
-  BUNDLED, dialogueForUnit, findSentence, findSituation, findStory, findSyllable, findTeachContent,
+  BUNDLED, dialogueForLesson, findSentence, findSituation, findStory, findSyllable, findTeachContent,
   findWord, getContentSource, isIntroUnit, localizeText, sentenceText, setContentSource, speakableTexts,
   type ContentBundle, type Dialect, type Unit,
 } from '@vietlearning/content';
 import { DialectSchema, type AdminAudioCoverage, type AdminAudioKind, type AdminAudioQueue } from '@vietlearning/contracts/api';
 import { schema, type Db } from '../../db/client.js';
 import { releaseAssetSource, type AudioMap } from './audioPacks.js';
+import { activeCourseBundle } from './publish.js';
 
 const normalize = (text: string) => text.normalize('NFC').trim();
 type Group = AdminAudioCoverage['units'][number]['groups'][number];
@@ -66,9 +67,11 @@ function groupsForUnit(unit: Unit, dialect: Dialect, common: Set<string>, availa
       }
     }
   }
-  const dialogue = dialogueForUnit(unit.id, { includeUnreviewed: false });
-  if (dialogue) add('dialogue', dialogue.nodes.flatMap((node) =>
-    [localized(node.cutit), ...node.options.map((option) => localized(option.text))]));
+  for (const lesson of unit.lessons) {
+    const dialogue = dialogueForLesson(unit.id, lesson, { includeUnreviewed: false });
+    if (dialogue) add('dialogue', dialogue.nodes.flatMap((node) =>
+      [localized(node.cutit), ...node.options.map((option) => localized(option.text))]));
+  }
 
   return Array.from(byKind, ([kind, items]) => {
     const missing = [...items].filter((text) => !available(text));
@@ -82,7 +85,7 @@ export async function audioCoverage(db: Db): Promise<AdminAudioCoverage> {
     releaseAssetSource(db),
     db.select({ text: t.text, dialect: t.dialect }).from(t).where(eq(t.status, 'approved')),
   ]);
-  const bundle = (release?.snapshot as ContentBundle | undefined) ?? BUNDLED;
+  const bundle = activeCourseBundle((release?.snapshot as ContentBundle | undefined) ?? BUNDLED);
   const packs = Object.entries((release?.audioMap as AudioMap | undefined) ?? {});
   const released = new Map(packs.map(([pack, clips]) => [pack,
     new Set(Object.entries(clips).filter(([, key]) => Boolean(key)).map(([text]) => normalize(text))),
