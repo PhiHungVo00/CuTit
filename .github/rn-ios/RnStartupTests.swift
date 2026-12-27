@@ -116,7 +116,31 @@ final class RnStartupTests: XCTestCase {
     tap(element("nav-login"))
   }
 
-  private func enterCredentials(_ username: String, _ password: String) {
+  // Chỉ chẩn đoán cờ kiểm tra và loại lỗi đã biết, không in nội dung ô nhập,
+  // giá trị mật khẩu, mã khôi phục, label động, cây AX hay ảnh sau khi nhập.
+  private func authDiagnostics(_ submit: XCUIElement, usernameMatches: Bool, passwordLengthMatches: Bool?) -> String {
+    let knownErrors: [(String, [String])] = [
+      ("username-invalid", ["Tên đăng nhập chưa hợp lệ. Dùng 3–24 ký tự: chữ không dấu, số, dấu chấm, gạch dưới.", "This username is not valid. Use 3–24 characters: letters (no accents), digits, dot, underscore."]),
+      ("username-taken", ["Tên đăng nhập này đã có người dùng. Hãy chọn tên khác.", "This username is already taken. Please choose another."]),
+      ("password-short", ["Mật khẩu cần từ 8 ký tự trở lên.", "The password needs at least 8 characters."]),
+      ("password-weak", ["Mật khẩu này quá phổ biến hoặc trùng tên đăng nhập. Bạn hãy chọn mật khẩu khác.", "Mật khẩu này quá phổ biến hoặc trùng tên đăng nhập. Chọn mật khẩu khác hoặc bấm Gợi ý mật khẩu nhé.", "This password is too common or matches your username. Please choose a different password.", "This password is too common or matches your username. Choose another or tap Suggest a password."]),
+      ("invalid-credentials", ["Tên đăng nhập hoặc mật khẩu không đúng.", "The username or password is not correct."]),
+      ("network", ["Không có kết nối mạng. Hãy thử lại khi có mạng.", "No internet connection. Please try again when you are online."]),
+      ("rate-limited", ["Bạn thử hơi nhiều lần. Đợi một lát rồi thử lại nhé.", "Too many tries. Wait a moment and try again."]),
+      ("generic", ["Chưa làm được. Bạn thử lại sau nhé.", "That did not work. Please try again later."]),
+    ]
+    let errors = knownErrors.compactMap { entry -> String? in
+      let (kind, labels) = entry
+      return app.staticTexts.matching(NSPredicate(format: "label IN %@", labels)).firstMatch.exists ? kind : nil
+    }.joined(separator: ",")
+    let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+    return "appState=\(app.state.rawValue); submit=\(geometry(submit)); " +
+      "usernameMatches=\(usernameMatches); passwordLengthMatches=\(passwordLengthMatches.map { String($0) } ?? "unavailable"); " +
+      "keyboards=\(app.keyboards.count); appAlerts=\(app.alerts.count); sheets=\(app.sheets.count); " +
+      "springboardAlerts=\(springboard.alerts.count); knownErrors=\(errors)"
+  }
+
+  private func enterCredentials(_ username: String, _ password: String, registering: Bool) {
     let user = app.textFields["login-username"]
     require(user)
     user.tap()
@@ -124,8 +148,19 @@ final class RnStartupTests: XCTestCase {
     let pass = app.secureTextFields["login-password"]
     require(pass)
     pass.tap()
-    pass.typeText(password + "\n") // returnKeyType=done calls the RN form submit handler
-    require(element("login-status"))
+    pass.typeText(password)
+    // Chỉ giữ kết quả so sánh để chẩn đoán, không ghi hoặc assert giá trị bí mật.
+    // AX secure value có thể bị che hoặc không có, không dùng nó làm điều kiện đạt.
+    let usernameMatches = (user.value as? String) == username
+    let passwordLengthMatches = (pass.value as? String).map { $0.count == password.count }
+    // Giống luồng Android/người dùng: bấm nút thật, không phụ thuộc phím Return của IME.
+    let submit = app.buttons[registering ? "login-register" : "login-submit"]
+    require(submit)
+    XCTAssertTrue(submit.isEnabled, "Nút gửi tài khoản thử chưa bật")
+    tap(submit)
+    let status = element("login-status")
+    let signedIn = status.waitForExistence(timeout: 45)
+    XCTAssertTrue(signedIn, "Thiếu trạng thái phiên đăng nhập thật: \(authDiagnostics(submit, usernameMatches: usernameMatches, passwordLengthMatches: passwordLengthMatches))")
   }
 
   private func checkSession() {
@@ -162,7 +197,7 @@ final class RnStartupTests: XCTestCase {
     // Tài khoản thử ngẫu nhiên, DB Gateway memory:// và chỉ loopback.
     let username = "iosqa" + String(UUID().uuidString.replacingOccurrences(of: "-", with: "").prefix(12))
     let password = "IosQa9-" + UUID().uuidString
-    enterCredentials(username, password)
+    enterCredentials(username, password, registering: true)
     checkSession()
 
     app.terminate()
@@ -173,7 +208,7 @@ final class RnStartupTests: XCTestCase {
 
     tap(element("login-logout"))
     require(app.textFields["login-username"])
-    enterCredentials(username, password)
+    enterCredentials(username, password, registering: false)
     checkSession()
     tap(element("login-logout"))
     require(app.textFields["login-username"])
