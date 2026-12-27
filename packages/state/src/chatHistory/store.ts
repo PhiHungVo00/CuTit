@@ -109,10 +109,33 @@ export async function appendMessage(m: Omit<ChatMessage, 'id' | 'at'>): Promise<
     ...c,
     updatedAt: msg.at,
     title: !c.title && isUser ? m.text.slice(0, TITLE_LEN) : c.title,
-    userTurnsSinceSummary: c.userTurnsSinceSummary + (isUser ? 1 : 0)
+    userTurnsSinceSummary: c.userTurnsSinceSummary + (isUser && m.status === 'sent' ? 1 : 0)
   });
   await tx.done;
   return msg;
+}
+
+/** Chỉ sau khi lượt gửi lại nhận AI thật: giữ nguyên tin người học, không thêm bản sao vào lịch sử.
+ * Cả trạng thái tin và bộ đếm tóm tắt đổi cùng giao dịch; từ chối tin của cuộc khác hoặc tin gia sư.
+ */
+export async function promoteFailedUser(conversationId: string, id: string): Promise<boolean> {
+  const d = await db();
+  const tx = d.transaction(['conversations', 'messages'], 'readwrite');
+  const convs = tx.objectStore('conversations');
+  const msgs = tx.objectStore('messages');
+  const [c, m] = await Promise.all([convs.get(conversationId), msgs.get(id)]);
+  if (!c || !m || m.conversationId !== conversationId || m.role !== 'user') {
+    await tx.done;
+    return false;
+  }
+  if (m.status === 'sent') {
+    await tx.done;
+    return true;
+  }
+  await msgs.put({ ...m, status: 'sent' });
+  await convs.put({ ...c, updatedAt: new Date().toISOString(), userTurnsSinceSummary: c.userTurnsSinceSummary + 1 });
+  await tx.done;
+  return true;
 }
 
 /** N tin cuối của cuộc, theo thứ tự thời gian (cũ → mới) */

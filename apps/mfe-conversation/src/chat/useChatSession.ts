@@ -7,7 +7,6 @@ import { TurnStateMachine, type TurnState } from '../state/TurnStateMachine';
 import type { Remaining } from '@vietlearning/contracts/api';
 import { sendTurn, summarizeConversation, TurnError } from './chatClient';
 import { messageForError } from './errors';
-import { t as tConv } from '../i18n';
 
 export interface ChatImage {
   /** JPEG base64 gửi cho AI — chỉ giữ trong RAM của phiên để gửi lại, không lưu vào kho lịch sử */
@@ -42,7 +41,8 @@ const SUMMARY_HISTORY = 20;
 
 /** Nơi lưu bền cuộc trò chuyện (IndexedDB qua `@vietlearning/state/chat-history`); tiêm vào để hook không phụ thuộc kho */
 export interface ChatPersistence {
-  appendMessage(m: { role: 'user' | 'tutor'; kind: 'text' | 'voice' | 'image'; text: string; status: 'sent' | 'failed'; blocks?: AgentUIBlock[]; uiAction?: UiAction }): Promise<unknown>;
+  appendMessage(m: { role: 'user' | 'tutor'; kind: 'text' | 'voice' | 'image'; text: string; status: 'sent' | 'failed'; blocks?: AgentUIBlock[]; uiAction?: UiAction }): Promise<{ id: string } | void>;
+  promoteFailedUser(id: string): Promise<boolean>;
   setSummary(summary: string): Promise<unknown>;
 }
 
@@ -95,7 +95,6 @@ export function useChatSession({ scenarioId, dialect, mode, onTurnDone, initialM
   const [error, setError] = useState<string | null>(null);
   const [errorCode, setErrorCode] = useState<string | null>(null);
   const [remaining, setRemaining] = useState<Remaining>();
-  const [isMock, setIsMock] = useState(false);
   const machine = useRef<TurnStateMachine>();
   machine.current ??= new TurnStateMachine(setTurnState);
   const sessionId = useRef(newSessionId());
@@ -104,6 +103,8 @@ export function useChatSession({ scenarioId, dialect, mode, onTurnDone, initialM
   onDoneRef.current = onTurnDone;
   const storeRef = useRef(store);
   storeRef.current = store;
+  // ID bản ghi failed của chữ người học: giữ nguyên bản ghi nếu gửi lại thành công (kể cả khi đã nạp từ kho).
+  const savedFailed = useRef(new Map<string, Promise<string | undefined>>(initialMessages?.filter((m) => m.role === 'user' && m.status === 'failed').map((m) => [m.id, Promise.resolve(m.id)] as const)));
   const messagesRef = useRef(messages);
   messagesRef.current = messages;
   const summaryRef = useRef(initialSummary);
@@ -124,15 +125,15 @@ export function useChatSession({ scenarioId, dialect, mode, onTurnDone, initialM
 
       const userId = opts.existingId ?? nextId();
       const kind = opts.kind ?? (opts.image ? 'image' : 'text');
-      // Lịch sử gửi đi: tối đa 10 lượt gần nhất, bỏ tin chưa gửi được và chính tin đang gửi
-      const prior = messagesRef.current.filter((x) => x.id !== userId && !x.pending && x.text && x.status !== 'failed');
+      // Bỏ cả hai tin thuộc lượt mẫu: không gửi nội dung giả lập vào ngữ cảnh của AI thật.
+      const prior = messagesRef.current.filter((x) => x.id !== userId && !x.pending && !x.mock && x.text && x.status !== 'failed');
       const toHistory = (list: ChatMessage[], n: number): ChatHistoryItem[] =>
         list.filter((x) => x.text).slice(-n).map((x) => ({ role: x.role, text: x.text.slice(0, 500) }));
       const history = toHistory(prior, HISTORY_TURNS);
       const tutorId = nextId();
       setMessages((list): ChatMessage[] => [
         ...(opts.existingId
-          ? list.map((x) => (x.id === userId ? { ...x, status: 'sent' as const, errorText: undefined, canRetry: undefined } : x))
+          ? list.map((x) => (x.id === userId ? { ...x, status: 'sent' as const, errorText: undefined, canRetry: undefined, mock: undefined, correction: undefined } : x))
           : [...list, { id: userId, role: 'user' as const, text, kind, image: opts.image, status: 'sent' as const, uiAction: opts.uiAction }]),
         { id: tutorId, role: 'tutor' as const, text: '', pending: true }
       ]);
@@ -154,6 +155,16 @@ export function useChatSession({ scenarioId, dialect, mode, onTurnDone, initialM
         const chunk = buffer;
         buffer = '';
         setMessages((list) => list.map((x) => (x.id === tutorId ? { ...x, text: x.text + chunk } : x)));
+      };
+      // Giữ đúng chữ người học tự nhập khi chưa có AI thật. Không lưu bản chép giọng/ảnh,
+      // câu có sẵn do thẻ AI tạo, hoặc lần người học chủ động hủy. Cùng ID chỉ ghi một lần.
+      const archiveFailedText = () => {
+        const st = storeRef.current;
+        if (!st || kind !== 'text' || opts.uiAction || savedFailed.current.has(userId)) return;
+        const pending = st.appendMessage({ role: 'user', kind, text, status: 'failed' })
+          .then((row) => row ? row.id : undefined).catch(() => undefined);
+        savedFailed.current.set(userId, pending);
+        void pending.then((id) => { if (!id && savedFailed.current.get(userId) === pending) savedFailed.current.delete(userId); });
       };
 
       try {
@@ -180,23 +191,28 @@ export function useChatSession({ scenarioId, dialect, mode, onTurnDone, initialM
               buffer += e.text;
               frame ||= requestAnimationFrame(flush);
             } else if (e.type === 'correction') {
+              // Chưa biết lượt thật hay mẫu: giữ lời sửa/thẻ hành động đến done thật.
               correction = e.correction;
-              // gắn lời sửa vào tin của người học vừa gửi
-              setMessages((list) => list.map((x) => (x.id === userId ? { ...x, correction: e.correction } : x)));
             } else if (e.type === 'blocks') {
-              // Lớp phòng thủ thứ hai (Nguyên tắc 6): làm sạch block trước khi dựng giao diện
               blocks = sanitizeAgentBlocks(e.blocks);
-              setMessages((list) => list.map((x) => (x.id === tutorId ? { ...x, blocks } : x)));
+              // Nạp trước riêng chunk tĩnh của thẻ bấm được để không chờ thêm sau done.
+              // Không dựng component/hiện dữ liệu hay mở hành động trước khi biết lượt thật.
+              if (interactive && blocks.some((b) => b.type === 'quiz_choice' || b.type === 'quick_replies')) {
+                void import('./InteractiveBlockView').catch(() => undefined);
+              }
             }
           },
           controller.signal
         );
         cancelAnimationFrame(frame);
         buffer = '';
-        // Dùng reply đầy đủ trong 'done' làm bản chuẩn
-        setMessages((list) => list.map((x) => (x.id === tutorId ? { ...x, text: done.reply, pending: false, mock: done.mock } : x)));
         if (done.remaining) setRemaining(done.remaining);
-        if (done.mock) setIsMock(true);
+        // Gateway cũ có thể trả câu mẫu thay cho AI chưa sẵn sàng. Bỏ cả lời đáp chưa xác thực
+        // (kể cả phần chữ đã stream) và dùng đường lỗi/thử lại sẵn có; không ghi thành tích hay ngữ cảnh.
+        if (done.mock) throw new TurnError('unavailable', messageForError({ kind: 'unavailable' }, preferences.uiLanguage).text);
+        // Chỉ công bố sửa lỗi/thẻ hành động sau khi nhận done thật; chữ đáp vẫn stream như trước.
+        setMessages((list) => list.map((x) => x.id === userId ? { ...x, correction } :
+          x.id === tutorId ? { ...x, text: done.reply, pending: false, mock: false, blocks } : x));
         m.transition('IDLE');
         // Trắc nghiệm tính đúng/sai thật; câu gợi ý do AI soạn sẵn thì không tính là người học tự nói
         const a = opts.uiAction;
@@ -204,12 +220,15 @@ export function useChatSession({ scenarioId, dialect, mode, onTurnDone, initialM
 
         // Lưu bền (chỉ chữ) rồi cân nhắc tóm tắt; lỗi lưu không làm hỏng lượt
         const st = storeRef.current;
-        if (st) {
-          void st
-            .appendMessage({ role: 'user', kind, text, status: 'sent', uiAction: a })
-            .then(() => st.appendMessage({ role: 'tutor', kind: 'text', text: done.reply.slice(0, 500), status: 'sent', blocks: blocks?.filter((b) => b.type === 'quiz_choice') }))
-            .catch(() => undefined);
-        }
+        const stored = st ? (async () => {
+          const failedId = await savedFailed.current.get(userId);
+          if (!failedId || !(await st.promoteFailedUser(failedId))) {
+            await st.appendMessage({ role: 'user', kind, text, status: 'sent', uiAction: a });
+          }
+          savedFailed.current.delete(userId);
+          await st.appendMessage({ role: 'tutor', kind: 'text', text: done.reply.slice(0, 500), status: 'sent', blocks: blocks?.filter((b) => b.type === 'quiz_choice') });
+        })() : Promise.resolve();
+        void stored.catch(() => undefined);
         turnsSinceRef.current += 1;
         // Tóm tắt nền: lỗi/AI bận ⇒ giữ tóm tắt cũ, không báo lỗi, bộ đếm giữ nguyên nên thử lại ở lượt sau
         if (turnsSinceRef.current >= SUMMARY_EVERY && !summarizing.current) {
@@ -221,6 +240,8 @@ export function useChatSession({ scenarioId, dialect, mode, onTurnDone, initialM
             explanationLanguage: learnerStore.getState().preferences.uiLanguage
           })
             .then(async (summary) => {
+              // Không reset bộ đếm trong kho trước khi lượt thật vừa gửi được ghi/promote.
+              await stored;
               summaryRef.current = summary;
               turnsSinceRef.current = 0;
               await storeRef.current?.setSummary(summary);
@@ -240,6 +261,7 @@ export function useChatSession({ scenarioId, dialect, mode, onTurnDone, initialM
         // Bỏ chỗ trống của gia sư; tin của người học ở lại, đánh dấu chưa gửi được (ảnh còn trong RAM để gửi lại)
         setMessages((list) => list.filter((x) => x.id !== tutorId).map((x) => (x.id === userId ? { ...x, status: 'failed' as const, errorText: info.text, canRetry: info.retry } : x)));
         if (aborted) return; // người dùng hủy / rời màn hình
+        archiveFailedText();
         // `error` giữ câu cũ của TurnError: màn nhập vai và màn gọi (ChatPanel/CallScreen) vẫn dựa vào chữ này; chat mới dùng `errorText` theo mã
         setError(te?.message ?? info.text);
         setErrorCode(te ? (te.code ?? te.kind) : null);
@@ -256,7 +278,7 @@ export function useChatSession({ scenarioId, dialect, mode, onTurnDone, initialM
   /** Gửi lại một tin chưa gửi được (giữ nguyên vị trí và ảnh) */
   const resend = useCallback(
     (id: string) => {
-      const target = messagesRef.current.find((x) => x.id === id && x.role === 'user');
+      const target = messagesRef.current.find((x) => x.id === id && x.role === 'user' && x.status === 'failed');
       if (target) return run(target.text, { image: target.image, kind: target.kind, existingId: id, uiAction: target.uiAction });
     },
     [run]
@@ -270,5 +292,5 @@ export function useChatSession({ scenarioId, dialect, mode, onTurnDone, initialM
 
   const cancel = useCallback(() => abortRef.current?.abort(), []);
 
-  return { messages, turnState, busy: turnState !== 'IDLE', error, errorCode, remaining, isMock, send, resend, retry, cancel };
+  return { messages, turnState, busy: turnState !== 'IDLE', error, errorCode, remaining, send, resend, retry, cancel };
 }
