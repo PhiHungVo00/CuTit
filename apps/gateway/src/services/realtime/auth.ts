@@ -1,5 +1,5 @@
 import { eq } from 'drizzle-orm';
-import { WsCloseCode, type AppChannel, type AppVersionsConfig } from '@vietlearning/contracts/api';
+import { WsCloseCode, type GatewayAppChannel, type GatewayAppVersionsConfig } from '@vietlearning/contracts/api';
 import { schema, type DbProvider } from '../../db/client.js';
 import { chatEligibilityFields, classifyChatUser, eligibilityError } from '../social/eligibility.js';
 import type { AppVersionStore } from '../appVersion/store.js';
@@ -63,18 +63,23 @@ export function createWsVerifier(deps: WsVerifierDeps) {
   };
 }
 
-type ChannelConfig = AppVersionsConfig[AppChannel];
+type ChannelConfig = GatewayAppVersionsConfig['web'];
 
 /**
- * `hello` không có kênh (contract), nên: có `?channel=web|play|apk` thì theo kênh đó; không có thì CHỈ chặn khi build nhỏ hơn
- * `minBuild` của MỌI kênh (chắc chắn quá cũ). Giữ ân hạn `minBuildEnforceAt` như `updateGate`.
+ * `hello` không có kênh (contract), nên: có `?channel=web|play|apk|rn` thì theo kênh đó; không có thì CHỈ chặn khi build nhỏ hơn
+ * `minBuild` của MỌI kênh đã cấu hình (chắc chắn quá cũ). Giữ ân hạn `minBuildEnforceAt` như `updateGate`.
  */
-export function buildAllowed(store: AppVersionStore, build: number, channel: AppChannel | undefined, nowMs: number): boolean {
+export function buildAllowed(store: AppVersionStore, build: number, channel: GatewayAppChannel | undefined, nowMs: number): boolean {
   const cfg = store.get();
   const blocked = (ch: ChannelConfig): boolean => {
     if (build >= ch.minBuild) return false;
     return ch.minBuildEnforceAt === null || nowMs >= Date.parse(ch.minBuildEnforceAt);
   };
-  if (channel) return !blocked(cfg[channel]);
-  return !Object.values(cfg).every((ch) => blocked(ch));
+  if (channel) {
+    const ch = cfg[channel];
+    return ch ? !blocked(ch) : true;
+  }
+  return !Object.values(cfg)
+    .filter((ch): ch is ChannelConfig => ch !== undefined)
+    .every((ch) => blocked(ch));
 }

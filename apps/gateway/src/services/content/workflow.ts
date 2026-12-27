@@ -148,19 +148,23 @@ export async function createItem(db: Db, input: { kind: Exclude<ContentKind, 'co
 /**
  * Lưu tranh thành bản đã duyệt — trừ khi đổi tệp của tranh đã duyệt: khi đó tạo bản nháp mới (chưa phát hành).
  * Với nội dung khác, cập nhật bản đang sửa (bản chờ duyệt về lại nháp) hoặc tạo bản nháp mới.
- * `baseRev` và `baseHash` phải khớp bản mới nhất của mục, lệch ⇒ 409 stale.
+ * `baseRev` và `baseHash` phải khớp bản hiện tại (`listCurrent`), hoặc bản mới nhất khi bản đó là `rejected` (vì phản hồi reject trả bản `rejected`), lệch ⇒ 409 stale.
  */
 export async function updateItem(tx: Tx, id: string, input: { doc: unknown; baseRev: number; baseHash: string; actorUserId: string; now: Date } & MediaDeps): Promise<EntryRow> {
   const rows = await lockedRevisions(tx, id);
   if (!rows.length) throw new WorkflowError(404, 'not_found');
   const latest = rows[0];
-  assertFresh(latest, input.baseRev, input.baseHash);
+  const editing = editingOf(rows);
+  const existingApproved = rows.find((row) => row.status === 'approved');
+  // Khớp đúng thứ tự ưu tiên của `listCurrent`: draft/in_review > approved > rejected > superseded (mới nhất).
+  const current = editing ?? existingApproved ?? rows.find((row) => row.status === 'rejected') ?? latest;
+  // Chấp nhận thêm bản mới nhất khi bị từ chối vì phản hồi reject trả bản `rejected` làm `current`, còn GET trả theo `listCurrent`.
+  const matchesLatestRejected = latest.status === 'rejected' && latest.rev === input.baseRev && entryHash(latest) === input.baseHash;
+  if (!matchesLatestRejected) assertFresh(current, input.baseRev, input.baseHash);
   const kind = latest.kind as ContentKind;
   const doc = checkedDoc(kind, id, input.doc);
   await assertRefs(tx, kind, id, doc);
   await assertMediaFile(kind, doc, input);
-  const editing = editingOf(rows);
-  const existingApproved = rows.find((row) => row.status === 'approved');
   // Tranh: chỉ tự duyệt khi sửa bản đã duyệt mà không đổi tệp. Đổi tệp, đang có bản nháp/chờ duyệt/từ chối ⇒ giữ nháp để duyệt lại.
   const mediaNeedsReview = kind === 'media' && (Boolean(editing) || latest.status === 'rejected' ||
     (Boolean(existingApproved) && (doc.file as string | undefined) !== (existingApproved!.doc as { file?: string }).file));

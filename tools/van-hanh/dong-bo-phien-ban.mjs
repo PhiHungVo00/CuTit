@@ -7,6 +7,21 @@ import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 
 const int = (n) => Number.isSafeInteger(n) && n >= 0;
 
+/** Giữ khóa rn cục bộ nếu tệp từ xa chưa có rn */
+export function mergeNextVersions(next, current) {
+  if (next && next.rn === undefined && current?.rn !== undefined) {
+    return { ...next, rn: current.rn };
+  }
+  return next;
+}
+
+/** Kiểm một tệp apkFile (url https đúng host, mã băm sha256, kích thước) */
+function apkFileError(f, host, prefix = '') {
+  if (!URL.canParse(f.url) || new URL(f.url).protocol !== 'https:' || new URL(f.url).hostname !== host) return `${prefix}apkFile sai host`;
+  if (!/^[a-f0-9]{64}$/.test(f.sha256) || !int(f.sizeBytes) || f.sizeBytes < 1 || f.sizeBytes > 200_000_000) return `${prefix}apkFile sai mã băm hoặc kích thước`;
+  return null;
+}
+
 /** Trả lý do từ chối, hoặc null nếu dùng được */
 export function rejectReason(next, current, host) {
   for (const k of ['web', 'play', 'apk']) {
@@ -16,11 +31,19 @@ export function rejectReason(next, current, host) {
     // Ép cập nhật chỉ do người làm trên máy chủ, không nhận từ xa
     if (c.minBuild !== (current?.[k].minBuild ?? 0)) return `kênh ${k} đổi minBuild`;
   }
+  if (next?.rn !== undefined) {
+    const c = next.rn;
+    if (!c || !int(c.latestBuild) || !int(c.minBuild) || c.minBuild > c.latestBuild || !/^\d+\.\d+\.\d+$/.test(c.latestVersion)) return 'kênh rn sai';
+    if (current?.rn && c.latestBuild < current.rn.latestBuild) return 'kênh rn lùi phiên bản';
+    if (c.minBuild !== (current?.rn?.minBuild ?? 0)) return 'kênh rn đổi minBuild';
+    if (c.apkFile) {
+      const rnErr = apkFileError(c.apkFile, host, 'rn.');
+      if (rnErr) return rnErr;
+    }
+  }
   const f = next.apk.apkFile;
   if (!f) return 'thiếu apkFile';
-  if (!URL.canParse(f.url) || new URL(f.url).protocol !== 'https:' || new URL(f.url).hostname !== host) return 'apkFile sai host';
-  if (!/^[a-f0-9]{64}$/.test(f.sha256) || !int(f.sizeBytes) || f.sizeBytes < 1 || f.sizeBytes > 200_000_000) return 'apkFile sai mã băm hoặc kích thước';
-  return null;
+  return apkFileError(f, host);
 }
 
 if (import.meta.main) {
@@ -31,7 +54,7 @@ if (import.meta.main) {
   const current = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : null;
   const reason = rejectReason(next, current, new URL(url).hostname);
   if (reason) throw new Error(`Giữ tệp cũ: ${reason}`);
-  const text = JSON.stringify(next, null, 2) + '\n';
+  const text = JSON.stringify(mergeNextVersions(next, current), null, 2) + '\n';
   if (!current || text !== readFileSync(file, 'utf8')) {
     writeFileSync(file + '.moi', text, { mode: 0o644 });
     renameSync(file + '.moi', file);

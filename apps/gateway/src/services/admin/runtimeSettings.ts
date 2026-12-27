@@ -1,12 +1,12 @@
 import {
-  AdminFeatureKeySchema, AdminRuntimeLimitKeySchema, AdminSettingsSchema, AppChannelSchema,
+  AdminFeatureKeySchema, AdminRuntimeLimitKeySchema, AdminSettingsSchema, GatewayAppChannelSchema,
   type AdminFeatureKey, type AdminRuntimeLimitKey, type AdminSettings, type AdminSettingsUpdate,
   type AppVersionsOverrides
 } from '@vietlearning/contracts/api';
 import { eq } from 'drizzle-orm';
 import type { GatewayConfig } from '../../config.js';
 import { schema, type DbProvider } from '../../db/client.js';
-import { EMPTY_APP_VERSIONS, buildAppVersionsAdmin, type AppVersionStore } from '../appVersion/store.js';
+import { EMPTY_APP_VERSIONS, buildAppVersionsAdmin, findInvalidAppVersionUpdate, type AppVersionStore } from '../appVersion/store.js';
 import { withAdminAudit, type AdminAuditEntry } from './audit.js';
 import { eventsEnabled } from '../social/privateEvents.js';
 
@@ -91,7 +91,7 @@ function mergeOverrides(currentRaw: unknown, update: AdminSettingsUpdate): Recor
   }
   if (update.appVersions) {
     const mergedVersions: AppVersionsOverrides = { ...(current.appVersions ?? {}) };
-    for (const ch of AppChannelSchema.options) {
+    for (const ch of GatewayAppChannelSchema.options) {
       const patch = update.appVersions[ch];
       if (!patch) continue;
       const mergedChannel = { ...(mergedVersions[ch] ?? {}) };
@@ -221,13 +221,7 @@ export class RuntimeSettings {
       });
     if (featureOrLimit) return featureOrLimit;
     if (update.appVersions) {
-      const file = this.fileVersions();
-      for (const ch of AppChannelSchema.options) {
-        const minBuild = update.appVersions[ch]?.minBuild;
-        if (typeof minBuild === 'number' && (minBuild < file[ch].minBuild || minBuild > file[ch].latestBuild)) {
-          return `appVersions.${ch}.minBuild`;
-        }
-      }
+      return findInvalidAppVersionUpdate(this.fileVersions(), update.appVersions);
     }
     return undefined;
   }
