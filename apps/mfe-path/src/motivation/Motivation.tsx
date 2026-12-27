@@ -1,5 +1,6 @@
-import { useEffect, useMemo } from 'react';
-import { getCourse, PitchReferenceFlyweight, type ToneId } from '@vietlearning/content';
+import { useEffect, useMemo, useSyncExternalStore } from 'react';
+import { contentRevision, getCourse, PitchReferenceFlyweight, type ToneId } from '@vietlearning/content';
+import { EventBus } from '@vietlearning/shared';
 import { learnerStore, useLearner, useUiLanguage } from '@vietlearning/state';
 import { badgeStatuses, progressStore, useProgress, weeklySummary, type BadgeStatus } from '@vietlearning/state/progress';
 import { Card } from '@vietlearning/ui';
@@ -11,14 +12,19 @@ import { useT } from './i18n';
  * GĐ4: huy hiệu theo thành thạo + tổng kết tuần. Cả file là một chunk lười (trang chủ lộ trình, tổng kết bài,
  * kiểm tra vượt unit) để không đụng ngân sách tải ban đầu.
  */
-const FACTS = badgeFacts(getCourse());
+const subscribeContent = (notify: () => void) => EventBus.getInstance().subscribe('content:updated', notify);
 
-/** Trao huy hiệu vừa đạt + ghi ngày “đã thuộc” — lúc mở và mỗi khi dữ liệu học đổi (an toàn khi gọi nhiều lần) */
-function useAwarding() {
+function useBadgeFacts() {
+  const rev = useSyncExternalStore(subscribeContent, contentRevision, contentRevision);
+  return useMemo(() => badgeFacts(getCourse()), [rev]);
+}
+
+/** Trao huy hiệu vừa đạt + ghi ngày “đã thuộc” — lúc mở và mỗi khi dữ liệu học/nội dung đổi (an toàn khi gọi nhiều lần) */
+function useAwarding(facts: ReturnType<typeof badgeFacts>) {
   useEffect(() => {
     const check = () => {
       progressStore.getState().noteKnownWords(learnerStore.getState().srs);
-      progressStore.getState().awardBadges(FACTS);
+      progressStore.getState().awardBadges(facts);
     };
     check();
     const offP = progressStore.subscribe(check);
@@ -29,16 +35,16 @@ function useAwarding() {
       offP();
       offL();
     };
-  }, []);
+  }, [facts]);
 }
 
-function useBadgeName() {
+function useBadgeName(facts: ReturnType<typeof badgeFacts>) {
   const t = useT();
   const en = useUiLanguage() === 'en';
   return (key: string): { name: string; desc: string } => {
     if (key.startsWith('unit:')) {
-      const i = FACTS.units.findIndex((u) => `unit:${u.id}` === key);
-      const u = getCourse().units.find((unit) => unit.id === FACTS.units[i]?.id);
+      const i = facts.units.findIndex((u) => `unit:${u.id}` === key);
+      const u = getCourse().units.find((unit) => unit.id === facts.units[i]?.id);
       return { name: t('badge.unit', { n: i + 1 }), desc: t('badge.unit.desc', { unit: u ? (en ? u.titleEn : u.title) : key }) };
     }
     const k = `badge.${key}` as 'badge.tones80';
@@ -49,8 +55,9 @@ function useBadgeName() {
 /** Thông báo nhẹ khi vừa đạt huy hiệu: một dòng, không pháo hoa, không âm thanh */
 export function BadgeNotice() {
   const t = useT();
-  const nameOf = useBadgeName();
-  useAwarding();
+  const facts = useBadgeFacts();
+  const nameOf = useBadgeName(facts);
+  useAwarding(facts);
   const badges = useProgress((s) => s.badges);
   const fresh = Object.keys(badges).filter((k) => !badges[k].seen);
   if (fresh.length === 0) return null;
@@ -78,7 +85,8 @@ function Stat({ label, value, unit, last }: { label: string; value: number; unit
 export function MotivationPanel() {
   const t = useT();
   const en = useUiLanguage() === 'en';
-  const nameOf = useBadgeName();
+  const facts = useBadgeFacts();
+  const nameOf = useBadgeName(facts);
   const activity = useLearner((s) => s.activity);
   const srs = useLearner((s) => s.srs);
   const p = useProgress((s) => s);
@@ -86,7 +94,7 @@ export function MotivationPanel() {
     () => weeklySummary({ activity, lessonsByDay: p.lessonsByDay, knownAt: p.knownAt, xpByDay: p.xpByDay, toneStats: p.toneStats, toneWeek: p.toneWeek }),
     [activity, p.lessonsByDay, p.knownAt, p.xpByDay, p.toneStats, p.toneWeek]
   );
-  const statuses: BadgeStatus[] = useMemo(() => badgeStatuses({ toneStats: p.toneStats, srs, lessons: p.lessons, testedOut: p.testedOut }, FACTS), [p.toneStats, srs, p.lessons, p.testedOut]);
+  const statuses: BadgeStatus[] = useMemo(() => badgeStatuses({ toneStats: p.toneStats, srs, lessons: p.lessons, testedOut: p.testedOut }, facts), [p.toneStats, srs, p.lessons, p.testedOut, facts]);
   const got = statuses.filter((s) => p.badges[s.key]).length;
   const last = (key: 'minutes' | 'lessons' | 'words', n: number) => (w.hasLastWeek ? t('lastWeek', { n: `${n} ${t(key)}` }) : null);
   const tone = w.bestTone ? PitchReferenceFlyweight.get(w.bestTone.tone as ToneId) : null;

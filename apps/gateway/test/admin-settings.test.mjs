@@ -628,9 +628,14 @@ test('owner settings affect each learner feature and quota at runtime', { timeou
     await check(sendPeer('POST', '/v1/friends/invite'), 429);
     await update({ FRIEND_INVITE_RATE_LIMIT_PER_MINUTE: null });
 
-    await update({ AUTH_RATE_LIMIT_PER_MINUTE: 1 });
+    await check(put({ AUTH_RATE_LIMIT_PER_MINUTE: 9 }), 400, 'invalid_request');
+    await update({ AUTH_RATE_LIMIT_PER_MINUTE: 10 });
+    for (let i = 0; i < 9; i++) {
+      await check(req('GET', '/v1/auth/nonce', '', undefined, { 'x-forwarded-for': '203.0.113.77' }), 200);
+    }
     await check(req('POST', '/v1/auth/guest', '', undefined, { 'x-forwarded-for': '203.0.113.77' }), 200);
     await check(req('POST', '/v1/auth/guest', '', undefined, { 'x-forwarded-for': '203.0.113.77' }), 429);
+    await check(req('GET', '/v1/auth/nonce', '', undefined, { 'x-forwarded-for': '203.0.113.77' }), 429);
     await update({ AUTH_RATE_LIMIT_PER_MINUTE: null });
 
     // Kiểm FEEDBACK_IP_PER_HOUR và CHAT_RATE_LIMIT_PER_MINUTE qua API settings (chặn >= ceiling, nhận < ceiling)

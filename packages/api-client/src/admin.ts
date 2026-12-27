@@ -408,11 +408,7 @@ export function createAdminClient(baseUrl: string, opts: AdminClientOptions = {}
     chatFileUrl: async (id, fileId) => checkedUrl(await authed(`/admin/v1/chat/reports/${encodeURIComponent(id)}/files/${encodeURIComponent(fileId)}/url`, 'GET', undefined, SignedUrlSchema)),
     metrics: () => authed('/admin/v1/metrics', 'GET', undefined, AdminMetricsSchema),
     stats: () => authed('/admin/v1/stats', 'GET', undefined, AdminStatsSchema),
-    healthProbe: async () => {
-      const res = await raw('/admin/v1/metrics/health', 'GET', undefined, null);
-      if (!res.ok) throw await errorFrom(res);
-      return parse(res, AdminHealthProbeSchema);
-    },
+    healthProbe: () => authed('/admin/v1/metrics/health', 'GET', undefined, AdminHealthProbeSchema),
     staff: createAdminStaffClient(authed),
     settings: () => authed('/admin/v1/settings', 'GET', undefined, AdminSettingsSchema),
     updateSettings: (body) => authed('/admin/v1/settings', 'PUT', body, AdminSettingsSchema),

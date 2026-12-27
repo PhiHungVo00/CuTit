@@ -56,13 +56,32 @@ it('chỉ áp chữ tùy chỉnh của trang xóa khi khớp bản đóng gói v
   expect(html).not.toContain('Không được áp');
 });
 
-it('gói trộn mã mới và cũ qua hợp đồng mới, app cũ có thể bỏ phần appPages', () => {
-  const pages = Object.entries(APP_PAGE_MESSAGES).map(([id, text]) => ({ id, ...text, reviewed: true }));
+it('tách 2 trang mới sang extraAppPages để app cũ vẫn nhận bản cập nhật page-terms', () => {
+  const extraIds = new Set(['page-account-locked', 'page-delete-account']);
+  const pages = Object.entries(APP_PAGE_MESSAGES).map(([id, text]) => ({
+    id,
+    ...text,
+    vi: id === 'page-terms' ? { ...text.vi, title: 'Điều khoản mới' } : text.vi,
+    reviewed: true,
+  }));
   const { manifest, packs } = makeFixture(1, {});
   const decoded = new Map([...packs].map(([hash, json]) => [hash, JSON.parse(json)]));
-  decoded.get(manifest.shared.hash).appPages = pages;
+  const shared = decoded.get(manifest.shared.hash);
+  shared.appPages = pages.filter(({ id }) => !extraIds.has(id));
+  shared.extraAppPages = pages.filter(({ id }) => extraIds.has(id));
+
+  // App mới hợp nhất đủ 6 trang từ appPages + extraAppPages.
   expect(assembleBundle(manifest, decoded).appPages).toHaveLength(6);
-  const oldSchema = z.array(z.object({ id: z.enum(['page-terms', 'page-privacy', 'page-guide', 'page-help']) }));
+
+  // App cũ chỉ đọc shared.appPages bằng enum 4 mã và bỏ qua khóa lạ extraAppPages.
+  const oldSchema = z.array(z.object({
+    id: z.enum(['page-terms', 'page-privacy', 'page-guide', 'page-help']),
+    vi: z.record(z.string(), z.string()),
+    en: z.record(z.string(), z.string()),
+    reviewed: z.literal(true),
+  }));
+  const oldParsed = oldSchema.safeParse(shared.appPages);
+  expect(oldParsed.success).toBe(true);
+  expect(oldParsed.data?.find(({ id }) => id === 'page-terms')?.vi.title).toBe('Điều khoản mới');
   expect(oldSchema.safeParse(pages).success).toBe(false);
-  expect(oldSchema.safeParse(pages.filter(({ id }) => id !== 'page-account-locked' && id !== 'page-delete-account')).success).toBe(true);
 });
