@@ -15,6 +15,9 @@ import type {
 } from '@vietlearning/contracts/api';
 import { getUiLanguage } from '../i18n';
 import { gatewayUrl } from '../networkUrls';
+import { APP_CHANNEL, getAppBuild } from '../update/appInfo';
+import { notifyUpdateRequired } from '../update/bridge';
+import { installAppNetworkHeaders } from '../update/networkHeaders';
 import { isGoogleSignInAvailable, requestGoogleIdToken } from './googleSignIn';
 import { authStorage } from './storage';
 
@@ -153,12 +156,21 @@ function toAuthError(err: unknown): AuthError {
 
 /** Cấu hình Gateway + kho phiên; gọi lại được khi đổi mạng/môi trường. */
 export function configureAuth(options?: { baseUrl?: string; storage?: KeyValue }): void {
+  const resolvedBaseUrl = gatewayUrl(options?.baseUrl);
+  const build = getAppBuild();
   configureGateway({
-    baseUrl: gatewayUrl(options?.baseUrl),
+    baseUrl: resolvedBaseUrl,
     storage: options?.storage ?? authStorage,
     getToken: () => session.getToken(),
     onUnauthorized: () => session.handleUnauthorized(),
     onAccountLocked: () => accountLockedListeners.forEach(listener => listener()),
+    ...(build > 0 ? { appBuild: build, appChannel: APP_CHANNEL as never } : {}),
+    onUpdateRequired: info => notifyUpdateRequired(info),
+  });
+  installAppNetworkHeaders({
+    getBaseUrl: () => gatewayUrl(options?.baseUrl),
+    getBuild: getAppBuild,
+    onUpdateRequired: info => notifyUpdateRequired(info),
   });
 }
 
