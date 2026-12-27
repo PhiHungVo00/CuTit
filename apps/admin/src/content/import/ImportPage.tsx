@@ -154,6 +154,8 @@ export function ImportPage({ api, openContent }: { api: ImportApi; openContent()
     if (error.code === 'import_unsupported_format') feedback = copy.format;
     if (error.code === 'import_expired') feedback = copy.failed.import_expired;
     if (error.code === 'ai_import_disabled') feedback = copy.aiDisabled;
+    if (error.code === 'import_queue_full') feedback = copy.queueFull;
+    if (error.code === 'ai_import_quota') feedback = copy.aiQuota;
   }
   return <div className="content-import">
     <section className="ops-panel">
