@@ -8,6 +8,7 @@ import android.app.TimePickerDialog
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.text.format.DateFormat
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -24,6 +25,9 @@ import com.facebook.react.uimanager.ViewManager
 import java.util.concurrent.atomic.AtomicBoolean
 
 private const val CHANNEL = "study-reminders"
+private const val MAX_TITLE_LEN = 120
+private const val MAX_BODY_LEN = 240
+private const val MAX_SCHEDULE_AHEAD_MS = 30L * 24L * 60L * 60L * 1000L
 private val reminderIds = 7001..7007
 
 private fun reminderIntent(context: Context, id: Int) =
@@ -32,13 +36,24 @@ private fun reminderIntent(context: Context, id: Int) =
 class StudyReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val id = intent.getIntExtra("id", 0)
-        val title = intent.getStringExtra("title") ?: return
-        val body = intent.getStringExtra("body") ?: return
+        val title = intent.getStringExtra("title")?.trim()?.take(MAX_TITLE_LEN)?.ifEmpty { null } ?: return
+        val body = intent.getStringExtra("body")?.trim()?.take(MAX_BODY_LEN)?.ifEmpty { null } ?: return
         if (id !in reminderIds || !NotificationManagerCompat.from(context).areNotificationsEnabled()) return
-        val manager = context.getSystemService(NotificationManager::class.java)
-        manager.createNotificationChannel(NotificationChannel(CHANNEL, "Bé Cu Tít", NotificationManager.IMPORTANCE_DEFAULT))
-        val launch = context.packageManager.getLaunchIntentForPackage(context.packageName) ?: return
-        val action = PendingIntent.getActivity(context, 0, launch, PendingIntent.FLAG_IMMUTABLE)
+        val manager = context.getSystemService(NotificationManager::class.java) ?: return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            manager.createNotificationChannel(
+                NotificationChannel(CHANNEL, "Bé Cu Tít", NotificationManager.IMPORTANCE_DEFAULT),
+            )
+        }
+        val launch = context.packageManager.getLaunchIntentForPackage(context.packageName)?.apply {
+            addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        } ?: return
+        val action = PendingIntent.getActivity(
+            context,
+            0,
+            launch,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
         val notification = NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(android.R.drawable.ic_dialog_info)
             .setContentTitle(title)
@@ -146,6 +161,10 @@ private class StudyRemindersModule(private val context: ReactApplicationContext)
     fun schedule(entries: ReadableArray, promise: Promise) {
         val alarms = context.getSystemService(AlarmManager::class.java)
         val notifications = context.getSystemService(NotificationManager::class.java)
+        if (alarms == null || notifications == null) {
+            promise.reject("E_REMINDER", "Notification services unavailable")
+            return
+        }
         try {
             for (id in reminderIds) {
                 PendingIntent.getBroadcast(context, id, reminderIntent(context, id),
@@ -155,14 +174,28 @@ private class StudyRemindersModule(private val context: ReactApplicationContext)
                 }
                 notifications.cancel(id)
             }
-            for (index in 0 until minOf(entries.size(), reminderIds.count())) {
-                val entry = checkNotNull(entries.getMap(index))
-                val id = reminderIds.first + index
+            val now = System.currentTimeMillis()
+            var slot = 0
+            for (index in 0 until entries.size()) {
+                if (slot >= reminderIds.count()) break
+                val entry = entries.getMap(index) ?: continue
+                val title = entry.getString("title")?.trim()?.take(MAX_TITLE_LEN)?.ifEmpty { null } ?: continue
+                val body = entry.getString("body")?.trim()?.take(MAX_BODY_LEN)?.ifEmpty { null } ?: continue
+                val rawAt = entry.getDouble("at")
+                if (!rawAt.isFinite()) continue
+                val at = rawAt.toLong()
+                if (at <= now || at > now + MAX_SCHEDULE_AHEAD_MS) continue
+                val id = reminderIds.first + slot++
                 val intent = reminderIntent(context, id)
-                    .putExtra("title", entry.getString("title"))
-                    .putExtra("body", entry.getString("body"))
-                val pending = PendingIntent.getBroadcast(context, id, intent, PendingIntent.FLAG_IMMUTABLE)
-                alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, entry.getDouble("at").toLong(), pending)
+                    .putExtra("title", title)
+                    .putExtra("body", body)
+                val pending = PendingIntent.getBroadcast(
+                    context,
+                    id,
+                    intent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                )
+                alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pending)
             }
             promise.resolve(null)
         } catch (error: Exception) {

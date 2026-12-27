@@ -14,7 +14,15 @@ export function isDeletingAccount(): boolean {
 }
 
 export async function resumeDeleteCleanup(): Promise<void> {
-  if (!(await AsyncStorage.getItem(CLEANUP_KEY)) || await session.info()) return;
+  if (!(await AsyncStorage.getItem(CLEANUP_KEY))) return;
+  let info: AuthUser | null;
+  try {
+    info = await session.info();
+  } catch (error) {
+    if ((error as { code?: string } | null)?.code !== 'E_SECURE_STORAGE_RESET') throw error;
+    info = null;
+  }
+  if (info) return;
   await resetLocalSync(undefined, clearLocalAccountData);
   await AsyncStorage.removeItem(CLEANUP_KEY);
 }
@@ -31,8 +39,8 @@ export function deleteOwnAccount(owner: AuthUser | null, mode: DeleteMode): Prom
       try {
         await session.deleteAccount(mode);
       } catch (error) {
-        const retained = await session.info();
-        if (retained || (error as { code?: string } | null)?.code !== 'account_deleted') {
+        const retained = await session.info().catch(() => undefined);
+        if (retained !== null || (error as { code?: string } | null)?.code !== 'account_deleted') {
           if (retained?.userId === current.userId) await AsyncStorage.removeItem(CLEANUP_KEY);
           throw error;
         }

@@ -483,4 +483,29 @@ describe('playSample – rates, voices, validation, chunking, focus, abort', () 
       voiceId: 'vi-VN-Standard-C',
     });
   });
+
+  it('sanitizes corrupted speech preferences loaded from storage', async () => {
+    mockStorage.set(
+      'cutit_rn_speech_preferences',
+      JSON.stringify({
+        dialect: 'unknown',
+        speed: 99,
+        voiceId: 'not-a-real-voice',
+      }),
+    );
+    const audio = loadAudio();
+    expect(await audio.getSpeechPreferences()).toEqual({
+      dialect: 'north',
+      speed: 2.0,
+      voiceId: 'vi-VN-Standard-A',
+    });
+  });
+
+  it('rejects path-traversal pack names without fetching', async () => {
+    mockNative.speak.mockResolvedValueOnce(undefined);
+    const audio = loadAudio();
+    await audio.playSample('Xin chào', { pack: '../secret', dialect: 'north' });
+    expect(mockFetch).not.toHaveBeenCalled();
+    expect(mockNative.speak).toHaveBeenCalledWith('Xin chào', 0.85);
+  });
 });

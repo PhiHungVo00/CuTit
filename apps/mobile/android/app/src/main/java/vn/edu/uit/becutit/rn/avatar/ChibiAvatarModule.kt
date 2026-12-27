@@ -16,6 +16,7 @@ import com.facebook.react.bridge.ReactContextBaseJavaModule
 import com.facebook.react.bridge.ReactMethod
 import java.io.ByteArrayOutputStream
 import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
 import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
@@ -53,23 +54,31 @@ class ChibiAvatarModule(private val context: ReactApplicationContext) :
                 return
             }
         }
-        executor.execute {
-            try {
-                val bmp = composite(plan, opaque = false)
-                val out = ByteArrayOutputStream()
+        if (executor.isShutdown) {
+            promise.reject("E_CANCELLED", "Module invalidated")
+            return
+        }
+        try {
+            executor.execute {
                 try {
-                    bmp.compress(Bitmap.CompressFormat.PNG, 100, out)
-                } finally {
-                    bmp.recycle()
+                    val bmp = composite(plan, opaque = false)
+                    val out = ByteArrayOutputStream()
+                    try {
+                        bmp.compress(Bitmap.CompressFormat.PNG, 100, out)
+                    } finally {
+                        bmp.recycle()
+                    }
+                    val dataUri = "data:image/png;base64," + Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
+                    synchronized(previewCache) {
+                        previewCache[cacheKey] = dataUri
+                    }
+                    promise.resolve(dataUri)
+                } catch (err: Exception) {
+                    promise.reject("E_RENDER_FAILED", err)
                 }
-                val dataUri = "data:image/png;base64," + Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
-                synchronized(previewCache) {
-                    previewCache[cacheKey] = dataUri
-                }
-                promise.resolve(dataUri)
-            } catch (err: Exception) {
-                promise.reject("E_RENDER_FAILED", err)
             }
+        } catch (err: RejectedExecutionException) {
+            promise.reject("E_CANCELLED", err)
         }
     }
 
@@ -81,18 +90,26 @@ class ChibiAvatarModule(private val context: ReactApplicationContext) :
             promise.reject("E_INVALID_CHIBI", err)
             return
         }
-        executor.execute {
-            try {
-                val bmp = composite(plan, opaque = true)
-                val bytes = try {
-                    compressJpeg(bmp)
-                } finally {
-                    bmp.recycle()
+        if (executor.isShutdown) {
+            promise.reject("E_CANCELLED", "Module invalidated")
+            return
+        }
+        try {
+            executor.execute {
+                try {
+                    val bmp = composite(plan, opaque = true)
+                    val bytes = try {
+                        compressJpeg(bmp)
+                    } finally {
+                        bmp.recycle()
+                    }
+                    promise.resolve(Base64.encodeToString(bytes, Base64.NO_WRAP))
+                } catch (err: Exception) {
+                    promise.reject("E_EXPORT_FAILED", err)
                 }
-                promise.resolve(Base64.encodeToString(bytes, Base64.NO_WRAP))
-            } catch (err: Exception) {
-                promise.reject("E_EXPORT_FAILED", err)
             }
+        } catch (err: RejectedExecutionException) {
+            promise.reject("E_CANCELLED", err)
         }
     }
 

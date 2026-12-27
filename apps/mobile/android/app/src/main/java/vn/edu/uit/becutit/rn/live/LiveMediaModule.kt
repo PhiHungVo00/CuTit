@@ -269,9 +269,11 @@ class LiveMediaModule(private val context: ReactApplicationContext) :
 
     @ReactMethod
     fun enqueuePcm(base64Data: String) {
+        if (invalidated || base64Data.isEmpty() || base64Data.length > MAX_PCM_BASE64_LEN) return
         val pcm = runCatching { Base64.decode(base64Data, Base64.DEFAULT) }.getOrNull() ?: return
         if (pcm.isEmpty()) return
         synchronized(trackLock) {
+            if (invalidated) return
             if (audioTrack == null) preparePlayer()
             val track = audioTrack ?: return
             val count = runCatching {
@@ -485,7 +487,21 @@ class LiveMediaModule(private val context: ReactApplicationContext) :
     }
 
     private fun normalizeAndEncodeJpeg(raw: ByteArray, mirror: Boolean): String? {
-        val bmp = BitmapFactory.decodeByteArray(raw, 0, raw.size) ?: return null
+        if (raw.isEmpty() || raw.size > MAX_RAW_FRAME_BYTES) return null
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(raw, 0, raw.size, bounds)
+        if (bounds.outWidth !in 1..MAX_FRAME_DIMENSION || bounds.outHeight !in 1..MAX_FRAME_DIMENSION) {
+            return null
+        }
+        var sampleSize = 1
+        val longest = maxOf(bounds.outWidth, bounds.outHeight)
+        while (longest / (sampleSize * 2) >= 640) sampleSize *= 2
+        val bmp = BitmapFactory.decodeByteArray(
+            raw,
+            0,
+            raw.size,
+            BitmapFactory.Options().apply { inSampleSize = sampleSize },
+        ) ?: return null
         return try {
             val scale = minOf(1f, 640f / maxOf(bmp.width, bmp.height).toFloat())
             val matrix = Matrix().apply {
@@ -553,6 +569,9 @@ class LiveMediaModule(private val context: ReactApplicationContext) :
     companion object {
         private const val CHUNK_SAMPLES = 1024 // ~64ms at 16 kHz
         private const val STOP_JOIN_TIMEOUT_MS = 500L
+        private const val MAX_PCM_BASE64_LEN = 512_000
+        private const val MAX_RAW_FRAME_BYTES = 4 * 1024 * 1024
+        private const val MAX_FRAME_DIMENSION = 16_384
         @Volatile
         var previewHolder: TextureView? = null
     }

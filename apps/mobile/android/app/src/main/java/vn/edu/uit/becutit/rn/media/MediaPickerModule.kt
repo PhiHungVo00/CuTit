@@ -26,6 +26,7 @@ import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReactContextBaseJavaModule
 import com.facebook.react.bridge.ReactMethod
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.util.UUID
@@ -34,8 +35,10 @@ class MediaPickerModule(private val context: ReactApplicationContext) :
     ReactContextBaseJavaModule(context), ActivityEventListener {
 
     private val main = Handler(Looper.getMainLooper())
+    private val pickerLock = Any()
     private var pendingPromise: Promise? = null
     private var cameraFile: File? = null
+    private var cameraUri: Uri? = null
     private var pendingMaxEdge: Int = 1280
 
     private val recorderLock = Any()
@@ -62,16 +65,18 @@ class MediaPickerModule(private val context: ReactApplicationContext) :
             promise.reject("E_NO_ACTIVITY", "No active activity")
             return
         }
-        if (pendingPromise != null) {
-            promise.reject("E_BUSY", "Picker already active")
-            return
+        synchronized(pickerLock) {
+            if (invalidated || pendingPromise != null) {
+                promise.reject("E_BUSY", "Picker already active")
+                return
+            }
+            pendingPromise = promise
+            pendingMaxEdge = maxEdge.coerceIn(320, 1280)
         }
-        pendingPromise = promise
-        pendingMaxEdge = maxEdge.coerceIn(320, 1280)
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
             type = "image/*"
-            putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("image/jpeg", "image/png", "image/webp"))
+            putExtra(Intent.EXTRA_MIME_TYPES, ALLOWED_IMAGE_MIMES)
         }
         try {
             activity.startActivityForResult(intent, REQ_PICK_IMAGE)
@@ -83,18 +88,31 @@ class MediaPickerModule(private val context: ReactApplicationContext) :
     @ReactMethod
     fun pickStudyPhoto(camera: Boolean, promise: Promise) {
         val activity = context.currentActivity
-        if (activity == null || pendingPromise != null) {
+        if (activity == null) {
             promise.reject("E_PICK_FAILED", "Photo picker unavailable")
             return
         }
-        pendingPromise = promise
+        if (camera && context.checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+            promise.reject("E_CAMERA_PERMISSION", "CAMERA permission required")
+            return
+        }
+        synchronized(pickerLock) {
+            if (invalidated || pendingPromise != null) {
+                promise.reject("E_PICK_FAILED", "Photo picker unavailable")
+                return
+            }
+            pendingPromise = promise
+        }
         try {
             val intent = if (camera) {
                 val folder = File(context.cacheDir, "study-camera")
                 check(folder.isDirectory || folder.mkdirs())
                 val file = File.createTempFile("cutit-photo-", ".jpg", folder)
-                cameraFile = file
                 val uri = FileProvider.getUriForFile(context, "${context.packageName}.account-export", file)
+                synchronized(pickerLock) {
+                    cameraFile = file
+                    cameraUri = uri
+                }
                 Intent(MediaStore.ACTION_IMAGE_CAPTURE).apply {
                     putExtra(MediaStore.EXTRA_OUTPUT, uri)
                     clipData = ClipData.newRawUri("photo", uri)
@@ -104,12 +122,12 @@ class MediaPickerModule(private val context: ReactApplicationContext) :
                 Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                     addCategory(Intent.CATEGORY_OPENABLE)
                     type = "image/*"
+                    putExtra(Intent.EXTRA_MIME_TYPES, ALLOWED_IMAGE_MIMES)
                 }
             }
             activity.startActivityForResult(intent, REQ_STUDY_PHOTO)
         } catch (error: Exception) {
-            cameraFile?.delete()
-            cameraFile = null
+            releaseCameraTemp()
             clearPending()?.reject("E_PICK_FAILED", error)
         }
     }
@@ -121,11 +139,13 @@ class MediaPickerModule(private val context: ReactApplicationContext) :
             promise.reject("E_NO_ACTIVITY", "No active activity")
             return
         }
-        if (pendingPromise != null) {
-            promise.reject("E_BUSY", "Picker already active")
-            return
+        synchronized(pickerLock) {
+            if (invalidated || pendingPromise != null) {
+                promise.reject("E_BUSY", "Picker already active")
+                return
+            }
+            pendingPromise = promise
         }
-        pendingPromise = promise
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
             type = "audio/*"
@@ -241,9 +261,11 @@ class MediaPickerModule(private val context: ReactApplicationContext) :
     @ReactMethod
     fun cleanup(uri: String) {
         runCatching {
-            val path = uri.removePrefix("file://")
+            val parsed = Uri.parse(uri)
+            if (parsed.scheme != "file" || !parsed.host.isNullOrEmpty()) return@runCatching
+            val path = parsed.path ?: return@runCatching
             val file = File(path).canonicalFile
-            if (file.parentFile == context.cacheDir.canonicalFile && file.name.startsWith("cutit-")) {
+            if (file.isFile && file.parentFile == context.cacheDir.canonicalFile && file.name.startsWith("cutit-")) {
                 file.delete()
             }
         }
@@ -251,9 +273,21 @@ class MediaPickerModule(private val context: ReactApplicationContext) :
 
     override fun onActivityResult(activity: Activity, requestCode: Int, resultCode: Int, data: Intent?) {
         if (requestCode !in listOf(REQ_PICK_IMAGE, REQ_PICK_VOICE, REQ_STUDY_PHOTO)) return
-        val capture = if (requestCode == REQ_STUDY_PHOTO) cameraFile.also { cameraFile = null } else null
-        val maxEdge = pendingMaxEdge
-        val promise = clearPending() ?: return
+        val capture: File?
+        val grantedUri: Uri?
+        val maxEdge: Int
+        val promise: Promise?
+        synchronized(pickerLock) {
+            capture = if (requestCode == REQ_STUDY_PHOTO) cameraFile.also { cameraFile = null } else null
+            grantedUri = if (requestCode == REQ_STUDY_PHOTO) cameraUri.also { cameraUri = null } else null
+            maxEdge = pendingMaxEdge
+            promise = pendingPromise.also { pendingPromise = null }
+        }
+        grantedUri?.let { revokeCameraGrant(it) }
+        if (promise == null) {
+            capture?.delete()
+            return
+        }
         val uri = capture?.let(Uri::fromFile) ?: data?.data
         if (resultCode != Activity.RESULT_OK || uri == null) {
             capture?.delete()
@@ -266,8 +300,11 @@ class MediaPickerModule(private val context: ReactApplicationContext) :
                     val result = processImage(uri, maxEdge)
                     promise.resolve(result)
                 } else {
-                    val result = if (requestCode == REQ_STUDY_PHOTO) processImage(uri, 640, inline = true)
-                        else processVoice(uri)
+                    val result = if (requestCode == REQ_STUDY_PHOTO) {
+                        processImage(uri, 640, inline = true, fromCamera = capture != null)
+                    } else {
+                        processVoice(uri)
+                    }
                     promise.resolve(result)
                 }
             } catch (err: Exception) {
@@ -278,11 +315,15 @@ class MediaPickerModule(private val context: ReactApplicationContext) :
         }.start()
     }
 
-    private fun processImage(uri: Uri, maxEdge: Int, inline: Boolean = false) = Arguments.createMap().apply {
+    private fun processImage(uri: Uri, maxEdge: Int, inline: Boolean = false, fromCamera: Boolean = false) = Arguments.createMap().apply {
         val resolver = context.contentResolver
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
-        check(bounds.outWidth > 0 && bounds.outHeight > 0) { "Invalid image" }
+        check(bounds.outWidth in 1..MAX_IMAGE_DIMENSION && bounds.outHeight in 1..MAX_IMAGE_DIMENSION) {
+            "Invalid image dimensions"
+        }
+        val mime = bounds.outMimeType?.lowercase()
+        check(mime in ALLOWED_IMAGE_MIMES || (fromCamera && mime == null)) { "Unsupported image type" }
 
         var sampleSize = 1
         val longest = maxOf(bounds.outWidth, bounds.outHeight)
@@ -321,8 +362,30 @@ class MediaPickerModule(private val context: ReactApplicationContext) :
             oriented
         }
 
-        val outFile = File(context.cacheDir, "cutit-upload-${UUID.randomUUID()}.jpg")
         val limit = if (inline) 153600 else MAX_IMAGE_BYTES
+        if (inline) {
+            try {
+                val buffer = ByteArrayOutputStream()
+                var quality = 85
+                do {
+                    buffer.reset()
+                    finalBitmap.compress(Bitmap.CompressFormat.JPEG, quality, buffer)
+                    quality -= 10
+                } while (buffer.size() > limit && quality >= 25)
+                check(buffer.size() <= limit) { "Image exceeds size limit" }
+                putString("base64", Base64.encodeToString(buffer.toByteArray(), Base64.NO_WRAP))
+                putString("name", "photo.jpg")
+                putString("type", "image/jpeg")
+                putInt("width", finalBitmap.width)
+                putInt("height", finalBitmap.height)
+                putInt("size", buffer.size())
+            } finally {
+                finalBitmap.recycle()
+            }
+            return@apply
+        }
+
+        val outFile = File(context.cacheDir, "cutit-upload-${UUID.randomUUID()}.jpg")
         try {
             var quality = 85
             do {
@@ -333,7 +396,6 @@ class MediaPickerModule(private val context: ReactApplicationContext) :
             } while (outFile.length() > limit && quality >= 25)
 
             check(outFile.length() <= limit) { "Image exceeds size limit" }
-            if (inline) putString("base64", Base64.encodeToString(outFile.readBytes(), Base64.NO_WRAP))
             putString("uri", "file://${outFile.absolutePath}")
             putString("name", "photo.jpg")
             putString("type", "image/jpeg")
@@ -344,17 +406,16 @@ class MediaPickerModule(private val context: ReactApplicationContext) :
             outFile.delete()
             throw err
         } finally {
-            if (inline) outFile.delete()
             finalBitmap.recycle()
         }
     }
 
     private fun processVoice(uri: Uri) = Arguments.createMap().apply {
         val resolver = context.contentResolver
-        val rawMime = resolver.getType(uri) ?: "audio/mp4"
-        val normalizedMime = when (rawMime.lowercase()) {
+        val rawMime = (resolver.getType(uri) ?: "audio/mp4").substringBefore(';').trim().lowercase()
+        val normalizedMime = when (rawMime) {
             "audio/x-m4a", "audio/m4a" -> "audio/mp4"
-            else -> rawMime.lowercase()
+            else -> rawMime
         }
         check(normalizedMime in setOf("audio/ogg", "audio/mp4", "audio/webm")) {
             "Unsupported audio type: $normalizedMime"
@@ -364,9 +425,14 @@ class MediaPickerModule(private val context: ReactApplicationContext) :
             "audio/webm" -> "webm"
             else -> "m4a"
         }
-        val displayName = resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+        val rawName = resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
             if (c.moveToFirst()) c.getString(0) else null
-        } ?: "voice.$ext"
+        }
+        val displayName = rawName
+            ?.replace(Regex("[\\u0000-\\u001f\\u007f/\\\\]+"), "_")
+            ?.trim()
+            ?.take(120)
+            ?.ifEmpty { null } ?: "voice.$ext"
 
         val outFile = File(context.cacheDir, "cutit-voice-${UUID.randomUUID()}.$ext")
         try {
@@ -451,10 +517,28 @@ class MediaPickerModule(private val context: ReactApplicationContext) :
         }
     }
 
-    private fun clearPending(): Promise? {
-        val p = pendingPromise
-        pendingPromise = null
-        return p
+    private fun revokeCameraGrant(uri: Uri) {
+        runCatching {
+            context.revokeUriPermission(
+                uri,
+                Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
+            )
+        }
+    }
+
+    private fun releaseCameraTemp() {
+        val file: File?
+        val uri: Uri?
+        synchronized(pickerLock) {
+            file = cameraFile.also { cameraFile = null }
+            uri = cameraUri.also { cameraUri = null }
+        }
+        uri?.let { revokeCameraGrant(it) }
+        file?.delete()
+    }
+
+    private fun clearPending(): Promise? = synchronized(pickerLock) {
+        pendingPromise.also { pendingPromise = null }
     }
 
     override fun invalidate() {
@@ -464,8 +548,7 @@ class MediaPickerModule(private val context: ReactApplicationContext) :
             stopRecorderQuietly()
             discardVoiceFile()
         }
-        cameraFile?.delete()
-        cameraFile = null
+        releaseCameraTemp()
         clearPending()?.reject("E_CANCELLED", "Module invalidated")
         super.invalidate()
     }
@@ -476,5 +559,7 @@ class MediaPickerModule(private val context: ReactApplicationContext) :
         const val REQ_STUDY_PHOTO = 4103
         const val MAX_IMAGE_BYTES = 2 * 1024 * 1024
         const val MAX_VOICE_BYTES = 3 * 1024 * 1024
+        const val MAX_IMAGE_DIMENSION = 16_384
+        val ALLOWED_IMAGE_MIMES = arrayOf("image/jpeg", "image/png", "image/webp")
     }
 }

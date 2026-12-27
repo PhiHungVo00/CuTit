@@ -49,6 +49,24 @@ const packs = new Map<string, Promise<Record<string, string>>>();
 let providerUnavailable: Error | undefined;
 let releaseAudio: (() => void) | undefined;
 const keyPattern = /^[a-f0-9]{64}$/;
+const packPattern = /^[a-z0-9][a-z0-9_-]{0,63}$/i;
+
+function sanitizeSpeechPreferences(raw: unknown): SpeechPreferences {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return defaults;
+  const input = raw as Record<string, unknown>;
+  const dialect: Dialect =
+    input.dialect === 'central' || input.dialect === 'south' ? input.dialect : 'north';
+  const speed =
+    typeof input.speed === 'number' && Number.isFinite(input.speed)
+      ? Math.max(0.5, Math.min(2.0, input.speed))
+      : defaults.speed;
+  const allowedVoices = speechVoices[dialect];
+  const voiceId =
+    typeof input.voiceId === 'string' && allowedVoices.some(v => v.id === input.voiceId)
+      ? input.voiceId
+      : allowedVoices[0].id;
+  return { dialect, speed, voiceId };
+}
 
 export function subscribeSpeechPreferences(listener: () => void) {
   speechChangeListeners.add(listener);
@@ -63,7 +81,7 @@ export function getCachedSpeechPreferences(): SpeechPreferences {
 
 export function getSpeechPreferences(): Promise<SpeechPreferences> {
   preference ??= AsyncStorage.getItem(preferenceKey).then(value => {
-    const resolved = value ? { ...defaults, ...JSON.parse(value) } : defaults;
+    const resolved = value ? sanitizeSpeechPreferences(JSON.parse(value)) : defaults;
     cachedPreferences = resolved;
     return resolved;
   }).catch(() => {
@@ -92,8 +110,12 @@ export async function resetSpeechPreferences(): Promise<void> {
   await preferenceWrites;
 }
 
-function readPack(base: string, pack: string, dialect: Dialect) {
+function readPack(base: string, pack: string, dialect: Dialect): Promise<Record<string, string>> {
+  if (!packPattern.test(pack) || (dialect !== 'north' && dialect !== 'central' && dialect !== 'south')) {
+    return Promise.resolve({});
+  }
   const url = `${base}/audio/packs/${pack}-${dialect}.json`;
+  if (!isRemoteAudioUrl(url)) return Promise.resolve({});
   let pending = packs.get(url);
   if (!pending) {
     pending = (async () => {
@@ -103,9 +125,11 @@ function readPack(base: string, pack: string, dialect: Dialect) {
         const response = await fetch(url, { signal: timeout.signal });
         if (response.status === 404) return {};
         if (!response.ok) throw new Error('audio-pack');
-        const { items } = await response.json();
+        const body = await response.json();
+        const items = body && typeof body === 'object' && !Array.isArray(body) ? body.items : null;
+        if (!items || typeof items !== 'object' || Array.isArray(items)) return {};
         return Object.fromEntries(
-          Object.entries(items ?? {})
+          Object.entries(items)
             .filter((entry): entry is [string, string] =>
               typeof entry[1] === 'string' && keyPattern.test(entry[1]),
             )
