@@ -80,10 +80,21 @@ const endDetailKeys: Record<Extract<CallFrame, { t: 'call.end' }>['reason'], Par
 
 const pickText = (vi: string, en: string) => (getUiLanguage() === 'en' ? en : vi);
 
+const callErrors = {
+  call_full: 'call.err.call_full',
+  call_busy: 'call.err.call_busy',
+  call_rate: 'call.err.call_rate',
+  call_not_found: 'call.err.call_not_found',
+  not_a_member: 'call.err.not_a_member',
+  peer_unavailable: 'call.err.peer_unavailable',
+  blocked: 'call.err.blocked',
+  chat_restricted: 'call.err.chat_restricted',
+} as const;
+
 function describeError(error: unknown): string {
   if (error instanceof GatewayRequestError) {
-    const code = error.code ? ` (${error.code})` : '';
-    return `${error.message}${code}`;
+    const code = error.code as keyof typeof callErrors | undefined;
+    return socialCallMessages.t(code && Object.hasOwn(callErrors, code) ? callErrors[code] : 'call.err.generic');
   }
   return error instanceof Error ? error.message : pickText('Không thể thực hiện cuộc gọi.', 'Could not start the call.');
 }
