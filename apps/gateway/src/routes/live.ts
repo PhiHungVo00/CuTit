@@ -47,6 +47,7 @@ interface Session {
   day: string;
   limit: number;
   reserved: number;
+  video: boolean;
   startedAt: number;
   lastBeatAt: number;
   expiresAt: number;
@@ -157,6 +158,7 @@ export const liveRoutes: FastifyPluginAsync<LiveDeps> = async (server, { config,
       await requireConsent('live');
       const body = parseOr400(LiveSessionRequestSchema, request.body, reply);
       if (!body) return reply;
+      if (body.video && !(await settings.enabled('liveVideo'))) throw new GatewayError(404, 'live_video_disabled');
       if (body.video) await requireConsent('liveVideo');
 
       const previous = active.get(userId);
@@ -182,7 +184,7 @@ export const liveRoutes: FastifyPluginAsync<LiveDeps> = async (server, { config,
         try {
           const startedAt = pipeline.now().getTime();
           const expiresAt = startedAt + reserved * 1000;
-          const session: Session = { id: randomUUID(), userId, day, limit, reserved, startedAt, lastBeatAt: startedAt, expiresAt };
+          const session: Session = { id: randomUUID(), userId, day, limit, reserved, video: body.video, startedAt, lastBeatAt: startedAt, expiresAt };
           const systemInstruction = new SystemPromptBuilder()
             .setPersona(body.persona)
             .setDialect(body.dialect)
@@ -224,7 +226,7 @@ export const liveRoutes: FastifyPluginAsync<LiveDeps> = async (server, { config,
     if (session.result) throw missing();
     const now = pipeline.now().getTime();
     const used = automaticUsage(session, now);
-    if (!(await settings.enabled('liveCall'))) {
+    if (!(await settings.enabled('liveCall')) || (session.video && !(await settings.enabled('liveVideo')))) {
       await finish(session, used ?? clampUsed(session, now - session.startedAt));
       throw missing();
     }

@@ -106,7 +106,9 @@ export const ToneSetFieldsSchema = z.object({
 const pageMessages = z.record(z.string().regex(/^[A-Za-z][A-Za-z0-9]{0,63}$/), z.string().trim().min(1).max(4000))
   .refine((messages) => Object.keys(messages).length >= 1 && Object.keys(messages).length <= 100);
 
-export const AppPageIdSchema = z.enum(['page-terms', 'page-privacy', 'page-guide', 'page-help']);
+export const AppPageIdSchema = z.enum([
+  'page-terms', 'page-privacy', 'page-guide', 'page-help', 'page-account-locked', 'page-delete-account',
+]);
 export const AppPageSchema = z.object({
   id: AppPageIdSchema,
   vi: pageMessages,

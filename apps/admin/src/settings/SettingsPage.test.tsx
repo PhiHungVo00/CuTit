@@ -97,6 +97,76 @@ describe('SettingsPage', () => {
     expect(await screen.findByRole('switch', { name: 'Trò chuyện' })).toBeTruthy();
     expect(screen.queryByRole('switch', { name: 'Gọi bạn bè' })).toBeNull();
     expect(screen.queryByLabelText('Hệ số hạn mức tài khoản khách')).toBeNull();
+    expect(screen.queryByRole('switch', { name: 'Video trong cuộc gọi Cu Tít' })).toBeNull();
+    expect(screen.queryByRole('switch', { name: 'Gọi thoại bạn bè' })).toBeNull();
+    expect(screen.queryByRole('switch', { name: 'Gọi video bạn bè' })).toBeNull();
+    expect(screen.queryByRole('switch', { name: 'Camera học từ vựng' })).toBeNull();
+    expect(screen.queryByRole('switch', { name: 'Ảnh gửi trong chat Cu Tít' })).toBeNull();
+    expect(screen.queryByLabelText('Trần mềm thành viên mỗi nhóm học')).toBeNull();
+    expect(screen.queryByLabelText('Tỉ lệ thư dành riêng cho đặt lại mật khẩu')).toBeNull();
+  });
+
+  it('báo máy chủ chưa hỗ trợ khi Gateway cũ trả 404', async () => {
+    renderPage(vi.fn().mockRejectedValueOnce(new AdminRequestError('not-found', 'not found')));
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toContain('Máy chủ chưa hỗ trợ cài đặt này.');
+  });
+
+  it('kiểm ràng buộc các công tắc tách riêng và trần vận hành mới (số nguyên dương, tỉ lệ mail)', async () => {
+    const old = base();
+    const data = base({
+      ceilings: {
+        ...old.ceilings,
+        liveVideo: true,
+        friendCalls: true,
+        friendVoiceCalls: true,
+        friendVideoCalls: true,
+        visionCamera: true,
+        visionChatImage: true,
+        GROUP_SOFT_CAP: 100,
+        MAIL_RESET_RESERVE_RATIO: 0.2,
+        AUTH_RATE_LIMIT_PER_MINUTE: 10
+      }
+    });
+    const update = vi.fn().mockResolvedValue(data);
+    renderPage(vi.fn().mockResolvedValue(data), update);
+
+    fireEvent.click(await screen.findByRole('switch', { name: 'Cuộc gọi trực tiếp' }));
+    expect(screen.getByText(/Tạm tắt theo Cuộc gọi trực tiếp/)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('switch', { name: 'Nhận diện hình ảnh (Vision)' }));
+    expect(screen.getAllByText(/Tạm tắt theo Nhận diện hình ảnh/)).toHaveLength(2);
+
+    fireEvent.click(screen.getByRole('switch', { name: 'Gọi thoại bạn bè' }));
+    fireEvent.click(screen.getByRole('switch', { name: 'Gọi video bạn bè' }));
+    expect(screen.getByText(/Đang tắt cả gọi thoại và gọi video/)).toBeTruthy();
+
+    const groupCap = screen.getByLabelText('Trần mềm thành viên mỗi nhóm học');
+    const ratioField = screen.getByLabelText('Tỉ lệ thư dành riêng cho đặt lại mật khẩu');
+    const authLimit = screen.getByLabelText('Yêu cầu đăng nhập/đăng ký mỗi IP/phút');
+
+    fireEvent.change(groupCap, { target: { value: '0' } });
+    expect(screen.getByText(/số nguyên dương \(tối thiểu 1\)/)).toBeTruthy();
+    fireEvent.change(groupCap, { target: { value: '50' } });
+
+    fireEvent.change(ratioField, { target: { value: '0,95' } });
+    expect(screen.getByText('Nhập một tỉ lệ từ 0 đến 0,9.')).toBeTruthy();
+    fireEvent.change(ratioField, { target: { value: '0,1' } });
+
+    fireEvent.change(authLimit, { target: { value: '5' } });
+
+    fireEvent.submit(groupCap.closest('form')!);
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getAllByRole('button').at(-1)!);
+    await waitFor(() => expect(update).toHaveBeenCalledWith({
+      liveCall: false,
+      vision: false,
+      friendVoiceCalls: false,
+      friendVideoCalls: false,
+      GROUP_SOFT_CAP: 50,
+      MAIL_RESET_RESERVE_RATIO: 0.1,
+      AUTH_RATE_LIMIT_PER_MINUTE: 5
+    }));
   });
 
   it('cho hạ hệ số khách theo dấu phẩy và hiển thị trạng thái nhà cung cấp chỉ đọc', async () => {

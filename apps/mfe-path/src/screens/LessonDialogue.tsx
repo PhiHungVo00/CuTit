@@ -1,6 +1,6 @@
 import { useNavigate } from 'react-router-dom';
 import { DialogueRunner, type DialogueOutcome } from '@vietlearning/exercises';
-import { getCourse } from '@vietlearning/content';
+import { getCourse, type Lesson } from '@vietlearning/content';
 import { useUiLanguage } from '@vietlearning/state';
 import { Button } from '@vietlearning/ui';
 import type { ComponentProps } from 'react';
@@ -8,8 +8,9 @@ import { useT } from '../i18n';
 import type { SessionOutcome } from '../session/SessionRunner';
 import { LessonScene } from './Cast';
 
-export default function LessonDialogue({ dialogue, onDone, onSeeSummary }: {
+export default function LessonDialogue({ dialogue, lesson, onDone, onSeeSummary }: {
   dialogue: ComponentProps<typeof DialogueRunner>['dialogue'];
+  lesson: Lesson;
   onDone(outcome: SessionOutcome): void;
   onSeeSummary?: () => void;
 }) {
@@ -17,7 +18,6 @@ export default function LessonDialogue({ dialogue, onDone, onSeeSummary }: {
   const navigate = useNavigate();
   const en = useUiLanguage() === 'en';
   const unit = getCourse().units.find((entry) => entry.id === dialogue.unit);
-  const lesson = unit?.lessons.find((entry) => entry.roleplay);
   const finish = (outcome: DialogueOutcome) => {
     // Điểm xưng hô dùng cùng thang 10 câu của bài thường để xét huy hiệu.
     const total = 10;
@@ -30,7 +30,7 @@ export default function LessonDialogue({ dialogue, onDone, onSeeSummary }: {
       <header className="app-head">
         <div>
           <p className="eyebrow">{en ? unit?.titleEn : unit?.title}</p>
-          <h1 id="view-title">{en ? lesson?.titleEn : lesson?.title}</h1>
+          <h1 id="view-title">{en ? lesson.titleEn : lesson.title}</h1>
         </div>
         <LessonScene />
       </header>

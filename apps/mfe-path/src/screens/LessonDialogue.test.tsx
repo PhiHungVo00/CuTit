@@ -40,7 +40,7 @@ it.each([
   const { container } = render(
     <MemoryRouter initialEntries={['/bai-hoc/test']}>
       <Routes>
-        <Route path="/bai-hoc/test" element={<LessonDialogue dialogue={dialogue} onDone={onDone} onSeeSummary={onSeeSummary} />} />
+        <Route path="/bai-hoc/test" element={<LessonDialogue dialogue={dialogue} lesson={lesson} onDone={onDone} onSeeSummary={onSeeSummary} />} />
         <Route path="/" element={<div data-testid="path" />} />
       </Routes>
     </MemoryRouter>

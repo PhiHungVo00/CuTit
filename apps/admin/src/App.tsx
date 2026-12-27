@@ -27,9 +27,10 @@ const UsersPage = lazy(() => import('./users/UsersPage.js').then((module) => ({ 
 const JobsPage = lazy(() => import('./jobs/JobsPage.js').then((module) => ({ default: module.JobsPage })));
 const PublishPage = lazy(() => import('./content/PublishPage.js').then((module) => ({ default: module.PublishPage })));
 const ImportPage = lazy(() => import('./content/import/ImportPage.js').then((module) => ({ default: module.ImportPage })));
+const AudioPage = lazy(() => import('./content/audio/AudioPage.js').then((module) => ({ default: module.AudioPage })));
 
 type Phase = { t: 'boot' } | { t: 'bootError'; message: string } | { t: 'login'; notice?: 'expired' | 'loggedOut' } | { t: 'main'; info: AdminSessionInfo };
-type View = 'metrics' | 'settings' | 'queue' | 'users' | 'staff' | 'broadcasts' | 'chat' | 'audit' | 'jobs' | 'content' | 'units' | 'release' | 'import' | 'events';
+type View = 'metrics' | 'settings' | 'queue' | 'users' | 'staff' | 'broadcasts' | 'chat' | 'audit' | 'jobs' | 'content' | 'units' | 'audio' | 'release' | 'import' | 'events';
 type NavEntry = { id: View; icon: OpsIcon; label: string; desc: string };
 
 /**
@@ -108,6 +109,7 @@ export function App({ handle }: { handle: SessionHandle }) {
     const learning: NavEntry[] = mayEdit ? [
       { id: 'content', icon: 'book', label: t('navContent'), desc: t('heroContentDesc') },
       { id: 'units', icon: 'units', label: t('navUnits'), desc: t('heroUnitsDesc') },
+      { id: 'audio', icon: 'check', label: t('navAudio'), desc: t('heroAudioDesc') },
       { id: 'import', icon: 'import', label: imports.nav, desc: imports.intro },
     ] : [];
     if (mayEdit && mayReview) learning.push({ id: 'release', icon: 'stamp', label: t('navRelease'), desc: t('heroReleaseDesc') });
@@ -219,6 +221,7 @@ export function App({ handle }: { handle: SessionHandle }) {
               {cur.id === 'content' ? <ContentListPage api={content} roles={roles} initialItemId={releaseTarget} reviewRequest={reviewRequest} /> :
                 cur.id === 'units' ? <UnitLessonPage api={content} roles={roles} exportJson={client.contentExport} initialUnitId={releaseTarget === 'vi-a1' ? undefined : releaseTarget} /> :
                 cur.id === 'import' ? <ImportPage api={client} openContent={() => navigate('content')} /> :
+                cur.id === 'audio' ? <AudioPage api={client} mayReview={mayReview} /> :
                 cur.id === 'events' && PrivateEventsPage ? <PrivateEventsPage client={client} canReview={mayReview} /> :
                 cur.id === 'release' ? <PublishPage api={releases} canRollback={roles.includes('owner')} openItem={openReleaseItem} /> :
                 cur.id === 'metrics' ? <MetricsPage client={client} /> :
