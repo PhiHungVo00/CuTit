@@ -10,11 +10,13 @@ import { theme } from '../theme';
 import { type FriendsApi } from './friendsApi';
 import { LetterNoteIcon } from './FriendParts';
 import { FriendsPanel } from './FriendsPanel';
+import { type FriendActivityFlags } from './featureFlags';
 import { useSocialChatAvailable } from './SocialRoutes';
 
 export interface FriendsScreenProps {
   api?: FriendsApi;
   messagingEnabled?: boolean;
+  flags?: FriendActivityFlags;
   unread?: boolean;
   onOpenProfile?: () => void;
   onOpenFind?: () => void;
@@ -25,6 +27,7 @@ export interface FriendsScreenProps {
 export function FriendsScreen({
   api,
   messagingEnabled,
+  flags,
   unread = false,
   onOpenProfile,
   onOpenFind,
@@ -103,6 +106,7 @@ export function FriendsScreen({
         <FriendsPanel
           api={api}
           messagingEnabled={canMessage}
+          flags={flags}
           onOpenProfile={onOpenProfile}
           onMessageFriend={onMessageFriend}
         />
