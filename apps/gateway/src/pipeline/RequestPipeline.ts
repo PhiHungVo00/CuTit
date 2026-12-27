@@ -2,9 +2,11 @@ import type { FastifyReply, FastifyRequest } from 'fastify';
 import type { GatewayConfig } from '../config.js';
 import { quotaDay, quotaResetAt, type Capability, type Clock, type GlobalQuotaStore, type QuotaStore } from './QuotaStore.js';
 import type { Remaining } from '@vietlearning/contracts';
+import type { AdminRuntimeLimitKey } from '@vietlearning/contracts/api';
 import { and, eq, isNull } from 'drizzle-orm';
 import { schema, type DbProvider } from '../db/client.js';
 import { AuditLog } from '../services/audit/audit.js';
+import type { RuntimeSettings } from '../services/admin/runtimeSettings.js';
 
 /** Nhớ “user còn tồn tại” trong thời gian ngắn để không truy vấn DB ở mọi request */
 const USER_CACHE_MS = 60_000;
@@ -62,6 +64,24 @@ const NO_REFUND = new Set(['llm_blocked', 'llm_rejected']);
 /** API còn mở cho tài khoản đang chờ xóa hoặc bị khóa: khôi phục, "Xóa ngay", tải dữ liệu của mình */
 const CLOSED_ALLOWED = new Set(['POST /v1/me/restore', 'DELETE /v1/me', 'GET /v1/me/export']);
 
+const GLOBAL_LIMIT_KEYS: Partial<Record<Capability, AdminRuntimeLimitKey>> = {
+  turn: 'GLOBAL_MAX_TURNS_PER_DAY',
+  llm: 'GLOBAL_MAX_LLM_TOKENS_PER_DAY',
+  stt: 'GLOBAL_MAX_STT_SECONDS_PER_DAY',
+  vision: 'GLOBAL_MAX_VISION_PER_DAY',
+  live: 'GLOBAL_MAX_LIVE_SECONDS_PER_DAY',
+  live_session: 'GLOBAL_MAX_LIVE_SECONDS_PER_DAY'
+};
+
+const USER_LIMIT_KEYS: Partial<Record<Capability, AdminRuntimeLimitKey>> = {
+  turn: 'MAX_CHAT_TURNS_PER_DAY',
+  llm: 'MAX_LLM_TOKENS_PER_DAY',
+  stt: 'MAX_STT_SECONDS_PER_DAY',
+  tts: 'MAX_TTS_CHARS_PER_DAY',
+  live: 'LIVE_MAX_SECONDS_PER_DAY',
+  live_session: 'LIVE_MAX_SESSIONS_PER_DAY'
+};
+
 export class RequestPipeline {
   private readonly limits: Record<Capability, number>;
   /** Trần chung bằng 0 chặn Live. Các năng lực cũ vẫn dùng 0 cho hạn mức không giới hạn. */
@@ -69,7 +89,7 @@ export class RequestPipeline {
 
   private knownUsers = new Map<string, number>();
 
-  constructor(private config: GatewayConfig, private quota: QuotaStore, private db: DbProvider, private audit?: AuditLog, private globalQuota?: GlobalQuotaStore, private clock: Clock = () => new Date()) {
+  constructor(private config: GatewayConfig, private quota: QuotaStore, private db: DbProvider, private audit?: AuditLog, private globalQuota?: GlobalQuotaStore, private clock: Clock = () => new Date(), private settings?: RuntimeSettings) {
     this.limits = {
       tts: config.MAX_TTS_CHARS_PER_DAY,
       stt: config.MAX_STT_SECONDS_PER_DAY,
@@ -181,10 +201,13 @@ export class RequestPipeline {
    * nhập; mỗi khách mới là một hạn mức mới). Principal ẩn danh `anon:<ip>` (chỉ dev/test) giữ hạn mức đầy đủ như cũ.
    */
   async limitFor(request: FastifyRequest, capability: Capability): Promise<number> {
-    const base = this.limits[capability];
+    const effective = (await this.settings?.read())?.effective;
+    const key = USER_LIMIT_KEYS[capability];
+    const base = (key && effective?.[key]) ?? this.limits[capability];
+    const factor = effective?.GUEST_QUOTA_FACTOR ?? this.config.GUEST_QUOTA_FACTOR;
     const p = request.principal;
-    if (!p || p.anonymous || this.config.GUEST_QUOTA_FACTOR >= 1) return base;
-    return (await this.isGuest(p.id)) ? Math.floor(base * this.config.GUEST_QUOTA_FACTOR) : base;
+    if (!p || p.anonymous || factor >= 1) return base;
+    return (await this.isGuest(p.id)) ? Math.floor(base * factor) : base;
   }
 
   /**
@@ -195,32 +218,52 @@ export class RequestPipeline {
    * `providerCall: false` = trả lời mẫu/giả lập không gọi nhà cung cấp ⇒ chỉ trừ hạn mức người dùng, KHÔNG trừ trần chung
    * (trần chung bảo vệ hạn mức của nhà cung cấp; trừ cho trả lời mẫu làm một người đốt hết trần của cả app).
    */
+  private async globalCapFor(capability: Capability): Promise<{ limit: number; capped: boolean } | null> {
+    const key = GLOBAL_LIMIT_KEYS[capability];
+    if (!this.globalQuota || !key) return null;
+    const settings = await this.settings?.read();
+    const configured = settings?.effective[key];
+    const limit = configured === undefined
+      ? this.globalLimits[capability] ?? 0
+      : capability === 'live_session' ? Math.ceil(configured / 30) : configured;
+    // Env 0 keeps its legacy unlimited meaning for older capabilities. An explicit 0 blocks provider calls.
+    const capped = limit > 0 || capability === 'live' || settings?.overrides[key] !== undefined;
+    return { limit, capped };
+  }
+
   async consume(request: FastifyRequest, capability: Capability, units: number, opts: { providerCall?: boolean } = {}): Promise<number> {
-    return this.charge(request, capability, units, quotaDay(this.clock()), opts.providerCall ?? true);
+    return (await this.chargeWithCap(request, capability, units, quotaDay(this.clock()), opts.providerCall ?? true)).used;
   }
 
   /** Trừ người dùng rồi trần chung, cùng một khóa ngày `day`; trần chung từ chối HOẶC lỗi => hoàn phần của người dùng */
-  private async charge(request: FastifyRequest, capability: Capability, units: number, day: string, providerCall = true): Promise<number> {
+  private async chargeWithCap(
+    request: FastifyRequest,
+    capability: Capability,
+    units: number,
+    day: string,
+    providerCall = true
+  ): Promise<{ used: number; globalCapped: boolean }> {
     const id = this.principalId(request);
     const r = await this.quota.tryConsume(id, capability, units, await this.limitFor(request, capability), day);
     if (!r.ok) {
       throw new GatewayError(429, 'quota_exceeded', `Đã hết hạn mức ${capability} hôm nay`, { capability, resetAt: quotaResetAt(this.clock()) });
     }
-    const globalLimit = this.globalLimits[capability] ?? 0;
-    if (providerCall && this.globalQuota && (globalLimit > 0 || capability === 'live')) {
+    const globalCap = providerCall ? await this.globalCapFor(capability) : null;
+    if (globalCap?.capped && this.globalQuota) {
       let g: { ok: boolean };
       try {
-        g = await this.globalQuota.tryConsume(capability, units, globalLimit, day);
+        g = await this.globalQuota.tryConsume(capability, units, globalCap.limit, day);
       } catch (err) {
-        await this.refundFor(id, capability, units, false, day);
+        await this.refundWithGlobal(id, capability, units, false, day);
         throw err;
       }
       if (!g.ok) {
-        await this.refundFor(id, capability, units, false, day);
+        await this.refundWithGlobal(id, capability, units, false, day);
         throw new GatewayError(429, 'quota_exceeded', 'Cu Tít hôm nay đã học rất nhiều, mai quay lại nhé', { capability, resetAt: quotaResetAt(this.clock()), scope: 'global' });
       }
+      return { used: r.used, globalCapped: true };
     }
-    return r.used;
+    return { used: r.used, globalCapped: false };
   }
 
   /**
@@ -232,14 +275,19 @@ export class RequestPipeline {
     await this.refundFor(this.principalId(request), capability, units, includeGlobal, day);
   }
 
-  async refundFor(userId: string, capability: Capability, units: number, includeGlobal: boolean, day?: string): Promise<void> {
+  private async refundWithGlobal(userId: string, capability: Capability, units: number, refundGlobal: boolean, day?: string): Promise<void> {
     if (units <= 0) return;
     const refunds = [Promise.resolve().then(() => this.quota.refund(userId, capability, units, day))];
-    const global = this.globalQuota;
-    if (includeGlobal && global && (this.globalLimits[capability] ?? 0) > 0) {
-      refunds.push(Promise.resolve().then(() => global.refund(capability, units, day)));
+    if (refundGlobal && this.globalQuota) {
+      refunds.push(Promise.resolve().then(() => this.globalQuota!.refund(capability, units, day)));
     }
     await Promise.allSettled(refunds);
+  }
+
+  async refundFor(userId: string, capability: Capability, units: number, includeGlobal: boolean, day?: string): Promise<void> {
+    if (units <= 0) return;
+    const globalCap = includeGlobal && this.globalQuota ? await this.globalCapFor(capability).catch(() => null) : null;
+    await this.refundWithGlobal(userId, capability, units, Boolean(globalCap?.capped), day);
   }
 
   /**
@@ -249,14 +297,15 @@ export class RequestPipeline {
    * và lặp lại được tùy ý => KHÔNG hoàn (nếu hoàn, một người đốt được hết trần chung của cả app mà không tốn lượt nào).
    */
   async reserve(request: FastifyRequest, charges: [Capability, number][], day = quotaDay(this.clock())): Promise<{ refund: (cause?: unknown) => Promise<void> }> {
-    const done: [Capability, number][] = [];
+    const id = this.principalId(request);
+    const done: [Capability, number, boolean][] = [];
     try {
       for (const [cap, units] of charges) {
-        await this.charge(request, cap, units, day);
-        done.push([cap, units]);
+        const { globalCapped } = await this.chargeWithCap(request, cap, units, day);
+        done.push([cap, units, globalCapped]);
       }
     } catch (err) {
-      await Promise.all(done.map(([c, u]) => this.refund(request, c, u, true, day)));
+      await Promise.all(done.map(([c, u, gc]) => this.refundWithGlobal(id, c, u, gc, day)));
       throw err;
     }
     let refunded = false;
@@ -266,7 +315,7 @@ export class RequestPipeline {
         refunded = true;
         if (NO_REFUND.has(String((cause as { code?: unknown } | undefined)?.code))) return;
         const includeGlobal = !providerWasCalled(cause);
-        await Promise.all(done.map(([c, u]) => this.refund(request, c, u, includeGlobal, day)));
+        await Promise.all(done.map(([c, u, gc]) => this.refundWithGlobal(id, c, u, includeGlobal && gc, day)));
       }
     };
   }
@@ -305,7 +354,8 @@ export class RequestPipeline {
   async addUsage(request: FastifyRequest, capability: Capability, units: number): Promise<void> {
     if (units <= 0) return;
     await this.quota.add(this.principalId(request), capability, units);
-    if (this.globalQuota && (this.globalLimits[capability] ?? 0) > 0) await this.globalQuota.add(capability, units).catch(() => undefined);
+    const globalCap = this.globalQuota ? await this.globalCapFor(capability).catch(() => null) : null;
+    if (globalCap?.capped && this.globalQuota) await this.globalQuota.add(capability, units).catch(() => undefined);
   }
 
   limit(capability: Capability): number {

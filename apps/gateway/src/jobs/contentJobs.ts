@@ -1,19 +1,51 @@
 import { randomUUID } from 'node:crypto';
-import { and, asc, eq, inArray, lt, or, sql } from 'drizzle-orm';
+import { and, asc, count, eq, inArray, lt, or, sql } from 'drizzle-orm';
 import { ContentImportFormatSchema } from '@vietlearning/contracts/api/content-import';
 import type { FastifyBaseLogger } from 'fastify';
 import { schema, type Db, type DbProvider } from '../db/client.js';
 import type { LlmProvider } from '../providers/llm.js';
+import type { Tx } from '../services/admin/audit.js';
 import type { BlobStore } from '../services/blob/BlobStore.js';
 import { ImportReadError, importBlobKey } from '../services/content/import/types.js';
 import { runImport } from '../services/content/import/pipeline.js';
-import { CONTENT_LIMITS } from '../services/content/limits.js';
+import { CONTENT_LIMITS, lockContentStorage } from '../services/content/limits.js';
 
 const jobs = schema.contentJobs;
 const LEASE_MS = 5 * 60_000;
 // Một lượt AI dài nhất + 1 phút cho xử lý kết quả, lưu bản xem trước và độ trễ.
 const AI_LEASE_MS = CONTENT_LIMITS.aiChunkMaxMs + 60_000;
 const ZIP_PREVIEW_MS = 24 * 60 * 60_000;
+
+const importPending = and(eq(jobs.kind, 'import'), inArray(jobs.status, ['queued', 'running']));
+
+/** Gọi khi đã giữ khóa kho để đếm và nhận việc trong cùng giao dịch. */
+export async function importQueueFull(tx: Tx, userId: string): Promise<boolean> {
+  const [pending] = await tx.select({
+    total: count(),
+    own: sql<number>`count(*) filter (where ${jobs.createdBy} = ${userId})`.mapWith(Number),
+  }).from(jobs).where(importPending);
+  return pending.total >= CONTENT_LIMITS.importPendingTotal || pending.own >= CONTENT_LIMITS.importPendingPerEditor;
+}
+
+async function removeUnusedSources(db: Db, blob: BlobStore): Promise<void> {
+  const list = blob.listKeys?.bind(blob);
+  if (!list) return;
+  await db.transaction(async (tx) => {
+    await lockContentStorage(tx);
+    const retained = await tx.select({ id: jobs.id, payload: jobs.payload }).from(jobs).where(or(
+      importPending,
+      and(eq(jobs.kind, 'import'), eq(jobs.status, 'ready'),
+        sql`${jobs.payload}->>'format' = 'zip' and ${jobs.result} ? 'assets'`),
+    ));
+    const keep = new Set(retained.map(({ id, payload }) =>
+      importBlobKey(id, ContentImportFormatSchema.catch('json').parse((payload as { format?: unknown })?.format))));
+    for await (const key of list('content/import/')) {
+      if (SOURCE_FILE.test(key) && !keep.has(key)) await blob.delete(key);
+    }
+  }, { isolationLevel: 'read committed' });
+}
+
+const SOURCE_FILE = /^content\/import\/[a-f0-9-]{36}\.(json|csv|xlsx|zip|docx|pdf|txt)$/;
 
 export async function expireZipPreviews(
   db: Db, blob: BlobStore, now: Date, log?: FastifyBaseLogger, jobId?: string
@@ -30,7 +62,8 @@ export async function expireZipPreviews(
 
 /** `llm` chỉ dùng cho tài liệu Word/PDF/văn bản (Task 15); vắng => các tài liệu đó thất bại `ai_unavailable`. */
 export async function runNextImport(
-  db: Db, blob: BlobStore, clock: () => Date, log?: FastifyBaseLogger, llm?: LlmProvider | null
+  db: Db, blob: BlobStore, clock: () => Date, log?: FastifyBaseLogger, llm?: LlmProvider | null,
+  aiImportEnabled?: () => Promise<boolean>
 ): Promise<void> {
   const now = clock();
   const available = and(eq(jobs.kind, 'import'), or(
@@ -57,7 +90,9 @@ export async function runNextImport(
     }).where(owned).returning({ id: jobs.id });
     if (!held) throw new ImportReadError('read_failed');
   }
-  const outcome = await runImport(db, blob, { id: job.id, format, name: payload?.name }, llm ?? undefined, renewForChunk)
+  const isAi = format === 'docx' || format === 'pdf' || format === 'txt';
+  const activeLlm = isAi && aiImportEnabled && !(await aiImportEnabled()) ? undefined : (llm ?? undefined);
+  const outcome = await runImport(db, blob, { id: job.id, format, name: payload?.name }, activeLlm, renewForChunk)
     .then((result) => ({ status: 'ready' as const, result, error: null }))
     .catch((err: unknown) => {
       if (!(err instanceof ImportReadError)) log?.warn({ jobId: job.id, name: err instanceof Error ? err.name : undefined }, 'content import read failed');
@@ -72,12 +107,13 @@ export async function runNextImport(
   }
 }
 
-export function createContentJobs({ db, blob, clock, log, llm }: {
+export function createContentJobs({ db, blob, clock, log, llm, aiImportEnabled }: {
   db: DbProvider;
   blob: BlobStore;
   clock: () => Date;
   log: FastifyBaseLogger;
   llm?: LlmProvider | null;
+  aiImportEnabled?: () => Promise<boolean>;
 }) {
   let mayHaveJobs = true;
   let generation = 0;
@@ -93,10 +129,8 @@ export function createContentJobs({ db, blob, clock, log, llm }: {
     const gen = generation;
     try {
       const d = await db.get();
-      await runNextImport(d, blob, clock, log, llm);
-      const pending = await d.select({ id: jobs.id }).from(jobs).where(and(
-        eq(jobs.kind, 'import'), inArray(jobs.status, ['queued', 'running']),
-      )).limit(1);
+      await runNextImport(d, blob, clock, log, llm, aiImportEnabled);
+      const pending = await d.select({ id: jobs.id }).from(jobs).where(importPending).limit(1);
       // Giữ cờ nếu có lượt đánh thức xen vào lúc đang quét.
       if (pending.length === 0 && generation === gen) mayHaveJobs = false;
       return true;
@@ -107,7 +141,11 @@ export function createContentJobs({ db, blob, clock, log, llm }: {
   }
 
   async function purgeZips(): Promise<void> {
-    const purge = (async () => expireZipPreviews(await db.get(), blob, clock(), log))()
+    const purge = (async () => {
+      const d = await db.get();
+      await expireZipPreviews(d, blob, clock(), log);
+      await removeUnusedSources(d, blob);
+    })()
       .catch((err: unknown) => log.warn({ name: err instanceof Error ? err.name : undefined }, 'content import ZIP purge failed'));
     purges.add(purge);
     try {

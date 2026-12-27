@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { ROLEPLAY_SCENARIOS } from '@vietlearning/content';
+import { BUNDLED, ROLEPLAY_SCENARIOS, setContentSource } from '@vietlearning/content';
+import { EventBus } from '@vietlearning/shared';
 import { learnerStore } from '@vietlearning/state';
 import { RoleplayScreen } from './RoleplayScreen';
 
@@ -16,9 +17,23 @@ beforeEach(() => {
   learnerStore.getState().reset();
   learnerStore.getState().setPreferences({ uiLanguage: 'vi' });
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  setContentSource(BUNDLED);
+});
 
 describe('M7 RoleplayScreen', () => {
+  it('nhận kịch bản đã phát hành khi gói nội dung được áp dụng', () => {
+    show();
+    const scenario = { ...ROLEPLAY_SCENARIOS[0], title: 'Kịch bản đã phát hành' };
+    act(() => {
+      setContentSource({ ...BUNDLED, roleplayScenarios: [scenario] });
+      EventBus.getInstance().emit('content:updated', undefined);
+    });
+    expect(screen.getByRole('button', { name: /Kịch bản đã phát hành/ })).toBeTruthy();
+    expect(screen.getAllByRole('button')).toHaveLength(ROLEPLAY_SCENARIOS.length);
+  });
+
   it('shows each real scenario’s first task before the learner enters it', () => {
     show();
 

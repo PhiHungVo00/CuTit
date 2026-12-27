@@ -8,7 +8,7 @@ import { eq } from 'drizzle-orm';
 import { BUNDLED } from '@vietlearning/content';
 import { ContentBundleSchema } from '@vietlearning/contracts/course';
 import { FsBlobStore } from '../dist/services/blob/fsBlobStore.js';
-import { seedFromBundled } from '../dist/services/content/seed.js';
+import { seedFromBundled, seedLearnerContent } from '../dist/services/content/seed.js';
 import { allApproved, allocateId, getApproved, getEditing, listCurrent, loadApproved } from '../dist/services/content/repo.js';
 import { memDb } from './content-helpers.mjs';
 
@@ -97,6 +97,46 @@ test('allocateId: mã lớn hơn mọi mã có sẵn, tăng dần, không dùng 
     // song song vẫn ra mã khác nhau
     const many = await Promise.all(Array.from({ length: 5 }, () => allocateId(db, 'story')));
     assert.equal(new Set(many).size, 5);
+  } finally {
+    await close();
+  }
+});
+
+test('seedLearnerContent + allocateId: dialogue vượt qua mã d1..d30 của dialect_entry, seed không lặng lẽ bỏ khi trùng mã', async () => {
+  const { db, schema, close } = await memDb();
+  try {
+    await seedFromBundled(db);
+    await seedLearnerContent(db);
+    // Dù bộ đếm dialogue bị tụt về 1 (DB cũ trước khi nạp nội dung người học), allocateId vẫn phải né d1..d30.
+    await db.update(schema.contentIdSeq).set({ next: 1 }).where(eq(schema.contentIdSeq.kind, 'dialogue'));
+    const first = await allocateId(db, 'dialogue');
+    const second = await allocateId(db, 'dialogue');
+    assert.equal(first, 'd31');
+    assert.equal(second, 'd32');
+    // Chạy lại seedLearnerContent khi mã khớp kind thì bỏ qua an toàn.
+    assert.equal(await seedLearnerContent(db), 0);
+  } finally {
+    await close();
+  }
+
+  const conflict = await memDb();
+  try {
+    await conflict.db.insert(conflict.schema.contentEntries).values({
+      id: 'd1', kind: 'dialogue', rev: 1, status: 'draft', origin: 'manual',
+      doc: { id: 'd1', unit: 'u1', aiScenarioId: 'sc5', title: 'X', titleEn: 'X', start: 'n1', nodes: [], reviewed: false },
+    });
+    await assert.rejects(() => seedLearnerContent(conflict.db), /d1/);
+  } finally {
+    await conflict.close();
+  }
+});
+
+test('seedLearnerContent trước seedFromBundled: dialogue seq vẫn vượt qua d1..d30', async () => {
+  const { db, close } = await memDb();
+  try {
+    await seedLearnerContent(db);
+    await seedFromBundled(db);
+    assert.equal(await allocateId(db, 'dialogue'), 'd31');
   } finally {
     await close();
   }
