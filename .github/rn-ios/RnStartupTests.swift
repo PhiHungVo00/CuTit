@@ -140,21 +140,31 @@ final class RnStartupTests: XCTestCase {
       "springboardAlerts=\(springboard.alerts.count); knownErrors=\(errors)"
   }
 
+  // Ghi trạng thái giao diện an toàn ngay trước typeText; keyboard phần cứng
+  // có thể không hiện bàn phím ảo, vì vậy chỉ quan sát, không dùng làm gate.
+  private func tapAndType(_ field: XCUIElement, _ text: String, fieldKind: String) {
+    require(field)
+    XCTAssertTrue(field.isEnabled, "Ô nhập tài khoản thử chưa bật")
+    tap(field)
+    let keyboard = app.keyboards.firstMatch
+    print("RN QA trước typeText \(fieldKind): field=\(geometry(field)); keyboard=\(geometry(keyboard))")
+    field.typeText(text)
+  }
+
   private func enterCredentials(_ username: String, _ password: String, registering: Bool) {
+    // Xác nhận đúng form đã commit trước khi tìm ô tên vốn có ở cả hai tab.
+    let submit = app.buttons[registering ? "login-register" : "login-submit"]
+    require(submit)
+    XCTAssertTrue(submit.isEnabled, "Nút gửi tài khoản thử chưa bật đúng chế độ")
     let user = app.textFields["login-username"]
-    require(user)
-    user.tap()
-    user.typeText(username)
+    tapAndType(user, username, fieldKind: "username")
     let pass = app.secureTextFields["login-password"]
-    require(pass)
-    pass.tap()
-    pass.typeText(password)
+    tapAndType(pass, password, fieldKind: "password")
     // Chỉ giữ kết quả so sánh để chẩn đoán, không ghi hoặc assert giá trị bí mật.
     // AX secure value có thể bị che hoặc không có, không dùng nó làm điều kiện đạt.
     let usernameMatches = (user.value as? String) == username
     let passwordLengthMatches = (pass.value as? String).map { $0.count == password.count }
     // Giống luồng Android/người dùng: bấm nút thật, không phụ thuộc phím Return của IME.
-    let submit = app.buttons[registering ? "login-register" : "login-submit"]
     require(submit)
     XCTAssertTrue(submit.isEnabled, "Nút gửi tài khoản thử chưa bật")
     tap(submit)
