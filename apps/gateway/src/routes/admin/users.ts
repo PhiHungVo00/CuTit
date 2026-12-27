@@ -11,7 +11,7 @@ import { listUsers, loadUserDetail, lockUser, unlockUser, type LockChange } from
 import { enforceRestrictionNow, invalidateAfterLift } from '../../services/chat/restrictions.js';
 import type { Guard } from './feedback.js';
 
-const IdParams = z.object({ id: z.string().uuid() });
+const IdParams = z.object({ id: z.guid() });
 const notFound = () => new GatewayError(404, 'not_found', 'Không có tài khoản này');
 /** Không có gì đổi: rollback => không có dòng nhật ký thừa */
 class NoChange extends Error {}

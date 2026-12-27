@@ -1,5 +1,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { createRequire } from 'node:module';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
@@ -10,6 +12,10 @@ import { readAppVersion } from './scripts/version.mjs';
 
 // Số phiên bản (nguồn duy nhất: package.json) đưa vào bundle; build = x·1 000 000 + y·1 000 + z.
 const appVersion = readAppVersion();
+
+// react-router 7 chỉ xuất bản development qua `exports`; trỏ thẳng vào bản production (nhỏ hơn ~0,6 kB gzip)
+const requireFromRouterDom = createRequire(createRequire(import.meta.url).resolve('react-router-dom/package.json'));
+const routerProd = join(dirname(requireFromRouterDom.resolve('react-router/package.json')), 'dist/production');
 
 /**
  * Preload 4 file font (latin/vietnamese × 400/800) ngay trong HTML. Font khai báo font-display: optional
@@ -134,9 +140,17 @@ export default defineConfig({
   ],
   // Worker phân tích thanh điệu (mfe-speech-lab) dùng ES module import
   worker: { format: 'es' },
+  optimizeDeps: { exclude: ['zod'] },
   resolve: {
-    dedupe: ['react', 'react-dom']
+    dedupe: ['react', 'react-dom'],
+    alias: [
+      { find: /^zod$/, replacement: fileURLToPath(new URL('../../packages/contracts/zod-browser.mjs', import.meta.url)) },
+      { find: /^react-router$/, replacement: join(routerProd, 'index.mjs') },
+      { find: /^react-router\/dom$/, replacement: join(routerProd, 'dom-export.mjs') }
+    ]
   },
+  // Vite 6 đổi mặc định JSON lớn thành JSON.parse("…"), làm gói dữ liệu khóa A1 phình quá ngân sách; giữ kiểu của Vite 5
+  json: { stringify: false },
   build: {
     target: 'es2020',
     // SOURCEMAP=1: dựng thêm bản đồ mã để dịch stack trên Sentry (docs/van-hanh/THEO-DOI-LOI-HAN-MUC.md). Bản phát hành không kèm.
@@ -144,7 +158,7 @@ export default defineConfig({
     // Nhánh thử này chỉ tải sau thao tác. Giữ CSS, để import tĩnh lấy JS theo nhu cầu;
     // không lặp toàn bộ bảng nạp lại khung ứng dụng ngay trong chunk của màn cha.
     modulePreload: {
-      resolveDependencies(filename, deps, { hostType }) {
+      resolveDependencies(filename, deps, { hostType, hostId }) {
         if (hostType !== 'js') return deps;
         // Các trang văn bản mở theo yêu cầu; import tĩnh của màn tự tải kho chữ và phần đọc bản phát hành.
         if (/^assets\/(PagesRoute|PrivacyRoute|LearnerGuideRoute|HelpRoute)-/.test(filename)) {
@@ -152,6 +166,8 @@ export default defineConfig({
         }
         // Bài tình huống chỉ mở từ LessonRoute, nơi đã tải sẵn các chunk dùng chung: chỉ tải trước phần còn thiếu.
         if (filename.startsWith('assets/LessonDialogue-')) return deps.filter(p => p === filename || /^assets\/CuTit-/.test(p));
+        // Màn chat, trình chạy bài và nói lại câu: import tĩnh của chunk đích đã tải đủ JS; bỏ bảng nạp trước (giữ CSS) để vừa ngân sách.
+        if (/(SocialRoute|SpeakExercise|celebration)-/.test(hostId)) return deps.filter(p => p === filename || p.endsWith('.css'));
         const friendProof = filename.startsWith('assets/startDiligence-');
         const xpProof = filename.startsWith('assets/startVerifiedXp-');
         // Xác minh XP chạy nền sau khi bài học mở; import tĩnh tải JS cần thiết.
@@ -171,6 +187,8 @@ export default defineConfig({
         // Mã băm 7 ký tự thay 8 cho chunk lười: bản đồ phụ thuộc trong gói đầu liệt kê mọi tên chunk (~150 mã băm không nén được),
         // rút 1 ký tự/mã giữ gói đầu dưới ngân sách mà KHÔNG nới .size-limit (số byte từng dao động ±5 B theo mã băm).
         chunkFileNames: 'assets/[name]-[hash:7].js',
+        // Không kéo import lồng sâu lên đầu từng chunk lười (mỗi chunk chỉ kê import trực tiếp), đỡ byte lặp.
+        hoistTransitiveImports: false,
         manualChunks: {
           react: ['react', 'react-dom', 'react-router-dom']
         }

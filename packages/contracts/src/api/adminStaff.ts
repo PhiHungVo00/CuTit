@@ -1,9 +1,10 @@
 import { z } from 'zod';
 import { EmailSchema, PASSWORD_MAX, UsernameSchema } from './account.js';
 import { AdminInviteCodeSchema, StaffRoleSchema, TotpCodeSchema } from './admin.js';
+import { UuidSchema } from './wire-formats.js';
 
 export const ADMIN_STAFF_PASSWORD_MIN = 12;
-export const AdminStaffIdSchema = z.string().uuid();
+export const AdminStaffIdSchema = UuidSchema;
 export const AdminStaffAccountSchema = z.object({
   id: AdminStaffIdSchema,
   username: UsernameSchema,
