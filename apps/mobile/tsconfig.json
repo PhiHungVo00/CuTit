@@ -29,6 +29,7 @@
       "@vietlearning/contracts/api/verifiedXp": ["../../packages/contracts/dist/api/verifiedXp.d.ts","../../packages/contracts/src/api/verifiedXp.ts"],
       "@vietlearning/contracts/api/diligence": ["../../packages/contracts/dist/api/diligence.d.ts","../../packages/contracts/src/api/diligence.ts"],
       "@vietlearning/contracts/api/avatar": ["../../packages/contracts/dist/api/avatar.d.ts","../../packages/contracts/src/api/avatar.ts"],
+      "@vietlearning/contracts/api/broadcasts": ["../../packages/contracts/dist/api/broadcasts.d.ts","../../packages/contracts/src/api/broadcasts.ts"],
       "@vietlearning/contracts/api/content-import": ["../../packages/contracts/dist/api/content-import.d.ts","../../packages/contracts/src/api/content-import.ts"],
       "@vietlearning/contracts/course": ["../../packages/contracts/dist/course/index.d.ts","../../packages/contracts/src/course/index.ts"],
       "@vietlearning/contracts/a8": ["../../packages/contracts/dist/a8/sentenceOrder.d.ts","../../packages/contracts/src/a8/sentenceOrder.ts"],

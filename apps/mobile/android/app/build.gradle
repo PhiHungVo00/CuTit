@@ -78,6 +78,10 @@ def configuredGateway = (providers.gradleProperty("gatewayUrl")
     .orElse(providers.environmentVariable("GATEWAY_URL"))
     .orElse(providers.environmentVariable("VITE_GATEWAY_URL"))
     .getOrElse("")).trim()
+def configuredGoogleWebClientId = (providers.gradleProperty("googleWebClientId")
+    .orElse(providers.environmentVariable("GOOGLE_WEB_CLIENT_ID"))
+    .orElse(providers.environmentVariable("VITE_GOOGLE_WEB_CLIENT_ID"))
+    .getOrElse("")).trim()
 def debugGateway = configuredGateway ?: "http://10.0.2.2:4030"
 def buildConfigString = { value -> groovy.json.JsonOutput.toJson(value) }
 
@@ -95,6 +99,7 @@ android {
         versionCode 1
         versionName "1.0"
         buildConfigField "String", "GATEWAY_URL", buildConfigString(configuredGateway)
+        buildConfigField "String", "GOOGLE_WEB_CLIENT_ID", buildConfigString(configuredGoogleWebClientId)
     }
     signingConfigs {
         debug {
@@ -158,10 +163,25 @@ tasks.named("preBuild").configure {
 dependencies {
     // The version of react-native is set by the React Native Gradle Plugin
     implementation("com.facebook.react:react-android")
+    implementation("com.google.firebase:firebase-messaging:24.1.0")
+    implementation("androidx.credentials:credentials:1.5.0")
+    implementation("androidx.credentials:credentials-play-services-auth:1.5.0")
+    implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
 
     if (hermesEnabled.toBoolean()) {
         implementation("com.facebook.react:hermes-android")
     } else {
         implementation jscFlavor
     }
+}
+
+try {
+    def servicesJSON = file("google-services.json")
+    if (servicesJSON.isFile() && servicesJSON.text.trim()) {
+        apply plugin: "com.google.gms.google-services"
+    } else {
+        logger.info("google-services.json not found, google-services plugin not applied. Push notifications disabled.")
+    }
+} catch (Exception e) {
+    logger.info("google-services.json not found, google-services plugin not applied. Push notifications disabled.")
 }
