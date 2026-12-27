@@ -3,6 +3,7 @@ import {
   Alert,
   AppState,
   Image,
+  Keyboard,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -25,6 +26,7 @@ import { settingsFullMessages } from '../i18n/learner';
 import { liveCallMessages } from '../i18n/messages';
 import { useUiLanguage } from '../i18n';
 import { DetailButton, DetailCard, DetailField, DetailPage, DetailText } from '../more/DetailParts';
+import { SocialPushCard } from '../push/PushPromptCard';
 import { theme } from '../theme';
 import { CuIcon } from '../ui/CuIcon';
 import { AvatarCircle } from './FriendParts';
@@ -227,6 +229,7 @@ export function InboxPage({ onBack, open }: SocialProps) {
         <DetailButton label={t('list.requests')} onPress={() => open('/ban-be/tim')} />
         <DetailButton label={items ? (lang === 'en' ? 'Refresh' : 'Làm mới') : t('retry')} disabled={action.busy} onPress={() => load()} />
       </View>
+      <SocialPushCard />
     </DetailPage>
   );
 }
@@ -578,6 +581,14 @@ export function ConversationPage({ cid, onBack, open }: ChatProps) {
   }, []);
 
   useEffect(() => {
+    const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const sub = Keyboard.addListener(showEvent, () => {
+      if (atBottomRef.current) toBottom();
+    });
+    return () => sub.remove();
+  }, [toBottom]);
+
+  useEffect(() => {
     const last = messages[messages.length - 1];
     const key = `${last?.id ?? ''}:${pending.length}`;
     if (key === seenRef.current.lastKey) return;
@@ -880,8 +891,9 @@ export function ConversationPage({ cid, onBack, open }: ChatProps) {
 
   return (
     <KeyboardAvoidingView
+      testID="social-chat-avoiding"
       style={chatStyles.screen}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      behavior="padding"
     >
       {/* Header gọn kiểu .chat-head */}
       <View testID="chat-head" style={chatStyles.head}>

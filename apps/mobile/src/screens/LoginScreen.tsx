@@ -3,12 +3,14 @@ import {
   ActivityIndicator,
   Keyboard,
   Linking,
+  Pressable,
   ScrollView,
   StyleSheet,
   Text,
   TextInput,
   View,
 } from 'react-native';
+import Svg, { Path } from 'react-native-svg';
 import {
   PASSWORD_MIN,
   UsernameSchema,
@@ -30,21 +32,35 @@ import {
   authErrorMessage,
   checkAuth,
   currentUser,
+  isGoogleSignInAvailable,
   login,
   logout,
+  mergeAccount,
   register,
   session,
+  signInWithGoogle,
   type AuthUser,
 } from '../auth/session';
 import { accountMessages } from '../i18n/account';
 import { learnerFullMessages } from '../i18n/learner';
 import { spotlightMessages } from '../i18n/shell';
 import { useUiLanguage } from '../i18n';
-import { requestSignOut } from '../sync/syncEngine';
+import { flush, pullAndReplace, requestSignOut } from '../sync/syncEngine';
 import { theme } from '../theme';
 
 type Tab = 'login' | 'register';
-type Action = Tab | 'check' | 'logout' | 'restore';
+type Action = Tab | 'google' | 'merge' | 'discard' | 'check' | 'logout' | 'restore';
+
+function GoogleLogo() {
+  return (
+    <Svg width={20} height={20} viewBox="0 0 48 48" accessible={false}>
+      <Path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.5 5.4 2.6 13.2l7.9 6.1C12.4 13.6 17.7 9.5 24 9.5z" />
+      <Path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.6 5.9c4.4-4.1 7-10.1 7-17.6z" />
+      <Path fill="#FBBC05" d="M10.5 28.7A14.5 14.5 0 0 1 9.5 24c0-1.6.3-3.2.8-4.7l-7.9-6.1A24 24 0 0 0 0 24c0 3.9.9 7.5 2.6 10.8l7.9-6.1z" />
+      <Path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.6-5.9c-2.1 1.4-4.9 2.3-8.3 2.3-6.3 0-11.6-4.1-13.5-9.8l-7.9 6.1C6.5 42.6 14.6 48 24 48z" />
+    </Svg>
+  );
+}
 
 const randomSource = (
   globalThis as typeof globalThis & {
@@ -92,11 +108,14 @@ export function LoginScreen({ initialTab = 'login', open, onBack }: {
   const [password, setPassword] = useState('');
   const [suggested, setSuggested] = useState(false);
   const [backupCode, setBackupCode] = useState<string>();
+  const [mergeTicket, setMergeTicket] = useState<string>();
   const [restoreAt, setRestoreAt] = useState<string>();
   const [usernameError, setUsernameError] = useState<string>();
   const [passwordError, setPasswordError] = useState<string>();
   const [error, setError] = useState<string>();
+  const [googleError, setGoogleError] = useState<string>();
   const [notice, setNotice] = useState<string>();
+  const googleEnabled = isGoogleSignInAvailable();
   const usernameInput = useRef<ComponentRef<typeof TextInput>>(null);
   const passwordInput = useRef<ComponentRef<typeof TextInput>>(null);
   const running = useRef(false);
@@ -142,17 +161,37 @@ export function LoginScreen({ initialTab = 'login', open, onBack }: {
     setSuggested(false);
   };
 
+  const googleErrorText = (err: unknown): string | undefined => {
+    if (!(err instanceof AuthError)) return t('errGoogleFailed');
+    if (err.code === 'google_cancelled') return undefined;
+    if (err.kind === 'offline' || err.kind === 'timeout') return t('errNetwork');
+    if (err.kind === 'quota' || err.code === 'rate_limited') return t('errRateLimited');
+    if (err.status === 503 || err.code === 'provider_unavailable') return t('errGoogleUnavailable');
+    switch (err.code) {
+      case 'google_no_account': return t('errGoogleNoAccount');
+      case 'invalid_credentials': return t('errGoogleCredentials');
+      case 'identity_in_use': return t('errInUse');
+      case 'account_locked': return t('errLocked');
+      case 'account_pending_deletion': return t('errPendingDeletion');
+      case 'merge_ticket_invalid': return t('errTicket');
+      default: return t('errGoogleFailed');
+    }
+  };
+
   const run = async (action: Action, work: () => Promise<void>) => {
     if (running.current) return;
     running.current = true;
     setBusyAction(action);
     setError(undefined);
+    setGoogleError(undefined);
     setNotice(undefined);
     try {
       await work();
     } catch (err) {
       const code = err instanceof AuthError ? err.code : undefined;
-      if (action === 'register' && code === 'username_taken') {
+      if (action === 'google') {
+        setGoogleError(googleErrorText(err));
+      } else if (action === 'register' && code === 'username_taken') {
         setUsernameError(t('errUsernameTaken'));
         usernameInput.current?.focus();
       } else if (action === 'register' && code === 'weak_password') {
@@ -173,6 +212,47 @@ export function LoginScreen({ initialTab = 'login', open, onBack }: {
       running.current = false;
       setBusyAction(null);
     }
+  };
+
+  const handleGoogleSignIn = () =>
+    run('google', async () => {
+      const result = await signInWithGoogle();
+      if (result.status === 'needs_merge') {
+        setMergeTicket(result.mergeTicket);
+        scroll.current?.scrollTo({ y: 0, animated: false });
+        return;
+      }
+      if (result.restorable) {
+        setRestoreAt(result.restorable.deleteAt);
+        return;
+      }
+      setUser(await currentUser());
+      setNotice(lang === 'en' ? 'Signed in.' : 'Đăng nhập thành công.');
+      scroll.current?.scrollTo({ y: 0, animated: false });
+    });
+
+  const handleMergeChoice = (strategy: 'merge' | 'discard_device') => {
+    if (!mergeTicket) return;
+    const ticket = mergeTicket;
+    return run(strategy === 'merge' ? 'merge' : 'discard', async () => {
+      let signedInRestorable: string | undefined;
+      if (strategy === 'merge') {
+        // Đẩy hàng đợi cục bộ lên khách TRƯỚC khi gọi /v1/me/merge (khớp Gateway).
+        await flush({ pull: true }).catch(() => undefined);
+      }
+      await pullAndReplace(async () => {
+        const res = await mergeAccount(ticket, strategy);
+        signedInRestorable = res.restorable?.deleteAt;
+      });
+      setMergeTicket(undefined);
+      if (signedInRestorable) {
+        setRestoreAt(signedInRestorable);
+        return;
+      }
+      setUser(await currentUser());
+      setNotice(lang === 'en' ? 'Signed in.' : 'Đăng nhập thành công.');
+      scroll.current?.scrollTo({ y: 0, animated: false });
+    });
   };
 
   const submit = () => {
@@ -263,7 +343,38 @@ export function LoginScreen({ initialTab = 'login', open, onBack }: {
       keyboardShouldPersistTaps="handled"
       showsVerticalScrollIndicator={false}
     >
-      {restoreAt ? (
+      {mergeTicket ? (
+        <>
+          <AuthHero title={t('mergeTitle')} />
+          <AuthCard>
+            <Text style={authStyles.caption}>{t('mergeBody')}</Text>
+            {error && <AuthMessage error>{error}</AuthMessage>}
+            <AuthButton
+              primary
+              testID="google-merge-keep"
+              label={busyAction === 'merge' ? t('working') : t('mergeKeep')}
+              disabled={isBusy}
+              onPress={() => void handleMergeChoice('merge')}
+            />
+            <Text style={authStyles.caption}>{t('mergeKeepHint')}</Text>
+            <AuthButton
+              testID="google-merge-discard"
+              label={busyAction === 'discard' ? t('working') : t('mergeDiscard')}
+              disabled={isBusy}
+              onPress={() => void handleMergeChoice('discard_device')}
+            />
+            <Text style={authStyles.caption}>{t('mergeDiscardHint')}</Text>
+            <AuthButton
+              label={t('mergeCancel')}
+              disabled={isBusy}
+              onPress={() => {
+                setMergeTicket(undefined);
+                setError(undefined);
+              }}
+            />
+          </AuthCard>
+        </>
+      ) : restoreAt ? (
         <>
           <AuthHero title={t('restoreTitle')} />
           <AuthCard>
@@ -352,6 +463,32 @@ export function LoginScreen({ initialTab = 'login', open, onBack }: {
             intro={t('authGuestHint')}
           />
           <AuthCard>
+            {googleEnabled ? (
+              <>
+                <Pressable
+                  testID="login-google"
+                  accessibilityRole="button"
+                  accessibilityLabel={busyAction === 'google' ? t('googleBusy') : t('google')}
+                  accessibilityState={{ disabled: isBusy, busy: busyAction === 'google' }}
+                  disabled={isBusy}
+                  onPress={() => void handleGoogleSignIn()}
+                  style={({ pressed }) => [
+                    styles.googleButton,
+                    isBusy && styles.googleDisabled,
+                    pressed && !isBusy && styles.googlePressed,
+                  ]}
+                >
+                  <GoogleLogo />
+                  <Text style={styles.googleText}>
+                    {busyAction === 'google' ? t('googleBusy') : t('google')}
+                  </Text>
+                </Pressable>
+                {googleError ? <AuthMessage error>{googleError}</AuthMessage> : null}
+                <Text accessible={false} style={[authStyles.caption, styles.orLine]}>
+                  {t('or')}
+                </Text>
+              </>
+            ) : null}
             <View accessibilityRole="tablist" style={authStyles.row}>
               <AuthButton
                 label={labels.login}
@@ -476,7 +613,7 @@ export function LoginScreen({ initialTab = 'login', open, onBack }: {
           </AuthCard>
         </>
       )}
-      {onBack && !restoreAt && <AuthButton label={ts('back')} disabled={isBusy} onPress={onBack} />}
+      {onBack && !restoreAt && !mergeTicket && <AuthButton label={ts('back')} disabled={isBusy} onPress={onBack} />}
     </ScrollView>
   );
 }
@@ -503,4 +640,26 @@ const styles = StyleSheet.create({
   },
   policy: { textAlign: 'center' },
   link: { textDecorationLine: 'underline' },
+  googleButton: {
+    minHeight: 48,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+    borderRadius: theme.radius.md,
+    borderWidth: 1,
+    borderColor: theme.colors.lineStrong,
+    backgroundColor: '#FFFFFF',
+    paddingHorizontal: 14,
+  },
+  googleDisabled: { opacity: 0.6 },
+  googlePressed: { backgroundColor: theme.colors.surface2 },
+  googleText: {
+    fontFamily: fonts.sansBold,
+    fontSize: 15,
+    color: theme.colors.ink,
+  },
+  orLine: {
+    textAlign: 'center',
+  },
 });

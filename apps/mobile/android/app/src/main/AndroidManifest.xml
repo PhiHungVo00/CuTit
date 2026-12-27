@@ -26,6 +26,14 @@
       android:usesCleartextTraffic="${usesCleartextTraffic}"
       android:supportsRtl="true">
       <receiver android:name=".study.StudyReminderReceiver" android:exported="false" />
+      <service android:name=".push.CuTitFirebaseMessagingService" android:exported="false">
+        <intent-filter>
+          <action android:name="com.google.firebase.MESSAGING_EVENT" />
+        </intent-filter>
+      </service>
+      <meta-data
+        android:name="com.google.firebase.messaging.default_notification_channel_id"
+        android:value="messages" />
       <provider
         android:name="androidx.core.content.FileProvider"
         android:authorities="${applicationId}.account-export"
@@ -53,6 +61,7 @@
             <data android:scheme="becutit" android:host="chat" />
             <data android:scheme="becutit" android:host="call" />
             <data android:scheme="becutit" android:host="moi" />
+            <data android:scheme="becutit" android:host="app" />
         </intent-filter>
       </activity>
     </application>
