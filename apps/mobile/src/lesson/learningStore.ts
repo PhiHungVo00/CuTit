@@ -1,3 +1,4 @@
+import { getContentVersion } from '../content/source';
 /**
  * Kho lưu tiến độ học và thẻ SM-2 trên thiết bị (AsyncStorage),
  * dùng lại thuật toán A4 `calculateSM2` từ `@vietlearning/shared`
@@ -7,7 +8,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { calculateSM2 } from '@vietlearning/shared';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import type { Dialect } from '../audio/playSample';
-import { COURSE, TONES, type ToneId } from './contentData';
+import { getCourse, TONES, type ToneId } from './contentData';
 import type { SessionState } from './lessonSession';
 
 const STORAGE_KEY = 'cutit_rn_learning_v1';
@@ -97,7 +98,7 @@ export interface LearningState {
   toneWeek: ToneWeek | null;
   onboarding?: { goal: string; nativeLang: string; dialect: Dialect; level: number; skipIntro: boolean };
   lessonsDone: number;
-  drafts: Record<string, SessionState>;
+  drafts: Record<string, SessionState & { contentVersion?: number }>;
   freezes: number;
   frozenDays: string[];
   mistakes: { key: string; at: string }[];
@@ -472,7 +473,7 @@ function updateBadges(now = new Date()) {
     return stats && stats.n >= TONE_MIN_TRIES && stats.sum / stats.n >= TONE_MASTERY;
   })) grant('tones80');
   if (Object.keys(state.testedOut).length) grant('testout');
-  for (const unit of COURSE.units.filter(item => item.group !== 'intro')) {
+  for (const unit of getCourse().units.filter(item => item.group !== 'intro')) {
     const lessons = unit.lessons.filter(lesson => !lesson.roleplay);
     if (state.testedOut[unit.id] || (lessons.length && lessons.every(lesson => state.lessons[lesson.id]))) {
       grant('unit:' + unit.id);
@@ -650,12 +651,14 @@ function hydrate(): Promise<void> {
 
 export async function loadLessonDraft(lessonId: string): Promise<SessionState | undefined> {
   await hydrate();
-  return state.drafts[lessonId];
+  const draft = state.drafts[lessonId];
+  return draft && (draft.contentVersion ?? 0) === getContentVersion() ? draft : undefined;
 }
 
 export function saveLessonDraft(lessonId: string, draft: SessionState): void {
+  const contentVersion = getContentVersion();
   runMutation(() => {
-    state = { ...state, drafts: { ...state.drafts, [lessonId]: draft } };
+    state = { ...state, drafts: { ...state.drafts, [lessonId]: { ...draft, contentVersion } } };
   });
 }
 
@@ -803,7 +806,7 @@ export function completeLesson(
       ...state,
       drafts,
       lessonsDone: nextDone,
-      advancedQuestDay: !prev && !COURSE.units.some(unit => state.testedOut[unit.id] &&
+      advancedQuestDay: !prev && !getCourse().units.some(unit => state.testedOut[unit.id] &&
         unit.lessons.some(lesson => lesson.id === lessonId)) ? today : state.advancedQuestDay,
       freezes: nextFreezes,
       lessons: {

@@ -44,8 +44,8 @@ import React from 'react';
 import ReactTestRenderer, { act } from 'react-test-renderer';
 import { setUiLanguage } from '../src/i18n';
 import {
-  COURSE,
-  LETTERS,
+  getCourse,
+  getLetters,
   findLetter,
   findSyllable,
   lessonSupported,
@@ -109,7 +109,7 @@ const DICTATION_IDS = ['u0dl14', 'u0el16', 'u0fl13', 'u0gl8'] as const;
 describe('dictation lessons & homophone filtering', () => {
   it('includes dictation lessons u0dl14, u0el16, u0fl13, u0gl8 and supports them', () => {
     for (const id of DICTATION_IDS) {
-      const unit = COURSE.units.find(u => u.lessons.some(l => l.id === id));
+      const unit = getCourse().units.find(u => u.lessons.some(l => l.id === id));
       const lesson = unit?.lessons.find(l => l.id === id);
       expect(lesson).toBeDefined();
       expect(lesson?.title).toBe('Chính tả');
@@ -135,7 +135,7 @@ describe('dictation lessons & homophone filtering', () => {
       return centralSouthRimes[adj] ?? adj;
     };
     for (const id of DICTATION_IDS) {
-      const lesson = COURSE.units
+      const lesson = getCourse().units
         .flatMap(u => u.lessons)
         .find(l => l.id === id)!;
       for (const dialect of ['north', 'central', 'south'] as const) {
@@ -263,8 +263,8 @@ describe('isListening and holdKindOf', () => {
 });
 
 describe('AssembleExerciseView', () => {
-  const cLetter = LETTERS.find(l => l.glyph === 'c')!;
-  const kLetter = LETTERS.find(l => l.glyph === 'k')!;
+  const cLetter = getLetters().find(l => l.glyph === 'c')!;
+  const kLetter = getLetters().find(l => l.glyph === 'k')!;
   const cSyllable = findSyllable('y43') ?? {
     id: 'y43',
     onset: cLetter.id,

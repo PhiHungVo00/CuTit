@@ -6,7 +6,7 @@ import { settingsFullMessages } from '../i18n/learner';
 import { useUiLanguage } from '../i18n';
 import { theme } from '../theme';
 import { CuIcon } from '../ui/CuIcon';
-import { COURSE, testOutSupported } from './contentData';
+import { getCourse, testOutSupported } from './contentData';
 import { finishTestOut, loadLessonDraft, saveLessonDraft } from './learningStore';
 import { refKey, resumePending, summarizeSession, type SessionState } from './lessonSession';
 import { SessionRunner } from './SessionRunner';
@@ -29,7 +29,7 @@ export function TestOutScreen({ unitId, onBack, onOpen }: {
   const t = pathFullMessages.useT();
   const ts = settingsFullMessages.useT();
   const lang = useUiLanguage();
-  const unit = COURSE.units.find(item => item.id === unitId);
+  const unit = getCourse().units.find(item => item.id === unitId);
   const count = unit?.testOut.filter(ref => ref.type !== 'teach' && ref.type !== 'trace').length ?? 0;
   const visible = Boolean(unit && count && testOutSupported(unit.id) && (unit.group !== 'intro' || unit.reviewed));
   const saveKey = 'kiem-tra:' + unitId;

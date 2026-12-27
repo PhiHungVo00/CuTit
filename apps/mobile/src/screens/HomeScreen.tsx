@@ -21,7 +21,7 @@ import { pathFullMessages } from '../i18n/lesson';
 import { pathMessages, shellMessages } from '../i18n/messages';
 import { useUiLanguage } from '../i18n';
 import { BubbleIntro } from '../shell/BubbleIntro';
-import { COURSE_UNITS, type CourseLesson, type CourseUnit } from '../shell/courseData';
+import { getCourseUnits, type CourseLesson, type CourseUnit } from '../shell/courseData';
 import { lessonSupported } from '../lesson/contentData';
 import { theme } from '../theme';
 import { useDeviceSettings, useReduceMotion } from '../more/deviceSettings';
@@ -248,10 +248,11 @@ export function HomeScreen({ onAskCuTit, onOpenRoute, showBubble = true, onDismi
   const [bubbleVisible, setBubbleVisible] = useState(true);
   const [mapWidth, setMapWidth] = useState(380);
 
-  const hasUnsupportedLessons = COURSE_UNITS.some(unit =>
+  const courseUnits = getCourseUnits();
+  const hasUnsupportedLessons = courseUnits.some(unit =>
     unit.lessons.some(lesson => !lessonSupported(lesson.id)),
   );
-  const visibleUnits = COURSE_UNITS.filter(
+  const visibleUnits = courseUnits.filter(
     unit => unit.lessons.length === 0 || unit.lessons.some(lesson => lessonSupported(lesson.id)),
   );
   const skipIntro = learning.onboarding?.skipIntro || visibleUnits.some(unit => !unit.group &&
@@ -260,7 +261,9 @@ export function HomeScreen({ onAskCuTit, onOpenRoute, showBubble = true, onDismi
     unit.lessons.some(lesson => lessonSupported(lesson.id) && !learning.lessons[lesson.id]));
   const currentChapter = nextChapter < 0 ? Math.max(0, visibleUnits.length - 1) : nextChapter;
   const chapterIndex = Math.min(pickedChapter ?? currentChapter, Math.max(0, visibleUnits.length - 1));
-  const chapter: CourseUnit = visibleUnits[chapterIndex] ?? visibleUnits[0] ?? COURSE_UNITS[0];
+  const chapter: CourseUnit = visibleUnits[chapterIndex] ?? courseUnits[0] ?? {
+    id: '', level: 'A1', title: '', titleEn: '', hasTestOut: false, lessons: [],
+  };
   const unitName = (u: CourseUnit) => (lang === 'en' ? u.titleEn : u.title);
   const lessonName = (l: CourseLesson) => (lang === 'en' ? l.titleEn : l.title);
   const chapterNo = chapterIndex + 1;
@@ -743,7 +746,7 @@ export function HomeScreen({ onAskCuTit, onOpenRoute, showBubble = true, onDismi
         />
       )}
 
-      {/* Bảng chọn chương (dữ liệu từ COURSE_UNITS) */}
+      {/* Bảng chọn chương */}
       <Modal
         visible={pickerOpen}
         transparent

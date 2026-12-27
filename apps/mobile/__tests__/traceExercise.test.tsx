@@ -26,7 +26,7 @@ import strokesData from '../../../packages/exercises/src/trace/strokes.json';
 import { TRACE_GLYPHS as WEB_TRACE_GLYPHS } from '../../../packages/content/src/course/course';
 import { setUiLanguage } from '../src/i18n';
 import {
-  COURSE,
+  getCourse,
   RN_APP_BUILD,
   TRACE_GLYPHS,
   findLetter,
@@ -266,7 +266,7 @@ describe('trace parity, assemble dialect filtering, and lessonMinBuilds', () => 
   });
 
   it('trace-only lesson completes with 0 graded questions and 0 skipped', () => {
-    const u0al7 = COURSE.units[0].lessons.find(l => l.id === 'u0al7')!;
+    const u0al7 = getCourse().units[0].lessons.find(l => l.id === 'u0al7')!;
     expect(u0al7.exercises.every(isCard)).toBe(true);
     let state = startSession(u0al7.exercises);
     while (!state.done) {
@@ -291,7 +291,7 @@ describe('trace parity, assemble dialect filtering, and lessonMinBuilds', () => 
       central: [['d', 'gi', 'r'], ['s', 'x'], ['ch', 'tr']],
       south: [['v', 'd', 'gi', 'r'], ['s', 'x'], ['ch', 'tr']],
     } as const;
-    const introRefs = COURSE.units
+    const introRefs = getCourse().units
       .filter(isIntroUnit)
       .flatMap(u => u.lessons.flatMap(l => l.exercises))
       .filter(r => r.type === 'assemble');
