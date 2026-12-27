@@ -5,7 +5,7 @@
  * để Vite đóng gói Web Worker phân tích thanh điệu bằng `new URL(..., import.meta.url)`.
  */
 export type { ExerciseItem, ExerciseResult, ChoiceVariant, ExerciseRef, StoryItemLine, StoryItemQuestion } from './types';
-export { buildItem, refKey, parseRefKey, isResolvable, rng } from './build';
+export { buildItem, refKey, parseRefKey, isResolvable, rng, summarizeExercises } from './build';
 export { ExerciseView } from './ExerciseView';
 export { answerFeedback, FeedbackMascot } from './feedback';
 export { ChoiceExercise } from './choice/ChoiceExercise';

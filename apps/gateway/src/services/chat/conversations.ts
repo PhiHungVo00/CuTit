@@ -233,7 +233,7 @@ export async function listConversations(
 
 const encodeCursor = (at: Date, id: string): string => Buffer.from(`${at.toISOString()}|${id}`).toString('base64url');
 const CURSOR_ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?Z$/;
-const CURSOR_UUID = z.string().uuid();
+const CURSOR_UUID = z.guid();
 function decodeCursor(c?: string): { at: Date; id: string } | null {
   if (!c) return null;
   const bad = () => new GatewayError(400, 'invalid_request', 'Cursor không hợp lệ');

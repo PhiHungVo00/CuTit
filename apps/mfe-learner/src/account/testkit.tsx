@@ -78,7 +78,7 @@ function Where() {
 
 export function renderAt(ui: ReactElement, path = '/dang-nhap') {
   return render(
-    <MemoryRouter initialEntries={[path]}>
+    <MemoryRouter initialEntries={[path]} useTransitions={false}>
       <Routes>
         <Route path="*" element={ui} />
       </Routes>
