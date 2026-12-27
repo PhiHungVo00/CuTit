@@ -9,7 +9,7 @@ import { parseOr400, respond } from '../lib/validate.js';
 import { GatewayError, requireUserId } from '../pipeline/RequestPipeline.js';
 import { assertDmReachable, dmPeerOf, getMembership } from '../services/chat/conversations.js';
 import { assertEligible, closedChatEligibility, type ChatEligibilityFn } from '../services/chat/eligibility.js';
-import { ChatBlobMeter, SNIFF_BYTES, attachmentUrl, discardFreshAttachment, runChatBlobMaintenance, saveAttachment, type UploadMeta } from '../services/chat/attachments.js';
+import { ChatBlobMeter, SNIFF_BYTES, attachmentUrl, discardFreshAttachment, runChatBlobMaintenance, saveAttachment, sniffAttachment, type UploadMeta } from '../services/chat/attachments.js';
 import { CHAT_BLOB_URL_PATH, createChatBlobUrlSigner } from '../services/chat/blobUrl.js';
 
 export interface ChatAttachmentDeps extends RouteDeps {
@@ -176,13 +176,18 @@ export const chatAttachmentRoutes: FastifyPluginAsync<ChatAttachmentDeps> = asyn
             head.push(r.value);
             headLen += r.value.length;
           }
+          const first = Buffer.concat(head);
+          const attachment = sniffAttachment(first);
+          if (attachment && !(await settings.enabled(attachment.media === 'image' ? 'chatImages' : 'chatVoice'))) {
+            throw attachmentInvalid('Tính năng gửi ảnh hoặc tin thoại đang tạm ngưng');
+          }
           result = await saveAttachment(
             { db: d, blob, meter, capBytes, onWarning: (u) => req.log.warn({ usedBytes: u.usedBytes, capBytes: u.capBytes, ratio: u.ratio }, 'chat_blob_storage_80pct') },
             {
               userId,
               conversationId: meta.cid,
               meta: meta as UploadMeta,
-              first: Buffer.concat(head),
+              first,
               rest: ended ? null : it,
               isAborted: () => req.raw.readableAborted || req.raw.aborted,
               now: clock()
