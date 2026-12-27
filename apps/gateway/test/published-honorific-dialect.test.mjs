@@ -149,7 +149,7 @@ test('phát hành cập nhật a6 tình huống, chấm xưng hô/phương ngữ
     { id: 'd3', kind: 'dialect_entry', rev: 1, status: 'approved', origin: 'manual', doc: d3Next, editedAt: clock.now, reviewedAt: clock.now },
   ]);
 
-  const preview = await previewRelease(db);
+  const preview = await previewRelease(db, { blob });
   assert.ok(preview.changedUnits.some((u) => u.id === 'u1'));
   assert.equal(preview.sharedChanged, true);
 

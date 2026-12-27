@@ -11,11 +11,14 @@ import { validateDoc } from './ItemFields';
 
 const NOW = '2026-12-25T10:00:00.000Z';
 
+const HASH = 'a'.repeat(64);
+
 function makeEntry(over: Partial<AuthoringContentEntry> & Pick<AuthoringContentEntry, 'id' | 'kind' | 'doc'>): AuthoringContentEntry {
   return {
     rev: 1,
     status: 'draft',
     origin: 'manual',
+    hash: HASH,
     editedByShort: 'editor01',
     editedAt: NOW,
     reviewedByShort: null,
@@ -39,10 +42,12 @@ function makeMockClient() {
     contentSearchFluent: vi.fn(),
     contentCreateFluent: vi.fn(),
     contentUploadImage: vi.fn(),
+    contentMediaPreview: vi.fn(async () => new Blob(['img'], { type: 'image/webp' })),
     contentAudio: vi.fn(async () => ({ items: [] })),
     contentAudioUpload: vi.fn(),
     contentAudioReview: vi.fn(),
     contentAudioSynthesize: vi.fn(),
+    contentAudioPreview: vi.fn(async () => new Blob(['wav'], { type: 'audio/wav' })),
     learnerContent: {
       list: vi.fn(async (): Promise<ItemListResponse> => ({ items: [], total: 0 })),
       detail: vi.fn(),
@@ -137,12 +142,12 @@ describe('contentApi và nhãn cho roleplay_scenario / culture_card', () => {
     expect(client.contentCreate).toHaveBeenCalledWith({ kind: 'word', doc: { vi: 'táo', en: 'apple' } });
 
     await api.detail('sc-1');
-    await api.update('sc-1', scenarioDoc, 1);
-    await api.transition('sc-1', 'submit');
+    await api.update('sc-1', scenarioDoc, 1, HASH);
+    await api.transition('sc-1', 'submit', { baseHash: HASH });
     await api.deprecate('sc-1');
     expect(client.learnerContent.detail).toHaveBeenCalledWith('sc-1');
-    expect(client.learnerContent.update).toHaveBeenCalledWith('sc-1', { doc: scenarioDoc, baseRev: 1 });
-    expect(client.learnerContent.transition).toHaveBeenCalledWith('sc-1', 'submit', undefined);
+    expect(client.learnerContent.update).toHaveBeenCalledWith('sc-1', { doc: scenarioDoc, baseRev: 1, baseHash: HASH });
+    expect(client.learnerContent.transition).toHaveBeenCalledWith('sc-1', 'submit', { baseHash: HASH });
     expect(client.learnerContent.deprecate).toHaveBeenCalledWith('sc-1');
   });
 
@@ -433,7 +438,7 @@ describe('ContentListPage với kịch bản nhập vai và thẻ văn hóa', ()
       </I18nProvider>,
     );
     fireEvent.click(screen.getByRole('button', { name: 'Gửi duyệt' }));
-    await waitFor(() => expect(client.learnerContent.transition).toHaveBeenCalledWith('cc-2', 'submit', undefined));
+    await waitFor(() => expect(client.learnerContent.transition).toHaveBeenCalledWith('cc-2', 'submit', { baseHash: HASH }));
     expect(await screen.findByText('Chờ duyệt')).toBeTruthy();
     unmount();
 
@@ -446,7 +451,7 @@ describe('ContentListPage với kịch bản nhập vai và thẻ văn hóa', ()
     fireEvent.click(screen.getByRole('button', { name: 'Trả về' }));
     fireEvent.change(screen.getByLabelText('Lý do trả về'), { target: { value: 'Bổ sung ví dụ' } });
     fireEvent.click(screen.getByRole('button', { name: 'Xác nhận trả về' }));
-    await waitFor(() => expect(client.learnerContent.transition).toHaveBeenCalledWith('cc-2', 'reject', { reason: 'Bổ sung ví dụ' }));
+    await waitFor(() => expect(client.learnerContent.transition).toHaveBeenCalledWith('cc-2', 'reject', { baseHash: HASH, reason: 'Bổ sung ví dụ' }));
     expect(await screen.findByText(/Bổ sung ví dụ/)).toBeTruthy();
     second.unmount();
 
@@ -457,7 +462,7 @@ describe('ContentListPage với kịch bản nhập vai và thẻ văn hóa', ()
       </I18nProvider>,
     );
     fireEvent.click(screen.getByRole('button', { name: 'Duyệt' }));
-    await waitFor(() => expect(client.learnerContent.transition).toHaveBeenCalledWith('cc-2', 'approve', undefined));
+    await waitFor(() => expect(client.learnerContent.transition).toHaveBeenCalledWith('cc-2', 'approve', { baseHash: HASH }));
     fireEvent.click(await screen.findByRole('button', { name: 'Ngừng dùng' }));
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Xác nhận ngừng dùng' }));
     await waitFor(() => expect(client.learnerContent.deprecate).toHaveBeenCalledWith('cc-2'));
@@ -741,6 +746,7 @@ describe('ContentListPage và ItemEditor cho honorific_pair, dialect_entry và a
         reviewed: true,
       },
       baseRev: 1,
+      baseHash: HASH,
     }));
     expect(await screen.findByText('page-terms · Bản 2')).toBeTruthy();
   });

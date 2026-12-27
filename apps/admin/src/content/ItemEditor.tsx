@@ -1,10 +1,9 @@
-import { useId, useState, type ReactNode } from 'react';
+import { useEffect, useId, useState, type ReactNode } from 'react';
 import { Button } from '@vietlearning/ui';
 import type { ContentEntry, StaffRoleValue } from '@vietlearning/contracts/api';
 import { MediaAssetSchema, type AuthoringContentKind } from '@vietlearning/contracts/course';
 import { useI18n } from '../i18n';
 import { CaseDialog, OpsGlyph } from '../ops';
-import { GATEWAY_URL } from '../session';
 import { contentError, type ContentApi, type ItemDetail } from './api';
 import { isEditableKind, initialDoc, ItemFields, validateDoc, type Doc } from './ItemFields';
 import { appPageLabels, kindLabels, statusLabels } from './labels';
@@ -48,12 +47,29 @@ export function ItemEditor({ api, roles, kind, detail, onSaved, onRemoved, child
   const errors = validateDoc(kind, doc, creating);
   const fieldErrors = Object.fromEntries(Object.entries(errors).map(([name, key]) => [name, t(key)]));
   const searching = Object.values(pending).some(Boolean);
-  const review = !isMedia && current?.status === 'in_review' && mayReview;
+  const review = current?.status === 'in_review' && mayReview;
   const canDeprecate = Boolean(current && current.status === 'approved' && !current.deprecated && kind !== 'course' && kind !== 'app_page' && mayReview);
-  const submitting = !isMedia && current?.status === 'draft' && !current.deprecated && canEditContent(roles);
+  const submitting = current?.status === 'draft' && !current.deprecated && canEditContent(roles);
   const needsApproval = isMedia && current && current.status !== 'approved';
   const blockedSave = busy || !editable || (!changed && !creating && !needsApproval) || Object.keys(errors).length > 0 || searching;
   const media = isMedia ? MediaAssetSchema.safeParse(doc).data : undefined;
+  const mediaFile = media?.file;
+  const [mediaSrc, setMediaSrc] = useState<string>();
+  useEffect(() => {
+    let alive = true;
+    let url: string | undefined;
+    setMediaSrc(undefined);
+    if (!mediaFile) return;
+    void api.previewMedia(mediaFile).then((blob) => {
+      if (!alive) return;
+      url = URL.createObjectURL(blob);
+      setMediaSrc(url);
+    }, () => { /* ảnh chưa có tệp: ẩn khung ảnh */ });
+    return () => {
+      alive = false;
+      if (url) URL.revokeObjectURL(url);
+    };
+  }, [api, mediaFile]);
   const audioText = audioTextFor(kind, doc);
   const titleField = kind === 'unit' || kind === 'roleplay_scenario' || kind === 'culture_card' || kind === 'story' || kind === 'dialogue'
     ? doc[lang === 'en' ? 'titleEn' : 'title']
@@ -158,8 +174,8 @@ export function ItemEditor({ api, roles, kind, detail, onSaved, onRemoved, child
       </div>
       {current && <span className={`badge ${statusClass(current.status)}`}>{t(statusLabels[current.status])}</span>}
     </header>
-    {media?.file && <img key={media.file} className="content-media" loading="lazy"
-      src={`${GATEWAY_URL.replace(/\/$/, '')}/media/${media.file}`} alt={lang === 'en' ? media.altEn : media.altVi}
+    {mediaFile && mediaSrc && <img key={mediaFile} className="content-media" loading="lazy"
+      src={mediaSrc} alt={lang === 'en' ? media.altEn : media.altVi}
       onError={(event) => { event.currentTarget.hidden = true; }} />}
     {current?.origin === 'import:ai' && current.status !== 'approved' && <p><span className="badge st-received">{t('contentAi')}</span></p>}
     {current?.deprecated && <p><span className="badge">{t('contentDeprecated')}</span></p>}
@@ -168,7 +184,7 @@ export function ItemEditor({ api, roles, kind, detail, onSaved, onRemoved, child
     <form onSubmit={(event) => {
       event.preventDefault();
       if (blockedSave) return;
-      if (current) void run(() => api.update(current.id, doc, current.rev));
+      if (current) void run(() => api.update(current.id, doc, current.rev, current.hash));
       else if (kind !== 'course' && kind !== 'app_page') void run(() => api.create({ kind, doc }));
     }}>
       {form && <fieldset disabled={!editable || busy} className="content-fieldset">
@@ -189,9 +205,9 @@ export function ItemEditor({ api, roles, kind, detail, onSaved, onRemoved, child
       <div className="row gap content-actions">
         {editable && <Button type="submit" variant={kind === 'course' ? 'secondary' : 'primary'} disabled={blockedSave}>{saveLabel ?? t(creating ? 'contentCreate' : 'contentSave')}</Button>}
         {submitting && <Button type="button" variant="secondary" disabled={busy || changed || searching}
-          onClick={() => void run(() => api.transition(current.id, 'submit'))}>{t('contentSubmit')}</Button>}
+          onClick={() => void run(() => api.transition(current.id, 'submit', { baseHash: current.hash }))}>{t('contentSubmit')}</Button>}
         {review && <>
-          <Button type="button" disabled={busy} onClick={() => void run(() => api.transition(current.id, 'approve'))}>{t('contentApprove')}</Button>
+          <Button type="button" disabled={busy} onClick={() => void run(() => api.transition(current.id, 'approve', { baseHash: current.hash }))}>{t('contentApprove')}</Button>
           <Button type="button" variant="secondary" disabled={busy} onClick={() => setReason(reason === undefined ? '' : undefined)}>{t('contentReject')}</Button>
         </>}
         {canDeprecate && <Button type="button" variant="secondary" disabled={busy} onClick={() => setConfirmDeprecate(true)}>{t('contentDeprecate')}</Button>}
@@ -199,7 +215,7 @@ export function ItemEditor({ api, roles, kind, detail, onSaved, onRemoved, child
       {review && reason !== undefined && <div className="content-group">
         <label>{t('contentReason')}<textarea rows={3} maxLength={500} value={reason} onChange={(event) => setReason(event.target.value)} /></label>
         <Button type="button" variant="secondary" disabled={busy || !reason.trim()}
-          onClick={() => void run(() => api.transition(current.id, 'reject', { reason: reason.trim() }))}>{t('contentConfirmReject')}</Button>
+          onClick={() => void run(() => api.transition(current.id, 'reject', { baseHash: current.hash, reason: reason.trim() }))}>{t('contentConfirmReject')}</Button>
       </div>}
     </form>
     {audioText && canEditContent(roles) && <AudioPanel api={api.audio} roles={roles} text={audioText} />}

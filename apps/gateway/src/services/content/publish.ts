@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto';
 import { Readable } from 'node:stream';
 import { desc, eq, sql } from 'drizzle-orm';
 import {
@@ -12,14 +11,16 @@ import {
 } from '@vietlearning/contracts/course';
 import type { PublishFailure, PublishResult, ReleasePreview } from '@vietlearning/contracts/api';
 import { schema, type Db } from '../../db/client.js';
-import { insertAdminAudit, type AdminAuditEntry } from '../admin/audit.js';
+import { insertAdminAudit, type AdminAuditEntry, type Tx } from '../admin/audit.js';
 import type { BlobStore } from '../blob/BlobStore.js';
+import { lockContentStorage } from './limits.js';
 import { loadApproved } from './repo.js';
 import { BUNDLE_FIELDS as FIELD, bundleEntries, collectRefs, exerciseRefs } from './refs.js';
+import { mediaFileExists } from './mediaFiles.js';
 import { placementBank } from '../placement/placementBank.js';
 import { MIN_QUESTIONS_PER_LEVEL } from '../placement/adaptivePlacement.js';
 import { labelOf } from './workflow.js';
-import { buildAudioMap, writeReleasePacks, type AudioMap } from './audioPacks.js';
+import { buildAudioMap, releaseAssetSource, type AudioMap } from './audioPacks.js';
 
 const { contentEntries, contentReleases } = schema;
 
@@ -30,6 +31,7 @@ type ReleaseOptions = {
   now: Date;
   /** `false` khi người gọi không có vai trò `owner`: chặn phát hành nếu `appPages` đổi. */
   canPublishAppPages?: boolean;
+  mediaDir?: string;
   audit?: Omit<AdminAuditEntry, 'targetId'>;
 };
 export type PublishOutcome =
@@ -46,21 +48,8 @@ export function hasAppPageChanges(next: AuthoringBundle, prev: AuthoringBundle |
   return stableStringify(norm(next)) !== stableStringify(norm(prev));
 }
 
-/** JSON ổn định: khóa sắp xếp, không khoảng trắng — cùng nội dung luôn cùng băm. */
-export function stableStringify(value: unknown): string {
-  if (Array.isArray(value)) return `[${value.map(stableStringify).join(',')}]`;
-  if (value && typeof value === 'object') {
-    const o = value as Record<string, unknown>;
-    return `{${Object.keys(o)
-      .filter((k) => o[k] !== undefined)
-      .sort()
-      .map((k) => `${JSON.stringify(k)}:${stableStringify(o[k])}`)
-      .join(',')}}`;
-  }
-  return JSON.stringify(value);
-}
-
-const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
+import { sha256, stableStringify } from './hash.js';
+export { stableStringify };
 
 async function putPack(blob: BlobStore, json: string): Promise<string> {
   const hash = sha256(json);
@@ -252,18 +241,23 @@ function restoreFromPrev(cand: AuthoringBundle, prev: AuthoringBundle, wantUnitO
   cand.course.units.sort((a, b) => (rank.get(a.id) ?? 1e9) - (rank.get(b.id) ?? 1e9));
 }
 
-async function latestRelease(db: Db) {
+export async function latestRelease(db: Db | Tx) {
   const [r] = await db.select().from(contentReleases).orderBy(desc(contentReleases.version)).limit(1);
   return r;
 }
 
-/** Ghi bản phát hành từ một bundle đã kiểm: gói vào kho tệp, dòng vào DB, nạp vào tiến trình Gateway. */
+/** Chốt nội dung và bản đồ âm thanh cùng số phát hành. */
 async function writeRelease(
-  db: Db,
+  tx: Tx,
   blob: BlobStore,
   bundle: AuthoringBundle,
   opts: ReleaseOptions & { rolledBackFrom?: number; audioMap?: AudioMap }
-): Promise<{ version: number; manifest: ContentManifest }> {
+): Promise<ContentManifest> {
+  const previous = await latestRelease(tx);
+  if (opts.canPublishAppPages === false && hasAppPageChanges(bundle, (previous?.snapshot as AuthoringBundle | undefined) ?? null)) {
+    throw new AppPageOwnerRequiredError();
+  }
+  const version = (previous?.version ?? 0) + 1;
   const { units, shared } = splitPacks(bundle);
   const manifestUnits: ContentManifest['units'] = {};
   let order = 0;
@@ -278,44 +272,79 @@ async function writeRelease(
   }
   const sharedHash = await putPack(blob, stableStringify(shared));
 
-  const manifest = await db.transaction(async (tx) => {
-    // Ph?t h?nh v? quay l?i d?ng c?ng kh?a khi c?p nh?t c?c ???ng d?n g?i ?nh v? ?m thanh.
-    await tx.execute(sql`lock table ${contentReleases} in share row exclusive mode`);
-    const [previous] = await tx.select({
-      version: contentReleases.version, manifest: contentReleases.manifest,
-      audioMap: contentReleases.audioMap, snapshot: contentReleases.snapshot,
-    })
-      .from(contentReleases).orderBy(desc(contentReleases.version)).limit(1);
-    if (opts.canPublishAppPages === false && hasAppPageChanges(bundle, (previous?.snapshot as AuthoringBundle | undefined) ?? null)) {
-      throw new AppPageOwnerRequiredError();
-    }
-    const version = (previous?.version ?? 0) + 1;
-    const manifest: ContentManifest = { version, publishedAt: opts.now.toISOString(), units: manifestUnits, shared: { hash: sharedHash } };
-    const audioMap = opts.audioMap ?? await buildAudioMap(tx, bundle);
-    await tx.insert(contentReleases).values({
-      version,
-      publishedAt: opts.now,
-      publishedBy: opts.actorUserId,
-      manifest,
-      rolledBackFrom: opts.rolledBackFrom ?? null,
-      snapshot: bundle,
-      audioMap
-    });
-    if (opts.audit) await insertAdminAudit(tx, { ...opts.audit, targetId: String(version) });
-    const packs = mediaPacks(bundle);
-    const previousUnits = (previous?.manifest as ContentManifest | undefined)?.units ?? {};
-    for (const unitId of Object.keys(previousUnits)) {
-      if (!packs.has(unitId)) packs.set(unitId, { items: {} });
-    }
-    const publicPacks = new Map<string, Buffer | null>();
-    for (const [unitId, pack] of packs) {
-      publicPacks.set(`content/media/packs/${unitId}.json`, Buffer.from(stableStringify(pack)));
-    }
-    await writeReleasePacks(blob, publicPacks, audioMap, (previous?.audioMap ?? {}) as AudioMap);
-    return manifest;
+  const manifest: ContentManifest = { version, publishedAt: opts.now.toISOString(), units: manifestUnits, shared: { hash: sharedHash } };
+  const audioMap = opts.audioMap ?? await buildAudioMap(tx, bundle);
+  await tx.insert(contentReleases).values({
+    version,
+    publishedAt: opts.now,
+    publishedBy: opts.actorUserId,
+    manifest,
+    rolledBackFrom: opts.rolledBackFrom ?? null,
+    snapshot: bundle,
+    audioMap
   });
-  applyToProcess(bundle, manifest);
-  return { version: manifest.version, manifest };
+  if (opts.audit) await insertAdminAudit(tx, { ...opts.audit, targetId: String(version) });
+  return manifest;
+}
+
+async function lockReleases(tx: Tx) {
+  await tx.execute(sql`lock table ${contentReleases} in share row exclusive mode`);
+}
+
+export async function releasedMediaPack(db: Db, unitId: string, version?: number) {
+  const row = await releaseAssetSource(db, version);
+  if (!row) return version === undefined ? undefined : null;
+  return mediaPacks(row.snapshot as AuthoringBundle).get(unitId) ?? (version === undefined ? undefined : null);
+}
+
+export async function isReleasedContentPack(db: Db, hash: string): Promise<boolean> {
+  const [row] = await db.select({ version: contentReleases.version }).from(contentReleases).where(sql`
+    ${contentReleases.manifest}->'shared'->>'hash' = ${hash}
+    or exists (
+      select 1 from jsonb_each(${contentReleases.manifest}->'units') as unit
+      where unit.value->>'hash' = ${hash}
+    )
+  `).limit(1);
+  return row !== undefined;
+}
+
+async function removeUnreleasedPacks(tx: Tx, blob: BlobStore): Promise<void> {
+  if (!blob.listKeys) return;
+  const releases = await tx.select({ manifest: contentReleases.manifest }).from(contentReleases);
+  const keep = new Set<string>();
+  for (const row of releases) {
+    const manifest = row.manifest as ContentManifest;
+    keep.add(manifest.shared.hash);
+    for (const unit of Object.values(manifest.units)) keep.add(unit.hash);
+  }
+  for await (const key of blob.listKeys('content/packs/')) {
+    const hash = /^content\/packs\/([a-f0-9]{64})\.json$/.exec(key)?.[1];
+    if (hash && !keep.has(hash)) await blob.delete(key);
+  }
+}
+
+async function releaseTransaction<T>(db: Db, blob: BlobStore, run: (tx: Tx) => Promise<T>): Promise<T> {
+  try {
+    return await db.transaction(async (tx) => {
+      await lockReleases(tx);
+      await lockContentStorage(tx);
+      // Dọn gói ghi dở của lần phát hành trước.
+      await removeUnreleasedPacks(tx, blob);
+      return run(tx);
+    }, { isolationLevel: 'read committed' });
+  } catch (error) {
+    // Kiểm lại DB dưới khóa kể cả khi kết quả COMMIT chưa rõ.
+    try {
+      await db.transaction(async (tx) => {
+        await lockReleases(tx);
+        await lockContentStorage(tx);
+        await removeUnreleasedPacks(tx, blob);
+      }, { isolationLevel: 'read committed' });
+    } catch (cleanupError) {
+      throw new AggregateError([error, cleanupError], 'Failed to clean unreleased content packs');
+    }
+    throw error;
+  }
 }
 
 /** Nạp bản phát hành vào tiến trình Gateway (nguồn nội dung + bảng build tối thiểu). */
@@ -373,7 +402,7 @@ export function recomputeA6Snapshots(bundle: AuthoringBundle): AuthoringBundle {
   return { ...bundle, situations, dialogues };
 }
 
-async function prepareRelease(db: Db) {
+async function prepareRelease(db: Db | Tx, assets: { blob: Pick<BlobStore, 'exists'>; mediaDir?: string }) {
   const state = await loadApproved(db);
   const errors: PublishError[] = state.orphanUnits.map((id) => ({ from: 'vi-a1', to: id, reason: 'orphan_unit' as const, itemId: 'vi-a1' }));
   // Kiểm cấu trúc trước khi đọc tham chiếu, để dữ liệu cũ sai cấu trúc vẫn trả được mục cần sửa.
@@ -402,8 +431,10 @@ async function prepareRelease(db: Db) {
     }
   }
   errors.push(...schemaErrors(bundle));
-  for (const image of state.bundle.media) {
-    if (!image.file) errors.push({ from: image.id, to: 'file', reason: 'missing_file', itemId: image.id, label: image.altVi });
+  for (const image of bundle.media) {
+    if (!image.file || !(await mediaFileExists(assets.blob, assets.mediaDir, image.file))) {
+      errors.push({ from: image.id, to: 'file', reason: 'missing_file', itemId: image.id, label: image.altVi });
+    }
   }
   const have = new Set(entries.map((e) => key(e.kind, e.id)));
   for (const e of entries) {
@@ -430,8 +461,10 @@ async function prepareRelease(db: Db) {
   return { bundle, prev, entries, excluded: dedupeExcluded(excluded), errors, approved: state.bundle };
 }
 
-export async function previewRelease(db: Db): Promise<ReleasePreview> {
-  const { bundle, prev, entries, excluded, errors, approved } = await prepareRelease(db);
+export async function previewRelease(
+  db: Db, assets: { blob: Pick<BlobStore, 'exists'>; mediaDir?: string }
+): Promise<ReleasePreview> {
+  const { bundle, prev, entries, excluded, errors, approved } = await prepareRelease(db, assets);
   if (!bundle) return { changedUnits: [], added: [], deprecated: [], excluded: [], errors, sharedChanged: false, appPagesChanged: false };
   const oldEntries = prev ? bundleEntries(prev) : [];
   const oldIds = new Set(oldEntries.map((e) => key(e.kind, e.id)));
@@ -471,12 +504,22 @@ export async function previewRelease(db: Db): Promise<ReleasePreview> {
 }
 
 export async function publish(db: Db, blob: BlobStore, opts: ReleaseOptions): Promise<PublishOutcome> {
-  const { bundle, prev, excluded, errors } = await prepareRelease(db);
-  if (!bundle || errors.length) return { ok: false, errors };
-  if (opts.canPublishAppPages === false && hasAppPageChanges(bundle, prev)) return { ok: false, forbidden: true };
   try {
-    const { version, manifest } = await writeRelease(db, blob, bundle, opts);
-    return { ok: true, version, excluded, manifest };
+    const result = await releaseTransaction(db, blob, async (tx) => {
+      // Giữ các lần đọc mục đã duyệt nhất quán trong lúc chuẩn bị.
+      await tx.execute(sql`lock table ${contentEntries} in share mode`);
+      const { bundle, prev, excluded, errors } = await prepareRelease(tx, { blob, mediaDir: opts.mediaDir });
+      if (!bundle || errors.length) return { ok: false as const, errors };
+      if (opts.canPublishAppPages === false && hasAppPageChanges(bundle, prev)) {
+        return { ok: false as const, forbidden: true as const };
+      }
+      const manifest = await writeRelease(tx, blob, bundle, opts);
+      return { ok: true as const, version: manifest.version, excluded, manifest, bundle };
+    });
+    if (!result.ok) return result;
+    const { bundle, ...outcome } = result;
+    applyToProcess(bundle, outcome.manifest);
+    return outcome;
   } catch (err) {
     if (err instanceof AppPageOwnerRequiredError) return { ok: false, forbidden: true };
     throw err;
@@ -500,14 +543,20 @@ export async function rollback(
   toVersion: number,
   opts: ReleaseOptions
 ): Promise<{ ok: true; version: number } | { ok: false; error: 'not_found' }> {
-  const [row] = await db.select().from(contentReleases).where(eq(contentReleases.version, toVersion));
-  if (!row) return { ok: false, error: 'not_found' };
-  const { version } = await writeRelease(db, blob, row.snapshot as AuthoringBundle, {
-    ...opts,
-    rolledBackFrom: toVersion,
-    audioMap: row.audioMap as AudioMap
+  const result = await releaseTransaction(db, blob, async (tx) => {
+    const [row] = await tx.select().from(contentReleases).where(eq(contentReleases.version, toVersion));
+    if (!row) return null;
+    const bundle = row.snapshot as AuthoringBundle;
+    const manifest = await writeRelease(tx, blob, bundle, {
+      ...opts,
+      rolledBackFrom: toVersion,
+      audioMap: row.audioMap as AudioMap,
+    });
+    return { bundle, manifest };
   });
-  return { ok: true, version };
+  if (!result) return { ok: false, error: 'not_found' };
+  applyToProcess(result.bundle, result.manifest);
+  return { ok: true, version: result.manifest.version };
 }
 
 /** Bản phát hành mới nhất (hoặc undefined). */
