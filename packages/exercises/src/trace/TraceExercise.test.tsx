@@ -50,22 +50,34 @@ it('kéo ngắn không sang nét kế; kéo đủ dài sang nét kế và hiện
   expect(board.querySelectorAll('.trace-dot').length).toBe(1);
   expect(board.querySelector('.trace-num')?.textContent).toBe('1');
 
-  // Nét 1 dài 760 => kéo 100 phải chưa đạt
-  drag(board, [100, 300], [200, 300]);
+  // view = { minX: 30, minY: -300, box: 900 } => clientX = svgX - 30, clientY = svgY + 300
+  // Nét 1: (100, 100) -> (860, 100) => client (70, 400) -> (830, 400)
+  // Vạch ngang ngoài chữ không đạt
+  drag(board, [70, 600], [830, 600]);
+  expect(board.getAttribute('data-stroke-index')).toBe('0');
+  // Kéo quá ngắn trên nét 1 chưa đạt
+  drag(board, [70, 400], [170, 400]);
   expect(board.getAttribute('data-stroke-index')).toBe('0');
   expect(screen.queryByRole('button', { name: 'Tiếp tục' })).toBeNull();
 
-  // Kéo đủ dài (> 50%) => sang nét 2 và có thông báo aria-live
-  drag(board, [100, 300], [500, 300]);
+  // Tô ngược chiều chưa đạt
+  drag(board, [830, 400], [70, 400]);
+  expect(board.getAttribute('data-stroke-index')).toBe('0');
+
+  // Tô đúng nét 1 => sang nét 2 và có thông báo aria-live
+  drag(board, [70, 400], [830, 400]);
   expect(board.getAttribute('data-stroke-index')).toBe('1');
   expect(board.getAttribute('aria-label')).toBe('Khung tô a, nét 2 trên 2');
   expect(board.querySelector('.trace-num')?.textContent).toBe('2');
   expect(screen.getByRole('status').textContent).toContain('Xong nét 1/2');
 
-  // Nét 2 dài 260 => kéo 50 chưa xong, kéo 220 xong
-  drag(board, [200, 300], [250, 300]);
+  // Nét 2: (100, 200) -> (360, 200) => client (70, 500) -> (330, 500)
+  // Kéo ngắn hoặc lệch hướng chưa đạt; tô bám nét 2 thì xong
+  drag(board, [70, 500], [120, 500]);
   expect(board.getAttribute('data-stroke-index')).toBe('1');
-  drag(board, [200, 300], [200, 520]);
+  drag(board, [70, 500], [70, 720]);
+  expect(board.getAttribute('data-stroke-index')).toBe('1');
+  drag(board, [70, 500], [330, 500]);
   expect(board.getAttribute('data-stroke-index')).toBe('2');
   expect(screen.getByRole('status').textContent).toContain('Đã tô xong 2 nét');
 
@@ -84,7 +96,7 @@ it('nút Bỏ qua trả kết quả skipped = true', () => {
 it('nút Xóa làm lại từ nét 1', () => {
   render(<TraceExercise item={itemA} onDone={vi.fn()} />);
   const board = screen.getByRole('application');
-  drag(board, [100, 300], [500, 300]);
+  drag(board, [70, 400], [830, 400]);
   expect(board.getAttribute('data-stroke-index')).toBe('1');
   fireEvent.click(screen.getByRole('button', { name: 'Xóa' }));
   expect(board.getAttribute('data-stroke-index')).toBe('0');
