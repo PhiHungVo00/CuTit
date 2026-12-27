@@ -1,5 +1,20 @@
-import { useEffect, useRef, useState, type ComponentRef } from 'react';
-import { Alert, AppState, Image, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
+import {
+  Alert,
+  AppState,
+  Image,
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
+} from 'react-native';
+import { GatewayRequestError } from '@vietlearning/api-client';
 import { createRealtime } from '@vietlearning/api-client/social';
 import { CHAT_LIMITS, REPORT_REASONS, type Conversation, type Message, type ReportCreate } from '@vietlearning/contracts/api/chat-social';
 import type { FriendQuest } from '@vietlearning/contracts/api/friends';
@@ -13,6 +28,18 @@ import { DetailButton, DetailCard, DetailField, DetailPage, DetailText } from '.
 import { theme } from '../theme';
 import { CuIcon } from '../ui/CuIcon';
 import { AvatarCircle } from './FriendParts';
+import {
+  ChatActionIcon,
+  formatChatTime,
+  nextTypingState,
+  PendingMessageBubble,
+  ReadByButton,
+  SystemLine,
+  TypingStrip,
+  type QueuedChatMessage,
+  type QueuedMediaPayload,
+} from './ConversationParts';
+import { GroupInfoScreen } from './GroupInfoScreen';
 import { social, useSocialAction, type SocialProps } from './SocialRoutes';
 import { ChatAttachment } from './ChatAttachment';
 import {
@@ -24,6 +51,10 @@ import {
   uploadChatAttachment,
 } from './mediaPicker';
 
+const TYPING_MAX_GROUP = 50;
+const NEAR_BOTTOM = 80;
+const chatDrafts = new Map<string, string>();
+
 const cutitSleep = require('../assets/cutit/cutit-ngu.webp');
 const cutitThink = require('../assets/cutit/cutit-suy-nghi.webp');
 const cutitSad = require('../assets/cutit/cutit-buon.webp');
@@ -34,8 +65,6 @@ const conversationTitle = (conversation: Conversation, fallback: string) =>
 // Ghép dấu tiếng Việt khi tìm, bao gồm đ/Đ (giống ConversationList.tsx trên web).
 const fold = (s: string) =>
   s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/\s+/g, ' ');
-
-type GroupMember = Awaited<ReturnType<typeof social.listGroupMembers>>['members'][number];
 
 function formatWhen(iso: string, lang: 'vi' | 'en') {
   const date = new Date(iso);
@@ -359,28 +388,76 @@ function mergeMessages(current: Message[], incoming: Message[]) {
   return [...index.values()].sort((a, b) => a.seq - b.seq);
 }
 
+function makeMsgId() {
+  return (
+    globalThis.crypto?.randomUUID?.() ??
+    'xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx'.replace(/x/g, () =>
+      Math.floor(Math.random() * 16).toString(16),
+    )
+  );
+}
+
+function messageErrorCode(err: unknown): string | undefined {
+  if (err instanceof GatewayRequestError) return err.code;
+  if (err && typeof err === 'object' && 'code' in err && typeof (err as { code?: unknown }).code === 'string') {
+    return (err as { code: string }).code;
+  }
+  return undefined;
+}
+
 export function ConversationPage({ cid, onBack, open }: ChatProps) {
   const t = socialFullMessages.useT();
-  const ts = settingsFullMessages.useT();
   const tl = liveCallMessages.useT();
+  const tSocial = socialMessages.useT();
   const lang = useUiLanguage();
+
   const [conversation, setConversation] = useState<Conversation>();
   const [messages, setMessages] = useState<Message[]>([]);
+  const [pending, setPending] = useState<QueuedChatMessage[]>([]);
+  const [names, setNames] = useState<ReadonlyMap<string, string>>(new Map());
+  const [typingUntil, setTypingUntil] = useState<Record<string, number>>({});
   const [hasMore, setHasMore] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState('');
-  const [body, setBody] = useState('');
+  const [body, setBody] = useState(() => chatDrafts.get(cid) ?? '');
   const [revision, setRevision] = useState(0);
-  const [group, setGroup] = useState(false);
+  const [info, setInfo] = useState(false);
+  const [showSafety, setShowSafety] = useState(false);
   const [report, setReport] = useState<Target>();
   const [blocked, setBlocked] = useState(false);
+  const [newBelow, setNewBelow] = useState(false);
   const [connection, setConnection] = useState<'connecting' | 'reconnecting' | ''>('connecting');
   const [preparingVoice, setPreparingVoice] = useState(false);
   const [recordingVoice, setRecordingVoice] = useState(false);
-  const tSocial = socialMessages.useT();
+  const [mediaNotice, setMediaNotice] = useState('');
+  const [mediaBusy, setMediaBusy] = useState(false);
+
+  const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
+  const atBottomRef = useRef(true);
+  const scrollMetrics = useRef({ contentH: 0, viewH: 0, offsetY: 0 });
+  const seenRef = useRef({ n: 0, lastKey: '' });
   const sentReads = useRef(0);
   const loadedConversation = useRef<string | null>(null);
   const voice = useRef<{ controller: AbortController; started: boolean } | null>(null);
+  const pendingMediaUris = useRef<Set<string>>(new Set());
+  const older = useSocialAction();
+  const safety = useSocialAction();
+
+  const updateBody = (next: string) => {
+    setBody(next);
+    if (next) chatDrafts.set(cid, next);
+    else chatDrafts.delete(cid);
+  };
+
+  useEffect(() => {
+    setBody(chatDrafts.get(cid) ?? '');
+    seenRef.current = { n: 0, lastKey: '' };
+    atBottomRef.current = true;
+    setNewBelow(false);
+    setInfo(false);
+    setShowSafety(false);
+    setTypingUntil({});
+  }, [cid]);
 
   useEffect(() => () => {
     const current = voice.current;
@@ -389,31 +466,9 @@ export function ConversationPage({ cid, onBack, open }: ChatProps) {
     if (current?.started) void stopChatVoiceRecording(true).catch(() => undefined);
     setPreparingVoice(false);
     setRecordingVoice(false);
+    for (const uri of pendingMediaUris.current) cleanupPickedMedia(uri);
+    pendingMediaUris.current.clear();
   }, [cid]);
-  const draftId = useRef<{ text: string; id: string } | null>(null);
-  const send = useSocialAction();
-  const mediaAction = useSocialAction();
-  const older = useSocialAction();
-  const safety = useSocialAction();
-
-  const makeMsgId = () =>
-    globalThis.crypto?.randomUUID?.() ??
-    'xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx'.replace(/x/g, () => Math.floor(Math.random() * 16).toString(16));
-
-  const uploadAndSendMedia = (
-    media: 'image' | 'voice',
-    file: { uri: string; name: string; type: string; width?: number; height?: number; durationMs?: number; size: number; waveform?: number[] },
-    signal: AbortSignal,
-  ) =>
-    (async () => {
-      try {
-        const attachmentId = await uploadChatAttachment(cid, file as Parameters<typeof uploadChatAttachment>[1], media, signal);
-        await social.sendMessage(cid, { kind: media, attachmentId, clientMsgId: makeMsgId() }, signal);
-        setRevision(n => n + 1);
-      } finally {
-        cleanupPickedMedia(file.uri);
-      }
-    })();
 
   useEffect(() => {
     const controller = new AbortController();
@@ -422,9 +477,12 @@ export function ConversationPage({ cid, onBack, open }: ChatProps) {
     const load = async () => {
       const number = ++requestNumber;
       try {
-        const [info, page] = await Promise.all([social.getConversation(cid, signal), social.listMessages(cid, {}, signal)]);
+        const [infoRes, page] = await Promise.all([
+          social.getConversation(cid, signal),
+          social.listMessages(cid, {}, signal),
+        ]);
         if (signal.aborted || number !== requestNumber) return;
-        setConversation(info);
+        setConversation(infoRes);
         setMessages(current => mergeMessages(current, page.messages));
         if (loadedConversation.current !== cid) {
           loadedConversation.current = cid;
@@ -439,7 +497,7 @@ export function ConversationPage({ cid, onBack, open }: ChatProps) {
     let owner: string | undefined;
     const realtime = createRealtime({
       build: 1,
-      getToken: async () => owner ? session.getAccountToken(owner) : null,
+      getToken: async () => (owner ? session.getAccountToken(owner) : null),
       visibility: {
         isVisible: () => AppState.currentState === 'active',
         subscribe: callback => {
@@ -454,217 +512,1061 @@ export function ConversationPage({ cid, onBack, open }: ChatProps) {
     });
     const offFrame = realtime.on(frame => {
       if (signal.aborted) return;
-      if (frame.t === 'msg' && frame.message.cid === cid) setMessages(current => mergeMessages(current, [frame.message]));
-      if (frame.t === 'restore' && frame.message.cid === cid) setMessages(current => mergeMessages(current, [frame.message]));
+      if (frame.t === 'msg' && frame.message.cid === cid) {
+        setMessages(current => mergeMessages(current, [frame.message]));
+      }
+      if (frame.t === 'restore' && frame.message.cid === cid) {
+        setMessages(current => mergeMessages(current, [frame.message]));
+      }
       if (frame.t === 'recall' && frame.cid === cid) {
-        setMessages(current => current.map(message => message.id === frame.messageId
-          ? { ...message, body: undefined, attachment: undefined, deleted: true } : message));
+        setMessages(current =>
+          current.map(message =>
+            message.id === frame.messageId
+              ? { ...message, body: undefined, attachment: undefined, deleted: true }
+              : message,
+          ),
+        );
+      }
+      if (frame.t === 'typing' && frame.cid === cid) {
+        setTypingUntil(current => nextTypingState(current, frame, cid) ?? current);
       }
       if ((frame.t === 'member' || frame.t === 'conv') && frame.cid === cid) void load();
     });
-    const offUser = session.onUserChange(() => { controller.abort(); realtime.close(); });
-    void session.info().then(user => {
-      if (signal.aborted || user?.kind !== 'account') return;
-      owner = user.userId;
-      void load();
-      realtime.connect();
-    }).catch(err => { if (!signal.aborted) setError(authErrorMessage(err)); });
-    return () => { controller.abort(); offUser(); offState(); offFrame(); realtime.close(); };
+    const offUser = session.onUserChange(() => {
+      controller.abort();
+      realtime.close();
+    });
+    void session
+      .info()
+      .then(user => {
+        if (signal.aborted || user?.kind !== 'account') return;
+        owner = user.userId;
+        void load();
+        realtime.connect();
+      })
+      .catch(err => {
+        if (!signal.aborted) setError(authErrorMessage(err));
+      });
+    return () => {
+      controller.abort();
+      offUser();
+      offState();
+      offFrame();
+      realtime.close();
+    };
   }, [cid, revision]);
+
+  const isGroup = conversation?.kind === 'group';
+  useEffect(() => {
+    if (!isGroup) return;
+    let alive = true;
+    void social.listGroupMembers(cid).then(
+      res => {
+        if (alive) setNames(new Map(res.members.map(member => [member.id, member.displayName])));
+      },
+      () => undefined,
+    );
+    return () => {
+      alive = false;
+    };
+  }, [cid, isGroup, revision]);
+
+  const toBottom = useCallback(() => {
+    scrollRef.current?.scrollToEnd?.({ animated: false });
+    atBottomRef.current = true;
+    setNewBelow(false);
+  }, []);
+
+  useEffect(() => {
+    const last = messages[messages.length - 1];
+    const key = `${last?.id ?? ''}:${pending.length}`;
+    if (key === seenRef.current.lastKey) return;
+    const firstPaint = seenRef.current.n === 0;
+    seenRef.current = { n: messages.length, lastKey: key };
+    if (firstPaint || atBottomRef.current || last?.mine || pending.length > 0) toBottom();
+    else setNewBelow(true);
+  }, [messages, pending.length, toBottom]);
 
   const lastSeq = messages.at(-1)?.seq ?? 0;
   useEffect(() => {
-    if (!lastSeq || sentReads.current >= lastSeq) return;
+    if (!lastSeq || sentReads.current >= lastSeq || !atBottomRef.current) return;
     const controller = new AbortController();
-    void social.markRead(cid, lastSeq, controller.signal).then(() => {
-      if (!controller.signal.aborted) sentReads.current = Math.max(lastSeq, sentReads.current);
-    }).catch(() => undefined);
+    void social
+      .markRead(cid, lastSeq, controller.signal)
+      .then(() => {
+        if (!controller.signal.aborted) sentReads.current = Math.max(lastSeq, sentReads.current);
+      })
+      .catch(() => undefined);
     return () => controller.abort();
   }, [cid, lastSeq]);
 
-  const confirmBlock = (target: Target, targetName?: string) => Alert.alert(
-    t('safety.block'),
-    targetName ? t('safety.blockConfirm', { name: targetName }) : (lang === 'en' ? 'You will no longer receive messages from this person.' : 'Bạn sẽ không còn nhận được tin nhắn từ người này.'),
-    [
-      { text: t('safety.cancel'), style: 'cancel' },
-      { text: t('safety.blockYes'), style: 'destructive', onPress: () => void safety.run(async signal => {
-        await social.blockUser(target.userId, signal);
-        if (conversation?.peer?.id === target.userId) setBlocked(true);
-        setMessages(current => current.map(message => message.sender?.id === target.userId
-          ? { ...message, sender: undefined, body: undefined, attachment: undefined, blocked: true } : message));
-        return t('safety.blocked');
-      }) },
-    ],
+  const handleScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const { contentOffset, contentSize, layoutMeasurement } = event.nativeEvent;
+    scrollMetrics.current = {
+      contentH: contentSize.height,
+      viewH: layoutMeasurement.height,
+      offsetY: contentOffset.y,
+    };
+    const distance = contentSize.height - contentOffset.y - layoutMeasurement.height;
+    const near = distance < NEAR_BOTTOM;
+    atBottomRef.current = near;
+    if (near) setNewBelow(false);
+  };
+
+  const deliverText = useCallback(
+    async (clientMsgId: string, text: string) => {
+      try {
+        const res = await social.sendMessage(cid, { kind: 'text', body: text, clientMsgId });
+        setPending(current => current.filter(item => item.clientMsgId !== clientMsgId));
+        setMessages(current =>
+          mergeMessages(current, [
+            {
+              id: res.id,
+              cid,
+              seq: res.seq,
+              kind: 'text',
+              body: text,
+              createdAt: res.createdAt,
+              mine: true,
+            },
+          ]),
+        );
+      } catch (err) {
+        const code = messageErrorCode(err);
+        setPending(current =>
+          current.map(item =>
+            item.clientMsgId === clientMsgId
+              ? { ...item, status: 'failed', error: code }
+              : item,
+          ),
+        );
+      }
+    },
+    [cid],
   );
 
-  const connectionLabel = connection === 'reconnecting'
-    ? (lang === 'en' ? 'Reconnecting…' : 'Đang kết nối lại…')
-    : connection === 'connecting' ? t('chat.reconnecting') : '';
+  const deliverMedia = useCallback(
+    async (clientMsgId: string, media: 'image' | 'voice', file: QueuedMediaPayload) => {
+      setMediaBusy(true);
+      try {
+        const attachmentId = await uploadChatAttachment(
+          cid,
+          file as Parameters<typeof uploadChatAttachment>[1],
+          media,
+        );
+        const res = await social.sendMessage(cid, { kind: media, attachmentId, clientMsgId });
+        cleanupPickedMedia(file.uri);
+        pendingMediaUris.current.delete(file.uri);
+        setPending(current => current.filter(item => item.clientMsgId !== clientMsgId));
+        setMessages(current =>
+          mergeMessages(current, [
+            {
+              id: res.id,
+              cid,
+              seq: res.seq,
+              kind: media,
+              createdAt: res.createdAt,
+              mine: true,
+            },
+          ]),
+        );
+        setRevision(n => n + 1);
+      } catch (err) {
+        const code = messageErrorCode(err);
+        setPending(current =>
+          current.map(item =>
+            item.clientMsgId === clientMsgId
+              ? { ...item, status: 'failed', error: code }
+              : item,
+          ),
+        );
+      } finally {
+        setMediaBusy(false);
+      }
+    },
+    [cid],
+  );
 
-  return <DetailPage title={conversation ? conversationTitle(conversation, t('list.group')) : t('list.title')} zone="friends" eyebrow={ts('friendsScreenTitle')} onBack={onBack}>
-    {error && <DetailCard><DetailText>{error}</DetailText><DetailButton label={t('retry')} onPress={() => setRevision(n => n + 1)} /></DetailCard>}
-    {!loaded && !error && <DetailText>{t('loading')}</DetailText>}
-    {loaded && connectionLabel && <DetailText>{connectionLabel}</DetailText>}
-    {conversation && !blocked && <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-      <DetailButton label={t('chat.callVoice')} onPress={() => open(`/goi/moi?cid=${cid}&video=0`)} />
-      <DetailButton label={t('chat.callVideo')} onPress={() => open(`/goi/moi?cid=${cid}&video=1`)} />
-    </View>}
-    {conversation?.kind === 'group' && <DetailButton label={t('group.info')} onPress={() => setGroup(value => !value)} />}
-    {group && conversation && <GroupPanel conversation={conversation} onChanged={() => setRevision(n => n + 1)} onLeft={() => open('/tin-nhan')} />}
-    {conversation?.peer && <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-      <DetailButton label={t('safety.report')} onPress={() => setReport({ userId: conversation.peer!.id })} />
-      <DetailButton label={blocked ? (lang === 'en' ? 'Unblock' : 'Bỏ chặn') : t('safety.block')} disabled={safety.busy} onPress={() => {
-        const peer = conversation.peer!;
-        if (!blocked) confirmBlock({ userId: peer.id }, peer.displayName);
-        else void safety.run(async signal => {
-          await social.unblockUser(peer.id, signal); setBlocked(false); setRevision(n => n + 1); return lang === 'en' ? 'Unblocked.' : 'Đã bỏ chặn.';
-        });
-      }} />
-    </View>}
-    {safety.notice && <DetailText>{safety.notice}</DetailText>}
-    {report && <ReportPanel key={report.messageId ?? report.userId} cid={cid} target={report} onClose={() => setReport(undefined)} />}
-    {hasMore && <DetailButton label={t('chat.loadOlder')} disabled={older.busy} onPress={() => void older.run(async signal => {
-      const beforeSeq = messages[0]?.seq;
-      if (!beforeSeq) return;
-      const page = await social.listMessages(cid, { beforeSeq }, signal);
-      setHasMore(page.hasMore);
-      setMessages(current => mergeMessages(current, page.messages));
-    })} />}
-    {older.notice && <DetailText>{older.notice}</DetailText>}
-    {loaded && !messages.length && <View style={chatStyles.emptyWrap}>
-      <Image source={cutitSleep} style={chatStyles.emptyMascot} resizeMode="contain" accessible={false} />
-      <DetailText title>{t('chat.empty')}</DetailText>
-    </View>}
-    {messages.map(message => <View key={message.id} style={[chatStyles.message, message.mine && chatStyles.ownMessage]}>
-        {!message.mine && message.sender && !message.deleted && <Text style={chatStyles.caption}>{message.sender.displayName}</Text>}
-        {message.attachment && !message.deleted && !message.blocked
-          ? <ChatAttachment key={message.attachment.id} attachment={message.attachment} />
-          : <Text style={[chatStyles.bubble, message.mine && chatStyles.ownBubble, (message.deleted || message.blocked) && chatStyles.removed]}>
-          {message.blocked ? t('chat.blockedMsg') : message.deleted ? (message.mine ? t('chat.recalledMine') : t('chat.recalledTheirs'))
-            : message.body ?? (message.kind === 'image' ? t('media.imageAlt') : message.kind === 'voice' ? t('list.voice') : t('list.system'))}
-        </Text>}
-        <Text style={chatStyles.caption}>{new Date(message.createdAt).toLocaleTimeString(lang === 'en' ? 'en-GB' : 'vi-VN', { hour: '2-digit', minute: '2-digit' })}</Text>
-        {message.mine && message.kind !== 'system' && !message.blocked && <DetailButton
-          label={t(message.deleted ? 'chat.restore' : 'chat.recall')} disabled={safety.busy}
-          onPress={() => void safety.run(async signal => {
-            await (message.deleted ? social.restoreMessage(message.id, signal) : social.recallMessage(message.id, signal));
-            if (!message.deleted) setMessages(current => current.map(item => item.id === message.id
-              ? { ...item, body: undefined, attachment: undefined, deleted: true } : item));
-            const page = await social.listMessages(cid, { afterSeq: message.seq - 1, limit: 1 }, signal);
-            setMessages(current => mergeMessages(current, page.messages));
-          })} />}
-        {!message.mine && !message.deleted && message.sender && <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-          <DetailButton label={t('safety.report')} onPress={() => setReport({ userId: message.sender!.id, messageId: message.id })} />
-          {conversation?.kind === 'group' && <DetailButton label={t('safety.block')} onPress={() => confirmBlock({ userId: message.sender!.id }, message.sender!.displayName)} />}
-        </View>}
-    </View>)}
-    {loaded && !blocked && <View style={{ gap: 8, padding: 10, borderRadius: theme.radius.md, backgroundColor: theme.colors.surface }}>
-      <DetailField accessibilityLabel={tSocial('chat.compose')} placeholder={tSocial('chat.compose')} value={body} onChangeText={setBody}
-        maxLength={CHAT_LIMITS.bodyMax} editable={!send.busy && !mediaAction.busy} />
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-        <DetailButton testID="chat-send-image" label={tSocial('media.pickImage')} disabled={send.busy || mediaAction.busy || recordingVoice || preparingVoice}
-          onPress={() => void mediaAction.run(async signal => {
-            const picked = await pickChatImage();
-            if (!picked) return;
-            if (signal.aborted) {
-              cleanupPickedMedia(picked.uri);
-              return;
-            }
-            await uploadAndSendMedia('image', picked, signal);
-          }, err => (err as { code?: string } | null)?.code === 'storage_full'
-            ? tSocial('media.storageFull')
-            : tSocial('media.imageFail'))} />
-        <DetailButton testID="chat-send-file" label={tSocial('media.pickFile')} disabled={send.busy || mediaAction.busy || recordingVoice || preparingVoice}
-          onPress={() => void mediaAction.run(async signal => {
-            const picked = await pickChatVoiceFile();
-            if (!picked) return;
-            if (signal.aborted) {
-              cleanupPickedMedia(picked.uri);
-              return;
-            }
-            await uploadAndSendMedia('voice', picked, signal);
-          }, err => (err as { code?: string } | null)?.code === 'storage_full'
-            ? tSocial('media.storageFull')
-            : tSocial('media.badFile'))} />
-        <DetailButton testID="chat-record-voice"
-          label={recordingVoice || preparingVoice ? tSocial('media.recording') : tSocial('media.hold')}
-          selected={recordingVoice || preparingVoice}
-          disabled={send.busy || mediaAction.busy}
-          onPress={() => {
-            const current = voice.current;
-            if (!current) {
-              const capture = { controller: new AbortController(), started: false };
-              voice.current = capture;
-              setPreparingVoice(true);
-              void startChatVoiceRecording(capture.controller.signal)
-                .then(started => {
-                  if (voice.current !== capture) {
-                    if (started) void stopChatVoiceRecording(true).catch(() => undefined);
-                    return;
-                  }
-                  capture.started = started;
-                  if (!started) voice.current = null;
-                  setPreparingVoice(false);
-                  setRecordingVoice(started);
-                })
-                .catch(err => {
-                  if (voice.current !== capture) return;
-                  voice.current = null;
-                  setPreparingVoice(false);
-                  const denied = err instanceof Error && err.message === 'mic-permission-denied';
-                  Alert.alert(tSocial('media.hold'), denied ? tl('micPermissionDenied') : tSocial('media.badFile'));
-                });
-            } else if (!current.started) {
-              voice.current = null;
-              current.controller.abort();
-              setPreparingVoice(false);
-              setRecordingVoice(false);
-            } else {
-              voice.current = null;
-              setPreparingVoice(false);
-              setRecordingVoice(false);
-              const result = stopChatVoiceRecording(false);
-              void mediaAction.run(async signal => {
-                const recorded = await result;
-                if (!recorded) return;
-                if (signal.aborted) {
-                  cleanupPickedMedia(recorded.uri);
-                  return;
-                }
-                await uploadAndSendMedia('voice', recorded, signal);
-              }, err => (err as { code?: string } | null)?.code === 'storage_full'
-                ? tSocial('media.storageFull')
-                : tSocial('media.badFile'));
-            }
-          }} />
-        <DetailButton primary label={tSocial('chat.send')} disabled={send.busy || mediaAction.busy || !body.trim()} onPress={() => void send.run(async signal => {
-          const text = body.trim();
-          if (draftId.current?.text !== text) {
-            draftId.current = { text, id: makeMsgId() };
+  const sendText = () => {
+    const trimmed = body.trim();
+    if (!trimmed || body.length > CHAT_LIMITS.bodyMax) return;
+    const clientMsgId = makeMsgId();
+    const item: QueuedChatMessage = {
+      clientMsgId,
+      kind: 'text',
+      body: trimmed,
+      status: 'pending',
+      createdAt: new Date().toISOString(),
+    };
+    setPending(current => [...current, item]);
+    updateBody('');
+    toBottom();
+    void deliverText(clientMsgId, trimmed);
+  };
+
+  const queueMedia = (media: 'image' | 'voice', file: QueuedMediaPayload) => {
+    const clientMsgId = makeMsgId();
+    pendingMediaUris.current.add(file.uri);
+    const item: QueuedChatMessage = {
+      clientMsgId,
+      kind: media,
+      media: file,
+      status: 'pending',
+      createdAt: new Date().toISOString(),
+    };
+    setPending(current => [...current, item]);
+    toBottom();
+    void deliverMedia(clientMsgId, media, file);
+  };
+
+  const resendPending = (clientMsgId: string) => {
+    const target = pending.find(item => item.clientMsgId === clientMsgId);
+    if (!target) return;
+    setPending(current =>
+      current.map(item =>
+        item.clientMsgId === clientMsgId
+          ? { ...item, status: 'pending', error: undefined }
+          : item,
+      ),
+    );
+    if (target.kind === 'text' && target.body) {
+      void deliverText(clientMsgId, target.body);
+    } else if ((target.kind === 'image' || target.kind === 'voice') && target.media) {
+      void deliverMedia(clientMsgId, target.kind, target.media);
+    }
+  };
+
+  const discardPending = (clientMsgId: string) => {
+    const target = pending.find(item => item.clientMsgId === clientMsgId);
+    if (target?.media) {
+      cleanupPickedMedia(target.media.uri);
+      pendingMediaUris.current.delete(target.media.uri);
+    }
+    setPending(current => current.filter(item => item.clientMsgId !== clientMsgId));
+  };
+
+  const confirmBlock = (target: Target, targetName?: string) =>
+    Alert.alert(
+      t('safety.block'),
+      targetName
+        ? t('safety.blockConfirm', { name: targetName })
+        : lang === 'en'
+          ? 'You will no longer receive messages from this person.'
+          : 'Bạn sẽ không còn nhận được tin nhắn từ người này.',
+      [
+        { text: t('safety.cancel'), style: 'cancel' },
+        {
+          text: t('safety.blockYes'),
+          style: 'destructive',
+          onPress: () =>
+            void safety.run(async signal => {
+              await social.blockUser(target.userId, signal);
+              if (conversation?.peer?.id === target.userId) setBlocked(true);
+              setShowSafety(false);
+              setMessages(current =>
+                current.map(message =>
+                  message.sender?.id === target.userId
+                    ? { ...message, sender: undefined, body: undefined, attachment: undefined, blocked: true }
+                    : message,
+                ),
+              );
+              return t('safety.blocked');
+            }),
+        },
+      ],
+    );
+
+  const pickImage = async () => {
+    setMediaNotice('');
+    try {
+      const picked = await pickChatImage();
+      if (!picked) return;
+      queueMedia('image', picked);
+    } catch (err) {
+      setMediaNotice(
+        messageErrorCode(err) === 'storage_full' ? tSocial('media.storageFull') : tSocial('media.imageFail'),
+      );
+    }
+  };
+
+  const pickVoice = async () => {
+    setMediaNotice('');
+    try {
+      const picked = await pickChatVoiceFile();
+      if (!picked) return;
+      queueMedia('voice', picked);
+    } catch (err) {
+      setMediaNotice(
+        messageErrorCode(err) === 'storage_full' ? tSocial('media.storageFull') : tSocial('media.badFile'),
+      );
+    }
+  };
+
+  const toggleVoiceRecord = () => {
+    setMediaNotice('');
+    const current = voice.current;
+    if (!current) {
+      const capture = { controller: new AbortController(), started: false };
+      voice.current = capture;
+      setPreparingVoice(true);
+      void startChatVoiceRecording(capture.controller.signal)
+        .then(started => {
+          if (voice.current !== capture) {
+            if (started) void stopChatVoiceRecording(true).catch(() => undefined);
+            return;
           }
-          await social.sendMessage(cid, { kind: 'text', body: text, clientMsgId: draftId.current.id }, signal);
-          draftId.current = null;
-          setBody('');
-          setRevision(n => n + 1);
-        })} />
+          capture.started = started;
+          if (!started) voice.current = null;
+          setPreparingVoice(false);
+          setRecordingVoice(started);
+        })
+        .catch(err => {
+          if (voice.current !== capture) return;
+          voice.current = null;
+          setPreparingVoice(false);
+          const denied = err instanceof Error && err.message === 'mic-permission-denied';
+          Alert.alert(tSocial('media.hold'), denied ? tl('micPermissionDenied') : tSocial('media.badFile'));
+        });
+    } else if (!current.started) {
+      voice.current = null;
+      current.controller.abort();
+      setPreparingVoice(false);
+      setRecordingVoice(false);
+    } else {
+      voice.current = null;
+      setPreparingVoice(false);
+      setRecordingVoice(false);
+      void stopChatVoiceRecording(false)
+        .then(recorded => {
+          if (recorded) queueMedia('voice', recorded);
+        })
+        .catch(err => {
+          setMediaNotice(
+            messageErrorCode(err) === 'storage_full' ? tSocial('media.storageFull') : tSocial('media.badFile'),
+          );
+        });
+    }
+  };
+
+  const title = conversation ? conversationTitle(conversation, t('list.group')) : t('chat.title');
+
+  if (info && conversation?.kind === 'group') {
+    return (
+      <GroupInfoScreen
+        conversation={conversation}
+        renderFriendPicker={props => <FriendPicker {...props} />}
+        resolvePeerIds={resolvePeers}
+        onClose={() => setInfo(false)}
+        onChanged={() => setRevision(n => n + 1)}
+        onLeft={() => open('/tin-nhan')}
+      />
+    );
+  }
+
+  const connectionLabel =
+    connection === 'reconnecting'
+      ? lang === 'en'
+        ? 'Reconnecting…'
+        : 'Đang kết nối lại…'
+      : connection === 'connecting'
+        ? t('chat.reconnecting')
+        : '';
+
+  const empty = loaded && messages.length === 0 && pending.length === 0;
+  const lastMine = [...messages].reverse().find(m => m.mine && !m.deleted);
+  const trackTyping = isGroup && (conversation?.memberCount ?? 0) <= TYPING_MAX_GROUP;
+  const tooLong = body.length > CHAT_LIMITS.bodyMax;
+  const canSend = Boolean(body.trim()) && !tooLong && !mediaBusy;
+
+  return (
+    <KeyboardAvoidingView
+      style={chatStyles.screen}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+    >
+      {/* Header gọn kiểu .chat-head */}
+      <View testID="chat-head" style={chatStyles.head}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t('back')}
+          onPress={onBack}
+          style={({ pressed }) => [chatStyles.headBtn, pressed && chatStyles.pressed]}
+        >
+          <CuIcon id="back" size={20} />
+        </Pressable>
+        {isGroup ? (
+          <View style={chatStyles.headGroupAvatar} accessible={false}>
+            <CuIcon id="people" size={20} />
+          </View>
+        ) : (
+          <View style={chatStyles.headAvatarWrap} accessible={false}>
+            <Text style={chatStyles.headAvatarText}>
+              {Array.from(title.trim())[0]?.toUpperCase() || '?'}
+            </Text>
+          </View>
+        )}
+        <Text accessibilityRole="header" numberOfLines={1} style={chatStyles.headTitle}>
+          {title}
+        </Text>
+        {conversation && !blocked ? (
+          <>
+            <Pressable
+              testID="chat-call-voice"
+              accessibilityRole="button"
+              accessibilityLabel={t('chat.callVoice')}
+              onPress={() => open(`/goi/moi?cid=${cid}&video=0`)}
+              style={({ pressed }) => [chatStyles.headBtn, pressed && chatStyles.pressed]}
+            >
+              <ChatActionIcon name="phone" size={19} />
+            </Pressable>
+            <Pressable
+              testID="chat-call-video"
+              accessibilityRole="button"
+              accessibilityLabel={t('chat.callVideo')}
+              onPress={() => open(`/goi/moi?cid=${cid}&video=1`)}
+              style={({ pressed }) => [chatStyles.headBtn, pressed && chatStyles.pressed]}
+            >
+              <ChatActionIcon name="video" size={19} />
+            </Pressable>
+          </>
+        ) : null}
+        {isGroup ? (
+          <Pressable
+            testID="chat-group-info"
+            accessibilityRole="button"
+            accessibilityLabel={t('group.info')}
+            onPress={() => setInfo(true)}
+            style={({ pressed }) => [chatStyles.headBtn, pressed && chatStyles.pressed]}
+          >
+            <ChatActionIcon name="info" size={20} />
+          </Pressable>
+        ) : null}
+        {conversation?.kind === 'dm' && conversation.peer ? (
+          <Pressable
+            testID="chat-safety-menu"
+            accessibilityRole="button"
+            accessibilityLabel={t('safety.menu')}
+            accessibilityState={{ expanded: showSafety }}
+            onPress={() => setShowSafety(value => !value)}
+            style={({ pressed }) => [chatStyles.headBtn, pressed && chatStyles.pressed]}
+          >
+            <CuIcon id="dots" size={20} />
+          </Pressable>
+        ) : null}
       </View>
-      {mediaAction.busy && <DetailText>{tSocial('media.uploading')}</DetailText>}
-      {(send.notice || mediaAction.notice) && <DetailText>{send.notice || mediaAction.notice}</DetailText>}
-    </View>}
-  </DetailPage>;
+
+      {/* Dải trạng thái kết nối & an toàn */}
+      {loaded && connectionLabel ? (
+        <View style={chatStyles.strip}>
+          <Text accessibilityLiveRegion="polite" style={chatStyles.msgBar}>
+            {connectionLabel}
+          </Text>
+        </View>
+      ) : null}
+
+      {error ? (
+        <View style={chatStyles.strip}>
+          <DetailCard>
+            <DetailText>{error}</DetailText>
+            <DetailButton label={t('retry')} onPress={() => setRevision(n => n + 1)} />
+          </DetailCard>
+        </View>
+      ) : null}
+
+      {showSafety && conversation?.peer ? (
+        <View style={chatStyles.strip}>
+          <View style={chatStyles.safetyCard}>
+            <DetailButton
+              label={t('safety.report')}
+              onPress={() => {
+                setShowSafety(false);
+                setReport({ userId: conversation.peer!.id });
+              }}
+            />
+            <DetailButton
+              label={blocked ? (lang === 'en' ? 'Unblock' : 'Bỏ chặn') : t('safety.block')}
+              disabled={safety.busy}
+              onPress={() => {
+                const peer = conversation.peer!;
+                if (!blocked) confirmBlock({ userId: peer.id }, peer.displayName);
+                else {
+                  void safety.run(async signal => {
+                    await social.unblockUser(peer.id, signal);
+                    setBlocked(false);
+                    setShowSafety(false);
+                    setRevision(n => n + 1);
+                    return lang === 'en' ? 'Unblocked.' : 'Đã bỏ chặn.';
+                  });
+                }
+              }}
+            />
+          </View>
+        </View>
+      ) : null}
+
+      {safety.notice ? (
+        <View style={chatStyles.strip}>
+          <Text style={chatStyles.msgBar}>{safety.notice}</Text>
+        </View>
+      ) : null}
+
+      {report ? (
+        <View style={chatStyles.strip}>
+          <ReportPanel
+            key={report.messageId ?? report.userId}
+            cid={cid}
+            target={report}
+            onClose={() => setReport(undefined)}
+          />
+        </View>
+      ) : null}
+
+      {/* Danh sách tin nhắn */}
+      <ScrollView
+        ref={scrollRef}
+        testID="chat-scroll"
+        style={chatStyles.scroll}
+        contentContainerStyle={chatStyles.scrollContent}
+        keyboardShouldPersistTaps="handled"
+        scrollEventThrottle={16}
+        onScroll={handleScroll}
+        onLayout={event => {
+          scrollMetrics.current.viewH = event.nativeEvent.layout.height;
+        }}
+        onContentSizeChange={(_w, h) => {
+          scrollMetrics.current.contentH = h;
+          if (atBottomRef.current && seenRef.current.n > 0) {
+            scrollRef.current?.scrollToEnd?.({ animated: false });
+          }
+        }}
+      >
+        {!loaded && !error ? <Text style={chatStyles.loadingText}>{t('loading')}</Text> : null}
+
+        {hasMore ? (
+          <View style={chatStyles.loadOlderWrap}>
+            <DetailButton
+              label={t('chat.loadOlder')}
+              disabled={older.busy}
+              onPress={() =>
+                void older.run(async signal => {
+                  const beforeSeq = messages[0]?.seq;
+                  if (!beforeSeq) return;
+                  const page = await social.listMessages(cid, { beforeSeq }, signal);
+                  setHasMore(page.hasMore);
+                  setMessages(current => mergeMessages(current, page.messages));
+                })
+              }
+            />
+          </View>
+        ) : null}
+
+        {older.notice ? <Text style={chatStyles.msgBar}>{older.notice}</Text> : null}
+
+        {empty ? (
+          <View style={chatStyles.emptyWrap}>
+            <Image source={cutitSleep} style={chatStyles.emptyMascot} resizeMode="contain" accessible={false} />
+            <DetailText title>{t('chat.empty')}</DetailText>
+          </View>
+        ) : null}
+
+        {messages.map(message => {
+          if (message.kind === 'system' && message.system) {
+            return <SystemLine key={message.id} ev={message.system} names={names} />;
+          }
+          if (message.blocked) {
+            return (
+              <View key={message.id} style={chatStyles.removedBox}>
+                <Text style={chatStyles.removedText}>{t('chat.blockedMsg')}</Text>
+              </View>
+            );
+          }
+          if (message.deleted) {
+            return (
+              <View
+                key={message.id}
+                style={[chatStyles.removedBox, message.mine && chatStyles.ownMessage]}
+              >
+                <Text style={chatStyles.removedText}>
+                  {message.mine ? t('chat.recalledMine') : t('chat.recalledTheirs')}
+                </Text>
+                {message.mine ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    disabled={safety.busy}
+                    onPress={() =>
+                      void safety.run(async signal => {
+                        await social.restoreMessage(message.id, signal);
+                        const page = await social.listMessages(cid, { afterSeq: message.seq - 1, limit: 1 }, signal);
+                        setMessages(current => mergeMessages(current, page.messages));
+                      })
+                    }
+                    style={chatStyles.metaChip}
+                  >
+                    <Text style={chatStyles.metaChipText}>{t('chat.restore')}</Text>
+                  </Pressable>
+                ) : null}
+              </View>
+            );
+          }
+          return (
+            <View key={message.id} style={chatStyles.messageGroup}>
+              <View style={[chatStyles.message, message.mine && chatStyles.ownMessage]}>
+                {!message.mine && message.sender ? (
+                  <Text style={chatStyles.caption}>{message.sender.displayName}</Text>
+                ) : null}
+                {message.attachment ? (
+                  <ChatAttachment key={message.attachment.id} attachment={message.attachment} />
+                ) : (
+                  <View style={[chatStyles.bubble, message.mine && chatStyles.ownBubble]}>
+                    <Text style={chatStyles.bubbleText}>
+                      {message.body ?? (message.kind === 'image' ? t('list.image') : message.kind === 'voice' ? t('list.voice') : t('chat.attachment'))}
+                    </Text>
+                  </View>
+                )}
+                <View style={chatStyles.metaRow}>
+                  <Text style={chatStyles.caption}>{formatChatTime(message.createdAt, lang)}</Text>
+                  {message.mine ? (
+                    <Pressable
+                      accessibilityRole="button"
+                      disabled={safety.busy}
+                      onPress={() =>
+                        void safety.run(async signal => {
+                          await social.recallMessage(message.id, signal);
+                          setMessages(current =>
+                            current.map(item =>
+                              item.id === message.id
+                                ? { ...item, body: undefined, attachment: undefined, deleted: true }
+                                : item,
+                            ),
+                          );
+                          const page = await social.listMessages(cid, { afterSeq: message.seq - 1, limit: 1 }, signal);
+                          setMessages(current => mergeMessages(current, page.messages));
+                        })
+                      }
+                      style={chatStyles.metaChip}
+                    >
+                      <Text style={chatStyles.metaChipText}>{t('chat.recall')}</Text>
+                    </Pressable>
+                  ) : message.sender ? (
+                    <>
+                      <Pressable
+                        accessibilityRole="button"
+                        onPress={() => setReport({ userId: message.sender!.id, messageId: message.id })}
+                        style={chatStyles.metaChip}
+                      >
+                        <Text style={chatStyles.metaChipText}>{t('safety.report')}</Text>
+                      </Pressable>
+                      {isGroup ? (
+                        <Pressable
+                          accessibilityRole="button"
+                          onPress={() => confirmBlock({ userId: message.sender!.id }, message.sender!.displayName)}
+                          style={chatStyles.metaChip}
+                        >
+                          <Text style={chatStyles.metaChipText}>{t('safety.block')}</Text>
+                        </Pressable>
+                      ) : null}
+                    </>
+                  ) : null}
+                </View>
+              </View>
+              {isGroup && lastMine?.id === message.id ? (
+                <ReadByButton cid={cid} seq={message.seq} />
+              ) : null}
+            </View>
+          );
+        })}
+
+        {pending.map(item => (
+          <PendingMessageBubble
+            key={item.clientMsgId}
+            item={item}
+            onResend={resendPending}
+            onDiscard={discardPending}
+          />
+        ))}
+      </ScrollView>
+
+      {/* Nút "Có tin mới ↓" */}
+      {newBelow ? (
+        <View style={chatStyles.belowWrap}>
+          <Pressable
+            testID="chat-new-below"
+            accessibilityRole="button"
+            onPress={toBottom}
+            style={chatStyles.belowBtn}
+          >
+            <Text style={chatStyles.belowText}>{t('chat.newBelow')}</Text>
+          </Pressable>
+        </View>
+      ) : null}
+
+      {/* "X đang gõ…" */}
+      {trackTyping ? <TypingStrip typingUntil={typingUntil} names={names} /> : null}
+
+      {/* Thanh soạn tin gọn kiểu .chat-composer */}
+      {loaded && !blocked ? (
+        <View style={chatStyles.composer}>
+          {tooLong || mediaNotice ? (
+            <Text accessibilityRole="alert" style={chatStyles.composerError}>
+              {tooLong ? t('chat.bodyTooLong', { n: CHAT_LIMITS.bodyMax }) : mediaNotice}
+            </Text>
+          ) : null}
+          {mediaBusy ? <Text style={chatStyles.composerNote}>{tSocial('media.uploading')}</Text> : null}
+          <View style={chatStyles.composerRow}>
+            <TextInput
+              accessibilityLabel={tSocial('chat.compose')}
+              placeholder={tSocial('chat.compose')}
+              placeholderTextColor={theme.colors.inkMuted}
+              value={body}
+              onChangeText={updateBody}
+              multiline
+              maxLength={CHAT_LIMITS.bodyMax + 1}
+              editable={!mediaBusy}
+              style={chatStyles.composerInput}
+            />
+            <Pressable
+              testID="chat-send-image"
+              accessibilityRole="button"
+              accessibilityLabel={tSocial('media.pickImage')}
+              accessibilityState={{ disabled: mediaBusy || recordingVoice || preparingVoice }}
+              disabled={mediaBusy || recordingVoice || preparingVoice}
+              onPress={() => void pickImage()}
+              style={({ pressed }) => [
+                chatStyles.composerIconBtn,
+                (mediaBusy || recordingVoice || preparingVoice) && chatStyles.disabled,
+                pressed && chatStyles.pressed,
+              ]}
+            >
+              <ChatActionIcon name="image" size={20} />
+            </Pressable>
+            <Pressable
+              testID="chat-send-file"
+              accessibilityRole="button"
+              accessibilityLabel={tSocial('media.pickFile')}
+              accessibilityState={{ disabled: mediaBusy || recordingVoice || preparingVoice }}
+              disabled={mediaBusy || recordingVoice || preparingVoice}
+              onPress={() => void pickVoice()}
+              style={({ pressed }) => [
+                chatStyles.composerIconBtn,
+                (mediaBusy || recordingVoice || preparingVoice) && chatStyles.disabled,
+                pressed && chatStyles.pressed,
+              ]}
+            >
+              <ChatActionIcon name="clip" size={20} />
+            </Pressable>
+            <Pressable
+              testID="chat-record-voice"
+              accessibilityRole="button"
+              accessibilityLabel={
+                recordingVoice || preparingVoice ? tSocial('media.recording') : tSocial('media.hold')
+              }
+              accessibilityState={{ selected: recordingVoice || preparingVoice, disabled: mediaBusy }}
+              disabled={mediaBusy}
+              onPress={toggleVoiceRecord}
+              style={({ pressed }) => [
+                chatStyles.composerIconBtn,
+                (recordingVoice || preparingVoice) && chatStyles.composerIconActive,
+                mediaBusy && chatStyles.disabled,
+                pressed && chatStyles.pressed,
+              ]}
+            >
+              <ChatActionIcon
+                name="mic"
+                size={20}
+                color={recordingVoice || preparingVoice ? theme.colors.accentInk : theme.colors.ink}
+              />
+            </Pressable>
+            <Pressable
+              testID="chat-send"
+              accessibilityRole="button"
+              accessibilityLabel={tSocial('chat.send')}
+              accessibilityState={{ disabled: !canSend }}
+              disabled={!canSend}
+              onPress={sendText}
+              style={({ pressed }) => [
+                chatStyles.composerSendBtn,
+                !canSend && chatStyles.composerSendDisabled,
+                pressed && canSend && chatStyles.pressed,
+              ]}
+            >
+              <ChatActionIcon
+                name="send"
+                size={19}
+                color={canSend ? theme.colors.accentInk : theme.colors.inkMuted}
+              />
+            </Pressable>
+          </View>
+        </View>
+      ) : null}
+    </KeyboardAvoidingView>
+  );
 }
 
 const chatStyles = StyleSheet.create({
-  emptyWrap: { alignItems: 'center', paddingVertical: 20, gap: 8 },
-  emptyMascot: { width: 108, height: 108 },
-  message: { alignSelf: 'flex-start', alignItems: 'flex-start', maxWidth: '82%', gap: 4 },
-  ownMessage: { alignSelf: 'flex-end', alignItems: 'flex-end' },
-  caption: { color: theme.colors.inkMuted, fontFamily: theme.fonts.body, fontSize: 12, paddingHorizontal: 4 },
-  bubble: { backgroundColor: theme.colors.zoneFriends, borderColor: theme.colors.line, borderWidth: 1,
-    paddingHorizontal: 12, paddingVertical: 8, borderRadius: 16, color: theme.colors.ink,
-    fontFamily: theme.fonts.body, fontSize: 15, lineHeight: 22 },
-  ownBubble: { backgroundColor: theme.colors.surface2 },
-  removed: { borderStyle: 'dashed', color: theme.colors.inkMuted, backgroundColor: theme.colors.canvas },
+  screen: {
+    flex: 1,
+    backgroundColor: theme.colors.canvas,
+  },
+  head: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    backgroundColor: theme.colors.zoneFriends,
+    borderBottomWidth: 1,
+    borderBottomColor: theme.colors.line,
+  },
+  headBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    borderWidth: 1,
+    borderColor: theme.colors.line,
+    backgroundColor: theme.colors.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
+  headAvatarWrap: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: theme.colors.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
+  headAvatarText: {
+    fontFamily: theme.fonts.bodyExtraBold,
+    fontSize: 16,
+    color: theme.colors.ink,
+  },
+  headGroupAvatar: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: theme.colors.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
+  headTitle: {
+    flex: 1,
+    minWidth: 0,
+    fontFamily: theme.fonts.display,
+    fontSize: 20,
+    lineHeight: 23,
+    color: theme.colors.ink,
+  },
+  strip: {
+    paddingHorizontal: 12,
+    paddingTop: 8,
+  },
+  msgBar: {
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    backgroundColor: theme.colors.surface2,
+    fontFamily: theme.fonts.body,
+    fontSize: 14,
+    color: theme.colors.ink,
+  },
+  safetyCard: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    padding: 10,
+    borderRadius: theme.radius.md,
+    borderWidth: 1,
+    borderColor: theme.colors.line,
+    backgroundColor: theme.colors.surface,
+  },
+  scroll: {
+    flex: 1,
+  },
+  scrollContent: {
+    padding: 12,
+    gap: 8,
+    flexGrow: 1,
+  },
+  loadingText: {
+    fontFamily: theme.fonts.body,
+    fontSize: 14,
+    color: theme.colors.inkMuted,
+    textAlign: 'center',
+    paddingVertical: 16,
+  },
+  loadOlderWrap: {
+    alignItems: 'center',
+    paddingBottom: 6,
+  },
+  emptyWrap: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 24,
+    gap: 8,
+  },
+  emptyMascot: { width: 120, height: 120 },
+  messageGroup: { gap: 4 },
+  message: {
+    alignSelf: 'flex-start',
+    alignItems: 'flex-start',
+    maxWidth: '82%',
+    gap: 3,
+  },
+  ownMessage: {
+    alignSelf: 'flex-end',
+    alignItems: 'flex-end',
+  },
+  caption: {
+    color: theme.colors.inkMuted,
+    fontFamily: theme.fonts.body,
+    fontSize: 12,
+    paddingHorizontal: 4,
+  },
+  bubble: {
+    backgroundColor: theme.colors.zoneFriends,
+    borderColor: theme.colors.line,
+    borderWidth: 1,
+    paddingHorizontal: 11,
+    paddingVertical: 8,
+    borderRadius: 12,
+    borderBottomLeftRadius: 4,
+  },
+  ownBubble: {
+    backgroundColor: theme.colors.surface2,
+    borderBottomLeftRadius: 12,
+    borderBottomRightRadius: 4,
+  },
+  bubbleText: {
+    color: theme.colors.ink,
+    fontFamily: theme.fonts.body,
+    fontSize: 15,
+    lineHeight: 22,
+  },
+  removedBox: {
+    alignSelf: 'flex-start',
+    maxWidth: '82%',
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: theme.colors.lineStrong,
+    borderRadius: 14,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    gap: 4,
+  },
+  removedText: {
+    fontFamily: theme.fonts.body,
+    fontSize: 14,
+    fontStyle: 'italic',
+    color: theme.colors.inkMuted,
+  },
+  metaRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 2,
+  },
+  metaChip: {
+    minHeight: 32,
+    justifyContent: 'center',
+    paddingHorizontal: 6,
+    borderRadius: 8,
+  },
+  metaChipText: {
+    fontFamily: theme.fonts.bodyBold,
+    fontSize: 12,
+    color: theme.colors.accentText,
+  },
+  belowWrap: {
+    alignItems: 'center',
+    paddingHorizontal: 12,
+    paddingBottom: 6,
+  },
+  belowBtn: {
+    minHeight: 40,
+    justifyContent: 'center',
+    paddingHorizontal: 16,
+    borderRadius: 999,
+    backgroundColor: theme.colors.accent,
+    boxShadow: `0 2px 0 ${theme.colors.btnEdge}`,
+  },
+  belowText: {
+    fontFamily: theme.fonts.display,
+    fontSize: 15,
+    color: theme.colors.accentInk,
+  },
+  composer: {
+    borderTopWidth: 1,
+    borderTopColor: theme.colors.line,
+    backgroundColor: theme.colors.surface,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    gap: 6,
+  },
+  composerError: {
+    fontFamily: theme.fonts.bodyBold,
+    fontSize: 13,
+    color: theme.colors.dangerInk,
+    paddingHorizontal: 4,
+  },
+  composerNote: {
+    fontFamily: theme.fonts.body,
+    fontSize: 13,
+    color: theme.colors.inkMuted,
+    paddingHorizontal: 4,
+  },
+  composerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  composerInput: {
+    flex: 1,
+    minWidth: 0,
+    minHeight: 44,
+    maxHeight: 112,
+    borderWidth: 1,
+    borderColor: theme.colors.line,
+    borderRadius: 22,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    backgroundColor: theme.colors.surface,
+    color: theme.colors.ink,
+    fontFamily: theme.fonts.body,
+    fontSize: 15,
+  },
+  composerIconBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    borderWidth: 1,
+    borderColor: theme.colors.line,
+    backgroundColor: theme.colors.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
+  composerIconActive: {
+    backgroundColor: theme.colors.accent,
+    borderColor: theme.colors.accent,
+  },
+  composerSendBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: theme.colors.accent,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
+  composerSendDisabled: {
+    backgroundColor: theme.colors.line,
+  },
+  disabled: { opacity: 0.5 },
+  pressed: { opacity: 0.8 },
 });
 
 function ReportPanel({ cid, target, onClose }: { cid: string; target: Target; onClose(): void }) {
@@ -699,83 +1601,5 @@ function ReportPanel({ cid, target, onClose }: { cid: string; target: Target; on
     </>}
     {action.notice && <DetailText>{action.notice}</DetailText>}
     <DetailButton label={done ? (lang === 'en' ? 'Close' : 'Đóng') : t('safety.cancel')} onPress={onClose} />
-  </DetailCard>;
-}
-
-function GroupPanel({ conversation, onChanged, onLeft }: { conversation: Conversation; onChanged(): void; onLeft(): void }) {
-  const t = socialFullMessages.useT();
-  const tg = socialGroupMessages.useT();
-  const lang = useUiLanguage();
-  const cid = conversation.id;
-  const [title, setTitle] = useState(conversation.title ?? '');
-  const [picked, setPicked] = useState<string[]>([]);
-  const [adding, setAdding] = useState(false);
-  const [members, setMembers] = useState<GroupMember[]>([]);
-  const [cursor, setCursor] = useState<string | null>(null);
-  const [successor, setSuccessor] = useState<string>();
-  const [leaving, setLeaving] = useState(false);
-  const [muted, setMuted] = useState(conversation.muted);
-  const manage = useSocialAction();
-  const load = useSocialAction();
-  const read = (after?: string) => void load.run(async signal => {
-    const page = await social.listGroupMembers(cid, after, signal);
-    setMembers(current => after ? [...current, ...page.members.filter(member => !current.some(old => old.id === member.id))] : page.members);
-    setCursor(page.nextCursor);
-  });
-  useEffect(() => { read(); }, [cid]);
-  const canEdit = conversation.myRole === 'owner' || conversation.myRole === 'admin';
-  const owner = conversation.myRole === 'owner';
-  const changed = () => { read(); onChanged(); };
-  return <DetailCard>
-    <DetailText title>{t('group.info')}</DetailText>
-    {members.map(member => <View key={member.id} style={{ gap: 6 }}>
-      <DetailText>{member.displayName}{member.role === 'owner' ? ` · ${tg('group.role.owner')}` : member.role === 'admin' ? ` · ${tg('group.role.admin')}` : ''}</DetailText>
-      {owner && member.role !== 'owner' && <DetailButton label={member.role === 'admin' ? tg('group.unmakeAdmin', { name: member.displayName }) : tg('group.makeAdmin', { name: member.displayName })}
-        disabled={manage.busy} onPress={() => void manage.run(async signal => {
-          const role = member.role === 'admin' ? 'member' : 'admin';
-          await social.setGroupRole(cid, member.id, role, signal);
-          setMembers(current => current.map(item => item.id === member.id ? { ...item, role } : item));
-        })} />}
-      {canEdit && (member.role === 'member' || (owner && member.role === 'admin')) && <DetailButton label={tg('group.remove', { name: member.displayName })}
-        disabled={manage.busy} onPress={() => Alert.alert(tg('group.removeAsk', { name: member.displayName }), undefined, [
-          { text: t('safety.cancel'), style: 'cancel' },
-          { text: tg('group.removeShort'), style: 'destructive', onPress: () => void manage.run(async signal => {
-            await social.removeGroupMember(cid, member.id, signal);
-            setMembers(current => current.filter(item => item.id !== member.id));
-            if (successor === member.id) setSuccessor(undefined);
-            onChanged();
-          }) },
-        ])} />}
-    </View>)}
-    {load.notice && <><DetailText>{load.notice}</DetailText><DetailButton label={t('retry')} onPress={() => read()} /></>}
-    {cursor && <DetailButton label={tg('group.more')} disabled={load.busy} onPress={() => read(cursor)} />}
-    {canEdit && <>
-      <DetailField accessibilityLabel={tg('group.name')} value={title} onChangeText={setTitle} maxLength={CHAT_LIMITS.groupTitleMax} />
-      <DetailButton label={tg('group.saveName')} disabled={manage.busy || !title.trim() || title.trim() === conversation.title} onPress={() => void manage.run(async signal => {
-        await social.setGroupTitle(cid, title.trim(), signal); onChanged();
-      })} />
-      <DetailButton label={tg('group.add')} onPress={() => setAdding(value => !value)} />
-      {adding && <>
-        <FriendPicker picked={picked} setPicked={setPicked} disabled={manage.busy} />
-        <DetailButton primary label={tg('group.addConfirm')} disabled={manage.busy || !picked.length} onPress={() => void manage.run(async signal => {
-          await social.addGroupMembers(cid, await resolvePeers(picked, signal, lang), signal);
-          setPicked([]); setAdding(false); changed();
-        })} />
-      </>}
-    </>}
-    {manage.notice && <DetailText>{manage.notice}</DetailText>}
-    <DetailButton label={tg(muted ? 'group.muteOff' : 'group.muteOn')} disabled={manage.busy} onPress={() => void manage.run(async signal => {
-      await social.muteConversation(cid, muted ? null : new Date(Date.now() + 100 * 365 * 86400000).toISOString(), signal);
-      setMuted(!muted);
-    })} />
-    {leaving ? <>
-      {owner && <><DetailText>{tg('group.successorAsk')}</DetailText>
-        {members.filter(member => member.role !== 'owner').map(member => <DetailButton key={member.id}
-          label={member.displayName} selected={successor === member.id} onPress={() => setSuccessor(member.id)} />)}
-      </>}
-      <DetailButton label={tg('group.leaveYes')} disabled={manage.busy || (owner && !successor)}
-        onPress={() => void manage.run(async signal => { await social.leaveGroup(cid, successor, signal); onLeft(); })} />
-      <DetailButton label={t('safety.cancel')} onPress={() => setLeaving(false)} />
-    </> : <DetailButton label={tg('group.leave')} onPress={() => setLeaving(true)} />}
   </DetailCard>;
 }
