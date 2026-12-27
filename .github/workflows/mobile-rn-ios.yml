@@ -18,10 +18,12 @@ concurrency:
 jobs:
   ios-smoke:
     # Runner macOS tiêu chuẩn miễn phí cho repo công khai. Không ký app, không Apple ID.
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 85
     env:
       TURBO_TELEMETRY_DISABLED: '1'
+      # AsyncStorage 3.2.1 SharedAsyncStorage prebuilt: Swift 6.3.3.
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
     steps:
       - uses: actions/checkout@v6
         with:
@@ -30,6 +32,38 @@ jobs:
         with:
           node-version: '24'
           package-manager-cache: false
+
+      - name: Kiểm Xcode, Swift và iPhone Simulator tương thích
+        run: |
+          if [[ "$(uname -m)" != arm64 || ! -d "$DEVELOPER_DIR" ]]; then
+            echo 'Cần runner macOS arm64 tiêu chuẩn có sẵn Xcode 26.6.' >&2
+            exit 1
+          fi
+          XCODE_INFO="$(xcodebuild -version)"
+          printf '%s\n' "$XCODE_INFO"
+          if ! grep -Fxq 'Xcode 26.6' <<< "$XCODE_INFO" || ! grep -Fxq 'Build version 17F113' <<< "$XCODE_INFO"; then
+            echo 'Xcode 26.6 (17F113) chưa được chọn.' >&2
+            exit 1
+          fi
+          SWIFT_INFO="$(xcrun swiftc -version)"
+          printf '%s\n' "$SWIFT_INFO"
+          if ! grep -Eq '^Apple Swift version 6\.3\.3([[:space:]]|$)' <<< "$SWIFT_INFO"; then
+            echo 'SharedAsyncStorage 3.2.1 cần toolchain Swift 6.3.3 tương thích.' >&2
+            exit 1
+          fi
+          SDK_VERSION="$(xcrun --sdk iphonesimulator --show-sdk-version)"
+          echo "iOS Simulator SDK: $SDK_VERSION"
+          if [[ "$SDK_VERSION" != 26.5 ]]; then
+            echo 'Cần iOS Simulator SDK 26.5 của Xcode 26.6.' >&2
+            exit 1
+          fi
+          xcrun simctl list devices available -j | node -e '
+            const list = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
+            const devices = list.devices["com.apple.CoreSimulator.SimRuntime.iOS-26-5"] ?? [];
+            const device = devices.find(d => d.name === "iPhone 17" && d.isAvailable === true && d.udid);
+            if (!device) throw new Error("Không tìm thấy iPhone 17 Simulator iOS 26.5 đã cài sẵn");
+            console.log("IOS_SIMULATOR_UDID=" + device.udid);
+          ' >> "$GITHUB_ENV"
 
       - name: Dựng API client và Gateway thật
         env:
@@ -82,12 +116,7 @@ jobs:
       - name: Dựng app React Native và chạy đăng ký/đăng nhập thật
         working-directory: apps/mobile/ios
         run: |
-          UDID=$(xcrun simctl list devices available -j | node -e '
-            const list = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
-            const device = Object.values(list.devices).flat().find(d => /^iPhone /.test(d.name));
-            if (!device) throw new Error("Không tìm thấy iPhone Simulator");
-            console.log(device.udid);
-          ')
+          UDID="${IOS_SIMULATOR_UDID:?Thiếu Simulator đã kiểm ở bước preflight}"
           xcrun simctl bootstatus "$UDID" -b
           xcodebuild -workspace BeCuTit.xcworkspace -scheme RnStartupTests -configuration Debug \
             -destination "platform=iOS Simulator,id=$UDID" -parallel-testing-enabled NO \
