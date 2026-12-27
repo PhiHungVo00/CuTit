@@ -121,9 +121,15 @@ android {
 
 def validateReleaseGateway = tasks.register("validateReleaseGateway") {
     doLast {
+        if (!configuredGateway || configuredGateway =~ /[\u0000-\u001f\u007f\s\\]/) {
+            throw new GradleException("Release requires an HTTPS GATEWAY_URL with a host.")
+        }
         def uri = new URI(configuredGateway)
-        if (!"https".equalsIgnoreCase(uri.scheme) || !uri.host || uri.userInfo != null ||
-                uri.query != null || uri.fragment != null) {
+        def validPort = uri.port == -1 || (uri.port >= 1 && uri.port <= 65535)
+        def validAuthority = uri.rawAuthority != null &&
+            (uri.rawAuthority ==~ /(?i)(?:\[[a-f0-9:]+\]|[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*)(?::[0-9]+)?/)
+        if (!"https".equalsIgnoreCase(uri.scheme) || !uri.host || !validAuthority || !validPort ||
+                uri.userInfo != null || uri.query != null || uri.fragment != null) {
             throw new GradleException("Release requires an HTTPS GATEWAY_URL with a host.")
         }
     }

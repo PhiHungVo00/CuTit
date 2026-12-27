@@ -13,7 +13,7 @@ jest.mock('react-native', () => ({
     CuTitAccountExport: {
       download: (...args: unknown[]) => mockDownload(...args),
       share: (...args: unknown[]) => mockShare(...args),
-      clear: () => mockClear(),
+      clear: (...args: unknown[]) => mockClear(...args),
     },
   },
 }));
@@ -63,14 +63,66 @@ test('deletion waits for the active download and prevents the share sheet from o
   await expect(exporting).resolves.toBe(false);
   await removing;
   expect(mockShare).not.toHaveBeenCalled();
-  expect(mockClear).toHaveBeenCalledTimes(1);
+  expect(mockClear).toHaveBeenCalledWith(true);
 });
 
-test('maps valid social deep links and rejects extra segments and invalid IDs', () => {
+test('clear(true) is not skipped when clear(false) is already running', async () => {
+  let finishFirst!: () => void;
+  const firstClearStarted = new Promise<void>(resolve => {
+    mockClear.mockImplementationOnce(() => {
+      resolve();
+      return new Promise<void>(done => { finishFirst = done; });
+    });
+  });
+  mockClear.mockResolvedValueOnce(undefined);
+  const first = clearAccountExports(false);
+  await firstClearStarted;
+  const second = clearAccountExports(true);
+  finishFirst();
+  await Promise.all([first, second]);
+  expect(mockClear.mock.calls).toEqual([[false], [true]]);
+});
+
+test('cancels 401 retry download when clear starts during token refresh', async () => {
+  let finishRefresh!: (token: string) => void;
+  const refreshStarted = new Promise<void>(resolve => {
+    mockGetUserToken
+      .mockResolvedValueOnce('first')
+      .mockImplementationOnce(() => {
+        resolve();
+        return new Promise<string>(done => { finishRefresh = done; });
+      });
+  });
+  mockDownload.mockResolvedValueOnce({ status: 401 });
+  const exporting = shareAccountExport();
+  await refreshStarted;
+  const removing = clearAccountExports(true);
+  finishRefresh('renewed');
+  await expect(exporting).resolves.toBe(false);
+  await removing;
+  expect(mockDownload).toHaveBeenCalledTimes(1);
+  expect(mockShare).not.toHaveBeenCalled();
+});
+
+test('cleans up temporary export files if opening share sheet fails', async () => {
+  mockDownload.mockResolvedValueOnce({ status: 200, id: 'file-id' });
+  mockShare.mockRejectedValueOnce(new Error('no activity'));
+  mockClear.mockResolvedValueOnce(undefined);
+  await expect(shareAccountExport()).rejects.toThrow('no activity');
+  expect(mockClear).toHaveBeenCalledWith(false);
+});
+
+test('maps valid social deep links and rejects extra segments, unsafe chars, and invalid IDs', () => {
   const id = '29c49c0f-bd75-4f49-8a11-8ca92ffbfa44';
   expect(deepLinkRoute(`becutit://call/${id}?kind=video`)).toBe(`/goi/${id}?video=1`);
+  expect(deepLinkRoute(`becutit://call/${id.toUpperCase()}?kind=video&accept=1`)).toBe(`/goi/${id}?video=1`);
   expect(deepLinkRoute(`becutit://chat/${id}`)).toBe(`/tin-nhan/${id}`);
+  expect(deepLinkRoute(`becutit://chat/${id.toUpperCase()}?foo=bar`)).toBe(`/tin-nhan/${id}`);
   expect(deepLinkRoute('becutit://moi/ABCD-EFGH')).toBe('/moi/ABCD-EFGH');
   expect(deepLinkRoute(`becutit://chat/${id}/extra`)).toBeNull();
   expect(deepLinkRoute('becutit://call/not-a-uuid')).toBeNull();
+  expect(deepLinkRoute(`becutit://chat/${id}\r\n`)).toBeNull();
+  expect(deepLinkRoute(`becutit://chat/${id}?a=1\\2`)).toBeNull();
+  expect(deepLinkRoute('becutit://moi/..%2f..%2fetc')).toBeNull();
+  expect(deepLinkRoute(`becutit://moi/${'a'.repeat(520)}`)).toBeNull();
 });

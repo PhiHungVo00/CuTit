@@ -32,7 +32,7 @@ class PcmRecordModule(private val context: ReactApplicationContext) :
 
     private fun ownRecording(path: String): File {
         val file = File(path).canonicalFile
-        check(file.parentFile == context.cacheDir.canonicalFile &&
+        check(file.isFile && file.parentFile == context.cacheDir.canonicalFile &&
             file.name.startsWith("cutit-record-") && file.extension == "wav")
         return file
     }
@@ -47,6 +47,7 @@ class PcmRecordModule(private val context: ReactApplicationContext) :
         try {
             val file = ownRecording(path)
             val result = RandomAccessFile(file, "r").use { input ->
+                check(input.length() >= 44) { "Invalid WAV file" }
                 input.seek(44)
                 val bytes = ByteArray(minOf((input.length() - 44).coerceAtLeast(0), SAMPLE_RATE * 2L * 4).toInt())
                 input.readFully(bytes)
@@ -65,6 +66,10 @@ class PcmRecordModule(private val context: ReactApplicationContext) :
 
     @ReactMethod
     fun start(id: String, onStarted: Callback, promise: Promise) {
+        if (id.isBlank() || id.length > 128) {
+            promise.reject("E_RECORD_INVALID", "Invalid recording id")
+            return
+        }
         val session = Session(id)
         synchronized(lock) {
             if (active != null) {
