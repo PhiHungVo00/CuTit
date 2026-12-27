@@ -138,3 +138,78 @@ jobs:
           test "$(/usr/libexec/PlistBuddy -c 'Print :CuTitGatewayURL' "$APP/Info.plist")" = http://localhost:4030
           test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP/Info.plist")" -gt 0
           # Không upload container/xcresult vì có dữ liệu tài khoản thử trên màn đăng nhập.
+
+      - name: Trích duy nhất ảnh khởi động thử an toàn khi tab thất bại
+        if: failure()
+        run: |
+          RESULT="$RUNNER_TEMP/rn-ios-smoke.xcresult"
+          SAFE="$RUNNER_TEMP/rn-ios-startup-safe.png"
+          rm -f -- "$SAFE"
+          if [[ ! -d "$RESULT" ]]; then exit 0; fi
+          EXPORT_DIR="$(mktemp -d "$RUNNER_TEMP/rn-ios-attachments.XXXXXX")"
+          trap 'rm -rf -- "$EXPORT_DIR"' EXIT
+          # Chỉ xuất cục bộ attachment của đúng test; không in manifest hay upload xcresult.
+          if ! xcrun xcresulttool export attachments --path "$RESULT" --output-path "$EXPORT_DIR" \
+            --test-id 'RnStartupTests/testBundleAndRealSessionPersistence()' >/dev/null 2>&1; then
+            echo 'Không xuất được ảnh khởi động thử; không tải attachment khác.'
+            exit 0
+          fi
+          node - "$EXPORT_DIR" "$SAFE" <<'NODE'
+          const fs = require('node:fs');
+          const path = require('node:path');
+          const [dir, safe] = process.argv.slice(2);
+          const noImage = () => {
+            console.log('Không có đúng một PNG khởi động thử hợp lệ; không tải gì.');
+            process.exit(0);
+          };
+          try {
+            const root = fs.realpathSync(dir);
+            const manifestFile = path.join(root, 'manifest.json');
+            if (!fs.lstatSync(manifestFile).isFile()) noImage();
+            const manifest = JSON.parse(fs.readFileSync(manifestFile, 'utf8'));
+            if (!Array.isArray(manifest) || manifest.length !== 1) noImage();
+            const testIds = new Set([
+              'RnStartupTests/testBundleAndRealSessionPersistence()',
+              'RnStartupTests/testBundleAndRealSessionPersistence',
+              'RnStartupTests.RnStartupTests/testBundleAndRealSessionPersistence()',
+              'RnStartupTests.RnStartupTests/testBundleAndRealSessionPersistence',
+            ]);
+            const [test] = manifest;
+            if (!testIds.has(test?.testIdentifier) || !Array.isArray(test.attachments)) noImage();
+            const matches = [];
+            for (const attachment of test.attachments) {
+              const name = attachment?.suggestedHumanReadableName;
+              if (typeof name === 'string' && /^CuTitSyntheticStartupBeforeCredentials(?:_[0-9A-Fa-f-]+)*(?:\.png)?$/.test(name)) {
+                matches.push(attachment.exportedFileName);
+              }
+            }
+            if (matches.length !== 1) noImage();
+            const [file] = matches;
+            if (typeof file !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9_-]*\.png$/.test(file) || path.basename(file) !== file) noImage();
+            const source = path.join(root, file);
+            const stat = fs.lstatSync(source);
+            if (!stat.isFile() || fs.realpathSync(source) !== source || stat.size < 8 || stat.size > 12 * 1024 * 1024) noImage();
+            const image = fs.readFileSync(source);
+            const png = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+            const end = Buffer.from([0, 0, 0, 0, 73, 69, 78, 68, 174, 66, 96, 130]);
+            if (image.length < 45 || !image.subarray(0, 8).equals(png) ||
+                image.readUInt32BE(8) !== 13 || image.subarray(12, 16).toString('ascii') !== 'IHDR' ||
+                !image.subarray(-12).equals(end)) noImage();
+            const width = image.readUInt32BE(16), height = image.readUInt32BE(20);
+            if (width < 1 || height < 1 || width > 8192 || height > 8192) noImage();
+            // Tệp duy nhất được công bố; không dùng wildcard hay upload thư mục.
+            fs.writeFileSync(safe, image, { flag: 'wx' });
+            console.log('Đã chọn duy nhất PNG khởi động thử trước thông tin đăng nhập.');
+          } catch {
+            noImage();
+          }
+          NODE
+
+      - name: Ảnh khởi động iOS thử (chỉ trước thông tin đăng nhập)
+        if: failure()
+        uses: actions/upload-artifact@v6
+        with:
+          name: cutit-rn-ios-startup-diagnostic
+          path: ${{ runner.temp }}/rn-ios-startup-safe.png
+          if-no-files-found: ignore
+          retention-days: 1
