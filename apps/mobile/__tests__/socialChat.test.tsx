@@ -18,10 +18,15 @@ const mockAlert = jest.fn();
 jest.mock('react-native', () => ({
   Alert: { alert: (...args: unknown[]) => mockAlert(...args) },
   AppState: { currentState: 'active', addEventListener: () => ({ remove: () => undefined }) },
+  Image: 'Image',
+  Pressable: 'Pressable',
   StyleSheet: { create: (styles: object) => styles },
   Text: 'Text',
+  TextInput: 'TextInput',
   View: 'View',
 }));
+jest.mock('../src/ui/CuIcon', () => ({ CuIcon: 'CuIcon' }));
+jest.mock('../src/friends/FriendParts', () => ({ AvatarCircle: 'AvatarCircle' }));
 jest.mock('@vietlearning/api-client/social', () => ({
   createRealtime: () => ({
     onState: () => () => undefined,

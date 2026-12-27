@@ -6,6 +6,7 @@ import {
   Text,
   View,
 } from 'react-native';
+import { getUiLanguage, useUiLanguage } from '../i18n';
 import { debugNetwork } from '../networkUrls';
 import { ensureExerciseRemoteRegistered } from './setupRemote';
 
@@ -52,11 +53,12 @@ class RemoteErrorBoundary extends Component<BoundaryProps, BoundaryState> {
       return this.props.children;
     }
 
+    const en = getUiLanguage() === 'en';
     return (
       <View style={styles.errorBox} testID="remote-error">
-        <Text style={styles.errorTitle}>Không nạp được bài tập</Text>
+        <Text style={styles.errorTitle}>{en ? 'Could not load exercise' : 'Không nạp được bài tập'}</Text>
         <Text style={styles.errorMessage}>
-          {__DEV__ ? error.message || String(error) : 'Hãy thử tải lại bài tập.'}
+          {__DEV__ ? error.message || String(error) : en ? 'Please try reloading the exercise.' : 'Hãy thử tải lại bài tập.'}
         </Text>
         {__DEV__ && error.stack ? (
           <Text style={styles.errorStack} numberOfLines={8}>
@@ -66,7 +68,7 @@ class RemoteErrorBoundary extends Component<BoundaryProps, BoundaryState> {
         {this.props.onRetry ? (
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Thử lại"
+            accessibilityLabel={en ? 'Try again' : 'Thử lại'}
             testID="remote-retry"
             onPress={() => {
               this.setState({ error: null });
@@ -77,7 +79,7 @@ class RemoteErrorBoundary extends Component<BoundaryProps, BoundaryState> {
               pressed && styles.retryButtonPressed,
             ]}
           >
-            <Text style={styles.retryText}>Thử lại</Text>
+            <Text style={styles.retryText}>{en ? 'Try again' : 'Thử lại'}</Text>
           </Pressable>
         ) : null}
       </View>
@@ -87,6 +89,7 @@ class RemoteErrorBoundary extends Component<BoundaryProps, BoundaryState> {
 
 export default function RemoteExerciseHost() {
   const [attempt, setAttempt] = React.useState(0);
+  const en = useUiLanguage() === 'en';
 
   return (
     <RemoteErrorBoundary key={attempt} onRetry={() => setAttempt(v => v + 1)}>
@@ -94,7 +97,7 @@ export default function RemoteExerciseHost() {
         fallback={
           <View style={styles.loadingBox} testID="remote-loading">
             <ActivityIndicator size="large" color="#286249" />
-            <Text style={styles.loadingText}>Đang tải bài tập…</Text>
+            <Text style={styles.loadingText}>{en ? 'Loading exercise…' : 'Đang tải bài tập…'}</Text>
           </View>
         }
       >

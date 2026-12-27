@@ -643,10 +643,13 @@ export function DrillSubScreen({ onBack }: SubRouteProps) {
     const slot = `${seed}:${index}`;
     if (!drill || answered.current === slot) return;
     answered.current = slot;
+    const prompt = lang === 'en' && drill.type === 'match' ? t('qMatch')
+      : lang === 'en' && drill.type === 'repeat' ? t('qRepeat')
+      : drill.prompt;
     const back = drill.type === 'match' ? drill.pairs.map(p => `${p.left} – ${p.right}`).join(', ')
       : drill.type === 'repeat' ? drill.text : drill.answer;
     recordLearningAttempt({
-      skill: 'drill', itemRef: `drill:${drill.key}`, front: drill.prompt, back, correct, quality,
+      skill: 'drill', itemRef: `drill:${drill.key}`, front: prompt, back, correct, quality,
     });
     if (correct) setScore(s => s + 1);
     setIndex(i => i + 1);

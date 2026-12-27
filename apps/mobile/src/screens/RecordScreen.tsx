@@ -1,12 +1,13 @@
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useUiLanguage } from '../i18n';
 import { usePcmRecorder } from '../record/usePcmRecorder';
 import { theme } from '../theme';
 
-const STATE_LABELS: Record<'idle' | 'recording' | 'done' | 'error', string> = {
-  idle: 'Sẵn sàng ghi âm',
-  recording: 'Đang ghi âm…',
-  done: 'Đã ghi xong',
-  error: 'Ghi âm thất bại',
+const STATE_LABELS: Record<'idle' | 'recording' | 'done' | 'error', { vi: string; en: string }> = {
+  idle: { vi: 'Sẵn sàng ghi âm', en: 'Ready to record' },
+  recording: { vi: 'Đang ghi âm…', en: 'Recording…' },
+  done: { vi: 'Đã ghi xong', en: 'Recording complete' },
+  error: { vi: 'Ghi âm thất bại', en: 'Recording failed' },
 };
 
 function formatBytes(bytes: number): string {
@@ -27,6 +28,8 @@ function clampUnit(value: number): number {
 }
 
 export function RecordScreen() {
+  const lang = useUiLanguage();
+  const en = lang === 'en';
   const { state, result, error, start, stop } = usePcmRecorder({ discardAfterUse: true });
   const isRecording = state === 'recording';
 
@@ -38,16 +41,16 @@ export function RecordScreen() {
   const rows: { label: string; value: string; isPath?: boolean }[] = result
     ? [
         {
-          label: 'Thời lượng',
+          label: en ? 'Duration' : 'Thời lượng',
           value: `${(result.durationMs / 1000).toFixed(2)} s (${result.durationMs} ms)`,
         },
-        { label: 'Tần số mẫu', value: `${result.sampleRate} Hz` },
-        { label: 'Số kênh', value: `${result.channels}` },
-        { label: 'Bit/mẫu', value: `${result.bitsPerSample} bit` },
-        { label: 'Dung lượng', value: formatBytes(result.bytes) },
+        { label: en ? 'Sample rate' : 'Tần số mẫu', value: `${result.sampleRate} Hz` },
+        { label: en ? 'Channels' : 'Số kênh', value: `${result.channels}` },
+        { label: en ? 'Bits/sample' : 'Bit/mẫu', value: `${result.bitsPerSample} bit` },
+        { label: en ? 'Size' : 'Dung lượng', value: formatBytes(result.bytes) },
         { label: 'RMS', value: result.rms.toFixed(4) },
         { label: 'Peak', value: result.peak.toFixed(4) },
-        { label: 'Đường dẫn', value: result.path, isPath: true },
+        { label: en ? 'Path' : 'Đường dẫn', value: result.path, isPath: true },
       ]
     : [];
 
@@ -65,7 +68,7 @@ export function RecordScreen() {
             state === 'error' && styles.stateLabelError,
           ]}
         >
-          {STATE_LABELS[state]}
+          {STATE_LABELS[state][lang]}
         </Text>
 
         <View
@@ -77,7 +80,7 @@ export function RecordScreen() {
           <Pressable
             testID="record-toggle"
             accessibilityRole="button"
-            accessibilityLabel={isRecording ? 'Dừng ghi âm' : 'Bắt đầu ghi âm'}
+            accessibilityLabel={isRecording ? (en ? 'Stop recording' : 'Dừng ghi âm') : (en ? 'Start recording' : 'Bắt đầu ghi âm')}
             onPress={handleToggle}
             style={({ pressed }) => [
               styles.recordButton,
@@ -90,7 +93,7 @@ export function RecordScreen() {
               accessible={false}
             />
             <Text style={styles.recordButtonText}>
-              {isRecording ? 'Dừng' : state === 'done' ? 'Ghi lại' : 'Ghi âm'}
+              {isRecording ? (en ? 'Stop' : 'Dừng') : state === 'done' ? (en ? 'Record again' : 'Ghi lại') : (en ? 'Record' : 'Ghi âm')}
             </Text>
           </Pressable>
         </View>
@@ -104,7 +107,7 @@ export function RecordScreen() {
 
       {result ? (
         <View testID="record-result" style={styles.resultCard}>
-          <Text style={styles.resultTitle}>Thông số bản ghi</Text>
+          <Text style={styles.resultTitle}>{en ? 'Recording details' : 'Thông số bản ghi'}</Text>
 
           <View style={styles.meterGroup}>
             <View style={styles.meterRow}>
@@ -151,7 +154,7 @@ export function RecordScreen() {
           </View>
         </View>
       ) : (
-        <Text style={styles.emptyText}>Chưa có bản ghi nào.</Text>
+        <Text style={styles.emptyText}>{en ? 'No recordings yet.' : 'Chưa có bản ghi nào.'}</Text>
       )}
     </ScrollView>
   );

@@ -4,6 +4,7 @@ import { GatewayRequestError, gatewayBaseUrl, request } from '@vietlearning/api-
 import { SynthesizeResponseSchema } from '@vietlearning/contracts/api/endpoints';
 import { acquireAudio } from '@vietlearning/shared/audio/focus';
 import { Alert, NativeModules } from 'react-native';
+import { getUiLanguage } from '../i18n';
 import { session } from '../auth/session';
 
 export type Dialect = 'north' | 'central' | 'south';
@@ -229,7 +230,13 @@ export async function playSample(input: string | readonly string[], options: Opt
       }
     }
   } catch {
-    if (live()) Alert.alert('Chưa phát được âm thanh', 'Hãy thử lại hoặc kiểm tra giọng tiếng Việt trên thiết bị.');
+    if (live()) {
+      const en = getUiLanguage() === 'en';
+      Alert.alert(
+        en ? 'Could not play audio' : 'Chưa phát được âm thanh',
+        en ? 'Try again or check Vietnamese voices on this device.' : 'Hãy thử lại hoặc kiểm tra giọng tiếng Việt trên thiết bị.',
+      );
+    }
   } finally {
     if (active === turn) {
       active = undefined;

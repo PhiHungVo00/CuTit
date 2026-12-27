@@ -13,6 +13,7 @@ import {
   View,
 } from 'react-native';
 import { pathFullMessages } from '../i18n/lesson';
+import { useUiLanguage } from '../i18n';
 import { theme } from '../theme';
 import { CuIcon } from '../ui/CuIcon';
 import { mistakeRefs, toneDrill } from './buildExercise';
@@ -203,6 +204,7 @@ export function ReviewScreen({
   onOpen,
 }: ReviewScreenProps) {
   const t = pathFullMessages.useT();
+  const lang = useUiLanguage();
   const learning = useLearningState();
   const [mode, setMode] = useState<ReviewMode>({ kind: 'menu' });
 
@@ -210,7 +212,7 @@ export function ReviewScreen({
   const recent = mistakeRefs(learning.mistakes);
   const weak = getWeakestTone(learning.toneStats);
   const weakRef = weak ? getTone(weak) : undefined;
-  const weakName = weakRef ? weakRef.name.toLowerCase() : '';
+  const weakName = weakRef ? (lang === 'en' ? weakRef.nameEn : weakRef.name).toLowerCase() : '';
   const weakAvg = weak
     ? Math.round(learning.toneStats[weak].sum / learning.toneStats[weak].n)
     : 0;
