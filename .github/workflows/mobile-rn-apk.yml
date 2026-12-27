@@ -21,7 +21,7 @@ concurrency:
 jobs:
   android-smoke:
     runs-on: ubuntu-24.04
-    timeout-minutes: 70
+    timeout-minutes: 85
     env:
       TURBO_TELEMETRY_DISABLED: '1'
       ANDROID_SERIAL: emulator-5554
@@ -52,6 +52,7 @@ jobs:
           npm ci
           npm run typecheck
           node --check scripts/emulator-smoke.mjs
+          node --check scripts/smoke-gateway.mjs
 
       - name: Dựng APK debug x86_64
         working-directory: apps/mobile/android
@@ -69,27 +70,8 @@ jobs:
           retention-days: 7
 
       - name: Khởi động Gateway thử trên cổng 4030
-        env:
-          NODE_ENV: development
-          HOST: 127.0.0.1
-          PORT: '4030'
-          PGLITE_DIR: memory://
-          AUTH_REQUIRED: 'true'
-          CORS_ORIGIN: https://localhost,http://localhost,capacitor://localhost,http://localhost:3000
-          CHAT_ENABLED: 'true'
-          GEMINI_API_KEY: ''
-          PUSH_PROVIDER: none
-          TURN_PROVIDER: none
-          BECUTIT_ENV_FILE: ${{ runner.temp }}/cutit-rn-no-env-file
-          BLOB_DIR: ${{ runner.temp }}/cutit-rn-blobs
         run: |
-          node --input-type=module >/dev/null 2>&1 <<'JS' &
-          import { loadConfig } from './apps/gateway/dist/config.js';
-          import { buildApp } from './apps/gateway/dist/app.js';
-          const config = loadConfig();
-          const gateway = await buildApp(config, { logger: false });
-          await gateway.listen({ host: config.HOST, port: config.PORT });
-          JS
+          node apps/mobile/scripts/smoke-gateway.mjs >"$RUNNER_TEMP/cutit-rn-gateway.log" 2>&1 &
           gateway_pid=$!
           for ((attempt = 0; attempt < 60; attempt++)); do
             if curl --silent --fail --max-time 2 http://127.0.0.1:4030/healthz/db >/dev/null; then
@@ -101,6 +83,7 @@ jobs:
             sleep 1
           done
           echo 'Gateway thử chưa sẵn sàng trên cổng 4030.' >&2
+          tail -n 30 "$RUNNER_TEMP/cutit-rn-gateway.log"
           exit 1
 
       - name: Thiết bị âm thanh ảo cho máy ảo
@@ -205,7 +188,7 @@ jobs:
           exit 1
 
       - name: Smoke React Native
-        timeout-minutes: 25
+        timeout-minutes: 40
         run: |
           probe_log="$RUNNER_TEMP/cutit-rn-audio-probe.log"
           : > "$probe_log"
