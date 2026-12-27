@@ -37,7 +37,7 @@ export async function openVerifiedXp(
   if (!reuse) onRun?.({ run: ticket.run, at: Date.now(), revision });
   const toneSlots = new Set<number>();
   const pending = new Set<Promise<unknown>>();
-  const graded = refs.filter(x => x.type !== 'teach');
+  const graded = refs.filter(x => x.type !== 'teach' && x.type !== 'trace');
   return {
     getSpeak(slot: number) {
       return speechAllowed() && graded[slot]?.type === 'speak' ? { run: ticket.run, slot } : undefined;
@@ -65,7 +65,7 @@ export async function openVerifiedXp(
       }
       if (!navigator.onLine) return;
       const answers: Answer[] = [];
-      for (const [i, ref] of refs.entries()) if (ref.type !== 'teach') {
+      for (const [i, ref] of refs.entries()) if (ref.type !== 'teach' && ref.type !== 'trace') {
         const a = first[i];
         if (ref.type === 'story' && Array.isArray(a) && a.every(x => typeof x === 'string')) answers.push({ story: a as string[] });
         else if (typeof a === 'string' || (Array.isArray(a) && a.every(x => typeof x === 'number'))) answers.push(a as string | number[]);

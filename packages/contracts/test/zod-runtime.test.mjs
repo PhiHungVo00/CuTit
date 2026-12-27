@@ -40,6 +40,7 @@ test('cờ ngày mặc định độc lập giữa các lần đọc dữ liệu
 test('mục nội dung cũ có thể thiếu doc', () => {
   const entry = {
     id: 'ben', kind: 'word', rev: 1, status: 'draft', origin: 'manual',
+    hash: 'a'.repeat(64),
     editedByShort: null, editedAt: '2026-12-01', reviewedByShort: null, reviewedAt: null,
     rejectReason: null, deprecated: false
   };
