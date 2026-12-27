@@ -104,8 +104,10 @@ async function exercise() {
     await sql`create database qa_source`;
     await sql`create database qa_recovery`;
   });
-  const { createDbProvider } = await import('../dist/db/client.js');
-  const { seedAndPublish } = await import('../dist/services/content/bootstrap.js');
+  const { createDbProvider, schema } = await import('../dist/db/client.js');
+  const { publish } = await import('../dist/services/content/publish.js');
+  const { allocateId } = await import('../dist/services/content/repo.js');
+  const { seedFromBundled } = await import('../dist/services/content/seed.js');
   const { FsBlobStore } = await import('../dist/services/blob/fsBlobStore.js');
   const { FileAudioStore } = await import('../dist/services/tts/audioStore.js');
   const { makeApp, guest } = await import('../test/helpers.mjs');
@@ -117,10 +119,35 @@ async function exercise() {
         const audio = new FileAudioStore(join(work, 'sample'));
         await audio.write(audioKey, wav);
         await audio.writeJson('packs/u1-north.json', { version: 1, pack: 'u1', dialect: 'north', model: 'qa', voice: 'silence', items: { 'xin chào': audioKey } });
-        const result = await seedAndPublish(await db.get(), blob, { audioDir: audio.dir });
+        const conn = await db.get();
+        const now = new Date();
+        const seeded = await seedFromBundled(conn, { now, blob, audioDir: audio.dir });
+        assert.equal(seeded.skipped, false);
+        assert.equal(seeded.audio, 1);
+        const imageFile = imageKey + '.svg';
+        await blob.put('content/media/' + imageFile, Readable.from(svg), { contentType: 'image/svg+xml', maxBytes: svg.length });
+        const imageId = await allocateId(conn, 'media');
+        await conn.insert(schema.contentEntries).values({
+          id: imageId,
+          kind: 'media',
+          rev: 1,
+          status: 'approved',
+          origin: 'seed',
+          doc: {
+            id: imageId,
+            kind: 'image',
+            source: 'other',
+            altVi: 'Hình mẫu diễn tập',
+            altEn: 'Restore smoke sample',
+            file: imageFile,
+            reviewed: true
+          },
+          editedAt: now,
+          reviewedAt: now
+        });
+        const result = await publish(conn, blob, { actorUserId: null, now });
+        if (!result.ok) throw new Error('Phát hành bản đầu bị chặn: ' + JSON.stringify('errors' in result ? result.errors.slice(0, 5) : result));
         assert.equal(result.version, 1);
-        assert.equal(result.audio, 1);
-        await blob.put('content/media/' + imageKey + '.svg', Readable.from(svg), { contentType: 'image/svg+xml', maxBytes: svg.length });
       }
       const app = await makeApp({ JWT_SECRET: jwt, BLOB_DIR: dir, TTS_AUDIO_DIR: join(work, 'empty-tts'), MEDIA_DIR: join(work, 'empty-media') },
         { db, blob, llm: null, tts: null, stt: null, push: { provider: null } });
