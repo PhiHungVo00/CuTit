@@ -14,6 +14,8 @@ export * from './friends.js';
 export * from './appVersion.js';
 export * from './feedback.js';
 export * from './admin.js';
+export * from './adminStaff.js';
+export * from './adminStats.js';
 export * from './chat-social.js';
 export * from './calls.js';
 export * from './content.js';
