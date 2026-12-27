@@ -128,8 +128,13 @@ class SecureStorageModule(private val context: ReactApplicationContext) :
         }
     }
 
+    private fun requireValidKey(key: String) {
+        require(key.isNotBlank() && !key.startsWith(RESET_PREFIX)) { "Invalid storage key" }
+    }
+
     @ReactMethod
     fun get(key: String, promise: Promise) = runStorage(promise) {
+        requireValidKey(key)
         val stored = prefs.getString(key, null)
         if (stored == null) {
             if (prefs.getBoolean(RESET_PREFIX + key, false)) {
@@ -163,6 +168,7 @@ class SecureStorageModule(private val context: ReactApplicationContext) :
 
     @ReactMethod
     fun set(key: String, value: String, promise: Promise) = runStorage(promise) {
+        requireValidKey(key)
         val encrypted = try {
             encrypt(key, value)
         } catch (err: Exception) {
@@ -181,6 +187,7 @@ class SecureStorageModule(private val context: ReactApplicationContext) :
 
     @ReactMethod
     fun remove(key: String, promise: Promise) = runStorage(promise) {
+        requireValidKey(key)
         check(prefs.edit().remove(key).remove(RESET_PREFIX + key).commit())
         null
     }
@@ -189,13 +196,18 @@ class SecureStorageModule(private val context: ReactApplicationContext) :
     fun copySensitive(value: String) {
         val main = Handler(Looper.getMainLooper())
         main.post {
-            val clipboard = context.getSystemService(ClipboardManager::class.java)
+            val clipboard = context.getSystemService(ClipboardManager::class.java) ?: return@post
             val copyId = java.util.UUID.randomUUID().toString()
             val label = "Bé Cu Tít " + copyId
             val clip = ClipData.newPlainText(label, value)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                val sensitiveKey = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    android.content.ClipDescription.EXTRA_IS_SENSITIVE
+                } else {
+                    "android.content.extra.IS_SENSITIVE"
+                }
                 clip.description.extras = PersistableBundle().apply {
-                    putBoolean("android.content.extra.IS_SENSITIVE", true)
+                    putBoolean(sensitiveKey, true)
                 }
             }
             clipboard.setPrimaryClip(clip)

@@ -18,6 +18,7 @@ class AudioEffectsModule(private val context: ReactApplicationContext) :
     private var currentVolume: Float = 0.35f
     private var musicEnabled = false
     private var ducked = false
+    @Volatile private var invalidated = false
 
     private val sfxIds = mutableMapOf<String, Int>()
     private val soundPool = lazy {
@@ -31,8 +32,8 @@ class AudioEffectsModule(private val context: ReactApplicationContext) :
             .build()
             .also { pool ->
                 pool.setOnLoadCompleteListener { sp, sampleId, status ->
-                    if (status == 0) {
-                        sp.play(sampleId, 0.7f, 0.7f, 1, 0, 1f)
+                    if (!invalidated && status == 0) {
+                        runCatching { sp.play(sampleId, 0.7f, 0.7f, 1, 0, 1f) }
                     }
                 }
             }
@@ -42,29 +43,32 @@ class AudioEffectsModule(private val context: ReactApplicationContext) :
 
     private fun rawResId(name: String): Int {
         val safe = name.lowercase().replace('-', '_')
+        if (!SAFE_RES_NAME.matches(safe)) return 0
         return context.resources.getIdentifier(safe, "raw", context.packageName)
     }
 
     @ReactMethod
     fun playSfx(name: String) {
         main.post {
+            if (invalidated) return@post
             val existing = sfxIds[name]
             if (existing != null) {
-                soundPool.value.play(existing, 0.7f, 0.7f, 1, 0, 1f)
+                runCatching { soundPool.value.play(existing, 0.7f, 0.7f, 1, 0, 1f) }
                 return@post
             }
             val resId = rawResId(name)
             if (resId == 0) return@post
-            val loaded = soundPool.value.load(context, resId, 1)
-            sfxIds[name] = loaded
+            val loaded = runCatching { soundPool.value.load(context, resId, 1) }.getOrDefault(0)
+            if (loaded != 0) sfxIds[name] = loaded
         }
     }
 
     @ReactMethod
     fun setMusic(enabled: Boolean, trackName: String, volume: Double) {
         main.post {
+            if (invalidated) return@post
             musicEnabled = enabled
-            currentVolume = volume.toFloat().coerceIn(0f, 1f)
+            currentVolume = (if (volume.isFinite()) volume else 0.35).toFloat().coerceIn(0f, 1f)
             if (!enabled) {
                 stopMusicInternal()
                 return@post
@@ -88,6 +92,7 @@ class AudioEffectsModule(private val context: ReactApplicationContext) :
     @ReactMethod
     fun setPaused(paused: Boolean) {
         main.post {
+            if (invalidated) return@post
             ducked = paused
             val mp = musicPlayer ?: return@post
             if (paused || !musicEnabled) {
@@ -116,11 +121,16 @@ class AudioEffectsModule(private val context: ReactApplicationContext) :
     }
 
     override fun invalidate() {
+        invalidated = true
         main.post {
             stopMusicInternal()
             if (soundPool.isInitialized()) runCatching { soundPool.value.release() }
             sfxIds.clear()
         }
         super.invalidate()
+    }
+
+    private companion object {
+        val SAFE_RES_NAME = Regex("^[a-z0-9_]{1,40}$")
     }
 }

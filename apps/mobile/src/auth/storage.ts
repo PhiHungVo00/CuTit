@@ -28,9 +28,18 @@ export function migratingSessionStorage(secure: KeyValue, legacy: KeyValue): Key
       await legacy.remove(key).catch(() => undefined);
     }),
     remove: key => serialize(async () => {
-      // Xóa bản cũ trước để lần đọc sau không khôi phục phiên đã đăng xuất.
-      await legacy.remove(key);
+      // Xóa bản cũ trước để lần đọc sau không khôi phục phiên đã đăng xuất,
+      // nhưng vẫn luôn xóa kho bảo mật kể cả khi xóa bản cũ lỗi.
+      let legacyError: unknown;
+      let hasLegacyError = false;
+      try {
+        await legacy.remove(key);
+      } catch (err) {
+        legacyError = err;
+        hasLegacyError = true;
+      }
       await secure.remove(key);
+      if (hasLegacyError) throw legacyError;
     }),
   };
 }
