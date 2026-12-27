@@ -1,0 +1,324 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import http from 'node:http';
+import { mkdtemp, readdir, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+import { eq } from 'drizzle-orm';
+import { schema } from '../dist/db/client.js';
+import { createBlobStore } from '../dist/services/blob/index.js';
+import { seedFromBundled } from '../dist/services/content/seed.js';
+import { bearer, enrollFully, grant, makeAdminApp, registerUser } from './admin-helpers.mjs';
+
+const LOCK_OP_TIMEOUT_MS = 3_000;
+const UPLOAD_FINISH_TIMEOUT_MS = 5_000;
+const PUT_WAIT_TIMEOUT_MS = 1_000;
+const CLEANUP_TIMEOUT_MS = 3_000;
+
+function withTimeout(promise, ms, label) {
+  let timer;
+  const timeout = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`${label} (timeout ${ms}ms)`)), ms);
+    timer.unref();
+  });
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+}
+
+function writeChunk(req, chunk) {
+  return new Promise((resolve, reject) => {
+    if (req.destroyed) return reject(new Error('request destroyed before chunk was written'));
+    req.write(chunk, (err) => (err ? reject(err) : resolve()));
+  });
+}
+
+async function waitForPutOrDelay(promise, ms) {
+  const controller = new AbortController();
+  try {
+    await Promise.race([
+      promise,
+      delay(ms, undefined, { signal: controller.signal }).catch(() => undefined),
+    ]);
+  } finally {
+    controller.abort();
+  }
+}
+
+async function listDir(path) {
+  try {
+    return await readdir(path);
+  } catch (err) {
+    if (err?.code === 'ENOENT') return [];
+    throw err;
+  }
+}
+
+async function importContext(t, env = {}) {
+  const directory = await mkdtemp(join(tmpdir(), 'cutit-import-slow-'));
+  const blob = createBlobStore({ BLOB_DIR: directory, BLOB_PROVIDER: 'fs' });
+  const putEvents = [];
+  let resolveFirstPut;
+  const firstPutStarted = new Promise((resolve) => { resolveFirstPut = resolve; });
+  const origPut = blob.put.bind(blob);
+  t.mock.method(blob, 'put', async (key, src, opts) => {
+    let settle;
+    const settled = new Promise((resolve) => { settle = resolve; });
+    if (key.startsWith('content/import/')) {
+      putEvents.push({ key, settled });
+      if (putEvents.length === 1) resolveFirstPut(key);
+    }
+    try {
+      return await origPut(key, src, opts);
+    } finally {
+      settle();
+    }
+  });
+
+  const ctx = await makeAdminApp({ BLOB_DIR: directory, ...env }, { blob });
+  const agent = new http.Agent({ keepAlive: false });
+  const openRequests = new Set();
+  const pendingWaiters = new Set();
+  let closed = false;
+  let port;
+
+  async function closeAll() {
+    if (closed) return;
+    closed = true;
+    for (const req of openRequests) {
+      if (!req.destroyed) req.destroy();
+    }
+    await withTimeout(Promise.allSettled([...pendingWaiters]), CLEANUP_TIMEOUT_MS, 'pending requests cleanup').catch(() => undefined);
+    await withTimeout(Promise.allSettled(putEvents.map((e) => e.settled)), CLEANUP_TIMEOUT_MS, 'blob.put cleanup').catch(() => undefined);
+    agent.destroy();
+    try {
+      await ctx.close();
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  }
+
+  try {
+    await ctx.app.contentReady;
+    const db = await ctx.db();
+    await seedFromBundled(db);
+    await registerUser(ctx, 'nhap.cham');
+    await grant(ctx, 'nhap.cham', 'reviewer');
+    const reviewer = bearer((await enrollFully(ctx, 'nhap.cham')).accessToken);
+    const address = await ctx.app.listen({ port: 0, host: '127.0.0.1' });
+    port = Number(new URL(address).port);
+
+    function startSlowUpload({ headers = reviewer, filename = 'words.json', headBody, tailBody }) {
+      const boundary = 'cutit-slow-import-boundary';
+      const head = Buffer.concat([
+        Buffer.from(
+          `--${boundary}\r\n` +
+          `Content-Disposition: form-data; name="file"; filename="${filename}"\r\n` +
+          `Content-Type: application/json\r\n\r\n`
+        ),
+        headBody,
+      ]);
+      const tail = Buffer.concat([tailBody, Buffer.from(`\r\n--${boundary}--\r\n`)]);
+
+      let resolveClosed;
+      const reqClosed = new Promise((resolve) => { resolveClosed = resolve; });
+      let resolveRes;
+      let rejectRes;
+      const response = new Promise((resolve, reject) => {
+        resolveRes = resolve;
+        rejectRes = reject;
+      });
+      // Tránh unhandledRejection khi req bị hủy trong ca ngắt giữa chừng hoặc trong finally.
+      response.catch(() => undefined);
+
+      const req = http.request({
+        host: '127.0.0.1',
+        port,
+        method: 'POST',
+        path: '/admin/v1/content/import',
+        agent,
+        headers: {
+          ...headers,
+          'content-type': `multipart/form-data; boundary=${boundary}`,
+          'content-length': String(head.length + tail.length),
+          connection: 'close',
+        },
+      }, (res) => {
+        const chunks = [];
+        res.on('data', (chunk) => chunks.push(chunk));
+        res.on('error', rejectRes);
+        res.on('close', () => {
+          if (!res.complete) rejectRes(new Error('POST /admin/v1/content/import response closed early'));
+        });
+        res.on('end', () => {
+          resolveRes({
+            statusCode: res.statusCode ?? 0,
+            headers: res.headers,
+            body: Buffer.concat(chunks).toString('utf8'),
+          });
+        });
+      });
+
+      openRequests.add(req);
+      pendingWaiters.add(reqClosed);
+      pendingWaiters.add(response);
+      req.on('error', rejectRes);
+      req.once('close', () => {
+        openRequests.delete(req);
+        resolveClosed();
+      });
+
+      return {
+        req,
+        closed: reqClosed,
+        response,
+        async sendHead() {
+          req.flushHeaders();
+          await writeChunk(req, head);
+        },
+        async finish() {
+          await writeChunk(req, tail);
+          req.end();
+          return withTimeout(response, UPLOAD_FINISH_TIMEOUT_MS, 'POST /admin/v1/content/import did not finish');
+        },
+      };
+    }
+
+    function httpRequest({ method, path, headers = reviewer, timeoutMs = LOCK_OP_TIMEOUT_MS }) {
+      return new Promise((resolve, reject) => {
+        let settled = false;
+        let req;
+        const done = (fn, value) => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          fn(value);
+        };
+        const timer = setTimeout(() => {
+          const err = new Error(`${method} ${path} timed out after ${timeoutMs}ms (content storage lock may be held)`);
+          req?.destroy(err);
+          done(reject, err);
+        }, timeoutMs);
+        timer.unref();
+
+        req = http.request({
+          host: '127.0.0.1',
+          port,
+          method,
+          path,
+          agent,
+          headers: { ...headers, connection: 'close' },
+        }, (res) => {
+          const chunks = [];
+          res.on('data', (chunk) => chunks.push(chunk));
+          res.on('error', (err) => done(reject, err));
+          res.on('close', () => {
+            if (!res.complete) done(reject, new Error(`${method} ${path} response closed early`));
+          });
+          res.on('end', () => {
+            done(resolve, {
+              statusCode: res.statusCode ?? 0,
+              headers: res.headers,
+              body: Buffer.concat(chunks).toString('utf8'),
+            });
+          });
+        });
+        openRequests.add(req);
+        req.on('error', (err) => done(reject, err));
+        req.once('close', () => openRequests.delete(req));
+        req.end();
+      });
+    }
+
+    return { db, blob, directory, reviewer, putEvents, firstPutStarted, startSlowUpload, httpRequest, closeAll };
+  } catch (err) {
+    await closeAll();
+    throw err;
+  }
+}
+
+test('tải tệp nhập chậm không giữ khóa kho nội dung khi phát hành', async (t) => {
+  const ctx = await importContext(t);
+  let slow;
+  try {
+    slow = ctx.startSlowUpload({
+      filename: 'words.json',
+      headBody: Buffer.from('[{"kind":"word","doc":{"vi":"ca"'),
+      tailBody: Buffer.from(',"en":"eggplant"}}]'),
+    });
+    await slow.sendHead();
+    // Với mã hiện tại (stream trong giao dịch) hoặc khi chuyển blob.put ra ngoài giao dịch, firstPutStarted giải sớm.
+    // Vẫn có giới hạn chờ để không treo nếu bản sửa ghi đệm vào tệp tạm cục bộ trước khi gọi blob.put.
+    await waitForPutOrDelay(ctx.firstPutStarted, PUT_WAIT_TIMEOUT_MS);
+
+    const releaseRes = await ctx.httpRequest({
+      method: 'POST',
+      path: '/admin/v1/content/release',
+      timeoutMs: LOCK_OP_TIMEOUT_MS,
+    });
+    assert.equal(releaseRes.statusCode, 200, releaseRes.body);
+    assert.equal(JSON.parse(releaseRes.body).version, 1);
+
+    const uploadRes = await slow.finish();
+    assert.equal(uploadRes.statusCode, 202, uploadRes.body);
+    const { jobId } = JSON.parse(uploadRes.body);
+    assert.ok(jobId);
+
+    const jobs = await ctx.db.select().from(schema.contentJobs).where(eq(schema.contentJobs.id, jobId));
+    assert.equal(jobs.length, 1);
+    assert.equal(jobs[0].kind, 'import');
+    assert.equal(jobs[0].status, 'queued');
+    assert.deepEqual(jobs[0].payload, { format: 'json', name: 'words.json' });
+    assert.equal(await ctx.blob.exists(`content/import/${jobId}.json`), true);
+  } finally {
+    if (slow && !slow.req.destroyed) slow.req.destroy();
+    await ctx.closeAll();
+  }
+});
+
+test('tải tệp nhập bị ngắt giữa chừng không để lại job hay tệp nguồn', async (t) => {
+  const ctx = await importContext(t);
+  let slow;
+  try {
+    slow = ctx.startSlowUpload({
+      filename: 'aborted.json',
+      headBody: Buffer.from('[{"kind":"word","doc":{"vi":"ca"'),
+      tailBody: Buffer.from(',"en":"eggplant"}}]'),
+    });
+    await slow.sendHead();
+    await waitForPutOrDelay(ctx.firstPutStarted, 500);
+    if (ctx.putEvents.length > 0) await delay(50);
+
+    slow.req.destroy();
+    await withTimeout(slow.closed, CLEANUP_TIMEOUT_MS, 'aborted upload socket did not close');
+    if (ctx.putEvents.length > 0) {
+      await withTimeout(
+        Promise.allSettled(ctx.putEvents.map((e) => e.settled)),
+        UPLOAD_FINISH_TIMEOUT_MS,
+        'blob.put did not settle after aborted upload'
+      );
+    }
+    await delay(100);
+
+    // Đảm bảo khóa kho và kết nối DB đã được giải phóng sau khi ngắt.
+    const releaseRes = await ctx.httpRequest({
+      method: 'POST',
+      path: '/admin/v1/content/release',
+      timeoutMs: LOCK_OP_TIMEOUT_MS,
+    });
+    assert.equal(releaseRes.statusCode, 200, releaseRes.body);
+
+    const jobs = await ctx.db.select().from(schema.contentJobs);
+    assert.deepEqual(jobs, []);
+    const audits = await ctx.db
+      .select()
+      .from(schema.adminAuditLog)
+      .where(eq(schema.adminAuditLog.action, 'content.import.queue'));
+    assert.deepEqual(audits, []);
+    assert.equal(await ctx.blob.totalBytes('content/import/', { fresh: true }), 0);
+    assert.deepEqual(await listDir(join(ctx.directory, 'content', 'import')), []);
+    assert.deepEqual(await listDir(join(ctx.directory, '.tmp')), []);
+  } finally {
+    if (slow && !slow.req.destroyed) slow.req.destroy();
+    await ctx.closeAll();
+  }
+});
