@@ -1,6 +1,6 @@
 import { calculateSM2 } from '@vietlearning/shared';
 import type * as LearningStoreModule from '../src/lesson/learningStore';
-import { COURSE, TONES, type ExerciseRef } from '../src/lesson/contentData';
+import { getCourse, TONES, type ExerciseRef } from '../src/lesson/contentData';
 import { startSession } from '../src/lesson/lessonSession';
 
 let mockStorageData = new Map<string, string>();
@@ -685,7 +685,7 @@ describe('learningStore – badges (matching packages/state/src/badges.ts)', () 
     }
     expect(store.getLearningState().badges).toContain('tones80');
 
-    const unit1 = COURSE.units.find(u => u.id === 'u1')!;
+    const unit1 = getCourse().units.find(u => u.id === 'u1')!;
     const roleplayLesson = unit1.lessons.find(l => Boolean(l.roleplay))!;
     // 60% roleplay pass threshold
     store.completeLesson(roleplayLesson.id, { total: 5, firstTryCorrect: 3 });

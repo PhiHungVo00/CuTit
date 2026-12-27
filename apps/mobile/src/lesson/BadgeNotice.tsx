@@ -5,10 +5,9 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { motivationMessages } from '../i18n/lesson';
 import { theme } from '../theme';
-import { COURSE } from './contentData';
+import { getCourse } from './contentData';
 import { getUnseenBadges, markBadgesSeen, useLearningState } from './learningStore';
 
-const CONTENT_UNITS = COURSE.units.filter(unit => unit.group !== 'intro');
 const FIXED_BADGES = new Set([
   'tones80',
   'cards25',
@@ -25,7 +24,7 @@ export function BadgeNotice() {
 
   const badgeName = (key: string): string => {
     if (key.startsWith('unit:')) {
-      const idx = CONTENT_UNITS.findIndex(unit => `unit:${unit.id}` === key);
+      const idx = getCourse().units.filter(unit => unit.group !== 'intro').findIndex(unit => `unit:${unit.id}` === key);
       return idx >= 0 ? tm('badge.unit', { n: idx + 1 }) : key;
     }
     if (FIXED_BADGES.has(key)) {

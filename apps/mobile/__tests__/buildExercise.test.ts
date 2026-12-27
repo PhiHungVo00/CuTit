@@ -1,9 +1,9 @@
 import {
-  COURSE,
-  DIALECT_ENTRIES,
-  HONORIFIC_PAIRS,
-  LETTERS,
-  SYLLABLES,
+  getCourse,
+  getDialectEntries,
+  getHonorificPairs,
+  getLetters,
+  getSyllables,
   findLetter,
   findMedia,
   findSyllable,
@@ -28,17 +28,17 @@ import {
   withTeachCards,
 } from '../src/lesson/buildExercise';
 import { refKey } from '../src/lesson/lessonSession';
-import { COURSE_UNITS } from '../src/shell/courseData';
+import { getCourseUnits } from '../src/shell/courseData';
 
 const DIALECTS = ['north', 'central', 'south'] as const;
 const SEEDS = [1, 7, 42] as const;
 
-const allLessonRefs = COURSE.units.flatMap(u =>
+const allLessonRefs = getCourse().units.flatMap(u =>
   u.lessons.flatMap(l =>
     l.exercises.map(ref => ({ unitId: u.id, lessonId: l.id, ref })),
   ),
 );
-const allTestOutRefs = COURSE.units.flatMap(u =>
+const allTestOutRefs = getCourse().units.flatMap(u =>
   u.testOut.map(ref => ({ unitId: u.id, lessonId: `testOut:${u.id}`, ref })),
 );
 const allEntries = [...allLessonRefs, ...allTestOutRefs];
@@ -47,10 +47,10 @@ const norm = (s: string) => s.normalize('NFC').trim().toLocaleLowerCase('vi');
 
 describe('contentData vs shell/courseData consistency', () => {
   it('COURSE_UNITS matches COURSE units, lessons, titles, roleplay and questionCount (excluding teach and trace)', () => {
-    expect(COURSE_UNITS.map(u => u.id)).toEqual(COURSE.units.map(u => u.id));
-    for (let i = 0; i < COURSE.units.length; i++) {
-      const full = COURSE.units[i];
-      const shell = COURSE_UNITS[i];
+    expect(getCourseUnits().map(u => u.id)).toEqual(getCourse().units.map(u => u.id));
+    for (let i = 0; i < getCourse().units.length; i++) {
+      const full = getCourse().units[i];
+      const shell = getCourseUnits()[i];
       expect(shell.title).toBe(full.title);
       expect(shell.group).toBe(full.group);
       expect(shell.hasTestOut).toBe(full.testOut.length > 0);
@@ -196,7 +196,7 @@ describe('buildItem – per-type contracts & A6/A7 dialect parity with web', () 
   });
 
   it('dialect excludes synonyms of the same object in other regions', () => {
-    const entry = DIALECT_ENTRIES.find(x => x.id === 'd3')!;
+    const entry = getDialectEntries().find(x => x.id === 'd3')!;
     expect(entry.north).toBe('dứa');
     const item = buildItem(
       { type: 'dialect', entry: 'd3', region: 'south' },
@@ -209,7 +209,7 @@ describe('buildItem – per-type contracts & A6/A7 dialect parity with web', () 
 
   it('pronoun never uses "tôi" or valid kinship alternative as distractor', () => {
     const problems: string[] = [];
-    for (const pair of HONORIFIC_PAIRS.map(p => p.id)) {
+    for (const pair of getHonorificPairs().map(p => p.id)) {
       for (const seed of [1, 2, 3, 99]) {
         const item = buildItem({ type: 'pronoun', pair }, seed);
         if (item.kind !== 'choice') throw new Error('Expected choice');
@@ -350,7 +350,7 @@ describe('buildItem – per-type contracts & A6/A7 dialect parity with web', () 
     };
     const sylKey = (dialect: 'north' | 'central' | 'south') => {
       const map = new Map(
-        SYLLABLES.map(s => [
+        getSyllables().map(s => [
           norm(s.text),
           [
             s.onset ? letterKey(dialect)(findLetter(s.onset)?.glyph ?? s.onset) : '',
@@ -363,7 +363,7 @@ describe('buildItem – per-type contracts & A6/A7 dialect parity with web', () 
     };
 
     const collisions: string[] = [];
-    const introUnits = COURSE.units.filter(isIntroUnit);
+    const introUnits = getCourse().units.filter(isIntroUnit);
     for (const dialect of DIALECTS) {
       for (const u of introUnits) {
         const refs = [...u.lessons.flatMap(l => l.exercises), ...u.testOut];
@@ -438,8 +438,8 @@ describe('buildItem – per-type contracts & A6/A7 dialect parity with web', () 
   });
 
   it('letters list contains i and y and buildItem keeps them separate on north listenPick', () => {
-    const iLetter = LETTERS.find(l => l.glyph === 'i')!;
-    const yLetter = LETTERS.find(l => l.glyph === 'y')!;
+    const iLetter = getLetters().find(l => l.glyph === 'i')!;
+    const yLetter = getLetters().find(l => l.glyph === 'y')!;
     for (const [id, answer, twin] of [
       [iLetter.id, 'i', 'y'],
       [yLetter.id, 'y', 'i'],
@@ -485,7 +485,7 @@ describe('refKey, parseRefKey, helpers', () => {
   });
 
   it('withTeachCards inserts word teach card once before first use and leaves intro untouched', () => {
-    const u1l1 = COURSE.units.find(u => u.id === 'u1')!.lessons[0];
+    const u1l1 = getCourse().units.find(u => u.id === 'u1')!.lessons[0];
     const refs = withTeachCards(u1l1);
     const firstW1 = refs.findIndex(r => r.type === 'meaning' && r.word === 'w1');
     expect(refs[firstW1 - 1]).toEqual({
@@ -493,7 +493,7 @@ describe('refKey, parseRefKey, helpers', () => {
       target: { kind: 'word', id: 'w1' },
     });
 
-    const allWithTeach = COURSE.units.flatMap(u =>
+    const allWithTeach = getCourse().units.flatMap(u =>
       u.lessons.flatMap(l => withTeachCards(l)),
     );
     expect(
@@ -502,7 +502,7 @@ describe('refKey, parseRefKey, helpers', () => {
       ),
     ).toHaveLength(1);
 
-    const u0al1 = COURSE.units[0].lessons[0];
+    const u0al1 = getCourse().units[0].lessons[0];
     expect(withTeachCards(u0al1)).toBe(u0al1.exercises);
   });
 
@@ -551,9 +551,9 @@ describe('refKey, parseRefKey, helpers', () => {
     ).toBe(false);
 
     const first = nextLessonAfter({});
-    expect(first?.id).toBe(COURSE.units[0].lessons[0].id);
+    expect(first?.id).toBe(getCourse().units[0].lessons[0].id);
     const allDone: Record<string, true> = {};
-    for (const u of COURSE.units) {
+    for (const u of getCourse().units) {
       for (const l of u.lessons) allDone[l.id] = true;
     }
     expect(nextLessonAfter(allDone)).toBeUndefined();
