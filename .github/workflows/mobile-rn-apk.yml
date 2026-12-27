@@ -86,6 +86,13 @@ jobs:
           tail -n 30 "$RUNNER_TEMP/cutit-rn-gateway.log"
           exit 1
 
+      - name: Kiểm thử Jest React Native với Gateway thử thật
+        timeout-minutes: 10
+        working-directory: apps/mobile
+        env:
+          RN_CONTENT_TEST_GATEWAY: http://127.0.0.1:4030
+        run: npm test -- --runInBand
+
       - name: Thiết bị âm thanh ảo cho máy ảo
         run: |
           sudo apt-get update -qq

@@ -1,0 +1,111 @@
+name: React Native iOS Simulator
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'apps/mobile/**'
+      - '.github/rn-ios/**'
+      - '.github/workflows/mobile-rn-ios.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mobile-rn-ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ios-smoke:
+    # Runner macOS tiêu chuẩn miễn phí cho repo công khai. Không ký app, không Apple ID.
+    runs-on: macos-15
+    timeout-minutes: 85
+    env:
+      TURBO_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+
+      - name: Dựng API client và Gateway thật
+        env:
+          COREPACK_ENABLE_AUTO_PIN: '0'
+        run: |
+          corepack enable pnpm
+          pnpm install --frozen-lockfile
+          pnpm exec turbo run build --filter=@vietlearning/api-client... --filter=@vietlearning/gateway... --filter=@vietlearning/shared... --env-mode=loose
+
+      - name: Cài RN và kiểm cấu hình iOS
+        working-directory: apps/mobile
+        run: |
+          npm ci
+          npm run typecheck
+          npm test -- --runInBand --runTestsByPath __tests__/themeFonts.test.ts
+          node scripts/validate-ios-gateway.mjs Debug http://localhost:4030
+          node scripts/validate-ios-gateway.mjs Release https://example.test/api
+          if node scripts/validate-ios-gateway.mjs Release http://localhost:4030; then exit 1; fi
+          if node scripts/validate-ios-gateway.mjs Release ''; then exit 1; fi
+          xcodebuild -version
+
+      - name: Cài CocoaPods
+        working-directory: apps/mobile/ios
+        run: pod install
+
+      - name: Chuẩn bị XCUITest cho RN
+        working-directory: apps/mobile/ios
+        run: |
+          if ruby -rxcodeproj -e '' 2>/dev/null; then
+            ruby "$GITHUB_WORKSPACE/.github/rn-ios/prepare-tests.rb" "$GITHUB_WORKSPACE/.github/rn-ios/RnStartupTests.swift"
+          else
+            GEM_HOME="$(brew --prefix cocoapods)/libexec" "$(brew --prefix ruby)/bin/ruby" \
+              "$GITHUB_WORKSPACE/.github/rn-ios/prepare-tests.rb" "$GITHUB_WORKSPACE/.github/rn-ios/RnStartupTests.swift"
+          fi
+
+      - name: Khởi động Gateway thật trong RAM (localhost)
+        run: |
+          node apps/mobile/scripts/smoke-gateway.mjs >"$RUNNER_TEMP/cutit-rn-ios-gateway.log" 2>&1 &
+          gateway_pid=$!
+          for ((attempt = 0; attempt < 60; attempt++)); do
+            if curl --silent --fail --max-time 2 http://127.0.0.1:4030/healthz/db >/dev/null; then
+              exit 0
+            fi
+            if ! kill -0 "$gateway_pid" 2>/dev/null; then break; fi
+            sleep 1
+          done
+          echo 'Gateway thật chưa sẵn sàng trên localhost:4030.' >&2
+          exit 1
+
+      - name: Dựng app React Native và chạy đăng ký/đăng nhập thật
+        working-directory: apps/mobile/ios
+        run: |
+          UDID=$(xcrun simctl list devices available -j | node -e '
+            const list = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
+            const device = Object.values(list.devices).flat().find(d => /^iPhone /.test(d.name));
+            if (!device) throw new Error("Không tìm thấy iPhone Simulator");
+            console.log(device.udid);
+          ')
+          xcrun simctl bootstatus "$UDID" -b
+          xcodebuild -workspace BeCuTit.xcworkspace -scheme RnStartupTests -configuration Debug \
+            -destination "platform=iOS Simulator,id=$UDID" -parallel-testing-enabled NO \
+            -derivedDataPath "$RUNNER_TEMP/rn-ios-dd" -resultBundlePath "$RUNNER_TEMP/rn-ios-smoke.xcresult" \
+            CODE_SIGNING_ALLOWED=NO FORCE_BUNDLING=1 GATEWAY_URL=http://localhost:4030 test
+          APP="$RUNNER_TEMP/rn-ios-dd/Build/Products/Debug-iphonesimulator/BeCuTit.app"
+          test -s "$APP/main.jsbundle"
+          test -s "$APP/exercise.container.bundle"
+          # Kiểm đúng tệp font đã duyệt được copy vào .app và đăng ký trong Info.plist.
+          for resource in Baloo2_700Bold.ttf Baloo2_800ExtraBold.ttf BeVietnamPro_400Regular.ttf BeVietnamPro_500Medium.ttf BeVietnamPro_600SemiBold.ttf BeVietnamPro_700Bold.ttf BeVietnamPro_800ExtraBold.ttf Baloo2-OFL.txt BeVietnamPro-OFL.txt; do
+            test -s "$APP/$resource"
+            cmp "$GITHUB_WORKSPACE/apps/mobile/android/app/src/main/assets/fonts/$resource" "$APP/$resource"
+          done
+          /usr/bin/plutil -extract UIAppFonts json -o - "$APP/Info.plist" | node -e '
+            const names = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
+            const expected = ["Baloo2_700Bold.ttf", "Baloo2_800ExtraBold.ttf", "BeVietnamPro_400Regular.ttf", "BeVietnamPro_500Medium.ttf", "BeVietnamPro_600SemiBold.ttf", "BeVietnamPro_700Bold.ttf", "BeVietnamPro_800ExtraBold.ttf"];
+            if (JSON.stringify(names.sort()) !== JSON.stringify(expected.sort())) throw new Error("UIAppFonts mismatch");
+          '
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CuTitGatewayURL' "$APP/Info.plist")" = http://localhost:4030
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP/Info.plist")" -gt 0
+          # Không upload container/xcresult vì có dữ liệu tài khoản thử trên màn đăng nhập.

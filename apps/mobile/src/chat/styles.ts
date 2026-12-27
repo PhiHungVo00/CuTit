@@ -1,4 +1,5 @@
 import { StyleSheet } from 'react-native';
+import { theme } from '../theme';
 
 export const ink = '#29372F';
 export const paper = '#FAF9F5';
@@ -7,9 +8,9 @@ const line = '#DDE3D9';
 const story = '#F8E9DF';
 const trail = '#E6EFE0';
 const green = '#245E49';
-export const display = 'Baloo2_800ExtraBold';
-export const body = 'BeVietnamPro_400Regular';
-const bold = 'BeVietnamPro_800ExtraBold';
+export const display = theme.fonts.display;
+export const body = theme.fonts.body;
+const bold = theme.fonts.bodyExtraBold;
 const border = { borderWidth: 1, borderColor: line };
 
 export const styles = StyleSheet.create({
@@ -308,7 +309,7 @@ export const styles = StyleSheet.create({
     gap: 8,
   },
   agentTitle: {
-    fontFamily: 'BeVietnamPro_700Bold',
+    fontFamily: theme.fonts.bodyBold,
     fontSize: 15,
     lineHeight: 22.5,
     color: ink,
@@ -335,14 +336,14 @@ export const styles = StyleSheet.create({
     paddingHorizontal: 12,
   },
   agentCtaText: {
-    fontFamily: 'BeVietnamPro_700Bold',
+    fontFamily: theme.fonts.bodyBold,
     fontSize: 14,
     lineHeight: 20,
     color: ink,
     includeFontPadding: false,
   },
   cardLabel: {
-    fontFamily: 'Baloo2_700Bold',
+    fontFamily: theme.fonts.displayBold,
     fontSize: 13,
     lineHeight: 16.9,
     color: green,
@@ -374,7 +375,7 @@ export const styles = StyleSheet.create({
     boxShadow: '0 1px 0 #aac6b6',
   },
   replyChipText: {
-    fontFamily: 'Baloo2_700Bold',
+    fontFamily: theme.fonts.displayBold,
     fontSize: 14,
     lineHeight: 18.9,
     color: green,
@@ -431,7 +432,7 @@ export const styles = StyleSheet.create({
     backgroundColor: '#FBEDE6',
   },
   quizOptionText: {
-    fontFamily: 'Baloo2_700Bold',
+    fontFamily: theme.fonts.displayBold,
     fontSize: 17,
     lineHeight: 22.95,
     color: ink,

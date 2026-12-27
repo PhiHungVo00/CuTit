@@ -4,6 +4,22 @@
  * `packages/ui/src/cu/cu-base.css` và `packages/ui/src/cu/cu-learn.css`.
  * Chỉ dùng theme sáng.
  */
+import { Platform } from 'react-native';
+
+/** Android nạp tên tệp TTF; iOS tra PostScript name trong chính các tệp font Cu Tít. */
+export function platformFonts(os?: string) {
+  const ios = os === 'ios';
+  return {
+    displayBold: ios ? 'Baloo2-Bold' : 'Baloo2_700Bold',
+    display: ios ? 'Baloo2-ExtraBold' : 'Baloo2_800ExtraBold',
+    body: ios ? 'BeVietnamPro-Regular' : 'BeVietnamPro_400Regular',
+    bodyMedium: ios ? 'BeVietnamPro-Medium' : 'BeVietnamPro_500Medium',
+    bodySemiBold: ios ? 'BeVietnamPro-SemiBold' : 'BeVietnamPro_600SemiBold',
+    bodyBold: ios ? 'BeVietnamPro-Bold' : 'BeVietnamPro_700Bold',
+    bodyExtraBold: ios ? 'BeVietnamPro-ExtraBold' : 'BeVietnamPro_800ExtraBold',
+  } as const;
+}
+
 export const theme = {
   colors: {
     canvas: '#faf9f5',
@@ -66,15 +82,7 @@ export const theme = {
     badgeEarnedBg: '#fff0cd',
     badgeEarnedInk: '#785116',
   },
-  fonts: {
-    displayBold: 'Baloo2_700Bold',
-    display: 'Baloo2_800ExtraBold',
-    body: 'BeVietnamPro_400Regular',
-    bodyMedium: 'BeVietnamPro_500Medium',
-    bodySemiBold: 'BeVietnamPro_600SemiBold',
-    bodyBold: 'BeVietnamPro_700Bold',
-    bodyExtraBold: 'BeVietnamPro_800ExtraBold',
-  },
+  fonts: platformFonts(Platform?.OS),
   radius: {
     chip: 10,
     sm: 10,

@@ -116,7 +116,9 @@ function readPack(base: string, pack: string, dialect: Dialect, query: string): 
   if (!packPattern.test(pack) || (dialect !== 'north' && dialect !== 'central' && dialect !== 'south')) {
     return Promise.resolve({});
   }
-  const url = `${base}/audio/packs/${pack}-${dialect}.json${query}`;
+  // Bản phát hành chỉ gắn số phiên bản cho gói unit. `chung` và `tones` là gói dùng chung mang sẵn.
+  const packQuery = pack === 'chung' || pack === 'tones' ? '' : query;
+  const url = `${base}/audio/packs/${pack}-${dialect}.json${packQuery}`;
   if (!isRemoteAudioUrl(url)) return Promise.resolve({});
   let pending = packs.get(url);
   if (!pending) {

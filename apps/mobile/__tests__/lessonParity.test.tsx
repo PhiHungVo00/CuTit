@@ -67,6 +67,8 @@ import {
   summarizeSession,
 } from '../src/lesson/lessonSession';
 import { lessonXp } from '../src/lesson/learningStore';
+import { composeSyllable, TONE_GLYPHS } from '../src/lesson/composeSyllable';
+import { toneName, displayPiece } from '../src/lesson/buildExercise';
 import { holdKindOf, isListening } from '../src/lesson/SessionRunner';
 
 let mounted: ReactTestRenderer.ReactTestRenderer[] = [];
@@ -361,6 +363,79 @@ describe('AssembleExerciseView', () => {
       answer: baseAssemble.text,
     });
   });
+
+  it('renders the real dictation options in three radio groups, previews only selections, and grades after Check', () => {
+    const lesson = getCourse().units.flatMap(unit => unit.lessons).find(l => l.id === 'u0dl14')!;
+    const item = buildItem(lesson.exercises[0]!, 17, 4, 'north');
+    if (item.kind !== 'assemble') throw new Error('Expected a dictation exercise');
+    expect([item.onsets.length, item.rimes.length, item.tones.length]).toEqual([3, 3, 3]);
+    const onDone = jest.fn();
+    const onSkip = jest.fn();
+    const tree = render(<AssembleExerciseView item={item} pack="u0d" onDone={onDone} onSkip={onSkip} />);
+    const pressable = (id: string) => {
+      const node = tree.root.findAll(n => n.props.testID === id && typeof n.props.onPress === 'function')[0];
+      if (!node) throw new Error(`Missing pressable ${id}`);
+      return node;
+    };
+    const radio = (id: string) => {
+      const node = tree.root.findAll(n => n.props.testID === id && n.props.accessibilityRole === 'radio' && typeof n.props.onPress === 'function')[0];
+      if (!node) throw new Error(`Missing radio ${id}`);
+      return node;
+    };
+    const preview = () => tree.root.findAll(n => n.props.testID === 'assemble-preview' && typeof n.props.children === 'string')[0]!.props.children;
+    const pick = (id: string) => act(() => radio(id).props.onPress());
+    const check = () => tree.root.findAll(n => n.props.testID === 'assemble-check' && n.props.accessibilityRole === 'button' && typeof n.props.onPress === 'function')[0]!;
+    expect(preview()).toBe('—');
+    expect(check().props.accessibilityState.disabled).toBe(true);
+    expect(allTexts(tree)).toEqual(expect.arrayContaining(['Chữ', 'Dấu thanh']));
+    for (const tone of item.tones) {
+      const option = radio(`assemble-tone-${tone}`);
+      expect(option.props.accessibilityLabel).toBe(toneName(tone, 'vi'));
+      expect(option.findAllByType('Text' as never).some(n => n.props.children === TONE_GLYPHS[tone])).toBe(true);
+    }
+
+    // Tone first: show the actual tone glyph, not the answer. Rime second: compose it with the tone.
+    pick(`assemble-tone-${item.tone}`);
+    expect(preview()).toBe(TONE_GLYPHS[item.tone]);
+    pick(`assemble-rime-${item.rime}`);
+    expect(preview()).toBe(composeSyllable(undefined, displayPiece('rime', item.rime), item.tone));
+    expect(check().props.accessibilityState.disabled).toBe(true);
+    expect(onDone).not.toHaveBeenCalled();
+    // Change the onset choice. Only the currently selected key remains checked.
+    const otherOnset = item.onsets.find(id => id !== (item.onset ?? ''))!;
+    const otherKey = `assemble-onset-${otherOnset || 'empty'}`;
+    const rightKey = `assemble-onset-${item.onset || 'empty'}`;
+    pick(otherKey);
+    expect(radio(otherKey).props.accessibilityState.checked).toBe(true);
+    expect(preview()).toBe(composeSyllable(otherOnset ? displayPiece('onset', otherOnset) : '', displayPiece('rime', item.rime), item.tone));
+    pick(rightKey);
+    expect(radio(otherKey).props.accessibilityState.checked).toBe(false);
+    expect(radio(rightKey).props.accessibilityState.checked).toBe(true);
+    expect(preview()).toBe(item.text.normalize('NFC'));
+    expect(check().props.accessibilityState.disabled).toBe(false);
+    expect(onDone).not.toHaveBeenCalled();
+    act(() => check().props.onPress());
+    expect(radio(rightKey).props.accessibilityState.disabled).toBe(true);
+    expect(tree.root.findAllByProps({testID: 'assemble-skip'})).toHaveLength(0);
+    act(() => pressable('lesson-next').props.onPress());
+    expect(onDone).toHaveBeenCalledWith({ key: item.key, correct: true, skipped: false, quality: 5, answer: item.text });
+    expect(onSkip).not.toHaveBeenCalled();
+  });
+
+  it('keeps the bottom audio skip available without scoring and localizes the new legend', async () => {
+    mockUiLanguage = 'en';
+    await setUiLanguage('en');
+    const onDone = jest.fn();
+    const onSkip = jest.fn();
+    const tree = render(<AssembleExerciseView item={baseAssemble} onDone={onDone} onSkip={onSkip} />);
+    expect(allTexts(tree)).toEqual(expect.arrayContaining(['Build the syllable', 'Letters', 'Tone marks']));
+    const skip = tree.root.findAll(n => n.props.testID === 'assemble-skip' && n.props.accessibilityRole === 'button' && typeof n.props.onPress === 'function')[0]!;
+    expect(skip.props.accessibilityLabel).toBe('🔇 Can’t listen now');
+    act(() => skip.props.onPress());
+    expect(onSkip).toHaveBeenCalledTimes(1);
+    expect(onDone).not.toHaveBeenCalled();
+  });
+
 });
 
 describe('story grading, StoryExerciseView, and lessonSession parity', () => {

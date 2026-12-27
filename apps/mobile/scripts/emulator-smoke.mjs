@@ -901,9 +901,49 @@ const checks = [
       await tapLabel('Gửi');
       await waitFor('câu đố từ Gia sư', () => findLabel(ui(), 'Từ nào có dấu nặng?'), 15_000);
     });
-    await captureStep('65-chinh-ta', async () => {
+    const dictationPieces = (nodes, group) => nodes.filter(node => {
+      const id = node['resource-id']?.replace(appId + ':id/', '') || '';
+      return id.startsWith('assemble-' + group + '-') && node.enabled !== 'false';
+    });
+    const dictationOk = await captureStep('65-chinh-ta', async () => {
       await openChapterLesson('Vần dễ', 'Chính tả');
       await waitFor('bài ghép tiếng chính tả', () => findLabel(ui(), 'Ghép thành tiếng'), 12_000);
+      const preview = await element('assemble-preview');
+      assert((preview.text || '') === '—' || (preview['content-desc'] || '').endsWith('—'), 'Preview chính tả phải trống trước khi chọn');
+      await waitFor('lưới chính tả 3×3', () => {
+        const nodes = ui();
+        return ['onset', 'rime', 'tone'].every(group =>
+          new Set(dictationPieces(nodes, group).map(node => node['resource-id'])).size === 3);
+      });
+      await element('assemble-check', node => node.enabled === 'false');
+    });
+    if (dictationOk) await captureStep('65-chinh-ta-after-skip', async () => {
+      // Chọn mảnh thật, preview phải thay đổi; chỉ có đủ ba nhóm mới bật Kiểm tra.
+      const before = await element('assemble-preview');
+      const previewCopy = node => node['content-desc'] || node.text || '';
+      const choose = async group => tapNode('mảnh ' + group, await scrollToMatch(
+        'mảnh ' + group, nodes => dictationPieces(nodes, group)[0]));
+      await choose('tone');
+      await element('assemble-preview', node => previewCopy(node) !== previewCopy(before));
+      await choose('rime');
+      await element('assemble-check', node => node.enabled === 'false');
+      await choose('onset');
+      await element('assemble-check', node => node.enabled !== 'false');
+
+      // Ảnh chứng minh cả nút cuối nằm trong vùng cuộn; không chỉ tìm nửa nút bị cắt.
+      const densities = Array.from(shell('wm', 'density').matchAll(/density:\s*(\d+)/gi), m => Number(m[1]));
+      const density = densities.at(-1);
+      assert(density > 0, 'Không đọc được mật độ màn hình');
+      const minHeight = Math.floor(48 * density / 160) - 2;
+      const skip = await scrollToMatch('toàn bộ nút Không nghe được lúc này', nodes => {
+        const node = findId(nodes, 'assemble-skip');
+        const bounds = parseBounds(node);
+        return bounds && bounds.bottom - bounds.top >= minHeight ? node : undefined;
+      });
+      await screenshot('65-chinh-ta-bottom-action');
+      await tapNode('Không nghe được lúc này', skip);
+      // Bài có 6 câu nghe: phải để cả 6 câu chưa làm, không bị tính một lần sai.
+      await waitFor('giữ lại 6 câu nghe', () => findLabel(ui(), 'Còn 6 câu nghe chưa làm'));
     });
     await captureStep('66-noi-dung-phat-hanh', async () => {
       const manifest = await gatewayRequest('GET', '/v1/content/manifest');

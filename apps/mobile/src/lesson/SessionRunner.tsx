@@ -198,7 +198,7 @@ export function SessionRunner({
 
   return (
     <View style={styles.paper}>
-      <View style={styles.qTop}>
+      <View style={[styles.qTop, item?.kind === 'assemble' && styles.assembleTop]}>
         <Pressable
           testID="lesson-close"
           accessibilityRole="button"
@@ -236,7 +236,7 @@ export function SessionRunner({
       </View>
 
       {item && entry && settingsReady && !autoSkip ? (
-        <View style={styles.ex}>
+        <View style={[styles.ex, item.kind === 'assemble' && styles.assembleEx]}>
           <Text style={styles.eyebrow}>{eyebrowText}</Text>
 
           {item.kind === 'teach' && (
@@ -343,6 +343,7 @@ const styles = StyleSheet.create({
     gap: 12,
     marginBottom: 21,
   },
+  assembleTop: { marginBottom: 12 },
   closeBtn: {
     minWidth: 44,
     minHeight: 48,
@@ -386,6 +387,7 @@ const styles = StyleSheet.create({
   ex: {
     gap: 12,
   },
+  assembleEx: { gap: 8 },
   eyebrow: {
     fontFamily: theme.fonts.bodyExtraBold,
     fontSize: 10,
