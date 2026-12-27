@@ -167,8 +167,8 @@ test('thông báo lúc app ở nền trước ⇒ onPushReceived nhận dữ li�
   assert.deepEqual(got, [{ type: 'msg', cid: CID, title: 'Lan', body: 'Chào' }]);
 });
 
-test('3 kênh thông báo khớp với phía Android: messages, calls, friends', () => {
-  assert.deepEqual(Object.keys(PUSH_CHANNELS).sort(), ['calls', 'friends', 'messages']);
+test('4 kênh thông báo khớp với phía Android: announcements, calls, friends, messages', () => {
+  assert.deepEqual(Object.keys(PUSH_CHANNELS).sort(), ['announcements', 'calls', 'friends', 'messages']);
 });
 
 test('pushPermission: chỉ hỏi trạng thái, không bật hộp thoại, không đăng ký', async () => {

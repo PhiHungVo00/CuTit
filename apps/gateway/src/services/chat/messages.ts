@@ -125,6 +125,7 @@ export interface SendArgs {
   body?: string;
   /** bắt buộc với kind image/voice: tệp đã tải lên bằng POST /v1/chat/attachments (đúng người, cùng cuộc, chưa gắn) */
   attachmentId?: string;
+  attachmentEnabled?: boolean;
   /** cổng điều kiện của NGƯỜI KIA (1-1). Bỏ trống = chỉ kiểm bạn bè + chặn */
   peerGate?: ChatEligibilityFn;
   limiter?: ChatLimiter;
@@ -184,6 +185,9 @@ export async function sendMessage(db: Db, bus: RealtimeBus, args: SendArgs): Pro
       await getMembership(tx, userId, conversationId);
       out.duplicate = (await existing(tx)) ?? undefined;
       if (out.duplicate) return;
+      if (kind !== 'text' && args.attachmentEnabled === false) {
+        throw new GatewayError(400, ChatErrorCode.attachmentInvalid, 'Tính năng gửi ảnh hoặc tin thoại đang tạm ngưng');
+      }
       // kiểm tệp TRƯỚC giới hạn tốc độ: tệp sai không đốt lượt gửi
       if (kind !== 'text') await claimAttachment(tx, { id: args.attachmentId!, userId, conversationId, kind, now });
       out.release = args.limiter?.enforceChatLimits(userId, conversationId, now, kind === 'text' ? body : undefined);
