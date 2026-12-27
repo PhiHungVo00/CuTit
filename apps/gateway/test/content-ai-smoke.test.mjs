@@ -264,9 +264,19 @@ test('CLI smoke thoát 1 cho 503, quota và đầu ra sai, thoát 0 khi mọi ca
       const scenario = ${JSON.stringify(scenario)};
       globalThis.fetch = async (_url, init) => {
         const body = JSON.parse(init.body);
-        const prompt = body.contents[0].parts[0].text;
+        const part = body.contents[0].parts[0];
+        const prompt = part.text;
         if (body.generationConfig.responseModalities) {
-          if (scenario === 'quota' && prompt.includes('Central')) return new Response(null, { status: 429 });
+          // Gemini 3.8: lời đọc nguyên văn; chỉ dẫn vùng nằm trong speech_metadata.
+          const accent = {
+            'Xin chào, tôi tên là Lan.': 'Northern Vietnamese (Hanoi)',
+            'Hôm nay trời đẹp quá.': 'Southern Vietnamese (Saigon)',
+            'Mời bạn ăn cơm.': 'Central Vietnamese (Hue)',
+          }[prompt];
+          if (!accent || !part.speech_metadata?.style?.includes(accent)) {
+            throw new Error('Gemini 3.8 TTS fixture: sai văn bản hoặc metadata giọng');
+          }
+          if (scenario === 'quota' && accent === 'Central Vietnamese (Hue)') return new Response(null, { status: 429 });
           const inlineData = { mimeType: 'audio/L16', data: Buffer.alloc(48000).toString('base64') };
           return Response.json({ candidates: [{ content: { parts: [{ inlineData }] } }] });
         }
@@ -283,5 +293,9 @@ test('CLI smoke thoát 1 cho 503, quota và đầu ra sai, thoát 0 khi mọi ca
     });
     assert.equal(run.status, scenario === 'ok' ? 0 : 1, run.stderr || run.stdout);
     assert.match(run.stdout, label);
+    assert.match(run.stdout, /^  ok north .*48044 byte,/m);
+    assert.match(run.stdout, /^  ok south .*48044 byte,/m);
+    if (scenario === 'quota') assert.doesNotMatch(run.stdout, /^  ok central /m);
+    else assert.match(run.stdout, /^  ok central .*48044 byte,/m);
   }
 });
