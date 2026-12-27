@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import { encodeWav } from '@vietlearning/audio-dsp';
 import { loadConfig } from '../dist/config.js';
 import { GatewayError } from '../dist/pipeline/RequestPipeline.js';
@@ -313,49 +314,92 @@ test('Registry: gemini:<model transcribe> dùng GeminiTranscribeProvider; sttCon
 });
 
 // ---------- Route: chọn chuỗi theo voiceConsent + từ vựng ----------
-test('Route: chọn chuỗi STT theo voiceConsent (thiếu, 3, 4) ở cả /speech/transcribe và /speech/assess', async () => {
+test('Route: v4 cần đồng ý giọng nói đã đồng bộ của chính tài khoản; giữ chuỗi cũ cho app trước v4', async () => {
   const wav = wavOf(0.1, 0.2);
-  for (const voiceConsent of [undefined, '3', '4']) {
-    const baseCalls = [];
-    const consentCalls = [];
-    const base = { name: 'base', async transcribe(a) { baseCalls.push(a); return { text: 'cũ', confidence: 1, tokens: 0 }; } };
-    const consent = { name: 'consent4', async transcribe(a) { consentCalls.push(a); return { text: 'mới', confidence: 1, tokens: 0 }; } };
-    const app = await makeApp({}, { stt: base, sttConsent4: consent, llm: null, vision: null });
-    const { headers } = await guest(app);
+  const calls = [];
+  const mock = name => ({ name, async transcribe() { calls.push(name); return { text: 'xin chào', confidence: 1, tokens: 0 }; } });
+  const app = await makeApp({ AUTH_REQUIRED: 'false' }, { stt: mock('base'), sttConsent4: mock('consent4'), llm: null, vision: null });
+  const event = data => ({ ...data, at: new Date().toISOString(), clientEventId: randomUUID() });
+  const sync = async (headers, e) => {
+    const r = await app.inject({ method: 'POST', url: '/v1/sync', payload: { events: [e] }, headers });
+    assert.equal(r.statusCode, 200, r.body);
+    return r.json();
+  };
+  const check = async (headers, voiceConsent, expected, status = 200) => {
+    const before = calls.length;
     const fields = [{ name: 'audio', filename: 'a.wav', type: 'audio/wav', data: wav }];
     if (voiceConsent !== undefined) fields.push({ name: 'voiceConsent', data: voiceConsent });
-
-    const mp1 = multipart(fields);
-    const r1 = await app.inject({ method: 'POST', url: '/v1/speech/transcribe', payload: mp1.payload, headers: { ...headers, ...mp1.headers } });
-    assert.equal(r1.statusCode, 200, r1.body);
-
-    const mp2 = multipart([...fields, { name: 'expectedText', data: 'Xin chào' }]);
-    const r2 = await app.inject({ method: 'POST', url: '/v1/speech/assess', payload: mp2.payload, headers: { ...headers, ...mp2.headers } });
-    assert.equal(r2.statusCode, 200, r2.body);
-
-    if (voiceConsent === '4') {
-      assert.equal(baseCalls.length, 0);
-      assert.equal(consentCalls.length, 2);
-    } else {
-      assert.equal(baseCalls.length, 2);
-      assert.equal(consentCalls.length, 0);
+    for (const [url, extra] of [['/v1/speech/transcribe', []], ['/v1/speech/assess', [{ name: 'expectedText', data: 'Xin chào' }]]]) {
+      const mp = multipart([...fields, ...extra]);
+      const r = await app.inject({ method: 'POST', url, payload: mp.payload, headers: { ...headers, ...mp.headers } });
+      assert.equal(r.statusCode, status, r.body);
     }
-    await app.close();
-  }
+    assert.deepEqual(calls.slice(before), expected ? [expected, expected] : []);
+  };
+  try {
+    const { headers } = await guest(app);
+    await check({}, '4', 'base'); // dev không xác thực không được vào chuỗi v4
+    await check(headers, undefined, 'base');
+    await check(headers, '3', 'base');
+    await check(headers, '4', 'base'); // chưa đồng ý hoặc chưa đồng bộ
+    await check(headers, '4.5', undefined, 400);
+    await check(headers, 'bogus', undefined, 400);
+    await sync(headers, event({ type: 'consent.grant', key: 'voice', version: '3' }));
+    await check(headers, '4', 'base');
+    await sync(headers, event({ type: 'consent.grant', key: 'voice', version: '1000' }));
+    await check(headers, '1000', 'base'); // phiên bản chưa biết không tự cấp quyền v4
+    const grant = event({ type: 'consent.grant', key: 'voice', version: '4' });
+    await sync(headers, grant);
+    await check(headers, '4', 'consent4');
+    await check(headers, '1000', 'consent4'); // chỉ vì đã có đồng ý v4 chính xác
+    await check(headers, '3', 'base');
+    await check(headers, undefined, 'base');
+    const other = await guest(app);
+    await sync(other.headers, event({ type: 'consent.grant', key: 'camera', version: '4' }));
+    await check(other.headers, '4', 'base');
+    await sync(headers, event({ type: 'consent.revoke', key: 'voice' }));
+    await check(headers, '4', 'base');
+    assert.deepEqual((await sync(headers, grant)).duplicates, [grant.clientEventId]);
+    await check(headers, '4', 'base'); // phát lại sự kiện đã xử lý không hồi sinh đồng ý
+  } finally { await app.close(); }
+});
 
-  // Có voiceConsent 4 nhưng không cấu hình sttConsent4 => dùng stt cũ
+test('Route: chưa cấu hình chuỗi v4 thì đồng ý v4 vẫn dùng STT cũ', async () => {
   const baseCalls = [];
   const base = { name: 'base', async transcribe(a) { baseCalls.push(a); return { text: 'cũ', confidence: 1, tokens: 0 }; } };
   const app = await makeApp({}, { stt: base, sttConsent4: null, llm: null, vision: null });
-  const { headers } = await guest(app);
-  const mp = multipart([
-    { name: 'audio', filename: 'a.wav', type: 'audio/wav', data: wav },
-    { name: 'voiceConsent', data: '4' }
-  ]);
-  const res = await app.inject({ method: 'POST', url: '/v1/speech/transcribe', payload: mp.payload, headers: { ...headers, ...mp.headers } });
-  assert.equal(res.statusCode, 200, res.body);
-  assert.equal(baseCalls.length, 1);
-  await app.close();
+  try {
+    const { headers } = await guest(app);
+    const granted = await app.inject({ method: 'POST', url: '/v1/sync', headers, payload: { events: [{ type: 'consent.grant', key: 'voice', version: '4', at: new Date().toISOString(), clientEventId: randomUUID() }] } });
+    assert.equal(granted.statusCode, 200, granted.body);
+    const mp = multipart([
+      { name: 'audio', filename: 'a.wav', type: 'audio/wav', data: wavOf(0.1, 0.2) },
+      { name: 'voiceConsent', data: '4' }
+    ]);
+    const res = await app.inject({ method: 'POST', url: '/v1/speech/transcribe', payload: mp.payload, headers: { ...headers, ...mp.headers } });
+    assert.equal(res.statusCode, 200, res.body);
+    assert.equal(baseCalls.length, 1);
+  } finally { await app.close(); }
+});
+
+test('Route: không có STT cũ thì không đồng ý v4 chỉ dùng mock, không tự gửi tới STT v4', async () => {
+  let calls = 0;
+  const consent = { name: 'consent4', async transcribe() { calls++; return { text: 'mới', confidence: 1, tokens: 0 }; } };
+  const app = await makeApp({}, { stt: null, sttConsent4: consent, llm: null, vision: null });
+  try {
+    const { headers } = await guest(app);
+    const mp = multipart([{ name: 'audio', filename: 'a.wav', type: 'audio/wav', data: wavOf(0.1, 0.2) }, { name: 'voiceConsent', data: '4' }]);
+    const r = await app.inject({ method: 'POST', url: '/v1/speech/transcribe', payload: mp.payload, headers: { ...headers, ...mp.headers } });
+    assert.equal(r.statusCode, 200, r.body);
+    assert.equal(r.json().mock, true);
+    assert.equal(calls, 0);
+    const granted = await app.inject({ method: 'POST', url: '/v1/sync', headers, payload: { events: [{ type: 'consent.grant', key: 'voice', version: '4', at: new Date().toISOString(), clientEventId: randomUUID() }] } });
+    assert.equal(granted.statusCode, 200, granted.body);
+    const after = await app.inject({ method: 'POST', url: '/v1/speech/transcribe', payload: mp.payload, headers: { ...headers, ...mp.headers } });
+    assert.equal(after.statusCode, 200, after.body);
+    assert.equal(after.json().mock, false);
+    assert.equal(calls, 1);
+  } finally { await app.close(); }
 });
 
 test('Từ vựng: chỉ /speech/transcribe gửi custom_vocabulary; /speech/assess không chứa custom_vocabulary hay câu mẫu', async () => {
