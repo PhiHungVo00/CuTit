@@ -4,13 +4,14 @@
  *   pnpm --filter @vietlearning/gateway tts:prebuild -- --approve --pack u1 --dialect central [--reject "câu 1" --reject "câu 2"]
  *
  * --provider local (mặc định): máy chủ `tools/tts-local` (VieNeu-TTS + faster-whisper chạy trên máy, miễn phí) ở TTS_BASE_URL.
- * --provider gemini: Gemini TTS + Gemini STT (cần khóa trong ~/.becutit/gateway.env; gói miễn phí chỉ 10 lần/ngày).
+ * --provider gemini: Gemini TTS + Gemini STT (cần khóa Gemini trong cấu hình môi trường; gói miễn phí chỉ 10 lần/ngày).
  * --stt2 gemini [--stt2-delay-ms 4000]: dùng Gemini nghe lại câu/vế bị Whisper loại, với giọng VieNeu local.
  *
  * Mọi miền: kiểm nguyên văn, dấu thanh, từ địa phương và tên riêng. Tùy chọn `--human-review` đưa tệp
  * vào trạng thái “chờ nghe” ở `review/index.html`; người nghe duyệt rồi chạy `--approve`.
  * `--candidates N`: giữ tối đa 3 ứng viên điểm cao nhất cho câu bị loại (sinh tới N ứng viên, tối đa `--max-tries` lượt)
  *   và xuất trang nghe chọn `review/chon.html`; áp dụng lựa chọn bằng `--pick-file <tệp.json>`.
+ *   Chỉ ứng viên v2 có khóa riêng gói và băm WAV được chọn; v1 giữ nguyên để phục hồi riêng.
  * `--skip-stt-single`: từ đơn tin giọng mẫu, không gọi STT (chỉ kiểm WAV không rỗng/không im lặng); câu nhiều tiếng vẫn kiểm STT.
  * Chạy lại nhiều lần an toàn: bỏ qua tệp đạt/chờ nghe, chỉ kiểm lại tệp chưa kiểm.
  */
@@ -25,6 +26,7 @@ import { FileAudioStore } from '../src/services/tts/audioStore.js';
 import {
   applyCandidatePicks,
   approveReviewed,
+  isPackCandidate,
   prebuildAudioKey,
   runPrebuild,
   type StateEntry,
@@ -143,7 +145,7 @@ if (provider === 'gemini') {
   }
 }
 if (!tts || !stt) {
-  console.error('Thiếu cấu hình TTS/STT (provider gemini cần GEMINI_API_KEY trong ~/.becutit/gateway.env).');
+  console.error('Thiếu cấu hình TTS/STT (provider gemini cần GEMINI_API_KEY trong cấu hình môi trường).');
   process.exit(2);
 }
 
@@ -216,8 +218,9 @@ async function writeCandidatePickPage(): Promise<{ file: string; count: number }
       const state = (await store.readJson<Record<string, StateEntry>>(`state/${pack}-${d}.json`)) ?? {};
       const current = reviewKeys(pack, d);
       for (const [key, s] of Object.entries(state)) {
-        if (s.status === 'rejected' && current.has(key) && s.candidates?.length) {
-          rows.push({ id: `${pack}-${d}`, pack, dialect: d, s });
+        const candidates = s.candidates?.filter((c) => isPackCandidate(pack, s.text, d, tts!, c));
+        if (s.status === 'rejected' && current.has(key) && candidates?.length) {
+          rows.push({ id: `${pack}-${d}`, pack, dialect: d, s: { ...s, candidates } });
         }
       }
     }
@@ -282,10 +285,10 @@ const total=${rows.length};
 const out=document.getElementById('out');
 const stat=document.getElementById('stat');
 function build(){
-  const o={};
+  const o=Object.create(null);
   document.querySelectorAll('input[type=radio]:checked').forEach(r=>{
     const g=r.dataset.g,t=r.dataset.t;
-    if(!o[g])o[g]={};
+    if(!o[g])o[g]=Object.create(null);
     o[g][t]=r.value||null;
   });
   return o;

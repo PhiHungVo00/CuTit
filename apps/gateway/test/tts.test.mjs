@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { readWavInfo, encodeWav, decodeWavPcm } from '@vietlearning/audio-dsp';
@@ -693,6 +694,11 @@ test('runPrebuild không bật skipSingleWordStt: từ đơn vẫn gọi STT', a
 });
 
 const levelWav = (level) => new Uint8Array(encodeWav(new Float32Array(1600).fill(level), 16000));
+const makeCandidate = (pack, text, tts, seq, wav, meta = {}) => {
+  const wavSha256 = createHash('sha256').update(wav).digest('hex');
+  const key = ttsCacheKey({ text, voiceId: `${ttsVoiceId(tts, 'central')}/cand-v2/${encodeURIComponent(pack)}/${seq}/${wavSha256}`, speed: 1, dialect: 'central' });
+  return { key, seq, wavSha256, ...meta };
+};
 
 test('candidateMatchScore: bỏ dấu thanh, chọn lời nghe tốt hơn trong hai STT và phạt từ thừa', () => {
   assert.equal(candidateMatchScore('Chào chị ạ nhé', 'chào chỉ món nhé'), 0.75);
@@ -777,7 +783,7 @@ test('runPrebuild candidates: giữ tối đa 3 ứng viên điểm cao nhất, 
   for (const c of entry.candidates) {
     assert.equal(await store.has(c.key), true);
   }
-  const candKey = (seq) => ttsCacheKey({ text, voiceId: `${ttsVoiceId(tts, 'central')}/cand-v1/${seq}`, speed: 1, dialect: 'central' });
+  const candKey = (seq) => makeCandidate('chung', text, tts, seq, wavs[seq - 1]).key;
   // seq 1 (0.0) và seq 2 (0.2) bị đẩy ra / không giữ trên đĩa
   assert.equal(await store.has(candKey(1)), false);
   assert.equal(await store.has(candKey(2)), false);
@@ -838,8 +844,10 @@ test('applyCandidatePicks: chỉ nhận khóa trong candidates, đặt đúng st
   const pickedKey = prebuildAudioKey(pickedText, 'central', tts);
   const nullKey = prebuildAudioKey(nullText, 'central', tts);
   const bogusKey = prebuildAudioKey(bogusText, 'central', tts);
-  const candOk = ttsCacheKey({ text: pickedText, voiceId: `${ttsVoiceId(tts, 'central')}/cand-v1/1`, speed: 1, dialect: 'central' });
-  const candOther = ttsCacheKey({ text: nullText, voiceId: `${ttsVoiceId(tts, 'central')}/cand-v1/1`, speed: 1, dialect: 'central' });
+  const goodCandidate = makeCandidate('chung', pickedText, tts, 1, chosenWav, { heard: 'một hai ba sai', heard2: 'một hai ba bon', score: 0.75 });
+  const otherCandidate = makeCandidate('chung', nullText, tts, 1, otherWav, { heard: 'năm sáu sai', score: 0.5 });
+  const candOk = goodCandidate.key;
+  const candOther = otherCandidate.key;
   await store.write(candOk, chosenWav);
   await store.write(candOther, otherWav);
   await store.writeJson('state/chung-central.json', {
@@ -848,14 +856,14 @@ test('applyCandidatePicks: chỉ nhận khóa trong candidates, đặt đúng st
       status: 'rejected',
       heard: 'lời cũ',
       tries: 3,
-      candidates: [{ key: candOk, heard: 'một hai ba sai', heard2: 'một hai ba bon', score: 0.75 }],
+      candidates: [goodCandidate],
     },
     [nullKey]: {
       text: nullText,
       status: 'rejected',
       heard: 'sai hết',
       tries: 3,
-      candidates: [{ key: candOther, heard: 'năm sáu sai', score: 0.5 }],
+      candidates: [otherCandidate],
     },
     [bogusKey]: {
       text: bogusText,
@@ -899,6 +907,14 @@ test('applyCandidatePicks: chỉ nhận khóa trong candidates, đặt đúng st
 
   const manifest = AudioPackSchema.parse(await store.readJson('packs/chung-central.json'));
   assert.deepEqual(manifest.items, { [pickedText]: pickedKey });
+
+  // Tệp chọn cũ không ghi đè câu đã được duyệt.
+  const replay = await applyCandidatePicks({
+    store, pack: 'chung', dialect: 'central', texts, tts, picks: { [pickedText]: candOk },
+  });
+  assert.equal(replay.picked, 0);
+  assert.equal(replay.errors.length, 1);
+  assert.deepEqual(await store.read(pickedKey), Buffer.from(chosenWav));
 
   // Chạy runPrebuild lại với limit 0 vẫn thống kê nguoi-nghe trong passedBy
   const f = fakes();
@@ -948,4 +964,95 @@ test('runPrebuild candidates: câu nhiều vế bị loại vẫn ghép WAV thà
   const cand = state[key].candidates[0];
   assert.equal(await store.has(cand.key), true);
   assert.ok(readWavInfo(await store.read(cand.key)).durationSec > 0.2);
+});
+
+test('candidates v2: cùng câu/giọng ở hai gói không ghi đè hoặc xóa nhầm WAV ứng viên', async (t) => {
+  const dir = await tmp();
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const store = new FileAudioStore(dir);
+  const text = 'một hai ba bốn';
+  const sharedWav = levelWav(0.1);
+  const tts = {
+    name: 'fake', model: 'fake-tts', voice: 'voice', promptVersion: 'v1',
+    async synthesize() { return { wav: sharedWav }; },
+  };
+  const reject = { name: 'whisper', async transcribe() { return { text: 'mèo chó gà' }; } };
+  const opts = { store, dialect: 'central', texts: [text], tts, stt: reject, maxTries: 1, candidates: 1 };
+  await runPrebuild({ ...opts, pack: 'u1' });
+  await runPrebuild({ ...opts, pack: 'chung' });
+  const key = prebuildAudioKey(text, 'central', tts);
+  const lesson = (await store.readJson('state/u1-central.json'))[key].candidates[0];
+  const common = (await store.readJson('state/chung-central.json'))[key].candidates[0];
+  // WAV giống nhau và cùng seq nhưng gói khác phải có khóa khác nhau.
+  assert.notEqual(lesson.key, common.key);
+  assert.equal(lesson.wavSha256, common.wavSha256);
+  assert.equal(lesson.seq, common.seq);
+  assert.deepEqual(await store.read(lesson.key), Buffer.from(sharedWav));
+  assert.deepEqual(await store.read(common.key), Buffer.from(sharedWav));
+
+  // Sao chép metadata từ gói khác: phải từ chối ngay cả khi WAV còn trên đĩa.
+  const commonState = await store.readJson('state/chung-central.json');
+  commonState[key].candidates = [lesson];
+  await store.writeJson('state/chung-central.json', commonState);
+  const wrongPack = await applyCandidatePicks({
+    store, pack: 'chung', dialect: 'central', texts: [text], tts, picks: { [text]: lesson.key },
+  });
+  assert.equal(wrongPack.picked, 0);
+  assert.equal(wrongPack.errors.length, 1);
+  commonState[key].candidates = [common];
+  await store.writeJson('state/chung-central.json', commonState);
+
+  // Đổi WAV sau khi chấm: phải từ chối, không đánh dấu đạt.
+  await store.write(common.key, levelWav(0.2));
+  const tampered = await applyCandidatePicks({
+    store, pack: 'chung', dialect: 'central', texts: [text], tts, picks: { [text]: common.key },
+  });
+  assert.equal(tampered.picked, 0);
+  assert.equal(tampered.errors.length, 1);
+  assert.equal((await store.readJson('state/chung-central.json'))[key].status, 'rejected');
+  await store.write(common.key, sharedWav);
+
+  // Đạt ở u1 thì chỉ xóa ứng viên v2 của u1; chung vẫn giữ đúng WAV.
+  const accept = { name: 'whisper', async transcribe() { return { text }; } };
+  const result = await runPrebuild({ ...opts, pack: 'u1', stt: accept, maxTries: 2, candidates: 2 });
+  assert.equal(result.ok, 1);
+  assert.equal(await store.has(lesson.key), false);
+  assert.deepEqual(await store.read(common.key), Buffer.from(sharedWav));
+});
+
+test('candidates v1: không áp dụng khóa cũ thiếu bằng chứng; giữ WAV và metadata khi tạo ứng viên v2', async (t) => {
+  const dir = await tmp();
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const store = new FileAudioStore(dir);
+  const text = 'một hai ba bốn';
+  const wav = levelWav(0.1);
+  const tts = {
+    name: 'fake', model: 'fake-tts', voice: 'voice', promptVersion: 'v1',
+    async synthesize() { return { wav }; },
+  };
+  const reject = { name: 'whisper', async transcribe() { return { text: 'mèo chó gà' }; } };
+  const key = prebuildAudioKey(text, 'central', tts);
+  const legacyKey = ttsCacheKey({ text, voiceId: `${ttsVoiceId(tts, 'central')}/cand-v1/1`, speed: 1, dialect: 'central' });
+  const legacy = { key: legacyKey, heard: 'một hai ba sai', score: 0.75 };
+  await store.write(legacyKey, wav);
+  await store.writeJson('state/chung-central.json', {
+    [key]: { text, status: 'rejected', heard: 'mèo chó gà', tries: 1, candidateSeq: 1, candidates: [legacy] },
+  });
+  const stale = await applyCandidatePicks({
+    store, pack: 'chung', dialect: 'central', texts: [text], tts, picks: { [text]: legacyKey },
+  });
+  assert.equal(stale.picked, 0);
+  assert.equal(stale.errors.length, 1);
+  assert.equal(await store.has(key), false);
+  await runPrebuild({ store, pack: 'chung', dialect: 'central', texts: [text], tts, stt: reject, maxTries: 2, candidates: 2 });
+  const current = (await store.readJson('state/chung-central.json'))[key];
+  assert.ok(current.candidates.some((c) => c.wavSha256 && c.seq === 2));
+  assert.deepEqual(current.candidates.find((c) => c.key === legacyKey), legacy);
+  assert.deepEqual(await store.read(legacyKey), Buffer.from(wav));
+  const accept = { name: 'whisper', async transcribe() { return { text }; } };
+  const result = await runPrebuild({ store, pack: 'chung', dialect: 'central', texts: [text], tts, stt: accept, maxTries: 3, candidates: 3 });
+  assert.equal(result.ok, 1);
+  const after = (await store.readJson('state/chung-central.json'))[key];
+  assert.deepEqual(after.candidates.find((c) => c.key === legacyKey), legacy);
+  assert.deepEqual(await store.read(legacyKey), Buffer.from(wav));
 });

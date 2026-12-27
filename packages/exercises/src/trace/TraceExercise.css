@@ -1,0 +1,27 @@
+.cu .trace-wrap { display: grid; justify-items: center; gap: 8px }
+.cu .trace-board {
+  width: 100%;
+  min-width: min(100%, 280px);
+  max-width: 360px;
+  height: auto;
+  aspect-ratio: 1 / 1;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--r-panel);
+  display: block;
+}
+.cu .trace-grid { stroke: var(--line); stroke-width: 2; fill: none }
+.cu .trace-base { stroke: var(--book-rim); stroke-width: 4; fill: none }
+.cu .trace-ghost { stroke: var(--book-rim); stroke-opacity: .42; stroke-width: 24 }
+.cu .trace-active { stroke: var(--green); stroke-opacity: .3; stroke-width: 28; stroke-dasharray: 24 18 }
+.cu .trace-active-dot { stroke: var(--green); stroke-opacity: .35; stroke-width: 30 }
+.cu .trace-done { stroke: var(--green); stroke-width: 24 }
+.cu .trace-ink { stroke: var(--btn); stroke-width: 22; stroke-opacity: .92 }
+.cu .trace-dot { fill: var(--btn); stroke: var(--card); stroke-width: 4 }
+.cu .trace-num { fill: var(--btnt); stroke: none; font: 800 24px/1 var(--display); text-anchor: middle; dominant-baseline: central }
+.cu .trace-arrow { stroke: var(--green); stroke-width: 7; fill: none }
+.cu .trace-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px }
+.cu .trace-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap }

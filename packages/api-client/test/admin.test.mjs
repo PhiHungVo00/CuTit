@@ -20,9 +20,31 @@ function mock(...responses) {
   return { fn, calls };
 }
 
+test('nhân viên, số liệu và quản lý sự kiện đi qua phiên quản trị', async () => {
+  const update = { title: 'Lịch mới', startsAt: '2026-12-26T01:00:00Z', endsAt: '2026-12-26T02:00:00Z' };
+  const event = { ...update, id: UUID, mine: true, state: 'draft', version: 1,
+    questions: Array.from({ length: 5 }, () => ({ prompt: 'Từ', options: ['a', 'b', 'c', 'd'], correct: 0 })) };
+  const m = mock(json(200, SESSION), json(200, { items: [] }), json(404, { error: 'not_found' }),
+    json(200, { version: 1, events: [] }), json(200, event), json(200, event));
+  const client = createAdminClient('http://gw.test', { fetch: m.fn });
+  assert.deepEqual(await client.staff.list(), { items: [] });
+  await assert.rejects(client.stats(), { status: 404 });
+  assert.deepEqual(await client.managedPrivateEvents(), { version: 1, events: [] });
+  assert.deepEqual(await client.updatePrivateEventDraft(UUID, update), event);
+  assert.deepEqual(await client.rejectPrivateEvent(UUID, { reason: 'Sửa lịch' }), event);
+  assert.deepEqual(m.calls.slice(1).map(({ url, init }) => [new URL(url).pathname, init.method, init.headers.Authorization]), [
+    ['/admin/v1/staff', 'GET', 'Bearer acc-1'],
+    ['/admin/v1/stats', 'GET', 'Bearer acc-1'],
+    ['/admin/v1/private-events/management', 'GET', 'Bearer acc-1'],
+    [`/admin/v1/private-events/${UUID}`, 'PUT', 'Bearer acc-1'],
+    [`/admin/v1/private-events/${UUID}/reject`, 'POST', 'Bearer acc-1']
+  ]);
+});
+
 test('client soạn nội dung người học dùng chung phiên và route soạn bài', async () => {
+  const hash = 'a'.repeat(64);
   const current = {
-    id: 'cc-1', kind: 'culture_card', rev: 1, status: 'draft', origin: 'manual',
+    id: 'cc-1', kind: 'culture_card', rev: 1, status: 'draft', origin: 'manual', hash,
     doc: { title: 'Thẻ mới' }, editedByShort: null, editedAt: '2026-12-25T00:00:00.000Z',
     reviewedByShort: null, reviewedAt: null, rejectReason: null, deprecated: false,
   };
@@ -33,10 +55,11 @@ test('client soạn nội dung người học dùng chung phiên và route soạ
   await client.learnerContent.list({ kind: 'culture_card' });
   const body = { kind: 'culture_card', doc: { title: 'Thẻ mới' } };
   assert.deepEqual(await client.learnerContent.create(body), detail);
-  await client.learnerContent.transition('cc-1', 'submit');
+  await client.learnerContent.transition('cc-1', 'submit', { baseHash: hash });
   assert.equal(m.calls[1].url, 'http://gw.test/admin/v1/content/items?kind=culture_card');
   assert.deepEqual(JSON.parse(m.calls[2].init.body), body);
   assert.equal(m.calls[3].url, 'http://gw.test/admin/v1/content/items/cc-1/submit');
+  assert.deepEqual(JSON.parse(m.calls[3].init.body), { baseHash: hash });
   assert.equal(m.calls[3].init.headers.Authorization, 'Bearer acc-1');
 });
 
@@ -82,7 +105,7 @@ test('tải tranh chỉ gửi tệp và hai mô tả, nhận ngay bản đã duy
   const at = '2026-12-13T00:00:00.000Z';
   const alt = { altVi: 'Con bò', altEn: 'A cow' };
   const current = {
-    id: 'm42', kind: 'media', rev: 1, status: 'approved', origin: 'manual',
+    id: 'm42', kind: 'media', rev: 1, status: 'approved', origin: 'manual', hash: 'b'.repeat(64),
     doc: { id: 'm42', kind: 'image', reviewed: true, ...alt },
     editedByShort: 'editor01', editedAt: at, reviewedByShort: 'editor01', reviewedAt: at,
     rejectReason: null, deprecated: false,
