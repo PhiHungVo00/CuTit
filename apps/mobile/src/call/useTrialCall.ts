@@ -7,6 +7,7 @@ import type { MediaStream as NativeStream } from 'react-native-webrtc';
 import { MeshTransport } from './transport/MeshTransport';
 import type { PcLike } from './transport/CallTransport';
 import { currentUser, session } from '../auth/session';
+import { appRealtimeDefaults } from '../update/realtime';
 import { getUiLanguage } from '../i18n';
 import { socialCallMessages } from '../i18n/social';
 import {
@@ -231,6 +232,7 @@ function createTrialCall(publish: (view: CallView) => void, target?: CallTarget)
 
   function openSocket(owner: string) {
     const ws = createRealtime({
+      ...appRealtimeDefaults(),
       getToken: () => session.getAccountToken(owner),
       refreshToken: async () => {
         if ((await currentUser())?.userId !== owner) return null;

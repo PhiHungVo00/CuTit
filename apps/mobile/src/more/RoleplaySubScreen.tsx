@@ -31,6 +31,7 @@ import {
   type NewWord,
 } from '@vietlearning/contracts/api/chat';
 import { session } from '../auth/session';
+import { handleUpdateRequiredBody } from '../update/bridge';
 import { ChatIcon } from '../chat/ChatIcon';
 import { chatFailure } from '../chat/chatFailure';
 import { chatOwner } from '../chat/chatGateway';
@@ -191,6 +192,7 @@ function streamRoleplayTurn(
         } catch {
           // Bỏ qua nếu thân lỗi rỗng.
         }
+        if (xhr.status === 426) handleUpdateRequiredBody(details);
         fail(
           new GatewayRequestError(
             kindForStatus(xhr.status),

@@ -20,6 +20,7 @@ import { createRealtime } from '@vietlearning/api-client/social';
 import { CHAT_LIMITS, REPORT_REASONS, type Conversation, type Message, type ReportCreate } from '@vietlearning/contracts/api/chat-social';
 import type { FriendQuest } from '@vietlearning/contracts/api/friends';
 import { authErrorMessage, session } from '../auth/session';
+import { appRealtimeDefaults } from '../update/realtime';
 import { socialMessages } from '../i18n/messages';
 import { socialFullMessages, socialGroupMessages } from '../i18n/social';
 import { settingsFullMessages } from '../i18n/learner';
@@ -499,7 +500,7 @@ export function ConversationPage({ cid, onBack, open }: ChatProps) {
     };
     let owner: string | undefined;
     const realtime = createRealtime({
-      build: 1,
+      ...appRealtimeDefaults(),
       getToken: async () => (owner ? session.getAccountToken(owner) : null),
       visibility: {
         isVisible: () => AppState.currentState === 'active',
