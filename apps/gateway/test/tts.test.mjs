@@ -8,7 +8,7 @@ import { readWavInfo, encodeWav, decodeWavPcm } from '@vietlearning/audio-dsp';
 import { AudioPackSchema } from '@vietlearning/contracts';
 import { GeminiTtsProvider, directorPrompt, ttsVoiceId } from '../dist/providers/tts.js';
 import { FileAudioStore } from '../dist/services/tts/audioStore.js';
-import { runPrebuild, prebuildAudioKey, matchesVerbatim, autoVerdict, approveReviewed, applyCandidatePicks, candidateMatchScore } from '../dist/services/tts/prebuild.js';
+import { runPrebuild, prebuildAudioKey, matchesVerbatim, autoVerdict, approveReviewed, applyCandidatePicks, candidateMatchScore, selectPrebuildPacks } from '../dist/services/tts/prebuild.js';
 import { OpenAiCompatTtsProvider } from '../dist/providers/tts.js';
 import { OpenAiCompatSttProvider, createSttProvider } from '../dist/providers/stt.js';
 import { GeminiProvider } from '../dist/providers/llm.js';
@@ -1055,4 +1055,31 @@ test('candidates v1: không áp dụng khóa cũ thiếu bằng chứng; giữ W
   const after = (await store.readJson('state/chung-central.json'))[key];
   assert.deepEqual(after.candidates.find((c) => c.key === legacyKey), legacy);
   assert.deepEqual(await store.read(legacyKey), Buffer.from(wav));
+});
+
+test('CLI chọn gói âm thanh: chỉ chấp nhận all và gói đã biết với tên hợp lệ', () => {
+  const known = ['u1', 'tones', 'chung'];
+  assert.deepEqual(selectPrebuildPacks('all', known), known);
+  assert.deepEqual(selectPrebuildPacks('u1', known), ['u1']);
+  assert.throws(() => selectPrebuildPacks('not-a-course-pack', known), /không thuộc/);
+  assert.throws(() => selectPrebuildPacks('all', ['']), /không hợp lệ/);
+});
+
+test('applyCandidatePicks không ghi tệp khi lựa chọn sai kiểu hoặc tên gói rỗng', async (t) => {
+  const dir = await tmp();
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const store = new FileAudioStore(dir);
+  const text = 'một hai ba bốn';
+  const tts = fakes().tts;
+  const key = prebuildAudioKey(text, 'central', tts);
+  const entry = { text, status: 'rejected', tries: 1, heard: 'sai' };
+  await store.writeJson('state/chung-central.json', { [key]: entry });
+  const opts = { store, pack: 'chung', dialect: 'central', texts: [text], tts };
+  const result = await applyCandidatePicks({ ...opts, picks: { [text]: Object.create(null) } });
+  assert.equal(result.picked, 0);
+  assert.equal(result.errors.length, 1);
+  assert.equal(await store.has(key), false);
+  assert.equal(await store.readJson('packs/chung-central.json'), null);
+  assert.deepEqual((await store.readJson('state/chung-central.json'))[key], entry);
+  await assert.rejects(applyCandidatePicks({ ...opts, pack: '', picks: {} }), /không hợp lệ/);
 });
