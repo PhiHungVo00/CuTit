@@ -9,7 +9,7 @@ import { parseOr400, respond } from '../lib/validate.js';
 import { GatewayError, requireUserId } from '../pipeline/RequestPipeline.js';
 import { assertDmReachable, dmPeerOf, getMembership } from '../services/chat/conversations.js';
 import { assertEligible, closedChatEligibility, type ChatEligibilityFn } from '../services/chat/eligibility.js';
-import { ChatBlobMeter, SNIFF_BYTES, attachmentUrl, discardFreshAttachment, runChatBlobMaintenance, saveAttachment, type UploadMeta } from '../services/chat/attachments.js';
+import { ChatBlobMeter, SNIFF_BYTES, attachmentUrl, discardFreshAttachment, runChatBlobMaintenance, saveAttachment, sniffAttachment, type UploadMeta } from '../services/chat/attachments.js';
 import { CHAT_BLOB_URL_PATH, createChatBlobUrlSigner } from '../services/chat/blobUrl.js';
 
 export interface ChatAttachmentDeps extends RouteDeps {
@@ -90,7 +90,7 @@ function parseRange(header: string | undefined, size: number): Range {
  * `meter` (sổ đặt chỗ byte/trần dung lượng/giới hạn ngày) là MỘT đối tượng cho cả app: dùng chung giữa mọi yêu cầu.
  */
 export const chatAttachmentRoutes: FastifyPluginAsync<ChatAttachmentDeps> = async (server, deps) => {
-  const { db, config, blob, clock } = deps;
+  const { settings, db, config, blob, clock } = deps;
   const eligibility = deps.eligibility ?? closedChatEligibility;
   const meter = new ChatBlobMeter();
   // Production tắt chat có thể không có khóa: không dựng bộ ký (preHandler đã trả 404 khi chat tắt)
@@ -99,7 +99,7 @@ export const chatAttachmentRoutes: FastifyPluginAsync<ChatAttachmentDeps> = asyn
   const perRoute = { config: { rateLimit: { max: config.CHAT_RATE_LIMIT_PER_MINUTE, timeWindow: '1 minute' } } };
 
   server.addHook('preHandler', async (req: FastifyRequest) => {
-    if (!config.CHAT_ENABLED) throw new GatewayError(404, 'chat_disabled', 'Tính năng nhắn tin chưa được bật');
+    if (!(await settings.enabled('chat'))) throw new GatewayError(404, 'chat_disabled', 'Tính năng nhắn tin chưa được bật');
     await assertEligible(await db.get(), eligibility, requireUserId(req));
   });
 
@@ -176,13 +176,18 @@ export const chatAttachmentRoutes: FastifyPluginAsync<ChatAttachmentDeps> = asyn
             head.push(r.value);
             headLen += r.value.length;
           }
+          const first = Buffer.concat(head);
+          const attachment = sniffAttachment(first);
+          if (attachment && !(await settings.enabled(attachment.media === 'image' ? 'chatImages' : 'chatVoice'))) {
+            throw attachmentInvalid('Tính năng gửi ảnh hoặc tin thoại đang tạm ngưng');
+          }
           result = await saveAttachment(
             { db: d, blob, meter, capBytes, onWarning: (u) => req.log.warn({ usedBytes: u.usedBytes, capBytes: u.capBytes, ratio: u.ratio }, 'chat_blob_storage_80pct') },
             {
               userId,
               conversationId: meta.cid,
               meta: meta as UploadMeta,
-              first: Buffer.concat(head),
+              first,
               rest: ended ? null : it,
               isAborted: () => req.raw.readableAborted || req.raw.aborted,
               now: clock()
@@ -224,7 +229,10 @@ export const chatAttachmentRoutes: FastifyPluginAsync<ChatAttachmentDeps> = asyn
  * attachment` (mở thẳng URL thì tải về; <img>/<audio> vẫn dùng được), CSP `sandbox`, `Range` cho giọng nói, không trả khóa/đường dẫn.
  * Giới hạn đã biết: URL còn sống tới 5 phút sau khi tin bị thu hồi (không biết "ai đang xem" vì chữ ký là xác thực).
  */
-export const chatBlobRoutes: FastifyPluginAsync<RouteDeps> = async (server, { db, config, blob, clock }) => {
+export const chatBlobRoutes: FastifyPluginAsync<RouteDeps> = async (server, { settings, db, config, blob, clock }) => {
+  server.addHook('onRequest', async (_req, reply) => {
+    if (!(await settings.enabled('chat'))) return reply.callNotFound();
+  });
   if (!config.CHAT_BLOB_URL_SECRET) return; // chỉ được đăng ký khi CHAT_ENABLED, lúc đó config đã buộc có khóa
   const signer = createChatBlobUrlSigner(config.CHAT_BLOB_URL_SECRET, clock);
   await server.register(rateLimit, {

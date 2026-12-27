@@ -2,12 +2,22 @@ import { randomUUID } from 'node:crypto';
 import { Readable } from 'node:stream';
 import { FastifyPluginAsync } from 'fastify';
 import { ChatEventSchema, ChatSummarizeRequestSchema, ChatSummarizeResponseSchema, VoiceTurnRequestSchema, VoiceTurnResponseSchema, type ChatEvent } from '@vietlearning/contracts';
-import { ROLEPLAY_SCENARIOS } from '@vietlearning/content';
+import { ROLEPLAY_SCENARIOS, withPublished } from '@vietlearning/content';
+import { PublishedRoleplayScenariosSchema } from '@vietlearning/contracts/course';
+import type { AgentUIBlockType } from '@vietlearning/contracts/api';
+import type { RuntimeSettingsSnapshot } from '../services/admin/runtimeSettings.js';
 import type { RouteDeps } from '../app.js';
 import { parseOr400, respond } from '../lib/validate.js';
 import { GatewayError } from '../pipeline/RequestPipeline.js';
 import { interactiveLog, uiActionContext } from '../services/chat/interactiveBlocks.js';
 import { summarizeConversation } from '../services/chat/summary.js';
+import { readPublishedLearnerSection } from '../services/content/publishedLearnerContent.js';
+
+function blockAllowed(type: AgentUIBlockType, settings: RuntimeSettingsSnapshot['effective']): boolean {
+  if (type === 'quick_replies') return settings.tutorQuickReplies;
+  if (type === 'quiz_choice') return settings.tutorQuiz;
+  return settings.tutorCards;
+}
 
 const MB = 1024 * 1024;
 
@@ -28,11 +38,21 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
  * - Khác => JSON một lần (giữ tương thích bản cũ)
  * Kiểm tra request và trừ quota TRƯỚC khi mở luồng, để lỗi 400/429 vẫn là JSON bình thường.
  */
-export const chatRoutes: FastifyPluginAsync<RouteDeps> = async (server, { pipeline, config, tutor, llm }) => {
+export const chatRoutes: FastifyPluginAsync<RouteDeps> = async (server, { settings, pipeline, config, tutor, llm, db }) => {
   server.post('/chat/turn', { bodyLimit: config.AUDIO_BODY_LIMIT_MB * MB }, async (request, reply) => {
+    const { effective } = await settings.read();
+    if (!effective.tutor) {
+      return reply.status(503).send({ error: 'tutor_disabled', message: 'Gia sư AI đang tạm ngưng' });
+    }
     const body = parseOr400(VoiceTurnRequestSchema, request.body, reply);
     if (!body) return reply;
-    const scenario = body.scenarioId ? ROLEPLAY_SCENARIOS.find((s) => s.id === body.scenarioId) : undefined;
+    const publishedScenarios = body.scenarioId
+      ? await readPublishedLearnerSection(db, 'roleplayScenarios', PublishedRoleplayScenariosSchema, request.log)
+      : undefined;
+    const scenario = body.scenarioId
+      ? withPublished(ROLEPLAY_SCENARIOS, publishedScenarios?.items, publishedScenarios?.deprecatedIds)
+        .find((s) => s.id === body.scenarioId)
+      : undefined;
     if (body.scenarioId && !scenario) return reply.status(404).send({ error: 'unknown_scenario' });
 
     // GĐ3: một lượt hội thoại AI (đơn vị người học hiểu được, báo "hết lượt" rõ ràng); lưu DB theo ngày giờ Việt Nam.
@@ -41,6 +61,9 @@ export const chatRoutes: FastifyPluginAsync<RouteDeps> = async (server, { pipeli
     // Ảnh: chỉ nhận JPEG/PNG thật (chữ ký tệp), không chuyển dữ liệu tùy ý sang nhà cung cấp Vision
     let image: { mimeType: 'image/jpeg' | 'image/png'; base64: string } | undefined;
     if (body.imageBase64) {
+      if (await settings.paused('vision')) {
+        return reply.status(503).send({ error: 'vision_disabled', message: 'Nhận diện hình ảnh đang tạm ngưng' });
+      }
       const head = Buffer.from(body.imageBase64.slice(0, 16), 'base64');
       const isJpeg = head[0] === 0xff && head[1] === 0xd8 && head[2] === 0xff;
       const isPng = head.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
@@ -48,9 +71,11 @@ export const chatRoutes: FastifyPluginAsync<RouteDeps> = async (server, { pipeli
       image = { mimeType: isJpeg ? 'image/jpeg' : 'image/png', base64: body.imageBase64 };
     }
     const freeChat = !scenario && body.mode !== 'call';
-    const actionChars = freeChat && body.uiAction ? uiActionContext(body.uiAction).length : 0;
+    const supportedBlocks = body.supportedBlocks?.filter((type) => blockAllowed(type, effective));
+    const uiAction = body.uiAction && blockAllowed(body.uiAction.blockType, effective) ? body.uiAction : undefined;
+    const actionChars = freeChat && uiAction ? uiActionContext(uiAction).length : 0;
     const interactiveTokens =
-      freeChat && body.supportedBlocks?.some((b) => b === 'quick_replies' || b === 'quiz_choice') ? 150 : 0;
+      freeChat && supportedBlocks?.some((b) => b === 'quick_replies' || b === 'quiz_choice') ? 150 : 0;
     const historyChars = body.history.reduce((a, h) => a + h.text.length, 0);
     const estimatedTokens =
       Math.ceil(((body.userText?.length ?? 200) + historyChars + (body.summary?.length ?? 0) + actionChars) / 3) +
@@ -83,8 +108,8 @@ export const chatRoutes: FastifyPluginAsync<RouteDeps> = async (server, { pipeli
           mode: body.mode,
           summary: body.summary,
           image,
-          supportedBlocks: body.supportedBlocks,
-          uiAction: body.uiAction,
+          supportedBlocks,
+          uiAction,
           turnId
         });
       } catch (err) {
@@ -92,14 +117,16 @@ export const chatRoutes: FastifyPluginAsync<RouteDeps> = async (server, { pipeli
         throw err;
       }
       if (turn.tokens > estimatedTokens) await pipeline.addUsage(request, 'llm', turn.tokens - estimatedTokens).catch(() => undefined);
-      const interactive = interactiveLog(turn.blocks, body.uiAction);
+      const current = (await settings.read()).effective;
+      const blocks = turn.blocks.filter(({ type }) => blockAllowed(type, current));
+      const interactive = interactiveLog(blocks, uiAction);
       if (interactive) request.log.info(interactive, 'chat interactive');
       // Đọc SAU khi bù token thật để llmTokens còn lại không bị ước cao
       const remaining = await pipeline.remaining(request).catch(() => undefined);
       // GĐ3: KHÔNG tổng hợp giọng ở đây — chờ TTS làm chậm cả lượt (dưới watchdog 15 s của client) và đốt hạn mức
       // TTS cho cả chat gõ. Màn gọi thoại tự gọi /v1/speech/synthesize sau `done`, lỗi thì dùng TTS của máy.
       const audioUrl: string | undefined = undefined;
-      return { turn, audioUrl, remaining };
+      return { turn: { ...turn, blocks }, audioUrl, remaining };
     };
 
     if (!String(request.headers.accept ?? '').includes('text/event-stream')) {
@@ -154,6 +181,9 @@ export const chatRoutes: FastifyPluginAsync<RouteDeps> = async (server, { pipeli
    * Chưa cấu hình AI => 503 (không bịa bản tóm tắt).
    */
   server.post('/chat/summarize', async (request, reply) => {
+    if (await settings.paused('tutor')) {
+      return reply.status(503).send({ error: 'tutor_disabled', message: 'Gia sư AI đang tạm ngưng' });
+    }
     const body = parseOr400(ChatSummarizeRequestSchema, request.body, reply);
     if (!body) return reply;
     if (!llm) throw new GatewayError(503, 'llm_busy', 'Cu Tít đang bận, thử lại sau ít giây');

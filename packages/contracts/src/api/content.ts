@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { ContentManifestSchema, CONTENT_KINDS } from '../course/bundle.js';
+import { ContentManifestSchema, CONTENT_KINDS, AUTHORING_CONTENT_KINDS, LEARNER_CONTENT_KINDS } from '../course/bundle.js';
 
 /**
  * Hợp đồng kho nội dung, phát hành và gói nội dung (dự án "Quản trị soạn bài").
@@ -9,6 +9,8 @@ export { ContentManifestSchema } from '../course/bundle.js';
 export * from './contentAudio.js';
 
 export const ContentKindSchema = z.enum(CONTENT_KINDS);
+export const AuthoringContentKindSchema = z.enum(AUTHORING_CONTENT_KINDS);
+export const LearnerContentKindSchema = z.enum(LEARNER_CONTENT_KINDS);
 
 // GET /v1/content/packs/:hash.json — hash sha256 hex của thân gói (công khai, immutable)
 export const ContentPackParamsSchema = z.object({ hash: z.string().regex(/^[a-f0-9]{64}$/) });
@@ -24,7 +26,8 @@ export const PublishExcludedSchema = z.object({
 export const PublishErrorSchema = z.object({
   from: z.string(),
   to: z.string(),
-  reason: z.enum(['broken_ref', 'schema', 'orphan_unit', 'unknown_exercise_type', 'missing_file']),
+  reason: z.enum(['broken_ref', 'schema', 'orphan_unit', 'unknown_exercise_type', 'missing_file', 'placement_pool_too_small']),
+  minimum: z.number().int().positive().optional(),
   itemId: z.string().optional(),
   label: z.string().optional(),
 });
@@ -48,6 +51,7 @@ export const ReleasePreviewSchema = z.object({
   excluded: z.array(PublishExcludedSchema.extend({ label: z.string() })),
   errors: z.array(PublishErrorSchema),
   sharedChanged: z.boolean(),
+  appPagesChanged: z.boolean().optional(),
 });
 export const ReleaseHistorySchema = z.object({
   items: z.array(z.object({
@@ -97,12 +101,16 @@ export const ContentItemSummarySchema = z.object({
 });
 export const ContentItemsResponseSchema = z.object({ items: z.array(ContentItemSummarySchema), total: z.number().int().min(0) });
 
+export const ContentHashSchema = z.string().regex(/^[a-f0-9]{64}$/);
+
 export const ContentEntrySchema = z.object({
   id: z.string(),
   kind: ContentKindSchema,
   rev: z.number().int().min(1),
   status: ContentStatusSchema,
   origin: ContentOriginSchema,
+  /** Băm ổn định của bản ghi (id, rev, trạng thái, nội dung) — gửi kèm khi sửa/duyệt để chặn bản đã cũ. */
+  hash: ContentHashSchema,
   doc: z.unknown(),
   editedByShort: z.string().nullable(),
   editedAt: z.string(),
@@ -113,6 +121,12 @@ export const ContentEntrySchema = z.object({
 });
 export type ContentEntry = z.infer<typeof ContentEntrySchema>;
 
+export const ContentDeprecateResponseSchema = z.discriminatedUnion('removed', [
+  z.object({ removed: z.literal(true) }),
+  z.object({ removed: z.literal(false), entry: ContentEntrySchema })
+]);
+export type ContentDeprecateResponse = z.infer<typeof ContentDeprecateResponseSchema>;
+
 /** GET /items/:id — bản hiện tại, bản đã duyệt (nếu có) và mọi bản cũ (mới nhất trước). */
 export const ContentItemDetailSchema = z.object({
   current: ContentEntrySchema,
@@ -122,8 +136,33 @@ export const ContentItemDetailSchema = z.object({
 
 /** POST /items — `doc` không mang `id` / `reviewed`: máy chủ tự đặt. */
 export const ContentCreateRequestSchema = z.object({ kind: ContentKindSchema.exclude(['course']), doc: z.record(z.unknown()) });
-export const ContentUpdateRequestSchema = z.object({ doc: z.record(z.unknown()), baseRev: z.number().int().min(1) });
+export const AuthoringContentItemsQuerySchema = ContentItemsQuerySchema.extend({ kind: AuthoringContentKindSchema.optional() });
+export const AuthoringContentItemsResponseSchema = ContentItemsResponseSchema.extend({
+  items: z.array(ContentItemSummarySchema.extend({ kind: AuthoringContentKindSchema })),
+});
+export const AuthoringContentEntrySchema = ContentEntrySchema.extend({ kind: AuthoringContentKindSchema });
+export type AuthoringContentEntry = z.infer<typeof AuthoringContentEntrySchema>;
+export const AuthoringContentItemDetailSchema = ContentItemDetailSchema.extend({
+  current: AuthoringContentEntrySchema,
+  approved: AuthoringContentEntrySchema.nullable(),
+  revisions: z.array(AuthoringContentEntrySchema),
+});
+export const AuthoringContentCreateRequestSchema = ContentCreateRequestSchema.extend({ kind: AuthoringContentKindSchema.exclude(['course']) });
+export const AuthoringContentDeprecateResponseSchema = z.discriminatedUnion('removed', [
+  z.object({ removed: z.literal(true) }),
+  z.object({ removed: z.literal(false), entry: AuthoringContentEntrySchema }),
+]);
+export const ContentUpdateRequestSchema = z.object({
+  doc: z.record(z.unknown()),
+  baseRev: z.number().int().min(1),
+  baseHash: ContentHashSchema,
+});
 export const ContentRejectRequestSchema = z.object({ reason: z.string().trim().min(1).max(500) });
+export const ContentBaseHashRequestSchema = z.object({ baseHash: ContentHashSchema });
+export const ContentItemRejectRequestSchema = z.object({
+  baseHash: ContentHashSchema,
+  reason: z.string().trim().min(1).max(500),
+});
 export const ContentIdParamsSchema = z.object({ id: z.string().min(1).max(40).regex(/^[A-Za-z0-9_-]+$/) });
 
 export const FluentSearchQuerySchema = z.object({ q: z.string().trim().max(100).default('') }).strict();
@@ -144,7 +183,11 @@ export type UploadMediaFields = z.infer<typeof UploadMediaFieldsSchema>;
 
 export const ContentWriteErrorSchema = z.object({
   error: z.enum(['invalid_request', 'not_found', 'stale', 'self_review', 'bad_state', 'schema', 'broken_ref', 'in_use', 'forbidden',
-    'image_too_large', 'unsupported_image', 'invalid_image', 'invalid_image_fields', 'content_storage_full', 'intro_dialect']),
+    'image_too_large', 'unsupported_image', 'invalid_image', 'invalid_image_fields', 'content_storage_full', 'intro_dialect',
+    'missing_file']),
   issues: z.array(z.unknown()).optional(),
-  refs: z.array(z.object({ from: z.string(), to: z.string() })).optional()
+  refs: z.array(z.object({ from: z.string(), to: z.string() })).optional(),
+  file: z.string().optional(),
+  currentRev: z.number().int().min(1).optional(),
+  currentHash: ContentHashSchema.optional(),
 });

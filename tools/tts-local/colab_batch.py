@@ -31,7 +31,8 @@ def main():
     from vieneu import Vieneu
 
     with open(a.jobs, encoding='utf-8') as f:
-        jobs = json.load(f)['jobs']
+        batch = json.load(f)
+    jobs = batch['jobs']
     wav_dir = os.path.join(a.out, 'wav')
     os.makedirs(wav_dir, exist_ok=True)
     results = os.path.join(a.out, 'results.jsonl')
@@ -55,7 +56,8 @@ def main():
 
     engine = Vieneu()
     print('backend:', engine.backend, flush=True)
-    stt = WhisperModel('medium', device='cpu', compute_type='int8')  # giống server.py
+    # Mặc định giống server.py; một lô khó có thể ghi "stt": "large-v3" trong jobs.json (luật duyệt không đổi).
+    stt = WhisperModel(batch.get('stt', 'medium'), device='cpu', compute_type='int8')
     check = os.path.join(a.out, 'check.wav')
     known = {vid for _, vid in engine.list_preset_voices()}  # như server.py
     unknown = sorted({j['voice'] for j in jobs} - known)

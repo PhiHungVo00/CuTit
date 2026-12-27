@@ -13,6 +13,7 @@ const errorLabels = {
   orphan_unit: 'releaseOrphan',
   unknown_exercise_type: 'releaseUnknownExercise',
   missing_file: 'releaseMissingFile',
+  placement_pool_too_small: 'releasePlacementPoolTooSmall',
 } as const;
 
 type Action = { kind: 'publish' } | { kind: 'rollback'; version: number };
@@ -30,10 +31,11 @@ export function PublishPage({ api, canRollback, openItem }: {
   const history = useContentRequest(api.history, [api]);
   const date = new Intl.DateTimeFormat(lang === 'vi' ? 'vi-VN' : 'en', { dateStyle: 'medium', timeStyle: 'short' });
   const blocked = !preview.data || preview.data.errors.length > 0;
+  const hidePublish = Boolean(preview.data?.appPagesChanged && !canRollback);
   const restoreVersion = action?.kind === 'rollback' ? action.version : undefined;
 
   async function confirm() {
-    if (!action || working || (action.kind === 'publish' ? blocked : !canRollback)) return;
+    if (!action || working || (action.kind === 'publish' ? (blocked || hidePublish) : !canRollback)) return;
     setAction(undefined);
     setWorking(true);
     setNotice(undefined);
@@ -61,11 +63,11 @@ export function PublishPage({ api, canRollback, openItem }: {
         <div className="ops-panel-title"><h2>{t('releaseChanges')}</h2></div>
         <RequestStatus request={preview} />
         {preview.data && <ReleaseChanges preview={preview.data} openItem={openItem} />}
-        <div className="content-actions">
+        {!hidePublish && <div className="content-actions">
           <Button type="button" size="lg" disabled={blocked || working} onClick={() => setAction({ kind: 'publish' })}>
             {t('releasePublish')}
           </Button>
-        </div>
+        </div>}
       </section>
       <section className="ops-panel">
         <div className="ops-panel-title"><h2>{t('releaseHistory')}</h2></div>
@@ -121,10 +123,10 @@ function ReleaseChanges({ preview, openItem }: { preview: ReleasePreview; openIt
     {errors.length > 0 && <div className="release-blockers">
       <h3>{t('releaseBlocked')}</h3>
       <ul className="content-order">
-        {errors.map(({ to, reason, itemId, label }, index) => <li className="content-order-row" key={index}>
+        {errors.map(({ to, reason, itemId, label, minimum }, index) => <li className="content-order-row" key={index}>
           <div className="content-card-copy">
             <strong>{label ?? itemId ?? t('releaseAffectedItem')}</strong>
-            <span className="small">{t(errorLabels[reason], { id: to })}</span>
+            <span className="small">{t(errorLabels[reason], { id: to, level: to, minimum: minimum ?? 0 })}</span>
           </div>
           {itemId && <Button type="button" variant="secondary" onClick={() => openItem(itemId)}>
             {t('releaseOpenItem', { name: label ?? itemId })}
