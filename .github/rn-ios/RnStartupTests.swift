@@ -3,6 +3,7 @@ import XCTest
 // Chỉ kiểm thử app React Native thật trên Simulator. Không có business logic iOS riêng.
 final class RnStartupTests: XCTestCase {
   private let app = XCUIApplication(bundleIdentifier: "vn.edu.uit.becutit.rn")
+  private var startupDiagnosticAttached = false
 
   private func element(_ id: String) -> XCUIElement {
     app.descendants(matching: .any).matching(identifier: id).firstMatch
@@ -57,22 +58,61 @@ final class RnStartupTests: XCTestCase {
   private func tabDiagnostics() -> String {
     let ids = ["tab-learn", "tab-profile", "bubble-dismiss", "profile-scroll"]
     let details = ids.map { "\($0): \(geometry(element($0)))" }.joined(separator: "; ")
-    return "app frame=\(app.frame); \(details); welcome=\(introGuest().exists); tour=\(introSkip().exists)"
+    let windows = app.windows.allElementsBoundByIndex
+    let windowDetails = windows.prefix(6).enumerated().map { index, window in
+      "window\(index): \(geometry(window))"
+    }.joined(separator: "; ")
+    let overlayIDs = ["update-forced-dialog", "update-prompt-dialog", "push-banner"]
+    let overlays = overlayIDs.map { "\($0)=\(element($0).exists)" }.joined(separator: "; ")
+    let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+    return "app state=\(app.state.rawValue) frame=\(app.frame); windows=\(windows.count) \(windowDetails); " +
+      "app alerts=\(app.alerts.count) sheets=\(app.sheets.count) springboard alerts=\(springboard.alerts.count); " +
+      "\(details); welcome=\(introGuest().exists); tour=\(introSkip().exists); \(overlays)"
   }
 
-  private func openProfile(file: StaticString = #filePath, line: UInt = #line) {
+  // Chỉ gọi ở launch đầu của test session, trước cả tạo username/password thử.
+  // Không chụp login/profile/secure field, không chụp khi app không ở trạng thái rõ ràng.
+  private func attachSyntheticStartupIfSafe() {
+    guard !startupDiagnosticAttached, app.state == .runningForeground,
+          element("tab-learn").exists,
+          !element("profile-scroll").exists,
+          !element("login-status").exists,
+          !element("login-username").exists,
+          !element("login-password").exists,
+          app.textFields.count == 0,
+          app.secureTextFields.count == 0 else {
+      print("Bỏ ảnh chẩn đoán khởi động: không đủ điều kiện an toàn trước thông tin đăng nhập.")
+      return
+    }
+    startupDiagnosticAttached = true
+    let screenshot = XCUIScreen.main.screenshot()
+    let attachment = XCTAttachment(
+      uniformTypeIdentifier: "public.png",
+      name: "CuTitSyntheticStartupBeforeCredentials",
+      payload: screenshot.pngRepresentation,
+      userInfo: nil
+    )
+    attachment.lifetime = .deleteOnSuccess
+    add(attachment)
+  }
+
+  private func openProfile(captureStartupFailure: Bool = false, file: StaticString = #filePath, line: UInt = #line) {
     require(element("tab-learn"), file: file, line: line)
     finishIntroIfPresent()
     // Tab cố định, phải là nút native AX chạm được; không swipe nội dung hoặc tap tọa độ để bỏ qua.
     let profile = app.buttons["tab-profile"]
-    XCTAssertTrue(profile.waitForExistence(timeout: 45), "Thiếu nút Hồ sơ: \(tabDiagnostics())", file: file, line: line)
-    XCTAssertTrue(profile.isHittable, "Nút Hồ sơ không chạm được: \(tabDiagnostics())", file: file, line: line)
+    let exists = profile.waitForExistence(timeout: 45)
+    if captureStartupFailure && !exists { attachSyntheticStartupIfSafe() }
+    XCTAssertTrue(exists, "Thiếu nút Hồ sơ: \(tabDiagnostics())", file: file, line: line)
+    let hittable = profile.isHittable
+    if captureStartupFailure && !hittable { attachSyntheticStartupIfSafe() }
+    XCTAssertTrue(hittable, "Nút Hồ sơ không chạm được: \(tabDiagnostics())", file: file, line: line)
     profile.tap()
     require(element("profile-scroll"), file: file, line: line)
   }
 
-  private func openLogin() {
-    openProfile()
+  private func openLogin(captureStartupFailure: Bool = false) {
+    openProfile(captureStartupFailure: captureStartupFailure)
     tap(element("nav-login"))
   }
 
@@ -117,7 +157,7 @@ final class RnStartupTests: XCTestCase {
     require(element("tab-learn"))
     XCTAssertEqual(app.state, .runningForeground)
 
-    openLogin()
+    openLogin(captureStartupFailure: true)
     tap(element("tab-register"))
     // Tài khoản thử ngẫu nhiên, DB Gateway memory:// và chỉ loopback.
     let username = "iosqa" + String(UUID().uuidString.replacingOccurrences(of: "-", with: "").prefix(12))

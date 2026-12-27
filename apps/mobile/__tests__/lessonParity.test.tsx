@@ -67,7 +67,9 @@ import {
   summarizeSession,
 } from '../src/lesson/lessonSession';
 import { lessonXp } from '../src/lesson/learningStore';
-import { composeSyllable, TONE_GLYPHS } from '../src/lesson/composeSyllable';
+import { composeSyllable } from '../src/lesson/composeSyllable';
+import { ToneGlyph } from '../src/lesson/ToneGlyph';
+import { theme } from '../src/theme';
 import { toneName, displayPiece } from '../src/lesson/buildExercise';
 import { holdKindOf, isListening } from '../src/lesson/SessionRunner';
 
@@ -391,14 +393,26 @@ describe('AssembleExerciseView', () => {
     for (const tone of item.tones) {
       const option = radio(`assemble-tone-${tone}`);
       expect(option.props.accessibilityLabel).toBe(toneName(tone, 'vi'));
-      expect(option.findAllByType('Text' as never).some(n => n.props.children === TONE_GLYPHS[tone])).toBe(true);
+      expect(option.findByType(ToneGlyph).props).toMatchObject({
+        tone, width: 26, height: 32, color: theme.colors.badgeEarnedInk,
+      });
     }
 
-    // Tone first: show the actual tone glyph, not the answer. Rime second: compose it with the tone.
+    // Tone first: show the approved vector glyph, not the answer. Rime second: compose it with the tone.
     pick(`assemble-tone-${item.tone}`);
-    expect(preview()).toBe(TONE_GLYPHS[item.tone]);
+    const toneIcon = (id: string) => tree.root.findAllByType(ToneGlyph).find(node => node.props.testID === id)!;
+    expect(toneIcon('assemble-preview-tone').props).toMatchObject({
+      tone: item.tone, width: 48, height: 58, color: theme.colors.badgeEarnedInk,
+    });
+    expect(toneIcon('assemble-formula-tone').props).toMatchObject({ tone: item.tone, width: 19 });
+    expect(radio(`assemble-tone-${item.tone}`).findByType(ToneGlyph).props.color).toBe(theme.colors.accentText);
+    expect(tree.root.findAll(n => n.props.testID === 'assemble-preview' &&
+      n.props.accessibilityLabel === `Mảnh đã chọn: ${toneName(item.tone, 'vi')}`).length).toBeGreaterThan(0);
+    expect(allTexts(tree)).not.toContain(item.text);
     pick(`assemble-rime-${item.rime}`);
     expect(preview()).toBe(composeSyllable(undefined, displayPiece('rime', item.rime), item.tone));
+    expect(tree.root.findAllByType(ToneGlyph).some(node => node.props.testID === 'assemble-preview-tone')).toBe(false);
+    expect(toneIcon('assemble-formula-tone').props.tone).toBe(item.tone);
     expect(check().props.accessibilityState.disabled).toBe(true);
     expect(onDone).not.toHaveBeenCalled();
     // Change the onset choice. Only the currently selected key remains checked.
@@ -420,6 +434,31 @@ describe('AssembleExerciseView', () => {
     act(() => pressable('lesson-next').props.onPress());
     expect(onDone).toHaveBeenCalledWith({ key: item.key, correct: true, skipped: false, quality: 5, answer: item.text });
     expect(onSkip).not.toHaveBeenCalled();
+  });
+
+  it('switches all six tone glyphs, keeping a single checked radio and matching formula and accessible preview', () => {
+    const tones = ['ngang', 'huyen', 'sac', 'hoi', 'nga', 'nang'] as const;
+    const onDone = jest.fn();
+    const tree = render(<AssembleExerciseView item={{ ...baseAssemble, tones: [...tones] }} onDone={onDone} />);
+    const radio = (tone: typeof tones[number]) => tree.root.findAll(n =>
+      n.props.testID === `assemble-tone-${tone}` && n.props.accessibilityRole === 'radio' && typeof n.props.onPress === 'function',
+    )[0]!;
+    const glyph = (id: string) => tree.root.findAllByType(ToneGlyph).find(n => n.props.testID === id)!;
+    for (const tone of tones) {
+      expect(radio(tone).props.accessibilityLabel).toBe(toneName(tone, 'vi'));
+      act(() => radio(tone).props.onPress());
+      for (const other of tones) {
+        expect(radio(other).props.accessibilityState.checked).toBe(other === tone);
+        expect(radio(other).findByType(ToneGlyph).props.color).toBe(
+          other === tone ? theme.colors.accentText : theme.colors.badgeEarnedInk,
+        );
+      }
+      expect(glyph('assemble-preview-tone').props.tone).toBe(tone);
+      expect(glyph('assemble-formula-tone').props.tone).toBe(tone);
+      expect(tree.root.findAll(n => n.props.testID === 'assemble-preview' &&
+        n.props.accessibilityLabel === `Mảnh đã chọn: ${toneName(tone, 'vi')}`).length).toBeGreaterThan(0);
+      expect(onDone).not.toHaveBeenCalled();
+    }
   });
 
   it('keeps the bottom audio skip available without scoring and localizes the new legend', async () => {
