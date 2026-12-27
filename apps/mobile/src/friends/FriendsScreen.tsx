@@ -4,10 +4,11 @@
  * `apps/mfe-learner/src/friends/FriendsScreen.tsx`,
  * `packages/ui/src/cu/cu-social.css`) và ảnh mẫu `_ref/web-02-ban-be.png`.
  */
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { AppState, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { settingsMessages } from '../i18n/messages';
 import { theme } from '../theme';
-import { type FriendsApi } from './friendsApi';
+import { loadFriendActivityFlags, type FriendsApi } from './friendsApi';
 import { LetterNoteIcon } from './FriendParts';
 import { FriendsPanel } from './FriendsPanel';
 import { type FriendActivityFlags } from './featureFlags';
@@ -37,6 +38,30 @@ export function FriendsScreen({
   const t = settingsMessages.useT();
   const available = useSocialChatAvailable(messagingEnabled === undefined);
   const canMessage = messagingEnabled ?? available === true;
+  const [gatewayFlags, setGatewayFlags] = useState<FriendActivityFlags>();
+  useEffect(() => {
+    if (flags || api || !canMessage) {
+      setGatewayFlags(undefined);
+      return;
+    }
+    let controller: AbortController | undefined;
+    const refresh = () => {
+      controller?.abort();
+      const operation = new AbortController();
+      controller = operation;
+      void loadFriendActivityFlags(operation.signal).then(result => {
+        if (!operation.signal.aborted) setGatewayFlags(result);
+      }).catch(() => {});
+    };
+    refresh();
+    const app = AppState.addEventListener('change', state => {
+      if (state === 'active') refresh();
+    });
+    return () => {
+      controller?.abort();
+      app.remove();
+    };
+  }, [api, canMessage, flags]);
 
   return (
     <ScrollView
@@ -106,7 +131,7 @@ export function FriendsScreen({
         <FriendsPanel
           api={api}
           messagingEnabled={canMessage}
-          flags={flags}
+          flags={flags ?? gatewayFlags}
           onOpenProfile={onOpenProfile}
           onMessageFriend={onMessageFriend}
         />

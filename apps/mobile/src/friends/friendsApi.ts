@@ -9,6 +9,11 @@ import {
   type FriendsResponse,
 } from '@vietlearning/contracts/api';
 import { session, type AuthUser } from '../auth/session';
+import { FriendChallengesSchema } from '@vietlearning/contracts/api/friend-challenge';
+import { LearnerEventsSchema } from '@vietlearning/contracts/api/private-event';
+import { EventProfileList } from '@vietlearning/contracts/api/private-event-sharing';
+import { DiligenceState } from '@vietlearning/contracts/api/verifiedXp';
+import type { FriendActivityFlags } from './featureFlags';
 
 type Owner = Pick<AuthUser, 'userId' | 'kind'>;
 
@@ -100,3 +105,22 @@ export const friendsApi: FriendsApi = {
     });
   },
 };
+
+/** Gateway áp dụng cả cờ triển khai lẫn công tắc quản trị trên các route này. */
+export async function loadFriendActivityFlags(signal: AbortSignal): Promise<FriendActivityFlags> {
+  const owner = await session.info();
+  if (!owner || owner.kind !== 'account') return {};
+  const options = { signal, getToken: (rejected?: string) => session.getUserToken(owner, rejected) };
+  const [challenges, events, sharing, xp] = await Promise.allSettled([
+    request('/v1/friend-challenges', { ...options, schema: FriendChallengesSchema }),
+    request('/v1/private-events', { ...options, schema: LearnerEventsSchema }),
+    request('/v1/private-events/sharing-v3', { ...options, schema: EventProfileList }),
+    request('/v1/diligence/xp', { ...options, schema: DiligenceState }),
+  ]);
+  return {
+    friendChallengesEnabled: challenges.status === 'fulfilled',
+    privateEventsEnabled: events.status === 'fulfilled',
+    privateEventSharingEnabled: sharing.status === 'fulfilled',
+    diligenceEnabled: xp.status === 'fulfilled' && (xp.value?.mode === 'on' || xp.value?.mode === 'off'),
+  };
+}
