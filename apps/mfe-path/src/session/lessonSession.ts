@@ -49,11 +49,14 @@ export function current(s: SessionState): QueueEntry | undefined {
   return s.done ? undefined : s.queue[s.pos];
 }
 
+/** Thẻ dạy và thẻ tô chữ: không chấm điểm, không tính vào số câu. */
+export const isCard = (ref: ExerciseRef) => ref.type === 'teach' || ref.type === 'trace';
+
 export function answer(s: SessionState, r: { key: string; correct: boolean; skipped: boolean; hold?: HoldKind }): SessionState {
   const cur = current(s);
   if (!cur || cur.key !== r.key) return s;
   const pos = s.pos + 1;
-  if (cur.ref.type === 'teach') return { ...s, pos, done: pos >= s.queue.length };
+  if (isCard(cur.ref)) return { ...s, pos, done: pos >= s.queue.length };
 
   const firstTry = { ...s.firstTry };
   const skipped = [...s.skipped];
