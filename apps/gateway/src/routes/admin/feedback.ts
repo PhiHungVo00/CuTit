@@ -19,7 +19,7 @@ import { parseOr400, respond } from '../../lib/validate.js';
 import { AuditLog } from '../../services/audit/audit.js';
 import { withAdminAudit, type Tx } from '../../services/admin/audit.js';
 import { hasRole } from '../../services/admin/roles.js';
-import type { BlobUrlSigner } from '../../services/admin/signedUrl.js';
+import { signedBlobBaseUrl, type BlobUrlSigner } from '../../services/admin/signedUrl.js';
 import { listChatReportQueue } from '../../services/chat/reports.js';
 import { FeedbackStatusSchema, ReportStatusSchema } from '@vietlearning/contracts/api';
 
@@ -223,7 +223,7 @@ export const adminFeedbackRoutes: FastifyPluginAsync<RouteDeps & { guard: Guard;
       return signer.signBlobUrl(f.blobKey);
     });
     // Gốc URL: PUBLIC_BASE_URL (sau proxy) hoặc chính Host của yêu cầu. Chữ ký không buộc gốc, nên Host giả chỉ ảnh hưởng người gọi
-    const base = (config.PUBLIC_BASE_URL ?? `${req.protocol}://${req.headers.host ?? 'localhost'}`).replace(/\/+$/, '');
+    const base = signedBlobBaseUrl(config.PUBLIC_BASE_URL, req.protocol, req.headers.host);
     return respond(SignedUrlSchema, { url: base + signed.url, expiresAt: signed.expiresAt });
   });
 };
