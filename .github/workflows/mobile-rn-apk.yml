@@ -96,15 +96,27 @@ jobs:
       - name: Thiết bị âm thanh ảo cho máy ảo
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq pulseaudio pulseaudio-utils >/dev/null
+          sudo apt-get install -y -qq pulseaudio pulseaudio-utils libpulse0 xvfb xauth libxcb-cursor0 libxkbcommon-x11-0 >/dev/null
           pulseaudio --start --exit-idle-time=-1
-          pactl load-module module-null-sink sink_name=cutit
+          # Chỉ dùng socket PulseAudio của user runner, không nghe TCP hay dùng micro vật lý của máy khác.
+          pulse_reported="$(LC_ALL=C pactl info | sed -n 's/^Server String: //p')"
+          pulse_socket="${pulse_reported#unix:}"
+          if [[ "$pulse_socket" != /* || ! -S "$pulse_socket" || ! -O "$pulse_socket" ]]; then
+            echo 'Không tìm thấy socket PulseAudio cục bộ của runner.' >&2
+            exit 1
+          fi
+          export PULSE_SERVER="unix:$pulse_socket"
+          pactl -s "$PULSE_SERVER" info >/dev/null
+          printf 'PULSE_SERVER=%s\n' "$PULSE_SERVER" >> "$GITHUB_ENV"
+          sink_module="$(pactl load-module module-null-sink sink_name=cutit)"
+          printf '%s\n' "$sink_module" > "$RUNNER_TEMP/cutit-rn-pulse-modules"
           pactl set-default-sink cutit
           pactl set-default-source cutit.monitor
           pactl set-source-mute cutit.monitor 0
           pactl set-source-volume cutit.monitor 100%
           # Phát một âm đều vào loa ảo để micro ảo (monitor) có tín hiệu.
-          pactl load-module module-sine sink=cutit frequency=440
+          sine_module="$(pactl load-module module-sine sink=cutit frequency=440)"
+          printf '%s\n' "$sine_module" >> "$RUNNER_TEMP/cutit-rn-pulse-modules"
           echo '--- pactl info ---'
           pactl info | grep -E '^(Server String|Default Sink|Default Source):' || true
           echo '--- pactl list short sinks ---'
@@ -113,11 +125,11 @@ jobs:
           pactl list short sources || true
           echo '--- pactl list short sink-inputs ---'
           pactl list short sink-inputs || true
-          # Đối chứng phía host: đọc 0.5 s PCM từ cutit.monitor xem chính nguồn ảo có tiếng hay không.
-          if command -v parec >/dev/null 2>&1; then
-            host_pcm="$RUNNER_TEMP/cutit-host-mic.pcm"
-            timeout 3s parec --device=cutit.monitor --format=s16le --rate=16000 --channels=1 | head -c 16000 >"$host_pcm" || true
-            node -e "
+          # Đối chứng bắt buộc phía host: ghi PCM thật từ cutit.monitor trước khi khởi động máy ảo.
+          command -v parec >/dev/null
+          host_pcm="$RUNNER_TEMP/cutit-host-mic.pcm"
+          timeout 8s parec --device=cutit.monitor --format=s16le --rate=16000 --channels=1 | head -c 16000 >"$host_pcm" || true
+          node -e "
               const fs = require('node:fs');
               const buf = fs.readFileSync(process.argv[1]);
               const n = Math.floor(buf.length / 2);
@@ -130,11 +142,11 @@ jobs:
               }
               const rms = n ? Math.sqrt(sq / n) / 32768 : 0;
               console.log('host cutit.monitor: samples=' + n + ' rms=' + rms.toFixed(4) + ' peak=' + (peak / 32768).toFixed(4));
-            " "$host_pcm" || true
-            rm -f "$host_pcm"
-          else
-            echo 'parec không có sẵn.'
-          fi
+              if (n < 1600 || !Number.isFinite(rms) || rms < 0.01) {
+                throw new Error('Nguồn thu PulseAudio host thiếu PCM có tín hiệu');
+              }
+          " "$host_pcm"
+          rm -f "$host_pcm"
 
       - name: Khởi động AVD Android 35
         id: avd
@@ -162,21 +174,51 @@ jobs:
           emulator -version | head -n 3 || true
           emulator -help-all | grep -iE 'audio|sound|mic|pulse|qemu' | head -n 60 || true
           adb start-server
-          # Giữ thiết bị âm thanh ảo để AudioRecord chạy; trỏ rõ QEMU/PulseAudio tới cutit.monitor.
-          echo 'Khởi động emulator với QEMU_AUDIO_DRV=pa QEMU_PA_SINK=cutit QEMU_PA_SOURCE=cutit.monitor PULSE_SINK=cutit PULSE_SOURCE=cutit.monitor'
+          # Linux -no-window chọn qemu-system-x86_64-headless: run 52117674277 báo
+          # "Could not init pa audio driver" dù nguồn host có tín hiệu. Dùng bản đầy đủ
+          # có PulseAudio trên Xvfb, vẫn không tương tác màn hình máy thật.
+          command -v xvfb-run >/dev/null
+          command -v xauth >/dev/null
+          headful="$ANDROID_HOME/emulator/qemu/linux-x86_64/qemu-system-x86_64"
+          test -x "$headful"
+          headful="$(readlink -f "$headful")"
+          pactl -s "$PULSE_SERVER" info >/dev/null
+          echo 'Khởi động emulator đầy đủ qua Xvfb, nguồn thu cutit.monitor'
           QEMU_AUDIO_DRV=pa QEMU_PA_SINK=cutit QEMU_PA_SOURCE=cutit.monitor \
-          PULSE_SINK=cutit PULSE_SOURCE=cutit.monitor \
-          emulator -avd cutit-rn-smoke -port 5554 -accel on -gpu software -no-window \
+          PULSE_SINK=cutit PULSE_SOURCE=cutit.monitor QT_QPA_PLATFORM=xcb \
+          xvfb-run -a -s '-screen 0 1600x2600x24 -nolisten tcp' \
+          emulator -avd cutit-rn-smoke -port 5554 -accel on -gpu software \
             -no-snapshot -no-boot-anim -audio pa -allow-host-audio -camera-back none -camera-front none -no-metrics \
             >"$RUNNER_TEMP/cutit-rn-emulator.log" 2>&1 &
           emulator_pid=$!
+          printf '%s\n' "$emulator_pid" > "$RUNNER_TEMP/cutit-rn-xvfb.pid"
           boot_deadline=$((SECONDS + 300))
           while ((SECONDS < boot_deadline)); do
             if ! kill -0 "$emulator_pid" 2>/dev/null; then
               break
             fi
+            if grep -Eq 'Could not init .*pa.*audio driver' "$RUNNER_TEMP/cutit-rn-emulator.log"; then
+              echo 'Emulator không khởi tạo được backend PulseAudio; dừng trước smoke.' >&2
+              grep -E 'Could not init .*pa.*audio driver' "$RUNNER_TEMP/cutit-rn-emulator.log" >&2
+              exit 1
+            fi
             if [[ "$(timeout 5s adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)" == 1 ]] &&
                timeout 5s adb shell pm path android >/dev/null 2>&1; then
+              # Kiểm tra chính executable của tiến trình AVD này, không suy đoán từ tên launcher.
+              qemu_pid=""
+              while IFS= read -r candidate; do
+                if [[ "$(readlink -f "/proc/$candidate/exe" 2>/dev/null || true)" == "$headful" ]] &&
+                   grep -azFxq "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" "/proc/$candidate/environ" 2>/dev/null; then
+                  qemu_pid="$candidate"
+                  break
+                fi
+              done < <(pgrep -f 'qemu-system-x86_64' || true)
+              if [[ -z "$qemu_pid" ]]; then
+                echo 'Không xác nhận được tiến trình QEMU đầy đủ của cutit-rn-smoke.' >&2
+                exit 1
+              fi
+              echo "QEMU executable đã kiểm: $headful"
+              printf '%s\n' "$qemu_pid" > "$RUNNER_TEMP/cutit-rn-qemu.pid"
               # Bật đường âm thanh host -> micro máy ảo (mặc định emulator trả số 0
               # cho micro dù đã có -allow-host-audio và PulseAudio monitor).
               hostmic="$(adb -s emulator-5554 emu avd hostmicon | tr -d '\r')"
@@ -250,6 +292,8 @@ jobs:
           fi
           echo '--- Snapshot lúc smoke chạy (cutit-rn-audio-probe.log) ---'
           if [[ -f "$RUNNER_TEMP/cutit-rn-audio-probe.log" ]]; then
+            # Giữ cả thời điểm nguồn thu hoạt động; tail cuối có thể bỏ mất lúc ghi âm ở đầu smoke.
+            grep -E 'source-outputs: [^<]' "$RUNNER_TEMP/cutit-rn-audio-probe.log" | head -n 30 || true
             tail -n 120 "$RUNNER_TEMP/cutit-rn-audio-probe.log" || true
           else
             echo 'Không có file probe.'
@@ -294,3 +338,27 @@ jobs:
           path: ${{ runner.temp }}/cutit-rn-screenshots/*.png
           if-no-files-found: ignore
           retention-days: 7
+
+      - name: Dừng máy ảo và nguồn âm thử
+        if: ${{ always() }}
+        run: |
+          if [[ -f "$RUNNER_TEMP/cutit-rn-xvfb.pid" ]] &&
+             adb -s emulator-5554 emu avd name 2>/dev/null | tr -d '\r' | grep -Fxq 'cutit-rn-smoke'; then
+            adb -s emulator-5554 emu kill >/dev/null 2>&1 || true
+          fi
+          # Chỉ kết thúc tiến trình đã ghi PID và còn đúng tên AVD, không pkill toàn host.
+          for pid_file in cutit-rn-qemu.pid cutit-rn-xvfb.pid; do
+            if [[ -f "$RUNNER_TEMP/$pid_file" ]]; then
+              pid="$(cat "$RUNNER_TEMP/$pid_file")"
+              if [[ "$pid" =~ ^[0-9]+$ ]] &&
+                 grep -azFxq "ANDROID_AVD_HOME=$RUNNER_TEMP/cutit-rn-avd" "/proc/$pid/environ" 2>/dev/null; then
+                kill "$pid" 2>/dev/null || true
+              fi
+            fi
+          done
+          if [[ -f "$RUNNER_TEMP/cutit-rn-pulse-modules" ]]; then
+            while IFS= read -r module; do
+              if [[ "$module" =~ ^[0-9]+$ ]]; then pactl unload-module "$module" || true; fi
+            done < <(tac "$RUNNER_TEMP/cutit-rn-pulse-modules")
+          fi
+          rm -f "$RUNNER_TEMP/cutit-host-mic.pcm" "$RUNNER_TEMP/cutit-host-mic-after.pcm"
