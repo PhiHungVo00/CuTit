@@ -41,6 +41,10 @@ async function verifyGoogle(deps: RouteDeps, db: Db, body: { idToken: string; no
     reply.status(503).send({ error: AuthErrorCode.providerUnavailable, message: 'Google sign-in is not configured' });
     return { ok: false };
   }
+  if (await deps.settings.paused('googleSignIn')) {
+    reply.status(503).send({ error: AuthErrorCode.providerUnavailable });
+    return { ok: false };
+  }
   let v: VerifiedIdentity;
   try {
     v = await provider.verify(body.idToken, body.nonce);
@@ -81,6 +85,9 @@ export const identityAuthRoutes: FastifyPluginAsync<RouteDeps> = async (server, 
   // GET /v1/auth/nonce: nonce một lần (10 phút) cho Google — client đưa vào yêu cầu đăng nhập, Google ký vào ID token
   server.get('/nonce', async (_req, reply) => {
     reply.header('cache-control', 'no-store'); // giá trị một lần: không để PWA/proxy cache trả lại nonce đã dùng
+    if (await deps.settings.paused('googleSignIn')) {
+      return reply.status(503).send({ error: AuthErrorCode.providerUnavailable });
+    }
     return respond(AuthNonceResponseSchema, await issueNonce(await deps.db.get()));
   });
 
