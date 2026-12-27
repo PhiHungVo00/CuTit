@@ -9,7 +9,17 @@ import type { PcLike } from './transport/CallTransport';
 import { currentUser, session } from '../auth/session';
 import { getUiLanguage } from '../i18n';
 import { socialCallMessages } from '../i18n/social';
-import { createNativePeer, openMicrophone, readAudioStats, stopMicrophone, type CallStats } from './nativeMedia';
+import {
+  createNativePeer,
+  openMicrophone,
+  readAudioStats,
+  restoreCallAudio,
+  setSpeakerphone,
+  stopMicrophone,
+  switchCameraTrack,
+  toggleCameraTrack,
+  type CallStats,
+} from './nativeMedia';
 
 type Status = 'signed-out' | 'loading' | 'ready' | 'calling' | 'ringing' | 'connecting' | 'connected' | 'ended' | 'error';
 type Friend = { id: string; name: string };
@@ -20,6 +30,9 @@ type CallView = {
   friends: Friend[];
   peerName: string | null;
   muted: boolean;
+  camOn: boolean;
+  camAvailable: boolean;
+  speaker: boolean;
   stats: CallStats | null;
   video: boolean;
   streams: Record<string, NativeStream>;
@@ -44,7 +57,17 @@ type Attempt = {
 };
 
 const initialView: CallView = {
-  status: 'loading', detail: null, friends: [], peerName: null, muted: false, stats: null, video: false, streams: {},
+  status: 'loading',
+  detail: null,
+  friends: [],
+  peerName: null,
+  muted: false,
+  camOn: true,
+  camAvailable: false,
+  speaker: false,
+  stats: null,
+  video: false,
+  streams: {},
 };
 const endDetailKeys: Record<Extract<CallFrame, { t: 'call.end' }>['reason'], Parameters<typeof socialCallMessages.t>[0]> = {
   hangup: 'call.endedHangup',
@@ -108,8 +131,9 @@ function createTrialCall(publish: (view: CallView) => void, target?: CallTarget)
       call.mesh?.leave();
     } finally {
       stopMicrophone(call.stream);
+      void restoreCallAudio();
       if (tellGateway && call.id) exitCall(call.id, call.exit, preferRest);
-      update({ status, detail, muted: false, streams: {} });
+      update({ status, detail, muted: false, camOn: true, camAvailable: false, speaker: false, streams: {} });
     }
   }
 
@@ -152,8 +176,17 @@ function createTrialCall(publish: (view: CallView) => void, target?: CallTarget)
         return;
       }
       active = newAttempt(frame.callId, 'decline', frame.cid, frame.kind === 'video');
-      update({ status: 'ringing', detail: socialCallMessages.t('call.incoming'), peerName: frame.from.displayName, muted: false,
-        stats: null, video: active.video });
+      update({
+        status: 'ringing',
+        detail: socialCallMessages.t('call.incoming'),
+        peerName: frame.from.displayName,
+        muted: false,
+        camOn: active.video,
+        camAvailable: false,
+        speaker: active.video,
+        stats: null,
+        video: active.video,
+      });
     } else if (active && (frame.t === 'call.state' || frame.t === 'call.signal' || frame.t === 'call.end')) {
       try {
         receiveCallFrame(active, frame);
@@ -277,6 +310,9 @@ function createTrialCall(publish: (view: CallView) => void, target?: CallTarget)
       return false;
     }
     call.stream = stream;
+    const camAvailable = stream.getVideoTracks().length > 0;
+    void setSpeakerphone(call.video);
+    update({ camAvailable, camOn: camAvailable, speaker: call.video });
     return true;
   }
 
@@ -371,7 +407,18 @@ function createTrialCall(publish: (view: CallView) => void, target?: CallTarget)
     const call = newAttempt(null, 'leave', conversationId, video);
     const owner = selfId;
     active = call;
-    update({ status: 'calling', detail: pickText('Đang gọi…', 'Calling…'), peerName: friend?.name ?? null, muted: false, stats: null, video, streams: {} });
+    update({
+      status: 'calling',
+      detail: pickText('Đang gọi…', 'Calling…'),
+      peerName: friend?.name ?? null,
+      muted: false,
+      camOn: video,
+      camAvailable: false,
+      speaker: video,
+      stats: null,
+      video,
+      streams: {},
+    });
     try {
       const conversation = conversationId ? await rest.getConversation(conversationId) : await rest.createDm(friend!.id);
       if (!isCurrent(call)) return;
@@ -432,6 +479,23 @@ function createTrialCall(publish: (view: CallView) => void, target?: CallTarget)
       active.stream.getAudioTracks().forEach((track) => { track.enabled = !muted; });
       update({ muted });
     },
+    toggleCamera() {
+      if (!active?.stream || !view.camAvailable) return;
+      const next = !view.camOn;
+      toggleCameraTrack(active.stream, next);
+      update({ camOn: next });
+    },
+    switchCamera() {
+      if (!active?.stream || !view.camAvailable || !view.camOn) return;
+      if (!switchCameraTrack(active.stream)) {
+        update({ detail: socialCallMessages.t('call.flipFail') });
+      }
+    },
+    toggleSpeaker() {
+      const next = !view.speaker;
+      update({ speaker: next });
+      void setSpeakerphone(next);
+    },
     close() {
       closed = true;
       loading?.abort();
@@ -448,6 +512,9 @@ export function useTrialCall(target?: CallTarget): CallView & {
   decline(): void;
   hangUp(): void;
   toggleMute(): void;
+  toggleCamera(): void;
+  switchCamera(): void;
+  toggleSpeaker(): void;
 } {
   const [view, setView] = useState<CallView>(initialView);
   const controller = useRef<ReturnType<typeof createTrialCall> | null>(null);
@@ -472,5 +539,8 @@ export function useTrialCall(target?: CallTarget): CallView & {
     decline: () => controller.current?.decline(),
     hangUp: () => controller.current?.hangUp(),
     toggleMute: () => controller.current?.toggleMute(),
+    toggleCamera: () => controller.current?.toggleCamera(),
+    switchCamera: () => controller.current?.switchCamera(),
+    toggleSpeaker: () => controller.current?.toggleSpeaker(),
   };
 }
