@@ -5,22 +5,24 @@ import type { BlobStore } from '../blob/BlobStore.js';
 
 export const IMAGE_FILE_RE = /^[a-f0-9]{64}\.(svg|webp)$/;
 
-function isBelow(root: string, file: string): boolean {
-  const fromRoot = relative(root, file);
-  return fromRoot !== '' && fromRoot !== '..' && !fromRoot.startsWith(`..${sep}`) && !isAbsolute(fromRoot);
-}
-
 /** Đường dẫn thật của `name` nằm trong `dir` (chặn traversal và liên kết trỏ ra ngoài). */
 async function insideDir(dir: string, name: string): Promise<string | null> {
   try {
+    // Chỉ nhận đường dẫn tương đối có thành phần hợp lệ, không phân giải cú pháp đường dẫn lạ.
+    if (isAbsolute(name) || name.includes('\0') || /^[A-Za-z]:/.test(name)) return null;
+    if (name.split(/[\\/]/).some((part) => part === '' || part === '.' || part === '..')) return null;
+
     const root = await realpath(dir);
-    if (isAbsolute(name)) return null;
     const candidate = resolve(root, name);
-    // Kiểm tra trước khi phân giải để không tra cứu đường dẫn nằm ngoài thư mục.
-    if (!isBelow(root, candidate)) return null;
+    // Kiểm tra biên trên đường dẫn đã chuẩn hóa trước khi tra cứu hệ thống tệp.
+    const fromRoot = relative(root, candidate);
+    if (fromRoot === '..' || fromRoot.startsWith('..' + sep) || fromRoot === '' || isAbsolute(fromRoot)) return null;
+
     const file = await realpath(candidate);
-    // Vẫn kiểm tra đường dẫn thật để chặn liên kết trỏ ra ngoài.
-    return isBelow(root, file) ? file : null;
+    // Vẫn kiểm tra biên trên đường dẫn thật để chặn liên kết trỏ ra ngoài.
+    const realFromRoot = relative(root, file);
+    if (realFromRoot === '..' || realFromRoot.startsWith('..' + sep) || realFromRoot === '' || isAbsolute(realFromRoot)) return null;
+    return file;
   } catch {
     return null;
   }
