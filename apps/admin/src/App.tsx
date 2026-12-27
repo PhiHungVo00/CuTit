@@ -109,7 +109,7 @@ export function App({ handle }: { handle: SessionHandle }) {
     const learning: NavEntry[] = mayEdit ? [
       { id: 'content', icon: 'book', label: t('navContent'), desc: t('heroContentDesc') },
       { id: 'units', icon: 'units', label: t('navUnits'), desc: t('heroUnitsDesc') },
-      { id: 'audio', icon: 'check', label: t('navAudio'), desc: t('heroAudioDesc') },
+      { id: 'audio', icon: 'audio', label: t('navAudio'), desc: t('heroAudioDesc') },
       { id: 'import', icon: 'import', label: imports.nav, desc: imports.intro },
     ] : [];
     if (mayEdit && mayReview) learning.push({ id: 'release', icon: 'stamp', label: t('navRelease'), desc: t('heroReleaseDesc') });

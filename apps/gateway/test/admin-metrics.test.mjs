@@ -17,9 +17,12 @@ test('số liệu: chỉ chủ app; chỉ số đếm, không định danh ngư�
 
     assert.equal((await get()).statusCode, 401);
     assert.equal((await get(u.appAccessToken)).statusCode, 401);
+    const staffTokens = new Map();
     for (const role of ['editor', 'reviewer', 'support']) {
       await createAdmin(ctx, `nv.${role}`, role);
-      assert.equal((await get((await enrollFully(ctx, `nv.${role}`)).accessToken)).statusCode, 403, role);
+      const token = (await enrollFully(ctx, `nv.${role}`)).accessToken;
+      staffTokens.set(role, token);
+      assert.equal((await get(token)).statusCode, 403, role);
     }
 
     const d = await ctx.db();
@@ -92,7 +95,12 @@ test('số liệu: chỉ chủ app; chỉ số đếm, không định danh ngư�
     assert.deepEqual(body.ttsQuota, { accountLimit: 15000, guestLimit: 15000, highestAccountUse: 123, highestGuestUse: 0 });
     assert.doesNotMatch(r.body, /private (message|group)/);
 
-    const health = await ctx.app.inject({ url: '/admin/v1/metrics/health', headers: { origin: ADMIN_ORIGIN } });
+    assert.equal((await ctx.app.inject({ url: '/admin/v1/metrics/health' })).statusCode, 401);
+    assert.equal((await ctx.app.inject({ url: '/admin/v1/metrics/health', headers: bearer(u.appAccessToken) })).statusCode, 401);
+    for (const role of ['editor', 'reviewer', 'support']) {
+      assert.equal((await ctx.app.inject({ url: '/admin/v1/metrics/health', headers: bearer(staffTokens.get(role)) })).statusCode, 403, role);
+    }
+    const health = await ctx.app.inject({ url: '/admin/v1/metrics/health', headers: { ...bearer(owner), origin: ADMIN_ORIGIN } });
     assert.equal(health.statusCode, 200);
     assert.equal(health.headers['access-control-allow-origin'], ADMIN_ORIGIN);
     assert.deepEqual(health.json(), { gateway: 'healthy', database: 'healthy', timestamp: now.toISOString() });
@@ -133,7 +141,7 @@ test('ô sức khỏe báo DB không phản hồi mà vẫn nhận được ph�
   await server.register(adminMetricsRoutes, {
     prefix: '/admin/v1',
     clock: () => new Date('2026-12-27T00:00:00Z'),
-    guard: () => async () => { throw new Error('health must not depend on a DB-backed session'); }
+    guard: (role) => async (req) => { req.log.debug({ role }, 'stub owner guard'); }
   });
   const health = await server.inject({ url: '/admin/v1/metrics/health' });
   assert.equal(health.statusCode, 200);

@@ -5,6 +5,10 @@ import { useI18n } from '../i18n';
 import { contentError, type ContentApi, type ItemSummary } from './api';
 import { unitLessonError } from './unitLessonCopy';
 
+const APPROVED_PAGE_SIZE = 8;
+const APPROVED_MAX_PAGES = 3;
+const APPROVED_MAX_DETAILS = 12;
+
 export function ReferenceInput({ api, kinds, label, value, onChange, onPending, error, required, hint, approvedOnly, dialectRegion }: {
   api: ContentApi;
   kinds: AuthoringContentKind | readonly AuthoringContentKind[];
@@ -34,10 +38,17 @@ export function ReferenceInput({ api, kinds, label, value, onChange, onPending, 
       void Promise.all(filters.map(async (kind) => {
         const items: ItemSummary[] = [];
         let offset = 0;
-        while (active && items.length < 8) {
-          const page = await api.list({ kind, q: query.trim(), limit: 8, offset });
+        let pages = 0;
+        let detailsFetched = 0;
+        while (active && items.length < APPROVED_PAGE_SIZE && pages < APPROVED_MAX_PAGES && detailsFetched < APPROVED_MAX_DETAILS) {
+          const page = await api.list({ kind, q: query.trim(), limit: APPROVED_PAGE_SIZE, offset });
+          pages++;
           if (!active || !approvedOnly) return page.items;
-          const candidates = page.items.filter((item: ItemSummary) => item.hasApproved && !item.deprecated);
+          const remainingDetails = APPROVED_MAX_DETAILS - detailsFetched;
+          const candidates = page.items
+            .filter((item: ItemSummary) => item.hasApproved && !item.deprecated)
+            .slice(0, remainingDetails);
+          detailsFetched += candidates.length;
           const approved = await Promise.all(candidates.map(async (item) => {
             const { approved } = await api.detail(item.id);
             if (!approved || approved.deprecated || approved.kind !== kind ||
@@ -59,7 +70,7 @@ export function ReferenceInput({ api, kinds, label, value, onChange, onPending, 
           offset += page.items.length;
           if (!page.items.length || offset >= page.total) break;
         }
-        return items.slice(0, 8);
+        return items.slice(0, APPROVED_PAGE_SIZE);
       })).then(
         (pages) => { if (active) setResult({ query, items: pages.flat() }); },
         (error: unknown) => { if (active) setResult({ query, error }); },

@@ -106,9 +106,11 @@ export const ToneSetFieldsSchema = z.object({
 const pageMessages = z.record(z.string().regex(/^[A-Za-z][A-Za-z0-9]{0,63}$/), z.string().trim().min(1).max(4000))
   .refine((messages) => Object.keys(messages).length >= 1 && Object.keys(messages).length <= 100);
 
-export const AppPageIdSchema = z.enum([
-  'page-terms', 'page-privacy', 'page-guide', 'page-help', 'page-account-locked', 'page-delete-account',
-]);
+export const LEGACY_APP_PAGE_IDS = ['page-terms', 'page-privacy', 'page-guide', 'page-help'] as const;
+export const EXTRA_APP_PAGE_IDS = ['page-account-locked', 'page-delete-account'] as const;
+export const LegacyAppPageIdSchema = z.enum(LEGACY_APP_PAGE_IDS);
+export const ExtraAppPageIdSchema = z.enum(EXTRA_APP_PAGE_IDS);
+export const AppPageIdSchema = z.enum([...LEGACY_APP_PAGE_IDS, ...EXTRA_APP_PAGE_IDS]);
 export const AppPageSchema = z.object({
   id: AppPageIdSchema,
   vi: pageMessages,
@@ -116,6 +118,8 @@ export const AppPageSchema = z.object({
   baseHash: z.string().regex(/^[a-f0-9]{16}$/).optional(),
   reviewed: z.boolean(),
 });
+export const LegacyAppPageSchema = AppPageSchema.extend({ id: LegacyAppPageIdSchema });
+export const ExtraAppPageSchema = AppPageSchema.extend({ id: ExtraAppPageIdSchema });
 
 const deprecatedIdList = z.array(id);
 export const DeprecatedLearnerIdsSchema = z.object({
@@ -135,3 +139,5 @@ export const PublishedHonorificPairsSchema = publishedItems(HonorificPairSchema)
 export const PublishedDialectEntriesSchema = publishedItems(DialectEntrySchema);
 export const PublishedToneSetsSchema = publishedItems(ToneSetFieldsSchema);
 export const PublishedAppPagesSchema = publishedItems(AppPageSchema);
+export const PublishedLegacyAppPagesSchema = publishedItems(LegacyAppPageSchema);
+export const PublishedExtraAppPagesSchema = publishedItems(ExtraAppPageSchema);

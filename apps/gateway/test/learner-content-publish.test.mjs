@@ -183,7 +183,7 @@ test('chỉ đưa nội dung người học đã duyệt vào gói release, gi�
     assert.ok((await ok(admin(editor, 'GET', '/items'))).total > CULTURE_CARDS.length);
     const scenarioHash = await hashOf(editor, scenario.id);
     assert.equal((await admin(editor, 'PUT', `/items/${scenario.id}`, { baseRev: 1, baseHash: scenarioHash, doc: { ...scenarioDoc, tasksEn: ['One', 'Two'] } })).statusCode, 422);
-    assert.equal((await ok(admin(editor, 'GET', '/items?kind=app_page'))).total, 4);
+    assert.equal((await ok(admin(editor, 'GET', '/items?kind=app_page'))).total, APP_PAGES.length);
     const terms = pageDocs[0];
     const termsHash = await hashOf(owner, terms.id);
     for (const vi of [{ termsTitle: '   ' }, { unknownKey: 'Không có trên trang' }]) {
@@ -217,7 +217,7 @@ test('chỉ đưa nội dung người học đã duyệt vào gói release, gi�
     assert.equal((await chat(newScenario)).statusCode, 404);
     assert.deepEqual((await ok(ask('Zzxzzq'))).sources, []);
     assert.equal((await ok(release())).version, 1);
-    const fields = ['roleplayScenarios', 'cultureCards', 'honorificPairs', 'dialectEntries', 'appPages'];
+    const fields = ['roleplayScenarios', 'cultureCards', 'honorificPairs', 'dialectEntries', 'appPages', 'extraAppPages'];
     const basePack = await shared();
     for (const field of fields) assert.equal(basePack[field], undefined);
 
@@ -243,7 +243,13 @@ test('chỉ đưa nội dung người học đã duyệt vào gói release, gi�
     assert.deepEqual(pack.cultureCards.map(({ id }) => id), [card.id]);
     assert.deepEqual(pack.honorificPairs, [{ ...pairDoc, reviewed: true }]);
     assert.deepEqual(pack.dialectEntries, [{ ...dialectDoc, reviewed: true }]);
-    assert.deepEqual(pack.appPages.map(({ baseHash, ...doc }) => doc), pageDocs.map((doc) => ({ ...doc, reviewed: true })).sort((a, b) => a.id.localeCompare(b.id)));
+    const legacyIds = new Set(['page-terms', 'page-privacy', 'page-guide', 'page-help']);
+    const expectedPages = (keep) => pageDocs
+      .filter(({ id }) => keep(id))
+      .map((doc) => ({ ...doc, reviewed: true }))
+      .sort((a, b) => a.id.localeCompare(b.id));
+    assert.deepEqual(pack.appPages.map(({ baseHash, ...doc }) => doc), expectedPages((id) => legacyIds.has(id)));
+    assert.deepEqual(pack.extraAppPages.map(({ baseHash, ...doc }) => doc), expectedPages((id) => !legacyIds.has(id)));
     const updatedChat = await chat(scenario.id);
     assert.equal(updatedChat.statusCode, 200, updatedChat.body);
     assert.ok(requests.at(-1).system.includes(scenarioDoc.title));
@@ -255,7 +261,7 @@ test('chỉ đưa nội dung người học đã duyệt vào gói release, gi�
 
     const audit = await d.select().from(schema.adminAuditLog).where(eq(schema.adminAuditLog.action, 'content.approve'));
     assert.deepEqual(audit.map((row) => row.targetType).sort(), [
-      'app_page', 'app_page', 'app_page', 'app_page', 'culture_card', 'dialect_entry', 'honorific_pair', 'roleplay_scenario',
+      ...pageDocs.map(() => 'app_page'), 'culture_card', 'dialect_entry', 'honorific_pair', 'roleplay_scenario',
     ]);
     for (const id of [newScenario, newCard]) {
       await ok(admin(editor, 'POST', `/items/${id}/submit`, { baseHash: await hashOf(editor, id) }));

@@ -273,7 +273,7 @@ const AdditionalRuntimeLimitsSchema = z.object({
   FRIEND_INVITE_RATE_LIMIT_PER_MINUTE: z.number().int().min(1),
   FEEDBACK_IP_PER_HOUR: z.number().int().min(1),
   MAIL_RESET_RESERVE_RATIO: z.number().min(0).max(0.9),
-  AUTH_RATE_LIMIT_PER_MINUTE: z.number().int().min(1)
+  AUTH_RATE_LIMIT_PER_MINUTE: z.number().int().min(10)
 });
 const AllRuntimeLimitsSchema = RuntimeLimitsSchema.merge(AdditionalRuntimeLimitsSchema);
 export const AdminRuntimeLimitKeySchema = AllRuntimeLimitsSchema.keyof();
@@ -411,7 +411,7 @@ export const AdminSettingsUpdateSchema = z.object({
   FRIEND_INVITE_RATE_LIMIT_PER_MINUTE: z.number().int().min(1).nullish(),
   FEEDBACK_IP_PER_HOUR: z.number().int().min(1).nullish(),
   MAIL_RESET_RESERVE_RATIO: z.number().min(0).max(0.9).nullish(),
-  AUTH_RATE_LIMIT_PER_MINUTE: z.number().int().min(1).nullish(),
+  AUTH_RATE_LIMIT_PER_MINUTE: z.number().int().min(10).nullish(),
   appVersions: AppVersionsUpdateSchema.optional(),
   maintenance: AdminMaintenanceSchema.nullish()
 }).strict().refine((body) => Object.keys(body).length > 0);
