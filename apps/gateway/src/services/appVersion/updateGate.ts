@@ -1,9 +1,9 @@
 import type { FastifyReply, FastifyRequest } from 'fastify';
-import { AppChannelSchema, type AppChannel, type AppVersionsConfig } from '@vietlearning/contracts/api';
+import { GatewayAppChannelSchema, type GatewayAppVersionsConfig } from '@vietlearning/contracts/api';
 import type { AppVersionStore } from './store.js';
 import type { RuntimeSettings } from '../admin/runtimeSettings.js';
 
-type ChannelConfig = AppVersionsConfig[AppChannel];
+type ChannelConfig = GatewayAppVersionsConfig['web'];
 
 /** `build < minBuild` ⇒ update_required (kể cả trong thời gian ân hạn); `build < latestBuild` ⇒ update_available */
 export function computeStatus(build: number, ch: ChannelConfig): 'up_to_date' | 'update_available' | 'update_required' {
@@ -38,12 +38,12 @@ export function updateGate(store: AppVersionStore, opts: { now?: () => number; s
   ): Promise<FastifyReply | undefined> {
     if (req.method === 'OPTIONS' || isExempt(req.method, req.url)) return undefined;
     const rawBuild = headerValue(req.headers['x-app-build']);
-    const channel = AppChannelSchema.safeParse(headerValue(req.headers['x-app-channel']));
+    const channel = GatewayAppChannelSchema.safeParse(headerValue(req.headers['x-app-channel']));
     if (rawBuild === undefined || !/^\d{1,10}$/.test(rawBuild) || !channel.success) return undefined;
     await opts.settings?.read();
     const build = Number(rawBuild);
     const ch = store.get()[channel.data];
-    if (build >= ch.minBuild) return undefined;
+    if (!ch || build >= ch.minBuild) return undefined;
     if (ch.minBuildEnforceAt !== null && now() < Date.parse(ch.minBuildEnforceAt)) return undefined; // còn ân hạn
     return reply.code(426).send({ error: 'app_update_required', minBuild: ch.minBuild, channel: channel.data });
   };
