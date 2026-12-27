@@ -20,18 +20,31 @@
 | Đăng nhập (`LoginScreen.tsx`) | Khi đã đăng nhập (`user.kind === 'account'`) dòng "Loại tài khoản" lại hiển thị `t('guestAcctTitle')` | Đổi thành `'Account'` / `'Tài khoản'`, giữ nguyên `'Đã đăng nhập · Tài khoản'`, `'Phiên đăng nhập hợp lệ.'`, `'Mã khôi phục'`. |
 | Rò rỉ tiếng Việt khi chọn English | Chuỗi cứng tiếng Việt ở `App.tsx` (`SCREEN_TITLES`), `auth/session.ts`, `call/useTrialCall.ts`, `audio/playSample.ts`, `remote/RemoteExerciseHost.tsx`, `screens/RemoteScreen.tsx`, `screens/RecordScreen.tsx`, `record/usePcmRecorder.ts`, `more/DrillSubScreen.tsx` (prompt lưu lịch sử) | Chuyển sang khóa `socialCallMessages` hoặc nhánh theo `getUiLanguage()` / `useUiLanguage()`. |
 
+## Bảng đối chiếu — Đã sửa (lượt 2)
+
+| Nhóm / Màn | Chỗ thiếu hoặc lệch so với web | Đã sửa |
+| --- | --- | --- |
+| `ConversationPage` (`SocialChat.tsx`, `ConversationParts.tsx`, `GroupInfoScreen.tsx`) | Dùng `DetailPage` header lớn, thiếu `Typing`, `ReadBy`, `newBelow`, hàng đợi `PendingBubble`, `GroupInfo` toàn màn | Dựng lại theo `ConversationScreen.tsx` & `cu-social.css`: header gọn `.chat-head` (44×44 nút tròn quay lại, gọi thoại/video, info nhóm, menu an toàn DM); `SystemLine` theo `systemText.ts`; `TypingStrip` lắng nghe khung `typing` (nhóm ≤ 50, tự tắt sau 4s); `ReadByButton` tải lười sau tin cuối của mình trong nhóm; nút `chat-new-below` ("Có tin mới ↓") khi cuộn lên (`NEAR_BOTTOM = 80`); `PendingMessageBubble` (đang gửi/lỗi/gửi lại/bỏ, đủ mã lỗi) + giữ bản nháp trong RAM; `GroupInfoScreen` toàn màn (đổi tên, thêm/xóa/phân quyền thành viên + xác nhận inline, tắt/bật thông báo nhóm lớn ≥ 200, rời nhóm chọn người kế nhiệm). |
+| `CallScreen` (`CallStage.tsx`, `CallScreen.tsx`, `useTrialCall.ts`, `nativeMedia.ts`, `CallAudioModule.kt`, `CallAudioPackage.kt`, `MainApplication.kt`) | Thiếu vòng sóng `pulse`, nút còn hiện nhãn chữ trong vòng tròn, thiếu bật/tắt camera, đổi camera và loa ngoài | Tách `CallStage.tsx` theo `cu-call.css`: `PulseRings` (2 vòng lệch 1.2s, tôn trọng `reduceMotion`) khi gọi/đổ chuông/kết nối, `CallCtl` icon SVG đặc kèm nhãn dưới (`68px` / `96px`); thêm `CallAudioModule` (`CuTitCallAudio` qua `AudioManager` Android 12+ `setCommunicationDevice` / fallback `isSpeakerphoneOn`, tự trả lại khi kết thúc), `toggleCameraTrack`, `switchCameraTrack` (`_switchCamera`), nút `call-speaker`, `call-camera`, `call-flip-cam`, giữ nguyên `call-status`, `call-stats`, `call-accept`, `call-hangup`, `call-friend-*`. |
+| Test Jest (`socialChat.test.tsx`, `callScreen.test.tsx`) | Thiếu test cho phần mới | Cập nhật `socialChat.test.tsx` (giữ test hủy ghi âm khi chuẩn bị + thêm test header gọn, `PendingBubble` lỗi/gửi lại, `TypingStrip`, `ReadByButton`, `GroupInfoScreen`, `chat-new-below`); thêm `callScreen.test.tsx` (vòng sóng khi đổ chuông, nút icon, mute/speaker/camera/flip/hangup, helper `nativeMedia`). |
+
 ## Còn lại (chưa làm trong lượt này)
 
 | Mục | Lý do / Việc cần làm tiếp |
 | --- | --- |
-| `ConversationPage`: thanh header gọn kiểu `chat-head`, vòng `Typing` ("đang gõ…"), `ReadBy` ("đã xem"), nút `newBelow` ("Có tin mới ↓"), hàng đợi tin nhắn lỗi/chờ mạng (`PendingBubble`), danh sách thành viên nhóm toàn màn (`GroupInfo`) | Cần tách nhỏ component & giữ tương thích `socialChat.test.tsx`; chưa đụng để tránh phá hành vi gọi/media đang chạy ổn. |
-| `CallScreen` / `IncomingCall`: hiệu ứng vòng sóng (`pulse`) khi đổ chuông, chuyển `CallScreen` sang nút icon SVG thay nhãn chữ bên trong vòng tròn, bật/tắt camera & đổi camera & loa ngoài trên RN | Cần kiểm tra native WebRTC/audio route trên thiết bị thật. |
-| So ảnh trực quan 390×844 và 320 px / chữ 130% giữa web và Android/iOS | Môi trường Windows không chạy được emulator/Xcode trong lượt này; cần chạy lại CI smoke và đối chiếu ảnh `_ref/`. |
+| Modal cuộc gọi đến inline trong `apps/mobile/App.tsx` | Chưa sửa để tuân thủ phạm vi chỉ sửa `apps/mobile/src`, `android/`, `__tests__` và nhật ký; có thể chuyển sang dùng `CallStage` (`ring`) khi được phép chạm `App.tsx`. |
+| So ảnh trực quan 390×844 và 320 px / chữ 130% giữa web và Android/iOS | Môi trường Windows không chạy được emulator/Xcode trong lượt này; cần chạy lại CI smoke (`call-smoke.mjs`, `emulator-smoke.mjs`) và đối chiếu ảnh `_ref/`. |
+| Kiểm thử phần cứng loa ngoài/đổi camera trên thiết bị thật | Đã biên dịch Kotlin và pass Jest mock; cần chạy smoke trên máy thật/emulator để xác nhận route âm thanh và camera trước/sau. |
 | Thông báo đẩy cuộc gọi/tin nhắn nền, đăng nhập Google native, kiểm chứng email/OTP/Live AI/Camera từ vựng đầu cuối | Cần FCM/APNs, OAuth client và Gateway có nhà cung cấp thật. |
 | `apps/mobile/src/more/RoleplaySubScreen.tsx` (chuỗi lỗi kỹ thuật nội bộ `GatewayRequestError`), `apps/mobile/src/friends/strings.ts` (không còn được import), `label` không dùng trong `WHO`/`DRAWER_CATEGORIES`/`TAB_LABELS` | Chưa dọn để giảm phạm vi diff; giao diện thực tế đã gọi `t(...)`. |
 
 ## Kết quả kiểm tra
 
-- `apps/mobile`: `npx tsc --noEmit -p .` → thoát `0` (sạch lỗi).
-- `apps/mobile`: `npx jest` → thoát `0`, `9 passed / 9 total` bộ test, `86 passed / 86 total` test (có cập nhật mock RN/CuIcon/AvatarCircle trong `__tests__/socialChat.test.tsx`).
-- Chưa chạy lại build Gradle/iOS, chưa chạy smoke emulator hay so ảnh thực tế.
+- Lượt 1:
+  - `apps/mobile`: `npx tsc --noEmit -p .` → thoát `0`.
+  - `apps/mobile`: `npx jest` → thoát `0`, `9 passed / 9 total` bộ test, `86 passed / 86 total` test.
+- Lượt 2:
+  - `apps/mobile`: `npx tsc --noEmit -p .` → thoát `0` (sạch lỗi).
+  - `apps/mobile`: `npx jest` → 9 bộ (89 test, gồm `socialChat.test.tsx`) xanh ở lượt đầy đủ; `callScreen.test.tsx` (3 test) xanh sau khi sửa cú pháp mock `Animated.Value` → tổng `10/10` bộ, `92/92` test.
+  - `apps/mobile/android`: `.\gradlew.bat :app:compileDebugKotlin --no-daemon` (JDK 21 `C:\Program Files\Microsoft\jdk-21.0.13.21-hotspot`, SDK `%LOCALAPPDATA%\Android\Sdk`) → `BUILD SUCCESSFUL` (3 cảnh báo deprecated nhỏ ở `CallAudioPackage.kt`).
+  - Chưa chạy smoke emulator/thiết bị thật hay so ảnh `_ref/`.

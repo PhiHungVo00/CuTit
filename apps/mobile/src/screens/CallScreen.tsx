@@ -7,6 +7,7 @@ import {
   View,
 } from 'react-native';
 import { RTCView } from 'react-native-webrtc';
+import { avatarLetter, CallCtl, CallIcon, CallStage } from '../call/CallStage';
 import { useTrialCall, type CallTarget } from '../call/useTrialCall';
 import { socialCallMessages } from '../i18n/social';
 import { shellFullMessages, spotlightMessages } from '../i18n/shell';
@@ -22,16 +23,6 @@ const ACTIVE_STATUSES: readonly CallStatus[] = [
   'connecting',
   'connected',
 ];
-
-function avatarLetter(name: string | null | undefined): string {
-  const trimmed = (name ?? '').trim();
-  if (!trimmed) {
-    return '?';
-  }
-  const parts = trimmed.split(/\s+/);
-  const last = parts[parts.length - 1] ?? trimmed;
-  return last.charAt(0).toUpperCase();
-}
 
 export function CallScreen({ target, onBack }: { target?: CallTarget; onBack?(): void } = {}) {
   const tc = socialCallMessages.useT();
@@ -55,6 +46,9 @@ export function CallScreen({ target, onBack }: { target?: CallTarget; onBack?():
     friends,
     peerName,
     muted,
+    camOn,
+    camAvailable,
+    speaker,
     stats,
     streams,
     video,
@@ -64,6 +58,9 @@ export function CallScreen({ target, onBack }: { target?: CallTarget; onBack?():
     decline,
     hangUp,
     toggleMute,
+    toggleCamera,
+    switchCamera,
+    toggleSpeaker,
   } = useTrialCall(target);
 
   const isActiveCall = ACTIVE_STATUSES.includes(status);
@@ -71,129 +68,129 @@ export function CallScreen({ target, onBack }: { target?: CallTarget; onBack?():
   if (isActiveCall) {
     const displayName = peerName?.trim() || (lang === 'en' ? 'Friends' : 'Bạn bè');
     const isIncoming = status === 'ringing';
+    const isRinging = status === 'calling' || status === 'ringing' || status === 'connecting';
+    const remoteStreams = Object.entries(streams);
+    const hasRemoteVideo = video && remoteStreams.length > 0;
+    const statusLabel = isIncoming
+      ? tc(video ? 'call.incomingKindVideo' : 'call.incomingKindVoice')
+      : STATUS_LABELS[status];
 
     return (
-      <View style={styles.callScreen}>
-        {onBack ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={tsp('back')}
-            onPress={hangUp}
-            style={({ pressed }) => [styles.stageBack, pressed && styles.roundBtnPressed]}
-          >
-            <Text style={styles.stageBackText}>←</Text>
-          </Pressable>
+      <CallStage
+        title={displayName}
+        status={statusLabel}
+        statusTestID="call-status"
+        detail={detail}
+        pill={!isIncoming}
+        avatar={hasRemoteVideo ? undefined : displayName}
+        blue={isIncoming}
+        ring={!hasRemoteVideo && isRinging}
+        onBack={onBack ? hangUp : undefined}
+        backLabel={tsp('back')}
+        accessibilityRole={isIncoming ? 'alert' : undefined}
+        accessibilityLabel={isIncoming ? tc('call.incoming') : undefined}
+        topRight={
+          !isIncoming && video && camAvailable && camOn ? (
+            <Pressable
+              testID="call-flip-cam"
+              accessibilityRole="button"
+              accessibilityLabel={tc('call.flipCam')}
+              onPress={switchCamera}
+              style={({ pressed }) => [styles.flipBtn, pressed && styles.roundBtnPressed]}
+            >
+              <CallIcon name="flip" size={24} color={theme.colors.ink} />
+            </Pressable>
+          ) : null
+        }
+        bar={
+          isIncoming ? (
+            <>
+              <CallCtl
+                big
+                testID="call-decline"
+                tone="no"
+                icon="phone"
+                hang
+                caption={tc('call.decline')}
+                accessibilityLabel={tc('call.decline')}
+                onPress={decline}
+              />
+              <CallCtl
+                big
+                testID="call-accept"
+                tone="go"
+                icon="phone"
+                caption={tc('call.accept')}
+                accessibilityLabel={tc('call.accept')}
+                onPress={accept}
+              />
+            </>
+          ) : (
+            <>
+              <CallCtl
+                testID="call-mute"
+                tone={muted ? 'on' : 'neutral'}
+                selected={muted}
+                icon={muted ? 'micOff' : 'mic'}
+                caption={tc(muted ? 'call.unmute' : 'call.mute')}
+                accessibilityLabel={tc(muted ? 'call.unmute' : 'call.mute')}
+                onPress={toggleMute}
+              />
+              <CallCtl
+                testID="call-speaker"
+                tone={speaker ? 'on' : 'neutral'}
+                selected={speaker}
+                icon="speaker"
+                caption={tc('call.speaker')}
+                accessibilityLabel={tc('call.speaker')}
+                onPress={toggleSpeaker}
+              />
+              {video && camAvailable ? (
+                <CallCtl
+                  testID="call-camera"
+                  tone={camOn ? 'neutral' : 'on'}
+                  selected={camOn}
+                  icon={camOn ? 'video' : 'videoOff'}
+                  caption={tc(camOn ? 'call.camOff' : 'call.camOn')}
+                  accessibilityLabel={tc(camOn ? 'call.camOff' : 'call.camOn')}
+                  onPress={toggleCamera}
+                />
+              ) : null}
+              <CallCtl
+                testID="call-hangup"
+                tone="no"
+                icon="phone"
+                hang
+                caption={tc('call.endShort')}
+                accessibilityLabel={tc('call.hangup')}
+                onPress={hangUp}
+              />
+            </>
+          )
+        }
+      >
+        {hasRemoteVideo ? (
+          <View style={styles.videoGrid}>
+            {remoteStreams.map(([id, stream]) => (
+              <RTCView
+                key={id}
+                streamURL={stream.toURL()}
+                objectFit="cover"
+                style={styles.remoteVideo}
+              />
+            ))}
+          </View>
         ) : null}
-        <View style={styles.callTop}>
-          <Text style={styles.peerName} numberOfLines={2}>
-            {displayName}
+        {stats ? (
+          <Text testID="call-stats" style={styles.statsLine}>
+            {lang === 'en'
+              ? `Sent: ${stats.bytesSent} B · Received: ${stats.bytesReceived} B`
+              : `Gửi: ${stats.bytesSent} B · Nhận: ${stats.bytesReceived} B`}
           </Text>
-          <View style={styles.statusPill}>
-            <Text testID="call-status" style={styles.statusPillText}>
-              {STATUS_LABELS[status]}
-            </Text>
-          </View>
-          {detail ? <Text style={styles.callDetail}>{detail}</Text> : null}
-        </View>
-
-        <View style={styles.callCenter}>
-          {video && Object.entries(streams).map(([id, stream]) => <RTCView key={id}
-            streamURL={stream.toURL()} objectFit="cover" style={{ width: '100%', minHeight: 160, flex: 1 }} />)}
-          <View style={styles.avatarRing}>
-            <View style={styles.avatarLarge}>
-              <Text style={styles.avatarLargeText}>
-                {avatarLetter(displayName)}
-              </Text>
-            </View>
-          </View>
-          {stats ? (
-            <Text testID="call-stats" style={styles.statsLine}>
-              {lang === 'en'
-                ? `Sent: ${stats.bytesSent} B · Received: ${stats.bytesReceived} B`
-                : `Gửi: ${stats.bytesSent} B · Nhận: ${stats.bytesReceived} B`}
-            </Text>
-          ) : (
-            <Text testID="call-stats" style={styles.statsLineHidden} />
-          )}
-        </View>
-
-        <View style={styles.callBar}>
-          {isIncoming ? (
-            <>
-              <View style={styles.controlItem}>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={tc('call.decline')}
-                  onPress={decline}
-                  style={({ pressed }) => [
-                    styles.roundBtnBig,
-                    styles.roundBtnDanger,
-                    pressed && styles.roundBtnPressed,
-                  ]}
-                >
-                  <Text style={styles.roundBtnTextLight}>{tc('call.decline')}</Text>
-                </Pressable>
-              </View>
-              <View style={styles.controlItem}>
-                <Pressable
-                  testID="call-accept"
-                  accessibilityRole="button"
-                  accessibilityLabel={tc('call.accept')}
-                  onPress={accept}
-                  style={({ pressed }) => [
-                    styles.roundBtnBig,
-                    styles.roundBtnAccept,
-                    pressed && styles.roundBtnPressed,
-                  ]}
-                >
-                  <Text style={styles.roundBtnTextLight}>{tc('call.accept')}</Text>
-                </Pressable>
-              </View>
-            </>
-          ) : (
-            <>
-              <View style={styles.controlItem}>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={tc(muted ? 'call.unmute' : 'call.mute')}
-                  accessibilityState={{ selected: muted }}
-                  onPress={toggleMute}
-                  style={({ pressed }) => [
-                    styles.roundBtn,
-                    muted ? styles.roundBtnMuted : styles.roundBtnNeutral,
-                    pressed && styles.roundBtnPressed,
-                  ]}
-                >
-                  <Text
-                    style={
-                      muted
-                        ? styles.roundBtnTextMuted
-                        : styles.roundBtnTextDark
-                    }
-                  >
-                    {tc(muted ? 'call.unmute' : 'call.mute')}
-                  </Text>
-                </Pressable>
-              </View>
-              <View style={styles.controlItem}>
-                <Pressable
-                  testID="call-hangup"
-                  accessibilityRole="button"
-                  accessibilityLabel={tc('call.hangup')}
-                  onPress={hangUp}
-                  style={({ pressed }) => [
-                    styles.roundBtn,
-                    styles.roundBtnDanger,
-                    pressed && styles.roundBtnPressed,
-                  ]}
-                >
-                  <Text style={styles.roundBtnTextLight}>{tc('call.endShort')}</Text>
-                </Pressable>
-              </View>
-            </>
-          )}
-        </View>
-      </View>
+        ) : (
+          <Text testID="call-stats" style={styles.statsLineHidden} />
+        )}
+      </CallStage>
     );
   }
 
@@ -472,19 +469,7 @@ const styles = StyleSheet.create({
     color: theme.colors.inkMuted,
     textAlign: 'center',
   },
-  callScreen: {
-    flex: 1,
-    backgroundColor: theme.colors.canvas,
-    justifyContent: 'space-between',
-    paddingHorizontal: 18,
-    paddingTop: 72,
-    paddingBottom: 26,
-    gap: 18,
-  },
-  stageBack: {
-    position: 'absolute',
-    top: 14,
-    left: 14,
+  flipBtn: {
     width: 44,
     height: 44,
     borderRadius: 22,
@@ -493,71 +478,22 @@ const styles = StyleSheet.create({
     backgroundColor: theme.colors.surface,
     alignItems: 'center',
     justifyContent: 'center',
-    zIndex: 2,
   },
-  stageBackText: {
-    fontFamily: theme.fonts.display,
-    fontSize: 20,
-    color: theme.colors.ink,
-  },
-  callTop: {
-    alignItems: 'center',
+  videoGrid: {
+    flex: 1,
+    width: '100%',
     gap: 8,
   },
-  statusPill: {
-    backgroundColor: theme.colors.surface2,
-    borderRadius: theme.radius.pill,
-    paddingHorizontal: 20,
-    paddingVertical: 6,
-  },
-  statusPillText: {
-    fontFamily: theme.fonts.bodyExtraBold,
-    fontSize: 15,
-    color: theme.colors.accentText,
-  },
-  callDetail: {
-    fontSize: 13,
-    color: theme.colors.inkMuted,
-    textAlign: 'center',
-  },
-  callCenter: {
+  remoteVideo: {
     flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 12,
+    width: '100%',
+    minHeight: 160,
+    borderRadius: theme.radius.lg,
+    overflow: 'hidden',
   },
-  avatarRing: {
-    width: 196,
-    height: 196,
-    borderRadius: 98,
-    borderWidth: 2,
-    borderColor: theme.colors.surface2,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  avatarLarge: {
-    width: 176,
-    height: 176,
-    borderRadius: 88,
-    backgroundColor: theme.colors.zoneFriends,
-    borderWidth: 5,
-    borderColor: '#fff',
-    alignItems: 'center',
-    justifyContent: 'center',
-    boxShadow: '0 2px 12px rgba(22, 70, 46, 0.12)',
-  },
-  avatarLargeText: {
-    fontFamily: theme.fonts.display,
-    fontSize: 78,
-    lineHeight: 86,
-    color: theme.colors.accentText,
-  },
-  peerName: {
-    fontFamily: theme.fonts.display,
-    fontSize: 34,
-    lineHeight: 38,
-    color: theme.colors.ink,
-    textAlign: 'center',
+  roundBtnPressed: {
+    opacity: 0.85,
+    transform: [{ scale: 0.96 }],
   },
   statsLine: {
     fontSize: 13,
@@ -570,64 +506,5 @@ const styles = StyleSheet.create({
   },
   statsLineHidden: {
     height: 0,
-  },
-  callBar: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    justifyContent: 'center',
-    gap: 28,
-    width: '100%',
-  },
-  controlItem: {
-    alignItems: 'center',
-  },
-  roundBtn: {
-    minWidth: 76,
-    height: 68,
-    borderRadius: 34,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 14,
-  },
-  roundBtnBig: {
-    minWidth: 96,
-    height: 96,
-    borderRadius: 48,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 14,
-  },
-  roundBtnPressed: {
-    opacity: 0.85,
-    transform: [{ scale: 0.96 }],
-  },
-  roundBtnNeutral: {
-    backgroundColor: theme.colors.surface,
-    borderWidth: 1,
-    borderColor: theme.colors.line,
-  },
-  roundBtnMuted: {
-    backgroundColor: theme.colors.accent,
-  },
-  roundBtnAccept: {
-    backgroundColor: theme.colors.accent,
-  },
-  roundBtnDanger: {
-    backgroundColor: '#d8453b',
-  },
-  roundBtnTextLight: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: theme.colors.accentInk,
-  },
-  roundBtnTextDark: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: theme.colors.heading,
-  },
-  roundBtnTextMuted: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: theme.colors.surface,
   },
 });

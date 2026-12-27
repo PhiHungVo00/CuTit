@@ -1,8 +1,55 @@
+import { NativeModules } from 'react-native';
 import { mediaDevices, registerGlobals, RTCPeerConnection, type MediaStream } from 'react-native-webrtc';
 import { acquireAudio } from '@vietlearning/shared/audio/focus';
 import type { PcLike } from './transport/CallTransport';
 
 export type CallStats = { bytesSent: number; bytesReceived: number };
+
+interface CallAudioNative {
+  setSpeaker(on: boolean): Promise<boolean>;
+  restore(): Promise<void>;
+}
+
+const callAudio = () => NativeModules.CuTitCallAudio as CallAudioNative | undefined;
+
+export async function setSpeakerphone(on: boolean): Promise<boolean> {
+  const mod = callAudio();
+  if (!mod?.setSpeaker) return false;
+  try {
+    return Boolean(await mod.setSpeaker(on));
+  } catch {
+    return false;
+  }
+}
+
+export async function restoreCallAudio(): Promise<void> {
+  const mod = callAudio();
+  if (!mod?.restore) return;
+  try {
+    await mod.restore();
+  } catch {
+    // Không chặn kết thúc cuộc gọi nếu thiết bị không trả lại được route.
+  }
+}
+
+export function toggleCameraTrack(stream: MediaStream | null, on: boolean): boolean {
+  const tracks = stream?.getVideoTracks() ?? [];
+  for (const track of tracks) {
+    track.enabled = on;
+  }
+  return tracks.length > 0 && on;
+}
+
+export function switchCameraTrack(stream: MediaStream | null): boolean {
+  const track = stream?.getVideoTracks()[0];
+  if (!track || typeof track._switchCamera !== 'function') return false;
+  try {
+    track._switchCamera();
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 let registered = false;
 const releases = new WeakMap<MediaStream, () => void>();

@@ -9,6 +9,7 @@ import com.facebook.react.defaults.DefaultReactHost.getDefaultReactHost
 import vn.edu.uit.becutit.rn.account.AccountExportPackage
 import vn.edu.uit.becutit.rn.auth.SecureStoragePackage
 import vn.edu.uit.becutit.rn.audio.AudioEffectsPackage
+import vn.edu.uit.becutit.rn.audio.CallAudioPackage
 import vn.edu.uit.becutit.rn.avatar.ChibiAvatarPackage
 import vn.edu.uit.becutit.rn.audio.PlaybackPackage
 import vn.edu.uit.becutit.rn.live.LiveMediaPackage
@@ -29,6 +30,7 @@ class MainApplication : Application(), ReactApplication {
           add(PcmRecordPackage())
           add(PlaybackPackage())
           add(AudioEffectsPackage())
+          add(CallAudioPackage())
           add(ChibiAvatarPackage())
           add(MediaPickerPackage())
           add(LiveMediaPackage())
