@@ -7,6 +7,15 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		94AC106A2C1234510013B002 /* Baloo2_700Bold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 94AC106A2C1234510013B001 /* Baloo2_700Bold.ttf */; };
+		94AC106A2C1234510013B004 /* Baloo2_800ExtraBold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 94AC106A2C1234510013B003 /* Baloo2_800ExtraBold.ttf */; };
+		94AC106A2C1234510013B006 /* BeVietnamPro_400Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 94AC106A2C1234510013B005 /* BeVietnamPro_400Regular.ttf */; };
+		94AC106A2C1234510013B008 /* BeVietnamPro_500Medium.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 94AC106A2C1234510013B007 /* BeVietnamPro_500Medium.ttf */; };
+		94AC106A2C1234510013B00A /* BeVietnamPro_600SemiBold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 94AC106A2C1234510013B009 /* BeVietnamPro_600SemiBold.ttf */; };
+		94AC106A2C1234510013B00C /* BeVietnamPro_700Bold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 94AC106A2C1234510013B00B /* BeVietnamPro_700Bold.ttf */; };
+		94AC106A2C1234510013B00E /* BeVietnamPro_800ExtraBold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 94AC106A2C1234510013B00D /* BeVietnamPro_800ExtraBold.ttf */; };
+		94AC106A2C1234510013B010 /* Baloo2-OFL.txt in Resources */ = {isa = PBXBuildFile; fileRef = 94AC106A2C1234510013B00F /* Baloo2-OFL.txt */; };
+		94AC106A2C1234510013B012 /* BeVietnamPro-OFL.txt in Resources */ = {isa = PBXBuildFile; fileRef = 94AC106A2C1234510013B011 /* BeVietnamPro-OFL.txt */; };
 		94AC106A2C1234510013A001 /* CuTitPlayback.m in Sources */ = {isa = PBXBuildFile; fileRef = 94AC106A2C1234510013A002 /* CuTitPlayback.m */; };
 		94AC106A2C1234510013A011 /* CuTitAccountExport.m in Sources */ = {isa = PBXBuildFile; fileRef = 94AC106A2C1234510013A012 /* CuTitAccountExport.m */; };
 		94AC106A2C1234510013A021 /* CuTitStudyPhoto.m in Sources */ = {isa = PBXBuildFile; fileRef = 94AC106A2C1234510013A022 /* CuTitStudyPhoto.m */; };
@@ -20,6 +29,15 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+		94AC106A2C1234510013B001 /* Baloo2_700Bold.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; name = "Baloo2_700Bold.ttf"; path = "../android/app/src/main/assets/fonts/Baloo2_700Bold.ttf"; sourceTree = SOURCE_ROOT; };
+		94AC106A2C1234510013B003 /* Baloo2_800ExtraBold.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; name = "Baloo2_800ExtraBold.ttf"; path = "../android/app/src/main/assets/fonts/Baloo2_800ExtraBold.ttf"; sourceTree = SOURCE_ROOT; };
+		94AC106A2C1234510013B005 /* BeVietnamPro_400Regular.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; name = "BeVietnamPro_400Regular.ttf"; path = "../android/app/src/main/assets/fonts/BeVietnamPro_400Regular.ttf"; sourceTree = SOURCE_ROOT; };
+		94AC106A2C1234510013B007 /* BeVietnamPro_500Medium.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; name = "BeVietnamPro_500Medium.ttf"; path = "../android/app/src/main/assets/fonts/BeVietnamPro_500Medium.ttf"; sourceTree = SOURCE_ROOT; };
+		94AC106A2C1234510013B009 /* BeVietnamPro_600SemiBold.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; name = "BeVietnamPro_600SemiBold.ttf"; path = "../android/app/src/main/assets/fonts/BeVietnamPro_600SemiBold.ttf"; sourceTree = SOURCE_ROOT; };
+		94AC106A2C1234510013B00B /* BeVietnamPro_700Bold.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; name = "BeVietnamPro_700Bold.ttf"; path = "../android/app/src/main/assets/fonts/BeVietnamPro_700Bold.ttf"; sourceTree = SOURCE_ROOT; };
+		94AC106A2C1234510013B00D /* BeVietnamPro_800ExtraBold.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; name = "BeVietnamPro_800ExtraBold.ttf"; path = "../android/app/src/main/assets/fonts/BeVietnamPro_800ExtraBold.ttf"; sourceTree = SOURCE_ROOT; };
+		94AC106A2C1234510013B00F /* Baloo2-OFL.txt */ = {isa = PBXFileReference; lastKnownFileType = text; name = "Baloo2-OFL.txt"; path = "../android/app/src/main/assets/fonts/Baloo2-OFL.txt"; sourceTree = SOURCE_ROOT; };
+		94AC106A2C1234510013B011 /* BeVietnamPro-OFL.txt */ = {isa = PBXFileReference; lastKnownFileType = text; name = "BeVietnamPro-OFL.txt"; path = "../android/app/src/main/assets/fonts/BeVietnamPro-OFL.txt"; sourceTree = SOURCE_ROOT; };
 		94AC106A2C1234510013A002 /* CuTitPlayback.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = BeCuTit/CuTitPlayback.m; sourceTree = "<group>"; };
 		94AC106A2C1234510013A012 /* CuTitAccountExport.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = BeCuTit/CuTitAccountExport.m; sourceTree = "<group>"; };
 		94AC106A2C1234510013A022 /* CuTitStudyPhoto.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = BeCuTit/CuTitStudyPhoto.m; sourceTree = "<group>"; };
@@ -64,6 +82,15 @@
 				13B07FB61A68108700A75B9A /* Info.plist */,
 				81AB9BB72411601600AC10FF /* LaunchScreen.storyboard */,
 				13B07FB81A68108700A75B9A /* PrivacyInfo.xcprivacy */,
+				94AC106A2C1234510013B001 /* Baloo2_700Bold.ttf */,
+				94AC106A2C1234510013B003 /* Baloo2_800ExtraBold.ttf */,
+				94AC106A2C1234510013B005 /* BeVietnamPro_400Regular.ttf */,
+				94AC106A2C1234510013B007 /* BeVietnamPro_500Medium.ttf */,
+				94AC106A2C1234510013B009 /* BeVietnamPro_600SemiBold.ttf */,
+				94AC106A2C1234510013B00B /* BeVietnamPro_700Bold.ttf */,
+				94AC106A2C1234510013B00D /* BeVietnamPro_800ExtraBold.ttf */,
+				94AC106A2C1234510013B00F /* Baloo2-OFL.txt */,
+				94AC106A2C1234510013B011 /* BeVietnamPro-OFL.txt */,
 			);
 			name = BeCuTit;
 			sourceTree = "<group>";
@@ -177,6 +204,15 @@
 			files = (
 				81AB9BB82411601600AC10FF /* LaunchScreen.storyboard in Resources */,
 				13B07FBF1A68108700A75B9A /* Images.xcassets in Resources */,
+				94AC106A2C1234510013B002 /* Baloo2_700Bold.ttf in Resources */,
+				94AC106A2C1234510013B004 /* Baloo2_800ExtraBold.ttf in Resources */,
+				94AC106A2C1234510013B006 /* BeVietnamPro_400Regular.ttf in Resources */,
+				94AC106A2C1234510013B008 /* BeVietnamPro_500Medium.ttf in Resources */,
+				94AC106A2C1234510013B00A /* BeVietnamPro_600SemiBold.ttf in Resources */,
+				94AC106A2C1234510013B00C /* BeVietnamPro_700Bold.ttf in Resources */,
+				94AC106A2C1234510013B00E /* BeVietnamPro_800ExtraBold.ttf in Resources */,
+				94AC106A2C1234510013B010 /* Baloo2-OFL.txt in Resources */,
+				94AC106A2C1234510013B012 /* BeVietnamPro-OFL.txt in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -197,7 +233,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "set -e\n\nif [[ -f \"$PODS_ROOT/../.xcode.env\" ]]; then\nsource \"$PODS_ROOT/../.xcode.env\"\nfi\nif [[ -f \"$PODS_ROOT/../.xcode.env.local\" ]]; then\nsource \"$PODS_ROOT/../.xcode.env.local\"\nfi\n\nexport CLI_PATH=\"$(\"$NODE_BINARY\" --print \"require('path').dirname(require.resolve('@react-native-community/cli/package.json')) + '/build/bin.js'\")\"\n\nWITH_ENVIRONMENT=\"$REACT_NATIVE_PATH/scripts/xcode/with-environment.sh\"\nREACT_NATIVE_XCODE=\"$REACT_NATIVE_PATH/scripts/react-native-xcode.sh\"\n\n/bin/sh -c \"$WITH_ENVIRONMENT $REACT_NATIVE_XCODE\"\n";
+			shellScript = "set -e\n\nif [[ -f \"$PODS_ROOT/../.xcode.env\" ]]; then\nsource \"$PODS_ROOT/../.xcode.env\"\nfi\nif [[ -f \"$PODS_ROOT/../.xcode.env.local\" ]]; then\nsource \"$PODS_ROOT/../.xcode.env.local\"\nfi\n\n\"$NODE_BINARY\" \"$PROJECT_DIR/../scripts/validate-ios-gateway.mjs\" \"$CONFIGURATION\" \"${GATEWAY_URL:-}\"\nexport BUNDLE_COMMAND=bundle\nexport CLI_PATH=\"$(\"$NODE_BINARY\" --print \"require('path').dirname(require.resolve('@react-native-community/cli/package.json')) + '/build/bin.js'\")\"\n\nWITH_ENVIRONMENT=\"$REACT_NATIVE_PATH/scripts/xcode/with-environment.sh\"\nREACT_NATIVE_XCODE=\"$REACT_NATIVE_PATH/scripts/react-native-xcode.sh\"\n\n/bin/sh -c \"$WITH_ENVIRONMENT $REACT_NATIVE_XCODE\"\n\nCUTIT_REMOTE_PLATFORM=ios CUTIT_REMOTE_ASSETS_DIR=\"$CONFIGURATION_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH\" \"$NODE_BINARY\" \"$PROJECT_DIR/../scripts/bundle-remote.mjs\"\n";
 		};
 		00EEFC60759A1932668264C0 /* [CP] Embed Pods Frameworks */ = {
 			isa = PBXShellScriptBuildPhase;
@@ -282,6 +318,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CLANG_ENABLE_MODULES = YES;
 				CURRENT_PROJECT_VERSION = 1;
+				GATEWAY_URL = "http://localhost:4030";
 				ENABLE_BITCODE = NO;
 				INFOPLIST_FILE = BeCuTit/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 15.1;
@@ -312,6 +349,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CLANG_ENABLE_MODULES = YES;
 				CURRENT_PROJECT_VERSION = 1;
+				GATEWAY_URL = "";
 				INFOPLIST_FILE = BeCuTit/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 15.1;
 				LD_RUNPATH_SEARCH_PATHS = (

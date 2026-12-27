@@ -1,0 +1,6 @@
+# 27/12/2026 — RN giữ fallback audio dùng chung khi có bản phát hành
+
+- Từ kiểm tra TTS parity: API `/audio/packs/chung-north.json?v=16` từng trả 404 trong khi đường dẫn không kèm `?v` trả 200; phía Gateway `buildAudioMap` chỉ lập map cho các unit, `releasedAudioPack` khi yêu cầu phiên bản nhưng không có gói trả `null` (404). `chung` và `tones` là gói dùng chung không nằm trong map unit. Không gọi dịch vụ TTS thật hay dùng thông tin tài khoản trong kiểm thử.
+- Sửa `apps/mobile/src/audio/playSample.ts`: chỉ bỏ `?v=` ở gói dùng chung `chung`/`tones`, giữ nguyên số bản release ở unit, thứ tự fallback dialect/north, phát OS voice, audio Gateway/cache, UI. Không giả lập kết quả/audio, không đổi cách chấm.
+- `apps/mobile/__tests__/playSample.test.ts`: cập nhật kỳ vọng version-map, thêm hồi quy v16 không có OS voice vẫn đọc gói chung đúng dialect/north, và pack `tones` không kèm version. Focused Jest trên archive đúng `91b7fa17`: **20/20 PASS** (58 giây), không gọi Gateway provider/alert khi audio đóng gói có sẵn. Đường dẫn đã kiểm tra chống trùng read-only: chỉ holder #413/nhánh tương ứng, không holder khác/dirty.
+- Tích hợp patch vào checkout riêng #413 đã duyệt; còn cần kiểm thiết bị Android/iOS thật không có giọng tiếng Việt, nghe được file chung và fallback lỗi/provider. Không push/gộp/deploy riêng bản sửa này.
