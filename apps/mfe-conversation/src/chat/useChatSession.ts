@@ -51,12 +51,11 @@ const nextId = () => `m${++seq}`;
 
 function newSessionId(): string {
   const c: Partial<Crypto> & Pick<Crypto, 'getRandomValues'> = crypto;
-  if (typeof c.randomUUID === 'function') return c.randomUUID();
+  if (c.randomUUID) return c.randomUUID();
   const b = c.getRandomValues(new Uint8Array(16));
   b[6] = (b[6] & 0x0f) | 0x40;
   b[8] = (b[8] & 0x3f) | 0x80;
-  const h = [...b].map((x) => x.toString(16).padStart(2, '0')).join('');
-  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+  return [...b].map((x) => x.toString(16).padStart(2, '0')).join('').replace(/(.{8})(.{4})(.{4})(.{4})/, '$1-$2-$3-$4-');
 }
 
 export interface UseChatOptions {
@@ -95,7 +94,7 @@ export function useChatSession({ scenarioId, dialect, mode, onTurnDone, initialM
   const [turnState, setTurnState] = useState<TurnState>('IDLE');
   const [error, setError] = useState<string | null>(null);
   const [errorCode, setErrorCode] = useState<string | null>(null);
-  const [remaining, setRemaining] = useState<Remaining | undefined>(undefined);
+  const [remaining, setRemaining] = useState<Remaining>();
   const [isMock, setIsMock] = useState(false);
   const machine = useRef<TurnStateMachine>();
   machine.current ??= new TurnStateMachine(setTurnState);
@@ -114,29 +113,9 @@ export function useChatSession({ scenarioId, dialect, mode, onTurnDone, initialM
   // Rời màn hình: hủy lượt đang chạy
   useEffect(() => () => abortRef.current?.abort(), []);
 
-  /** Tóm tắt nền: lỗi/AI bận ⇒ giữ tóm tắt cũ, không báo lỗi, bộ đếm giữ nguyên nên thử lại ở lượt sau */
-  const maybeSummarize = useCallback((recent: ChatMessage[]) => {
-    if (turnsSinceRef.current < SUMMARY_EVERY || summarizing.current) return;
-    summarizing.current = true;
-    const history: ChatHistoryItem[] = recent
-      .filter((x) => x.text && x.status !== 'failed' && !x.pending)
-      .slice(-SUMMARY_HISTORY)
-      .map((x) => ({ role: x.role, text: x.text.slice(0, 500) }));
-    void summarizeConversation({ sessionId: sessionId.current, previousSummary: summaryRef.current, history, explanationLanguage: learnerStore.getState().preferences.uiLanguage })
-      .then(async (summary) => {
-        summaryRef.current = summary;
-        turnsSinceRef.current = 0;
-        await storeRef.current?.setSummary(summary);
-      })
-      .catch(() => undefined)
-      .finally(() => {
-        summarizing.current = false;
-      });
-  }, []);
-
   /** Chạy một lượt. `existingId` = gửi lại tin đã có (không thêm tin người dùng mới). */
   const run = useCallback(
-    async (rawText: string, opts: { image?: ChatImage; kind?: 'text' | 'voice' | 'image'; existingId?: string; uiAction?: UiAction }) => {
+    async (rawText: string, opts: { image?: ChatImage; kind?: 'text' | 'voice' | 'image'; existingId?: string; retry?: boolean; uiAction?: UiAction } = {}) => {
       const text = rawText.trim().slice(0, 500);
       const m = machine.current!;
       if (!text || m.isBusy()) return;
@@ -147,13 +126,16 @@ export function useChatSession({ scenarioId, dialect, mode, onTurnDone, initialM
       const kind = opts.kind ?? (opts.image ? 'image' : 'text');
       // Lịch sử gửi đi: tối đa 10 lượt gần nhất, bỏ tin chưa gửi được và chính tin đang gửi
       const prior = messagesRef.current.filter((x) => x.id !== userId && !x.pending && x.text && x.status !== 'failed');
-      const history: ChatHistoryItem[] = prior.slice(-HISTORY_TURNS).map((x) => ({ role: x.role, text: x.text.slice(0, 500) }));
+      const toHistory = (list: ChatMessage[], n: number): ChatHistoryItem[] =>
+        list.filter((x) => x.text).slice(-n).map((x) => ({ role: x.role, text: x.text.slice(0, 500) }));
+      const history = toHistory(prior, HISTORY_TURNS);
       const tutorId = nextId();
-      setMessages((list): ChatMessage[] => {
-        const mine: ChatMessage = { id: userId, role: 'user', text, kind, image: opts.image, status: 'sent', uiAction: opts.uiAction };
-        const base = opts.existingId ? list.map((x) => (x.id === userId ? { ...x, status: 'sent' as const, errorText: undefined, canRetry: undefined } : x)) : [...list, mine];
-        return [...base, { id: tutorId, role: 'tutor', text: '', pending: true }];
-      });
+      setMessages((list): ChatMessage[] => [
+        ...(opts.existingId
+          ? list.map((x) => (x.id === userId ? { ...x, status: 'sent' as const, errorText: undefined, canRetry: undefined } : x))
+          : [...list, { id: userId, role: 'user' as const, text, kind, image: opts.image, status: 'sent' as const, uiAction: opts.uiAction }]),
+        { id: tutorId, role: 'tutor' as const, text: '', pending: true }
+      ]);
 
       const { profile, preferences } = learnerStore.getState();
       const controller = new AbortController();
@@ -186,9 +168,9 @@ export function useChatSession({ scenarioId, dialect, mode, onTurnDone, initialM
             explanationLanguage: preferences.uiLanguage,
             scenarioId,
             history,
-            ...(summaryRef.current ? { summary: summaryRef.current } : {}),
-            ...(opts.image ? { imageBase64: opts.image.base64 } : {}),
-            ...(mode ? { mode } : {}),
+            summary: summaryRef.current || undefined,
+            imageBase64: opts.image?.base64,
+            mode,
             interactive: interactive && !scenarioId,
             uiAction: opts.uiAction
           },
@@ -229,30 +211,47 @@ export function useChatSession({ scenarioId, dialect, mode, onTurnDone, initialM
             .catch(() => undefined);
         }
         turnsSinceRef.current += 1;
-        maybeSummarize([...prior, { id: userId, role: 'user', text }, { id: tutorId, role: 'tutor', text: done.reply }]);
+        // Tóm tắt nền: lỗi/AI bận ⇒ giữ tóm tắt cũ, không báo lỗi, bộ đếm giữ nguyên nên thử lại ở lượt sau
+        if (turnsSinceRef.current >= SUMMARY_EVERY && !summarizing.current) {
+          summarizing.current = true;
+          void summarizeConversation({
+            sessionId: sessionId.current,
+            previousSummary: summaryRef.current,
+            history: toHistory([...prior, { id: userId, role: 'user', text }, { id: tutorId, role: 'tutor', text: done.reply }], SUMMARY_HISTORY),
+            explanationLanguage: learnerStore.getState().preferences.uiLanguage
+          })
+            .then(async (summary) => {
+              summaryRef.current = summary;
+              turnsSinceRef.current = 0;
+              await storeRef.current?.setSummary(summary);
+            })
+            .catch(() => undefined)
+            .finally(() => {
+              summarizing.current = false;
+            });
+        }
         onDoneRef.current?.({ completedTasks: done.completedTasks, correction, reply: done.reply, newWords: done.newWords, turnsLeft: done.turnsLeft, audioUrl: done.audioUrl, remaining: done.remaining });
       } catch (err) {
         cancelAnimationFrame(frame);
         m.reset();
-        const aborted = controller.signal.aborted && !(err instanceof TurnError);
-        const info = aborted
-          ? { text: '', retry: true }
-          : messageForError(err instanceof TurnError ? { kind: err.kind, code: err.code, details: err.details } : { kind: 'server' }, preferences.uiLanguage);
+        const te = err instanceof TurnError ? err : null;
+        const aborted = controller.signal.aborted && !te;
+        const info = aborted ? { text: '', retry: true } : messageForError(te ?? { kind: 'server' }, preferences.uiLanguage);
         // Bỏ chỗ trống của gia sư; tin của người học ở lại, đánh dấu chưa gửi được (ảnh còn trong RAM để gửi lại)
         setMessages((list) => list.filter((x) => x.id !== tutorId).map((x) => (x.id === userId ? { ...x, status: 'failed' as const, errorText: info.text, canRetry: info.retry } : x)));
         if (aborted) return; // người dùng hủy / rời màn hình
         // `error` giữ câu cũ của TurnError: màn nhập vai và màn gọi (ChatPanel/CallScreen) vẫn dựa vào chữ này; chat mới dùng `errorText` theo mã
-        setError(err instanceof TurnError ? err.message : info.text);
-        setErrorCode(err instanceof TurnError ? (err.code ?? err.kind) : null);
+        setError(te?.message ?? info.text);
+        setErrorCode(te ? (te.code ?? te.kind) : null);
       } finally {
         EventBus.getInstance().emit('cutit:thinking', { thinking: false });
         if (abortRef.current === controller) abortRef.current = null;
       }
     },
-    [scenarioId, dialect, mode, interactive, maybeSummarize]
+    [scenarioId, dialect, mode, interactive]
   );
 
-  const send = useCallback((text: string, opts: { image?: ChatImage; kind?: 'text' | 'voice' | 'image'; retry?: boolean; uiAction?: UiAction } = {}) => run(text, opts), [run]);
+  const send: (text: string, opts?: { image?: ChatImage; kind?: 'text' | 'voice' | 'image'; retry?: boolean; uiAction?: UiAction }) => Promise<void> = run;
 
   /** Gửi lại một tin chưa gửi được (giữ nguyên vị trí và ảnh) */
   const resend = useCallback(

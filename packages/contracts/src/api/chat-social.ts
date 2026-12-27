@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { IsoDateTimeSchema, UuidSchema } from './wire-formats.js';
 import { HandleSchema } from './account.js';
 import { CallClientFrameSchemas, CallServerFrameSchemas } from './calls.js';
 
@@ -90,8 +91,8 @@ export const ChatErrorCode = {
 export type ChatErrorCodeValue = (typeof ChatErrorCode)[keyof typeof ChatErrorCode];
 
 // ---------- Phần dùng chung ----------
-const Uuid = z.string().uuid();
-const Iso = z.string().datetime();
+const Uuid = UuidSchema;
+const Iso = IsoDateTimeSchema;
 
 export const ConversationKindSchema = z.enum(['dm', 'group']);
 export const MessageKindSchema = z.enum(['text', 'image', 'voice', 'system']);
@@ -213,14 +214,16 @@ export const SendMessageResponseSchema = z.object({
 });
 
 // GET /v1/chat/conversations/:id/messages?beforeSeq=&afterSeq=&limit=
-const SeqQuery = z.coerce.number().int().positive();
-export const MessagesQuerySchema = z
-  .object({
-    beforeSeq: SeqQuery.optional(),
-    afterSeq: z.coerce.number().int().min(0).optional(), // 0 = bù từ đầu
-    limit: z.coerce.number().int().min(1).max(CHAT_LIMITS.pageMax).default(CHAT_LIMITS.pageDefault)
-  })
-  .refine((q) => !(q.beforeSeq !== undefined && q.afterSeq !== undefined), 'Chỉ một trong beforeSeq/afterSeq');
+// Giữ schema truy vấn cho phía máy chủ và cho phép Rollup bỏ cả khối dựng schema.
+export const MessagesQuerySchema = /* @__PURE__ */ (() =>
+  z
+    .object({
+      beforeSeq: z.coerce.number().int().positive().optional(),
+      afterSeq: z.coerce.number().int().min(0).optional(), // 0 = bù từ đầu
+      limit: z.coerce.number().int().min(1).max(CHAT_LIMITS.pageMax).default(CHAT_LIMITS.pageDefault)
+    })
+    .refine((q) => !(q.beforeSeq !== undefined && q.afterSeq !== undefined), 'Chỉ một trong beforeSeq/afterSeq')
+)();
 export const MessagePageSchema = z.object({
   messages: z.array(MessageSchema).max(CHAT_LIMITS.pageMax),
   hasMore: z.boolean()
@@ -228,7 +231,7 @@ export const MessagePageSchema = z.object({
 export type MessagePage = z.infer<typeof MessagePageSchema>;
 
 export const ReadRequestSchema = z.object({ seq: z.number().int().positive() }).strict();
-export const MessageIdParamsSchema = z.object({ id: Uuid });
+export const MessageIdParamsSchema = /* @__PURE__ */ z.object({ id: Uuid });
 export const ConversationIdParamsSchema = z.object({ id: Uuid });
 export const MuteRequestSchema = z.object({ mutedUntil: Iso.nullable() }).strict();
 
@@ -250,10 +253,12 @@ export const ConversationSchema = z.object({
 });
 export type Conversation = z.infer<typeof ConversationSchema>;
 
-export const ConversationsQuerySchema = z.object({
-  cursor: z.string().max(200).optional(),
-  limit: z.coerce.number().int().min(1).max(CHAT_LIMITS.pageMax).default(CHAT_LIMITS.pageDefault)
-});
+export const ConversationsQuerySchema = /* @__PURE__ */ (() =>
+  z.object({
+    cursor: z.string().max(200).optional(),
+    limit: z.coerce.number().int().min(1).max(CHAT_LIMITS.pageMax).default(CHAT_LIMITS.pageDefault)
+  })
+)();
 export const ConversationListSchema = z.object({
   conversations: z.array(ConversationSchema).max(CHAT_LIMITS.pageMax),
   nextCursor: z.string().max(200).nullable()
@@ -331,13 +336,28 @@ export const PushTokenSchema = z
 export type PushToken = z.infer<typeof PushTokenSchema>;
 export const PushTokenParamsSchema = z.object({ token: z.string().min(20).max(4096) });
 
-/** Gói dữ liệu của thông báo đẩy (deep link becutit://chat/<cid>, becutit://call/<callId>) */
+/** Danh sách cố định đường dẫn nội bộ mà thông báo đẩy hàng loạt được phép mở */
+export const ANNOUNCEMENT_TARGET_PATHS = [
+  '/',
+  '/luyen-tap-chung',
+  '/hoi-thoai',
+  '/ban-be',
+  '/ho-so',
+  '/cai-dat/quyen-rieng-tu',
+  '/gop-y'
+] as const;
+export const AnnouncementTargetPathSchema = z.enum(ANNOUNCEMENT_TARGET_PATHS);
+
+/** Gói dữ liệu của thông báo đẩy (deep link becutit://chat/<cid>, becutit://call/<callId>, becutit://app<path>) */
 export const PushPayloadSchema = z.object({
   // `call_end` = tin chỉ-dữ-liệu báo cuộc gọi đã kết thúc: app Android thu thông báo đang đổ chuông của `callId`
-  type: z.enum(['msg', 'call', 'call_end', 'friend', 'feedback']),
+  // `announcement` = thông báo hàng loạt do chủ app soạn (chỉ gửi cho thiết bị tự bật riêng)
+  type: z.enum(['msg', 'call', 'call_end', 'friend', 'feedback', 'announcement']),
   cid: Uuid.optional(),
   callId: Uuid.optional(),
   callKind: z.enum(['voice', 'video']).optional(),
+  broadcastId: Uuid.optional(),
+  path: AnnouncementTargetPathSchema.optional(),
   // KHÔNG đặt tên khóa là `from`, `message_type`, `google*`, `gcm*`: FCM giữ riêng và từ chối cả gói
   fromName: z.string().max(100).optional(),
   // Gắn riêng theo từng thiết bị ngay tại lớp gửi; máy chỉ hiển thị nếu mã khớp.
@@ -396,6 +416,6 @@ export const WsClientFrameSchema = z.discriminatedUnion('t', [
 export type WsClientFrame = z.infer<typeof WsClientFrameSchema>;
 
 // ---------- Dự án 4 Task 3: chặn người dùng (PUT/DELETE /v1/chat/blocks/:userId) ----------
-export const BlockUserParamsSchema = z.object({ userId: z.string().uuid() });
+export const BlockUserParamsSchema = /* @__PURE__ */ z.object({ userId: UuidSchema });
 /** `blocked` = trạng thái SAU lệnh (PUT => true, DELETE => false); cả hai idempotent */
 export const BlockResponseSchema = z.object({ blocked: z.boolean() });

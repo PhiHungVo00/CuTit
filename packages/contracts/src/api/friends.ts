@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { IsoDateTimeSchema, UuidSchema } from './wire-formats.js';
 import { RECOVERY_ALPHABET, HandleSchema } from './account.js';
 
 /**
@@ -89,7 +90,7 @@ export const FriendProfileResponseSchema = z.object({ displayName: z.string() })
 export const FriendInviteResponseSchema = z.object({
   /** dạng XXXX-XXXX */
   code: z.string(),
-  expiresAt: z.string().datetime()
+  expiresAt: IsoDateTimeSchema
 });
 export type FriendInvite = z.infer<typeof FriendInviteResponseSchema>;
 
@@ -101,7 +102,7 @@ export const FriendGoalRequestSchema = z.object({
   goalMinutes: z.union([z.literal(30), z.literal(60), z.literal(90), z.literal(120)])
 });
 
-export const FriendIdParamsSchema = z.object({ id: z.string().uuid() });
+export const FriendIdParamsSchema = z.object({ id: UuidSchema });
 
 /** Một người trong nhiệm vụ chung: KHÔNG có userId, chỉ tên + phút đóng góp tuần này */
 export const QuestMemberSchema = z.object({
@@ -112,14 +113,14 @@ export const QuestMemberSchema = z.object({
 
 /** Bạn học + nhiệm vụ tuần chung của cặp. `id` là id quan hệ bạn bè (không phải id người dùng) */
 export const FriendQuestSchema = z.object({
-  id: z.string().uuid(),
+  id: UuidSchema,
   /**
    * Dự án 4: chỉ tối đa MAX_FRIENDS cặp có nhiệm vụ tuần cùng lúc; bạn thứ 6+ vẫn là bạn (nhắn tin được).
    * `.optional()` tới khi Gateway (Task 3) trả trường này; client coi vắng mặt = true.
    */
   questActive: z.boolean().optional(),
   displayName: z.string(),
-  since: z.string().datetime(),
+  since: IsoDateTimeSchema,
   quest: z.object({
     weekStart: Day,
     weekEnd: Day,
@@ -160,15 +161,15 @@ export type FriendRequestCreate = z.infer<typeof FriendRequestCreateSchema>;
 
 /** Lời mời tới tôi: chỉ thấy tên hiển thị của người gửi (không userId) */
 export const FriendRequestSchema = z.object({
-  id: z.string().uuid(),
+  id: UuidSchema,
   from: z.object({ displayName: z.string() }),
-  createdAt: z.string().datetime()
+  createdAt: IsoDateTimeSchema
 });
 export type FriendRequest = z.infer<typeof FriendRequestSchema>;
 export const FriendRequestListSchema = z.object({ requests: z.array(FriendRequestSchema) });
 
 // POST /v1/friends/requests/:id/accept|decline
-export const FriendRequestIdParamsSchema = z.object({ id: z.string().uuid() });
+export const FriendRequestIdParamsSchema = z.object({ id: UuidSchema });
 // POST /v1/friends/:id/quest-active
 export const FriendQuestActiveRequestSchema = z.object({ questActive: z.boolean() });
 

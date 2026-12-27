@@ -440,6 +440,17 @@ const CASES = [
     prep: async () => ok(await send(w.b, 'POST', '/v1/chat/push-tokens', pushBody(w.token, w.consent))), body: () => pushBody(w.token, randomUUID()) },
   { route: 'DELETE /v1/chat/push-consents/:consentId', status: 204,
     prep: async () => ok(await send(w.b, 'POST', '/v1/chat/push-tokens', pushBody(w.token, w.consent))), p: () => ({ consentId: w.consent }), owner: ['b', 204] },
+  own('GET /v1/push/preferences', 200),
+  { route: 'PUT /v1/push/announcements', status: 204, may: () => ['push_tokens '], why: 'tắt opt-in chỉ đụng thiết bị của chính mình; không lộ token người khác',
+    body: () => ({ optIn: false, consentId: w.consent }) },
+  { route: 'DELETE /v1/push/announcements/:consentId', status: 204,
+    prep: async () => {
+      await db.insert(schema.pushTokens).values({
+        userId: w.b.userId, token: 'a'.repeat(28) + '99', platform: 'android', appBuild: 1, locale: 'vi',
+        announcementsOptIn: true, announcementsConsentId: w.consent
+      });
+    },
+    p: () => ({ consentId: w.consent }), owner: ['b', 204] },
 
   // ===== hủy quan hệ =====
   deny('POST /v1/friends/requests/:id/accept', { p: () => ({ id: w.request }) }),
@@ -464,7 +475,11 @@ const CASES = [
     p: () => ({ id: w.identity }), owner: ['b', 200] }),
   { route: 'POST /v1/me/merge', status: 409, as: 'h', why: 'vé gộp cấp cho khách g', body: () => ({ mergeTicket: w.ticket, strategy: 'merge' }), owner: ['g', 200] },
   own('POST /v1/me/backup-code', 200, { body: () => ({ currentPassword: PASSWORD }) }),
-  own('POST /v1/me/password', 200, { body: () => ({ currentPassword: PASSWORD, newPassword: 'bun-bo-hue-cay-77' }) }),
+  // đổi mật khẩu thu hồi mọi phiên cũ; các ca sau tiếp tục bằng token mới trả về
+  own('POST /v1/me/password', 200, {
+    body: () => ({ currentPassword: PASSWORD, newPassword: 'bun-bo-hue-cay-77' }),
+    check: (r) => { w.a.headers = { authorization: `Bearer ${r.accessToken}` }; }
+  }),
   own('POST /v1/me/restore', 200, { body: () => ({}) }),
   // cuối cùng: a xóa tài khoản, không kéo theo gì của người khác; chỉ quyền trưởng nhóm của a chuyển cho e
   own('DELETE /v1/me', 200, { body: () => ({ mode: 'now' }), may: () => [`conversation_members {"conversation_id":"${w.groupAE}","user_id":"${w.e.userId}"`],
@@ -496,7 +511,7 @@ const fill = (route, p = {}) => {
 
 before(async () => {
   app = await makeApp({ ...ENV, BLOB_DIR: root }, {
-    db: dbp, mail, llm: null, vision: null,
+    db: dbp, mail, llm: null, vision: null, identity: null,
     live: { name: 'test', mint: async () => ({ token: 'khoa-tam', model: 'm', url: 'wss://live.invalid/' }) },
     stt: { name: 'test', transcribe: async () => ({ text: transcript || 'xin chào', confidence: 1 }) },
     push: { provider: { name: 'test', send: async () => ({ invalid: [] }) } }

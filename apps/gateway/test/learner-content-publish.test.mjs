@@ -35,10 +35,13 @@ test('placement releases stay private and active sessions keep their bank; tone 
       assert.equal(reply.statusCode, 200, reply.body);
       return reply.json();
     };
+    const hashOf = async (headers, id) => (await ok(admin(headers, 'GET', `/items/${id}`))).current.hash;
     const approve = async (id) => {
-      await ok(admin(editor, 'POST', `/items/${id}/submit`));
-      assert.equal((await admin(editor, 'POST', `/items/${id}/approve`)).statusCode, 403);
-      assert.equal((await ok(admin(reviewer, 'POST', `/items/${id}/approve`))).current.doc.reviewed, true);
+      const submitHash = await hashOf(editor, id);
+      await ok(admin(editor, 'POST', `/items/${id}/submit`, { baseHash: submitHash }));
+      assert.equal((await admin(editor, 'POST', `/items/${id}/approve`, { baseHash: submitHash })).statusCode, 403);
+      const reviewHash = await hashOf(reviewer, id);
+      assert.equal((await ok(admin(reviewer, 'POST', `/items/${id}/approve`, { baseHash: reviewHash }))).current.doc.reviewed, true);
     };
     const release = () => admin(reviewer, 'POST', '/release');
     const step = (payload) => ok(http(learner, 'POST', '/v1/placement/next', payload));
@@ -47,7 +50,7 @@ test('placement releases stay private and active sessions keep their bank; tone 
       ...q, prompt: `${marker} ${q.id}`, answer: 1,
     }));
     for (const doc of docs) {
-      await ok(admin(editor, 'PUT', `/items/${doc.id}`, { baseRev: 1, doc }));
+      await ok(admin(editor, 'PUT', `/items/${doc.id}`, { baseRev: 1, baseHash: await hashOf(editor, doc.id), doc }));
       await approve(doc.id);
     }
     const tone = (await ok(admin(editor, 'POST', '/items', {
@@ -149,6 +152,7 @@ test('chỉ đưa nội dung người học đã duyệt vào gói release, gi�
       assert.equal(reply.statusCode, 200, reply.body);
       return reply.json();
     };
+    const hashOf = async (headers, id) => (await ok(admin(headers, 'GET', `/items/${id}`))).current.hash;
     const chat = (scenarioId) => inject({ ...learner, accept: 'text/event-stream' }, 'POST', '/v1/chat/turn', {
       scenarioId, userText: 'Xin chào', sessionId: '7d444840-9dc0-11d1-b245-5ffdce74fad2',
     });
@@ -177,11 +181,13 @@ test('chỉ đưa nội dung người học đã duyệt vào gói release, gi�
     assert.equal((await admin(editor, 'POST', '/release')).statusCode, 403);
     assert.equal((await ok(admin(editor, 'GET', '/items?kind=culture_card'))).total, CULTURE_CARDS.length);
     assert.ok((await ok(admin(editor, 'GET', '/items'))).total > CULTURE_CARDS.length);
-    assert.equal((await admin(editor, 'PUT', `/items/${scenario.id}`, { baseRev: 1, doc: { ...scenarioDoc, tasksEn: ['One', 'Two'] } })).statusCode, 422);
+    const scenarioHash = await hashOf(editor, scenario.id);
+    assert.equal((await admin(editor, 'PUT', `/items/${scenario.id}`, { baseRev: 1, baseHash: scenarioHash, doc: { ...scenarioDoc, tasksEn: ['One', 'Two'] } })).statusCode, 422);
     assert.equal((await ok(admin(editor, 'GET', '/items?kind=app_page'))).total, 4);
     const terms = pageDocs[0];
+    const termsHash = await hashOf(owner, terms.id);
     for (const vi of [{ termsTitle: '   ' }, { unknownKey: 'Không có trên trang' }]) {
-      assert.equal((await admin(owner, 'PUT', `/items/${terms.id}`, { baseRev: 1, doc: { ...terms, vi } })).statusCode, 422);
+      assert.equal((await admin(owner, 'PUT', `/items/${terms.id}`, { baseRev: 1, baseHash: termsHash, doc: { ...terms, vi } })).statusCode, 422);
     }
 
     const baseChat = await chat(scenario.id);
@@ -192,11 +198,12 @@ test('chỉ đưa nội dung người học đã duyệt vào gói release, gi�
     for (const doc of editedDocs) {
       const path = `/items/${doc.id}`;
       const isPage = doc.id.startsWith('page-');
-      if (isPage) assert.equal((await admin(editor, 'PUT', path, { baseRev: 1, doc })).statusCode, 403);
-      const edited = await ok(admin(isPage ? owner : editor, 'PUT', path, { baseRev: 1, doc }));
+      const baseHash = await hashOf(isPage ? owner : editor, doc.id);
+      if (isPage) assert.equal((await admin(editor, 'PUT', path, { baseRev: 1, baseHash, doc })).statusCode, 403);
+      const edited = await ok(admin(isPage ? owner : editor, 'PUT', path, { baseRev: 1, baseHash, doc }));
       assert.equal(edited.current.status, 'draft');
       assert.equal(edited.current.doc.reviewed, false);
-      assert.equal((await admin(reviewer, 'POST', `${path}/approve`)).statusCode, 409);
+      assert.equal((await admin(reviewer, 'POST', `${path}/approve`, { baseHash: edited.current.hash })).statusCode, 409);
     }
     const newScenario = (await ok(admin(editor, 'POST', '/items', { kind: 'roleplay_scenario', doc: scenarioDoc }))).current.id;
     const newCard = (await ok(admin(editor, 'POST', '/items', { kind: 'culture_card', doc: { ...cardDoc, title: 'Zzxzzq' } }))).current.id;
@@ -216,9 +223,11 @@ test('chỉ đưa nội dung người học đã duyệt vào gói release, gi�
 
     for (const { id } of editedDocs) {
       const path = `/items/${id}`;
-      assert.equal((await ok(admin(editor, 'POST', `${path}/submit`))).current.status, 'in_review');
-      assert.equal((await admin(editor, 'POST', `${path}/approve`)).statusCode, 403);
-      assert.equal((await ok(admin(reviewer, 'POST', `${path}/approve`))).current.doc.reviewed, true);
+      const submitHash = await hashOf(editor, id);
+      assert.equal((await ok(admin(editor, 'POST', `${path}/submit`, { baseHash: submitHash }))).current.status, 'in_review');
+      assert.equal((await admin(editor, 'POST', `${path}/approve`, { baseHash: submitHash })).statusCode, 403);
+      const reviewHash = await hashOf(reviewer, id);
+      assert.equal((await ok(admin(reviewer, 'POST', `${path}/approve`, { baseHash: reviewHash }))).current.doc.reviewed, true);
     }
     assert.equal((await seedLearnerContent(d)), 0);
     assert.equal((await chat(scenario.id)).statusCode, 200);
@@ -249,8 +258,8 @@ test('chỉ đưa nội dung người học đã duyệt vào gói release, gi�
       'app_page', 'app_page', 'app_page', 'app_page', 'culture_card', 'dialect_entry', 'honorific_pair', 'roleplay_scenario',
     ]);
     for (const id of [newScenario, newCard]) {
-      await ok(admin(editor, 'POST', `/items/${id}/submit`));
-      await ok(admin(reviewer, 'POST', `/items/${id}/approve`));
+      await ok(admin(editor, 'POST', `/items/${id}/submit`, { baseHash: await hashOf(editor, id) }));
+      await ok(admin(reviewer, 'POST', `/items/${id}/approve`, { baseHash: await hashOf(reviewer, id) }));
     }
     assert.equal((await ok(release())).version, 3);
     assert.equal((await chat(newScenario)).statusCode, 200);

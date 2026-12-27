@@ -5,7 +5,7 @@ import { learnerStore, useDeviceSettings, type Skill } from '@vietlearning/state
 import { progressStore } from '@vietlearning/state/progress';
 import { useT } from '../i18n';
 import type { VerifiedProof, VerifiedAnswer } from './startVerifiedXp';
-import { answer, current, isComplete, resumePending, startSession, summarize, type HoldKind, type SessionState } from './lessonSession';
+import { answer, current, isCard, isComplete, resumePending, startSession, summarize, type HoldKind, type SessionState } from './lessonSession';
 import { clearSession, fingerprint, loadSession, saveSession } from './savedSession';
 
 export interface SessionOutcome extends ReturnType<typeof summarize> {
@@ -108,7 +108,7 @@ export function SessionRunner({
   const entry = current(state);
   // Giữ seed của các câu hỏi cũ khi chèn thẻ dạy vào trước chúng.
   let questionSlot = 0, firstCount = 0;
-  for (const [slot, ref] of refs.entries()) if (ref.type !== 'teach') {
+  for (const [slot, ref] of refs.entries()) if (!isCard(ref)) {
     firstCount++;
     if (slot < (entry?.slot ?? 0)) questionSlot++;
   }
@@ -150,7 +150,7 @@ export function SessionRunner({
     if (!entry || !item || r.key !== entry.key) return;
     if (XP_ENABLED && !retry) answers.current[entry.slot] ??= r.selectedStory ?? r.selected;
     // Làm lại cuối bài chỉ để luyện sau khi đã xem đáp án, không phải lượt ôn SM-2 mới.
-    if (entry.ref.type === 'teach' || retry || r.skipped) {
+    if (isCard(entry.ref) || retry || r.skipped) {
       advance(r);
       return;
     }
@@ -165,7 +165,7 @@ export function SessionRunner({
       progress.recordMistake(key);
       // mặt trước thẻ: câu có chỗ trống (nếu có) thay vì đề chung chung “Điền vào chỗ trống”
       // truyện: câu hỏi bị sai (r.front) thay vì đề chung “Nghe truyện rồi trả lời”
-      // buildItem chỉ tạo thẻ dạy cho entry 'teach', đã thoát ở trên.
+      // buildItem chỉ tạo thẻ dạy / tô chữ cho entry tương ứng, đã thoát ở trên.
       const prompt = (item as Exclude<ExerciseItem, { kind: 'teach' }>).prompt;
       const front = r.front ?? ((item.kind === 'choice' && item.display) || prompt);
       learner.addCard({ itemRef, front, back: r.answer, source: skill });
@@ -186,7 +186,8 @@ export function SessionRunner({
         <div className="meter" role="progressbar" aria-label={t('progress')} aria-valuemin={0} aria-valuemax={state.queue.length} aria-valuenow={state.pos}>
           <i className="gain" style={{ transform: `scaleX(${state.pos / Math.max(1, state.queue.length)})` }} />
         </div>
-        <span>{retry ? t('retry') : `${number} / ${firstCount}`}</span>
+        {/* bài chỉ có thẻ dạy / tô chữ: đếm theo số thẻ, không hiện 0 / 0 */}
+        <span>{retry ? t('retry') : `${firstCount ? number : state.pos + 1} / ${firstCount || state.queue.length}`}</span>
       </div>
       {item && entry && !autoSkip && (
         <ExerciseView
@@ -194,7 +195,7 @@ export function SessionRunner({
           item={item}
           seed={seed}
           retryAtEnd={!review && state.maxRetries ? entry.attempt <= state.maxRetries : undefined}
-          label={entry.ref.type === 'teach' ? title : `${title} · ${t('itemOf', { i: number, n: firstCount })}`}
+          label={isCard(entry.ref) ? title : `${title} · ${t('itemOf', { i: number, n: firstCount })}`}
           onDone={onDone}
           xp={XP_ENABLED && !retry ? proof.current?.slot(questionSlot) : undefined}
           onListenFallback={(on) => setPictureListen((p) => (on ? state.pos : p === state.pos ? undefined : p))}

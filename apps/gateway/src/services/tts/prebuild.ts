@@ -12,6 +12,7 @@
  * người nghe duyệt (`approveReviewed`). Tắt chế độ này thì tệp `review` cũ được kiểm lại theo luật tự động.
  */
 import type { AudioPack } from '@vietlearning/contracts';
+import { createHash } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import { ttsCacheKey } from '../../cache/TTSCacheProxy.js';
 import { GatewayError } from '../../pipeline/RequestPipeline.js';
@@ -32,6 +33,9 @@ export interface AudioCandidate {
   heard: string;
   heard2?: string;
   score: number;
+  /** Chỉ ứng viên v2 mang số thứ tự và băm nội dung; v1 vẫn được lưu để phục hồi riêng. */
+  seq?: number;
+  wavSha256?: string;
 }
 
 export interface StateEntry {
@@ -48,9 +52,9 @@ export interface StateEntry {
   byPart?: true;
   /** lượt dựng của câu chứa vế */
   partRound?: number;
-  /** tối đa 3 ứng viên điểm cao nhất để chủ dự án nghe chọn khi câu bị loại */
+  /** tối đa 3 ứng viên v2 điểm cao nhất; giữ nguyên ứng viên cũ không xác minh được */
   candidates?: AudioCandidate[];
-  /** bộ đếm tuần tự ứng viên đã sinh để không trùng khóa cand-v1/<n> */
+  /** bộ đếm tuần tự ứng viên đã sinh; không đặt lại khi có dữ liệu cũ */
   candidateSeq?: number;
 }
 
@@ -240,13 +244,37 @@ export function candidateMatchScore(expectedText: string, heard: string, heard2?
   return Number(best.toFixed(4));
 }
 
-function candidateKey(text: string, dialect: Dialect, tts: TtsProvider, seq: number): string {
-  const voiceId = `${ttsVoiceId(tts, dialect)}/cand-v1/${seq}`;
+const wavSha256 = (wav: Uint8Array): string => createHash('sha256').update(wav).digest('hex');
+
+function candidateKey(pack: string, text: string, dialect: Dialect, tts: TtsProvider, seq: number, digest: string): string {
+  const voiceId = `${ttsVoiceId(tts, dialect)}/cand-v2/${encodeURIComponent(pack)}/${seq}/${digest}`;
   return ttsCacheKey({ text, voiceId, speed: 1, dialect });
+}
+
+/** Chỉ khóa v2 có thể chứng minh thuộc chính gói/câu/miền này. Không tin metadata cũ. */
+export function isPackCandidate(pack: string, text: string, dialect: Dialect, tts: TtsProvider, c: AudioCandidate): boolean {
+  return c !== null && typeof c === 'object' && typeof c.seq === 'number' && Number.isSafeInteger(c.seq) && c.seq > 0
+    && typeof c.wavSha256 === 'string' && KEY_RE.test(c.wavSha256)
+    && c.key === candidateKey(pack, text, dialect, tts, c.seq, c.wavSha256);
+}
+
+function preservedCandidates(pack: string, text: string, dialect: Dialect, tts: TtsProvider, entry: StateEntry | undefined): AudioCandidate[] {
+  return (entry?.candidates ?? []).filter((c) => !isPackCandidate(pack, text, dialect, tts, c));
+}
+
+/** Giữ metadata ứng viên không xác minh được và bộ đếm, kể cả khi câu đã đạt. */
+function carryPreservedCandidates(pack: string, text: string, dialect: Dialect, tts: TtsProvider, entry: StateEntry | undefined):
+    Pick<StateEntry, 'candidates' | 'candidateSeq'> {
+  const saved = preservedCandidates(pack, text, dialect, tts, entry);
+  return {
+    ...(saved.length ? { candidates: saved } : {}),
+    ...(entry?.candidateSeq !== undefined ? { candidateSeq: entry.candidateSeq } : {}),
+  };
 }
 
 async function recordCandidate(
   store: FileAudioStore,
+  pack: string,
   entry: StateEntry,
   text: string,
   dialect: Dialect,
@@ -256,28 +284,35 @@ async function recordCandidate(
   heard2?: string
 ): Promise<StateEntry> {
   const seq = (entry.candidateSeq ?? entry.candidates?.length ?? 0) + 1;
-  const key = candidateKey(text, dialect, tts, seq);
+  const digest = wavSha256(wav);
+  const key = candidateKey(pack, text, dialect, tts, seq, digest);
   const candidate: AudioCandidate = {
     key,
+    seq,
+    wavSha256: digest,
     heard,
     ...(heard2 !== undefined ? { heard2 } : {}),
     score: candidateMatchScore(text, heard, heard2),
   };
-  const sorted = [...(entry.candidates ?? []), candidate].sort((a, b) => b.score - a.score);
+  // v1 có thể trùng khóa giữa hai gói; không xóa hoặc lấy điểm của chúng để xếp hạng v2.
+  const owned = (entry.candidates ?? []).filter((c) => isPackCandidate(pack, text, dialect, tts, c));
+  const preserved = preservedCandidates(pack, text, dialect, tts, entry);
+  const sorted = [...owned, candidate].sort((a, b) => b.score - a.score);
   const kept = sorted.slice(0, MAX_CANDIDATES);
   const evicted = sorted.slice(MAX_CANDIDATES);
   if (kept.includes(candidate)) {
     await store.write(key, wav);
   }
   for (const old of evicted) {
-    if (old.key !== key) await store.remove(old.key);
+    if (old.key !== key && !kept.some((c) => c.key === old.key)) await store.remove(old.key);
   }
-  return { ...entry, candidates: kept, candidateSeq: seq };
+  return { ...entry, candidates: [...kept, ...preserved], candidateSeq: seq };
 }
 
-async function clearCandidates(store: FileAudioStore, entry: StateEntry | undefined): Promise<void> {
-  if (!entry?.candidates?.length) return;
-  for (const c of entry.candidates) await store.remove(c.key);
+async function clearCandidates(store: FileAudioStore, pack: string, text: string, dialect: Dialect, tts: TtsProvider, entry: StateEntry | undefined): Promise<void> {
+  for (const c of entry?.candidates ?? []) {
+    if (isPackCandidate(pack, text, dialect, tts, c)) await store.remove(c.key);
+  }
 }
 
 async function writePackManifest(
@@ -286,7 +321,8 @@ async function writePackManifest(
   dialect: Dialect,
   texts: readonly string[],
   tts: TtsProvider,
-  state: Readonly<Record<string, StateEntry>>
+  state: Readonly<Record<string, StateEntry>>,
+  write = true
 ) {
   const items: Record<string, string> = {};
   const counts = { ok: 0, rejected: 0, unverified: 0, review: 0, missing: 0 };
@@ -313,7 +349,7 @@ async function writePackManifest(
     voice: tts.voiceFor?.(dialect) ?? tts.voice,
     items,
   };
-  await store.writeJson(`packs/${packName}-${dialect}.json`, pack);
+  if (write) await store.writeJson(`packs/${packName}-${dialect}.json`, pack);
   return { ...counts, passedBy, rejectedList };
 }
 
@@ -496,7 +532,7 @@ export async function runPrebuild(o: PrebuildOptions): Promise<PrebuildSummary> 
             break sentences;
           }
           await o.store.write(key, wav);
-          if (candidateTarget > 0) await clearCandidates(o.store, curState);
+          if (candidateTarget > 0) await clearCandidates(o.store, o.pack, text, o.dialect, o.tts, curState);
         }
         if (ttsCalls > callsBefore) synthesized++;
         const rules = [...new Set(checkedParts.flatMap((part) => part.rule ? [part.rule] : []))];
@@ -510,8 +546,10 @@ export async function runPrebuild(o: PrebuildOptions): Promise<PrebuildSummary> 
           ...(rejectedHeard === undefined && {
             checkedBy, rule: rules.length ? rules.join(' + ') : undefined,
           }),
-          ...(rejectedHeard !== undefined && curState?.candidates !== undefined ? { candidates: curState.candidates } : {}),
-          ...(rejectedHeard !== undefined && curState?.candidateSeq !== undefined ? { candidateSeq: curState.candidateSeq } : {}),
+          ...(rejectedHeard === undefined
+            ? carryPreservedCandidates(o.pack, text, o.dialect, o.tts, curState)
+            : curState?.candidates !== undefined ? { candidates: curState.candidates } : {}),
+          ...(curState?.candidateSeq !== undefined ? { candidateSeq: curState.candidateSeq } : {}),
         };
         if (rejectedHeard !== undefined && candidateTarget > 0 && candidateChunks.length === parts.length) {
           try {
@@ -521,7 +559,7 @@ export async function runPrebuild(o: PrebuildOptions): Promise<PrebuildSummary> 
             const fullHeard2 = anyHeard2
               ? candidateEntries.map((part) => part?.heard2 ?? part?.heard ?? '').join(' ').trim()
               : undefined;
-            nextEntry = await recordCandidate(o.store, nextEntry, text, o.dialect, o.tts, fullWav, fullHeard, fullHeard2);
+            nextEntry = await recordCandidate(o.store, o.pack, nextEntry, text, o.dialect, o.tts, fullWav, fullHeard, fullHeard2);
           } catch {
             /* không ghép được WAV ứng viên thì bỏ qua bước lưu ứng viên */
           }
@@ -540,8 +578,9 @@ export async function runPrebuild(o: PrebuildOptions): Promise<PrebuildSummary> 
           if (o.skipSingleWordStt && isSingleWord(text)) {
             const sane = wavLooksSane(existingWav);
             if (sane) {
-              await clearCandidates(o.store, cur);
-              cur = { text, status: 'ok', tries: cur.tries, rule: 'từ đơn: WAV có tiếng' };
+              await clearCandidates(o.store, o.pack, text, o.dialect, o.tts, cur);
+              cur = { text, status: 'ok', tries: cur.tries, rule: 'từ đơn: WAV có tiếng',
+                ...carryPreservedCandidates(o.pack, text, o.dialect, o.tts, cur) };
               state[key] = cur;
               log(`ĐẠT “${text}” (từ đơn: tin giọng mẫu, không chạy STT)`);
               await save();
@@ -555,15 +594,15 @@ export async function runPrebuild(o: PrebuildOptions): Promise<PrebuildSummary> 
             try {
               const checked = await check({ ...cur, text, heard: undefined, heard2: undefined }, existingWav);
               if (checked.status === 'ok') {
-                await clearCandidates(o.store, checked);
-                const done: StateEntry = { ...checked };
-                delete done.candidates;
+                await clearCandidates(o.store, o.pack, text, o.dialect, o.tts, checked);
+                const done: StateEntry = { ...checked, candidates: undefined,
+                  ...carryPreservedCandidates(o.pack, text, o.dialect, o.tts, checked) };
                 state[key] = done;
                 log(`ĐẠT “${text}” (${done.rule})`);
                 await save();
                 continue;
               }
-              cur = await recordCandidate(o.store, checked, text, o.dialect, o.tts, existingWav, checked.heard ?? '', checked.heard2);
+              cur = await recordCandidate(o.store, o.pack, checked, text, o.dialect, o.tts, existingWav, checked.heard ?? '', checked.heard2);
               state[key] = cur;
               log(`LOẠI “${text}” — nghe ra “${cur.heard}”`);
               await save();
@@ -617,8 +656,9 @@ export async function runPrebuild(o: PrebuildOptions): Promise<PrebuildSummary> 
         if (o.skipSingleWordStt && isSingleWord(text)) {
           const sane = wavLooksSane(wav);
           if (sane) {
-            await clearCandidates(o.store, cur);
-            cur = { text, status: 'ok', tries: cur.tries, rule: 'từ đơn: WAV có tiếng' };
+            await clearCandidates(o.store, o.pack, text, o.dialect, o.tts, cur);
+            cur = { text, status: 'ok', tries: cur.tries, rule: 'từ đơn: WAV có tiếng',
+                ...carryPreservedCandidates(o.pack, text, o.dialect, o.tts, cur) };
             state[key] = cur;
             log(`ĐẠT “${text}” (từ đơn: tin giọng mẫu, không chạy STT)`);
             await save();
@@ -634,15 +674,15 @@ export async function runPrebuild(o: PrebuildOptions): Promise<PrebuildSummary> 
         try {
           const checked = await check({ ...cur, text, heard: undefined, heard2: undefined }, wav);
           if (checked.status === 'ok') {
-            await clearCandidates(o.store, checked);
-            const done: StateEntry = { ...checked };
-            delete done.candidates;
+            await clearCandidates(o.store, o.pack, text, o.dialect, o.tts, checked);
+            const done: StateEntry = { ...checked, candidates: undefined,
+              ...carryPreservedCandidates(o.pack, text, o.dialect, o.tts, checked) };
             state[key] = done;
             log(`ĐẠT “${text}” (${done.rule})`);
             await save();
             break;
           }
-          cur = await recordCandidate(o.store, checked, text, o.dialect, o.tts, wav, checked.heard ?? '', checked.heard2);
+          cur = await recordCandidate(o.store, o.pack, checked, text, o.dialect, o.tts, wav, checked.heard ?? '', checked.heard2);
           state[key] = cur;
           log(`LOẠI “${text}” — nghe ra “${cur.heard}”`);
           await save();
@@ -678,7 +718,8 @@ export async function runPrebuild(o: PrebuildOptions): Promise<PrebuildSummary> 
       }
       synthesized++;
       await o.store.write(key, wav);
-      state[key] = { text, status: 'unverified', tries: (st?.tries ?? 0) + 1 };
+      state[key] = { text, status: 'unverified', tries: (st?.tries ?? 0) + 1,
+        ...carryPreservedCandidates(o.pack, text, o.dialect, o.tts, st) };
       await save();
     } else {
       wav = await o.store.read(key);
@@ -758,10 +799,6 @@ export async function applyCandidatePicks(o: {
 
   for (const [rawText, chosenKey] of Object.entries(o.picks)) {
     const text = rawText.normalize('NFC').trim();
-    if (chosenKey === null) {
-      keptRejected++;
-      continue;
-    }
     const mainKey = keyByText.get(text);
     if (!mainKey) {
       errors.push(`Câu không thuộc gói ${o.pack}-${o.dialect}: “${text}”`);
@@ -774,17 +811,36 @@ export async function applyCandidatePicks(o: {
       skipped++;
       continue;
     }
+    if (entry.status !== 'rejected') {
+      errors.push(`Câu không còn bị loại, không ghi đè WAV đã kiểm: “${text}”`);
+      skipped++;
+      continue;
+    }
+    if (chosenKey === null) {
+      keptRejected++;
+      continue;
+    }
     const candidate = typeof chosenKey === 'string' && KEY_RE.test(chosenKey)
-      ? entry.candidates?.find((c) => c.key === chosenKey)
+      ? entry.candidates?.find((c) => c && c.key === chosenKey)
       : undefined;
     if (!candidate) {
       errors.push(`Khóa ứng viên không có trong candidates của “${text}”: ${String(chosenKey)}`);
       skipped++;
       continue;
     }
+    if (!isPackCandidate(o.pack, text, o.dialect, o.tts, candidate)) {
+      errors.push(`Ứng viên cũ hoặc sai gói, không xác minh được khóa: ${candidate.key}`);
+      skipped++;
+      continue;
+    }
     const wav = await o.store.read(candidate.key);
     if (!wav) {
       errors.push(`Không tìm thấy tệp WAV ứng viên ${candidate.key} cho “${text}”`);
+      skipped++;
+      continue;
+    }
+    if (wavSha256(wav) !== candidate.wavSha256) {
+      errors.push(`WAV ứng viên đã thay đổi: ${candidate.key}`);
       skipped++;
       continue;
     }
@@ -803,8 +859,8 @@ export async function applyCandidatePicks(o: {
     picked++;
   }
 
-  await o.store.writeJson(stateName, state);
-  const manifest = await writePackManifest(o.store, o.pack, o.dialect, o.texts, o.tts, state);
+  if (picked > 0) await o.store.writeJson(stateName, state);
+  const manifest = await writePackManifest(o.store, o.pack, o.dialect, o.texts, o.tts, state, picked > 0);
   return { picked, keptRejected, skipped, errors, passedBy: manifest.passedBy };
 }
 

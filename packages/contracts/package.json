@@ -14,6 +14,14 @@
       "types": "./dist/api/index.d.ts",
       "default": "./dist/api/index.js"
     },
+    "./api/admin-staff": {
+      "types": "./dist/api/adminStaff.d.ts",
+      "default": "./dist/api/adminStaff.js"
+    },
+    "./api/adminStats": {
+      "types": "./dist/api/adminStats.d.ts",
+      "default": "./dist/api/adminStats.js"
+    },
     "./api/account": {
       "types": "./dist/api/account.d.ts",
       "default": "./dist/api/account.js"
@@ -70,6 +78,10 @@
       "types": "./dist/api/avatar.d.ts",
       "default": "./dist/api/avatar.js"
     },
+    "./api/broadcasts": {
+      "types": "./dist/api/broadcasts.d.ts",
+      "default": "./dist/api/broadcasts.js"
+    },
     "./api/content-import": {
       "types": "./dist/api/content-import.d.ts",
       "default": "./dist/api/content-import.js"
@@ -93,8 +105,8 @@
     "test": "node --test \"test/**/*.test.mjs\""
   },
   "dependencies": {
-    "drizzle-orm": "^0.39.3",
-    "zod": "^3.24.2"
+    "drizzle-orm": "^0.45.4",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.5.16",

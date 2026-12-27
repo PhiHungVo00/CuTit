@@ -56,6 +56,7 @@ import { createDbProvider, type DbProvider } from './db/client.js';
 import { createDbHealth } from './services/health/dbHealth.js';
 import { AuditLog, purgeAuditEvents } from './services/audit/audit.js';
 import { adminRoutes } from './routes/admin/index.js';
+import { dbErrorCode, redactDbError, serializeDbError } from './lib/dbErrorRedact.js';
 import { redactSignedUrl } from './lib/logRedact.js';
 import { AdminAlerts } from './services/admin/alerts.js';
 import { purgeAdminData } from './services/admin/purge.js';
@@ -67,6 +68,9 @@ import { startFeedbackPurgeJob } from './jobs/feedbackPurge.js';
 import { chatSocialRoutes } from './routes/chatSocial.js';
 import { chatAttachmentRoutes, chatBlobRoutes } from './routes/chatAttachments.js';
 import { pushTokenRoutes } from './routes/pushTokens.js';
+import { announcementRoutes } from './routes/announcements.js';
+import { startBroadcastDispatchJob, type BroadcastDispatchJob } from './jobs/broadcastDispatch.js';
+import { purgeOldBroadcastDeliveries } from './services/push/broadcasts.js';
 import { createPushProvider, type PushProvider } from './services/push/PushProvider.js';
 import { startPushNotifier, type PushNotifier } from './services/push/notify.js';
 import { chatGroupRoutes } from './routes/chatGroups.js';
@@ -90,6 +94,7 @@ import { createTurnProvider } from './services/turn/TurnProvider.js';
 import type { FetchLike } from './services/turn/cloudflareTurn.js';
 import { createErrorReporter, isExpected, REQUEST_ERROR_MSG, reportLoggedErrors, type ErrorReporter } from './services/monitoring/errorReporter.js';
 import { QuotaWatch, watchedDisks } from './services/monitoring/quotaWatch.js';
+import { ipRateLimitKey, trustGatewayProxy } from './lib/clientIp.js';
 
 /** Chu kỳ quét cuộc gọi (45 giây chuông / 6 giờ quá hạn). Chỉ chạm DB khi còn cuộc gọi mở (`sweepIfNeeded`), để Neon được ngủ. */
 const CALL_SWEEP_EVERY_MS = 5_000;
@@ -108,6 +113,8 @@ declare module 'fastify' {
     /** Dự án 5a: cảnh báo email quản trị (chỉ khi ADMIN_API_ENABLED); test dùng `app.adminAlerts?.flush()` */
     adminAlerts?: AdminAlerts;
     contentJobs?: ReturnType<typeof createContentJobs>;
+    /** Job gửi thông báo đẩy hàng loạt (ngủ khi rảnh); test dùng `app.broadcastJob?.runIfNeeded()` */
+    broadcastJob?: BroadcastDispatchJob;
     /** Dự án 4 (Task 10): bộ gửi thông báo đẩy (chỉ khi CHAT_ENABLED); test dùng `app.push?.flush()` */
     push?: PushNotifier;
     /** Dự án 4: bộ phát tin WebSocket (đóng kết nối khi thu hồi quyền: `app.realtime.closeUser`; test: `sweep()`) */
@@ -220,7 +227,6 @@ export interface BuildOptions {
 }
 
 export async function buildApp(config: GatewayConfig, opts: BuildOptions = {}): Promise<FastifyInstance> {
-  const isLoopbackHost = ['127.0.0.1', '::1', 'localhost'].includes(config.HOST);
   const reporter = opts.reporter ?? createErrorReporter(config);
   const app = Fastify({
     // Mặc định của Fastify, chỉ che `sig=` của URL tệp quản trị trong log truy cập
@@ -238,16 +244,23 @@ export async function buildApp(config: GatewayConfig, opts: BuildOptions = {}): 
                 host: req.host,
                 remoteAddress: req.ip,
                 remotePort: req.socket?.remotePort
-              })
+              }),
+              // Kiểu của Fastify đòi {type,message,stack}; chuỗi lỗi vẫn được giữ là chuỗi
+              err: serializeDbError as (e: unknown) => { type: string; message: string; stack: string }
             }
           },
-    maxParamLength: 4200, // token FCM dài ~160+ ký tự nằm trên đường dẫn DELETE /v1/chat/push-tokens/:token (mặc định Fastify 100 ⇒ 404)
+    // Fastify 5 chuyển tùy chọn của router vào routerOptions (tránh FSTDEP022)
+    routerOptions: {
+      maxParamLength: 4200 // token FCM dài ~160+ ký tự nằm trên đường dẫn DELETE /v1/chat/push-tokens/:token (mặc định Fastify 100 ⇒ 404)
+    },
     bodyLimit: 1024 * 1024, // 1MB cho JSON thường; route âm thanh nâng riêng
-    // Giới hạn cloudflared cùng máy ở loopback. Render có proxy ngoài loopback nên giữ cấu hình cũ.
-    trustProxy: config.NODE_ENV === 'production' && (isLoopbackHost ? 'loopback' : true)
+    trustProxy: trustGatewayProxy(config)
   });
 
-  await app.register(helmet, { contentSecurityPolicy: false }); // API JSON thuần, không phục vụ HTML
+  await app.register(helmet, {
+    contentSecurityPolicy: false, // API JSON thuần, không phục vụ HTML
+    strictTransportSecurity: { maxAge: 15552000, includeSubDomains: true } // giữ mặc định helmet v7 (180 ngày; v8 tăng lên 365 ngày)
+  });
 
   // Chỉ cho phép đúng các origin cấu hình; request không có Origin (app native, curl) vẫn đi qua
   // và sẽ bị chặn ở bước xác thực nếu cần.
@@ -255,11 +268,13 @@ export async function buildApp(config: GatewayConfig, opts: BuildOptions = {}): 
   //  - /admin/v1: chỉ ADMIN_ORIGIN, có credentials (cookie refresh).
   //  - mọi đường dẫn khác: danh sách CORS_ORIGIN cũ, KHÔNG bao giờ gồm ADMIN_ORIGIN, không credentials.
   const allowed = new Set(config.corsOrigins.filter((o) => o !== config.ADMIN_ORIGIN));
+  // @fastify/cors 10+ đổi mặc định `methods` còn GET,HEAD,POST; khi dùng delegator phải khai trong cb() để giữ hành vi bản 9
+  const corsMethods = 'GET,HEAD,PUT,PATCH,POST,DELETE';
   await app.register(cors, {
     delegator: (req, cb) => {
       const origin = req.headers.origin;
-      if (isAdminPath(req.raw.url ?? '')) cb(null, { origin: origin === config.ADMIN_ORIGIN, credentials: true });
-      else cb(null, { origin: !origin || allowed.has(origin), credentials: false });
+      if (isAdminPath(req.raw.url ?? '')) cb(null, { origin: origin === config.ADMIN_ORIGIN, credentials: true, methods: corsMethods });
+      else cb(null, { origin: !origin || allowed.has(origin), credentials: false, methods: corsMethods });
     }
   });
 
@@ -279,9 +294,6 @@ export async function buildApp(config: GatewayConfig, opts: BuildOptions = {}): 
 
   const mail = opts.mail ?? createMailProvider(config);
   const clock: Clock = opts.clock ?? (() => new Date());
-  // Dự án 5a: cảnh báo email + việc nền của khối quản trị (chỉ dựng khi bật)
-  const adminAlerts = config.ADMIN_API_ENABLED ? new AdminAlerts(db, mail, config, clock, app.log) : undefined;
-  if (adminAlerts) app.decorate('adminAlerts', adminAlerts);
   const blob = opts.blob ?? createBlobStore(config);
   const stopFeedbackPurge = startFeedbackPurgeJob({ db, blob, log: app.log, enabled: config.NODE_ENV !== 'test', now: opts.clock });
 
@@ -325,8 +337,10 @@ export async function buildApp(config: GatewayConfig, opts: BuildOptions = {}): 
     void sweepEvents(clock()).catch((err: unknown) => app.log.warn({ err }, 'private event purge failed'));
     void sweepChallenges(clock()).catch((err: unknown) => app.log.warn({ err }, 'challenge purge failed'));
     void contentJobs?.purgeZips();
+    void db.get().then(d => purgeOldBroadcastDeliveries(d, clock())).catch((err: unknown) => app.log.warn({ err }, 'broadcast deliveries purge failed'));
   };
   let accountTimer: NodeJS.Timeout | undefined;
+  let stopBroadcastJob: (() => Promise<void>) | undefined;
 
   let pushNotifier: PushNotifier | undefined;
   // Ghi nốt nhật ký đang dở TRƯỚC khi đóng DB (DB tiêm từ test thì test tự đóng)
@@ -341,6 +355,7 @@ export async function buildApp(config: GatewayConfig, opts: BuildOptions = {}): 
     await adminAlerts?.flush();
     stopFeedbackPurge();
     stopChatCleanup();
+    await stopBroadcastJob?.();
     await pushNotifier?.stop();
     sessions.dispose();
     hub.dispose(); // đóng mọi WebSocket (1001) trước khi đóng DB
@@ -365,8 +380,15 @@ export async function buildApp(config: GatewayConfig, opts: BuildOptions = {}): 
   const selectedPush = config.CHAT_ENABLED ? (opts.push?.provider !== undefined ? opts.push.provider : createPushProvider(config, app.log)) : null;
   // Provider log (kể cả fallback khi thiếu khóa FCM) không cung cấp giao nhận: không thu hoặc đọc token.
   const pushProvider = selectedPush?.name === 'log' ? null : selectedPush;
-  const settings = new RuntimeSettings(db, runtimeCeilings(config, Boolean(live), Boolean(pushProvider), Boolean(tts || contentTts)),
-    () => app.log.warn('Could not refresh runtime settings'), () => clock().getTime(), appVersions);
+  const identity = opts.identity !== undefined ? opts.identity : createIdentityProviderFromEnv();
+  const settings = new RuntimeSettings(
+    db, runtimeCeilings(config, Boolean(live), Boolean(pushProvider), Boolean(tts || contentTts), Boolean(identity)),
+    () => app.log.warn('Could not refresh runtime settings'), () => clock().getTime(), appVersions, mail.available()
+  );
+  const adminAlerts = config.ADMIN_API_ENABLED
+    ? new AdminAlerts(db, mail, async () => (await settings.read()).effective.MAIL_DAILY_CAP, clock, app.log)
+    : undefined;
+  if (adminAlerts) app.decorate('adminAlerts', adminAlerts);
   const effectiveAppVersions: AppVersionStore = {
     get: () => applyAppVersionOverrides(appVersions.get(), settings.peek().overrides.appVersions)
   };
@@ -395,7 +417,7 @@ export async function buildApp(config: GatewayConfig, opts: BuildOptions = {}): 
     ? createContentJobs({ db, blob, clock, log: app.log, llm: contentLlm, aiImportEnabled: () => settings.enabled('aiImport') })
     : undefined;
   if (contentJobs) app.decorate('contentJobs', contentJobs);
-  const deps: RouteDeps = { settings, pipeline, ttsCache, config, llm, vision, stt, sttConsent4, tts, contentLlm, contentTts, contentJobs, tutor: createTutor(llm, app.log, vision), db, audit, mail, clock, blob, bus: opts.bus ?? hub };
+  const deps: RouteDeps = { settings, pipeline, ttsCache, config, llm, vision, stt, sttConsent4, tts, contentLlm, contentTts, contentJobs, tutor: createTutor(llm, app.log, vision), db, audit, identity, mail, clock, blob, bus: opts.bus ?? hub };
   accountTimer = setTimeout(() => {
     hourlyPurge();
     accountTimer = setInterval(hourlyPurge, ACCOUNT_PURGE_EVERY_MS).unref();
@@ -407,6 +429,8 @@ export async function buildApp(config: GatewayConfig, opts: BuildOptions = {}): 
       bus: deps.bus,
       provider: pushProvider,
       enabled: () => settings.enabled('push'),
+      messageEnabled: () => settings.enabled('messagePush'),
+      callEnabled: () => settings.enabled('callPush'),
       eligibility: opts.chatEligibility ?? chatEligibility,
       log: app.log,
       now: clock,
@@ -428,6 +452,8 @@ export async function buildApp(config: GatewayConfig, opts: BuildOptions = {}): 
     budget: callBudget,
     now: clock,
     maxParticipants: config.CALL_MAX_PARTICIPANTS,
+    participantLimit: async () => (await settings.read()).effective.CALL_MAX_PARTICIPANTS,
+    enabled: () => settings.enabled('friendCalls'),
     log: app.log
   });
   app.decorate('calls', calls);
@@ -435,6 +461,18 @@ export async function buildApp(config: GatewayConfig, opts: BuildOptions = {}): 
   app.decorate('sessions', sessions);
   // Dự án 4 Task 18: dọn hằng ngày. Chạy cả khi chat tắt (thời hạn lưu vẫn phải đúng); tắt ở test.
   const stopChatCleanup = startChatCleanupJob({ db, blob, log: app.log, enabled: config.NODE_ENV !== 'test', now: clock, sweepCalls: () => calls.sweep() });
+  const broadcastJob = startBroadcastDispatchJob({
+    db,
+    provider: pushProvider,
+    minAppBuild: config.MIN_ANNOUNCEMENT_BUILD,
+    pushEnabled: () => settings.enabled('push'),
+    broadcastEnabled: () => settings.enabled('broadcastPush'),
+    log: app.log,
+    enabled: config.NODE_ENV !== 'test',
+    now: clock
+  });
+  app.decorate('broadcastJob', broadcastJob);
+  stopBroadcastJob = broadcastJob.stop;
   hub.onClientFrame((userId, frame) => void calls.handleFrame(userId, frame));
   // việc nền: hết 45 giây không ai nhấc / quá 6 giờ (tắt khi test: test gọi `calls.sweep()`/`sweepIfNeeded()` với đồng hồ giả).
   // Không có cuộc gọi mở thì bộ hẹn giờ không đụng DB, Neon được ngủ.
@@ -442,7 +480,6 @@ export async function buildApp(config: GatewayConfig, opts: BuildOptions = {}): 
     config.CHAT_ENABLED && config.NODE_ENV !== 'test'
       ? setInterval(() => void calls.sweepIfNeeded().catch((err: unknown) => app.log.warn({ err }, 'call sweep failed')), CALL_SWEEP_EVERY_MS).unref()
       : undefined;
-  deps.identity = opts.identity !== undefined ? opts.identity : createIdentityProviderFromEnv();
   app.log.info({ llm: llm?.name ?? 'mock', vision: vision?.name ?? 'mock', stt: stt?.name ?? 'mock' }, 'AI providers');
 
   // Phải đặt trước khi đăng ký các scope con để chúng thừa hưởng
@@ -451,22 +488,33 @@ export async function buildApp(config: GatewayConfig, opts: BuildOptions = {}): 
     onFailure: (err) => app.log.error({ err }, 'database health check failed')
   });
 
-  app.setErrorHandler((error, request, reply) => {
-    const status = (error as { statusCode?: number }).statusCode ?? 500;
+  app.setErrorHandler((error: unknown, request, reply) => {
+    // Fastify 5.12 khai kiểu `error` là unknown; thu hẹp an toàn để giữ nguyên hành vi phản hồi lỗi
+    const err = (typeof error === 'object' && error !== null ? error : {}) as {
+      statusCode?: number;
+      code?: string;
+      providerCalls?: number;
+      details?: Record<string, unknown>;
+    };
+    const status = err.statusCode ?? 500;
+    const code = err.code;
+    const safe = redactDbError(error);
+    const safeMessage = safe && typeof safe === 'object' && 'message' in safe && typeof safe.message === 'string'
+      ? safe.message
+      : undefined;
     // AI bận (hết chuỗi dự phòng) là tình huống vận hành bình thường: cảnh báo gọn, không in stack như lỗi chương trình
-    if ((error as { code?: string }).code === 'llm_busy') request.log.warn({ code: 'llm_busy', providerCalls: (error as { providerCalls?: number }).providerCalls }, 'AI busy');
+    if (code === 'llm_busy') request.log.warn({ code: 'llm_busy', providerCalls: err.providerCalls }, 'AI busy');
     else if (status >= 500) {
       request.log.error({ err: error }, REQUEST_ERROR_MSG);
       // Mẫu đường dẫn (/v1/x/:id), không phải địa chỉ thật
-      if (!isExpected(error)) reporter.capture(error, { where: request.routeOptions.url, method: request.method, status, code: (error as { code?: string }).code });
+      if (!isExpected(error)) reporter.capture(error, { where: request.routeOptions.url, method: request.method, status, code: code ?? dbErrorCode(error) });
       dbHealth.suspect();
     }
-    const code = (error as { code?: string }).code;
     reply.status(status).send({
       error: status >= 500 && !code ? 'internal_error' : code ?? 'error',
       // GatewayError.details: trường máy đọc được (vd. quota_exceeded => capability, resetAt)
-      ...(error as { details?: Record<string, unknown> }).details,
-      message: status >= 500 && config.NODE_ENV === 'production' ? undefined : error.message
+      ...err.details,
+      message: status >= 500 && config.NODE_ENV === 'production' ? undefined : safeMessage
     });
   });
 
@@ -490,7 +538,7 @@ export async function buildApp(config: GatewayConfig, opts: BuildOptions = {}): 
       await auth.register(rateLimit, {
         max: config.AUTH_RATE_LIMIT_PER_MINUTE,
         timeWindow: '1 minute',
-        keyGenerator: (req) => req.ip,
+        keyGenerator: ipRateLimitKey,
         // Gọi ở MỌI request vượt giới hạn => AuditLog gộp còn một dòng mỗi IP mỗi cửa sổ
         onExceeded: (req) => audit.noteRateLimited(AuditLog.context(req), req.url.split('?')[0])
       });
@@ -508,7 +556,7 @@ export async function buildApp(config: GatewayConfig, opts: BuildOptions = {}): 
       await appScope.register(rateLimit, {
         max: config.APP_VERSION_RATE_LIMIT_PER_MINUTE,
         timeWindow: '1 minute',
-        keyGenerator: (req) => req.ip,
+        keyGenerator: ipRateLimitKey,
         onExceeded: (req) => audit.noteRateLimited(AuditLog.context(req), req.url.split('?')[0])
       });
       await appScope.register(appVersionRoutes, { store: effectiveAppVersions, settings, clock });
@@ -522,7 +570,7 @@ export async function buildApp(config: GatewayConfig, opts: BuildOptions = {}): 
       await contentScope.register(rateLimit, {
         max: config.APP_VERSION_RATE_LIMIT_PER_MINUTE,
         timeWindow: '1 minute',
-        keyGenerator: (req) => req.ip,
+        keyGenerator: ipRateLimitKey,
         onExceeded: (req) => audit.noteRateLimited(AuditLog.context(req), req.url.split('?')[0])
       });
       await contentScope.register(contentReleaseRoutes, { db, blob });
@@ -550,7 +598,7 @@ export async function buildApp(config: GatewayConfig, opts: BuildOptions = {}): 
         max: config.RATE_LIMIT_PER_MINUTE,
         timeWindow: '1 minute',
         // Khóa theo người dùng thay vì IP: người dùng mobile sau NAT nhà mạng dùng chung IP
-        keyGenerator: (req) => req.principal?.id ?? req.ip
+        keyGenerator: (req) => req.principal && !req.principal.anonymous ? req.principal.id : ipRateLimitKey(req)
       });
       await v1.register(chatRoutes, deps);
       await v1.register(speechRoutes, deps);
@@ -576,6 +624,7 @@ export async function buildApp(config: GatewayConfig, opts: BuildOptions = {}): 
       await v1.register(meExportRoutes, deps);
       await v1.register(chatAttachmentRoutes, { ...deps, eligibility: opts.chatEligibility ?? chatEligibility });
       await v1.register(pushTokenRoutes, { ...deps, eligibility: opts.chatEligibility ?? chatEligibility });
+      await v1.register(announcementRoutes, { ...deps, pushAvailable: Boolean(pushProvider) });
     },
     { prefix: '/v1' }
   );
@@ -587,7 +636,7 @@ export async function buildApp(config: GatewayConfig, opts: BuildOptions = {}): 
       await wsScope.register(rateLimit, {
         max: config.WS_RATE_LIMIT_PER_MINUTE,
         timeWindow: '1 minute',
-        keyGenerator: (req) => req.ip,
+        keyGenerator: ipRateLimitKey,
         onExceeded: (req) => audit.noteRateLimited(AuditLog.context(req), '/ws')
       });
       // Tắt Gateway: đóng sạch bằng 1001 TRƯỚC bước đóng mặc định của @fastify/websocket (hook đăng ký trước chạy trước)
@@ -601,7 +650,7 @@ export async function buildApp(config: GatewayConfig, opts: BuildOptions = {}): 
   if (config.CHAT_ENABLED) await app.register(chatBlobRoutes, deps);
 
   // Dự án 5a: khối quản trị /admin/v1 — CHỈ đăng ký khi ADMIN_API_ENABLED (tắt => 404, không có route nào)
-  if (adminAlerts) await app.register(adminRoutes, { ...deps, adminAlerts, prefix: '/admin/v1' });
+  if (adminAlerts) await app.register(adminRoutes, { ...deps, adminAlerts, pushProviderReady: Boolean(pushProvider), kickBroadcasts: broadcastJob.kick, prefix: '/admin/v1' });
 
   return app;
 }
