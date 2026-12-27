@@ -2,6 +2,11 @@ import { CU_CAST } from '@vietlearning/ui/cu';
 import { useT } from './i18n';
 import { haptic, playSfx } from '@vietlearning/shared/audio';
 
+export function AudioUnavailable() {
+  const t = useT();
+  return <span role="status" className="text-sm text-ink-soft">{t('noPictureAudio')}</span>;
+}
+
 /** Âm + rung ngay lúc có kết quả đúng/sai (gọi MỘT lần ở chỗ chốt đáp án, không gọi trong lúc render). */
 export function answerFeedback(correct: boolean): void {
   playSfx(correct ? 'dung' : 'sai');
