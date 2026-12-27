@@ -68,6 +68,22 @@ test('safeEvent chỉ giữ trường cho phép', () => {
   assert.deepEqual(out.exception.values[0].stacktrace.frames[0], { filename: 'apps/gateway/dist/app.js', function: 'f', lineno: 3 });
 });
 
+
+test('safeEvent lọc tên tệp trên từng đoạn đường dẫn, giữ phần cần tìm lỗi', () => {
+  const files = [
+    ['C:\\fixture\\CuTit\\apps\\gateway\\dist\\app.js?rev=1', 'apps/gateway/dist/app.js'],
+    ['/fixture/packages/shared/index.js#rev', 'packages/shared/index.js'],
+    ['/fixture/not-apps/node_modules/mod/index.js', 'node_modules/mod/index.js'],
+    ['/fixture/not-apps/dist/index.js', 'dist/index.js'],
+    ['https://gateway.example/assets/route.js?rev=1', 'https://gateway.example/assets/route.js'],
+    ['node:internal/modules/run_main', 'node:internal/modules/run_main'],
+    ['/fixture/' + 'nested/'.repeat(1000) + 'apps/gateway/dist/app.js', 'apps/gateway/dist/app.js'],
+    ['apps/a.js\ninvalid', '[file]'],
+  ];
+  const safe = safeEvent({ exception: { values: [{ stacktrace: { frames: files.map(([filename]) => ({ filename })) } }] } });
+  assert.deepEqual(safe.exception.values[0].stacktrace.frames.map(({ filename }) => filename), files.map(([, expected]) => expected));
+});
+
 test('EventThrottle: cùng lỗi một lần mỗi khoảng, có trần ngày', () => {
   let t = 0;
   const th = new EventThrottle(1000, 3, () => t);
