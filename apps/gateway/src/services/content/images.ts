@@ -4,7 +4,7 @@ import { Readable } from 'node:stream';
 import type { MediaAsset } from '@vietlearning/contracts/course';
 import type { BlobStore } from '../blob/BlobStore.js';
 import { sniffMedia } from '../feedback/fileSniff.js';
-import { CONTENT_LIMITS } from './limits.js';
+import { CONTENT_LIMITS, contentBytesRemaining } from './limits.js';
 import { fold, WorkflowError } from './workflow.js';
 
 type FluentIndexItem = { fluentName: string; file: string; keywords: string[] };
@@ -56,11 +56,13 @@ export type ImageDraft = Omit<MediaAsset, 'id' | 'reviewed' | 'file'>;
 export const imageFileName = (bytes: Buffer, ext: 'svg' | 'webp') =>
   `${createHash('sha256').update(bytes).digest('hex')}.${ext}`;
 
+export { IMAGE_FILE_RE, mediaFileExists, readMediaFile } from './mediaFiles.js';
+
 export async function storeImage(blob: BlobStore, bytes: Buffer, ext: 'svg' | 'webp', capBytes: number) {
   const file = imageFileName(bytes, ext);
   const key = `content/media/${file}`;
   if (!(await blob.exists(key))) {
-    if (await blob.totalBytes('content/') + bytes.length > capBytes) throw new WorkflowError(413, 'content_storage_full');
+    if (bytes.length > await contentBytesRemaining(blob, capBytes)) throw new WorkflowError(413, 'content_storage_full');
     await blob.put(key, Readable.from(bytes), { contentType: `image/${ext === 'svg' ? 'svg+xml' : ext}`, maxBytes: bytes.length });
   }
   return file;

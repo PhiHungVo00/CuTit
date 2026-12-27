@@ -134,34 +134,38 @@ export class FsBlobStore implements BlobStore {
     return n;
   }
 
-  async totalBytes(prefix = ''): Promise<number> {
+  async totalBytes(prefix = '', { fresh = false } = {}): Promise<number> {
     const now = Date.now();
-    if (this.cache?.prefix === prefix && now - this.cache.at < TTL_MS) return this.cache.value;
+    if (!fresh && this.cache?.prefix === prefix && now - this.cache.at < TTL_MS) return this.cache.value;
     const revision = this.revision;
-    const value = await this.walk(this.root, '', prefix);
+    let value = 0;
+    for await (const entry of this.walk(this.root, '', prefix)) value += entry.bytes;
     if (this.revision === revision) this.cache = { prefix, value, at: now };
     return value;
   }
 
-  private async walk(dir: string, parent: string, prefix: string): Promise<number> {
+  async *listKeys(prefix: string): AsyncGenerator<string> {
+    for await (const entry of this.walk(this.root, '', prefix)) yield entry.key;
+  }
+
+  private async *walk(dir: string, parent: string, prefix: string): AsyncGenerator<{ key: string; bytes: number }> {
     let entries;
     try {
       entries = await readdir(dir, { withFileTypes: true });
     } catch (err) {
-      if ((err as NodeJS.ErrnoException).code === 'ENOENT') return 0;
+      if ((err as NodeJS.ErrnoException).code === 'ENOENT') return;
       throw err;
     }
-    let total = 0;
     for (const e of entries) {
       if (e.name === '.tmp' && !parent) continue;
       const key = parent + e.name;
       if (e.isDirectory()) {
         const nested = `${key}/`;
-        if (nested.startsWith(prefix) || prefix.startsWith(nested)) total += await this.walk(join(dir, e.name), nested, prefix);
+        if (nested.startsWith(prefix) || prefix.startsWith(nested)) yield* this.walk(join(dir, e.name), nested, prefix);
       } else if (e.isFile() && key.startsWith(prefix)) {
-        total += (await this.fileStat(join(dir, e.name)))?.size ?? 0;
+        const info = await this.fileStat(join(dir, e.name));
+        if (info) yield { key, bytes: info.size };
       }
     }
-    return total;
   }
 }

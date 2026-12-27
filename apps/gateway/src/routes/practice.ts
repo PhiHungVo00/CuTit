@@ -18,20 +18,20 @@ import { getSentenceItems } from '@vietlearning/content';
 import type { RouteDeps } from '../app.js';
 import { eq } from 'drizzle-orm';
 import { AdaptivePlacement, PlacementError, type PlacementSession } from '../services/placement/adaptivePlacement.js';
+import { readPlacementBank } from '../services/placement/placementBank.js';
 import { schema } from '../db/client.js';
 import { requireUserId } from '../pipeline/RequestPipeline.js';
 import { parseOr400, respond } from '../lib/validate.js';
 
 /** Các route luyện tập. Hiện vẫn trả dữ liệu MOCK nhưng đã xác thực đầu vào/đầu ra. */
-export const practiceRoutes: FastifyPluginAsync<RouteDeps> = async (server, { pipeline, db, llm }) => {
-  const placement = new AdaptivePlacement();
+export const practiceRoutes: FastifyPluginAsync<RouteDeps> = async (server, { pipeline, db, llm, settings }) => {
   const explainCache = new ExplainCache();
 
   // POST /v1/practice/explain (GĐ2): giải thích câu trả lời bằng LLM, cache theo câu; không có AI => mẫu, mock: true
   server.post('/practice/explain', async (req, reply) => {
     const body = parseOr400(ExplainRequestSchema, req.body, reply);
     if (!body) return reply;
-    if (!llm) return respond(ExplainResponseSchema, { ...mockExplain(body), mock: true, cached: false });
+    if (!llm || await settings.paused('tutor')) return respond(ExplainResponseSchema, { ...mockExplain(body), mock: true, cached: false });
     const key = explainKey(body);
     const hit = explainCache.get(key);
     if (hit) return respond(ExplainResponseSchema, { ...hit, mock: false, cached: true });
@@ -91,7 +91,10 @@ export const practiceRoutes: FastifyPluginAsync<RouteDeps> = async (server, { pi
     // Phiên của người khác: trả như không tồn tại (không lộ là có phiên đó)
     if (row && row.userId !== userId) return reply.status(404).send({ error: 'placement_not_found' });
     try {
-      const { session, step } = placement.advance(row?.stateJson as PlacementSession | undefined, body.sessionId, body.answer);
+      const existing = row?.stateJson as PlacementSession | undefined;
+      const { bank, version } = await readPlacementBank(d, existing ? existing.bankVersion ?? 0 : undefined);
+      const { session, step } = new AdaptivePlacement(bank).advance(existing, body.sessionId, body.answer);
+      session.bankVersion = version;
       const now = new Date();
       const state = { stateJson: session, updatedAt: now, estimateLevel: step.finished ? step.assignedLevel : null, finishedAt: step.finished ? now : null };
       await d.insert(placementSessions).values({ id: body.sessionId, userId, ...state }).onConflictDoUpdate({ target: placementSessions.id, set: state });

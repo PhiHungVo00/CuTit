@@ -15,7 +15,7 @@ export const AppVersionQuerySchema = z.object({
 });
 export type AppVersionQuery = z.infer<typeof AppVersionQuerySchema>;
 
-const NotesSchema = z.object({ vi: z.string().min(1).max(280), en: z.string().min(1).max(280) });
+export const AppVersionNotesSchema = z.object({ vi: z.string().min(1).max(280), en: z.string().min(1).max(280) });
 const HttpsUrlSchema = z.string().url().startsWith('https://');
 const ApkFileSchema = z.object({
   url: HttpsUrlSchema,
@@ -24,19 +24,44 @@ const ApkFileSchema = z.object({
 });
 const VersionStringSchema = z.string().regex(/^\d+\.\d+\.\d+$/);
 
+export const MAINTENANCE_MESSAGE_MAX = 280;
+export const MaintenanceMessageSchema = z
+  .object({
+    vi: z.string().trim().min(1).max(MAINTENANCE_MESSAGE_MAX),
+    en: z.string().trim().min(1).max(MAINTENANCE_MESSAGE_MAX)
+  });
+export type MaintenanceMessage = z.infer<typeof MaintenanceMessageSchema>;
+
+/** Thông báo bảo trì đang bật do chủ app đặt (dùng lại trong GET /v1/app/version, không thêm request mới). */
+export const MaintenanceNoticeSchema = z
+  .object({
+    message: MaintenanceMessageSchema,
+    startsAt: z.string().datetime({ offset: true }),
+    endsAt: z.string().datetime({ offset: true })
+  })
+  .refine((m) => Date.parse(m.startsAt) < Date.parse(m.endsAt), {
+    message: 'endsAt phải sau startsAt',
+    path: ['endsAt']
+  });
+export type MaintenanceNotice = z.infer<typeof MaintenanceNoticeSchema>;
+
 export const AppVersionResponseSchema = z.object({
   channel: AppChannelSchema,
   latestBuild: z.number().int().min(0),
   latestVersion: VersionStringSchema,
   minBuild: z.number().int().min(0),
   status: z.enum(['up_to_date', 'update_available', 'update_required']),
-  notes: NotesSchema.nullable(),
+  notes: AppVersionNotesSchema.nullable(),
   /** Chỉ kênh apk: tệp để app tự tải và cài; null nếu chưa có */
   apkFile: ApkFileSchema.nullable(),
   /** Chỉ kênh apk: trang tải dự phòng (mở bằng trình duyệt khi tự cài lỗi); null nếu chưa có */
   downloadUrl: HttpsUrlSchema.nullable(),
   /** Gợi ý client chờ bao lâu mới hỏi lại (giây) */
-  checkAfterSec: z.number().int().min(300).max(86_400)
+  checkAfterSec: z.number().int().min(300).max(86_400),
+  /** Thông báo bảo trì đã lên lịch hoặc đang diễn ra; null/vắng khi không có */
+  maintenance: MaintenanceNoticeSchema.nullable().optional(),
+  /** true khi chủ app tạm tắt ít nhất một tính năng AI (tutor/stt/tts/vision) máy chủ đang bật */
+  aiPaused: z.boolean().optional()
 });
 export type AppVersionResponse = z.infer<typeof AppVersionResponseSchema>;
 
@@ -59,7 +84,7 @@ const ChannelConfigSchema = z
     minBuild: z.number().int().min(0),
     /** Hạn chót trả 426 (ISO 8601 có múi giờ); null = chặn ngay (chỉ sự cố khẩn) */
     minBuildEnforceAt: z.string().datetime({ offset: true }).nullable(),
-    notes: NotesSchema.nullable(),
+    notes: AppVersionNotesSchema.nullable(),
     downloadUrl: HttpsUrlSchema.nullable(),
     apkFile: ApkFileSchema.nullable()
   })

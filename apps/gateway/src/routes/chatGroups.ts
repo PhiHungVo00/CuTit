@@ -34,13 +34,13 @@ const ReadersQuery = Page.extend({ seq: z.coerce.number().int().positive() });
  * (đủ 18, không khách, có handle, không khóa) TRƯỚC khi đọc body/tham số. userId luôn lấy từ token. Mọi quyền (ai thêm/xóa/đổi tên/đổi vai trò)
  * kiểm trong service sau khi KHÓA dòng cuộc trò chuyện. Tạo nhóm đi qua `POST /chat/conversations` (routes/chatSocial.ts).
  */
-export const chatGroupRoutes: FastifyPluginAsync<ChatGroupDeps> = async (server, { db, config, bus, eligibility: gate, clock }) => {
+export const chatGroupRoutes: FastifyPluginAsync<ChatGroupDeps> = async (server, { settings, db, config, bus, eligibility: gate, clock }) => {
   const eligibility = gate ?? closedChatEligibility;
   const perRoute = { config: { rateLimit: { max: config.CHAT_RATE_LIMIT_PER_MINUTE, timeWindow: '1 minute' } } };
   const softCap = config.GROUP_SOFT_CAP;
 
   server.addHook('preHandler', async (req: FastifyRequest) => {
-    if (!config.CHAT_ENABLED) throw new GatewayError(404, 'chat_disabled', 'Tính năng nhắn tin chưa được bật');
+    if (!(await settings.enabled('chat'))) throw new GatewayError(404, 'chat_disabled', 'Tính năng nhắn tin chưa được bật');
     await assertEligible(await db.get(), eligibility, requireUserId(req));
   });
   const ctx = async (req: FastifyRequest) => ({ userId: requireUserId(req), d: await db.get() });
