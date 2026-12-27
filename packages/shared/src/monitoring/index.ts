@@ -87,9 +87,12 @@ export function scrubText(input: unknown): string {
 /** Tên tệp trong stack: bỏ query và phần thư mục riêng của máy (`/home/ten-nguoi-dung/...`) */
 function scrubFile(file: string): string {
   const clean = file.replace(/[?#].*$/s, '').replace(/\\/g, '/');
-  const inner = /(?:^|\/)((?:apps|packages|node_modules)\/.*)$/.exec(clean);
-  if (inner) return inner[1];
-  return /^(https?|capacitor):\/\//.test(clean) || clean.startsWith('node:') ? clean : clean.split('/').slice(-2).join('/');
+  // Tên tệp trong stack phải nằm trên một dòng; không giữ nội dung lạ sau xuống dòng.
+  if (/[\r\n\u2028\u2029]/u.test(clean)) return '[file]';
+  const parts = clean.split('/');
+  const inner = parts.findIndex((part, i) => i < parts.length - 1 && (part === 'apps' || part === 'packages' || part === 'node_modules'));
+  if (inner >= 0) return parts.slice(inner).join('/');
+  return /^(https?|capacitor):\/\//.test(clean) || clean.startsWith('node:') ? clean : parts.slice(-2).join('/');
 }
 
 interface Frame {
