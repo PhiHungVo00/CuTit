@@ -7,6 +7,7 @@ import { loadConfig } from '../dist/config.js';
 import { buildApp } from '../dist/app.js';
 import { createAppVersionStore } from '../dist/services/appVersion/store.js';
 import { computeStatus, updateGate } from '../dist/services/appVersion/updateGate.js';
+import { buildAllowed } from '../dist/services/realtime/auth.js';
 
 const ORIGIN = 'http://localhost:3000';
 const SHA = 'a'.repeat(64);
@@ -220,4 +221,63 @@ test('rate limit /v1/app/version: request thứ 31 cùng IP trong một phút �
   let last;
   for (let i = 0; i < 31; i++) last = await a.inject({ method: 'GET', url: '/v1/app/version?channel=web&build=1' });
   assert.equal(last.statusCode, 429);
+});
+
+test('kênh rn: app-versions.json cũ không có rn vẫn hợp lệ và không chặn ai', async () => {
+  const a = await app(makeCfg({ apk: channel({ latestBuild: 10, latestVersion: '0.0.10', minBuild: 5 }) }));
+  const v = await a.inject({ method: 'GET', url: '/v1/app/version?channel=rn&build=1' });
+  assert.equal(v.statusCode, 200);
+  assert.equal(v.json().channel, 'rn');
+  assert.equal(v.json().status, 'up_to_date');
+  assert.equal(v.json().minBuild, 0);
+  assert.equal(v.json().latestBuild, 0);
+  assert.equal(v.json().apkFile, null);
+  assert.equal(v.json().downloadUrl, null);
+  const blocked = await a.inject({ method: 'GET', url: '/v1/quota', headers: { 'x-app-build': '1', 'x-app-channel': 'rn' } });
+  assert.notEqual(blocked.statusCode, 426);
+});
+
+test('kênh rn: nhận apkFile/downloadUrl, kiểm host APK_DOWNLOAD_HOSTS, chặn 426 và WS buildAllowed độc lập', async () => {
+  const dlUrl = 'https://dl.example.com/rn';
+  const a = await app(
+    makeCfg({
+      apk: channel({ latestBuild: 10, latestVersion: '0.0.10', minBuild: 5 }),
+      rn: channel({ latestBuild: 8, latestVersion: '0.0.8', minBuild: 4, apkFile, downloadUrl: dlUrl })
+    })
+  );
+  const v = await a.inject({ method: 'GET', url: '/v1/app/version?channel=rn&build=3' });
+  assert.equal(v.statusCode, 200);
+  assert.equal(v.json().channel, 'rn');
+  assert.equal(v.json().status, 'update_required');
+  assert.deepEqual(v.json().apkFile, apkFile);
+  assert.equal(v.json().downloadUrl, dlUrl);
+
+  const blocked = await a.inject({ method: 'GET', url: '/v1/quota', headers: { 'x-app-build': '3', 'x-app-channel': 'rn' } });
+  assert.equal(blocked.statusCode, 426);
+  assert.deepEqual(blocked.json(), { error: 'app_update_required', minBuild: 4, channel: 'rn' });
+  assert.notEqual((await a.inject({ method: 'GET', url: '/v1/quota', headers: { 'x-app-build': '4', 'x-app-channel': 'rn' } })).statusCode, 426);
+  // rn >= 4 không bị ảnh hưởng bởi apk minBuild = 5
+  assert.notEqual((await a.inject({ method: 'GET', url: '/v1/quota', headers: { 'x-app-build': '4', 'x-app-channel': 'rn' } })).statusCode, 426);
+  assert.equal((await a.inject({ method: 'GET', url: '/v1/quota', headers: { 'x-app-build': '4', 'x-app-channel': 'apk' } })).statusCode, 426);
+
+  // host lạ ở rn.apkFile bị từ chối khi khởi động
+  const evil = { ...apkFile, url: 'https://evil.example/rn.apk' };
+  await assert.rejects(() => app(makeCfg({ rn: channel({ apkFile: evil }) })));
+
+  // WS buildAllowed với kênh rn (có ân hạn + không truyền kênh)
+  const NOW = Date.parse('2026-12-27T00:00:00Z');
+  const file = writeCfg(
+    makeCfg({
+      web: channel({ latestBuild: 10, minBuild: 5 }),
+      play: channel({ latestBuild: 10, minBuild: 5 }),
+      apk: channel({ latestBuild: 10, minBuild: 5 }),
+      rn: channel({ latestBuild: 10, minBuild: 3, minBuildEnforceAt: new Date(NOW + 3_600_000).toISOString() })
+    })
+  );
+  const store = createAppVersionStore({ file, ttlMs: 0, apkHosts: [] });
+  assert.equal(buildAllowed(store, 2, 'rn', NOW), true); // còn ân hạn
+  assert.equal(buildAllowed(store, 2, 'rn', NOW + 3_600_000), false); // hết ân hạn
+  assert.equal(buildAllowed(store, 3, 'rn', NOW + 3_600_000), true); // = minBuild
+  assert.equal(buildAllowed(store, 4, undefined, NOW), true); // rn chưa bị chặn
+  assert.equal(buildAllowed(store, 2, undefined, NOW + 3_600_000), false); // cả 4 kênh đều chặn
 });

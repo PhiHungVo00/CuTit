@@ -155,6 +155,8 @@ test('bản app quá cũ → 4426 (theo kênh); còn ân hạn thì cho qua', as
   // không nói kênh: chỉ chặn khi nhỏ hơn mọi kênh (dữ liệu hello không có kênh)
   assert.equal(await closeOf(s.connect(u.id, { build: 5 })), 4426);
   assert.equal((await s.ready(u.id, { build: 25 })).helloOk.t, 'hello_ok');
+  // tệp không có kênh rn ⇒ không chặn ?channel=rn
+  assert.equal((await s.ready(u.id, { build: 1, query: '?channel=rn' })).helloOk.t, 'hello_ok');
 });
 
 test('auth_expiring ≈60 giây trước hạn; gửi auth mới thì tiếp tục, không gia hạn → 4401', async () => {
