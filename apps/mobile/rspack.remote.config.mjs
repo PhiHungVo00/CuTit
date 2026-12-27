@@ -5,6 +5,9 @@ import * as Repack from '@callstack/repack';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const localNodeModules = path.resolve(__dirname, 'node_modules');
+const platform = process.env.CUTIT_REMOTE_PLATFORM ?? 'android';
+if (platform !== 'android' && platform !== 'ios') throw new Error('Unsupported remote platform');
+const outDir = platform === 'ios' ? 'build/remote-ios' : 'build/remote';
 
 // Rspack build mode production (thay process.env.NODE_ENV thành 'production'
 // trong bundle), nên Babel/SWC cũng phải biên dịch JSX ở chế độ production.
@@ -21,7 +24,7 @@ process.env.BABEL_ENV = 'production';
  * Tên tệp đều có tiền tố `exercise.` để không đụng host (index.bundle).
  */
 export default Repack.defineRspackConfig({
-  name: 'android',
+  name: platform,
   context: __dirname,
   entry: {},
   mode: 'production',
@@ -45,7 +48,7 @@ export default Repack.defineRspackConfig({
     ],
   },
   output: {
-    path: path.resolve(__dirname, 'build/remote'),
+    path: path.resolve(__dirname, outDir),
     filename: 'exercise.container.bundle',
     chunkFilename: 'exercise.[name].chunk.bundle',
     publicPath: 'noop:///',
@@ -80,7 +83,7 @@ export default Repack.defineRspackConfig({
       manifest: false,
     }),
     new Repack.RepackPlugin({
-      platform: 'android',
+      platform,
       logger: { console: true },
     }),
   ],

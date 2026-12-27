@@ -123,13 +123,19 @@ RCT_EXPORT_MODULE()
 - (dispatch_queue_t)methodQueue { return dispatch_get_main_queue(); }
 
 - (NSDictionary *)constantsToExport {
-  NSString *url = [[NSBundle mainBundle] objectForInfoDictionaryKey:@"CuTitGatewayURL"];
+  NSBundle *bundle = [NSBundle mainBundle];
+  NSString *url = [bundle objectForInfoDictionaryKey:@"CuTitGatewayURL"];
+  NSString *versionName = [bundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"];
+  NSString *versionCode = [bundle objectForInfoDictionaryKey:@"CFBundleVersion"];
 #if DEBUG
   if (!url.length) url = @"http://localhost:4030";
-  return @{@"gatewayUrl": url, @"debugBuild": @YES};
+  BOOL debugBuild = YES;
 #else
-  return @{@"gatewayUrl": url ?: @"", @"debugBuild": @NO};
+  BOOL debugBuild = NO;
 #endif
+  // Xcode CURRENT_PROJECT_VERSION là số nguyên, như Android versionCode.
+  return @{@"gatewayUrl": url ?: @"", @"debugBuild": @(debugBuild),
+           @"versionCode": versionCode ?: @"", @"versionName": versionName ?: @""};
 }
 
 - (NSDictionary *)query:(NSString *)name {

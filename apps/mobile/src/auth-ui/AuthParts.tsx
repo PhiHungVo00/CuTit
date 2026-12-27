@@ -18,10 +18,10 @@ export const authColors = {
   headerInk: '#3f514a',
 };
 export const fonts = {
-  display: 'Baloo2_800ExtraBold',
-  sans: 'BeVietnamPro_400Regular',
-  sansBold: 'BeVietnamPro_700Bold',
-  sansHeavy: 'BeVietnamPro_800ExtraBold',
+  display: theme.fonts.display,
+  sans: theme.fonts.body,
+  sansBold: theme.fonts.bodyBold,
+  sansHeavy: theme.fonts.bodyExtraBold,
 };
 
 export function AuthCard({ children }: { children: ReactNode }) {

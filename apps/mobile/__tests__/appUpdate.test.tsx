@@ -8,6 +8,7 @@ const mockNativeConfig: { versionCode?: unknown; versionName?: unknown; debugBui
   debugBuild: true,
 };
 let mockLang: 'vi' | 'en' = 'vi';
+let mockPlatform: 'android' | 'ios' = 'android';
 
 jest.mock('react-native', () => ({
   Animated: {
@@ -34,6 +35,7 @@ jest.mock('react-native', () => ({
       return mockNativeConfig;
     },
   },
+  Platform: { get OS() { return mockPlatform; } },
   Pressable: 'Pressable',
   StyleSheet: { create: <T,>(styles: T): T => styles, hairlineWidth: 1 },
   Text: 'Text',
@@ -57,7 +59,7 @@ jest.mock('../src/more/deviceSettings', () => ({
 }));
 
 import { readServiceStatus } from '../src/shell/serviceStatus';
-import { getAppBuild, getAppVersion } from '../src/update/appInfo';
+import { getAppBuild, getAppVersion, getNativeAppBuild } from '../src/update/appInfo';
 import { isBusy } from '../src/update/busy';
 import { ForcedUpdate } from '../src/update/ForcedUpdate';
 import {
@@ -188,6 +190,7 @@ const renderText = (tree: ReactTestRenderer): string =>
 
 beforeEach(() => {
   mockLang = 'vi';
+  mockPlatform = 'android';
   mockNativeConfig.versionCode = 42;
   mockNativeConfig.versionName = '1.2.3';
   jest.clearAllMocks();
@@ -201,6 +204,14 @@ describe('appInfo, safeHttpsUrl, busy', () => {
     mockNativeConfig.versionName = '';
     expect(getAppBuild()).toBe(0);
     expect(getAppVersion()).toBe('0.0.0');
+  });
+
+  it('iOS đọc metadata thật nhưng không buộc tải APK Android', () => {
+    mockPlatform = 'ios';
+    mockNativeConfig.versionCode = '42';
+    expect(getNativeAppBuild()).toBe(42);
+    expect(getAppVersion()).toBe('1.2.3');
+    expect(getAppBuild()).toBe(0);
   });
 
   it('safeHttpsUrl chỉ cho phép https hợp lệ không kèm userinfo', () => {
