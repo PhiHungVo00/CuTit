@@ -34,10 +34,9 @@ const ReadersQuery = Page.extend({ seq: z.coerce.number().int().positive() });
  * (đủ 18, không khách, có handle, không khóa) TRƯỚC khi đọc body/tham số. userId luôn lấy từ token. Mọi quyền (ai thêm/xóa/đổi tên/đổi vai trò)
  * kiểm trong service sau khi KHÓA dòng cuộc trò chuyện. Tạo nhóm đi qua `POST /chat/conversations` (routes/chatSocial.ts).
  */
-export const chatGroupRoutes: FastifyPluginAsync<ChatGroupDeps> = async (server, { settings, db, config, bus, eligibility: gate, clock }) => {
+export const chatGroupRoutes: FastifyPluginAsync<ChatGroupDeps> = async (server, { settings, db, bus, eligibility: gate, clock }) => {
   const eligibility = gate ?? closedChatEligibility;
-  const perRoute = { config: { rateLimit: { max: config.CHAT_RATE_LIMIT_PER_MINUTE, timeWindow: '1 minute' } } };
-  const softCap = config.GROUP_SOFT_CAP;
+  const perRoute = { config: { rateLimit: { max: async () => (await settings.read()).effective.CHAT_RATE_LIMIT_PER_MINUTE, timeWindow: '1 minute' } } };
 
   server.addHook('preHandler', async (req: FastifyRequest) => {
     if (!(await settings.enabled('chat'))) throw new GatewayError(404, 'chat_disabled', 'Tính năng nhắn tin chưa được bật');
@@ -58,7 +57,8 @@ export const chatGroupRoutes: FastifyPluginAsync<ChatGroupDeps> = async (server,
     const p = parseOr400(ConversationIdParamsSchema, req.params, reply);
     const body = parseOr400(GroupMemberChangeSchema, req.body, reply);
     if (!p || !body) return reply;
-    await addMembers(d, bus, userId, p.id, body.memberIds, { gate: eligibility, softCap, now: clock() });
+    const { effective } = await settings.read();
+    await addMembers(d, bus, userId, p.id, body.memberIds, { gate: eligibility, softCap: effective.GROUP_SOFT_CAP, now: clock() });
     return reply.code(204).send();
   });
 

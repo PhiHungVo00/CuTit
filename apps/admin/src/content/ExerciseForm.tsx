@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { Button } from '@vietlearning/ui';
-import { DIALECT_DICTIONARY, HONORIFIC_PAIRS_20 } from '@vietlearning/content';
-import { ExerciseRefSchema, TRACE_GLYPHS, type ContentKind, type ExerciseRef } from '@vietlearning/contracts/course';
+import { ExerciseRefSchema, TRACE_GLYPHS, type AuthoringContentKind, type ContentKind, type ExerciseRef } from '@vietlearning/contracts/course';
 import { useI18n } from '../i18n';
 import type { ContentApi } from './api';
 import { exerciseLabels, kindLabels, toneLabels } from './labels';
@@ -13,7 +12,8 @@ const directRefs = {
   meaning: ['word', 'word'], listen: ['word', 'word'], fill: ['sentence', 'sentence'],
   build: ['sentence', 'sentence'], speak: ['sentence', 'sentence'], situation: ['situation', 'situation'],
   story: ['story', 'story'], assemble: ['syllable', 'syllable'],
-} as const satisfies Partial<Record<ExerciseType, readonly [ContentKind, string]>>;
+  pronoun: ['honorific_pair', 'pair'], dialect: ['dialect_entry', 'entry'],
+} as const satisfies Partial<Record<ExerciseType, readonly [AuthoringContentKind, string]>>;
 
 const targetKinds = {
   teach: ['word', 'syllable', 'letter', 'rime'],
@@ -21,7 +21,7 @@ const targetKinds = {
   listenPick: ['syllable', 'letter', 'rime'],
 } as const satisfies Partial<Record<ExerciseType, readonly ContentKind[]>>;
 
-export function linkedContent(ref: ExerciseRef): { kind: ContentKind; id: string } | undefined {
+export function linkedContent(ref: ExerciseRef): { kind: AuthoringContentKind; id: string } | undefined {
   if ('target' in ref) return ref.target;
   const link = directRefs[ref.type as keyof typeof directRefs];
   return link ? { kind: link[0], id: (ref as unknown as Record<string, string>)[link[1]] } : undefined;
@@ -59,10 +59,7 @@ function ExerciseOptions({ api, type, onAdd }: { api: ContentApi; type: Exercise
   const kind = target ?? direct?.[0];
   const input = { type, ...values, ...(target ? { target: { kind: target, id } } : direct ? { [direct[1]]: id } : {}) };
   const parsed = ExerciseRefSchema.safeParse(input);
-  const pairOptions = HONORIFIC_PAIRS_20.map((pair) => [pair.id, `${pair.speaker} – ${pair.listener}`] as const);
   const region = values.region === 'south' ? 'south' : 'central';
-  const dialectOptions = DIALECT_DICTIONARY.filter((item) => item[region] !== item.north)
-    .map((item) => [item.id, `${item.north} → ${item[region]}`] as const);
 
   const set = (name: string, value: unknown) => setValues((before) => ({ ...before, [name]: value }));
   const select = (name: string, label: string, options: readonly (readonly [string, string])[]) =>
@@ -79,8 +76,6 @@ function ExerciseOptions({ api, type, onAdd }: { api: ContentApi; type: Exercise
         {targets.map((value) => <option key={value} value={value}>{t(kindLabels[value])}</option>)}
       </select>
     </label>}
-    {kind && <ReferenceInput key={kind} api={api} kinds={kind} label={t(kindLabels[kind]).toLocaleLowerCase(lang)}
-      value={id} onChange={setId} onPending={setPending} required />}
     {type === 'meaning' && select('dir', t('unitsDirection'), [['vi-en', t('unitsViEn')], ['en-vi', t('unitsEnVi')]])}
     {type === 'fill' && <label>{t('unitsBlank')}
       <input type="number" min={1} step={1} value={typeof values.blank === 'number' ? values.blank + 1 : ''}
@@ -91,15 +86,20 @@ function ExerciseOptions({ api, type, onAdd }: { api: ContentApi; type: Exercise
       {select('tone', t('fieldTone'), Object.entries(toneLabels).map(([value, name]) => [value, t(name)]))}
     </>}
     {type === 'trace' && select('glyph', t('unitsGlyph'), TRACE_GLYPHS.map((glyph) => [glyph, glyph in toneLabels ? t(toneLabels[glyph as keyof typeof toneLabels]) : glyph]))}
-    {type === 'pronoun' && select('pair', t('unitsPair'), pairOptions)}
-    {type === 'dialect' && <>
+    {type === 'dialect' &&
       <label>{t('unitsRegion')}
-        <select value={region} onChange={(event) => setValues((before) => ({ ...before, entry: undefined, region: event.target.value }))}>
+        <select value={region} onChange={(event) => {
+          set('region', event.target.value);
+          setId(undefined);
+          setPending(false);
+        }}>
           <option value="central">{t('unitsCentral')}</option><option value="south">{t('unitsSouth')}</option>
         </select>
-      </label>
-      {select('entry', t('unitsDialect'), dialectOptions)}
-    </>}
+      </label>}
+    {kind && <ReferenceInput key={type === 'dialect' ? region : kind} api={api} kinds={kind}
+      label={t(type === 'pronoun' ? 'unitsPair' : type === 'dialect' ? 'unitsDialect' : kindLabels[kind]).toLocaleLowerCase(lang)}
+      approvedOnly={type === 'pronoun' || type === 'dialect'} dialectRegion={type === 'dialect' ? region : undefined}
+      value={id} onChange={setId} onPending={setPending} required />}
     <Button type="button" variant="secondary" disabled={!parsed.success || pending}
       onClick={() => { if (parsed.success) onAdd(parsed.data); }}>{t('unitsAddExercise')}</Button>
   </>;

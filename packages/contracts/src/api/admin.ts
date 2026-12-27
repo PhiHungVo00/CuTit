@@ -243,7 +243,8 @@ export const AdminFeatureKeySchema = z.enum([
   'chat', 'liveCall', 'privateEvents', 'friendChallenges', 'diligence', 'push',
   'tutor', 'stt', 'tts', 'vision', 'aiImport', 'privateEventSharing',
   'tutorCards', 'tutorQuiz', 'tutorQuickReplies', 'messagePush', 'callPush',
-  'broadcastPush', 'friendCalls', 'chatImages', 'chatVoice', 'googleSignIn'
+  'broadcastPush', 'friendCalls', 'chatImages', 'chatVoice', 'googleSignIn',
+  'liveVideo', 'friendVoiceCalls', 'friendVideoCalls', 'visionCamera', 'visionChatImage'
 ]);
 export type AdminFeatureKey = z.infer<typeof AdminFeatureKeySchema>;
 
@@ -266,7 +267,13 @@ const AdditionalRuntimeLimitsSchema = z.object({
   MAIL_DAILY_CAP: Count,
   MAIL_USER_DAILY_CAP: Count,
   CALL_MAX_PARTICIPANTS: z.number().int().min(2).max(6),
-  BROADCAST_MAX_PER_DAY: Count
+  BROADCAST_MAX_PER_DAY: Count,
+  GROUP_SOFT_CAP: z.number().int().min(1),
+  CHAT_RATE_LIMIT_PER_MINUTE: z.number().int().min(1),
+  FRIEND_INVITE_RATE_LIMIT_PER_MINUTE: z.number().int().min(1),
+  FEEDBACK_IP_PER_HOUR: z.number().int().min(1),
+  MAIL_RESET_RESERVE_RATIO: z.number().min(0).max(0.9),
+  AUTH_RATE_LIMIT_PER_MINUTE: z.number().int().min(1)
 });
 const AllRuntimeLimitsSchema = RuntimeLimitsSchema.merge(AdditionalRuntimeLimitsSchema);
 export const AdminRuntimeLimitKeySchema = AllRuntimeLimitsSchema.keyof();
@@ -288,7 +295,12 @@ const AdditionalFeaturesSchema = z.object({
   friendCalls: z.boolean(),
   chatImages: z.boolean(),
   chatVoice: z.boolean(),
-  googleSignIn: z.boolean()
+  googleSignIn: z.boolean(),
+  liveVideo: z.boolean(),
+  friendVoiceCalls: z.boolean(),
+  friendVideoCalls: z.boolean(),
+  visionCamera: z.boolean(),
+  visionChatImage: z.boolean()
 });
 const AllFeaturesSchema = FeaturesSchema.merge(AdditionalFeaturesSchema);
 // Gateway cũ không gửi các trường mới. UI chỉ cho sửa những trường Gateway thực sự trả về.
@@ -360,6 +372,8 @@ const OverridesSchema = AllRuntimeLimitsSchema.extend({
   tutorCards: Off, tutorQuiz: Off, tutorQuickReplies: Off,
   messagePush: Off, callPush: Off, broadcastPush: Off, friendCalls: Off,
   chatImages: Off, chatVoice: Off, googleSignIn: Off,
+  liveVideo: Off, friendVoiceCalls: Off, friendVideoCalls: Off,
+  visionCamera: Off, visionChatImage: Off,
   appVersions: AppVersionsOverridesSchema,
   maintenance: AdminMaintenanceSchema
 }).partial().strip();
@@ -380,6 +394,8 @@ export const AdminSettingsUpdateSchema = z.object({
   tutorCards: Off.nullish(), tutorQuiz: Off.nullish(), tutorQuickReplies: Off.nullish(),
   messagePush: Off.nullish(), callPush: Off.nullish(), broadcastPush: Off.nullish(), friendCalls: Off.nullish(),
   chatImages: Off.nullish(), chatVoice: Off.nullish(), googleSignIn: Off.nullish(),
+  liveVideo: Off.nullish(), friendVoiceCalls: Off.nullish(), friendVideoCalls: Off.nullish(),
+  visionCamera: Off.nullish(), visionChatImage: Off.nullish(),
   LIVE_MAX_SESSIONS_PER_DAY: Count.nullish(),
   MAX_CHAT_TURNS_PER_DAY: Count.nullish(),
   MAX_LLM_TOKENS_PER_DAY: Count.nullish(),
@@ -390,6 +406,12 @@ export const AdminSettingsUpdateSchema = z.object({
   MAIL_USER_DAILY_CAP: Count.nullish(),
   CALL_MAX_PARTICIPANTS: z.number().int().min(2).max(6).nullish(),
   BROADCAST_MAX_PER_DAY: Count.nullish(),
+  GROUP_SOFT_CAP: z.number().int().min(1).nullish(),
+  CHAT_RATE_LIMIT_PER_MINUTE: z.number().int().min(1).nullish(),
+  FRIEND_INVITE_RATE_LIMIT_PER_MINUTE: z.number().int().min(1).nullish(),
+  FEEDBACK_IP_PER_HOUR: z.number().int().min(1).nullish(),
+  MAIL_RESET_RESERVE_RATIO: z.number().min(0).max(0.9).nullish(),
+  AUTH_RATE_LIMIT_PER_MINUTE: z.number().int().min(1).nullish(),
   appVersions: AppVersionsUpdateSchema.optional(),
   maintenance: AdminMaintenanceSchema.nullish()
 }).strict().refine((body) => Object.keys(body).length > 0);
@@ -425,6 +447,14 @@ export const AdminMetricsSchema = z.object({
   })),
   social: z.object({ friendships: Count, messages7d: Count, calls7d: Count, relaySeconds7d: Count, openChatReports: Count, activeRestrictions: Count }),
   openFeedback: Count,
+  feedbackHandled: z.object({ last7d: Count, last30d: Count }).optional(),
+  messagesByKind7d: z.object({ dm: Count, group: Count }).optional(),
+  ttsQuota: z.object({
+    accountLimit: Count,
+    guestLimit: Count,
+    highestAccountUse: Count,
+    highestGuestUse: Count
+  }).optional(),
   pushDevices: Count,
   storage: z.object({
     feedbackFiles: Count,
@@ -578,6 +608,7 @@ export const AUDIT_ACTIONS = [
   'content.deprecate',
   'settings.update',
   'content.import.queue',
+  'content.import.retry',
   'content.import.accept',
   'event.create', 'event.submit', 'event.approve', 'event.publish', 'event.cancel',
   'broadcast.create', 'broadcast.update', 'broadcast.preview', 'broadcast.send_now', 'broadcast.schedule', 'broadcast.cancel',
@@ -655,6 +686,7 @@ export const AdminContentJobItemSchema = z.object({
   format: ContentJobFormatSchema.nullable(),
   error: z.string().max(CONTENT_JOB_ERROR_MAX).nullable(),
   createdByShort: z.string().min(1).max(16).nullable(),
+  retried: z.boolean().optional(),
   createdAt: IsoDate,
   updatedAt: IsoDate
 });
@@ -665,3 +697,9 @@ export const AdminContentJobsResponseSchema = z.object({
   nextCursor: z.string().nullable()
 });
 export type AdminContentJobsResponse = z.infer<typeof AdminContentJobsResponseSchema>;
+
+export const AdminHealthProbeSchema = z.object({
+  gateway: z.literal('healthy'),
+  database: z.enum(['healthy', 'db_unavailable']),
+  timestamp: IsoDate
+});

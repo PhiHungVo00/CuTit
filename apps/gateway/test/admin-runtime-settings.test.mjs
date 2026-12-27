@@ -90,3 +90,45 @@ test('addUsage và refundFor tôn trọng ghi đè trần chung lúc chạy; liv
     (err) => err?.code === 'quota_exceeded' && err?.details?.scope === 'global'
   );
 });
+
+test('công tắc tách riêng (liveVideo, friendVoice/VideoCalls, visionCamera/ChatImage) và trần mới chỉ hạ trong trần env', async () => {
+  const ctx = setup({
+    liveCall: false,
+    vision: false,
+    friendVoiceCalls: false,
+    friendVideoCalls: false,
+    GROUP_SOFT_CAP: 99999,
+    CHAT_RATE_LIMIT_PER_MINUTE: 99999,
+    FRIEND_INVITE_RATE_LIMIT_PER_MINUTE: 99999,
+    FEEDBACK_IP_PER_HOUR: 99999,
+    MAIL_RESET_RESERVE_RATIO: 0.9,
+    AUTH_RATE_LIMIT_PER_MINUTE: 99999
+  });
+  const { effective, ceilings } = await ctx.settings.read();
+  assert.equal(effective.liveVideo, false);
+  assert.equal(effective.visionCamera, false);
+  assert.equal(effective.visionChatImage, false);
+  assert.equal(effective.friendCalls, false);
+  assert.equal(effective.callPush, false);
+  assert.equal(effective.GROUP_SOFT_CAP, ceilings.GROUP_SOFT_CAP);
+  assert.equal(effective.CHAT_RATE_LIMIT_PER_MINUTE, ceilings.CHAT_RATE_LIMIT_PER_MINUTE);
+  assert.equal(effective.FRIEND_INVITE_RATE_LIMIT_PER_MINUTE, ceilings.FRIEND_INVITE_RATE_LIMIT_PER_MINUTE);
+  assert.equal(effective.FEEDBACK_IP_PER_HOUR, ceilings.FEEDBACK_IP_PER_HOUR);
+  assert.equal(effective.MAIL_RESET_RESERVE_RATIO, ceilings.MAIL_RESET_RESERVE_RATIO);
+  assert.equal(effective.AUTH_RATE_LIMIT_PER_MINUTE, ceilings.AUTH_RATE_LIMIT_PER_MINUTE);
+
+  assert.equal(ctx.settings.invalidKey({ GROUP_SOFT_CAP: ceilings.GROUP_SOFT_CAP }), 'GROUP_SOFT_CAP');
+  assert.equal(ctx.settings.invalidKey({ GROUP_SOFT_CAP: 5 }), undefined);
+  assert.equal(ctx.settings.invalidKey({ MAIL_RESET_RESERVE_RATIO: ceilings.MAIL_RESET_RESERVE_RATIO }), 'MAIL_RESET_RESERVE_RATIO');
+  assert.equal(ctx.settings.invalidKey({ MAIL_RESET_RESERVE_RATIO: 0.1 }), undefined);
+  assert.equal(ctx.settings.invalidKey({ AUTH_RATE_LIMIT_PER_MINUTE: ceilings.AUTH_RATE_LIMIT_PER_MINUTE }), 'AUTH_RATE_LIMIT_PER_MINUTE');
+  assert.equal(ctx.settings.invalidKey({ AUTH_RATE_LIMIT_PER_MINUTE: 2 }), undefined);
+
+  // Tắt một trong hai loại gọi bạn bè vẫn giữ friendCalls bật.
+  const onlyVideo = setup({ friendVoiceCalls: false });
+  const effVideo = (await onlyVideo.settings.read()).effective;
+  assert.equal(effVideo.friendVoiceCalls, false);
+  assert.equal(effVideo.friendVideoCalls, true);
+  assert.equal(effVideo.friendCalls, true);
+  assert.equal(effVideo.callPush, true);
+});

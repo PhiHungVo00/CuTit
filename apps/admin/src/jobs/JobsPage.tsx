@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Button } from '@vietlearning/ui';
-import type { AdminClient } from '@vietlearning/api-client/admin';
+import { AdminRequestError, type AdminClient } from '@vietlearning/api-client/admin';
 import {
   ContentJobKindSchema,
   ContentJobStatusSchema,
@@ -15,18 +15,41 @@ type Status = AdminContentJobItem['status'];
 const statusChip = (s: Status) =>
   s === 'ready' || s === 'accepted' ? 'chip st-done' : s === 'failed' ? 'chip st-warn' : 'chip st-in_progress';
 
-/** Danh sách việc nền content_jobs (chỉ đọc, chỉ chủ app): loại, trạng thái, lỗi rút gọn, thời gian. */
+const retryCopy = {
+  vi: {
+    action: 'Thao tác', retry: 'Chạy lại', file: 'Chọn lại tệp nguồn cùng định dạng',
+    queued: 'Đã xếp lượt chạy lại vào hàng chờ.', unsupported: 'Máy chủ chưa hỗ trợ.',
+    conflict: 'Việc này đã được chạy lại hoặc không còn ở trạng thái lỗi.',
+    mismatch: 'Hãy chọn tệp cùng định dạng với việc bị lỗi.', gone: 'Không tìm thấy việc nền.'
+  },
+  en: {
+    action: 'Action', retry: 'Retry job', file: 'Select the source file in the same format',
+    queued: 'The retry has been queued.', unsupported: 'The server does not support this yet.',
+    conflict: 'This job has already been retried or is no longer failed.',
+    mismatch: 'Select a file in the same format as the failed job.', gone: 'The job was not found.'
+  }
+};
+
 export function JobsPage({ client }: { client: AdminClient }) {
-  const { t } = useI18n();
+  const { lang, t } = useI18n();
+  const copy = retryCopy[lang];
   const [kind, setKind] = useState<Kind | ''>('');
   const [status, setStatus] = useState<Status | ''>('');
   const [items, setItems] = useState<AdminContentJobItem[]>([]);
   const [cursor, setCursor] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState<{ text: string; after: string | null } | null>(null);
+  const [retrying, setRetrying] = useState(false);
+  const [retryNotice, setRetryNotice] = useState<{ success: boolean; text: string } | null>(null);
+  const [retryUnsupported, setRetryUnsupported] = useState(false);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const selectedJob = useRef<AdminContentJobItem | null>(null);
+  const submitting = useRef(false);
   const seq = useRef(0);
   const tRef = useRef(t);
   tRef.current = t;
+  const copyRef = useRef(copy);
+  copyRef.current = copy;
 
   const load = useCallback(
     async (after: string | null) => {
@@ -47,7 +70,10 @@ export function JobsPage({ client }: { client: AdminClient }) {
         });
         setCursor(r.nextCursor);
       } catch (e) {
-        if (mine === seq.current) setFailed({ text: errorText(tRef.current, e), after });
+        if (mine === seq.current) {
+          const text = e instanceof AdminRequestError && e.status === 404 ? copyRef.current.unsupported : errorText(tRef.current, e);
+          setFailed({ text, after });
+        }
       } finally {
         if (mine === seq.current) setLoading(false);
       }
@@ -61,6 +87,34 @@ export function JobsPage({ client }: { client: AdminClient }) {
     void load(null);
   }, [load]);
 
+  async function retryJob(file: File) {
+    const job = selectedJob.current;
+    if (!job || submitting.current) return;
+    submitting.current = true;
+    setRetrying(true);
+    setRetryNotice(null);
+    try {
+      await client.retryContentJob(job.id, file);
+      setItems((old) => old.map((item) => item.id === job.id ? { ...item, retried: true } : item));
+      setRetryNotice({ success: true, text: copy.queued });
+    } catch (e) {
+      let message = errorText(tRef.current, e);
+      if (e instanceof AdminRequestError) {
+        if (e.code === 'job_not_found') message = copy.gone;
+        else if (e.status === 404) {
+          message = copy.unsupported;
+          setRetryUnsupported(true);
+        } else if (e.code === 'job_not_retryable') message = copy.conflict;
+        else if (e.code === 'retry_format_mismatch') message = copy.mismatch;
+      }
+      setRetryNotice({ success: false, text: message });
+    } finally {
+      submitting.current = false;
+      setRetrying(false);
+    }
+  }
+
+  const hasRetry = Boolean(client.retryContentJob);
   return (
     <section aria-labelledby="jobs-h" className="ops-panel">
       <header className="ops-panel-title">
@@ -91,6 +145,14 @@ export function JobsPage({ client }: { client: AdminClient }) {
           {failed.text} <button type="button" className="linklike" onClick={() => void load(failed.after)}>{t('retry')}</button>
         </div>
       ) : null}
+      {retryNotice && <p role={retryNotice.success ? 'status' : 'alert'} className={retryNotice.success ? 'muted' : 'error'}>{retryNotice.text}</p>}
+      {hasRetry && (
+        <input hidden ref={fileInput} type="file" aria-label={copy.file} onChange={(event) => {
+          const file = event.currentTarget.files?.[0];
+          event.currentTarget.value = '';
+          if (file) void retryJob(file);
+        }} />
+      )}
       {items.length > 0 ? (
         <div className="scroll-x">
           <table>
@@ -101,6 +163,7 @@ export function JobsPage({ client }: { client: AdminClient }) {
                 <th scope="col">{t('jobsColError')}</th>
                 <th scope="col">{t('jobsColTime')}</th>
                 <th scope="col">{t('jobsColActor')}</th>
+                {hasRetry && <th scope="col">{copy.action}</th>}
               </tr>
             </thead>
             <tbody>
@@ -123,6 +186,19 @@ export function JobsPage({ client }: { client: AdminClient }) {
                     ) : null}
                   </td>
                   <td className="small muted">{job.createdByShort ?? '—'}</td>
+                  {hasRetry && (
+                    <td>
+                      {job.status === 'failed' && job.kind === 'import' && job.format && !job.retried && (
+                        <button type="button" className="linklike" title={copy.file} disabled={retrying || retryUnsupported} onClick={() => {
+                          selectedJob.current = job;
+                          if (fileInput.current) {
+                            fileInput.current.accept = `.${job.format}`;
+                            fileInput.current.click();
+                          }
+                        }}>{copy.retry}</button>
+                      )}
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>

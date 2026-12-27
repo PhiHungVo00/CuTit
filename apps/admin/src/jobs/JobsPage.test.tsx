@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import type { AdminClient } from '@vietlearning/api-client/admin';
+import { AdminRequestError, type AdminClient } from '@vietlearning/api-client/admin';
 import type { AdminContentJobItem } from '@vietlearning/contracts/api';
 import { I18nProvider } from '../i18n.js';
 import { JobsPage } from './JobsPage.js';
@@ -79,5 +79,28 @@ describe('JobsPage', () => {
     fireEvent.change(screen.getByLabelText('Trạng thái'), { target: { value: 'failed' } });
     await waitFor(() => expect(contentJobs).toHaveBeenLastCalledWith({ kind: 'tts', status: 'failed', cursor: undefined }));
     expect(await screen.findByText('Không có việc nền nào khớp bộ lọc.')).toBeTruthy();
+  });
+
+  it.each([202, 404])('chọn lại tệp và xử lý phản hồi %s khi chạy lại', async (status) => {
+    const contentJobs = vi.fn().mockResolvedValue({ items: [job()], nextCursor: null });
+    const retryContentJob = status === 202
+      ? vi.fn().mockResolvedValue({ jobId: 'new-job' })
+      : vi.fn().mockRejectedValue(new AdminRequestError('not-found', 'missing', 404));
+    render(<I18nProvider initial="vi">
+      <JobsPage client={{ contentJobs, retryContentJob } as unknown as AdminClient} />
+    </I18nProvider>);
+    fireEvent.click(await screen.findByRole('button', { name: 'Chạy lại' }));
+    const file = new File(['vi,en'], 'source.csv');
+    const input = screen.getByLabelText('Chọn lại tệp nguồn cùng định dạng');
+    expect(input.getAttribute('accept')).toBe('.csv');
+    fireEvent.change(input, { target: { files: [file] } });
+    expect(retryContentJob).toHaveBeenCalledWith(job().id, file);
+    if (status === 202) {
+      expect(await screen.findByText('Đã xếp lượt chạy lại vào hàng chờ.')).toBeTruthy();
+      expect(screen.queryByRole('button', { name: 'Chạy lại' })).toBeNull();
+    } else {
+      expect(await screen.findByText('Máy chủ chưa hỗ trợ.')).toBeTruthy();
+      expect((screen.getByRole('button', { name: 'Chạy lại' }) as HTMLButtonElement).disabled).toBe(true);
+    }
   });
 });

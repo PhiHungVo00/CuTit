@@ -74,7 +74,7 @@ function mapMultipartError(err: unknown): unknown {
  * đọc/ghi góp ý của người khác. Tệp: loại theo magic bytes, tên khóa do server sinh, ghi thẳng dòng chảy xuống kho;
  * DB chỉ ghi SAU khi mọi tệp đã nằm trong kho, lỗi bất kỳ thì xóa các tệp đã ghi.
  */
-export const feedbackRoutes: FastifyPluginAsync<RouteDeps> = async (server, { db, pipeline, config, blob }) => {
+export const feedbackRoutes: FastifyPluginAsync<RouteDeps> = async (server, { db, pipeline, config, blob, settings }) => {
   /**
    * Byte đang nhận dở của MỌI yêu cầu trong tiến trình ("đặt chỗ"): cộng ngay khi nhận chunk, trừ khi tệp xong/lỗi/ngắt.
    * Kiểm trần = số đo của kho (đã gồm tệp ghi xong) + phần đặt chỗ => gửi song song không vượt BLOB_TOTAL_CAP_MB.
@@ -87,7 +87,7 @@ export const feedbackRoutes: FastifyPluginAsync<RouteDeps> = async (server, { db
     {
       bodyLimit: BODY_LIMIT,
       // Giới hạn theo IP/giờ (thêm vào 5 góp ý/người/ngày). Thay giới hạn theo người dùng chung của scope /v1 cho riêng route này.
-      config: { rateLimit: { max: config.FEEDBACK_IP_PER_HOUR, timeWindow: '1 hour', keyGenerator: ipRateLimitKey } }
+      config: { rateLimit: { max: async () => (await settings.read()).effective.FEEDBACK_IP_PER_HOUR, timeWindow: '1 hour', keyGenerator: ipRateLimitKey } }
     },
     async (req, reply) => {
       const userId = requireUserId(req);

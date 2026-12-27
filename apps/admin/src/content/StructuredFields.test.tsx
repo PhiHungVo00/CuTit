@@ -310,3 +310,73 @@ describe('ItemEditor với situation, story và dialogue', () => {
     }));
   });
 });
+
+describe('SentenceFields showInBuilder', () => {
+  it('mặc định bỏ chọn với câu mới và cs*, chọn với s*, có nhãn vi/en và lưu boolean', async () => {
+    const api = makeApi();
+    const { rerender } = render(
+      <I18nProvider initial="vi">
+        <ItemEditor api={api} roles={['editor']} kind="sentence" onSaved={vi.fn()} />
+      </I18nProvider>,
+    );
+    const newBox = screen.getByRole('checkbox', { name: 'Hiện ở màn Ghép câu' }) as HTMLInputElement;
+    expect(newBox.checked).toBe(false);
+    expect(screen.getByText(/câu kho cũ \(s\*\)/)).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText('Chủ đề'), { target: { value: 'Chào hỏi' } });
+    fireEvent.change(screen.getByLabelText('Bản dịch'), { target: { value: 'Hello.' } });
+    fireEvent.change(screen.getByLabelText('1. Mảnh câu'), { target: { value: 'Chào' } });
+    fireEvent.change(screen.getByLabelText('1. Nhãn từ loại'), { target: { value: 'V' } });
+    fireEvent.click(newBox);
+    expect(newBox.checked).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Tạo bản nháp' }));
+    await waitFor(() => expect(api.create).toHaveBeenCalledWith({
+      kind: 'sentence',
+      doc: expect.objectContaining({ showInBuilder: true }),
+    }));
+
+    const legacyEntry: AuthoringContentEntry = {
+      id: 's1',
+      kind: 'sentence',
+      rev: 1,
+      status: 'draft',
+      origin: 'seed',
+      hash: 'b'.repeat(64),
+      doc: {
+        id: 's1', level: 1, topic: 'Ăn uống',
+        tokens: [{ text: 'Tôi', tag: 'S' }, { text: 'ăn', tag: 'V' }],
+        accepted: [[0, 1]], translation: 'I eat.', reviewed: true,
+      },
+      editedByShort: 'editor01',
+      editedAt: NOW,
+      reviewedByShort: null,
+      reviewedAt: null,
+      rejectReason: null,
+      deprecated: false,
+    };
+    rerender(
+      <I18nProvider initial="en">
+        <ItemEditor api={api} roles={['editor']} kind="sentence"
+          detail={{ current: legacyEntry, approved: null, revisions: [legacyEntry] }} onSaved={vi.fn()} />
+      </I18nProvider>,
+    );
+    const legacyBox = screen.getByRole('checkbox', { name: 'Show in Sentence Builder' }) as HTMLInputElement;
+    expect(legacyBox.checked).toBe(true);
+    expect(screen.getByText(/legacy sentences \(s\*\)/)).toBeTruthy();
+
+    const courseEntry: AuthoringContentEntry = {
+      ...legacyEntry,
+      id: 'cs1',
+      doc: { ...legacyEntry.doc as object, id: 'cs1' },
+    };
+    cleanup();
+    render(
+      <I18nProvider initial="en">
+        <ItemEditor api={api} roles={['editor']} kind="sentence"
+          detail={{ current: courseEntry, approved: null, revisions: [courseEntry] }} onSaved={vi.fn()} />
+      </I18nProvider>,
+    );
+    const courseBox = screen.getByRole('checkbox', { name: 'Show in Sentence Builder' }) as HTMLInputElement;
+    expect(courseBox.checked).toBe(false);
+  });
+});

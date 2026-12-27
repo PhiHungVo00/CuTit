@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Button } from '@vietlearning/ui';
-import type { AdminClient } from '@vietlearning/api-client/admin';
+import { AdminRequestError, type AdminClient } from '@vietlearning/api-client/admin';
 import {
   AdminFeatureKeySchema,
   AdminRuntimeLimitKeySchema,
@@ -23,7 +23,21 @@ type I18nKey = Parameters<T>[0];
 const FEATURE_KEYS = AdminFeatureKeySchema.options;
 const LIMIT_KEYS = AdminRuntimeLimitKeySchema.options;
 const CHANNELS = AppChannelSchema.options;
-const CHAT_DEPENDENTS = new Set<AdminFeatureKey>(['privateEvents', 'friendChallenges', 'diligence', 'push', 'privateEventSharing', 'friendCalls', 'messagePush', 'callPush', 'broadcastPush', 'chatImages', 'chatVoice']);
+const CHAT_DEPENDENTS = new Set<AdminFeatureKey>([
+  'privateEvents', 'friendChallenges', 'diligence', 'push', 'privateEventSharing',
+  'friendCalls', 'friendVoiceCalls', 'friendVideoCalls',
+  'messagePush', 'callPush', 'broadcastPush', 'chatImages', 'chatVoice'
+]);
+const POSITIVE_LIMIT_KEYS = new Set<AdminRuntimeLimitKey>([
+  'GROUP_SOFT_CAP', 'CHAT_RATE_LIMIT_PER_MINUTE', 'FRIEND_INVITE_RATE_LIMIT_PER_MINUTE',
+  'FEEDBACK_IP_PER_HOUR', 'AUTH_RATE_LIMIT_PER_MINUTE'
+]);
+const DECIMAL_LIMIT_KEYS = new Set<AdminRuntimeLimitKey>(['GUEST_QUOTA_FACTOR', 'MAIL_RESET_RESERVE_RATIO']);
+
+function settingsErrorText(t: T, e: unknown): string {
+  if (e instanceof AdminRequestError && e.kind === 'not-found') return t('settingsUnsupportedServer');
+  return errorText(t, e);
+}
 
 const FEATURE_LABEL: Record<AdminFeatureKey, I18nKey> = {
   chat: 'feat_chat',
@@ -47,7 +61,12 @@ const FEATURE_LABEL: Record<AdminFeatureKey, I18nKey> = {
   friendCalls: 'feat_friendCalls',
   chatImages: 'feat_chatImages',
   chatVoice: 'feat_chatVoice',
-  googleSignIn: 'feat_googleSignIn'
+  googleSignIn: 'feat_googleSignIn',
+  liveVideo: 'feat_liveVideo',
+  friendVoiceCalls: 'feat_friendVoiceCalls',
+  friendVideoCalls: 'feat_friendVideoCalls',
+  visionCamera: 'feat_visionCamera',
+  visionChatImage: 'feat_visionChatImage'
 };
 
 const LIMIT_LABEL: Record<AdminRuntimeLimitKey, I18nKey> = {
@@ -67,7 +86,13 @@ const LIMIT_LABEL: Record<AdminRuntimeLimitKey, I18nKey> = {
   MAIL_DAILY_CAP: 'settingsLimit_MAIL_DAILY_CAP',
   MAIL_USER_DAILY_CAP: 'settingsLimit_MAIL_USER_DAILY_CAP',
   CALL_MAX_PARTICIPANTS: 'settingsLimit_CALL_MAX_PARTICIPANTS',
-  BROADCAST_MAX_PER_DAY: 'settingsLimit_BROADCAST_MAX_PER_DAY'
+  BROADCAST_MAX_PER_DAY: 'settingsLimit_BROADCAST_MAX_PER_DAY',
+  GROUP_SOFT_CAP: 'settingsLimit_GROUP_SOFT_CAP',
+  CHAT_RATE_LIMIT_PER_MINUTE: 'settingsLimit_CHAT_RATE_LIMIT_PER_MINUTE',
+  FRIEND_INVITE_RATE_LIMIT_PER_MINUTE: 'settingsLimit_FRIEND_INVITE_RATE_LIMIT_PER_MINUTE',
+  FEEDBACK_IP_PER_HOUR: 'settingsLimit_FEEDBACK_IP_PER_HOUR',
+  MAIL_RESET_RESERVE_RATIO: 'settingsLimit_MAIL_RESET_RESERVE_RATIO',
+  AUTH_RATE_LIMIT_PER_MINUTE: 'settingsLimit_AUTH_RATE_LIMIT_PER_MINUTE'
 };
 
 const CHANNEL_LABEL: Record<AppChannel, I18nKey> = {
@@ -171,7 +196,7 @@ export function SettingsPage({ client }: { client: AdminClient }) {
       const next = await client.settings();
       if (mine === seq.current) applySettings(next);
     } catch (e) {
-      if (mine === seq.current) setLoadError(errorText(tRef.current, e));
+      if (mine === seq.current) setLoadError(settingsErrorText(tRef.current, e));
     } finally {
       if (mine === seq.current) setLoading(false);
     }
@@ -192,10 +217,15 @@ export function SettingsPage({ client }: { client: AdminClient }) {
       if (max === undefined || !raw) continue;
       const num = Number(raw.replace(',', '.'));
       const factor = key === 'GUEST_QUOTA_FACTOR';
+      const ratio = key === 'MAIL_RESET_RESERVE_RATIO';
       if (factor && (!/^\d+(?:[.,]\d+)?$/.test(raw) || num > 1)) {
         out[key] = t('settingsFactorBadNumber');
-      } else if (!factor && (!/^\d+$/.test(raw) || !Number.isSafeInteger(num))) {
-        out[key] = t('settingsLimitBadNumber');
+      } else if (ratio && (!/^\d+(?:[.,]\d+)?$/.test(raw) || num > 0.9)) {
+        out[key] = t('settingsRatioBadNumber');
+      } else if (!factor && !ratio && (!/^\d+$/.test(raw) || !Number.isSafeInteger(num))) {
+        out[key] = t(POSITIVE_LIMIT_KEYS.has(key) ? 'settingsPositiveLimitBadNumber' : 'settingsLimitBadNumber');
+      } else if (POSITIVE_LIMIT_KEYS.has(key) && num < 1) {
+        out[key] = t('settingsPositiveLimitBadNumber');
       } else if (key === 'CALL_MAX_PARTICIPANTS' && num < 2) {
         out[key] = t('settingsCallMinimum');
       } else if (num >= max) {
@@ -422,7 +452,7 @@ export function SettingsPage({ client }: { client: AdminClient }) {
     } catch (e) {
       // Giữ nguyên mọi giá trị đang nhập để chủ app kiểm tra và thử lại
       setConfirmOpen(false);
-      setSaveError(errorText(tRef.current, e));
+      setSaveError(settingsErrorText(tRef.current, e));
     } finally {
       setSaving(false);
     }
@@ -525,9 +555,14 @@ export function SettingsPage({ client }: { client: AdminClient }) {
                   const descId = `${id}-desc`;
                   const pausedByChat = serverOn && CHAT_DEPENDENTS.has(key) && on && !features.chat;
                   const pausedByEvents = serverOn && key === 'privateEventSharing' && on && features.chat && !features.privateEvents;
+                  const pausedByLive = serverOn && key === 'liveVideo' && on && !features.liveCall;
+                  const pausedByFriendCalls = serverOn && (key === 'friendVoiceCalls' || key === 'friendVideoCalls') && on && features.chat && !features.friendCalls;
+                  const friendCallsBothOff = serverOn && key === 'friendCalls' && on && features.chat && data.ceilings.friendVoiceCalls !== undefined && !features.friendVoiceCalls && !features.friendVideoCalls;
+                  const pausedByVision = serverOn && (key === 'visionCamera' || key === 'visionChatImage') && on && !features.vision;
+                  const pausedByParent = pausedByChat || pausedByEvents || pausedByLive || pausedByFriendCalls || pausedByVision;
                   const showChatCascade = key === 'chat' && serverOn;
                   const showEventsCascade = key === 'privateEvents' && serverOn && features.chat;
-                  const describedBy = !serverOn || showChatCascade || showEventsCascade || pausedByChat || pausedByEvents ? descId : undefined;
+                  const describedBy = !serverOn || showChatCascade || showEventsCascade || pausedByParent || friendCallsBothOff ? descId : undefined;
 
                   return (
                     <li key={key} className="settings-row">
@@ -541,12 +576,20 @@ export function SettingsPage({ client }: { client: AdminClient }) {
                           <p id={descId} className="small muted">{t('settingsPausedByChat')}</p>
                         ) : pausedByEvents ? (
                           <p id={descId} className="small muted">{t('settingsPausedByPrivateEvents')}</p>
+                        ) : pausedByLive ? (
+                          <p id={descId} className="small muted">{t('settingsPausedByLiveCall')}</p>
+                        ) : pausedByFriendCalls ? (
+                          <p id={descId} className="small muted">{t('settingsPausedByFriendCalls')}</p>
+                        ) : pausedByVision ? (
+                          <p id={descId} className="small muted">{t('settingsPausedByVision')}</p>
+                        ) : friendCallsBothOff ? (
+                          <p id={descId} className="small muted">{t('settingsFriendCallsBothOff')}</p>
                         ) : showEventsCascade ? (
                           <p id={descId} className="small muted">{t('settingsPrivateEventsCascadeHint')}</p>
                         ) : null}
                       </div>
                       <div className="settings-switch-control">
-                        <span className={on && !pausedByChat && !pausedByEvents ? 'chip st-done' : 'chip'}>
+                        <span className={on && !pausedByParent && !friendCallsBothOff ? 'chip st-done' : 'chip'}>
                           {serverOn ? t(on ? 'settingsFeatureOn' : 'settingsFeatureOff') : t('settingsServerOff')}
                         </span>
                         <input
@@ -578,8 +621,8 @@ export function SettingsPage({ client }: { client: AdminClient }) {
                   const id = `setting-limit-${key}`;
                   const hintId = `${id}-hint`;
                   const errId = `${id}-err`;
-                  const min = key === 'CALL_MAX_PARTICIPANTS' ? 2 : 0;
-                  const locked = max === min && val.trim() === '';
+                  const min = key === 'CALL_MAX_PARTICIPANTS' ? 2 : POSITIVE_LIMIT_KEYS.has(key) ? 1 : 0;
+                  const locked = max <= min && val.trim() === '';
 
                   return (
                     <li key={key} className="settings-row settings-row-limit">
@@ -593,7 +636,7 @@ export function SettingsPage({ client }: { client: AdminClient }) {
                       <input
                         id={id}
                         type="text"
-                        inputMode={key === 'GUEST_QUOTA_FACTOR' ? 'decimal' : 'numeric'}
+                        inputMode={DECIMAL_LIMIT_KEYS.has(key) ? 'decimal' : 'numeric'}
                         autoComplete="off"
                         className="settings-limit-input"
                         value={val}

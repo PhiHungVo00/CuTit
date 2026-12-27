@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   BUNDLED, setContentSource, getContentSource, contentRevision, findWord, getCourseWords,
   setRuntimeAppBuild, setLessonMinBuilds, setTestOutMinBuilds, lessonSupported, testOutSupported,
-  getCourse, findLesson, getAllSentences, getSentenceItems, getCourseSentences,
+  getCourse, findLesson, getAllSentences, getSentenceItems, getCourseSentences, isSentenceInBuilder,
   withPublished, localizeText, DIALECT_DICTIONARY, HONORIFIC_PAIRS_20, diligenceDigest, verifiedXpDigest,
 } from '../dist/index.js';
 
@@ -43,6 +43,43 @@ test('câu: kho cũ s* và câu khóa học cs* tách đúng, gộp đủ', () =
   assert.equal(getSentenceItems().length + getCourseSentences().length, getAllSentences().length);
   assert.ok(getSentenceItems().every((s) => !s.id.startsWith('cs')));
   assert.ok(getCourseSentences().every((s) => s.id.startsWith('cs')));
+});
+
+test('câu: showInBuilder bật câu cs* và ẩn câu s* nhưng giữ nguyên mặc định cũ', () => {
+  const s1 = BUNDLED.sentences.find((s) => s.id === 's1');
+  const s2 = BUNDLED.sentences.find((s) => s.id === 's2');
+  const csNew = {
+    id: 'cs999',
+    level: 1,
+    topic: 'Chào hỏi',
+    tokens: [{ text: 'Chào', tag: 'V' }, { text: 'bạn', tag: 'O' }],
+    accepted: [[0, 1]],
+    translation: 'Hello friend.',
+    reviewed: true,
+    showInBuilder: true,
+  };
+  const csHidden = { ...csNew, id: 'cs998', showInBuilder: undefined };
+  assert.equal(isSentenceInBuilder(s1), true);
+  assert.equal(isSentenceInBuilder({ ...s1, showInBuilder: false }), false);
+  assert.equal(isSentenceInBuilder(csHidden), false);
+  assert.equal(isSentenceInBuilder(csNew), true);
+
+  setContentSource({
+    ...BUNDLED,
+    sentences: [
+      { ...s1, showInBuilder: false },
+      s2,
+      ...BUNDLED.sentences.filter((s) => s.id !== 's1' && s.id !== 's2'),
+      csHidden,
+      csNew,
+    ],
+  });
+  const builderIds = new Set(getSentenceItems().map((s) => s.id));
+  assert.equal(builderIds.has('s1'), false, 'câu s* tắt cờ phải bị ẩn');
+  assert.equal(builderIds.has('s2'), true, 'câu s* không có cờ giữ nguyên hiện');
+  assert.equal(builderIds.has('cs998'), false, 'câu cs* không có cờ giữ nguyên ẩn');
+  assert.equal(builderIds.has('cs999'), true, 'câu cs* bật cờ phải hiện ở Ghép câu');
+  assert.ok(getCourseSentences().some((s) => s.id === 'cs999'), 'vẫn thuộc tập câu khóa học');
 });
 
 test('lọc bài theo bản app', () => {

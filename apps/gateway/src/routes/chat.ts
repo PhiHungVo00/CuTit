@@ -62,7 +62,7 @@ export const chatRoutes: FastifyPluginAsync<RouteDeps> = async (server, { settin
     // Ảnh: chỉ nhận JPEG/PNG thật (chữ ký tệp), không chuyển dữ liệu tùy ý sang nhà cung cấp Vision
     let image: { mimeType: 'image/jpeg' | 'image/png'; base64: string } | undefined;
     if (body.imageBase64) {
-      if (await settings.paused('vision')) {
+      if ((await settings.paused('vision')) || (await settings.paused('visionChatImage'))) {
         return reply.status(503).send({ error: 'vision_disabled', message: 'Nhận diện hình ảnh đang tạm ngưng' });
       }
       const head = Buffer.from(body.imageBase64.slice(0, 16), 'base64');

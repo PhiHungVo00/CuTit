@@ -1,0 +1,34 @@
+import { fireEvent, render, screen } from '@testing-library/react';
+import { expect, it, vi } from 'vitest';
+import { I18nProvider, makeT } from '../i18n';
+import type { ContentApi } from './api';
+import { ItemFields } from './ItemFields';
+import { appPageLabels } from './labels';
+
+it('soạn hai ngôn ngữ cho trang bị khóa bằng biểu mẫu app_page có sẵn', () => {
+  expect(makeT('vi')(appPageLabels['page-account-locked'])).toBe('Tài khoản bị khóa');
+  expect(makeT('en')(appPageLabels['page-account-locked'])).toBe('Locked account');
+  const set = vi.fn();
+  render(<I18nProvider initial="vi">
+    <ItemFields api={{} as ContentApi} kind="app_page" doc={{ id: 'page-account-locked', vi: {}, en: {} }}
+      set={set} errors={{}} pending={vi.fn()} />
+  </I18nProvider>);
+  fireEvent.change(screen.getByLabelText(/Tài khoản đang bị khóa/), { target: { value: 'Tạm khóa' } });
+  fireEvent.change(screen.getByLabelText(/Your account is locked/), { target: { value: 'Temporarily locked' } });
+  expect(set.mock.calls).toEqual([
+    ['vi', { lockedTitle: 'Tạm khóa' }],
+    ['en', { lockedTitle: 'Temporarily locked' }],
+  ]);
+});
+
+it('chỉ mở các ô chữ giới thiệu khi soạn trang xóa tài khoản', () => {
+  expect(makeT('vi')(appPageLabels['page-delete-account'])).toBe('Hướng dẫn xóa tài khoản');
+  expect(makeT('en')(appPageLabels['page-delete-account'])).toBe('Account deletion instructions');
+  render(<I18nProvider initial="en">
+    <ItemFields api={{} as ContentApi} kind="app_page" doc={{ id: 'page-delete-account', vi: {}, en: {} }}
+      set={vi.fn()} errors={{}} pending={vi.fn()} />
+  </I18nProvider>);
+  expect(screen.getByRole('group', { name: /page text/i })).toBeTruthy();
+  expect(screen.getAllByRole('textbox')).toHaveLength(6);
+  expect(screen.getByText(/deletion steps, retention periods and contact details/)).toBeTruthy();
+});

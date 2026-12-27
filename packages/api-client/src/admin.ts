@@ -42,6 +42,10 @@ import {
   ContentItemsResponseSchema,
   ContentAudioEntrySchema,
   ContentAudioListSchema,
+  AdminAudioCoverageSchema,
+  AdminAudioQueueSchema,
+  type AdminAudioCoverage,
+  type AdminAudioQueue,
   type ContentAudioEntry,
   type ContentAudioQuery,
   type ContentAudioSynthesize,
@@ -71,6 +75,7 @@ import {
   AdminUserDetailSchema,
   AdminUsersResponseSchema,
   AdminContentJobsResponseSchema,
+  AdminHealthProbeSchema,
   AuditListResponseSchema,
   QueueResponseSchema,
   SignedUrlSchema,
@@ -175,6 +180,7 @@ export interface AdminClient {
   chatFileUrl(id: string, fileId: string): Promise<SignedUrl>;
   metrics(): Promise<AdminMetrics>;
   stats(): Promise<AdminStats>;
+  healthProbe(): Promise<z.infer<typeof AdminHealthProbeSchema>>;
   staff: AdminStaffClient;
   settings(): Promise<AdminSettings>;
   updateSettings(body: AdminSettingsUpdate): Promise<AdminSettings>;
@@ -186,6 +192,7 @@ export interface AdminClient {
   unlockUser(id: string): Promise<AdminUserDetail>;
   audit(q?: AdminAuditQuery): Promise<AuditListResponse>;
   contentJobs(q?: AdminContentJobsQuery): Promise<AdminContentJobsResponse>;
+  retryContentJob(jobId: string, file: File): Promise<{ jobId: string }>;
   contentItems(q?: Partial<z.input<typeof ContentItemsQuerySchema>>): Promise<z.infer<typeof ContentItemsResponseSchema>>;
   contentDetail(id: string): Promise<z.infer<typeof ContentItemDetailSchema>>;
   contentCreate(body: z.infer<typeof ContentCreateRequestSchema>): Promise<z.infer<typeof ContentItemDetailSchema>>;
@@ -200,6 +207,8 @@ export interface AdminClient {
   contentAudioPreview(key: string): Promise<Blob>;
   contentDeprecate(id: string): Promise<ContentDeprecateResponse>;
   contentAudio(query: ContentAudioQuery): Promise<{ items: ContentAudioEntry[] }>;
+  contentAudioCoverage(): Promise<AdminAudioCoverage>;
+  contentAudioQueue(offset?: number): Promise<AdminAudioQueue>;
   contentAudioUpload(input: ContentAudioUpload, wav: Blob): Promise<ContentAudioEntry>;
   contentAudioReview(id: string, decision: 'approve' | 'reject', body?: { reason: string }): Promise<ContentAudioEntry>;
   /** Tạo âm thanh bằng TTS của Gateway, ra bản `in_review` (503 `tts_unavailable` khi chưa bật TTS). */
@@ -399,6 +408,11 @@ export function createAdminClient(baseUrl: string, opts: AdminClientOptions = {}
     chatFileUrl: async (id, fileId) => checkedUrl(await authed(`/admin/v1/chat/reports/${encodeURIComponent(id)}/files/${encodeURIComponent(fileId)}/url`, 'GET', undefined, SignedUrlSchema)),
     metrics: () => authed('/admin/v1/metrics', 'GET', undefined, AdminMetricsSchema),
     stats: () => authed('/admin/v1/stats', 'GET', undefined, AdminStatsSchema),
+    healthProbe: async () => {
+      const res = await raw('/admin/v1/metrics/health', 'GET', undefined, null);
+      if (!res.ok) throw await errorFrom(res);
+      return parse(res, AdminHealthProbeSchema);
+    },
     staff: createAdminStaffClient(authed),
     settings: () => authed('/admin/v1/settings', 'GET', undefined, AdminSettingsSchema),
     updateSettings: (body) => authed('/admin/v1/settings', 'PUT', body, AdminSettingsSchema),
@@ -409,6 +423,11 @@ export function createAdminClient(baseUrl: string, opts: AdminClientOptions = {}
     unlockUser: (id) => authed(`/admin/v1/users/${encodeURIComponent(id)}/unlock`, 'POST', undefined, AdminUserDetailSchema),
     audit: (q = {}) => authed(`/admin/v1/audit${qs({ action: q.action, from: q.from, to: q.to, cursor: q.cursor, limit: q.limit })}`, 'GET', undefined, AuditListResponseSchema),
     contentJobs: (q = {}) => authed(`/admin/v1/jobs${qs({ kind: q.kind, status: q.status, cursor: q.cursor, limit: q.limit })}`, 'GET', undefined, AdminContentJobsResponseSchema),
+    retryContentJob: (jobId, file) => {
+      const body = new FormData();
+      body.set('file', file);
+      return authed(`/admin/v1/jobs/${encodeURIComponent(jobId)}/retry`, 'POST', body, ContentImportJobIdSchema);
+    },
     contentItems: (q = {}) => authed(`/admin/v1/content/items${qs(q)}`, 'GET', undefined, ContentItemsResponseSchema),
     contentDetail: (id) => authed(`/admin/v1/content/items/${encodeURIComponent(id)}`, 'GET', undefined, ContentItemDetailSchema),
     contentCreate: (body) => authed('/admin/v1/content/items', 'POST', body, ContentItemDetailSchema),
@@ -437,6 +456,8 @@ export function createAdminClient(baseUrl: string, opts: AdminClientOptions = {}
       deprecate: (id) => authed(`/admin/v1/content/items/${encodeURIComponent(id)}/deprecate`, 'POST', undefined, AuthoringContentDeprecateResponseSchema),
     },
     contentAudio: (query) => authed(`/admin/v1/content/audio${qs(query)}`, 'GET', undefined, ContentAudioListSchema),
+    contentAudioCoverage: () => authed('/admin/v1/content/audio-coverage', 'GET', undefined, AdminAudioCoverageSchema),
+    contentAudioQueue: (offset = 0) => authed(`/admin/v1/content/audio-review${qs({ offset })}`, 'GET', undefined, AdminAudioQueueSchema),
     contentAudioUpload: (input, wav) => {
       const form = new FormData();
       form.set('text', input.text);
