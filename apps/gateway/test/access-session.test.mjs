@@ -42,6 +42,7 @@ test('Gateway kiểm tra phiên khách khi đăng ký', async (t) => {
 
 test('Gateway và realtime áp dụng hạn của phiên', async (t) => {
   const dbp = testDbProvider();
+  t.after(() => dbp.close());
   let now = Date.now();
   const app = await makeApp({}, { db: dbp, clock: () => new Date(now) });
   t.after(() => app.close());
