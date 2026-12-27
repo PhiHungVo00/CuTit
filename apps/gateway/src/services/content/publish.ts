@@ -317,9 +317,13 @@ async function removeUnreleasedPacks(tx: Tx, blob: BlobStore): Promise<void> {
     keep.add(manifest.shared.hash);
     for (const unit of Object.values(manifest.units)) keep.add(unit.hash);
   }
-  for await (const key of blob.listKeys('content/packs/')) {
-    const hash = /^content\/packs\/([a-f0-9]{64})\.json$/.exec(key)?.[1];
-    if (hash && !keep.has(hash)) await blob.delete(key);
+  try {
+    for await (const key of blob.listKeys('content/packs/')) {
+      const hash = /^content\/packs\/([a-f0-9]{64})\.json$/.exec(key)?.[1];
+      if (hash && !keep.has(hash)) await blob.delete(key);
+    }
+  } catch (error) {
+    console.warn('Failed to clean unreleased content packs:', error instanceof Error ? error.name : 'unknown');
   }
 }
 
@@ -341,7 +345,7 @@ async function releaseTransaction<T>(db: Db, blob: BlobStore, run: (tx: Tx) => P
         await removeUnreleasedPacks(tx, blob);
       }, { isolationLevel: 'read committed' });
     } catch (cleanupError) {
-      throw new AggregateError([error, cleanupError], 'Failed to clean unreleased content packs');
+      console.warn('Failed to clean unreleased content packs after error:', cleanupError instanceof Error ? cleanupError.name : 'unknown');
     }
     throw error;
   }
