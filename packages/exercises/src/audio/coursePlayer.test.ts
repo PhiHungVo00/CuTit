@@ -63,6 +63,11 @@ describe('coursePlayer', () => {
     expect(rate).toBeCloseTo(0.85 * SLOW_RATE);
   });
 
+  it('báo khi không có tệp dựng sẵn và giọng máy không phát được', async () => {
+    speak.mockRejectedValueOnce(new Error('no-vietnamese-voice'));
+    expect(await playText('cân', 'north')).toBe(false);
+  });
+
   it('đọc chậm (🐢): tệp dựng sẵn phát playbackRate 0.75, giữ cao độ', async () => {
     fakeCaches();
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ items: { 'Xin chào': KEY } }))));
