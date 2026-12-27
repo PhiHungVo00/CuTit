@@ -16,6 +16,7 @@ import { session } from '../auth/session';
 import {
   Alert,
   Image,
+  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -37,7 +38,8 @@ import {
 import { ContourChart } from './ContourChart';
 import { findLetter, findMedia, findSyllable, getTone, sentenceText, type ToneId } from './contentData';
 import { SpeakerIcon } from './LessonIcons';
-import { composeSyllable, TONE_GLYPHS } from './composeSyllable';
+import { composeSyllable } from './composeSyllable';
+import { ToneGlyph } from './ToneGlyph';
 
 const cutitPraise = require('../assets/cutit/cutit-khen.webp');
 const cutitCoach = require('../assets/cutit/cutit-dong-vien.webp');
@@ -599,7 +601,7 @@ type AssemblePiece<T extends string> = {
   id: T;
   text: string;
   label?: string;
-  glyph?: string;
+  tone?: ToneId;
 };
 
 /** Mỗi nhóm là một hàng chọn một mảnh; nhóm nhiều hơn ba mảnh sẽ xuống hàng, không tràn ngang. */
@@ -639,16 +641,20 @@ function AssemblePieceGroup<T extends string>({
                 onPress={() => onSelect(piece.id)}
                 style={({ pressed }) => [
                   styles.assembleTile,
-                  piece.glyph && styles.assembleToneTile,
+                  piece.tone && styles.assembleToneTile,
                   active && styles.assembleTileActive,
                   pressed && !checked && styles.quietBtnPressed,
                 ]}
               >
-                {piece.glyph ? (
+                {piece.tone ? (
                   <>
-                    <Text style={[styles.assembleToneGlyph, active && styles.assembleToneTextActive]}>
-                      {piece.glyph}
-                    </Text>
+                    <ToneGlyph
+                      tone={piece.tone}
+                      width={26}
+                      height={32}
+                      color={active ? theme.colors.accentText : theme.colors.badgeEarnedInk}
+                      testID={`assemble-tone-icon-${piece.tone}`}
+                    />
                     <Text style={[styles.assembleToneLabel, active && styles.assembleToneTextActive]}>
                       {piece.text}
                     </Text>
@@ -701,12 +707,13 @@ export function AssembleExerciseView({
     rime === null ? undefined : displayPiece('rime', rime),
     tone ?? undefined,
   );
-  const previewText = composed || (tone !== null ? TONE_GLYPHS[tone] : onset === '' ? '∅' : '—');
+  const toneOnly = !composed && tone !== null;
+  const previewText = composed || (onset === '' ? '∅' : '—');
   const previewLabel = composed || (tone !== null ? toneName(tone, lang) : onset === '' ? t('assembleNoOnset') : '—');
-  const selectedParts: { key: string; text: string; isTone?: boolean }[] = [];
+  const selectedParts: ({ key: 'o' | 'r'; text: string } | { key: 't'; tone: ToneId })[] = [];
   if (onset !== null) selectedParts.push({ key: 'o', text: displayPiece('onset', onset) });
   if (rime !== null) selectedParts.push({ key: 'r', text: displayPiece('rime', rime) });
-  if (tone !== null) selectedParts.push({ key: 't', text: TONE_GLYPHS[tone], isTone: true });
+  if (tone !== null) selectedParts.push({ key: 't', tone });
   const solution = [
     item.onset ? findLetter(item.onset)?.glyph : t('assembleNoOnset'),
     displayPiece('rime', item.rime),
@@ -734,17 +741,31 @@ export function AssembleExerciseView({
         />
       </View>
       <View style={styles.assemblePreview}>
-        <Text
-          testID="assemble-preview"
-          accessibilityLiveRegion="polite"
-          accessibilityLabel={`${t('assembleSelection')}: ${previewLabel}`}
-          style={[
-            styles.assemblePreviewText,
-            !composed && (tone !== null ? styles.assemblePreviewTone : styles.assembleEmpty),
-          ]}
-        >
-          {previewText}
-        </Text>
+        {toneOnly ? (
+          <View
+            testID="assemble-preview"
+            accessible
+            accessibilityLiveRegion="polite"
+            accessibilityLabel={`${t('assembleSelection')}: ${previewLabel}`}
+          >
+            <ToneGlyph
+              tone={tone}
+              width={48}
+              height={58}
+              color={theme.colors.badgeEarnedInk}
+              testID="assemble-preview-tone"
+            />
+          </View>
+        ) : (
+          <Text
+            testID="assemble-preview"
+            accessibilityLiveRegion="polite"
+            accessibilityLabel={`${t('assembleSelection')}: ${previewLabel}`}
+            style={[styles.assemblePreviewText, !composed && styles.assembleEmpty]}
+          >
+            {previewText}
+          </Text>
+        )}
         {selectedParts.length > 0 ? (
           <View
             style={styles.assembleFormula}
@@ -754,9 +775,20 @@ export function AssembleExerciseView({
             {selectedParts.map((part, index) => (
               <View key={part.key} style={styles.assembleFormulaPart}>
                 {index > 0 && <Text style={styles.assembleFormulaText}>+</Text>}
-                <Text style={[styles.assembleFormulaText, part.isTone && styles.assembleFormulaTone]}>
-                  {part.text}
-                </Text>
+                {part.key === 't' ? (
+                  <View style={styles.assembleFormulaTone}>
+                    <ToneGlyph
+                      tone={part.tone}
+                      width={19}
+                      // Giữ khung chữ 19sp cũ: Android có font padding, iOS dùng hhea.
+                      height={Platform?.OS === 'android' ? 29 : 24}
+                      color={theme.colors.badgeEarnedInk}
+                      testID="assemble-formula-tone"
+                    />
+                  </View>
+                ) : (
+                  <Text style={styles.assembleFormulaText}>{part.text}</Text>
+                )}
               </View>
             ))}
           </View>
@@ -788,7 +820,7 @@ export function AssembleExerciseView({
           label={t('assembleTone')}
           pieces={item.tones.map(id => {
             const full = toneName(id, lang);
-            return { id, text: shortToneName(full, lang), label: full, glyph: TONE_GLYPHS[id] };
+            return { id, text: shortToneName(full, lang), label: full, tone: id };
           })}
           selected={tone}
           checked={checked}
@@ -1553,7 +1585,6 @@ const styles = StyleSheet.create({
     includeFontPadding: false,
   },
   assembleEmpty: { color: theme.colors.inkMuted },
-  assemblePreviewTone: { fontFamily: theme.fonts.bodyExtraBold, color: theme.colors.badgeEarnedInk },
   assembleFormula: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -1574,9 +1605,9 @@ const styles = StyleSheet.create({
   assembleFormulaTone: {
     paddingHorizontal: 6,
     borderRadius: 6,
-    fontSize: 19,
-    color: theme.colors.badgeEarnedInk,
     backgroundColor: theme.colors.badgeEarnedBg,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   assembleGrid: {
     backgroundColor: theme.colors.sunken,
@@ -1622,14 +1653,6 @@ const styles = StyleSheet.create({
     backgroundColor: theme.colors.surface2,
     borderColor: theme.colors.accentText,
     borderBottomWidth: 3,
-  },
-  assembleToneGlyph: {
-    fontFamily: theme.fonts.bodyExtraBold,
-    fontSize: 26,
-    lineHeight: 32,
-    color: theme.colors.badgeEarnedInk,
-    includeFontPadding: false,
-    textAlign: 'center',
   },
   assembleToneLabel: {
     fontFamily: theme.fonts.bodyBold,
