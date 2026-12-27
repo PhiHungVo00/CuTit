@@ -19,7 +19,7 @@ export interface TtsProvider {
   readonly promptVersion: string;
   /** giọng riêng theo miền (nhà cung cấp có giọng mẫu từng miền); không có => dùng `voice` cho mọi miền */
   voiceFor?(dialect: Dialect): string;
-  synthesize(req: { text: string; dialect: Dialect }): Promise<{ wav: Uint8Array }>;
+  synthesize(req: { text: string; dialect: Dialect; seed?: number }): Promise<{ wav: Uint8Array }>;
 }
 
 export const TTS_PROMPT_VERSION = 'd9-v1';
@@ -125,13 +125,20 @@ export class OpenAiCompatTtsProvider implements TtsProvider {
     return this.voices[dialect];
   }
 
-  async synthesize({ text, dialect }: { text: string; dialect: Dialect }): Promise<{ wav: Uint8Array }> {
+  async synthesize({ text, dialect, seed }: { text: string; dialect: Dialect; seed?: number }): Promise<{ wav: Uint8Array }> {
     let res: Response;
+    const body: Record<string, unknown> = {
+      model: this.model,
+      input: text.normalize('NFC').trim(),
+      voice: this.voices[dialect],
+      response_format: 'wav'
+    };
+    if (seed !== undefined) body.seed = seed;
     try {
       res = await this.fetchImpl(`${this.baseUrl.replace(/\/+$/, '')}/audio/speech`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ model: this.model, input: text.normalize('NFC').trim(), voice: this.voices[dialect], response_format: 'wav' }),
+        body: JSON.stringify(body),
         signal: AbortSignal.timeout(this.timeoutMs)
       });
     } catch {
