@@ -2,7 +2,7 @@
  * Thanh 5 tab dưới cùng giống `apps/host-shell/src/shell/TabBar.tsx` + `cu-base.css`:
  * Học · Luyện tập · Cu Tít · Bạn bè · Hồ sơ.
  */
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { shellMessages } from '../i18n/messages';
 import { theme } from '../theme';
 import { CuIcon, type CuIconId } from '../ui/CuIcon';
@@ -46,7 +46,8 @@ export function TabBar({ active, onSelect, bottomInset = 0, highlightedTab }: Ta
             <Pressable
               key={tab.id}
               testID={tab.testID}
-              accessibilityRole="tab"
+              // Native iOS không ánh xạ role tab sang trait tương tác; giữ selected trên nút.
+              accessibilityRole={Platform.OS === 'ios' ? 'button' : 'tab'}
               accessibilityLabel={label}
               accessibilityState={{ selected: isActive }}
               onPress={() => onSelect(tab.id)}
