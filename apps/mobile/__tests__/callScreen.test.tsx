@@ -94,6 +94,7 @@ jest.mock('../src/more/DetailParts', () => ({
 }));
 
 const { CallScreen } = require('../src/screens/CallScreen') as typeof import('../src/screens/CallScreen');
+const { CallCtl, CallStage } = require('../src/call/CallStage') as typeof import('../src/call/CallStage');
 const {
   restoreCallAudio,
   setSpeakerphone,
@@ -200,4 +201,65 @@ test('nativeMedia helpers toggle speakerphone, camera track, and switch camera s
 
   expect(switchCameraTrack(stream)).toBe(true);
   expect(track._switchCamera).toHaveBeenCalledTimes(1);
+});
+
+test('CallStage applies safe area insets and renders ringing incoming controls', async () => {
+  const onDecline = jest.fn();
+  const onAccept = jest.fn();
+
+  await act(async () => {
+    renderer = create(
+      <CallStage
+        accessibilityRole="alert"
+        accessibilityLabel="Cuộc gọi đến"
+        title="Minh Anh"
+        status="Cuộc gọi thoại đến"
+        avatar="Minh Anh"
+        blue
+        ring
+        topInset={40}
+        bottomInset={24}
+        bar={
+          <>
+            <CallCtl
+              big
+              testID="call-decline"
+              tone="no"
+              icon="phone"
+              hang
+              caption="Từ chối"
+              accessibilityLabel="Từ chối"
+              onPress={onDecline}
+            />
+            <CallCtl
+              big
+              testID="call-accept"
+              tone="go"
+              icon="phone"
+              caption="Trả lời"
+              accessibilityLabel="Trả lời"
+              onPress={onAccept}
+            />
+          </>
+        }
+      />,
+    );
+  });
+
+  const stage = renderer!.root.findByProps({ testID: 'call-stage' });
+  expect(stage.props.accessibilityRole).toBe('alert');
+  expect(stage.props.accessibilityLabel).toBe('Cuộc gọi đến');
+  expect(stage.props.style).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ paddingTop: 124, paddingBottom: 50 }),
+    ]),
+  );
+  expect(renderer!.root.findByProps({ testID: 'call-pulse-ring-1' })).toBeTruthy();
+  expect(renderer!.root.findByProps({ testID: 'call-pulse-ring-2' })).toBeTruthy();
+
+  await act(async () => { renderer!.root.findByProps({ testID: 'call-decline' }).props.onPress(); });
+  expect(onDecline).toHaveBeenCalledTimes(1);
+
+  await act(async () => { renderer!.root.findByProps({ testID: 'call-accept' }).props.onPress(); });
+  expect(onAccept).toHaveBeenCalledTimes(1);
 });
