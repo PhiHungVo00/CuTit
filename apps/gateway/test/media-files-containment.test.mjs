@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join, relative } from 'node:path';
+import { join, relative, sep } from 'node:path';
 import { readMediaFile, readCachedBundledPacks } from '../dist/services/content/mediaFiles.js';
 
 test('Kho media chỉ đọc tệp con hợp lệ, kể cả gói JSON lồng nhau', async () => {
@@ -22,6 +22,17 @@ test('Kho media chỉ đọc tệp con hợp lệ, kể cả gói JSON lồng nh
     assert.equal(await readMediaFile(root, join(outside, 'anh.svg')), null);
     assert.equal(await readMediaFile(root, join(root, 'anh.svg')), null);
     assert.equal(await readMediaFile(root, ''), null);
+    for (const invalid of [
+      ['packs', '.', 'goi.json'].join(sep),
+      ['packs', '..', 'anh.svg'].join(sep),
+      ['packs', '', 'goi.json'].join(sep),
+      'anh.svg\0',
+      'C:anh.svg',
+      String.raw`C:\media\anh.svg`,
+      String.raw`\\fixture\media\anh.svg`,
+    ]) {
+      assert.equal(await readMediaFile(root, invalid), null);
+    }
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
