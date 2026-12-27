@@ -46,7 +46,7 @@ const allEntries = [...allLessonRefs, ...allTestOutRefs];
 const norm = (s: string) => s.normalize('NFC').trim().toLocaleLowerCase('vi');
 
 describe('contentData vs shell/courseData consistency', () => {
-  it('COURSE_UNITS matches COURSE units, lessons, titles, roleplay and questionCount (excluding teach)', () => {
+  it('COURSE_UNITS matches COURSE units, lessons, titles, roleplay and questionCount (excluding teach and trace)', () => {
     expect(COURSE_UNITS.map(u => u.id)).toEqual(COURSE.units.map(u => u.id));
     for (let i = 0; i < COURSE.units.length; i++) {
       const full = COURSE.units[i];
@@ -61,7 +61,7 @@ describe('contentData vs shell/courseData consistency', () => {
         expect(sl.title).toBe(fl.title);
         expect(sl.roleplay).toBe(fl.roleplay);
         expect(sl.questionCount).toBe(
-          fl.exercises.filter(r => r.type !== 'teach').length,
+          fl.exercises.filter(r => r.type !== 'teach' && r.type !== 'trace').length,
         );
       }
     }

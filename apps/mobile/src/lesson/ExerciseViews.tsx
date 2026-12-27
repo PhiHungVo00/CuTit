@@ -560,11 +560,13 @@ export function AssembleExerciseView({
   pack,
   retryAtEnd,
   onDone,
+  onSkip,
 }: {
   item: Extract<ExerciseItem, { kind: 'assemble' }>;
   pack?: string;
   retryAtEnd?: boolean;
   onDone(r: ExerciseResult): void;
+  onSkip?(): void;
 }) {
   const t = exerciseMessages.useT();
   const lang = useUiLanguage();
@@ -647,11 +649,21 @@ export function AssembleExerciseView({
       </View>
 
       {!checked ? (
-        <PrimaryButton
-          label={t('assembleCheck')}
-          disabled={!ready}
-          onPress={() => setChecked(true)}
-        />
+        <>
+          <PrimaryButton
+            label={t('assembleCheck')}
+            disabled={!ready}
+            onPress={() => setChecked(true)}
+          />
+          {onSkip ? (
+            <QuietButton
+              label={t('cantListen')}
+              fullWidth
+              muted
+              onPress={onSkip}
+            />
+          ) : null}
+        </>
       ) : (
         <FeedbackBox
           correct={correct}
