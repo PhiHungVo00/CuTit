@@ -39,6 +39,9 @@ export function exerciseRefs(ref: ExerciseRef): Ref[] {
       return [{ kind: ref.target.kind, id: ref.target.id }];
     case 'assemble':
       return [{ kind: 'syllable', id: ref.syllable }];
+    case 'trace':
+      // nét mẫu nằm trong app, không phải mục nội dung
+      return [];
     default: {
       const unreachable: never = ref;
       throw new Error(`Dạng bài chưa được xử lý ở collectRefs: ${JSON.stringify(unreachable)}`);

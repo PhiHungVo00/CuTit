@@ -184,6 +184,28 @@ describe('Trang Học (P1-1)', () => {
   });
 
   it.each([
+    ['vi', 'CHẶNG 07 · 12 CHỮ/DẤU', 'Đang làm dở: xong 1/12 chữ/dấu'],
+    ['en', 'STOP 07 · 12 LETTERS/MARKS', 'In progress: 1/12 letters/marks']
+  ] as const)('đếm thẻ tô và làm tiếp từ vị trí đã lưu (%s)', (uiLanguage, total, resume) => {
+    learnerStore.getState().setPreferences({ uiLanguage, dialect: 'north' });
+    for (const lesson of getCourse().units.find(({ id }) => id === 'u0a')!.lessons.slice(0, 6)) {
+      progressStore.getState().completeLesson(lesson.id, { total: 1, firstTryCorrect: 1 });
+    }
+    const key = 'cutit:phien-do:v1:bai:u0al7';
+    localStorage.setItem(key, JSON.stringify({
+      at: Date.now(), fp: 'trace:a#mien:north', state: { pos: 1, firstTry: {}, skipped: [], pending: [] }
+    }));
+    try {
+      show();
+      expect(screen.getByRole('link', { current: 'step' }).getAttribute('href')).toBe('/bai-hoc/u0al7');
+      expect(screen.getByText(total)).toBeTruthy();
+      expect(screen.getByText(resume)).toBeTruthy();
+    } finally {
+      localStorage.removeItem(key);
+    }
+  });
+
+  it.each([
     ['vi', 'Các chặng khác', 'Đã xong', 'Chưa học', 'Học trước bài này?', 'Vẫn học', 'Để sau'],
     ['en', 'Other stops', 'Done', 'Not started', 'Study this lesson early?', 'Study anyway', 'Not now']
   ] as const)('vẽ đủ chặng trong chương, không lặp danh sách và không khóa cứng (%s)', async (uiLanguage, label, done, open, earlyTitle, anyway, later) => {
@@ -353,7 +375,7 @@ describe('Trang Học (P1-1)', () => {
     fireEvent.click(within(consonants).getByRole('button', { name: /^Phụ âm/ }));
     const consonantMap = screen.getByRole('region', { name: 'Phụ âm' });
     expect(consonantMap.querySelector('.map-cast')?.textContent).toBe('Bà Năm');
-    expect(consonantMap.querySelectorAll('[data-lesson]')).toHaveLength(10);
+    expect(consonantMap.querySelectorAll('[data-lesson]')).toHaveLength(12);
     fireEvent.click(within(consonantMap).getByRole('button', { name: /^Chương 3\/10/ }));
     const reopenedList = await screen.findByRole('dialog', { name: 'Chương' });
     fireEvent.click(within(reopenedList).getByRole('button', { name: /^Chào hỏi/ }));
