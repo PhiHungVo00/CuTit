@@ -59,6 +59,8 @@ import { deepLinkRoute } from './src/shell/deepLink';
 import { PushBanner } from './src/push/PushPromptCard';
 import { openAnnouncementFromDeepLink, startPushWiring } from './src/push/pushWiring';
 import { ServiceNotice } from './src/shell/ServiceNotice';
+import { setUpdatePath, startUpdates } from './src/update/start';
+import { UpdateLayer } from './src/update/UpdateLayer';
 import { TabBar, type TabId } from './src/shell/TabBar';
 import { TabStudyBar } from './src/shell/TabStudyBar';
 import { introSteps, TourOverlay, WelcomeSheet } from './src/shell/WelcomeIntro';
@@ -120,7 +122,9 @@ function App() {
     <SafeAreaProvider>
       <StatusBar barStyle="dark-content" hidden={false} />
       <View style={styles.container} onTouchStart={touch}>
-        <ServiceNotice><AppContent /></ServiceNotice>
+        <ServiceNotice>
+          <UpdateLayer><AppContent /></UpdateLayer>
+        </ServiceNotice>
       </View>
     </SafeAreaProvider>
   );
@@ -143,8 +147,12 @@ function AppContent() {
   const [bubbleDismissed, setBubbleDismissed] = useState(false);
 
   const activeRoute = routeStack.length > 0 ? routeStack[routeStack.length - 1] : null;
+  const currentRoutePath = activeRoute ?? (activeTab === 'hoc' ? '/' : activeTab === 'luyen-tap' ? '/luyen-tap-chung' : activeTab === 'cu-tit' ? '/hoi-thoai' : activeTab === 'ban-be' ? '/ban-be' : '/ho-so');
   const currentRouteRef = useRef('/');
-  currentRouteRef.current = activeRoute ?? (activeTab === 'hoc' ? '/' : activeTab === 'luyen-tap' ? '/luyen-tap-chung' : activeTab === 'cu-tit' ? '/hoi-thoai' : activeTab === 'ban-be' ? '/ban-be' : '/ho-so');
+  currentRouteRef.current = currentRoutePath;
+  useEffect(() => {
+    setUpdatePath(currentRoutePath);
+  }, [currentRoutePath]);
   const onCallRoute = Boolean(activeRoute?.startsWith('/goi/') || activeRoute?.startsWith('/goi-thoai'));
   const incoming = useIncomingCall(!photoStudy && !onCallRoute && subScreen !== 'call');
   useContentRelease(activeRoute, photoStudy || subScreen === 'call' || subScreen === 'record' || Boolean(incoming.invite));
@@ -251,10 +259,12 @@ function AppContent() {
       stopReminders = startStudyReminders();
     });
     const stopAudio = startAppAudio();
+    const stopUpdates = startUpdates();
     return () => {
       alive = false;
       stopSync?.();
       stopAudio();
+      stopUpdates();
       stopReminders?.();
     };
   }, []);

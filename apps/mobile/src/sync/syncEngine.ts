@@ -1125,6 +1125,21 @@ export function startAccountSync(): () => void {
   return stopAccountSync;
 }
 
+export function pauseSync(reason: 'update-required'): void {
+  pausedReason = reason;
+  clearTimeout(timer);
+  notify();
+}
+
+export function resumeSync(): void {
+  if (pausedReason !== 'update-required') return;
+  pausedReason = null;
+  if (started && !switching && (rec.outbox.length || rec.replacePending)) {
+    schedule(2000);
+  }
+  notify();
+}
+
 export function stopAccountSync(): void {
   started = false;
   clearTimeout(timer);

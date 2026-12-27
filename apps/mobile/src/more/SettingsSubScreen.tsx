@@ -14,7 +14,6 @@ import {
   type SpeechPreferences,
 } from '../audio/playSample';
 import { learnerFullMessages, settingsFullMessages } from '../i18n/learner';
-import { settingsMessages } from '../i18n/messages';
 import { useUiLanguage } from '../i18n';
 import { theme } from '../theme';
 import { CuIcon, type CuIconId } from '../ui/CuIcon';
@@ -23,10 +22,10 @@ import type { SubRouteProps } from './index';
 import { ExerciseSettings } from './SettingsPages';
 import { updateDeviceSettings, useDeviceSettings } from './deviceSettings';
 import { PrefRadioGroup, QuietButton, SettingPaper, WebSlider } from './WebControls';
-import { request } from '@vietlearning/api-client';
-import { AppVersionResponseSchema } from '@vietlearning/contracts/api/appVersion';
-
-const APP_VERSION = '1.0';
+import { getAppVersion } from '../update/appInfo';
+import { type CheckResult } from '../update/scheduler';
+import { engine } from '../update/start';
+import { updateRowMessages } from '../update/updateI18n';
 
 type SettingGroupKey =
   | 'giao-dien'
@@ -56,29 +55,30 @@ const SETTING_ROWS: readonly SettingRowItem[] = [
 
 export function SettingsSubScreen({ onBack, open }: SubRouteProps) {
   const t = settingsFullMessages.useT();
-  const tm = settingsMessages.useT();
-  const lang = useUiLanguage();
-  const [checking, setChecking] = useState(false);
-  const [updateState, setUpdateState] = useState<{ kind: 'idle' } | { kind: 'found'; version: string } | { kind: 'error' }>({ kind: 'idle' });
-  const updateHint = updateState.kind === 'found'
-    ? (lang === 'en' ? `Public APK: ${updateState.version}` : `Bản APK công khai: ${updateState.version}`)
-    : updateState.kind === 'error'
-      ? (lang === 'en' ? 'Could not check for updates. Please try again.' : 'Chưa kiểm tra được cập nhật. Thử lại nhé.')
-      : (lang === 'en' ? `Version ${APP_VERSION}` : `Phiên bản ${APP_VERSION}`);
+  const tu = updateRowMessages.useT();
+  const [checkState, setCheckState] = useState<CheckResult | { kind: 'checking' } | null>(null);
+  const checking = checkState?.kind === 'checking';
+  const version = getAppVersion();
+  const updateHint = checkState?.kind === 'checking'
+    ? tu('checking')
+    : checkState?.kind === 'latest'
+      ? tu('latest')
+      : checkState?.kind === 'failed'
+        ? tu('failed')
+        : checkState?.kind === 'available'
+          ? (checkState.version ? tu('available', { version: checkState.version }) : tu('availableNoVersion'))
+          : tu('version', { version });
 
   const handleCheckUpdate = async () => {
     if (checking) return;
-    setChecking(true);
+    setCheckState({ kind: 'checking' });
+    let result: CheckResult;
     try {
-      const release = await request('/v1/app/version?channel=apk&build=1', {
-        schema: AppVersionResponseSchema, getToken: async () => '',
-      });
-      setUpdateState({ kind: 'found', version: release.latestVersion });
+      result = await engine.checkNow();
     } catch {
-      setUpdateState({ kind: 'error' });
-    } finally {
-      setChecking(false);
+      result = { kind: 'failed' };
     }
+    setCheckState(result);
   };
 
   return (
@@ -153,7 +153,7 @@ export function SettingsSubScreen({ onBack, open }: SubRouteProps) {
           <Pressable
             testID="settings-row-update"
             accessibilityRole="button"
-            accessibilityLabel={tm('checkUpdate')}
+            accessibilityLabel={tu('label')}
             accessibilityState={{ busy: checking }}
             disabled={checking}
             onPress={() => void handleCheckUpdate()}
@@ -167,9 +167,9 @@ export function SettingsSubScreen({ onBack, open }: SubRouteProps) {
               <MoreIcon id="update" size={25} />
             </View>
             <View style={styles.rowText}>
-              <Text style={styles.rowTitle}>{tm('checkUpdate')}</Text>
+              <Text style={styles.rowTitle}>{tu('label')}</Text>
               <Text accessibilityLiveRegion="polite" style={styles.rowHint}>
-                {checking ? tm('checkingUpdate') : updateHint}
+                {updateHint}
               </Text>
             </View>
           </Pressable>
