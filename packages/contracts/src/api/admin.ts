@@ -240,7 +240,9 @@ export const ChatLiftResponseSchema = z.object({ lifted: z.number().int().min(0)
 const Count = z.number().int().min(0);
 export const AdminFeatureKeySchema = z.enum([
   'chat', 'liveCall', 'privateEvents', 'friendChallenges', 'diligence', 'push',
-  'tutor', 'stt', 'tts', 'vision', 'aiImport', 'privateEventSharing'
+  'tutor', 'stt', 'tts', 'vision', 'aiImport', 'privateEventSharing',
+  'tutorCards', 'tutorQuiz', 'tutorQuickReplies', 'messagePush', 'callPush',
+  'broadcastPush', 'friendCalls', 'chatImages', 'chatVoice', 'googleSignIn'
 ]);
 export type AdminFeatureKey = z.infer<typeof AdminFeatureKeySchema>;
 
@@ -253,7 +255,20 @@ const RuntimeLimitsSchema = z.object({
   LIVE_MAX_CALL_SECONDS: Count,
   LIVE_MAX_SECONDS_PER_DAY: Count
 }).strict();
-export const AdminRuntimeLimitKeySchema = RuntimeLimitsSchema.keyof();
+const AdditionalRuntimeLimitsSchema = z.object({
+  LIVE_MAX_SESSIONS_PER_DAY: Count,
+  MAX_CHAT_TURNS_PER_DAY: Count,
+  MAX_LLM_TOKENS_PER_DAY: Count,
+  MAX_STT_SECONDS_PER_DAY: Count,
+  MAX_TTS_CHARS_PER_DAY: Count,
+  GUEST_QUOTA_FACTOR: z.number().min(0).max(1),
+  MAIL_DAILY_CAP: Count,
+  MAIL_USER_DAILY_CAP: Count,
+  CALL_MAX_PARTICIPANTS: z.number().int().min(2).max(6),
+  BROADCAST_MAX_PER_DAY: Count
+});
+const AllRuntimeLimitsSchema = RuntimeLimitsSchema.merge(AdditionalRuntimeLimitsSchema);
+export const AdminRuntimeLimitKeySchema = AllRuntimeLimitsSchema.keyof();
 export type AdminRuntimeLimitKey = z.infer<typeof AdminRuntimeLimitKeySchema>;
 
 const FeaturesSchema = z.object({
@@ -262,7 +277,22 @@ const FeaturesSchema = z.object({
   tutor: z.boolean(), stt: z.boolean(), tts: z.boolean(),
   vision: z.boolean(), aiImport: z.boolean(), privateEventSharing: z.boolean()
 }).strict();
-const RuntimeValuesSchema = FeaturesSchema.merge(RuntimeLimitsSchema);
+const AdditionalFeaturesSchema = z.object({
+  tutorCards: z.boolean(),
+  tutorQuiz: z.boolean(),
+  tutorQuickReplies: z.boolean(),
+  messagePush: z.boolean(),
+  callPush: z.boolean(),
+  broadcastPush: z.boolean(),
+  friendCalls: z.boolean(),
+  chatImages: z.boolean(),
+  chatVoice: z.boolean(),
+  googleSignIn: z.boolean()
+});
+const AllFeaturesSchema = FeaturesSchema.merge(AdditionalFeaturesSchema);
+// Gateway cũ không gửi các trường mới. UI chỉ cho sửa những trường Gateway thực sự trả về.
+const RuntimeValuesSchema = FeaturesSchema.merge(RuntimeLimitsSchema)
+  .merge(AdditionalFeaturesSchema.partial()).merge(AdditionalRuntimeLimitsSchema.partial());
 const Off = z.literal(false);
 
 const AppVersionNotesOverrideSchema = AppVersionNotesSchema.extend({
@@ -323,15 +353,18 @@ export const AdminMaintenanceSchema = z
   });
 export type AdminMaintenance = z.infer<typeof AdminMaintenanceSchema>;
 
-const OverridesSchema = RuntimeLimitsSchema.extend({
+const OverridesSchema = AllRuntimeLimitsSchema.extend({
   chat: Off, liveCall: Off, privateEvents: Off, friendChallenges: Off, diligence: Off, push: Off,
   tutor: Off, stt: Off, tts: Off, vision: Off, aiImport: Off, privateEventSharing: Off,
+  tutorCards: Off, tutorQuiz: Off, tutorQuickReplies: Off,
+  messagePush: Off, callPush: Off, broadcastPush: Off, friendCalls: Off,
+  chatImages: Off, chatVoice: Off, googleSignIn: Off,
   appVersions: AppVersionsOverridesSchema,
   maintenance: AdminMaintenanceSchema
-}).partial();
+}).partial().strip();
 
 /** PUT applies only the supplied keys. Null removes the override and restores the environment/file default. */
-export const AdminSettingsUpdateSchema = RuntimeLimitsSchema.partial().extend({
+export const AdminSettingsUpdateSchema = z.object({
   chat: Off.nullish(), liveCall: Off.nullish(), privateEvents: Off.nullish(),
   friendChallenges: Off.nullish(), diligence: Off.nullish(), push: Off.nullish(),
   tutor: Off.nullish(), stt: Off.nullish(), tts: Off.nullish(),
@@ -343,14 +376,28 @@ export const AdminSettingsUpdateSchema = RuntimeLimitsSchema.partial().extend({
   GLOBAL_MAX_LIVE_SECONDS_PER_DAY: Count.nullish(),
   LIVE_MAX_CALL_SECONDS: Count.nullish(),
   LIVE_MAX_SECONDS_PER_DAY: Count.nullish(),
+  tutorCards: Off.nullish(), tutorQuiz: Off.nullish(), tutorQuickReplies: Off.nullish(),
+  messagePush: Off.nullish(), callPush: Off.nullish(), broadcastPush: Off.nullish(), friendCalls: Off.nullish(),
+  chatImages: Off.nullish(), chatVoice: Off.nullish(), googleSignIn: Off.nullish(),
+  LIVE_MAX_SESSIONS_PER_DAY: Count.nullish(),
+  MAX_CHAT_TURNS_PER_DAY: Count.nullish(),
+  MAX_LLM_TOKENS_PER_DAY: Count.nullish(),
+  MAX_STT_SECONDS_PER_DAY: Count.nullish(),
+  MAX_TTS_CHARS_PER_DAY: Count.nullish(),
+  GUEST_QUOTA_FACTOR: z.number().min(0).max(1).nullish(),
+  MAIL_DAILY_CAP: Count.nullish(),
+  MAIL_USER_DAILY_CAP: Count.nullish(),
+  CALL_MAX_PARTICIPANTS: z.number().int().min(2).max(6).nullish(),
+  BROADCAST_MAX_PER_DAY: Count.nullish(),
   appVersions: AppVersionsUpdateSchema.optional(),
   maintenance: AdminMaintenanceSchema.nullish()
-}).refine((body) => Object.keys(body).length > 0);
+}).strict().refine((body) => Object.keys(body).length > 0);
 export const AdminSettingsSchema = z.object({
   ceilings: RuntimeValuesSchema,
   effective: RuntimeValuesSchema,
   overrides: OverridesSchema,
-  appVersions: AppVersionsAdminSchema
+  appVersions: AppVersionsAdminSchema,
+  providers: z.object({ mailConfigured: z.boolean(), googleConfigured: z.boolean() }).optional()
 });
 export type AdminSettings = z.infer<typeof AdminSettingsSchema>;
 export type AdminSettingsUpdate = z.infer<typeof AdminSettingsUpdateSchema>;
@@ -531,7 +578,8 @@ export const AUDIT_ACTIONS = [
   'settings.update',
   'content.import.queue',
   'content.import.accept',
-  'event.create', 'event.submit', 'event.approve', 'event.publish',
+  'event.create', 'event.submit', 'event.approve', 'event.publish', 'event.cancel',
+  'broadcast.create', 'broadcast.update', 'broadcast.preview', 'broadcast.send_now', 'broadcast.schedule', 'broadcast.cancel',
   'content.publish',
   'content.rollback',
   'content.audio_upload',
