@@ -30,3 +30,11 @@ Sau khi gộp nhánh nền `ab55b79b`, trên Windows:
 - Ca cần Postgres thật (`TEST_DATABASE_URL`) bị bỏ qua.
 - Chưa chạy e2e web, chưa thử sau proxy thật, chưa triển khai.
 - `test/backup-azure.test.mjs` đỏ trên Windows (không chạy được `pg_dump` giả); tệp này không bị đụng.
+
+## Bổ sung 27/12/2026
+
+- Khóa giới hạn theo IP ở mọi nơi dùng cùng phép gom địa chỉ; nhật ký quản trị vẫn giữ IP đầy đủ.
+- Trần thân yêu cầu có test chunked cho mọi route multipart; kết nối bị từ chối được xả có giới hạn rồi đóng hẳn (`lib/multipartBody.ts`, có ghi đè `socket.destroySoon` trên riêng socket đó).
+- Đóng provider DB trong một ca test (CI Postgres treo).
+- Đã gộp `origin/main`. Kiểm: build 22/22; `lint:boundaries` sạch; test gateway 1386 ca, 1368 đạt, 16 bỏ qua (cần Postgres), 2 đỏ ở `backup-azure` do Windows.
+- Chưa kiểm: Postgres trên máy (chờ CI), Linux, reverse proxy thật, e2e web.
