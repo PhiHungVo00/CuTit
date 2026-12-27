@@ -9,6 +9,7 @@ const played: string[] = [];
 vi.mock('../audio/coursePlayer', () => ({
   playText: vi.fn(async (text: string) => {
     played.push(text);
+    return true;
   }),
   stopPlayback: vi.fn()
 }));
@@ -48,7 +49,7 @@ describe('gradeStory', () => {
 describe('StoryExercise', () => {
   it.each(['bắt đầu trả lời', 'rời bài'])('dừng cả lượt đọc khi %s', async (action) => {
     let finishLine!: () => void;
-    vi.mocked(playText).mockImplementationOnce(() => new Promise<void>((resolve) => { finishLine = resolve; }));
+    vi.mocked(playText).mockImplementationOnce(() => new Promise<boolean>((resolve) => { finishLine = () => resolve(true); }));
     const { unmount } = render(<StoryExercise item={item} onDone={vi.fn()} />);
     fireEvent.click(screen.getByRole('button', { name: /Nghe cả truyện/ }));
     if (action === 'rời bài') unmount();

@@ -77,6 +77,8 @@ function CardReview({ cards, onClose }: { cards: SrsCard[]; onClose(): void }) {
   }
   // Thẻ ghép câu lưu bản dịch tiếng Anh làm mặt trước.
   const lang = cur.itemRef.startsWith('sentence:') ? 'en-US' : 'vi-VN';
+  // Thẻ Chính tả (kể cả thẻ cũ) lưu tiếng cần ghép ở mặt sau.
+  const cue = cur.itemRef.startsWith('path:assemble:') ? cur.back : cur.front;
   return (
     <Card role="region" elevated style={cardStack} aria-labelledby="ct-card-front">
       <div className="flex flex-col gap-1">
@@ -95,7 +97,7 @@ function CardReview({ cards, onClose }: { cards: SrsCard[]; onClose(): void }) {
       <h2 ref={frontRef} tabIndex={-1} id="ct-card-front" lang={lang} className="m-0 break-words text-center text-2xl font-black text-heading">
         {cur.front}
       </h2>
-      <Button variant="secondary" style={fullWidth} aria-label={t('listenCard')} onClick={() => getDeviceSpeech().speak(cur.front, { lang, rate: speechRate(0.85) }).catch(() => undefined)}>
+      <Button variant="secondary" style={fullWidth} aria-label={t('listenCard')} onClick={() => getDeviceSpeech().speak(cue, { lang, rate: speechRate(0.85) }).catch(() => undefined)}>
         <Icon name="loa" size={22} />
       </Button>
       {!flipped ? (
