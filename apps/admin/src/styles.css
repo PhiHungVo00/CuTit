@@ -451,6 +451,11 @@
 .private-event-preview summary { cursor: pointer; padding: 8px 0; font-weight: 700; }
 .private-event-preview li { padding: 8px 0; border-top: 1px solid var(--ops-rule); }
 .private-event-preview li > b { display: block; color: var(--ops-mint); }
+.private-event-management { margin-top: 16px; }
+.private-event-managed-item { padding: 12px 0; border-top: 1px solid var(--ct-line); }
+.private-event-managed-item:first-of-type { border-top: 0; padding-top: 0; }
+.private-event-managed-item h3 { margin: 0 0 4px; }
+.private-event-managed-item p { margin: 0 0 8px; }
 
 /* Tài khoản người học: ô tìm + nút Tìm không tràn ngang, khối xác nhận khóa/mở khóa gọn */
 .users-search { display: grid; gap: 6px; margin-bottom: 12px; }
@@ -463,6 +468,8 @@
 /* Số liệu vận hành: lưới khối gọn, cột số căn phải */
 .metrics-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
 .metrics-grid > .ops-block { margin: 0; }
+.metrics-grid .ctx { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+.metrics-grid .ctx .chip { white-space: nowrap; }
 .metrics-wide { grid-column: 1 / -1; }
 .metrics-num { text-align: right; font-variant-numeric: tabular-nums; }
 .metrics-pad { margin: 0; padding: 12px 14px; }
@@ -483,7 +490,7 @@
 .settings-switch:checked::before { background: var(--ops-mint); border-color: var(--ops-mint); }
 .settings-switch:checked::after { transform: translateX(20px); }
 .settings-switch:disabled { opacity: 0.45; cursor: not-allowed; }
-.settings-limit-input { width: 156px; max-width: 100%; text-align: right; font-variant-numeric: tabular-nums; flex-shrink: 0; background: var(--ct-surface); }
+.settings-limit-input { width: 196px; max-width: 100%; text-align: right; font-variant-numeric: tabular-nums; flex-shrink: 0; background: var(--ct-surface); }
 .settings-feedback { margin-top: 12px; }
 .settings-confirm-list { list-style: none; margin: 12px 0; padding: 0; display: grid; gap: 8px; }
 .settings-confirm-list li { display: grid; gap: 2px; padding: 8px 12px; border: 1px solid var(--ct-line); border-radius: 10px; background: var(--ct-canvas); overflow-wrap: anywhere; }
@@ -498,8 +505,10 @@
 .settings-confirm-warn { margin: 10px 0; font-size: 14px; font-weight: 700; }
 .settings-clear-notes { padding-left: 0; font-size: 13px; }
 @media (max-width: 520px) {
+  .settings-row { flex-wrap: wrap; }
+  .settings-row-copy { flex: 1 1 180px; }
   .settings-row-limit { flex-direction: column; align-items: stretch; }
   .settings-limit-input { width: 100%; text-align: left; }
-  .settings-switch-control { flex-direction: column-reverse; align-items: flex-end; gap: 4px; }
+  .settings-switch-control { flex-direction: row-reverse; align-items: center; gap: 8px; margin-left: auto; }
   .settings-appver-notes { grid-template-columns: 1fr; }
 }

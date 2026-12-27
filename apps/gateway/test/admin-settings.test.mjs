@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { sql } from 'drizzle-orm';
 import WebSocket from 'ws';
+import { AdminFeatureKeySchema, AdminRuntimeLimitKeySchema } from '@vietlearning/contracts/api';
 import { schema } from '../dist/db/client.js';
 import { loadConfig } from '../dist/config.js';
 import { RuntimeSettings, runtimeCeilings } from '../dist/services/admin/runtimeSettings.js';
@@ -129,6 +130,7 @@ test('owner settings affect each learner feature and quota at runtime', { timeou
     TTS_AUDIO_DIR: ttsDir
   }, {
     chatEligibility: async () => ({ ok: true }),
+    identity: { name: 'fake-google', async verify() { assert.fail('Không xác minh token trong bài kiểm tra cấu hình'); } },
     push: { provider: { name: 'fake-push', async send() { return { invalid: [] }; } } },
     llm: { name: 'fake-llm', async generateJson() { providerCalls++; return { json: chatAnswer, tokens: 10 }; } },
     vision: { name: 'fake-vision', async generateJson() { providerCalls++; return { json: { items: [{ vi: 'cốc', en: 'cup' }] }, tokens: 10 }; } },
@@ -170,7 +172,10 @@ test('owner settings affect each learner feature and quota at runtime', { timeou
     await check(get(support), 403);
     await check(put({ chat: false }, support), 403);
     const { ceilings } = (await check(get(owner), 200)).json();
-    assert.equal(Object.keys(ceilings).length, 19);
+    assert.deepEqual(Object.keys(ceilings).sort(), [
+      ...AdminFeatureKeySchema.options, ...AdminRuntimeLimitKeySchema.options
+    ].sort());
+    assert.deepEqual((await check(get(owner), 200)).json().providers, { mailConfigured: false, googleConfigured: true });
     assert.equal('mail' in ceilings, false);
     assert.equal('otp' in ceilings, false);
     for (const patch of [{ unknown: false }, { mail: false }, { otp: false }, { chat: true }, { tutor: true },
@@ -191,6 +196,11 @@ test('owner settings affect each learner feature and quota at runtime', { timeou
     const audit = (await check(req('GET', '/admin/v1/audit', owner), 200)).json().items;
     assert.deepEqual(audit.filter(({ action }) => action === 'settings.update').map(({ meta }) => meta), [{ chat: false }]);
     assert.equal((await update({ chat: null })).effective.chat, true);
+    await check(req('GET', '/v1/auth/nonce'), 200);
+    await update({ googleSignIn: false });
+    await check(req('GET', '/v1/auth/nonce'), 503, 'provider_unavailable');
+    assert.equal((await check(get(owner), 200)).json().providers.googleConfigured, true);
+    await update({ googleSignIn: null });
     await Promise.all([update({ push: false }), update({ diligence: false })]);
     assert.deepEqual((await check(get(owner), 200)).json().overrides, { push: false, diligence: false });
     await update({ push: null, diligence: null });
@@ -524,6 +534,14 @@ test('owner settings affect each learner feature and quota at runtime', { timeou
     assert.equal((await check(start(), 429, 'quota_exceeded')).json().scope, 'global');
     await update({ GLOBAL_MAX_LIVE_SECONDS_PER_DAY: null });
     await startAndEnd(300);
+    const opened = (await check(start(), 200)).json();
+    const heartbeat = () => send('POST', `/v1/live/session/${opened.sessionId}/heartbeat`);
+    await check(heartbeat(), 204);
+    await update({ liveCall: false });
+    await check(heartbeat(), 404, 'live_session_not_found');
+    await update({ liveCall: null, LIVE_MAX_SESSIONS_PER_DAY: 0 });
+    await check(heartbeat(), 404, 'live_session_not_found');
+    assert.equal((await check(start(), 429, 'quota_exceeded')).json().capability, 'live_session');
   });
 });
 

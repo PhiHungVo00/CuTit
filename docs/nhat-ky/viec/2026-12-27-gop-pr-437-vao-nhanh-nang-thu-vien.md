@@ -1,0 +1,11 @@
+# Gộp PR #437 vào nhánh nâng thư viện #400
+
+- Phiên Codex tại worktree `nang-thu-vien-400`, nhánh `claude/project-thread-qnqm4a`. Ref `de-base` không có trong worktree. Rà từ `f5a55e2b`, tổ tiên chung của `HEAD` và `origin/main` (`c5519d93`), và đối chiếu các mẫu API cũ từ mốc `a8b5bba3` trong nhật ký trước.
+- Giải xung đột `apps/gateway/src/scripts/admin-cli.ts` và `packages/api-client/src/admin.ts`. Giữ luồng quản trị của PR #437, lọc lỗi DB ở CLI và dùng kiểu `ZodType` trong cả client quản trị lẫn `packages/api-client/src/adminStaff.ts`.
+- Dùng chung định dạng UUID và thời gian tương thích Zod 3 trong `packages/contracts/src/api/{adminStaff,adminStats,broadcasts,privateEvent}.ts`. Giữ mặc định `localeFilter: 'all'` khi tạo bản nháp và giữ bộ lọc đã chọn khi sửa bản nháp mà không gửi trường này. `apps/gateway/src/routes/announcements.ts` dùng chung schema mã đồng ý cho query và params.
+- Migration `0032` của `main` không trùng số. Drizzle báo `No schema changes` và không sinh tệp. Giữ host-shell `1.0.60` và các trần dung lượng hiện hành.
+- Frozen install đạt trên 23 dự án workspace. Kiểm tra ranh giới đạt với 1.601 mô-đun và 4.273 quan hệ phụ thuộc. Năm assertion trực tiếp cho schema thông báo đạt, gồm mặc định khi tạo, giữ bộ lọc khi sửa, từ chối PATCH rỗng và tương thích định dạng UUID/thời gian.
+- `corepack pnpm build` đạt 22/22. Với DSN giả và hai cờ tắt, Vite build đạt và size-limit đạt 59/59. JS tải đầu đạt 73,15/73,4 kB gzip, chi phí mở Tin nhắn đạt 65,80/67,3 kB, chunk Phiên bài học đạt 2,88/3,2 kB.
+- Với DSN giả và bật cả `VITE_CHAT_ENABLED` lẫn `VITE_DILIGENCE_ENABLED`, Vite build và size-limit đạt 59/59. JS tải đầu đạt 73,29/73,4 kB gzip, mở Tin nhắn đạt 66,96/67,3 kB và Phiên bài học đạt 2,88/3,2 kB. Lần đo bật cờ đầu tiên thiếu tệp do một lượt build khác ghi cùng thư mục `dist`. Đo lại khi chỉ có một lượt build host-shell.
+- `corepack pnpm exec turbo run test --continue --concurrency=1` đạt 43/44 tác vụ. Chỉ `@vietlearning/gateway#test` đỏ, với 1.332 ca đạt trên tổng 1.352 và 16 ca bỏ qua theo điều kiện có sẵn. Ba ca lỗi đã biết gồm hai ca `backup-azure` gặp `pg_dump` ENOENT và ca Google trong `data-isolation`, được Node tính thêm mục cha. Phiên này không sửa test.
+- Git index đã hết xung đột. Merge vẫn mở tại `HEAD` `5860d19a` với `MERGE_HEAD` `c5519d93`.
