@@ -21,12 +21,26 @@ import type { SttAudio, SttProvider } from '../../providers/stt.js';
 import { ttsVoiceId, type Dialect, type TtsProvider } from '../../providers/tts.js';
 import { alignSyllables } from '../assessment/align.js';
 import { baseOf, syllables } from '../assessment/text.js';
-import { KEY_RE, type FileAudioStore } from './audioStore.js';
+import { KEY_RE, PACK_FILE_RE, type FileAudioStore } from './audioStore.js';
 import { rimeReading, spokenWords, synthesisParts } from './prebuildText.js';
 import { decodeWavPcm } from '@vietlearning/audio-dsp';
 import { joinWavs } from './prebuildWav.js';
 
 export type EntryStatus = 'ok' | 'rejected' | 'unverified' | 'review';
+
+function packFileName(pack: string, dialect: Dialect): string {
+  const file = `${pack}-${dialect}.json`;
+  if (!PACK_FILE_RE.test(file)) throw new Error('Tên gói âm thanh hoặc miền không hợp lệ');
+  return file;
+}
+
+/** Chỉ nhận các gói trong danh sách khóa học, trước khi CLI mở kho tệp. */
+export function selectPrebuildPacks(requested: string, known: readonly string[]): string[] {
+  for (const pack of known) packFileName(pack, 'north');
+  if (requested === 'all') return [...known];
+  if (!known.includes(requested)) throw new Error('Gói âm thanh không thuộc danh sách khóa học');
+  return [requested];
+}
 
 export interface AudioCandidate {
   key: string;
@@ -349,7 +363,7 @@ async function writePackManifest(
     voice: tts.voiceFor?.(dialect) ?? tts.voice,
     items,
   };
-  if (write) await store.writeJson(`packs/${packName}-${dialect}.json`, pack);
+  if (write) await store.writeJson(`packs/${packFileName(packName, dialect)}`, pack);
   return { ...counts, passedBy, rejectedList };
 }
 
@@ -357,7 +371,7 @@ export async function runPrebuild(o: PrebuildOptions): Promise<PrebuildSummary> 
   const log = o.log ?? (() => undefined);
   const maxTries = o.maxTries ?? 2;
   const candidateTarget = Math.max(0, Math.floor(o.candidates ?? 0));
-  const stateName = `state/${o.pack}-${o.dialect}.json`;
+  const stateName = `state/${packFileName(o.pack, o.dialect)}`;
   const state = (await o.store.readJson<Record<string, StateEntry>>(stateName)) ?? {};
   const save = () => o.store.writeJson(stateName, state);
 
@@ -784,7 +798,7 @@ export async function applyCandidatePicks(o: {
   tts: TtsProvider;
   picks: Readonly<Record<string, string | null>>;
 }): Promise<ApplyPicksResult> {
-  const stateName = `state/${o.pack}-${o.dialect}.json`;
+  const stateName = `state/${packFileName(o.pack, o.dialect)}`;
   const state = (await o.store.readJson<Record<string, StateEntry>>(stateName)) ?? {};
   const keyByText = new Map<string, string>();
   for (const raw of o.texts) {
@@ -820,11 +834,14 @@ export async function applyCandidatePicks(o: {
       keptRejected++;
       continue;
     }
-    const candidate = typeof chosenKey === 'string' && KEY_RE.test(chosenKey)
-      ? entry.candidates?.find((c) => c && c.key === chosenKey)
-      : undefined;
+    if (typeof chosenKey !== 'string' || !KEY_RE.test(chosenKey)) {
+      errors.push('Khóa ứng viên không đúng định dạng');
+      skipped++;
+      continue;
+    }
+    const candidate = entry.candidates?.find((c) => c && c.key === chosenKey);
     if (!candidate) {
-      errors.push(`Khóa ứng viên không có trong candidates của “${text}”: ${String(chosenKey)}`);
+      errors.push(`Khóa ứng viên không có trong candidates của “${text}”`);
       skipped++;
       continue;
     }
@@ -871,7 +888,7 @@ export async function applyCandidatePicks(o: {
 export async function approveReviewed(
   store: FileAudioStore, pack: string, dialect: Dialect, reject: readonly string[] = [], currentKeys?: ReadonlySet<string>
 ) {
-  const stateName = `state/${pack}-${dialect}.json`;
+  const stateName = `state/${packFileName(pack, dialect)}`;
   const state = (await store.readJson<Record<string, StateEntry>>(stateName)) ?? {};
   const bad = new Set(reject.map((t) => t.normalize('NFC').trim()));
   let approved = 0;
