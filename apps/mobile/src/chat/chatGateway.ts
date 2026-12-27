@@ -24,6 +24,7 @@ import { session, type AuthUser } from '../auth/session';
 import { getUiLanguage } from '../i18n';
 import { readDeviceSettings } from '../more/deviceSettings';
 import { getSpeechPreferences } from '../audio/playSample';
+import { handleUpdateRequiredBody } from '../update/bridge';
 
 type Done = Extract<ChatEvent, { type: 'done' }>;
 type Owner = Pick<AuthUser, 'userId' | 'kind'>;
@@ -176,6 +177,7 @@ function streamNative(
         }
         const code =
           typeof details?.error === 'string' ? details.error : undefined;
+        if (xhr.status === 426) handleUpdateRequiredBody(details);
         if (code === 'account_locked') onAccountLocked?.();
         fail(
           new GatewayRequestError(

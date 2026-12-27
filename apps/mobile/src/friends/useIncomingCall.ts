@@ -4,6 +4,7 @@ import { createRealtime } from '@vietlearning/api-client/social';
 import { CALL_LIMITS } from '@vietlearning/contracts/api/calls';
 import type { WsServerFrame } from '@vietlearning/contracts/api/chat-social';
 import { session } from '../auth/session';
+import { appRealtimeDefaults } from '../update/realtime';
 import { social } from './SocialRoutes';
 
 type Invite = Extract<WsServerFrame, { t: 'call.invite' }>;
@@ -29,6 +30,7 @@ export function useIncomingCall(enabled: boolean) {
         const me = await social.getSocialMe(controller.signal);
         if (controller.signal.aborted || me.chatAvailable === false || me.ineligible) return;
         socket = createRealtime({
+          ...appRealtimeDefaults(),
           getToken: () => session.getAccountToken(user.userId),
           visibility: {
             isVisible: () => AppState.currentState === 'active',

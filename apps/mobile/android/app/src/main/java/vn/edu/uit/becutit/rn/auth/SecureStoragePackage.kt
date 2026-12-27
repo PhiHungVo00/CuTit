@@ -50,6 +50,8 @@ class SecureStorageModule(private val context: ReactApplicationContext) :
     override fun getConstants(): Map<String, Any> = mapOf(
         "gatewayUrl" to BuildConfig.GATEWAY_URL,
         "debugBuild" to BuildConfig.DEBUG,
+        "versionCode" to BuildConfig.VERSION_CODE,
+        "versionName" to BuildConfig.VERSION_NAME,
     )
 
     private class SessionStorageResetException(cause: Throwable? = null) :
