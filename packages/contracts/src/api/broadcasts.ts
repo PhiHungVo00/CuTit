@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { ANNOUNCEMENT_TARGET_PATHS, AnnouncementTargetPathSchema } from './chat-social.js';
+import { IsoDateTimeSchema, UuidSchema } from './wire-formats.js';
 
 const TotpCodeSchema = z.string().regex(/^\d{6}$/);
 
@@ -17,8 +18,8 @@ export const BROADCAST_LIMITS = {
   deliveryRetentionDays: 14
 } as const;
 
-const Uuid = z.string().uuid();
-const Iso = z.string().datetime();
+const Uuid = UuidSchema;
+const Iso = IsoDateTimeSchema;
 const Count = z.number().int().nonnegative();
 
 // ---------- Phía người học (/v1/push/*) ----------
@@ -73,20 +74,22 @@ const BodyField = z.string().trim().min(1).max(BROADCAST_LIMITS.bodyMax);
 
 export const BroadcastIdParamsSchema = z.object({ id: Uuid }).strict();
 
-export const BroadcastDraftCreateSchema = z
+const BroadcastDraftSchema = z
   .object({
     titleVi: TitleField,
     bodyVi: BodyField,
     titleEn: TitleField,
     bodyEn: BodyField,
     targetPath: AnnouncementTargetPathSchema,
-    localeFilter: BroadcastLocaleFilterSchema.default('all')
+    localeFilter: BroadcastLocaleFilterSchema
   })
   .strict();
+export const BroadcastDraftCreateSchema = BroadcastDraftSchema.extend({
+  localeFilter: BroadcastLocaleFilterSchema.default('all')
+});
 export type BroadcastDraftCreate = z.infer<typeof BroadcastDraftCreateSchema>;
 
-export const BroadcastDraftUpdateSchema = BroadcastDraftCreateSchema.partial()
-  .strict()
+export const BroadcastDraftUpdateSchema = BroadcastDraftSchema.partial()
   .refine((v) => Object.keys(v).length > 0, { message: 'Cần ít nhất một trường để cập nhật' });
 export type BroadcastDraftUpdate = z.infer<typeof BroadcastDraftUpdateSchema>;
 

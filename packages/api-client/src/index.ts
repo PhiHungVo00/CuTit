@@ -7,7 +7,7 @@
  * - Lỗi được chuẩn hóa một kiểu (GatewayRequestError.kind) để mọi màn hình xử lý giống nhau.
  * Host gọi configureGateway() một lần lúc khởi động.
  */
-import type { ZodTypeAny, z } from 'zod';
+import type { ZodType, z } from 'zod';
 import { APP_BUILD_HEADER, APP_CHANNEL_HEADER, AppUpdateRequiredErrorSchema } from '@vietlearning/contracts/api/appVersion';
 import { ChatSummarizeResponseSchema, type ChatSummarizeRequest, type ChatSummarizeResponse } from '@vietlearning/contracts/api/chat';
 import { gatewayConfig } from './config.js';
@@ -87,7 +87,7 @@ export { configureGateway, gatewayBaseUrl, gatewayStorage, type KeyValue } from 
 /** Trả Bearer của phiên mà yêu cầu đã chọn; lượt thử lại nhận token vừa bị Gateway từ chối. */
 export type RequestTokenProvider = (rejectedToken?: string) => Promise<string>;
 
-export interface RequestOptions<S extends ZodTypeAny> {
+export interface RequestOptions<S extends ZodType> {
   method?: 'GET' | 'POST' | 'PUT' | 'DELETE';
   /** JSON body hoặc FormData (multipart) */
   body?: unknown;
@@ -180,7 +180,7 @@ export async function send(
 }
 
 /** Gọi một endpoint, kiểm tra phản hồi theo schema. */
-export async function request<S extends ZodTypeAny>(path: string, opts: RequestOptions<S>): Promise<z.infer<S>> {
+export async function request<S extends ZodType>(path: string, opts: RequestOptions<S>): Promise<z.infer<S>> {
   const auth = opts.getToken && { getToken: opts.getToken };
   const res = await send(path, opts.method ?? (opts.body === undefined ? 'GET' : 'POST'), opts.body, opts.signal, undefined, false, auth);
   const json: unknown = await res.json();
@@ -193,7 +193,7 @@ export async function request<S extends ZodTypeAny>(path: string, opts: RequestO
  * Đọc luồng Server-Sent Events (TDD: /v1/chat/turn trả transcript, token, blocks, audio, done).
  * Mỗi sự kiện được kiểm tra bằng `schema` trước khi giao cho onEvent.
  */
-export async function streamEvents<S extends ZodTypeAny>(
+export async function streamEvents<S extends ZodType>(
   path: string,
   body: unknown,
   schema: S,
