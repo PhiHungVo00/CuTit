@@ -16,6 +16,7 @@ export const SLOW_RATE = SLOW_FACTOR;
 
 export interface PlayOptions {
   slow?: boolean;
+  signal?: AbortSignal;
 }
 
 interface Pack {
@@ -119,7 +120,7 @@ function endHold(): void {
 }
 
 // Chỉ nút nghe thay tranh truyền tín hiệu: không dùng URL chưa kiểm tra hoặc giọng máy.
-async function playFile(key: string, rate: number, picture?: AbortSignal): Promise<boolean> {
+async function playFile(key: string, rate: number, picture?: AbortSignal, signal = picture): Promise<boolean> {
   try {
     const { url, cached } = await audioFile(key);
     if (picture) {
@@ -128,7 +129,7 @@ async function playFile(key: string, rate: number, picture?: AbortSignal): Promi
       if (Array.from(new Uint8Array(digest), n => n.toString(16).padStart(2, '0')).join('') !== key) return false;
     }
     const blob = await cached?.blob();
-    if (picture?.aborted) return false;
+    if (signal?.aborted) return false;
     const src = blob ? URL.createObjectURL(blob) : url;
     current?.pause();
     endHold();
@@ -139,15 +140,17 @@ async function playFile(key: string, rate: number, picture?: AbortSignal): Promi
     current = audio;
     const mine = acquireAudio('lesson-audio');
     release = mine;
+    let abort: (() => void) | undefined;
     try {
       await new Promise<void>((resolve, reject) => {
-        if (picture) picture.onabort = () => { audio.pause(); reject(); };
+        abort = () => { audio.pause(); reject(); };
+        signal?.addEventListener('abort', abort);
         audio.onended = () => resolve();
         audio.onerror = () => reject(new Error('audio'));
         audio.play().catch(reject);
       });
     } finally {
-      if (picture) picture.onabort = null;
+      if (abort) signal?.removeEventListener('abort', abort);
       mine();
       if (release === mine) release = null;
       if (cached) URL.revokeObjectURL(src);
@@ -180,9 +183,12 @@ export function requestIntroPicture(text: string, setUnavailable: (failed: boole
 
 /** Đọc một từ/câu của khóa học theo miền đang chọn (tệp dựng sẵn) hoặc bằng TTS của máy. */
 export async function playText(text: string, dialect: Dialect = learnerStore.getState().preferences.dialect, opts: PlayOptions = {}): Promise<void> {
+  const { signal } = opts;
+  if (signal?.aborted) return;
   const slow = opts.slow ? SLOW_RATE : 1;
   const key = findAudioKey(text, dialect);
-  if (key && (await playFile(key, slow))) return;
+  if (key && (await playFile(key, slow, undefined, signal))) return;
+  if (signal?.aborted) return;
   await getDeviceSpeech()
     .speak(text, { rate: speechRate(0.85 * slow) })
     .catch(() => undefined);
