@@ -892,14 +892,91 @@ const checks = [
         return findLabel(nodes, 'Chung sức ôn từ') && !findId(nodes, 'event-join-' + id);
       }, 12_000);
     });
-    await captureStep('64-the-gia-su', async () => {
+    // Chỉ cuộn vùng tin nhắn: trên Pixel 7, kéo từ 78% chiều cao màn hình
+    // là vuốt vào ô soạn chứ không phải ScrollView. Thẻ luyện thanh có thể
+    // đứng trước câu đố, không coi câu đố nằm ngoài viewport là không có thẻ.
+    const chatLogBounds = nodes => {
+      const composer = nodes.find(node => node.class === 'android.widget.EditText' &&
+        (node['content-desc'] === 'Tin nhắn' || node.text === 'Nhắn...'));
+      const composerTop = parseBounds(composer)?.top ?? viewportSize().height;
+      const logs = nodes.filter(node => node.scrollable === 'true').map(parseBounds)
+        .filter(bounds => bounds && bounds.bottom <= composerTop && bounds.bottom - bounds.top > 100 && bounds.right > bounds.left)
+        .sort((a, b) => (b.bottom - b.top) * (b.right - b.left) - (a.bottom - a.top) * (a.right - a.left));
+      assert(logs.length, 'Không tìm thấy vùng cuộn tin nhắn Gia sư');
+      return logs[0];
+    };
+    const inChatLog = (node, log) => {
+      const bounds = parseBounds(node);
+      return bounds && bounds.bottom > bounds.top && bounds.right > bounds.left &&
+        bounds.top >= log.top && bounds.bottom <= log.bottom && bounds.left >= log.left && bounds.right <= log.right;
+    };
+    const swipeChatLog = async (log, direction) => {
+      const x = String(Math.floor((log.left + log.right) / 2));
+      const y = fraction => String(Math.floor(log.top + (log.bottom - log.top) * fraction));
+      shell('input', 'swipe', x, y(direction === 'down' ? 0.82 : 0.22),
+        x, y(direction === 'down' ? 0.22 : 0.82), '350');
+      await delay(400);
+    };
+    const scrollChatFor = async (description, pick, directions = ['down']) => {
+      for (const direction of directions) {
+        let previous = '';
+        for (let attempt = 0; attempt <= 5; attempt += 1) {
+          const nodes = ui();
+          const log = chatLogBounds(nodes);
+          const match = pick(nodes, log);
+          if (match) return match;
+          const signature = uiSignature(nodes);
+          if (attempt === 5 || signature === previous) break;
+          previous = signature;
+          await swipeChatLog(log, direction);
+        }
+      }
+      throw new Error('Không cuộn tới được ' + description + ' trong vùng tin nhắn');
+    };
+    const quizPrompt = 'Từ nào có dấu nặng?';
+    const choices = ['bạn', 'bán', 'bàn'];
+    const hasCopy = (nodes, copy) => nodes.some(node =>
+      (node.text || '').includes(copy) || (node['content-desc'] || '').includes(copy));
+    const choiceNodes = (nodes, log) => {
+      const prompt = findLabel(nodes, quizPrompt);
+      const options = choices.map(choice => findLabel(nodes, choice));
+      return inChatLog(prompt, log) && options.every(option => option && option.enabled !== 'false' && inChatLog(option, log))
+        ? options : undefined;
+    };
+    const quizOk = await captureStep('64-the-gia-su', async () => {
       await home();
       await tap('tab-cutit');
       await tapLabel('Tin nhắn');
       shell('input', 'text', 'do%svui%sthanh%sdieu');
       await hideKeyboard();
       await tapLabel('Gửi');
-      await waitFor('câu đố từ Gia sư', () => findLabel(ui(), 'Từ nào có dấu nặng?'), 15_000);
+      // Gateway smoke dùng gia sư mẫu đã ghi rõ mock:true; không chứng minh AI thật.
+      await waitFor('phản hồi mẫu từ Gia sư', () => {
+        const nodes = ui();
+        return hasCopy(nodes, 'Bạn thử câu đố này nhé!') || findLabel(nodes, 'Luyện thanh điệu') || findLabel(nodes, quizPrompt);
+      }, 15_000);
+      await scrollChatFor('câu đố và đủ ba đáp án đang bật', choiceNodes);
+    });
+    if (quizOk) await captureStep('64-the-gia-su-after-answer', async () => {
+      const options = await scrollChatFor('câu đố để chọn đáp án', choiceNodes);
+      await tapNode('bạn', options[0]);
+      // Chờ lượt trả lời tiếp theo thật sự đến từ Gateway fixture, chủ động
+      // cuộn đúng vùng tin nhắn nếu câu mới đứng ngoài viewport.
+      await waitFor('lời đáp sau chọn của Gia sư', async () => {
+        const nodes = ui();
+        const log = chatLogBounds(nodes);
+        const reply = nodes.find(node => inChatLog(node, log) && hasCopy([node], 'Đúng rồi, giỏi quá!') && hasCopy([node], 'nhé?'));
+        if (reply) return reply;
+        await swipeChatLog(log, 'down');
+      }, 15_000);
+      // Xem lại thẻ đã trả lời để kiểm tra lựa chọn đã khóa và lý do còn đó.
+      await scrollChatFor('câu đố đã khóa và giải thích đúng', (nodes, log) => {
+        const feedback = findLabel(nodes, 'Đúng rồi!');
+        const reason = nodes.find(node => inChatLog(node, log) && hasCopy([node], 'Dấu nặng là dấu chấm nằm dưới chữ a'));
+        const locked = ['bạn, Đáp án đúng', 'bán', 'bàn'].every(label => nodes.some(node =>
+          node.enabled === 'false' && inChatLog(node, log) && (node['content-desc'] === label || node.text === label)));
+        return inChatLog(feedback, log) && reason && locked;
+      }, ['up', 'down']);
     });
     const dictationPieces = (nodes, group) => nodes.filter(node => {
       const id = node['resource-id']?.replace(appId + ':id/', '') || '';
