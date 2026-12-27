@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { learnerStore } from '@vietlearning/state';
 import StoryExercise, { gradeStory } from './StoryExercise';
 import type { ExerciseItem } from '../types';
+import { playText, stopPlayback } from '../audio/coursePlayer';
 
 const played: string[] = [];
 vi.mock('../audio/coursePlayer', () => ({
@@ -13,6 +14,7 @@ vi.mock('../audio/coursePlayer', () => ({
 }));
 
 beforeEach(() => {
+  vi.clearAllMocks();
   played.length = 0;
   learnerStore.getState().setPreferences({ uiLanguage: 'vi' });
 });
@@ -44,6 +46,19 @@ describe('gradeStory', () => {
 });
 
 describe('StoryExercise', () => {
+  it.each(['bắt đầu trả lời', 'rời bài'])('dừng cả lượt đọc khi %s', async (action) => {
+    let finishLine!: () => void;
+    vi.mocked(playText).mockImplementationOnce(() => new Promise<void>((resolve) => { finishLine = resolve; }));
+    const { unmount } = render(<StoryExercise item={item} onDone={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: /Nghe cả truyện/ }));
+    if (action === 'rời bài') unmount();
+    else fireEvent.click(screen.getByRole('button', { name: /Trả lời câu hỏi/ }));
+
+    await act(async () => finishLine());
+    expect(stopPlayback).toHaveBeenCalledOnce();
+    expect(playText).toHaveBeenCalledOnce();
+  });
+
   it('đọc cả truyện theo thứ tự từng câu; nghe lại một câu', async () => {
     render(<StoryExercise item={item} onDone={vi.fn()} />);
     await act(async () => fireEvent.click(screen.getByRole('button', { name: /Nghe cả truyện/ })));
@@ -84,9 +99,10 @@ describe('StoryExercise', () => {
     expect(onDone).toHaveBeenCalledWith({
       key: 'story:st9',
       selectedStory: ['Lan', 'em', 'Nam'],
-      correct: true,
+      correct: false,
       skipped: false,
       quality: 3,
+      storyScore: { correct: 2, total: 3, passed: true },
       answer: 'chị',
       front: 'Gặp bạn mới — Nam gọi Lan là gì?'
     });
