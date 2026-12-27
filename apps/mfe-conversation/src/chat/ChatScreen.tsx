@@ -114,17 +114,23 @@ function ChatSession({ opened, mod, onNavigate, onNewChat, photoStudy }: { photo
 
   // Cuộc được tạo ở tin đầu tiên (không để lại cuộc rỗng khi người học chỉ mở màn rồi thoát)
   const convId = useRef(opened.conversationId);
+  const creating = useRef<Promise<string>>();
   const persistence = useMemo<ChatPersistence | undefined>(() => {
     if (!mod) return undefined;
-    const ensure = async () => (convId.current ??= (await mod.createConversation({ scenarioId: opened.scenarioId })).id);
+    const ensure = async () => {
+      if (convId.current) return convId.current;
+      return (creating.current ??= mod.createConversation({ scenarioId: opened.scenarioId })
+        .then((c) => (convId.current = c.id)).finally(() => { creating.current = undefined; }));
+    };
     return {
       appendMessage: async (m) => mod.appendMessage({ ...m, conversationId: await ensure() }),
+      promoteFailedUser: async (id) => mod.promoteFailedUser(await ensure(), id),
       setSummary: async (s) => mod.setSummary(await ensure(), s)
     };
   }, [mod, opened.scenarioId]);
 
   const session = useChatSession({ scenarioId: opened.scenarioId, initialMessages: opened.messages, initialSummary: opened.summary, initialTurnsSinceSummary: opened.turnsSince, store: persistence, interactive: true });
-  const { messages, busy, remaining, isMock, send, resend, cancel } = session;
+  const { messages, busy, remaining, send, resend, cancel } = session;
 
   // --- hộp đồng ý AI ---
   const [consentAsk, setConsentAsk] = useState<{ wants: 'voice' | 'camera'; resolve: (ok: boolean) => void } | null>(null);
@@ -171,11 +177,6 @@ function ChatSession({ opened, mod, onNavigate, onNewChat, photoStudy }: { photo
     <>
       <CuFrame fill zone="story" eyebrow={t('chatEyebrow')} title={t('chatHero', { name: tutorName })} folio={{ prop: 'letter-note', label: t('chatFolio') }}>
         <section className="card chat-card" aria-label={tutorName}>
-          {isMock && (
-            <p role="status" data-testid="mock-banner" className="chat-note" style={{ margin: 0 }}>
-              {t('mockBanner')}
-            </p>
-          )}
           <ChatHeader remaining={remaining} tutorName={tutorName} avatar={avatar} onHistory={openHistory} ensureConsent={ensureConsent} />
           <div role="log" aria-label={t('log')} tabIndex={0} className="chat-log">
             <div className="chat-shortcuts" role="group" aria-label={shortcut('label')}>

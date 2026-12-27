@@ -22,7 +22,7 @@ async function beginChat(page: Page, roleplay: boolean) {
     if (n === 4) await wait;
     const events = [
       { type: 'token', text: reply },
-      { type: 'done', turnId: `e2055b6c-c0bb-478b-aa32-${String(n).padStart(12, '0')}`, reply, completedTasks: [], mock: true }
+      { type: 'done', turnId: `e2055b6c-c0bb-478b-aa32-${String(n).padStart(12, '0')}`, reply, completedTasks: [], mock: false }
     ];
     await route.fulfill({ headers: { 'content-type': 'text/event-stream' }, body: events.map((e) => `data: ${JSON.stringify(e)}\n\n`).join('') });
   });
