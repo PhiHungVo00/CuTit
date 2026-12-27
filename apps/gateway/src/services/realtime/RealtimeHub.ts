@@ -1,5 +1,5 @@
 import type { RawData } from 'ws';
-import { WS_LIMITS, WsCloseCode, type AppChannel, type WsClientFrame, type WsServerFrame } from '@vietlearning/contracts/api';
+import { WS_LIMITS, WsCloseCode, type GatewayAppChannel, type WsClientFrame, type WsServerFrame } from '@vietlearning/contracts/api';
 import type { RealtimeBus } from './RealtimeBus.js';
 import type { WsVerifyResult } from './auth.js';
 import { WsClose, encodeServerFrame, parseClientFrame } from './frames.js';
@@ -35,7 +35,7 @@ export interface RealtimeOptions {
   verify: (token: string) => Promise<WsVerifyResult>;
   directory: RealtimeDirectory;
   /** false ⇒ đóng 4426 */
-  buildAllowed: (build: number, channel: AppChannel | undefined) => boolean;
+  buildAllowed: (build: number, channel: GatewayAppChannel | undefined) => boolean;
   /** Test tiêm đồng hồ; mặc định `Date.now` */
   now?: () => number;
   limits?: Partial<{ [K in keyof typeof WS_LIMITS]: number }>;
@@ -48,7 +48,7 @@ type ConnState = 'hello' | 'ready' | 'closed';
 
 interface Conn {
   readonly socket: WsSocketLike;
-  readonly channel: AppChannel | undefined;
+  readonly channel: GatewayAppChannel | undefined;
   state: ConnState;
   userId: string | null;
   device: string | null;
@@ -249,7 +249,7 @@ export class RealtimeHub implements RealtimeBus {
   private readonly all = new Set<Conn>();
 
   /** Nhận một socket mới (đã bắt tay HTTP). Chưa xác thực: chỉ chấp nhận `hello` trong 5 giây. Không bao giờ ném lỗi. */
-  attach(socket: WsSocketLike, ctx: { channel?: AppChannel }): void {
+  attach(socket: WsSocketLike, ctx: { channel?: GatewayAppChannel }): void {
     const now = this.now();
     const conn: Conn = {
       socket,
