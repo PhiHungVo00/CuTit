@@ -1,7 +1,7 @@
 /**
  * Dữ liệu tĩnh chép nguyên văn từ `packages/content/src/data/course/unit-*.json`
  * (u0a, u0b, u0c, u0d, u0e, u0f, u0g, u1, u2, u3).
- * Số câu (`questionCount`) tính theo đúng quy tắc của web: bỏ qua thẻ `teach`.
+ * Số câu (`questionCount`) tính theo đúng quy tắc của web: bỏ qua thẻ `teach` và `trace`.
  */
 
 export interface CourseLesson {
@@ -34,6 +34,7 @@ export const COURSE_UNITS: readonly CourseUnit[] = [
       { id: 'u0al4', title: 'i và y', questionCount: 2 },
       { id: 'u0al5', title: 'ô và ơ', questionCount: 2 },
       { id: 'u0al6', title: 'u và ư', questionCount: 2 },
+      { id: 'u0al7', title: 'Tập tô nguyên âm', questionCount: 0 },
     ],
   },
   {
@@ -48,6 +49,7 @@ export const COURSE_UNITS: readonly CourseUnit[] = [
       { id: 'u0bl3', title: 'la, là, lá, lạ', questionCount: 6 },
       { id: 'u0bl4', title: 'ca, cà, cá, cả', questionCount: 6 },
       { id: 'u0bl5', title: 'Ôn 6 thanh', questionCount: 9 },
+      { id: 'u0bl6', title: 'Tập tô dấu thanh', questionCount: 0 },
     ],
   },
   {
@@ -67,6 +69,8 @@ export const COURSE_UNITS: readonly CourseUnit[] = [
       { id: 'u0cl8', title: 'v, gi, kh', questionCount: 9 },
       { id: 'u0cl9', title: 'ch, tr', questionCount: 7 },
       { id: 'u0cl10', title: 'q, qu', questionCount: 5 },
+      { id: 'u0cl11', title: 'Tập tô b đến h', questionCount: 0 },
+      { id: 'u0cl12', title: 'Tập tô m đến q', questionCount: 0 },
     ],
   },
   {
@@ -89,6 +93,7 @@ export const COURSE_UNITS: readonly CourseUnit[] = [
       { id: 'u0dl11', title: 'au, âu, êu', questionCount: 7 },
       { id: 'u0dl12', title: 'iu, ưu', questionCount: 5 },
       { id: 'u0dl13', title: 'Đọc đoạn', questionCount: 1 },
+      { id: 'u0dl14', title: 'Chính tả', questionCount: 6 },
     ],
   },
   {
@@ -113,6 +118,7 @@ export const COURSE_UNITS: readonly CourseUnit[] = [
       { id: 'u0el13', title: 'ang, ăng, âng', questionCount: 7 },
       { id: 'u0el14', title: 'ong, ông, ung, ưng', questionCount: 9 },
       { id: 'u0el15', title: 'Đọc đoạn', questionCount: 1 },
+      { id: 'u0el16', title: 'Chính tả', questionCount: 6 },
     ],
   },
   {
@@ -134,6 +140,7 @@ export const COURSE_UNITS: readonly CourseUnit[] = [
       { id: 'u0fl10', title: 'ươm, ươp', questionCount: 5 },
       { id: 'u0fl11', title: 'ươn, ương', questionCount: 5 },
       { id: 'u0fl12', title: 'Đọc đoạn', questionCount: 1 },
+      { id: 'u0fl13', title: 'Chính tả', questionCount: 6 },
     ],
   },
   {
@@ -150,6 +157,7 @@ export const COURSE_UNITS: readonly CourseUnit[] = [
       { id: 'u0gl5', title: 'uân, uât', questionCount: 5 },
       { id: 'u0gl6', title: 'uyên, uyêt', questionCount: 5 },
       { id: 'u0gl7', title: 'Đọc đoạn', questionCount: 1 },
+      { id: 'u0gl8', title: 'Chính tả', questionCount: 6 },
     ],
   },
   {

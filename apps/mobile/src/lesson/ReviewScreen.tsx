@@ -253,8 +253,9 @@ export function ReviewScreen({
           title={t('reviewTitle')}
           onClose={() => setMode({ kind: 'menu' })}
           onFinish={outcome => {
+            // xp = 0: mọi câu đều bị bỏ qua (loại bài đang tắt) => không cộng, không ăn mừng.
             const xp = lessonXp(outcome);
-            addXp(xp);
+            if (xp) addXp(xp);
             setMode({ kind: 'practiceDone', xp });
           }}
         />
@@ -299,12 +300,12 @@ export function ReviewScreen({
       {mode.kind === 'practiceDone' ? (
         <View style={styles.banner}>
           <Image
-            source={cutitHappy}
+            source={mode.xp ? cutitHappy : cutitCoach}
             style={styles.bannerMascot}
             resizeMode="contain"
           />
           <Text style={styles.bannerText}>
-            {t('practiceDone', { xp: mode.xp })}
+            {mode.xp ? t('practiceDone', { xp: mode.xp }) : t('reviewUnscored')}
           </Text>
         </View>
       ) : null}

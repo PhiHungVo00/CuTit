@@ -22,6 +22,7 @@ import { pathMessages, shellMessages } from '../i18n/messages';
 import { useUiLanguage } from '../i18n';
 import { BubbleIntro } from '../shell/BubbleIntro';
 import { COURSE_UNITS, type CourseLesson, type CourseUnit } from '../shell/courseData';
+import { lessonSupported } from '../lesson/contentData';
 import { theme } from '../theme';
 import { useDeviceSettings, useReduceMotion } from '../more/deviceSettings';
 import { CuIcon } from '../ui/CuIcon';
@@ -247,15 +248,21 @@ export function HomeScreen({ onAskCuTit, onOpenRoute, showBubble = true, onDismi
   const [bubbleVisible, setBubbleVisible] = useState(true);
   const [mapWidth, setMapWidth] = useState(380);
 
-  const skipIntro = learning.onboarding?.skipIntro || COURSE_UNITS.some(unit => !unit.group &&
-    (learning.testedOut[unit.id] || unit.lessons.some(lesson => learning.lessons[lesson.id])));
-  const nextChapter = COURSE_UNITS.findIndex(unit => !(skipIntro && unit.group === 'intro') && !learning.testedOut[unit.id] &&
-    unit.lessons.some(lesson => !learning.lessons[lesson.id]));
-  const currentChapter = nextChapter < 0 ? COURSE_UNITS.length - 1 : nextChapter;
-  const chapterIndex = pickedChapter ?? currentChapter;
-  const chapter: CourseUnit = COURSE_UNITS[chapterIndex] ?? COURSE_UNITS[0];
+  const hasUnsupportedLessons = COURSE_UNITS.some(unit =>
+    unit.lessons.some(lesson => !lessonSupported(lesson.id)),
+  );
+  const visibleUnits = COURSE_UNITS.filter(
+    unit => unit.lessons.length === 0 || unit.lessons.some(lesson => lessonSupported(lesson.id)),
+  );
+  const skipIntro = learning.onboarding?.skipIntro || visibleUnits.some(unit => !unit.group &&
+    (learning.testedOut[unit.id] || unit.lessons.some(lesson => lessonSupported(lesson.id) && learning.lessons[lesson.id])));
+  const nextChapter = visibleUnits.findIndex(unit => !(skipIntro && unit.group === 'intro') && !learning.testedOut[unit.id] &&
+    unit.lessons.some(lesson => lessonSupported(lesson.id) && !learning.lessons[lesson.id]));
+  const currentChapter = nextChapter < 0 ? Math.max(0, visibleUnits.length - 1) : nextChapter;
+  const chapterIndex = Math.min(pickedChapter ?? currentChapter, Math.max(0, visibleUnits.length - 1));
+  const chapter: CourseUnit = visibleUnits[chapterIndex] ?? visibleUnits[0] ?? COURSE_UNITS[0];
   const chapterNo = chapterIndex + 1;
-  const stops = chapter.lessons;
+  const stops = chapter.lessons.filter(lesson => lessonSupported(lesson.id));
   const doneCount = stops.filter(lesson => Boolean(learning.lessons[lesson.id])).length;
   const firstOpenIdx = stops.findIndex(lesson => !learning.lessons[lesson.id]);
   const isCurrentChapter = chapterIndex === currentChapter;
@@ -350,13 +357,13 @@ export function HomeScreen({ onAskCuTit, onOpenRoute, showBubble = true, onDismi
 
                   <Pressable
                     accessibilityRole="button"
-                    accessibilityLabel={`${tp('chapterPicker', { n: chapterNo, total: COURSE_UNITS.length })}: ${chapter.title}`}
+                    accessibilityLabel={`${tp('chapterPicker', { n: chapterNo, total: visibleUnits.length })}: ${chapter.title}`}
                     onPress={() => setPickerOpen(true)}
                     style={styles.chapterButton}
                   >
                     <View style={styles.chapterPill}>
                       <Text style={styles.chapterPillText}>
-                        {tp('chapterPicker', { n: chapterNo, total: COURSE_UNITS.length })}
+                        {tp('chapterPicker', { n: chapterNo, total: visibleUnits.length })}
                       </Text>
                       <CuIcon
                         id="chevron-down"
@@ -715,6 +722,11 @@ export function HomeScreen({ onAskCuTit, onOpenRoute, showBubble = true, onDismi
                     </View>
                   </View>
                 )}
+                {hasUnsupportedLessons ? (
+                  <Text style={styles.unsupportedNote}>
+                    {tpf('updateForLessons')}
+                  </Text>
+                ) : null}
               </View>
             </View>
           </View>
@@ -754,8 +766,9 @@ export function HomeScreen({ onAskCuTit, onOpenRoute, showBubble = true, onDismi
               </Pressable>
             </View>
             <ScrollView style={styles.sheetList}>
-              {COURSE_UNITS.map((unit, idx) => {
+              {visibleUnits.map((unit, idx) => {
                 const selected = idx === chapterIndex;
+                const supportedCount = unit.lessons.filter(l => lessonSupported(l.id)).length;
                 return (
                   <Pressable
                     key={unit.id}
@@ -777,7 +790,7 @@ export function HomeScreen({ onAskCuTit, onOpenRoute, showBubble = true, onDismi
                     <View style={styles.sheetRowBody}>
                       <Text style={styles.sheetRowTitle}>{unit.title}</Text>
                       <Text style={styles.sheetRowMeta}>
-                        {tp('stopsCount', { n: unit.lessons.length })}
+                        {tp('stopsCount', { n: supportedCount })}
                         {idx === currentChapter ? ` · ${tp('currentChapter')}` : ''}
                       </Text>
                     </View>
@@ -793,6 +806,14 @@ export function HomeScreen({ onAskCuTit, onOpenRoute, showBubble = true, onDismi
 }
 
 const styles = StyleSheet.create({
+  unsupportedNote: {
+    fontFamily: theme.fonts.body,
+    fontSize: 12,
+    lineHeight: 18,
+    color: theme.colors.inkMuted,
+    textAlign: 'center',
+    marginTop: 8,
+  },
   root: {
     flex: 1,
     backgroundColor: theme.colors.canvas,
