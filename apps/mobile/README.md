@@ -37,6 +37,11 @@ xcodebuild -workspace BeCuTit.xcworkspace -scheme BeCuTit -configuration Debug \
   GATEWAY_URL=http://localhost:4030 build
 ```
 
+Bản Debug đóng sẵn JS (Simulator với `FORCE_BUNDLING=1` hoặc thiết bị iOS)
+dùng bundle production Re.Pack, giống APK đóng sẵn, vì không có dev server/HMR.
+Native vẫn là Debug; Debug Simulator không `FORCE_BUNDLING` vẫn dùng dev server
+như bình thường. Cấu hình Release không đổi.
+
 Debug Simulator mặc định trỏ localhost:4030. Chạy Gateway thật cổng 4030 trước
 khi mở app. Release bắt buộc truyền `GATEWAY_URL=https://<gateway>` vào Xcode
 build settings; không truyền khóa AI, token hoặc tài khoản vào client. App tự

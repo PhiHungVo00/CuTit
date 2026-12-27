@@ -978,9 +978,13 @@ const checks = [
         return inChatLog(feedback, log) && reason && locked;
       }, ['up', 'down']);
     });
+    // Chỉ nút radio chọn mảnh thật; SVG trang trí cũng có ID assemble-tone-icon-*.
+    // Giữ đúng 3 lựa chọn mỗi nhóm, không đếm icon hoặc bấm vào con của nút.
+    const toneChoiceIds = new Set(['ngang', 'huyen', 'sac', 'hoi', 'nga', 'nang'].map(tone => 'assemble-tone-' + tone));
     const dictationPieces = (nodes, group) => nodes.filter(node => {
       const id = node['resource-id']?.replace(appId + ':id/', '') || '';
-      return id.startsWith('assemble-' + group + '-') && node.enabled !== 'false';
+      const isChoice = group === 'tone' ? toneChoiceIds.has(id) : id.startsWith('assemble-' + group + '-');
+      return isChoice && node.enabled !== 'false' && node.clickable === 'true' && node.class === 'android.widget.RadioButton';
     });
     const dictationOk = await captureStep('65-chinh-ta', async () => {
       await openChapterLesson('Vần dễ', 'Chính tả');
