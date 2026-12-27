@@ -16,6 +16,7 @@ jest.mock('react-native', () => ({
   Alert: { alert: (...args: unknown[]) => mockAlert(...args) },
   AppState: { currentState: 'active', addEventListener: () => ({ remove: () => undefined }) },
   Image: 'Image',
+  Keyboard: { addListener: () => ({ remove: () => undefined }) },
   KeyboardAvoidingView: 'KeyboardAvoidingView',
   Platform: { OS: 'android' },
   Pressable: 'Pressable',
@@ -93,6 +94,9 @@ jest.mock('../src/more/DetailParts', () => ({
 }));
 jest.mock('../src/friends/ChatAttachment', () => ({
   ChatAttachment: 'ChatAttachment',
+}));
+jest.mock('../src/push/PushPromptCard', () => ({
+  SocialPushCard: () => null,
 }));
 jest.mock('../src/friends/mediaPicker', () => ({
   cleanupPickedMedia: jest.fn(),

@@ -3,7 +3,11 @@ import {
   GatewayRequestError,
   type KeyValue,
 } from '@vietlearning/api-client';
-import { getAuthSession } from '@vietlearning/api-client/session';
+import {
+  getAuthSession,
+  setGoogleIdTokenProvider,
+  type SignInResult,
+} from '@vietlearning/api-client/session';
 import type {
   AuthProvider,
   AuthRegisterResponse,
@@ -11,7 +15,10 @@ import type {
 } from '@vietlearning/contracts/api';
 import { getUiLanguage } from '../i18n';
 import { gatewayUrl } from '../networkUrls';
+import { isGoogleSignInAvailable, requestGoogleIdToken } from './googleSignIn';
 import { authStorage } from './storage';
+
+export { isGoogleSignInAvailable };
 
 export interface AuthUser {
   userId: string;
@@ -53,6 +60,8 @@ const ERROR_BY_CODE: Record<string, { vi: string; en: string }> = {
   account_deleted: { vi: 'Tài khoản đã bị xóa.', en: 'This account has been deleted.' },
   account_upgraded: { vi: 'Phiên khách đã được nâng cấp, hãy đăng nhập lại.', en: 'This guest session was upgraded. Please sign in again.' },
   account_merged: { vi: 'Tài khoản đã được gộp ở thiết bị khác, hãy đăng nhập lại.', en: 'This account was merged on another device. Please sign in again.' },
+  identity_in_use: { vi: 'Tài khoản Google này đã thuộc về một tài khoản khác.', en: 'This Google account already belongs to another account.' },
+  merge_ticket_invalid: { vi: 'Phiên gộp đã hết hạn. Hãy đăng nhập lại.', en: 'The merge session expired. Please sign in again.' },
   signed_out: { vi: 'Phiên đăng nhập đã hết hạn, hãy đăng nhập lại.', en: 'Your session expired. Please sign in again.' },
   invalid_token: { vi: 'Phiên đăng nhập không hợp lệ, hãy đăng nhập lại.', en: 'Invalid session. Please sign in again.' },
   invalid_recovery_code: { vi: 'Mã khôi phục không đúng.', en: 'That recovery code is incorrect.' },
@@ -154,7 +163,29 @@ export function configureAuth(options?: { baseUrl?: string; storage?: KeyValue }
 }
 
 export const session = getAuthSession();
+setGoogleIdTokenProvider(isGoogleSignInAvailable() ? requestGoogleIdToken : undefined);
 configureAuth();
+
+/** Đăng nhập/liên kết bằng Google (Android Credential Manager + nonce một lần từ Gateway). */
+export async function signInWithGoogle(): Promise<SignInResult> {
+  try {
+    return await session.signInWithGoogle();
+  } catch (err) {
+    throw toAuthError(err);
+  }
+}
+
+/** Gộp hoặc bỏ tiến độ khách trên máy sau khi Google trả `needs_merge`. */
+export async function mergeAccount(
+  mergeTicket: string,
+  strategy: 'merge' | 'discard_device',
+): Promise<AuthSignedIn> {
+  try {
+    return await session.merge(mergeTicket, strategy);
+  } catch (err) {
+    throw toAuthError(err);
+  }
+}
 
 /** Đăng ký tài khoản (nếu đang là khách thì nâng cấp giữ nguyên userId). */
 export async function register(username: string, password: string): Promise<AuthRegisterResponse> {

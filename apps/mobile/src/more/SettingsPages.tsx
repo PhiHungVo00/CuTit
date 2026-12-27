@@ -29,6 +29,7 @@ import {
 import type { SubRouteProps } from './index';
 import { AccountSecurity } from './AccountSecurity';
 import { EventPrivacyPage } from './EventPrivacyPage';
+import { AnnouncementPushCard, SocialPushCard } from '../push/PushPromptCard';
 
 const THEMES: readonly ThemeChoice[] = ['light', 'dark', 'system'];
 const TRACKS: readonly MusicChoice[] = ['rotate', 'sang-lang', 'chieu-dong', 'trau-ve'];
@@ -394,6 +395,8 @@ export function PrivacySettingsPage(props: SubRouteProps) {
           </View>
         </View>
         <Text style={styles.note}>{tl('consentRevokeHint')}</Text>
+        <SocialPushCard revokeOnly />
+        <AnnouncementPushCard />
         <View style={styles.downloadCard}>
           <Text style={styles.sectionTitle}>{td('dataTitle')}</Text>
           <Text style={styles.note}>{td('dataHint')}</Text>

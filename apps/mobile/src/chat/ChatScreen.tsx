@@ -4,7 +4,9 @@ import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from '
 import {
   Image,
   Keyboard,
+  KeyboardAvoidingView,
   Modal,
+  Platform,
   Pressable,
   ScrollView,
   Text,
@@ -472,6 +474,13 @@ export function ChatScreen({
   const log = useRef<ComponentRef<typeof ScrollView>>(null);
   const input = useRef<ComponentRef<typeof TextInput>>(null);
   const follow = useRef(true);
+  useEffect(() => {
+    const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const sub = Keyboard.addListener(showEvent, () => {
+      if (follow.current) log.current?.scrollToEnd({ animated: false });
+    });
+    return () => sub.remove();
+  }, []);
   const chat = useConversation();
   const voice = useChatVoice(text => {
     setDraft(value =>
@@ -528,7 +537,11 @@ export function ChatScreen({
   }
 
   return (
-    <View style={styles.screen}>
+    <KeyboardAvoidingView
+      style={styles.screen}
+      behavior="padding"
+      testID="tutor-chat-avoiding"
+    >
       <View style={styles.heroEdge}>
         <View style={styles.hero}>
           <View style={styles.eyebrow}>
@@ -852,6 +865,6 @@ export function ChatScreen({
           </View>
         </Modal>
       )}
-    </View>
+    </KeyboardAvoidingView>
   );
 }
