@@ -1,3 +1,4 @@
+import { appVersionRnEn, appVersionRnVi } from './settings/appVersionMessages.js';
 import { runtimeSettingsEn, runtimeSettingsVi } from './settings/runtimeMessages.js';
 /**
  * Chữ giao diện quản trị: vi + en, tự viết nhỏ gọn và ĐỘC LẬP (apps/admin không import packages/state vì kho đó
@@ -7,6 +8,7 @@ import { createContext, useContext, useMemo, useState, type ReactNode } from 're
 
 const vi = {
   ...runtimeSettingsVi,
+  ...appVersionRnVi,
   navGroupLearning: "Nội dung học",
   navGroupEvents: "Sự kiện",
   navGroupOperations: "Vận hành",
@@ -937,6 +939,7 @@ type Key = keyof typeof vi;
 
 const en: Record<Key, string> = {
   ...runtimeSettingsEn,
+  ...appVersionRnEn,
   navGroupLearning: "Learning content",
   navGroupEvents: "Events",
   navGroupOperations: "Operations",

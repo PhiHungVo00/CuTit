@@ -4,15 +4,15 @@ import type { AdminClient } from '@vietlearning/api-client/admin';
 import {
   AdminFeatureKeySchema,
   AdminRuntimeLimitKeySchema,
-  AppChannelSchema,
+  GatewayAppChannelSchema,
   MAINTENANCE_MESSAGE_MAX,
   type AdminFeatureKey,
   type AdminMaintenance,
   type AdminRuntimeLimitKey,
   type AdminSettings,
   type AdminSettingsUpdate,
-  type AppChannel,
-  type AppVersionsUpdate
+  type AppVersionsUpdate,
+  type GatewayAppChannel
 } from '@vietlearning/contracts/api';
 import { useI18n, type T } from '../i18n.js';
 import { CaseDialog, OpsGlyph } from '../ops.js';
@@ -22,7 +22,7 @@ type I18nKey = Parameters<T>[0];
 
 const FEATURE_KEYS = AdminFeatureKeySchema.options;
 const LIMIT_KEYS = AdminRuntimeLimitKeySchema.options;
-const CHANNELS = AppChannelSchema.options;
+const CHANNELS = GatewayAppChannelSchema.options;
 const CHAT_DEPENDENTS = new Set<AdminFeatureKey>(['privateEvents', 'friendChallenges', 'diligence', 'push', 'privateEventSharing', 'friendCalls', 'messagePush', 'callPush', 'broadcastPush', 'chatImages', 'chatVoice']);
 
 const FEATURE_LABEL: Record<AdminFeatureKey, I18nKey> = {
@@ -70,16 +70,17 @@ const LIMIT_LABEL: Record<AdminRuntimeLimitKey, I18nKey> = {
   BROADCAST_MAX_PER_DAY: 'settingsLimit_BROADCAST_MAX_PER_DAY'
 };
 
-const CHANNEL_LABEL: Record<AppChannel, I18nKey> = {
+const CHANNEL_LABEL: Record<GatewayAppChannel, I18nKey> = {
   web: 'channel_web',
   play: 'channel_play',
-  apk: 'channel_apk'
+  apk: 'channel_apk',
+  rn: 'channel_rn'
 };
 
 type FeatureDraft = Record<AdminFeatureKey, boolean>;
 type LimitDraft = Record<AdminRuntimeLimitKey, string>;
 type ChannelDraft = { minBuild: string; notesVi: string; notesEn: string };
-type AppVersionDraft = Record<AppChannel, ChannelDraft>;
+type AppVersionDraft = Record<GatewayAppChannel, ChannelDraft>;
 type ChannelError = { minBuild?: string; notes?: string };
 type MaintenanceDraft = { enabled: boolean; vi: string; en: string; startsAt: string; endsAt: string };
 
@@ -206,13 +207,26 @@ export function SettingsPage({ client }: { client: AdminClient }) {
   }, [data, limits, t, fmt]);
 
   const appErrors = useMemo(() => {
-    const out: Partial<Record<AppChannel, ChannelError>> = {};
+    const out: Partial<Record<GatewayAppChannel, ChannelError>> = {};
     if (!data || !appDraft) return out;
     for (const ch of CHANNELS) {
       const file = data.appVersions.file[ch];
       const draft = appDraft[ch];
       const err: ChannelError = {};
       const rawMin = draft.minBuild.trim();
+      const vi = draft.notesVi.trim();
+      const en = draft.notesEn.trim();
+      if (!file) {
+        const savedOver = data.appVersions.overrides[ch];
+        if (rawMin && rawMin !== (savedOver?.minBuild === undefined ? '' : String(savedOver.minBuild))) {
+          err.minBuild = t('settingsAppUnconfigured');
+        }
+        if ((vi || en) && (vi !== (savedOver?.notes?.vi ?? '') || en !== (savedOver?.notes?.en ?? ''))) {
+          err.notes = t('settingsAppUnconfigured');
+        }
+        if (err.minBuild || err.notes) out[ch] = err;
+        continue;
+      }
       if (rawMin) {
         if (!/^\d+$/.test(rawMin) || !Number.isSafeInteger(Number(rawMin))) {
           err.minBuild = t('settingsAppMinBuildBadNumber');
@@ -223,8 +237,6 @@ export function SettingsPage({ client }: { client: AdminClient }) {
           }
         }
       }
-      const vi = draft.notesVi.trim();
-      const en = draft.notesEn.trim();
       if ((vi === '') !== (en === '')) {
         err.notes = t('settingsAppNotesBothRequired');
       } else if (vi.length > 280 || en.length > 280) {
@@ -306,7 +318,30 @@ export function SettingsPage({ client }: { client: AdminClient }) {
       const eff = data.appVersions.effective[ch];
       const savedOver = data.appVersions.overrides[ch];
       const draft = appDraft[ch];
-      const chPatch: NonNullable<AppVersionsUpdate[AppChannel]> = {};
+      const chPatch: NonNullable<AppVersionsUpdate[GatewayAppChannel]> = {};
+
+      if (!file || !eff) {
+        if (savedOver?.minBuild !== undefined && draft.minBuild.trim() === '') {
+          chPatch.minBuild = null;
+          list.push({
+            key: `appVersions.${ch}.minBuild`,
+            label: t('settingsAppMinBuildChangeLabel', { channel: chName }),
+            from: fmt(savedOver.minBuild),
+            to: t('settingsAppUnconfiguredPlaceholder')
+          });
+        }
+        if (savedOver?.notes !== undefined && draft.notesVi.trim() === '' && draft.notesEn.trim() === '') {
+          chPatch.notes = null;
+          list.push({
+            key: `appVersions.${ch}.notes`,
+            label: t('settingsAppNotesChangeLabel', { channel: chName }),
+            from: `${savedOver.notes.vi} / ${savedOver.notes.en}`,
+            to: t('settingsAppNotesDefaultValue')
+          });
+        }
+        if (Object.keys(chPatch).length > 0) versionPatch[ch] = chPatch;
+        continue;
+      }
 
       if (!appErrors[ch]?.minBuild) {
         const rawMin = draft.minBuild.trim();
@@ -463,13 +498,13 @@ export function SettingsPage({ client }: { client: AdminClient }) {
     setSaved(false);
   };
 
-  const changeChannel = (ch: AppChannel, field: keyof ChannelDraft, value: string) => {
+  const changeChannel = (ch: GatewayAppChannel, field: keyof ChannelDraft, value: string) => {
     setAppDraft((prev) => (prev ? { ...prev, [ch]: { ...prev[ch], [field]: value } } : prev));
     setSaveError(null);
     setSaved(false);
   };
 
-  const clearChannelNotes = (ch: AppChannel) => {
+  const clearChannelNotes = (ch: GatewayAppChannel) => {
     setAppDraft((prev) => (prev ? { ...prev, [ch]: { ...prev[ch], notesVi: '', notesEn: '' } } : prev));
     setSaveError(null);
     setSaved(false);
@@ -724,32 +759,38 @@ export function SettingsPage({ client }: { client: AdminClient }) {
                   const viId = `setting-app-${ch}-vi`;
                   const enId = `setting-app-${ch}-en`;
                   const notesErrId = `setting-app-${ch}-notes-err`;
-                  const canRaise = file.latestBuild > file.minBuild;
+                  const configured = Boolean(file && eff);
+                  const canRaise = Boolean(file && file.latestBuild > file.minBuild);
                   const minLocked = !canRaise && savedOver?.minBuild === undefined;
+                  const notesLocked = !configured && savedOver?.notes === undefined;
                   const rawMin = draft.minBuild.trim();
                   const parsedMin = !err?.minBuild && rawMin !== '' ? Number(rawMin) : undefined;
-                  const immediate = parsedMin !== undefined && parsedMin > file.minBuild;
+                  const immediate = Boolean(file && parsedMin !== undefined && parsedMin > file.minBuild);
                   const hasNotesDraft = draft.notesVi.trim() !== '' || draft.notesEn.trim() !== '';
 
                   return (
                     <fieldset key={ch} className="settings-appver-card">
                       <legend className="settings-appver-legend">{chName}</legend>
                       <p className="small muted settings-appver-summary">
-                        {t('settingsAppSummary', {
-                          latest: fmt(file.latestBuild),
-                          version: file.latestVersion,
-                          fileMin: fmt(file.minBuild),
-                          effective: fmt(eff.minBuild)
-                        })}
+                        {file && eff
+                          ? t('settingsAppSummary', {
+                              latest: fmt(file.latestBuild),
+                              version: file.latestVersion,
+                              fileMin: fmt(file.minBuild),
+                              effective: fmt(eff.minBuild)
+                            })
+                          : t('settingsAppUnconfigured')}
                       </p>
 
                       <div className="settings-row settings-row-limit">
                         <div className="settings-row-copy">
                           <label htmlFor={minId} className="settings-row-label">{t('settingsAppMinBuildLabel', { channel: chName })}</label>
                           <p id={minHintId} className="small muted">
-                            {canRaise
-                              ? t('settingsAppMinBuildRangeHint', { min: fmt(file.minBuild), max: fmt(file.latestBuild) })
-                              : t('settingsAppNoNewerBuild')}
+                            {!file
+                              ? t('settingsAppUnconfiguredHint')
+                              : canRaise
+                                ? t('settingsAppMinBuildRangeHint', { min: fmt(file.minBuild), max: fmt(file.latestBuild) })
+                                : t('settingsAppNoNewerBuild')}
                           </p>
                           {immediate ? <p className="small settings-warn-text">{t('settingsAppImmediateNote')}</p> : null}
                           {err?.minBuild ? <p id={minErrId} className="content-field-error">{err.minBuild}</p> : null}
@@ -762,7 +803,7 @@ export function SettingsPage({ client }: { client: AdminClient }) {
                           className="settings-limit-input"
                           value={draft.minBuild}
                           disabled={minLocked || saving}
-                          placeholder={t('settingsAppMinBuildPlaceholder', { min: fmt(file.minBuild) })}
+                          placeholder={file ? t('settingsAppMinBuildPlaceholder', { min: fmt(file.minBuild) }) : t('settingsAppUnconfiguredPlaceholder')}
                           aria-invalid={Boolean(err?.minBuild) || undefined}
                           aria-describedby={err?.minBuild ? `${minHintId} ${minErrId}` : minHintId}
                           onChange={(e) => changeChannel(ch, 'minBuild', e.target.value)}
@@ -776,9 +817,9 @@ export function SettingsPage({ client }: { client: AdminClient }) {
                             id={viId}
                             rows={2}
                             maxLength={280}
-                            disabled={saving}
+                            disabled={notesLocked || saving}
                             value={draft.notesVi}
-                            placeholder={file.notes?.vi ?? t('settingsAppNotesPlaceholder')}
+                            placeholder={file ? (file.notes?.vi ?? t('settingsAppNotesPlaceholder')) : t('settingsAppUnconfiguredPlaceholder')}
                             aria-invalid={Boolean(err?.notes) || undefined}
                             aria-describedby={err?.notes ? notesErrId : undefined}
                             onChange={(e) => changeChannel(ch, 'notesVi', e.target.value)}
@@ -790,9 +831,9 @@ export function SettingsPage({ client }: { client: AdminClient }) {
                             id={enId}
                             rows={2}
                             maxLength={280}
-                            disabled={saving}
+                            disabled={notesLocked || saving}
                             value={draft.notesEn}
-                            placeholder={file.notes?.en ?? t('settingsAppNotesPlaceholder')}
+                            placeholder={file ? (file.notes?.en ?? t('settingsAppNotesPlaceholder')) : t('settingsAppUnconfiguredPlaceholder')}
                             aria-invalid={Boolean(err?.notes) || undefined}
                             aria-describedby={err?.notes ? notesErrId : undefined}
                             onChange={(e) => changeChannel(ch, 'notesEn', e.target.value)}

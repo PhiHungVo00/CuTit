@@ -1,7 +1,7 @@
 import type { FastifyPluginAsync } from 'fastify';
-import { AppVersionQuerySchema, AppVersionResponseSchema } from '@vietlearning/contracts/api';
+import { GatewayAppVersionQuerySchema, GatewayAppVersionResponseSchema } from '@vietlearning/contracts/api';
 import { parseOr400, respond } from '../lib/validate.js';
-import type { AppVersionStore } from '../services/appVersion/store.js';
+import { EMPTY_CHANNEL, type AppVersionStore } from '../services/appVersion/store.js';
 import { isAnyAiPaused, type RuntimeSettings } from '../services/admin/runtimeSettings.js';
 import { computeStatus } from '../services/appVersion/updateGate.js';
 
@@ -15,11 +15,11 @@ export const appVersionRoutes: FastifyPluginAsync<{
   clock?: () => Date;
 }> = async (server, { store, settings, clock = () => new Date() }) => {
   server.get('/version', async (req, reply) => {
-    const q = parseOr400(AppVersionQuerySchema, req.query, reply);
+    const q = parseOr400(GatewayAppVersionQuerySchema, req.query, reply);
     if (!q) return reply;
     const currentSettings = await settings?.read();
     const { channel, build } = q;
-    const ch = store.get()[channel];
+    const ch = store.get()[channel] ?? EMPTY_CHANNEL;
     const nowMs = clock().getTime();
     const savedMaintenance = currentSettings?.overrides.maintenance;
     const maintenance =
@@ -32,7 +32,8 @@ export const appVersionRoutes: FastifyPluginAsync<{
         : null;
     const aiPaused = currentSettings ? isAnyAiPaused(currentSettings) : false;
     reply.header('cache-control', 'no-store');
-    return respond(AppVersionResponseSchema, {
+    const isApkChannel = channel === 'apk' || channel === 'rn';
+    return respond(GatewayAppVersionResponseSchema, {
       channel,
       latestBuild: ch.latestBuild,
       latestVersion: ch.latestVersion,
@@ -40,8 +41,8 @@ export const appVersionRoutes: FastifyPluginAsync<{
       status: computeStatus(build, ch),
       notes: ch.notes,
       // Kênh web/play không bao giờ nhận tệp APK, bất kể cấu hình
-      apkFile: channel === 'apk' ? ch.apkFile : null,
-      downloadUrl: channel === 'apk' ? ch.downloadUrl : null,
+      apkFile: isApkChannel ? ch.apkFile : null,
+      downloadUrl: isApkChannel ? ch.downloadUrl : null,
       checkAfterSec: CHECK_AFTER_SEC,
       maintenance,
       aiPaused

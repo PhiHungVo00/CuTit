@@ -317,12 +317,14 @@ const AppVersionChannelUpdateSchema = z.object({
 const AppVersionsChannelsStateSchema = z.object({
   web: AppVersionChannelStateSchema,
   play: AppVersionChannelStateSchema,
-  apk: AppVersionChannelStateSchema
+  apk: AppVersionChannelStateSchema,
+  rn: AppVersionChannelStateSchema.optional()
 }).strict();
 export const AppVersionsOverridesSchema = z.object({
   web: AppVersionChannelOverrideSchema.optional(),
   play: AppVersionChannelOverrideSchema.optional(),
-  apk: AppVersionChannelOverrideSchema.optional()
+  apk: AppVersionChannelOverrideSchema.optional(),
+  rn: AppVersionChannelOverrideSchema.optional()
 }).strict();
 export const AppVersionsAdminSchema = z.object({
   file: AppVersionsChannelsStateSchema,
@@ -332,7 +334,8 @@ export const AppVersionsAdminSchema = z.object({
 export const AppVersionsUpdateSchema = z.object({
   web: AppVersionChannelUpdateSchema.optional(),
   play: AppVersionChannelUpdateSchema.optional(),
-  apk: AppVersionChannelUpdateSchema.optional()
+  apk: AppVersionChannelUpdateSchema.optional(),
+  rn: AppVersionChannelUpdateSchema.optional()
 }).strict().refine((v) => Object.keys(v).length > 0 && Object.values(v).some((ch) => ch !== undefined && Object.keys(ch).length > 0));
 export type AppVersionsAdmin = z.infer<typeof AppVersionsAdminSchema>;
 export type AppVersionsOverrides = z.infer<typeof AppVersionsOverridesSchema>;
