@@ -1,7 +1,7 @@
 import { dialogueForUnit, findLesson, isIntroUnit, lessonSupported, testOutSupported, type ExerciseRef, type Lesson, type Unit } from '@vietlearning/content';
 
 // Như SessionRunner: thẻ dạy không có đáp án, kể cả khi nằm trong bộ kiểm tra.
-export const questionCount = (refs: readonly ExerciseRef[]): number => refs.filter((ref) => ref.type !== 'teach').length;
+export const questionCount = (refs: readonly ExerciseRef[]): number => refs.filter((ref) => ref.type !== 'teach' && ref.type !== 'trace').length;
 export const canTestOut = (unit: Unit): boolean => questionCount(unit.testOut) > 0 && testOutSupported(unit.id);
 
 /** Khóa localStorage để xem tình huống nháp ở bản phát hành (e2e, ảnh chụp, người duyệt nội dung); không có UI bật */
