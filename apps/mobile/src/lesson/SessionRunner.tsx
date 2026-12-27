@@ -44,17 +44,19 @@ export interface SessionOutcome extends ReturnType<typeof summarizeSession> {
   weakTones: string[];
 }
 
-function holdKindOf(item: ExerciseItem): HoldKind | null {
+/** Dạng câu cần nghe (nút “Không nghe được lúc này”): truyện nghe, nghe chọn, nghe chọn tranh, mọi bài ghép tiếng (không hiện ảnh nên phải nghe mới làm được). */
+export function isListening(item: ExerciseItem): boolean {
+  return (
+    item.kind === 'story' ||
+    item.kind === 'assemble' ||
+    (item.kind === 'choice' && /^listen/.test(item.variant))
+  );
+}
+
+/** Loại câu của nút “không … được lúc này”: nói (đọc câu, thanh điệu) hoặc nghe. */
+export function holdKindOf(item: ExerciseItem): HoldKind | null {
   if (item.kind === 'tone' || item.kind === 'speak') return 'speak';
-  if (item.kind === 'story' || item.kind === 'assemble') return 'listen';
-  if (
-    item.kind === 'choice' &&
-    (item.variant === 'listen' ||
-      item.variant === 'listenPick')
-  ) {
-    return 'listen';
-  }
-  return null;
+  return isListening(item) ? 'listen' : null;
 }
 
 export interface SessionRunnerProps {
@@ -129,7 +131,7 @@ export function SessionRunner({
   const autoSkip = settingsReady && (disabled || held);
 
   const advance = (
-    r: Pick<ExerciseResult, 'key' | 'correct' | 'skipped'> & {
+    r: Pick<ExerciseResult, 'key' | 'correct' | 'skipped' | 'storyScore'> & {
       hold?: HoldKind;
     },
   ) => {
@@ -309,8 +311,14 @@ export function SessionRunner({
                 hold: why === 'unavailable' ? undefined : 'speak' })} />
           )}
           {item.kind === 'story' && (
-            <StoryExerciseView key={state.pos} item={item} pack={pack} onDone={onDone}
-              onSkip={() => advance({ key: entry.key, correct: false, skipped: true, hold: 'listen' })} />
+            <StoryExerciseView
+              key={state.pos}
+              item={item}
+              pack={pack}
+              retryAtEnd={!review && state.maxRetries ? entry.attempt <= state.maxRetries : undefined}
+              onDone={onDone}
+              onSkip={() => advance({ key: entry.key, correct: false, skipped: true, hold: 'listen' })}
+            />
           )}
         </View>
       ) : null}

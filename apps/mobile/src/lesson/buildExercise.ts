@@ -47,6 +47,8 @@ export interface ExerciseResult {
   quality: number;
   answer: string;
   selected?: string;
+  selectedStory?: string[];
+  storyScore?: { correct: number; total: number; passed: boolean };
   score?: number;
   tone?: ToneId;
   front?: string;
@@ -122,8 +124,14 @@ export type ExerciseItem =
       key: string;
       prompt: string;
       title: string;
+      titleEn: string;
       lines: { speaker: string; text: string; en: string }[];
-      questions: { question: string; options: string[]; answer: string }[];
+      questions: {
+        question: string;
+        questionEn: string;
+        options: string[];
+        answer: string;
+      }[];
     }
   | {
       kind: 'trace';
@@ -631,9 +639,11 @@ export function buildItem(
         key,
         prompt: 'Nghe truyện rồi trả lời câu hỏi',
         title: loc(story.title),
+        titleEn: story.titleEn,
         lines: story.lines.map(line => ({ ...line, text: loc(line.text) })),
         questions: story.questions.map(q => ({
           question: loc(q.q),
+          questionEn: q.qEn,
           answer: loc(q.answer),
           options: options(loc(q.answer), q.distractors.map(loc), q.distractors.length + 1, r),
         })),

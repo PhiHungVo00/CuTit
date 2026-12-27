@@ -13,9 +13,11 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import type {
-  InteractiveBlock,
+  AgentUIBlock,
+  LegacyAgentUIBlockType,
   UiAction,
 } from '@vietlearning/contracts/api/chat';
+import { sanitizeAgentBlocks } from '../../../../packages/ui/src/agent-blocks/sanitize';
 import { CuIcon } from '../ui/CuIcon';
 import { conversationMessages } from '../i18n/tools';
 import { useUiLanguage } from '../i18n';
@@ -32,6 +34,7 @@ const wave = require('../assets/cutit/cutit-chao.webp');
 
 export type ChatScreenProps = {
   onRoleplay?: () => void;
+  onOpenRoute?: (route: string) => void;
   onCall?: (video: boolean) => void;
   /** Host xin quyền, hiển thị đồng ý AI và trả ảnh đã nén theo contract Gateway. */
   capturePhoto?: (signal: AbortSignal) => Promise<ChatImage | null>;
@@ -106,62 +109,226 @@ function Chip({
   );
 }
 
-function ActionCard({
+/**
+ * Dựng Agent UI Block thành thẻ CHỈ CÓ CHỮ (không bao giờ render HTML từ LLM — Nguyên tắc 6).
+ * Đường dẫn cố định theo loại block, KHÔNG lấy URL từ payload (khớp `AgentBlockView.tsx` trên web).
+ */
+const AGENT_META: Record<
+  LegacyAgentUIBlockType,
+  { icon: ChatIconName; to: string; field: string }
+> = {
+  culture_pill: { icon: 'hoc', to: '/van-hoa', field: 'tip' },
+  honorific_card: { icon: 'ban-be', to: '/xung-ho', field: 'note' },
+  pitch_visualizer: { icon: 'loa', to: '/phat-am', field: 'note' },
+  adaptive_drill: { icon: 'luyen-tap', to: '/luyen-tap', field: 'note' },
+  dialect_switch: { icon: 'ngon-ngu', to: '/phuong-ngu', field: 'note' },
+};
+
+export function AgentBlockView({
   block,
+  onOpenRoute,
+}: {
+  block: AgentUIBlock;
+  onOpenRoute?: (route: string) => void;
+}) {
+  const t = conversationMessages.useT();
+  if (block.type === 'quick_replies' || block.type === 'quiz_choice')
+    return null;
+  const meta = AGENT_META[block.type];
+  const raw = block.payload[meta.field];
+  const text = typeof raw === 'string' ? raw : null;
+  return (
+    <View accessibilityLabel={block.title} style={styles.agentCard}>
+      <View style={styles.agentTitleRow}>
+        <ChatIcon name={meta.icon} size={20} color="#29372F" />
+        <Text style={styles.agentTitle}>{block.title}</Text>
+      </View>
+      {text ? <Text style={styles.agentText}>{text}</Text> : null}
+      <Pressable
+        accessibilityRole="link"
+        accessibilityState={{ disabled: !onOpenRoute }}
+        disabled={!onOpenRoute}
+        onPress={onOpenRoute ? () => onOpenRoute(meta.to) : undefined}
+        style={({ pressed }) => [styles.agentCta, pressed && styles.pressed]}
+      >
+        <Text style={styles.agentCtaText}>{t(`cta.${block.type}`)}</Text>
+        <ChatIcon name="mui-ten-phai" size={16} color="#29372F" />
+      </Pressable>
+    </View>
+  );
+}
+
+export function ActionCard({
+  block: raw,
   answered,
+  latest,
   disabled,
   send,
 }: {
-  block: InteractiveBlock;
+  block: AgentUIBlock;
   answered?: UiAction;
+  latest: boolean;
   disabled: boolean;
   send: (text: string, uiAction: UiAction) => void;
 }) {
-  if (block.type === 'quick_replies' && answered) return null;
-  const quiz = block.type === 'quiz_choice' ? block.payload : undefined;
-  const options =
-    block.type === 'quick_replies'
-      ? block.payload.replies
-      : block.payload.options;
-  return (
-    <View style={styles.tutorBubble}>
-      <Text style={styles.overline}>{block.title}</Text>
-      {quiz && <Text style={styles.copy}>{quiz.prompt}</Text>}
-      <View style={styles.shortcuts}>
-        {options.map((option, index) => (
-          <Chip
-            key={option}
-            disabled={disabled || !!answered}
+  const t = conversationMessages.useT();
+  const [block] = sanitizeAgentBlocks([raw]);
+  if (
+    !block ||
+    (block.type !== 'quick_replies' && block.type !== 'quiz_choice')
+  )
+    return null;
+  const locked = disabled || !latest;
+
+  if (block.type === 'quick_replies') {
+    if (!latest || answered) return null;
+    return (
+      <View accessibilityLabel={t('quick')} style={styles.quickGroup}>
+        <View style={styles.quickLabelRow}>
+          <ChatIcon name="send" size={14} color="#245E49" />
+          <Text style={styles.cardLabel}>{t('pick')}</Text>
+        </View>
+        {block.payload.replies.map(reply => (
+          <Pressable
+            key={reply}
+            accessibilityRole="button"
+            accessibilityState={{ disabled: locked }}
+            disabled={locked}
             onPress={() =>
-              send(
-                option,
-                quiz
-                  ? {
-                      blockType: 'quiz_choice',
-                      blockId: block.id,
-                      action: 'answer',
-                      prompt: quiz.prompt,
-                      options: quiz.options,
-                      answerIndex: quiz.answerIndex,
-                      chosenIndex: index,
-                    }
-                  : {
-                      blockType: 'quick_replies',
-                      blockId: block.id,
-                      action: 'answer',
-                    },
-              )
+              send(reply, {
+                blockId: block.id,
+                blockType: 'quick_replies',
+                action: 'answer',
+              })
             }
+            style={({ pressed }) => [
+              styles.replyChip,
+              pressed && styles.pressed,
+            ]}
           >
-            <Text style={styles.question}>{option}</Text>
-          </Chip>
+            <Text style={styles.replyChipText}>{reply}</Text>
+          </Pressable>
         ))}
       </View>
-      {quiz && answered?.blockType === 'quiz_choice' && (
-        <Text style={styles.copy}>
-          {quiz.options[quiz.answerIndex]} · {quiz.reason}
-        </Text>
-      )}
+    );
+  }
+
+  const { prompt, options, answerIndex, reason } = block.payload;
+  const chosen =
+    answered?.blockType === 'quiz_choice' ? answered.chosenIndex : undefined;
+  const done = chosen !== undefined;
+  const shortGrid = options.every(o => o.length <= 7);
+
+  return (
+    <View
+      accessibilityLabel={block.title}
+      style={[styles.tutorBubble, styles.quizCard]}
+    >
+      <Text style={styles.cardLabel}>{block.title}</Text>
+      <Text accessibilityRole="header" style={styles.quizPrompt}>
+        {prompt}
+      </Text>
+      <View
+        style={[styles.quizOptions, shortGrid && styles.quizOptionsGrid]}
+      >
+        {options.map((text, i) => {
+          const state = !done
+            ? undefined
+            : i === answerIndex
+              ? 'right'
+              : i === chosen
+                ? 'wrong'
+                : undefined;
+          const isRight = state === 'right';
+          const isWrong = state === 'wrong';
+          return (
+            <Pressable
+              key={text}
+              accessibilityRole="button"
+              accessibilityLabel={
+                state
+                  ? `${text}, ${t(isRight ? 'correct' : 'yours')}`
+                  : text
+              }
+              accessibilityState={{ disabled: done || locked }}
+              disabled={done || locked}
+              onPress={() =>
+                send(text, {
+                  blockId: block.id,
+                  blockType: 'quiz_choice',
+                  action: 'answer',
+                  prompt,
+                  options,
+                  answerIndex,
+                  chosenIndex: i,
+                })
+              }
+              style={({ pressed }) => [
+                styles.quizOption,
+                shortGrid && styles.quizOptionGridItem,
+                isRight && styles.quizOptionRight,
+                isWrong && styles.quizOptionWrong,
+                (done || locked) && styles.quizOptionFlat,
+                pressed && styles.pressed,
+              ]}
+            >
+              {state ? (
+                <View
+                  style={[
+                    styles.quizMark,
+                    isRight ? styles.quizMarkRight : styles.quizMarkWrong,
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.quizMarkText,
+                      isRight
+                        ? styles.quizOptionTextRight
+                        : styles.quizOptionTextWrong,
+                    ]}
+                  >
+                    {isRight ? '✓' : '✗'}
+                  </Text>
+                </View>
+              ) : null}
+              <Text
+                style={[
+                  styles.quizOptionText,
+                  isRight && styles.quizOptionTextRight,
+                  isWrong && styles.quizOptionTextWrong,
+                ]}
+              >
+                {text}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </View>
+      {done ? (
+        <View
+          accessibilityLiveRegion="polite"
+          style={[
+            styles.quizFeedback,
+            chosen === answerIndex
+              ? styles.quizFeedbackRight
+              : styles.quizFeedbackWrong,
+          ]}
+        >
+          <Text
+            style={[
+              styles.quizFeedbackTitle,
+              chosen === answerIndex
+                ? styles.quizOptionTextRight
+                : styles.quizOptionTextWrong,
+            ]}
+          >
+            {chosen === answerIndex
+              ? t('right')
+              : `${t('wrong')} ${t('cardRetry')}`}
+          </Text>
+          <Text style={styles.quizFeedbackReason}>{reason}</Text>
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -170,18 +337,22 @@ function Bubble({
   message,
   busy,
   noTurns,
+  latest,
   replies,
   resend,
   send,
   onListen,
+  onOpenRoute,
 }: {
   message: Message;
   busy: boolean;
   noTurns: boolean;
+  latest: boolean;
   replies: Map<string, UiAction>;
   resend: () => void;
   send: (text: string, uiAction: UiAction) => void;
   onListen?: ChatScreenProps['onListen'];
+  onOpenRoute?: ChatScreenProps['onOpenRoute'];
 }) {
   const t = conversationMessages.useT();
   if (message.role === 'user') {
@@ -253,16 +424,24 @@ function Bubble({
             </Chip>
           </View>
         )}
-        {!message.pending &&
-          message.blocks?.map(block => (
+        {message.blocks?.map(block =>
+          block.type !== 'quick_replies' && block.type !== 'quiz_choice' ? (
+            <AgentBlockView
+              key={block.id}
+              block={block}
+              onOpenRoute={onOpenRoute}
+            />
+          ) : (
             <ActionCard
               key={block.id}
               block={block}
               answered={replies.get(block.id)}
+              latest={latest}
               disabled={busy || noTurns}
               send={send}
             />
-          ))}
+          ),
+        )}
       </View>
     </View>
   );
@@ -270,6 +449,7 @@ function Bubble({
 
 export function ChatScreen({
   onRoleplay,
+  onOpenRoute,
   onCall,
   capturePhoto,
   onPhotoStudy,
@@ -305,7 +485,9 @@ export function ChatScreen({
   const noSpeech = chat.remaining?.sttSeconds === 0;
   const noTurns = chat.remaining?.turns === 0;
   const replies = new Map<string, UiAction>();
+  let latestTutorId: number | undefined;
   for (const message of messages) {
+    if (message.role === 'tutor') latestTutorId = message.id;
     if (message.uiAction && !message.failure)
       replies.set(message.uiAction.blockId, message.uiAction);
   }
@@ -530,7 +712,9 @@ export function ChatScreen({
               replies={replies}
               busy={busy}
               noTurns={noTurns}
+              latest={message.id === latestTutorId}
               onListen={onListen}
+              onOpenRoute={onOpenRoute}
               resend={() => followSend(message.text, { existing: message })}
               send={(text, uiAction) => followSend(text, { uiAction })}
             />
