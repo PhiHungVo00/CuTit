@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { IsoDateTimeSchema } from '../api/wire-formats.js';
 import {
   AppPageSchema, CultureCardSchema, DeprecatedLearnerIdsSchema, DialectEntrySchema, HonorificPairSchema,
   RoleplayScenarioFieldsSchema, RoleplayScenarioSchema, matchingTasks,
@@ -96,20 +97,20 @@ const SCHEMAS = {
   app_page: AppPageSchema,
   placement_question: PlacementQuestionFieldsSchema,
   tone_set: ToneSetFieldsSchema,
-} as const satisfies Record<AuthoringContentKind, z.AnyZodObject>;
+} as const satisfies Record<AuthoringContentKind, z.ZodObject>;
 
 /** Schema đầy đủ của một mục theo loại. */
-export function schemaFor(kind: Exclude<AuthoringContentKind, 'placement_question'>): z.AnyZodObject;
-export function schemaFor(kind: AuthoringContentKind): z.ZodTypeAny;
-export function schemaFor(kind: AuthoringContentKind): z.ZodTypeAny {
+export function schemaFor(kind: Exclude<AuthoringContentKind, 'placement_question'>): z.ZodObject;
+export function schemaFor(kind: AuthoringContentKind): z.ZodType;
+export function schemaFor(kind: AuthoringContentKind): z.ZodType {
   return kind === 'placement_question' ? PlacementBankQuestionSchema : SCHEMAS[kind];
 }
 
 export const hasReviewedField = (kind: AuthoringContentKind) => 'reviewed' in SCHEMAS[kind].shape;
 
 /** Như `schemaFor` nhưng bỏ `id` và `reviewed`: máy chủ luôn tự đặt hai trường này (mục mới, dòng nhập không có mã). */
-export function draftSchemaFor(kind: AuthoringContentKind): z.ZodTypeAny {
-  const schema: z.AnyZodObject = SCHEMAS[kind];
+export function draftSchemaFor(kind: AuthoringContentKind): z.ZodType<any> {
+  const schema: z.ZodObject = SCHEMAS[kind];
   const mask: Record<string, true> = { id: true };
   if (hasReviewedField(kind)) mask.reviewed = true;
   if (kind === 'placement_question') {
@@ -118,7 +119,7 @@ export function draftSchemaFor(kind: AuthoringContentKind): z.ZodTypeAny {
   if (kind === 'roleplay_scenario') {
     return RoleplayScenarioFieldsSchema.omit({ id: true, reviewed: true }).refine(matchingTasks.check, matchingTasks.issue);
   }
-  return schema.omit(mask);
+  return schema.omit(mask as any);
 }
 
 export const ContentBundleSchema = z.object({
@@ -164,13 +165,14 @@ const sha256Hex = z.string().regex(/^[a-f0-9]{64}$/);
 
 export const ContentManifestSchema = z.object({
   version: z.number().int().min(1),
-  publishedAt: z.string().datetime(),
+  publishedAt: IsoDateTimeSchema,
   units: z.record(
+    z.string(),
     z.object({
       hash: sha256Hex,
       /** vị trí unit trong `course.unitIds` của bản phát hành */
       order: z.number().int().nonnegative(),
-      lessons: z.record(z.number().int().nonnegative()),
+      lessons: z.record(z.string(), z.number().int().nonnegative()),
       /** build tối thiểu của bộ kiểm tra vượt unit */
       testOut: z.number().int().nonnegative(),
     }),

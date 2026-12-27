@@ -74,8 +74,42 @@ export class SilenceDetector {
           this.levels.shift();
           this.spans.shift();
         }
-        if (this.spokeAt === null) this.checkBeforeSpeech(tMs, w);
-        else this.checkAfterSpeech(level, tMs, w);
+        if (this.spokeAt === null) {
+          const noise = this.percentile(NOISE_WINDOW_MS, 0.2, w);
+          const threshold = clamp(noise * 2.5, MIN_THRESHOLD, MAX_THRESHOLD);
+          const from = Math.max(0, this.levels.length - Math.round(NOISE_WINDOW_MS / w));
+          let time = tMs;
+          for (let i = this.levels.length - 1; i >= from; i--) time -= this.spans[i];
+          let run = 0, gap = 0, speech = 0, counted = false;
+          for (let i = from; i < this.levels.length; i++) {
+            const d = this.spans[i];
+            time += d;
+            if (this.levels[i] < threshold) {
+              run = 0;
+              counted = false;
+              gap += d;
+              if (gap > MAX_GAP_MS) speech = 0;
+            } else {
+              run += d;
+              if (run >= MIN_RUN_MS) {
+                speech += counted ? d : run;
+                counted = true;
+                gap = 0;
+                this.lastLoudAt = time;
+                if (this.spokeAt === null && speech >= this.minSpeechMs) {
+                  this.spokeAt = tMs;
+                  this.startNoise = noise;
+                }
+              }
+            }
+          }
+        } else {
+          const noise =
+            tMs - this.spokeAt < AFTER_NOISE_WINDOW_MS
+              ? this.startNoise
+              : Math.max(this.startNoise, this.percentile(AFTER_NOISE_WINDOW_MS, 0.1, w));
+          if (level >= clamp(noise * 1.8, MIN_THRESHOLD_AFTER, MAX_THRESHOLD)) this.lastLoudAt = tMs;
+        }
       }
     }
     if (elapsed >= this.maxMs) return 'max';
@@ -88,44 +122,5 @@ export class SilenceDetector {
   private percentile(ms: number, p: number, w: number): number {
     const sorted = this.levels.slice(-Math.round(ms / w)).sort((a, b) => a - b);
     return sorted[Math.floor(sorted.length * p)] ?? 0;
-  }
-
-  private checkBeforeSpeech(tMs: number, w: number): void {
-    const noise = this.percentile(NOISE_WINDOW_MS, 0.2, w);
-    const threshold = clamp(noise * 2.5, MIN_THRESHOLD, MAX_THRESHOLD);
-    const from = Math.max(0, this.levels.length - Math.round(NOISE_WINDOW_MS / w));
-    let time = tMs;
-    for (let i = this.levels.length - 1; i >= from; i--) time -= this.spans[i];
-    let run = 0, gap = 0, speech = 0, counted = false;
-    for (let i = from; i < this.levels.length; i++) {
-      const d = this.spans[i];
-      time += d;
-      if (this.levels[i] < threshold) {
-        run = 0;
-        counted = false;
-        gap += d;
-        if (gap > MAX_GAP_MS) speech = 0;
-      } else {
-        run += d;
-        if (run >= MIN_RUN_MS) {
-          speech += counted ? d : run;
-          counted = true;
-          gap = 0;
-          this.lastLoudAt = time;
-          if (this.spokeAt === null && speech >= this.minSpeechMs) {
-            this.spokeAt = tMs;
-            this.startNoise = noise;
-          }
-        }
-      }
-    }
-  }
-
-  private checkAfterSpeech(level: number, tMs: number, w: number): void {
-    const noise =
-      tMs - (this.spokeAt as number) < AFTER_NOISE_WINDOW_MS
-        ? this.startNoise
-        : Math.max(this.startNoise, this.percentile(AFTER_NOISE_WINDOW_MS, 0.1, w));
-    if (level >= clamp(noise * 1.8, MIN_THRESHOLD_AFTER, MAX_THRESHOLD)) this.lastLoudAt = tMs;
   }
 }

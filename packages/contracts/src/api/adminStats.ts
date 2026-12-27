@@ -1,11 +1,12 @@
 import { z } from 'zod';
+import { IsoDateTimeSchema } from './wire-formats.js';
 
 const Count = z.number().int().nonnegative().safe();
 const Amount = z.number().finite().nonnegative();
 const Storage = z.object({ usedBytes: Count.nullable(), limitBytes: Amount.positive() });
 
 export const AdminStatsSchema = z.object({
-  generatedAt: z.string().datetime(),
+  generatedAt: IsoDateTimeSchema,
   placement: z.object({
     started: Count,
     completed: Count,

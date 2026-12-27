@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { EmailSchema, StaffRoleSchema, UsernameSchema } from '@vietlearning/contracts/api';
 import { loadConfig } from '../config.js';
 import { createDbProvider, type Db } from '../db/client.js';
+import { redactDbErrorText } from '../lib/dbErrorRedact.js';
 import { createMailProvider, type MailProvider } from '../services/mail/MailProvider.js';
 import { sendAdminAlert, type AdminAlertKind } from '../services/admin/alerts.js';
 import {
@@ -259,7 +260,7 @@ async function main(): Promise<void> {
     console.log(result.message);
     code = result.code;
   } catch (err) {
-    console.error('Lỗi:', (err as Error).message);
+    console.error('Lỗi:', redactDbErrorText(err));
   } finally {
     await provider.close();
   }
