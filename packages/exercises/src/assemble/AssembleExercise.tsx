@@ -1,10 +1,10 @@
-import { lazy, Suspense, useState, type KeyboardEvent } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { findLetter, rimeText, type ToneId } from '@vietlearning/content';
 import { useUiLanguage } from '@vietlearning/state';
 import { Icon } from '@vietlearning/ui';
 import { playText } from '../audio/coursePlayer';
 import { toneName } from '../build';
-import { answerFeedback, FeedbackMascot } from '../feedback';
+import { answerFeedback, AudioUnavailable, FeedbackMascot } from '../feedback';
 import { useT } from '../i18n';
 import type { ExerciseItem, ExerciseResult } from '../types';
 
@@ -60,6 +60,19 @@ export default function AssembleExercise({ item, retryAtEnd, onDone, onSkip }: {
   const [rime, setRime] = useState<string>();
   const [tone, setTone] = useState<ToneId>();
   const [checked, setChecked] = useState(false);
+  const [unavailable, setUnavailable] = useState(false);
+  const sample = useRef<AbortController>();
+  useEffect(() => () => sample.current?.abort(), []);
+
+  async function listen() {
+    sample.current?.abort();
+    sample.current = new AbortController();
+    const { signal } = sample.current;
+    setUnavailable(false);
+    const played = await playText(item.text, item.voice, { signal });
+    if (!signal.aborted) setUnavailable(!played);
+  }
+
   const ready = onset !== undefined && rime !== undefined && tone !== undefined;
   const correct = onset === (item.target.onset ?? '') && rime === item.target.rime && tone === item.target.tone;
   const onsets = item.pieces.onsets.map((id) => id ? { id, text: findLetter(id)?.glyph ?? id } : { id, text: '∅', label: t('assembleNoOnset') });
@@ -77,10 +90,11 @@ export default function AssembleExercise({ item, retryAtEnd, onDone, onSkip }: {
   ];
   return (
     <div className="ex-stack assemble">
-      <button type="button" className="quiet" onClick={() => void playText(item.text, item.voice)}>
+      <button type="button" className="quiet" onClick={listen}>
         <Icon name="loa" size={20} />
         {t('playSample')}
       </button>
+      {unavailable && <AudioUnavailable />}
       <div role="group" aria-label={t('assembleSelection')} className="phrase assemble-preview">
         {preview.map((piece, index) => <span key={index} className="quiet word">{piece ?? '—'}</span>)}
       </div>
