@@ -331,13 +331,28 @@ export const PushTokenSchema = z
 export type PushToken = z.infer<typeof PushTokenSchema>;
 export const PushTokenParamsSchema = z.object({ token: z.string().min(20).max(4096) });
 
-/** Gói dữ liệu của thông báo đẩy (deep link becutit://chat/<cid>, becutit://call/<callId>) */
+/** Danh sách cố định đường dẫn nội bộ mà thông báo đẩy hàng loạt được phép mở */
+export const ANNOUNCEMENT_TARGET_PATHS = [
+  '/',
+  '/luyen-tap-chung',
+  '/hoi-thoai',
+  '/ban-be',
+  '/ho-so',
+  '/cai-dat/quyen-rieng-tu',
+  '/gop-y'
+] as const;
+export const AnnouncementTargetPathSchema = z.enum(ANNOUNCEMENT_TARGET_PATHS);
+
+/** Gói dữ liệu của thông báo đẩy (deep link becutit://chat/<cid>, becutit://call/<callId>, becutit://app<path>) */
 export const PushPayloadSchema = z.object({
   // `call_end` = tin chỉ-dữ-liệu báo cuộc gọi đã kết thúc: app Android thu thông báo đang đổ chuông của `callId`
-  type: z.enum(['msg', 'call', 'call_end', 'friend', 'feedback']),
+  // `announcement` = thông báo hàng loạt do chủ app soạn (chỉ gửi cho thiết bị tự bật riêng)
+  type: z.enum(['msg', 'call', 'call_end', 'friend', 'feedback', 'announcement']),
   cid: Uuid.optional(),
   callId: Uuid.optional(),
   callKind: z.enum(['voice', 'video']).optional(),
+  broadcastId: Uuid.optional(),
+  path: AnnouncementTargetPathSchema.optional(),
   // KHÔNG đặt tên khóa là `from`, `message_type`, `google*`, `gcm*`: FCM giữ riêng và từ chối cả gói
   fromName: z.string().max(100).optional(),
   // Gắn riêng theo từng thiết bị ngay tại lớp gửi; máy chỉ hiển thị nếu mã khớp.
