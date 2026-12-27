@@ -115,7 +115,7 @@ function PendingCard({
             : t('unscoredBody', { lesson: lessonTitle })}
         </Text>
         <Text style={styles.caption}>
-          {t('pendingSettings')}{' '}
+          {pending ? `${t('pendingSettings')} ` : null}
           <Text accessibilityRole="link" onPress={onSettings} style={styles.inlineLink}>
             {t('pendingSettingsLink')}
           </Text>
@@ -123,19 +123,21 @@ function PendingCard({
       </View>
 
       <View style={styles.finishBar}>
-        <Pressable
-          accessibilityRole="button"
-          onPress={onResume}
-          style={styles.finishBtnFlex}
-        >
-          {({ pressed }) => (
-            <View style={styles.ctaEdge}>
-              <View style={[styles.ctaInner, pressed && styles.pressed]}>
-                <Text style={styles.ctaText}>{t('pendingResume')}</Text>
+        {pending > 0 ? (
+          <Pressable
+            accessibilityRole="button"
+            onPress={onResume}
+            style={styles.finishBtnFlex}
+          >
+            {({ pressed }) => (
+              <View style={styles.ctaEdge}>
+                <View style={[styles.ctaInner, pressed && styles.pressed]}>
+                  <Text style={styles.ctaText}>{t('pendingResume')}</Text>
+                </View>
               </View>
-            </View>
-          )}
-        </Pressable>
+            )}
+          </Pressable>
+        ) : null}
         <Pressable
           accessibilityRole="button"
           onPress={onLater}
@@ -144,7 +146,7 @@ function PendingCard({
             pressed && styles.quietPressed,
           ]}
         >
-          <Text style={styles.quietText}>{t('pendingLater')}</Text>
+          <Text style={styles.quietText}>{t(pending ? 'pendingLater' : 'backToPath')}</Text>
         </Pressable>
       </View>
     </View>

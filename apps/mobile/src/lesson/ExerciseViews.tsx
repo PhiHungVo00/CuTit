@@ -35,7 +35,7 @@ import {
   type ExerciseResult,
 } from './buildExercise';
 import { ContourChart } from './ContourChart';
-import { findMedia, getTone, sentenceText, type ToneId } from './contentData';
+import { findLetter, findMedia, findSyllable, getTone, sentenceText, type ToneId } from './contentData';
 import { SpeakerIcon } from './LessonIcons';
 
 const cutitPraise = require('../assets/cutit/cutit-khen.webp');
@@ -556,6 +556,38 @@ export function ToneExerciseView({
   );
 }
 
+const SPELLING_GROUPS = ['c k q', 'g gh', 'ng ngh'].map(group => group.split(' '));
+
+/** Truyện đạt khi đúng ≥ 2/3 số câu. Điểm chất lượng SM-2: đúng hết 5, đạt 3, chưa đạt 1. */
+export function gradeStory(right: number, total: number): { correct: boolean; quality: number } {
+  const correct = right >= Math.ceil((total * 2) / 3);
+  return { correct, quality: right === total ? 5 : correct ? 3 : 1 };
+}
+
+function spellingHint(
+  syllableId: string,
+  chosenOnset: string | null,
+  targetOnset: string | null,
+  lang: 'vi' | 'en',
+): string | undefined {
+  if (!chosenOnset || chosenOnset === targetOnset) return undefined;
+  const syllable = findSyllable(syllableId);
+  const correctOnset = syllable?.onset ?? targetOnset;
+  const expected = correctOnset ? findLetter(correctOnset) : undefined;
+  const chosen = findLetter(chosenOnset);
+  if (
+    !expected ||
+    !chosen ||
+    expected.glyph === chosen.glyph ||
+    !SPELLING_GROUPS.some(
+      group => group.includes(expected.glyph) && group.includes(chosen.glyph),
+    )
+  ) {
+    return undefined;
+  }
+  return lang === 'en' ? expected.spellingNoteEn : expected.spellingNote;
+}
+
 export function AssembleExerciseView({
   item,
   pack,
@@ -582,23 +614,52 @@ export function AssembleExerciseView({
     onset === (item.onset ?? '') &&
     rime === item.rime &&
     tone === item.tone;
+  const preview = [
+    onset === null ? '—' : displayPiece('onset', onset),
+    rime === null ? '—' : displayPiece('rime', rime),
+    tone === null ? '—' : toneName(tone, lang),
+  ];
+  const solution = [
+    item.onset ? findLetter(item.onset)?.glyph : t('assembleNoOnset'),
+    displayPiece('rime', item.rime),
+    toneName(item.tone, lang),
+  ];
+  const hint = checked
+    ? spellingHint(item.key.slice('assemble:'.length), onset, item.onset, lang)
+    : undefined;
+  const extraParts = [
+    !correct && hint ? hint : undefined,
+    !correct && retryAtEnd ? t('retryAtEnd') : undefined,
+  ].filter(Boolean);
 
   return (
     <View style={styles.exBody}>
       <Text accessibilityRole="header" style={styles.question}>
         {item.prompt}
       </Text>
-      <View style={styles.displayBox}>
-        <Text style={styles.displayText}>{item.text}</Text>
+      <QuietButton
+        label={t('playSample')}
+        icon
+        onPress={() => void playSample(item.text, { pack })}
+      />
+      <View
+        accessibilityLabel={t('assembleSelection')}
+        style={styles.phraseTray}
+      >
+        {preview.map((piece, index) => (
+          <View key={index} style={styles.wordTile}>
+            <Text style={styles.wordTileText}>{piece}</Text>
+          </View>
+        ))}
       </View>
-
-      {item.image ? <LessonImage id={item.image} /> : null}
-      <QuietButton label={t('teachListen')} icon onPress={() => void playSample(item.text, { pack })} />
       <Text style={styles.groupLabel}>{t('assembleOnset')}</Text>
       <View style={styles.chipRow}>
         {item.onsets.map(id => (
           <Pressable
             key={`o-${id}`}
+            accessibilityRole="radio"
+            accessibilityLabel={id ? undefined : t('assembleNoOnset')}
+            accessibilityState={{ checked: onset === id, disabled: checked }}
             disabled={checked}
             onPress={() => setOnset(id)}
             style={[
@@ -607,7 +668,7 @@ export function AssembleExerciseView({
             ]}
           >
             <Text style={styles.chipText}>
-              {id ? displayPiece('onset', id) : (lang === 'en' ? t('assembleNoOnset') : 'Không có')}
+              {displayPiece('onset', id)}
             </Text>
           </Pressable>
         ))}
@@ -618,6 +679,8 @@ export function AssembleExerciseView({
         {item.rimes.map(id => (
           <Pressable
             key={`r-${id}`}
+            accessibilityRole="radio"
+            accessibilityState={{ checked: rime === id, disabled: checked }}
             disabled={checked}
             onPress={() => setRime(id)}
             style={[
@@ -635,6 +698,8 @@ export function AssembleExerciseView({
         {item.tones.map(id => (
           <Pressable
             key={`t-${id}`}
+            accessibilityRole="radio"
+            accessibilityState={{ checked: tone === id, disabled: checked }}
             disabled={checked}
             onPress={() => setTone(id)}
             style={[
@@ -643,7 +708,7 @@ export function AssembleExerciseView({
             ]}
           >
             <Text style={styles.chipText}>
-              {toneName(id).replace(/^thanh /, '')}
+              {toneName(id, lang)}
             </Text>
           </Pressable>
         ))}
@@ -669,14 +734,16 @@ export function AssembleExerciseView({
         <FeedbackBox
           correct={correct}
           title={
-            correct ? t('right').trimEnd() : `${t('assembleWrong')}: ${item.text}`
+            correct
+              ? t('right').trimEnd()
+              : `${t('assembleWrong')}: ${item.text}`
           }
-          body={`${displayPiece('onset', item.onset ?? '')} + ${displayPiece('rime', item.rime)} + ${toneName(item.tone).replace(/^thanh /, '')}`}
-          extra={
-            !correct && retryAtEnd
-              ? t('retryAtEnd')
-              : undefined
+          body={
+            correct
+              ? item.text
+              : `${item.text}${retryAtEnd !== undefined && solution.every(Boolean) ? `\n${solution.join(' + ')}` : ''}`
           }
+          extra={extraParts.length ? extraParts.join('\n') : undefined}
           onNext={() =>
             onDone({
               key: item.key,
@@ -940,78 +1007,171 @@ export function SpeakExerciseView({
 export function StoryExerciseView({
   item,
   pack,
+  retryAtEnd,
   onDone,
   onSkip,
 }: {
   item: Extract<ExerciseItem, { kind: 'story' }>;
   pack?: string;
+  retryAtEnd?: boolean;
   onDone(result: ExerciseResult): void;
-  onSkip(): void;
+  onSkip?(): void;
 }) {
   const t = exerciseMessages.useT();
   const lang = useUiLanguage();
+  const en = lang === 'en';
   const [index, setIndex] = useState(-1);
   const [translations, setTranslations] = useState(false);
   const [showStory, setShowStory] = useState(false);
   const [answers, setAnswers] = useState<string[]>([]);
+  const firstAnswers = useRef<string[]>([]);
+
+  useEffect(() => () => stopSample(), []);
+
   const q = item.questions[index];
   const chosen = answers[index];
+  const total = item.questions.length;
+  const last = index === total - 1;
+  const right = item.questions.filter(
+    (question, i) => answers[i] !== undefined && question.answer === answers[i],
+  ).length;
+  const grade = gradeStory(right, total);
 
   const next = () => {
-    if (index + 1 < item.questions.length) {
+    if (!last) {
       setIndex(index + 1);
       return;
     }
-    const right = item.questions.filter((question, i) => question.answer === answers[i]).length;
-    const correct = right >= Math.ceil(item.questions.length * 2 / 3);
     const missed = item.questions.find((question, i) => question.answer !== answers[i]);
     onDone({
-      key: item.key, correct, skipped: false,
-      quality: right === item.questions.length ? 5 : correct ? 3 : 1,
-      answer: missed?.answer ?? item.title,
-      front: missed && `${item.title} — ${missed.question}`,
+      key: item.key,
+      correct: right === total,
+      skipped: false,
+      selectedStory: [...firstAnswers.current],
+      storyScore: { correct: right, total, passed: grade.correct },
+      quality: grade.quality,
+      answer: missed ? missed.answer : item.title,
+      front: missed ? `${item.title} — ${missed.question}` : undefined,
     });
   };
 
+  const choose = (option: string) => {
+    firstAnswers.current[index] ??= option;
+    setAnswers(previous => (previous.length === index ? [...previous, option] : previous));
+  };
+
+  const multiSpeaker = new Set(item.lines.map(l => l.speaker)).size > 1;
+  const lines = item.lines.map((line, i) => (
+    <View key={i} style={styles.displayBox}>
+      {multiSpeaker ? <Text style={styles.caption}>{line.speaker}</Text> : null}
+      <Text style={styles.hintText}>{line.text}</Text>
+      {translations ? <Text style={styles.caption}>{line.en}</Text> : null}
+      <QuietButton
+        label={t('storyLine', { i: i + 1 })}
+        icon
+        onPress={() => void playSample(line.text, { pack })}
+      />
+    </View>
+  ));
+
+  if (!q) {
+    return (
+      <View style={styles.exBody}>
+        <Text style={styles.question} accessibilityRole="header">
+          {item.title}
+        </Text>
+        {en && item.titleEn ? <Text style={styles.hintText}>{item.titleEn}</Text> : null}
+        <View style={styles.wrapRow}>
+          <QuietButton
+            label={t('storyPlayAll')}
+            icon
+            onPress={() => void playSample(item.lines.map(l => l.text), { pack })}
+          />
+          <QuietButton
+            label={t(translations ? 'storyHideEn' : 'storyShowEn')}
+            onPress={() => setTranslations(value => !value)}
+          />
+          {onSkip ? <QuietButton label={t('cantListen')} onPress={onSkip} muted /> : null}
+        </View>
+        {lines}
+        <PrimaryButton
+          label={t('storyStart')}
+          onPress={() => {
+            stopSample();
+            setIndex(0);
+          }}
+        />
+      </View>
+    );
+  }
+
+  const correct = chosen === q.answer;
+  const extraParts = [
+    last ? t('storyScore', { r: right, n: total }) : undefined,
+    last && retryAtEnd && !grade.correct ? t('retryAtEnd') : undefined,
+  ].filter(Boolean);
+
   return (
     <View style={styles.exBody}>
-      <Text style={styles.question} accessibilityRole="header">{q ? q.question : item.title}</Text>
-      {q ? (
-        <QuietButton label={showStory ? (lang === 'en' ? 'Hide story' : 'Ẩn truyện') : (lang === 'en' ? t('storyReread') : 'Đọc lại truyện')} onPress={() => setShowStory(value => !value)} />
+      <Text style={styles.caption}>{t('storyQ', { i: index + 1, n: total })}</Text>
+      <View style={styles.displayBox}>
+        <Text style={styles.displayText} accessibilityRole="header">
+          {q.question}
+        </Text>
+      </View>
+      {en && q.questionEn ? <Text style={styles.hintText}>{q.questionEn}</Text> : null}
+      <QuietButton
+        label={t('storyReread')}
+        onPress={() => setShowStory(value => !value)}
+      />
+      {showStory ? lines : null}
+      <View style={styles.choices} accessibilityLabel={t('choices')}>
+        {q.options.map((option, idx) => {
+          const isPicked = chosen === option;
+          const isRight = chosen !== undefined && option === q.answer;
+          const isWrong = chosen !== undefined && isPicked && option !== q.answer;
+          return (
+            <Pressable
+              key={option}
+              testID={`story-choice-${idx}`}
+              accessibilityRole="button"
+              accessibilityState={{
+                disabled: chosen !== undefined,
+                selected: isPicked,
+              }}
+              disabled={chosen !== undefined}
+              onPress={() => choose(option)}
+              style={[
+                styles.choice,
+                isRight && styles.choiceRight,
+                isWrong && styles.choiceWrong,
+              ]}
+            >
+              <Text
+                style={[
+                  styles.choiceLabel,
+                  isRight && styles.choiceLabelBold,
+                  isWrong && styles.choiceLabelWrong,
+                ]}
+              >
+                {option}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </View>
+      {chosen !== undefined ? (
+        <FeedbackBox
+          correct={correct}
+          title={
+            correct
+              ? t('right').trimEnd()
+              : t('wrong', { answer: q.answer }).trimEnd()
+          }
+          body={extraParts.length ? extraParts.join('\n') : undefined}
+          onNext={next}
+        />
       ) : null}
-      {!q || showStory ? (
-        <>
-          <View style={styles.wrapRow}>
-            <QuietButton label={lang === 'en' ? t('storyPlayAll').replace(/^▶\s*/, '') : 'Nghe cả truyện'} icon onPress={() => void playSample(item.lines.map(l => l.text), { pack })} />
-            <QuietButton label={t(translations ? 'storyHideEn' : 'storyShowEn')} onPress={() => setTranslations(value => !value)} />
-            {!q ? <QuietButton label={t('cantListen')} onPress={onSkip} muted /> : null}
-          </View>
-          {item.lines.map((line, i) => (
-            <View key={i} style={styles.displayBox}>
-              <Text style={styles.caption}>{line.speaker}</Text>
-              <Text style={styles.hintText}>{line.text}</Text>
-              {translations ? <Text style={styles.caption}>{line.en}</Text> : null}
-              <QuietButton label={t('storyLine', { i: i + 1 })} icon onPress={() => void playSample(line.text, { pack })} />
-            </View>
-          ))}
-        </>
-      ) : null}
-      {q ? (
-        <>
-          <View style={styles.choices}>
-            {q.options.map(option => (
-              <QuietButton key={option} label={option} disabled={chosen !== undefined}
-                onPress={() => setAnswers(previous => previous.length === index ? [...previous, option] : previous)} />
-            ))}
-          </View>
-          {chosen !== undefined ? (
-            <FeedbackBox correct={chosen === q.answer} title={chosen === q.answer ? t('right').trimEnd() : (lang === 'en' ? t('wrong', { answer: q.answer }).trimEnd() : `Đáp án đúng: ${q.answer}`)}
-              onNext={next} />
-          ) : null}
-        </>
-      ) : (
-        <PrimaryButton label={lang === 'en' ? t('storyStart').replace(/\s*→$/, '') : 'Trả lời câu hỏi'} onPress={() => { stopSample(); setIndex(0); }} />
-      )}
     </View>
   );
 }
