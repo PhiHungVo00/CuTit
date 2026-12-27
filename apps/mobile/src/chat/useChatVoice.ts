@@ -6,6 +6,7 @@ import { transcribe } from './chatGateway';
 import { updateDeviceSettings, useDeviceSettings } from '../more/deviceSettings';
 import { conversationMessages } from '../i18n/tools';
 import { getUiLanguage } from '../i18n';
+import { serviceMessages } from '../shell/serviceStatus';
 
 export function useChatVoice(onTranscript: (text: string) => void) {
   const t = conversationMessages.useT();
@@ -47,6 +48,10 @@ export function useChatVoice(onTranscript: (text: string) => void) {
       })
       .catch((cause: unknown) => {
         if (controller.signal.aborted) return;
+        if (cause instanceof GatewayRequestError && cause.code === 'stt_disabled') {
+          setNote(serviceMessages.t('aiPaused'));
+          return;
+        }
         const kind =
           cause instanceof GatewayRequestError ? cause.kind : undefined;
         setNote(

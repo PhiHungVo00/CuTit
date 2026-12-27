@@ -6,7 +6,7 @@
  * - `BuildExerciseView` / `AssembleExerciseView`: dạng hỗ trợ cho các bài khác.
  */
 import { useEffect, useRef, useState } from 'react';
-import { gatewayBaseUrl, request } from '@vietlearning/api-client';
+import { gatewayBaseUrl, GatewayRequestError, request } from '@vietlearning/api-client';
 import { AssessResponseSchema } from '@vietlearning/contracts/api/speech';
 import { checkSentenceOrder, type SentenceItem } from '@vietlearning/contracts/a8';
 import type { ToneAnalysisResult } from '../../../../packages/audio-dsp/src/pitch/analyze';
@@ -25,6 +25,7 @@ import { usePcmRecorder } from '../record/usePcmRecorder';
 import { analyzeRecording } from '../record/analyzeRecording';
 import { exerciseMessages } from '../i18n/lesson';
 import { useUiLanguage } from '../i18n';
+import { serviceMessages } from '../shell/serviceStatus';
 import { theme } from '../theme';
 import {
   displayPiece,
@@ -876,8 +877,15 @@ export function SpeakExerciseView({
         answer: item.text, score,
       });
     };
-    void assess().catch(() => {
-      if (!abort.signal.aborted) setMessage(lang === 'en' ? t('speak.err.network') : 'Chưa chấm được câu nói. Hãy kiểm tra kết nối rồi thử lại.');
+    void assess().catch((error: unknown) => {
+      if (abort.signal.aborted) return;
+      if (error instanceof GatewayRequestError && error.code === 'stt_disabled') {
+        setMessage(serviceMessages.t('aiPaused'));
+      } else if (error instanceof GatewayRequestError && error.kind === 'quota') {
+        setMessage(t('speak.err.quota'));
+      } else {
+        setMessage(t('speak.err.network'));
+      }
     }).finally(() => {
       if (!abort.signal.aborted) setSending(false);
     });

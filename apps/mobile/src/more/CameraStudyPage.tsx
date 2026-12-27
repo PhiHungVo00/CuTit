@@ -2,13 +2,14 @@
  * Màn Camera từ vựng — dựng theo web `apps/mfe-vision/src/camera/CameraScreen.tsx`
  * và `packages/ui/src/cu/cu-lookup.css` + `MediaConsent.tsx`.
  */
-import { request } from '@vietlearning/api-client';
+import { GatewayRequestError, request } from '@vietlearning/api-client';
 import { VisionLabelRequestSchema, VisionLabelResponseSchema } from '@vietlearning/contracts/api/endpoints';
 import { useEffect, useRef, useState } from 'react';
 import { Image, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { playSample } from '../audio/playSample';
 import { pickStudyPhoto, studyPhotoMessages } from '../chat/studyPhoto';
 import { SpeakerIcon } from '../lesson/LessonIcons';
+import { serviceMessages } from '../shell/serviceStatus';
 import { addCard, useLearningState } from '../lesson/learningStore';
 import { theme } from '../theme';
 import { CuIcon } from '../ui/CuIcon';
@@ -21,7 +22,7 @@ const cutitThink = require('../assets/cutit/cutit-suy-nghi.webp');
 
 type Label = { vi: string; en: string };
 type ConsentTarget = null | 'camera' | 'pick';
-type ErrorKind = null | 'denied' | 'generic';
+type ErrorKind = null | 'denied' | 'paused' | 'generic';
 
 const BASE_RATE = 0.85;
 
@@ -66,7 +67,8 @@ export function CameraStudyPage({
       if (!task.signal.aborted) setResult(response);
     } catch (err) {
       if (!task.signal.aborted) {
-        setErrorKind(err instanceof Error && err.message === 'camera-permission' ? 'denied' : 'generic');
+        if (err instanceof GatewayRequestError && err.code === 'vision_disabled') setErrorKind('paused');
+        else setErrorKind(err instanceof Error && err.message === 'camera-permission' ? 'denied' : 'generic');
       }
     } finally {
       active.current = null;
@@ -201,7 +203,8 @@ export function CameraStudyPage({
 
             {errorKind ? (
               <View accessibilityRole="alert" style={styles.errorBox}>
-                <Text style={styles.errorText}>{errorKind === 'denied' ? t('denied') : t('error')}</Text>
+                <Text style={styles.errorText}>{errorKind === 'denied' ? t('denied')
+                  : errorKind === 'paused' ? serviceMessages.t('aiPaused') : t('error')}</Text>
                 {errorKind === 'denied' ? (
                   <QuietButton
                     fullWidth

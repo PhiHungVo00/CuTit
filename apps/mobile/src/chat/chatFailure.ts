@@ -1,5 +1,6 @@
 import { GatewayRequestError } from '@vietlearning/api-client';
 import { getUiLanguage } from '../i18n';
+import { serviceMessages } from '../shell/serviceStatus';
 
 const TEXT = {
   vi: {
@@ -30,6 +31,8 @@ export function chatFailure(error: unknown): { text: string; retry: boolean } {
   const s = TEXT[getUiLanguage()] ?? TEXT.vi;
   if (error instanceof GatewayRequestError) {
     const { kind, code, details } = error;
+    if (code === 'tutor_disabled' || code === 'vision_disabled')
+      return { text: serviceMessages.t('aiPaused'), retry: true };
     if (code === 'llm_busy') return { text: s.busy, retry: true };
     if (code === 'quota_exceeded' || (kind === 'quota' && !code)) {
       return {
