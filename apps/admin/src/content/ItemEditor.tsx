@@ -50,7 +50,7 @@ export function ItemEditor({ api, roles, kind, detail, onSaved, onRemoved, child
   const review = current?.status === 'in_review' && mayReview;
   const canDeprecate = Boolean(current && current.status === 'approved' && !current.deprecated && kind !== 'course' && kind !== 'app_page' && mayReview);
   const submitting = current?.status === 'draft' && !current.deprecated && canEditContent(roles);
-  const needsApproval = isMedia && current && current.status !== 'approved';
+  const needsApproval = isMedia && current?.status === 'rejected';
   const blockedSave = busy || !editable || (!changed && !creating && !needsApproval) || Object.keys(errors).length > 0 || searching;
   const media = isMedia ? MediaAssetSchema.safeParse(doc).data : undefined;
   const mediaFile = media?.file;
@@ -207,14 +207,14 @@ export function ItemEditor({ api, roles, kind, detail, onSaved, onRemoved, child
         {submitting && <Button type="button" variant="secondary" disabled={busy || changed || searching}
           onClick={() => void run(() => api.transition(current.id, 'submit', { baseHash: current.hash }))}>{t('contentSubmit')}</Button>}
         {review && <>
-          <Button type="button" disabled={busy} onClick={() => void run(() => api.transition(current.id, 'approve', { baseHash: current.hash }))}>{t('contentApprove')}</Button>
-          <Button type="button" variant="secondary" disabled={busy} onClick={() => setReason(reason === undefined ? '' : undefined)}>{t('contentReject')}</Button>
+          <Button type="button" disabled={busy || changed} onClick={() => void run(() => api.transition(current.id, 'approve', { baseHash: current.hash }))}>{t('contentApprove')}</Button>
+          <Button type="button" variant="secondary" disabled={busy || changed} onClick={() => setReason(reason === undefined ? '' : undefined)}>{t('contentReject')}</Button>
         </>}
         {canDeprecate && <Button type="button" variant="secondary" disabled={busy} onClick={() => setConfirmDeprecate(true)}>{t('contentDeprecate')}</Button>}
       </div>
       {review && reason !== undefined && <div className="content-group">
         <label>{t('contentReason')}<textarea rows={3} maxLength={500} value={reason} onChange={(event) => setReason(event.target.value)} /></label>
-        <Button type="button" variant="secondary" disabled={busy || !reason.trim()}
+        <Button type="button" variant="secondary" disabled={busy || changed || !reason.trim()}
           onClick={() => void run(() => api.transition(current.id, 'reject', { baseHash: current.hash, reason: reason.trim() }))}>{t('contentConfirmReject')}</Button>
       </div>}
     </form>
