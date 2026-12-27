@@ -9,9 +9,9 @@ import {
   APP_CHANNEL_HEADER,
 } from '@vietlearning/contracts/api/appVersion';
 import {
+  AgentUIBlockType,
   ChatEventSchema,
   ChatSummarizeResponseSchema,
-  InteractiveBlockType,
   VoiceTurnRequestSchema,
   type ChatEvent,
   type ChatHistoryItem,
@@ -59,7 +59,7 @@ export async function sendTurn(
     correctionLevel: settings.correctionLevel,
     dialect: speech.dialect,
     explanationLanguage: getUiLanguage(),
-    supportedBlocks: InteractiveBlockType.options,
+    supportedBlocks: AgentUIBlockType.options,
   });
   if (!parsed.success)
     throw new GatewayRequestError('invalid-request', 'Tin nhắn không hợp lệ');

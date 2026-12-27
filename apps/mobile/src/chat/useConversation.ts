@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import type {
+  AgentUIBlock,
   ChatCorrection,
   ChatHistoryItem,
-  InteractiveBlock,
   Remaining,
   UiAction,
 } from '@vietlearning/contracts/api/chat';
+import { sanitizeAgentBlocks } from '../../../../packages/ui/src/agent-blocks/sanitize';
 import { getUiLanguage } from '../i18n';
 import { chatFailure } from './chatFailure';
 import { chatOwner, sendTurn, summarize } from './chatGateway';
@@ -19,7 +20,7 @@ export type Message = {
   mock?: boolean;
   failure?: ReturnType<typeof chatFailure>;
   correction?: ChatCorrection;
-  blocks?: InteractiveBlock[];
+  blocks?: AgentUIBlock[];
   uiAction?: UiAction;
   image?: ChatImage;
 };
@@ -174,11 +175,8 @@ export function useConversation() {
                 ),
               );
             } else if (event.type === 'blocks') {
-              const blocks = event.blocks.filter(
-                (block): block is InteractiveBlock =>
-                  block.type === 'quick_replies' ||
-                  block.type === 'quiz_choice',
-              );
+              // Lớp phòng thủ thứ hai (Nguyên tắc 6): làm sạch block trước khi dựng giao diện
+              const blocks = sanitizeAgentBlocks(event.blocks);
               updateMessages(list =>
                 list.map(message =>
                   message.id === tutor.id ? { ...message, blocks } : message,

@@ -610,7 +610,14 @@ export const conversationMessages = defineMessages(
     'cta.honorific_card': 'Mở ma trận xưng hô',
     'cta.pitch_visualizer': 'Luyện thanh điệu',
     'cta.adaptive_drill': 'Làm bài luyện tập',
-    'cta.dialect_switch': 'So sánh phương ngữ'
+    'cta.dialect_switch': 'So sánh phương ngữ',
+    quick: 'Gợi ý trả lời',
+    pick: 'Chọn câu để gửi',
+    cardRetry: 'Mình xem lại nhé!',
+    right: 'Đúng rồi!',
+    wrong: 'Chưa đúng.',
+    correct: 'Đáp án đúng',
+    yours: 'Bạn chọn'
   },
   {
     roleplayLink: 'Role-play',
@@ -778,7 +785,14 @@ export const conversationMessages = defineMessages(
     'cta.honorific_card': 'Open the pronoun matrix',
     'cta.pitch_visualizer': 'Practise tones',
     'cta.adaptive_drill': 'Do a practice set',
-    'cta.dialect_switch': 'Compare dialects'
+    'cta.dialect_switch': 'Compare dialects',
+    quick: 'Suggested replies',
+    pick: 'Choose a reply to send',
+    cardRetry: 'Let’s look at why.',
+    right: 'Correct!',
+    wrong: 'Not quite.',
+    correct: 'Correct answer',
+    yours: 'Your answer'
   },
 );
 

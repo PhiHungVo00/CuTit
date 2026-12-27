@@ -3,6 +3,7 @@
  * `apps/mfe-path/src/session/lessonSession.ts`): hàng đợi câu, câu sai quay lại
  * cuối phiên tối đa MAX_RETRIES lần, câu bỏ qua để dành (`pending`).
  */
+import type { ExerciseResult } from './buildExercise';
 import type { ExerciseRef } from './contentData';
 
 export const MAX_RETRIES = 2;
@@ -19,7 +20,8 @@ export interface QueueEntry {
 export interface SessionState {
   queue: QueueEntry[];
   pos: number;
-  firstTry: Record<number, boolean>;
+  /** Slot => đúng ngay lần đầu, hoặc điểm từng câu của truyện. Phiên đã lưu có thể dùng boolean cho truyện. */
+  firstTry: Record<number, boolean | NonNullable<ExerciseResult['storyScore']>>;
   skipped: number[];
   pending: number[];
   off: HoldKind[];
@@ -91,13 +93,21 @@ export const isCard = (ref: ExerciseRef) =>
 
 export function answerSession(
   s: SessionState,
-  r: { key: string; correct: boolean; skipped: boolean; hold?: HoldKind },
+  r: Pick<ExerciseResult, 'key' | 'correct' | 'skipped' | 'storyScore'> & {
+    hold?: HoldKind;
+  },
 ): SessionState {
   const cur = currentEntry(s);
   if (!cur || cur.key !== r.key) return s;
   const pos = s.pos + 1;
+  // Bài vượt unit đếm theo số mục chấm điểm trong đề.
+  const testOut = s.maxRetries === 0;
   if (isCard(cur.ref)) {
-    return { ...s, pos, done: pos >= s.queue.length };
+    const skipped =
+      !testOut && cur.ref.type === 'trace' && r.skipped
+        ? [...s.skipped, cur.slot]
+        : s.skipped;
+    return { ...s, pos, skipped, done: pos >= s.queue.length };
   }
 
   const firstTry = { ...s.firstTry };
@@ -116,8 +126,12 @@ export function answerSession(
   } else if (r.skipped) {
     if (cur.attempt === 1) skipped.push(cur.slot);
   } else {
-    if (cur.attempt === 1) firstTry[cur.slot] = r.correct;
-    if (!r.correct && cur.attempt <= s.maxRetries) {
+    const storyScore = cur.ref.type === 'story' ? r.storyScore : undefined;
+    const passed = storyScore?.passed ?? r.correct;
+    if (cur.attempt === 1) {
+      firstTry[cur.slot] = testOut ? passed : storyScore ?? r.correct;
+    }
+    if (!passed && cur.attempt <= s.maxRetries) {
       queue.push({ ...cur, attempt: cur.attempt + 1 });
     }
   }
@@ -143,23 +157,38 @@ export const isSpeakRef = (ref: ExerciseRef) =>
   ref.type === 'speak' || ref.type === 'tone';
 
 export function summarizeSession(s: SessionState) {
-  const slots = Object.keys(s.firstTry).map(Number);
-  const firstTryCorrect = slots.filter(k => s.firstTry[k]).length;
-  const mistakes = [
-    ...new Set(
-      s.queue.filter(q => s.firstTry[q.slot] === false).map(q => q.key),
-    ),
-  ];
+  let total = 0;
+  let firstTryCorrect = 0;
+  const mistakes = new Set<string>();
+  for (const [slot, score] of Object.entries(s.firstTry)) {
+    const ordinary = typeof score === 'boolean';
+    const count = ordinary ? 1 : score.total;
+    const right = ordinary ? Number(score) : score.correct;
+    total += count;
+    firstTryCorrect += right;
+    if (right < count) mistakes.add(s.queue[Number(slot)]!.key);
+  }
+  // Bỏ qua hết thẻ tô thì bài chưa xong. Đã tô ít nhất một thẻ thì không tính các thẻ tô đã bỏ qua.
+  const traced = s.queue.some(
+    (entry, i) =>
+      i < s.pos &&
+      entry.ref.type === 'trace' &&
+      !s.skipped.includes(entry.slot),
+  );
+  const skipped = traced
+    ? s.skipped.filter(slot => s.queue[slot]?.ref.type !== 'trace').length
+    : s.skipped.length;
+  const pendingSpeak = s.pending.filter(slot => {
+    const type = s.queue.find(entry => entry.slot === slot)?.ref.type;
+    return type === 'speak' || type === 'tone';
+  }).length;
   return {
-    total: slots.length,
+    total,
     firstTryCorrect,
-    accuracy: slots.length ? firstTryCorrect / slots.length : 0,
-    mistakes,
-    skipped: s.skipped.length,
+    accuracy: total ? firstTryCorrect / total : 0,
+    mistakes: [...mistakes],
+    skipped,
     pending: s.pending.length,
-    pendingSpeak: s.pending.filter(slot => {
-      const q = s.queue.find(e => e.slot === slot);
-      return q ? isSpeakRef(q.ref) : false;
-    }).length,
+    pendingSpeak,
   };
 }
