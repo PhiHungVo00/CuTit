@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { IsoDateTimeSchema, UrlSchema, UuidSchema } from './wire-formats.js';
 
 export const LegacyAgentUIBlockType = z.enum([
   'pitch_visualizer',
@@ -47,7 +48,7 @@ const LegacyAgentUIBlockSchema = z.object({
   id: z.string(),
   type: LegacyAgentUIBlockType,
   title: z.string(),
-  payload: z.record(z.any())
+  payload: z.record(z.string(), z.any())
 });
 
 const InteractiveBlockSchema = z.discriminatedUnion('type', [
@@ -69,9 +70,9 @@ export const UiActionSchema = z.discriminatedUnion('blockType', [
   }).strict()
 ]).superRefine((action, ctx) => {
   if (action.blockType !== 'quiz_choice') return;
-  if (!answerIndexInRange(action)) ctx.addIssue({ code: z.ZodIssueCode.custom, ...answerIndexIssue });
+  if (!answerIndexInRange(action)) ctx.addIssue({ code: 'custom', ...answerIndexIssue });
   if (action.chosenIndex >= action.options.length) {
-    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['chosenIndex'], message: 'Câu đã chọn nằm ngoài danh sách lựa chọn' });
+    ctx.addIssue({ code: 'custom', path: ['chosenIndex'], message: 'Câu đã chọn nằm ngoài danh sách lựa chọn' });
   }
 });
 
@@ -83,7 +84,7 @@ export const ChatHistoryItemSchema = z.object({
 
 export const VoiceTurnRequestSchema = z
   .object({
-    sessionId: z.string().uuid(),
+    sessionId: UuidSchema,
     /** @deprecated Gửi âm thanh qua multipart ở /speech/transcribe rồi dùng userText; base64 tốn thêm ~33% dữ liệu */
     userAudioBase64: z.string().optional(),
     userText: z.string().trim().min(1).max(500).optional(),
@@ -111,12 +112,15 @@ export const VoiceTurnRequestSchema = z
   .refine((b) => b.userText || b.userAudioBase64, { message: 'Cần userText hoặc userAudioBase64' });
 
 /** POST /chat/summarize: viết lại bản tóm tắt cuộc trò chuyện (không trừ lượt người dùng, tính vào trần chung) */
-export const ChatSummarizeRequestSchema = z.object({
-  sessionId: z.string().uuid(),
-  previousSummary: z.string().trim().max(600).optional(),
-  history: z.array(ChatHistoryItemSchema).min(1).max(20),
-  explanationLanguage: z.enum(['vi', 'en']).default('vi')
-});
+// Gateway kiểm tra request, client chỉ dùng kiểu. Rollup có thể bỏ cả khối dựng schema.
+export const ChatSummarizeRequestSchema = /* @__PURE__ */ (() =>
+  z.object({
+    sessionId: UuidSchema,
+    previousSummary: z.string().trim().max(600).optional(),
+    history: z.array(ChatHistoryItemSchema).min(1).max(20),
+    explanationLanguage: z.enum(['vi', 'en']).default('vi')
+  })
+)();
 export const ChatSummarizeResponseSchema = z.object({
   summary: z.string().trim().min(1).max(600),
   remaining: z.lazy(() => RemainingSchema).optional()
@@ -146,9 +150,9 @@ export const ChatEventSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('blocks'), blocks: z.array(AgentUIBlockSchema).max(4) }),
   z.object({
     type: z.literal('done'),
-    turnId: z.string().uuid(),
+    turnId: UuidSchema,
     reply: z.string(),
-    audioUrl: z.string().url().optional(),
+    audioUrl: UrlSchema.optional(),
     /** M7: chỉ số nhiệm vụ của kịch bản đã hoàn thành (tính đến lượt này, do Gateway/LLM chấm) */
     completedTasks: z.array(z.number().int().min(0).max(9)).default([]),
     /** true nếu câu trả lời do bộ giả lập sinh (chưa nối LLM thật) */
@@ -164,11 +168,11 @@ export const ChatEventSchema = z.discriminatedUnion('type', [
 ]);
 
 export const VoiceTurnResponseSchema = z.object({
-  turnId: z.string().uuid(),
+  turnId: UuidSchema,
   transcript: z.string(),
   correctedText: z.string().optional(),
   explanation: z.string().optional(),
-  audioUrl: z.string().url().optional(),
+  audioUrl: UrlSchema.optional(),
   uiBlocks: z.array(AgentUIBlockSchema).default([]),
   remaining: z.lazy(() => RemainingSchema).optional()
 });
@@ -200,7 +204,7 @@ export const RemainingSchema = z.object({
 /** GĐ3: GET /v1/quota — hạn mức AI hôm nay (ngày theo giờ Việt Nam; resetAt = 00:00 giờ Việt Nam kế tiếp) */
 export const QuotaStatusSchema = z.object({
   day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-  resetAt: z.string().datetime(),
+  resetAt: IsoDateTimeSchema,
   turns: QuotaCounterSchema,
   llmTokens: QuotaCounterSchema,
   sttSeconds: QuotaCounterSchema
@@ -214,7 +218,7 @@ export const QuotaStatusSchema = z.object({
 export const QuotaExceededSchema = z.object({
   error: z.literal('quota_exceeded'),
   capability: z.enum(['turn', 'llm', 'stt', 'tts', 'vision']),
-  resetAt: z.string().datetime(),
+  resetAt: IsoDateTimeSchema,
   scope: z.literal('global').optional(),
   message: z.string().optional()
 });

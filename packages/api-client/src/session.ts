@@ -16,7 +16,7 @@
  *   (không tạo khách mới trong cùng lần gọi — request đang chờ gửi lại sẽ không rơi vào tài khoản mới).
  *   App xóa dữ liệu trên máy; lần gọi sau mới tạo khách mới như người dùng mới.
  */
-import { z, type ZodTypeAny } from 'zod';
+import { z, type ZodType } from 'zod';
 import {
   AuthGuestResponseSchema,
   AuthNonceResponseSchema,
@@ -116,7 +116,7 @@ export function createAuthSession(opts: SessionOptions = {}): AuthSession {
   const save = (v: StoredAuth) => storage().set(AUTH_STORAGE_KEY, JSON.stringify(v));
 
   /** POST tới /v1/*: lỗi mạng => 'offline' ngay (không treo các request phía sau) */
-  async function post<S extends ZodTypeAny>(path: string, body: unknown, schema: S, bearer?: string): Promise<{ status: number; data?: z.infer<S>; error?: string }> {
+  async function post<S extends ZodType>(path: string, body: unknown, schema: S, bearer?: string): Promise<{ status: number; data?: z.infer<S>; error?: string }> {
     let res: Response;
     try {
       res = await fetch(`${baseUrl()}${path}`, {
@@ -331,7 +331,7 @@ export function createAuthSession(opts: SessionOptions = {}): AuthSession {
    * Gọi /v1/me/* và kiểm thân trả về theo contract.
    * 401 `invalid_credentials` (sai mật khẩu hiện tại) KHÔNG gửi lại: gửi lại là tự đốt thêm một lần thử sai.
    */
-  async function authed<S extends ZodTypeAny>(method: 'GET' | 'POST' | 'DELETE', path: string, body: unknown, schema: S): Promise<z.infer<S>> {
+  async function authed<S extends ZodType>(method: 'GET' | 'POST' | 'DELETE', path: string, body: unknown, schema: S): Promise<z.infer<S>> {
     const res = await authedFetch(method, path, body);
     const parsed = schema.safeParse(res.status === 204 ? undefined : await res.json());
     if (!parsed.success) throw new GatewayRequestError('contract', `Phản hồi ${path} lệch contract`);

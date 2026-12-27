@@ -1,6 +1,7 @@
 import { loadConfig } from './config.js';
 import { buildApp } from './app.js';
 import { closeOnSignal } from './lib/closeOnSignal.js';
+import { redactDbError, redactDbErrorText } from './lib/dbErrorRedact.js';
 import { createErrorReporter, LISTEN_ERROR_MSG, NO_REPORTER, type ErrorReporter } from './services/monitoring/errorReporter.js';
 
 let reporter: ErrorReporter = NO_REPORTER;
@@ -11,7 +12,7 @@ async function start() {
   // Lỗi không ai bắt vẫn làm tiến trình dừng như mặc định của Node (systemd khởi động lại), chỉ thêm bước báo trước khi dừng
   if (reporter.enabled) {
     process.on('uncaughtException', (err) => {
-      console.error(err);
+      console.error(redactDbError(err));
       reporter.capture(err, { where: 'uncaughtException' });
       void reporter.flush().finally(() => process.exit(1));
     });
@@ -34,7 +35,7 @@ async function start() {
 }
 
 start().catch(async (err) => {
-  console.error(err instanceof Error ? err.message : err);
+  console.error(redactDbErrorText(err));
   reporter.capture(err, { where: 'startup' });
   await reporter.flush();
   process.exit(1);

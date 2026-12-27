@@ -1,10 +1,10 @@
-import type { z, ZodTypeAny } from 'zod';
+import type { z, ZodType } from 'zod';
 import {
   AdminStaffCreateResultSchema, AdminStaffListSchema, AdminStaffUpdateResultSchema,
   type AdminStaffCreate, type AdminStaffUpdate
 } from '@vietlearning/contracts/api/admin-staff';
 
-type AdminStaffTransport = <S extends ZodTypeAny>(
+type AdminStaffTransport = <S extends ZodType>(
   path: string, method: 'GET' | 'POST', body: unknown, schema: S
 ) => Promise<z.infer<S>>;
 
