@@ -36,47 +36,51 @@
 
 ---
 
-## 2. Các bước chủ dự án phải tự làm (KHÔNG commit khóa vào repo)
+## 2. Cấu hình app RN trong dự án Firebase hiện có
 
-### A. Cấu hình Firebase Cloud Messaging (cho thông báo đẩy)
-1. Vào [Firebase Console](https://console.firebase.google.com/) → mở hoặc tạo dự án cho Bé Cu Tít.
-2. Thêm ứng dụng Android với **Package name** đúng là: `vn.edu.uit.becutit.rn`.
-3. Tải tệp `google-services.json` về và đặt tại:
-   ```
-   apps/mobile/android/app/google-services.json
-   ```
-   *(Kiểm tra `.gitignore` để bảo đảm không commit tệp này nếu repo công khai.)*
-4. Ở phía Gateway (`~/.becutit/gateway.env`, **không** để trong repo), cấu hình dịch vụ FCM (service account / project ID theo tài liệu Gateway) và bật cờ `push` trong trang quản trị `apps/admin`.
-5. Build lại APK Android: Gradle sẽ tự động áp plugin `com.google.gms.google-services` khi thấy `google-services.json`, và các thẻ bật thông báo đẩy trong app sẽ tự hiện.
+- Dùng Firebase CLI đã có qua npx và phiên đăng nhập có sẵn. Máy có JDK 21, Android SDK, ADB và AVD `BeCuTit_Pixel_API35`. Không tìm thấy `gcloud`. Không cài công cụ toàn cục.
+- Đã kiểm tra app Capacitor `vn.edu.uit.becutit` thuộc dự án `be-cu-tit`, rồi thêm app Android `vn.edu.uit.becutit.rn` và đăng ký SHA-1 của khóa thử riêng. Keystore PKCS12 và mật khẩu đã mã hóa bằng Windows DPAPI nằm tại `%USERPROFILE%\.becutit\rn`.
+- Bản debug nhận khóa thử qua `rnTestKeystore` và `rnTestKeystorePassword`, hoặc `BECUTIT_RN_TEST_KEYSTORE` và `BECUTIT_RN_TEST_KEYSTORE_PASSWORD`. Alias là `becutit-rn-test`. Nếu thiếu đường dẫn thì bản debug dùng cấu hình ký mặc định. Chỉ đăng ký chữ ký của khóa thử riêng với Firebase.
+- Đã tải `apps/mobile/android/app/google-services.json`, xác minh dự án và package rồi kiểm tra bằng `git check-ignore`. Dùng Web Client ID có sẵn của `be-cu-tit` cho `googleWebClientId`.
+- Kiểm thử `pnpm --dir apps/mobile exec jest --runInBand pushAndGoogle.test.tsx` đạt 8/8.
+- Khi chạy `login:list --json`, Firebase CLI trả thông tin xác thực trong đầu ra công cụ. Đã báo chủ dự án thu hồi quyền truy cập Firebase CLI trong Tài khoản Google.
 
-### B. Cấu hình Google OAuth & Credential Manager (cho đăng nhập Google)
-1. Lấy **SHA-1** của keystore dùng để ký APK:
-   - Với **debug keystore** mặc định của `apps/mobile`:
-     ```powershell
-     keytool -list -v -keystore apps\mobile\android\app\debug.keystore -alias androiddebugkey -storepass android -keypass android
-     ```
-   - Hoặc dùng Gradle (trên Windows PowerShell, đặt `JAVA_HOME` trỏ tới JDK 21):
-     ```powershell
-     cd apps\mobile\android
-     .\gradlew.bat signingReport
-     ```
-   - Với **release / upload keystore** riêng (nếu phát hành Play Store): thay đường dẫn keystore và alias tương ứng (không dán mật khẩu vào chat/repo).
-2. Vào [Google Cloud Console](https://console.cloud.google.com/) → **APIs & Services → Credentials**:
-   - Tạo **OAuth client ID** loại **Android** với Package name `vn.edu.uit.becutit.rn` và dán **SHA-1** vừa lấy ở bước 1.
-   - Tạo (hoặc dùng chung với web) **OAuth client ID** loại **Web application**. Sao chép **Client ID** (dạng `<số>-<chuỗi>.apps.googleusercontent.com`) — **KHÔNG** cần Client Secret trên app.
-3. Cấu hình Web Client ID cho Gateway: đặt `GOOGLE_WEB_CLIENT_ID=<web-client-id>` trong `~/.becutit/gateway.env`.
-4. Truyền cùng Web Client ID đó khi build app Android (chọn một cách):
-   - Gradle property:
-     ```powershell
-     .\gradlew.bat :app:assembleDebug -PgoogleWebClientId=<web-client-id>
-     ```
-   - Hoặc biến môi trường `GOOGLE_WEB_CLIENT_ID` (hoặc `VITE_GOOGLE_WEB_CLIENT_ID`).
-   *(Khi không truyền biến này, app vẫn build và chạy bình thường, nút "Tiếp tục với Google" sẽ tự ẩn giống bản web.)*
+### Phụ thuộc khi tích hợp Gateway hoặc CI
 
----
+- Để gửi thông báo qua Gateway, môi trường triển khai cần FCM cùng dự án và cờ `push` trong trang quản trị.
+- Để xác thực ID token, Gateway cần chấp nhận Web Client ID đã dùng để build APK. Nếu CI build APK có hai tính năng này thì cấp `google-services.json`, Web Client ID và khóa ký phù hợp qua cấu hình CI. Cần đăng ký SHA-1 của chứng chỉ ký phát hành trước khi dùng Google trên bản phát hành.
 
-## 3. Phạm vi & Lưu ý
-- Không sửa `packages/`, `apps/gateway`, hay web (`apps/host-shell`, `apps/mfe-*`).
-- Chưa commit/push git.
-- Chưa kiểm thử end-to-end với `google-services.json` thật / tài khoản Google thật vì môi trường không có tệp khóa Firebase hay OAuth client ID.
-- Chưa nghiệm thu trực tiếp trên thiết bị thật Android 15 (chỉ kiểm tĩnh + Jest + biên dịch APK debug x86_64).
+## 3. Phạm vi
+
+- Chỉ sửa `apps/mobile` và nhật ký này. Không deploy, đổi cấu hình Gateway, đổi secret CI, gọi GitHub, commit hoặc push. Không đăng nhập Google trên AVD.
+
+## 4. Dựng APK x86_64 và kiểm thử trên AVD `BeCuTit_Pixel_API35`
+
+### Lỗi gặp phải và cách sửa (chỉ trong `apps/mobile`)
+- **App sập khi mở (`[runtime not ready]: TypeError: undefined is not a function`)**:
+  1. `apps/mobile/node_modules/zod` trên máy còn bản cũ `3.25.76` dù `apps/mobile/package.json` và `package-lock.json` đều là `^4.6.7` / `4.6.7` (thiếu `z.guid` mà `packages/contracts/src/api/wire-formats.ts` dùng). Đã đồng bộ lại `apps/mobile/node_modules/zod` sang `4.6.7` từ `node_modules/.pnpm/zod@4.6.7/node_modules/zod` có sẵn trong repo (không sửa `package.json`/`package-lock.json`).
+  2. **`apps/mobile/rspack.config.mjs`**: `workspaceAliases` ưu tiên `dist/` trước `src/`, làm bundle trộn `packages/contracts/dist/api/*.js` cũ (Zod 3, gọi `.innerType()`) với `packages/contracts/src/api/wire-formats.ts` (Zod 4). Đã đổi dòng `existsSync(built) ? built : source` → `existsSync(source) ? source : built`.
+- Lần build Gradle đầu bị lỗi khóa tệp `.tmp` của `:callstack_repack:buildCMakeDebug[x86_64]` do một tiến trình `gradlew` khác đang chạy sẵn (PID 19852, khởi động trước phiên này). Đợi tiến trình đó thoát rồi build lại thành công.
+
+### Dựng và xác minh APK
+- Giải mã mật khẩu DPAPI (`%USERPROFILE%\.becutit\rn\becutit-rn-test.dpapi`, định dạng hex DPAPI `CurrentUser`, plaintext UTF-16LE) trong bộ nhớ PowerShell, kiểm tra mở được keystore `becutit-rn-test.p12` alias `becutit-rn-test` bằng `keytool` (mã thoát 0).
+- Đọc `client_id` của `oauth_client` có `client_type = 3` (thuộc client `vn.edu.uit.becutit.rn`) từ `apps/mobile/android/app/google-services.json`, truyền qua biến môi trường `GOOGLE_WEB_CLIENT_ID` cùng `BECUTIT_RN_TEST_KEYSTORE` và `BECUTIT_RN_TEST_KEYSTORE_PASSWORD` (không in, không ghi vào tệp hay dòng lệnh).
+- Lệnh: `.\gradlew.bat :app:assembleDebug -PreactNativeArchitectures=x86_64 --no-daemon` → `BUILD SUCCESSFUL` (2m 9s).
+- Xác minh đầu ra:
+  - APK: `apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk` (76.654.610 bytes, chỉ có ABI `x86_64`).
+  - `apksigner verify --print-certs`: đạt; SHA-1 chứng chỉ khớp khóa thử `becutit-rn-test.p12`.
+  - `BuildConfig.GOOGLE_WEB_CLIENT_ID` khớp giá trị `client_type = 3`.
+  - Tài nguyên Firebase (`google_app_id`, `gcm_defaultSenderId`, `project_id`, `google_api_key`) đều có trong APK; logcat ghi `FirebaseApp initialization successful`.
+  - `git check-ignore`: `apps/mobile/android/app/google-services.json` bị git bỏ qua.
+
+### Kiểm thử trên AVD `BeCuTit_Pixel_API35` (`emulator-5580`)
+- Máy ảo `emulator-5580` (`BeCuTit_Pixel_API35`, x86_64, Android 15) đã đang chạy sẵn từ trước phiên (không bật `-read-only` nên không mở thêm bản thứ hai được), nên đã tái sử dụng để cài và kiểm, và **không** tắt `emulator-5580` do không phải tiến trình do phiên này mở.
+- Cài `app-debug.apk`, cấp `POST_NOTIFICATIONS`, mở app nguội: vào được màn hình chính bình thường, không còn redbox.
+- **Nút Google hiện**: Hồ sơ → Đăng nhập hiện nút `Tiếp tục với Google` (`login-google`). **Không** bấm và **không** đăng nhập tài khoản Google nào.
+- **Thẻ bật thông báo hiện & đăng ký lấy được FCM token**: dựng tạm máy chủ HTTP giả lập cục bộ chỉ nghe `127.0.0.1:4030` (khớp `http://10.0.2.2:4030` của bản debug; bỏ ngay `token` sau khi kiểm độ dài, không in/lưu), tạo tài khoản thường giả lập, vào Hồ sơ → Cài đặt → Quyền riêng tư:
+  - Hiện thẻ `Tin tức từ Bé Cu Tít` và nút `Bật thông báo`.
+  - Bấm `Bật thông báo` → app gọi `FirebaseMessaging.getInstance().token` thành công và gửi `PUT /v1/push/announcements` hợp lệ (`ok: true`, `platform: android`, độ dài token 142 ký tự; không in token). Giao diện đổi sang `Đang bật trên thiết bị này. Đăng xuất sẽ tự tắt.` + nút `Tắt thông báo`.
+  - Bấm `Tắt thông báo` → gửi `DELETE /v1/push/announcements/*` (`announcementsOptIn: false`), giao diện trở lại mặc định tắt.
+  - Ghi nhận nhỏ (chưa sửa): lúc bấm bật lần đầu, máy chủ giả lập nhận 2 request `PUT /v1/push/announcements` cùng lúc (có thể do `onNewToken` và `register()` cùng phát trước khi request đầu hoàn tất; PUT vốn idempotent).
+- Chưa kiểm: đăng nhập Google thật (đúng yêu cầu), nhận thông báo đẩy từ Gateway thật (cần Gateway có FCM cùng dự án và cờ quản trị `push`), thẻ `SocialPushCard` trên `/tin-nhan` (màn Bạn bè cần tài khoản/mạng để vào danh sách tin nhắn).
+- Đã dọn dẹp: tắt máy chủ giả lập `mock-gw.mjs` do phiên này mở, xóa dữ liệu thử của app (`pm clear vn.edu.uit.becutit.rn`) và xóa tệp dump UI tạm trên AVD. Gradle chạy `--no-daemon` nên tự dừng. Chưa tắt `emulator-5580` vì đã chạy sẵn từ trước phiên.

@@ -84,6 +84,15 @@ def configuredGoogleWebClientId = (providers.gradleProperty("googleWebClientId")
     .getOrElse("")).trim()
 def debugGateway = configuredGateway ?: "http://10.0.2.2:4030"
 def buildConfigString = { value -> groovy.json.JsonOutput.toJson(value) }
+def rnTestKeystore = providers.gradleProperty("rnTestKeystore")
+    .orElse(providers.environmentVariable("BECUTIT_RN_TEST_KEYSTORE"))
+    .getOrElse("").trim()
+def rnTestKeystorePassword = providers.gradleProperty("rnTestKeystorePassword")
+    .orElse(providers.environmentVariable("BECUTIT_RN_TEST_KEYSTORE_PASSWORD"))
+    .getOrElse("")
+if (rnTestKeystore && !rnTestKeystorePassword) {
+    throw new GradleException("The RN test keystore requires rnTestKeystorePassword or BECUTIT_RN_TEST_KEYSTORE_PASSWORD.")
+}
 
 android {
     buildFeatures { buildConfig true }
@@ -108,11 +117,19 @@ android {
             keyAlias 'androiddebugkey'
             keyPassword 'android'
         }
+        if (rnTestKeystore) {
+            rnTest {
+                storeFile file(rnTestKeystore)
+                storePassword rnTestKeystorePassword
+                keyAlias 'becutit-rn-test'
+                keyPassword rnTestKeystorePassword
+            }
+        }
     }
     buildTypes {
         debug {
             buildConfigField "String", "GATEWAY_URL", buildConfigString(debugGateway)
-            signingConfig signingConfigs.debug
+            signingConfig(rnTestKeystore ? signingConfigs.rnTest : signingConfigs.debug)
         }
         release {
             // Caution! In production, you need to generate your own keystore file.
