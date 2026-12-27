@@ -1,0 +1,24 @@
+# Chat và Vision: thiếu nhà cung cấp thì báo lỗi, không tạo kết quả AI giả
+
+**Phạm vi:** Gateway chat chữ/ảnh và nhận diện ảnh, không đổi STT/TTS, nội dung thẻ văn hóa có căn cứ, UI/contract hoặc cấu hình nhà cung cấp. Test fixture chỉ được tiêm chủ động khi kiểm thử; không có cờ bật dữ liệu giả trong entrypoint server thật.
+
+## Lỗi đã tái hiện
+
+- Gateway dev PGlite cô lập, `llm=null`, `vision=null`: SSE 200 có 13 token mẫu, correction và `done.mock=true`; JSON cũ 200 có lời sửa/thẻ nhưng không có cờ mock; Vision 200 trả 3 nhãn mẫu. Cả hạn mức cá nhân lẫn trần chung tăng từ 0 lên 2 lượt, 610 token ước lượng và 1 ảnh dù không gọi provider nào.
+- Chỉ có Vision tiêm thử: ảnh trong chat đi nhánh mock của `createTutor` (0 lần gọi Vision), dù route nhận diện ảnh riêng gọi đúng adapter. Nguyên nhân là `if (!llm)` trả về sớm, rồi nhánh thiếu chuỗi cũng dùng lời mẫu.
+
+## Thay đổi
+
+- Tutor chọn chính chuỗi của lượt (LLM cho chữ, Vision cho ảnh), không còn import/gọi gia sư mẫu trong runtime. Thiếu chuỗi trả lỗi typed 503 `llm_busy` với `providerCalls=0` nếu được gọi trực tiếp.
+- Hai route kiểm tra nguồn sau xác thực, công tắc quản trị/đầu vào/kịch bản/MIME, **trước** reserve hạn mức hoặc mở SSE. Không trả correction, token, thẻ, nhãn hay kết quả JSON giả; cả hai loại hạn mức không có thao tác ghi. Chuỗi đã cấu hình thất bại vẫn theo chính sách lỗi và hoàn hạn mức hiện hành. Không đổi mã pause `tutor_disabled`/`vision_disabled`.
+- Mọi test cần dữ liệu mẫu chọn provider fixture rõ từ `test/fixtures/ai.mjs` qua `BuildOptions.llm/vision`, kiểm đường JSON/Zod/SSE thật. Test thiếu provider không tiêm fixture, bao gồm kiểm tách dữ liệu. Playwright dùng tiến trình NODE_ENV=test trên loopback với PGlite RAM, không DATABASE_URL/khóa AI/dotenv của máy dev. Không thay đổi khả năng kết nối provider thật ở entrypoint thông thường.
+- Thẻ văn hóa được truy hồi từ nội dung đã xuất bản/bundled vẫn trả nội dung có căn cứ như cũ. Không sửa workflow quản trị #465: thử ghép ba bên với head `11ed764b` cho cả hai route không xung đột, giữ các công tắc `visionChatImage` và `visionCamera` cùng kiểm nguồn mới.
+
+## Kiểm thử
+
+- Gateway TypeScript build trên nền `fd0ccc85` qua. Bảy ca tích hợp mới dùng Gateway/DB thật cô lập: development, production và test thiếu cấu hình đều 503 trước SSE/JSON/ảnh; không reserve/cộng/hoàn cả hai kho hạn mức kể cả hết trần; giữ 401/400/404/415; LLM-only/Vision-only chọn đúng adapter; chuỗi cấu hình lỗi có 0/1 lần gọi nguồn giữ đúng chính sách hoàn. Các adapter trong test là dữ liệu test, không gọi AI trả phí.
+- **249/249 kiểm thử Gateway qua, không bỏ ca:** 83 test trực tiếp (bao gồm fixture/contract/SSE/JSON), 166 test liên quan (ai-quota, ai-review, chat-image-summary và toàn bộ tách dữ liệu, gồm 134 ca route người học). Hai route thiếu provider trả 503 đúng trong bộ tách dữ liệu, mọi route cần token vẫn trả 401 nếu thiếu token. `git apply --check` và kiểm cú pháp đều qua.
+- Runner E2E chỉ giữ cấu hình kiểm thử rõ ràng trong process.env trước import, tắt dotenv máy dev, tạo kho blob/âm thanh/tranh riêng; fixture intro tùy chọn chỉ được sao chép từ thư mục tạm không có symlink/hardlink. Playwright xóa DATABASE_URL/kho blob kế thừa; tệp phiên bản chỉ được reset sau kiểm tra tên theo cổng và loại tệp, bằng rename nguyên tử. **1 test bổ sung (15 lần khởi chạy âm tính) qua**, từ chối development, host ngoài loopback, DB ngoài/PGlite đĩa, kho blob/media không cô lập, đường dẫn ngoài tmp, nhầm tên phiên bản và symlink/junction/hardlink; tệp canary giữ nguyên. Tổng kiểm tra Gateway trước đó 249 + ca runner 1, không có ca thất bại.
+- Khởi động runner đã siết cô lập thật trên loopback và thử HTTP: xác nhận các khóa/chuỗi provider giả chủ động đưa vào tiến trình đã bị xóa, bản sao audio/media nằm trong scratch và nguồn fixture không đổi; tệp phiên bản được reset về 0, sửa tệp test được đọc ngay (TTL 0), GET /v1/quota trả 426 thật. Tạo khách, chat SSE có đúng một events blocks gồm pitch/quiz và done.mock=false, Vision gọi đúng adapter test, không gọi nguồn AI bên ngoài. SIGTERM dọn scratch thành công.
+- Kiểm thử bổ sung **một** ca Playwright trên bản web đã dựng trước ở commit `68d94b64` với Gateway mới: hiện 3 gợi ý, bấm gợi ý, hiện quiz, chọn sai và hiện phản hồi/lời đáp tiếp theo đều đạt. Ca tổng thể **chưa đạt** ở bước mở lại lịch sử (dòng 49 `chat-the-bam.spec.ts`): hội thoại chữ còn đủ nhưng không thấy trạng thái thẻ quiz đã trả lời; timeout 60 s cả khi đóng context, trace chưa ghi xong. Không khẳng định nguyên nhân hay chạy lại để che lỗi; cần kiểm bản web hiện tại qua CI và rà lưu/đọc lịch sử riêng. Đây là fixture test UI, không chứng minh AI thật đang hoạt động.
+- Không gộp/publish trong việc này; vẫn cần CI trên toàn bộ bản hiện tại và cấu hình nguồn AI thật do chủ dự án duyệt. Không xác nhận AI thật đã cấu hình hoặc chạy trên môi trường triển khai.
