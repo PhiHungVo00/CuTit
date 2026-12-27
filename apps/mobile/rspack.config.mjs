@@ -25,7 +25,7 @@ function workspaceAliases(names) {
       const file = typeof target === 'string' ? target : (target.import ?? target.default);
       const built = path.join(dir, file);
       const source = path.join(dir, file.replace(/^\.\/dist\//, './src/').replace(/\.js$/, '.ts'));
-      aliases[`@vietlearning/${name}${subpath.slice(1)}$`] = existsSync(built) ? built : source;
+      aliases[`@vietlearning/${name}${subpath.slice(1)}$`] = existsSync(source) ? source : built;
     }
   }
   return aliases;
