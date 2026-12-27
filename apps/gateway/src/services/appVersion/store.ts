@@ -1,18 +1,18 @@
 import { readFileSync } from 'node:fs';
 import {
   AppChannelSchema,
-  AppVersionsConfigSchema,
-  type AppChannel,
+  GatewayAppVersionsConfigSchema,
   type AppVersionsAdmin,
   type AppVersionsConfig,
-  type AppVersionsOverrides
+  type AppVersionsOverrides,
+  type GatewayAppVersionsConfig
 } from '@vietlearning/contracts/api';
 
 export interface AppVersionStore {
-  get(): AppVersionsConfig;
+  get(): GatewayAppVersionsConfig;
 }
 
-const EMPTY_CHANNEL = {
+export const EMPTY_CHANNEL = {
   latestBuild: 0,
   latestVersion: '0.0.0',
   minBuild: 0,
@@ -28,7 +28,7 @@ export const EMPTY_APP_VERSIONS: AppVersionsConfig = {
   apk: { ...EMPTY_CHANNEL }
 };
 
-function channelState(ch: AppVersionsConfig[AppChannel]) {
+function channelState(ch: GatewayAppVersionsConfig['web']) {
   return {
     latestBuild: ch.latestBuild,
     latestVersion: ch.latestVersion,
@@ -43,7 +43,7 @@ function channelState(ch: AppVersionsConfig[AppChannel]) {
  * - Khi owner nâng `minBuild` cao hơn tệp, ép cập nhật ngay (`minBuildEnforceAt: null`).
  * - `notes` đè lên ghi chú trong tệp nếu có; không có thì giữ tệp.
  */
-export function applyAppVersionOverrides(file: AppVersionsConfig, overrides?: AppVersionsOverrides): AppVersionsConfig {
+export function applyAppVersionOverrides(file: GatewayAppVersionsConfig, overrides?: AppVersionsOverrides): GatewayAppVersionsConfig {
   if (!overrides) return file;
   const next = { ...file };
   for (const ch of AppChannelSchema.options) {
@@ -63,7 +63,7 @@ export function applyAppVersionOverrides(file: AppVersionsConfig, overrides?: Ap
   return next;
 }
 
-export function buildAppVersionsAdmin(file: AppVersionsConfig, overrides?: AppVersionsOverrides): AppVersionsAdmin {
+export function buildAppVersionsAdmin(file: GatewayAppVersionsConfig, overrides?: AppVersionsOverrides): AppVersionsAdmin {
   const effective = applyAppVersionOverrides(file, overrides);
   return {
     file: {
@@ -91,13 +91,15 @@ export interface AppVersionStoreOptions {
 }
 
 /** Đọc + kiểm tệp: JSON hợp lệ, đúng schema Zod (contract) và host của apkFile nằm trong danh sách cho phép */
-function loadFile(file: string, apkHosts: string[]): AppVersionsConfig {
-  const cfg = AppVersionsConfigSchema.parse(JSON.parse(readFileSync(file, 'utf8')));
-  const apk = cfg.apk.apkFile;
-  if (apk) {
-    const host = new URL(apk.url).hostname.toLowerCase();
-    if (!apkHosts.includes(host)) {
-      throw new Error(`apkFile.url: host "${host}" không nằm trong APK_DOWNLOAD_HOSTS`);
+function loadFile(file: string, apkHosts: string[]): GatewayAppVersionsConfig {
+  const cfg = GatewayAppVersionsConfigSchema.parse(JSON.parse(readFileSync(file, 'utf8')));
+  for (const ch of ['apk', 'rn'] as const) {
+    const apk = cfg[ch]?.apkFile;
+    if (apk) {
+      const host = new URL(apk.url).hostname.toLowerCase();
+      if (!apkHosts.includes(host)) {
+        throw new Error(`${ch}.apkFile.url: host "${host}" không nằm trong APK_DOWNLOAD_HOSTS`);
+      }
     }
   }
   return cfg;
