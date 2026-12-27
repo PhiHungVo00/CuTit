@@ -118,17 +118,17 @@ export function PathHome() {
   const chaptersOpen = sheet === 'chapters' && !infoHash;
   const activeStatus = statuses[next.id];
   const activeIdx = stopsOf(nextUnit).findIndex((l) => l.id === next.id);
-  // Như SessionRunner: thẻ dạy không được tính là câu hỏi.
-  const count = questionCount(next.exercises);
+  const tracing = next.exercises.length > 0 && next.exercises.every((ref) => ref.type === 'trace');
+  const count = tracing ? next.exercises.length : questionCount(next.exercises);
   // Bài đang làm dở trên máy này: nút chính thành “Làm tiếp”, kèm số câu đã làm hoặc còn để dành.
   const resume = peekSaved(`bai:${next.id}`, dialect);
   const mission = (
     <div className="map-active" id="current-mission">
       <div className="mission">
-        <p className="eyebrow mission-kicker">{t('stopEyebrow', { n: pad(activeIdx + 1), q: Math.max(count, 1) })}</p>
+        <p className="eyebrow mission-kicker">{t(tracing ? 'traceEyebrow' : 'stopEyebrow', { n: pad(activeIdx + 1), q: Math.max(count, 1) })}</p>
         <h3>{lessonName(next)}</h3>
         <p>{activeStatus === 'skipped' ? t('lessonSkipped') : unitName(nextUnit)}</p>
-        {resume && <p className="mission-resume">{resume.pending > 0 ? t('resumePending', { n: resume.pending }) : t('resumeAt', { done: Math.min(resume.answered, count), total: count })}</p>}
+        {resume && <p className="mission-resume">{resume.pending > 0 ? t('resumePending', { n: resume.pending }) : t(tracing ? 'resumeTrace' : 'resumeAt', { done: Math.min(tracing ? resume.pos : resume.answered, count), total: count })}</p>}
         {activeStatus === 'done' && <span className="sr-only">{t('lessonDone')}</span>}
         <Link to={lessonHref(next)} aria-current={activeStatus === 'next' ? 'step' : undefined} data-lesson={next.id} data-state={activeStatus} className="cta play">
           <CuIcon id="play" />

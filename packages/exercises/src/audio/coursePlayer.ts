@@ -146,7 +146,7 @@ async function playFile(key: string, rate: number, picture?: AbortSignal, signal
         abort = () => { audio.pause(); reject(); };
         signal?.addEventListener('abort', abort);
         audio.onended = () => resolve();
-        audio.onerror = () => reject(new Error('audio'));
+        audio.onerror = reject;
         audio.play().catch(reject);
       });
     } finally {
@@ -182,16 +182,15 @@ export function requestIntroPicture(text: string, setUnavailable: (failed: boole
 }
 
 /** Đọc một từ/câu của khóa học theo miền đang chọn (tệp dựng sẵn) hoặc bằng TTS của máy. */
-export async function playText(text: string, dialect: Dialect = learnerStore.getState().preferences.dialect, opts: PlayOptions = {}): Promise<void> {
+export async function playText(text: string, dialect: Dialect = learnerStore.getState().preferences.dialect, opts: PlayOptions = {}): Promise<boolean> {
   const { signal } = opts;
-  if (signal?.aborted) return;
+  if (signal?.aborted) return false;
   const slow = opts.slow ? SLOW_RATE : 1;
   const key = findAudioKey(text, dialect);
-  if (key && (await playFile(key, slow, undefined, signal))) return;
-  if (signal?.aborted) return;
-  await getDeviceSpeech()
+  if (key && (await playFile(key, slow, undefined, signal))) return true;
+  return !signal?.aborted && getDeviceSpeech()
     .speak(text, { rate: speechRate(0.85 * slow) })
-    .catch(() => undefined);
+    .then(() => true, () => false);
 }
 
 /** Dừng âm thanh đang phát (rời bài truyện giữa chừng) */
