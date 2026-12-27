@@ -1,4 +1,6 @@
-import { FastifyPluginAsync } from 'fastify';
+import { FastifyPluginAsync, type FastifyRequest } from 'fastify';
+import { and, eq } from 'drizzle-orm';
+import { schema } from '../db/client.js';
 import {
   AssessResponseSchema,
   SynthesizeRequestSchema,
@@ -18,13 +20,22 @@ import { recordXpVoice } from '../services/social/verifiedXp.js';
 import { CHAT_VOCABULARY } from '../services/speech/vocabulary.js';
 
 const MB = 1024 * 1024;
-/** App chỉ đi chuỗi STT đồng ý bản 4 khi đã hỏi lại và gửi voiceConsent từ phiên bản này */
+/** Chuỗi STT v4 cần cả bản ghi đồng ý voice v4 và voiceConsent từ phiên bản này. */
 export const VOICE_CONSENT_TRANSCRIBE_MIN_VERSION = 4;
 
 export const speechRoutes: FastifyPluginAsync<RouteDeps> = async (server, { settings, pipeline, ttsCache, config, stt, sttConsent4, tts, db, clock }) => {
   const audioLimit = { bodyLimit: config.AUDIO_BODY_LIMIT_MB * MB };
-  const sttForConsent = (voiceConsent: number | undefined) =>
-    voiceConsent !== undefined && voiceConsent >= VOICE_CONSENT_TRANSCRIBE_MIN_VERSION && sttConsent4 ? sttConsent4 : stt;
+  const sttForConsent = async (request: FastifyRequest, voiceConsent: number | undefined) => {
+    // Giữ chuỗi cũ cho app trước v4 và khi sự kiện đồng ý chưa đồng bộ; multipart tự nó không cấp quyền v4.
+    const principal = request.principal;
+    if (!sttConsent4 || voiceConsent === undefined || voiceConsent < VOICE_CONSENT_TRANSCRIBE_MIN_VERSION || !principal || principal.anonymous) return stt;
+    const rows = await (await db.get()).select({ id: schema.consents.id }).from(schema.consents).where(and(
+      eq(schema.consents.userId, principal.id),
+      eq(schema.consents.key, 'voice'),
+      eq(schema.consents.version, String(VOICE_CONSENT_TRANSCRIBE_MIN_VERSION))
+    )).limit(1);
+    return rows.length ? sttConsent4 : stt;
+  };
 
   // POST /v1/speech/transcribe (multipart: file "audio"). Có AI => chép lời thật (không có mốc thời gian từng từ);
   // không có AI => câu mẫu, mock: true
@@ -35,7 +46,7 @@ export const speechRoutes: FastifyPluginAsync<RouteDeps> = async (server, { sett
     const upload = await readAudioUpload(request, reply, audioLimit.bodyLimit);
     // STT lỗi / hết chuỗi dự phòng => hoàn lại số giây đã trừ (không trừ khi AI không trả lời được)
     const seconds = Math.max(1, Math.ceil(upload.durationSec));
-    const activeStt = sttForConsent(upload.fields.voiceConsent);
+    const activeStt = await sttForConsent(request, upload.fields.voiceConsent);
     if (activeStt) {
       const { text, confidence, provider } = await pipeline.run(request, [['stt', seconds]], () =>
         activeStt.transcribe({ bytes: upload.bytes, mimetype: upload.mimetype, vocabulary: CHAT_VOCABULARY })
@@ -103,7 +114,7 @@ export const speechRoutes: FastifyPluginAsync<RouteDeps> = async (server, { sett
     const seconds = Math.max(1, Math.ceil(upload.durationSec));
     const wav = upload.mimetype.includes('wav') || upload.mimetype === 'audio/wave' ? decodeWavPcm(new Uint8Array(upload.bytes.buffer, upload.bytes.byteOffset, upload.bytes.byteLength)) : null;
     let transcript: string | null = null;
-    const activeStt = sttForConsent(upload.fields.voiceConsent);
+    const activeStt = await sttForConsent(request, upload.fields.voiceConsent);
     if (activeStt) transcript = (await pipeline.run(request, [['stt', seconds]], () => activeStt.transcribe({ bytes: upload.bytes, mimetype: upload.mimetype }))).text;
     else await pipeline.consume(request, 'stt', seconds);
     const assessment = assessPronunciation({ expectedText, transcript, pcm: wav?.pcm ?? null, sampleRate: wav?.sampleRate ?? 16000 });
