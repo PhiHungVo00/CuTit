@@ -8,3 +8,5 @@
 - Thêm ca kiểm: hai gói cùng câu, chọn nhầm gói, WAV bị thay đổi, phát lại lựa chọn cũ, giữ tệp/metadata v1. Kiểm thực hiện qua CI ở đúng đầu PR; không tuyên bố đã nghe âm thanh thật hoặc triển khai.
 
 Không đổi ngưỡng kiểm giọng/âm tiết, không áp dụng tệp chọn thật và không phát hành.
+
+- Kiểm thêm tên gói/miền hợp lệ trước khi mở tệp; CLI chỉ nhận gói đã biết hoặc `all`. Tệp chọn sai kiểu bị báo lỗi, không ghi state/manifest khi không có lựa chọn hợp lệ.

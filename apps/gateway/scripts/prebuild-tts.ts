@@ -29,6 +29,7 @@ import {
   isPackCandidate,
   prebuildAudioKey,
   runPrebuild,
+  selectPrebuildPacks,
   type StateEntry,
 } from '../src/services/tts/prebuild.js';
 import { configureSecondListener } from './tts-stt2.js';
@@ -44,7 +45,7 @@ const DIALECTS: Dialect[] = ['north', 'central', 'south'];
 const ALL_PACKS = [...getCourse().units.map((u) => u.id), 'tones', 'chung'];
 const packArg = arg('pack', 'all')!;
 const dialectArg = arg('dialect', 'all')!;
-const packs = packArg === 'all' ? ALL_PACKS : [packArg];
+const packs = selectPrebuildPacks(packArg, ALL_PACKS);
 const dialects = dialectArg === 'all' ? DIALECTS : [dialectArg as Dialect];
 if (!dialects.every((d) => DIALECTS.includes(d))) throw new Error('--dialect phải là north | central | south | all');
 const limit = arg('limit') ? Number(arg('limit')) : undefined;
