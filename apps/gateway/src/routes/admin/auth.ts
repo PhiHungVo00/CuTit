@@ -13,6 +13,7 @@ import {
 } from '@vietlearning/contracts/api';
 import type { RouteDeps } from '../../app.js';
 import { schema, type Db } from '../../db/client.js';
+import { ipRateLimitKey } from '../../lib/clientIp.js';
 import { parseOr400, respond } from '../../lib/validate.js';
 import { AuditLog } from '../../services/audit/audit.js';
 import { adminAccountById, findAdminAccount } from '../../services/admin/accounts.js';
@@ -153,7 +154,7 @@ export const adminAuthRoutes: FastifyPluginAsync<AdminRouteDeps> = async (server
     const d = await db.get();
     const now = clock();
     const username = body.username.toLowerCase();
-    const keys = [ck.nameIp(req.ip), ck.name(username)];
+    const keys = [ck.nameIp(ipRateLimitKey(req)), ck.name(username)];
     const gate = await attempt(d, keys, now);
     if (gate.blocked) {
       audit.noteRateLimited(AuditLog.context(req), '/admin/v1/auth/login');
@@ -208,7 +209,7 @@ export const adminAuthRoutes: FastifyPluginAsync<AdminRouteDeps> = async (server
 
   /** Bước mã 6 số dùng chung bộ đếm cho confirm và totp */
   async function totpGate(d: Db, req: FastifyRequest, userId: string, now: Date): Promise<{ keys: string[]; blocked: boolean }> {
-    const keys = [ck.totpIp(req.ip), ck.totpUser(userId)];
+    const keys = [ck.totpIp(ipRateLimitKey(req)), ck.totpUser(userId)];
     const g = await attempt(d, keys, now);
     if (g.justBlocked) {
       const m = meta(req);
