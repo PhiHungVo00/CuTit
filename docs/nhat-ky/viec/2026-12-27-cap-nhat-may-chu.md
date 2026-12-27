@@ -19,12 +19,13 @@ Phiên Claude trên máy chủ dự án, theo đồng ý của chủ dự án ng
 ## Đã kiểm sau khi cài
 
 - `healthz`, `healthz/db`: 200. Dịch vụ không khởi động lại lần nào, log khởi động không có cảnh báo hay lỗi.
-- Khách mới, làm mới token, `/v1/sync`, đăng xuất: đạt. Token làm mới và token truy cập cũ bị từ chối (401).
+- Khách mới, làm mới token, đăng xuất: đạt. Token làm mới và token truy cập cũ bị từ chối (401).
+- `/v1/sync` với một lô đủ các loại sự kiện: dữ liệu đọc lại khớp ở snapshot, `/v1/srs/due`, `/v1/preferences`; gửi lại cùng lô thì 13 sự kiện đều được nhận là trùng. Xuất dữ liệu (`/v1/me/export`) và xóa tài khoản: 200.
 - Manifest nội dung bản 16, một gói bài, gói tiếng chung ba miền (mỗi miền một tệp WAV).
-- Gia sư AI trả lời thật (JSON và SSE). STT chép đúng một câu.
+- Gia sư AI trả lời thật (JSON và SSE). STT chép một tệp của gói tiếng, khớp chữ mẫu (khác hoa thường và dấu câu).
 - WebSocket: khách bị 4403, token sai bị 4401.
 - CORS: `app.becutit.me` và `admin.becutit.me` được, nguồn lạ không. Hai trang mở được và gọi được API.
-- Không có phản hồi 500 trong log lúc kiểm.
+- Log từ lúc cài tới hết lượt kiểm: một lỗi duy nhất là 503 của TTS (xem Ghi chú), không có 500, dịch vụ không khởi động lại.
 - Web và trang quản trị: workflow `Phát hành` của cùng commit đạt.
 
 ## Chưa kiểm
@@ -39,6 +40,8 @@ Phiên Claude trên máy chủ dự án, theo đồng ý của chủ dự án ng
 - TTS theo yêu cầu (`/v1/speech/synthesize`) trả 503 `tts_provider_not_configured`: máy chủ không cấu hình nhà cung cấp TTS từ trước, app dùng giọng máy.
 - Trang app và quản trị báo CSP chặn script thống kê của Cloudflare trong console.
 - PR #364 đã có trong main, nên script phát hành nội dung nên chạy bằng mã đang triển khai. Thư mục tạm `/tmp/gw-364` trên máy chủ vẫn còn, phiên này không xóa.
+
+- Lượt kiểm đầu để lại một tài khoản khách rỗng trong DB thử.
 
 ## Quay lại
 
