@@ -63,6 +63,24 @@ const renderPage = (metrics: ReturnType<typeof vi.fn>) => {
 };
 
 describe('MetricsPage', () => {
+  it.each([200, 404])('kiểm sức khỏe riêng khi API số liệu gặp lỗi, health trả %s', async (status) => {
+    const client = {
+      metrics: vi.fn().mockRejectedValue(new AdminRequestError('server', 'unavailable', 500)),
+      healthProbe: status === 200
+        ? vi.fn().mockResolvedValue({ gateway: 'healthy', database: 'db_unavailable', timestamp: sample().generatedAt })
+        : vi.fn().mockRejectedValue(new AdminRequestError('not-found', 'missing', 404))
+    } as unknown as AdminClient;
+    render(<I18nProvider initial="vi"><MetricsPage client={client} /></I18nProvider>);
+    const health = within(await screen.findByRole('region', { name: 'Sức khỏe dịch vụ' }));
+    if (status === 200) {
+      expect(await health.findByText('Hoạt động')).toBeTruthy();
+      expect(health.getByText('Cơ sở dữ liệu không phản hồi')).toBeTruthy();
+    } else {
+      expect(await health.findAllByText('Máy chủ chưa hỗ trợ.')).toHaveLength(2);
+    }
+    expect(await screen.findByRole('alert')).toBeTruthy();
+  });
+
   it('hiện trạng thái đang tải rồi hiển thị đủ các nhóm số liệu và nhãn năng lực', async () => {
     let resolve!: (value: AdminMetrics) => void;
     const metrics = vi.fn(() => new Promise<AdminMetrics>((r) => (resolve = r)));

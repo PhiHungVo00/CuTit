@@ -14,11 +14,11 @@ export const APP_PAGES: readonly Omit<AppPage, 'reviewed'>[] = Object.entries(pa
   .map(([id, messages]) => ({ id, ...messages }));
 
 /** Các trang pháp lý chỉ áp bản phát hành khi dấu vết khớp chữ đóng gói trong app. */
-export const GUARDED_APP_PAGE_IDS = ['page-privacy', 'page-terms'] as const;
+export const GUARDED_APP_PAGE_IDS = ['page-privacy', 'page-terms', 'page-delete-account'] as const;
 export type GuardedAppPageId = (typeof GUARDED_APP_PAGE_IDS)[number];
 
 export function isGuardedAppPage(id: string): id is GuardedAppPageId {
-  return id === 'page-privacy' || id === 'page-terms';
+  return GUARDED_APP_PAGE_IDS.some((guarded) => guarded === id);
 }
 
 function canonical(value: unknown): string {

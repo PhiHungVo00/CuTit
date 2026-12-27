@@ -124,6 +124,7 @@ test('owner settings affect each learner feature and quota at runtime', { timeou
     CONTENT_AI_IMPORT_ENABLED: 'true',
     GEMINI_API_KEY: 'AIzaLIVE_TEST_KEY_0123456789abcdef',
     RATE_LIMIT_PER_MINUTE: '1000',
+    ADMIN_API_RATE_LIMIT_PER_MINUTE: '1000',
     APP_VERSIONS_FILE: appVersionsFile,
     APP_VERSIONS_TTL_MS: '0',
     BLOB_DIR: blobDir,
@@ -542,6 +543,103 @@ test('owner settings affect each learner feature and quota at runtime', { timeou
     await update({ liveCall: null, LIVE_MAX_SESSIONS_PER_DAY: 0 });
     await check(heartbeat(), 404, 'live_session_not_found');
     assert.equal((await check(start(), 429, 'quota_exceeded')).json().capability, 'live_session');
+    await update({ LIVE_MAX_SESSIONS_PER_DAY: null });
+  });
+
+  await t.test('split toggles: liveVideo, friendVoiceCalls/friendVideoCalls, visionCamera/visionChatImage, chat pauses /friends, and new runtime caps', async () => {
+    // 1. Giữ khóa lạ trong DB khi cập nhật qua admin
+    const d = await ctx.db();
+    await d.execute(sql`update admin_runtime_settings set overrides = overrides || '{"futureUnknownKey": true}'::jsonb where id = 1`);
+    await update({ visionCamera: false });
+    const [rawRow] = await d.select({ overrides: schema.adminRuntimeSettings.overrides }).from(schema.adminRuntimeSettings);
+    assert.equal(rawRow.overrides.futureUnknownKey, true);
+    assert.equal(rawRow.overrides.visionCamera, false);
+    assert.equal('futureUnknownKey' in (await check(get(owner), 200)).json().overrides, false);
+
+    // 2. Tách camera học từ vựng (visionCamera) và ảnh chat Cu Tít (visionChatImage)
+    const turnPhoto = () => send('POST', '/v1/chat/turn', { sessionId: randomUUID(), userText: 'ảnh gì đây', imageBase64 }, { accept: 'application/json' });
+    const visionLabel = () => send('POST', '/v1/vision/label', { imageBase64 });
+    await check(visionLabel(), 503, 'vision_disabled');
+    const callsBeforePhoto = providerCalls;
+    const photoAllowed = await turnPhoto();
+    assert.notEqual(photoAllowed.json().error, 'vision_disabled');
+    assert.ok(providerCalls > callsBeforePhoto);
+    await update({ visionCamera: null, visionChatImage: false });
+    await check(visionLabel(), 200);
+    const callsBeforeBlocked = providerCalls;
+    await check(turnPhoto(), 503, 'vision_disabled');
+    assert.equal(providerCalls, callsBeforeBlocked);
+    await update({ visionChatImage: null });
+
+    // 3. Công tắc riêng video Live
+    await check(send('POST', '/v1/sync', { events: [
+      { clientEventId: randomUUID(), at: ctx.clock().toISOString(), type: 'consent.grant', key: 'liveVideo', version: '1' }
+    ] }), 200);
+    const liveVideoBody = { ...liveBody, video: true };
+    const openedVideo = (await check(send('POST', '/v1/live/session', liveVideoBody), 200)).json();
+    await update({ liveVideo: false });
+    await check(send('POST', `/v1/live/session/${openedVideo.sessionId}/heartbeat`), 404, 'live_session_not_found');
+    await check(send('POST', '/v1/live/session', liveVideoBody), 404, 'live_video_disabled');
+    const openedAudio = (await check(send('POST', '/v1/live/session', liveBody), 200)).json();
+    await check(send('POST', `/v1/live/session/${openedAudio.sessionId}/end`), 200);
+    await update({ liveVideo: null });
+
+    // 4. Tách gọi thoại / video bạn bè
+    const peer = await registerUser(ctx, 'ban.goi');
+    const sendPeer = (method, url, payload) => req(method, url, peer.appAccessToken, payload);
+    await check(sendPeer('PUT', '/v1/friends/profile', { displayName: 'Bạn Gọi' }), 200);
+    await check(sendPeer('PUT', '/v1/chat/handle', { handle: 'bangoi' }), 200);
+    const [u1, u2] = learner.userId < peer.userId ? [learner.userId, peer.userId] : [peer.userId, learner.userId];
+    const [fr] = await d.insert(schema.friendships).values({ userA: u1, userB: u2 }).returning({ id: schema.friendships.id });
+    const dmId = (await check(send('POST', '/v1/chat/conversations', { peerFriendshipId: fr.id }), 200)).json().id;
+
+    await update({ friendVideoCalls: false });
+    await check(send('POST', '/v1/calls', { conversationId: dmId, kind: 'video' }), 404, 'call_not_found');
+    const voiceCallId = (await check(send('POST', '/v1/calls', { conversationId: dmId, kind: 'voice' }), 200)).json().callId;
+    await check(sendPeer('POST', `/v1/calls/${voiceCallId}/decline`), 204);
+
+    const voiceCall2 = (await check(send('POST', '/v1/calls', { conversationId: dmId, kind: 'voice' }), 200)).json().callId;
+    await update({ friendVideoCalls: null, friendVoiceCalls: false });
+    await check(send('POST', '/v1/calls', { conversationId: dmId, kind: 'voice' }), 404, 'call_not_found');
+    await check(sendPeer('POST', `/v1/calls/${voiceCall2}/join`), 404, 'call_not_found');
+    await check(sendPeer('POST', `/v1/calls/${voiceCall2}/decline`), 204);
+    const videoCallId = (await check(send('POST', '/v1/calls', { conversationId: dmId, kind: 'video' }), 200)).json().callId;
+    await check(sendPeer('POST', `/v1/calls/${videoCallId}/decline`), 204);
+    await update({ friendVoiceCalls: null });
+
+    // 5. Tạm tắt chat chặn /v1/friends nhưng giữ /chat/settings, DELETE /friends/:id, blocks
+    await update({ chat: false });
+    await check(send('GET', '/v1/friends'), 404, 'chat_disabled');
+    await check(send('PUT', '/v1/friends/profile', { displayName: 'Khóa' }), 404, 'chat_disabled');
+    await check(send('POST', '/v1/friends/invite'), 404, 'chat_disabled');
+    assert.equal((await check(send('GET', '/v1/chat/settings'), 200)).json().chatAvailable, false);
+    await check(send('PUT', `/v1/chat/blocks/${peer.userId}`), 200);
+    await check(send('DELETE', `/v1/chat/blocks/${peer.userId}`), 200);
+    await update({ chat: null });
+    await check(send('GET', '/v1/friends'), 200);
+
+    // 6. Trần GROUP_SOFT_CAP, FRIEND_INVITE_RATE_LIMIT_PER_MINUTE, AUTH_RATE_LIMIT_PER_MINUTE, MAIL_RESET_RESERVE_RATIO
+    await update({ GROUP_SOFT_CAP: 1 });
+    await check(send('POST', '/v1/chat/conversations', { title: 'Nhóm test', memberIds: [peer.userId] }), 409, 'group_full');
+    await update({ GROUP_SOFT_CAP: null });
+
+    await update({ FRIEND_INVITE_RATE_LIMIT_PER_MINUTE: 1 });
+    await check(sendPeer('POST', '/v1/friends/invite'), 200);
+    await check(sendPeer('POST', '/v1/friends/invite'), 429);
+    await update({ FRIEND_INVITE_RATE_LIMIT_PER_MINUTE: null });
+
+    await update({ AUTH_RATE_LIMIT_PER_MINUTE: 1 });
+    await check(req('POST', '/v1/auth/guest', '', undefined, { 'x-forwarded-for': '203.0.113.77' }), 200);
+    await check(req('POST', '/v1/auth/guest', '', undefined, { 'x-forwarded-for': '203.0.113.77' }), 429);
+    await update({ AUTH_RATE_LIMIT_PER_MINUTE: null });
+
+    // Kiểm FEEDBACK_IP_PER_HOUR và CHAT_RATE_LIMIT_PER_MINUTE qua API settings (chặn >= ceiling, nhận < ceiling)
+    const ceilingsNow = (await check(get(owner), 200)).json().ceilings;
+    await check(put({ FEEDBACK_IP_PER_HOUR: ceilingsNow.FEEDBACK_IP_PER_HOUR }), 400, 'invalid_request');
+    await check(put({ CHAT_RATE_LIMIT_PER_MINUTE: ceilingsNow.CHAT_RATE_LIMIT_PER_MINUTE }), 400, 'invalid_request');
+    await check(put({ MAIL_RESET_RESERVE_RATIO: ceilingsNow.MAIL_RESET_RESERVE_RATIO }), 400, 'invalid_request');
+    assert.equal((await update({ FEEDBACK_IP_PER_HOUR: 1, CHAT_RATE_LIMIT_PER_MINUTE: 50, MAIL_RESET_RESERVE_RATIO: 0.1 })).effective.MAIL_RESET_RESERVE_RATIO, 0.1);
+    await update({ FEEDBACK_IP_PER_HOUR: null, CHAT_RATE_LIMIT_PER_MINUTE: null, MAIL_RESET_RESERVE_RATIO: null });
   });
 });
 

@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { getSentenceItems, type SentenceBank } from '@vietlearning/content';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { contentRevision, getSentenceItems, type SentenceBank } from '@vietlearning/content';
+import { EventBus } from '@vietlearning/shared';
 import { dueCards, learnerStore, useLearner } from '@vietlearning/state';
 import { SlowListen, say } from '../listen';
 import { answerFeedback, useSentenceBuilder } from '@vietlearning/exercises';
@@ -25,13 +26,16 @@ const TOPIC_EN: Record<string, string> = {
   'Công việc': 'Work'
 };
 
+const subscribeContent = (notify: () => void) => EventBus.getInstance().subscribe('content:updated', notify);
+
 /** Hàng đợi: câu đến hạn ôn (SM-2) trước, rồi câu mới hợp trình độ (≤ level + 1) */
 function buildQueue(level: number): SentenceBank[] {
+  const items = getSentenceItems();
   const due = dueCards(learnerStore.getState().srs)
     .filter((c) => c.itemRef.startsWith('sentence:'))
-    .map((c) => getSentenceItems().find((s) => `sentence:${s.id}` === c.itemRef))
+    .map((c) => items.find((s) => `sentence:${s.id}` === c.itemRef))
     .filter((s): s is SentenceBank => Boolean(s));
-  const fresh = getSentenceItems().filter((s) => s.level <= Math.max(1, level + 1) && !due.includes(s));
+  const fresh = items.filter((s) => s.level <= Math.max(1, level + 1) && !due.includes(s));
   return [...due, ...fresh];
 }
 
@@ -157,8 +161,18 @@ function Exercise({ item, seed, onNext }: { item: SentenceBank; seed: number; on
 export function SentenceBuilderScreen() {
   const t = useT();
   const level = useLearner((s) => s.profile.level);
-  const queue = useMemo(() => buildQueue(level), [level]);
+  const revision = useSyncExternalStore(subscribeContent, contentRevision, contentRevision);
+  const queue = useMemo(() => buildQueue(level), [level, revision]);
   const [index, setIndex] = useState(0);
+  if (!queue.length) {
+    return (
+      <CuScreen eyebrow={t('sentenceEyebrow')} title={t('sentenceTitle')}>
+        <Link to="/luyen-tap-chung" className="quiet detail-back" style={{ margin: 0 }}>
+          {t('practiceLink')}
+        </Link>
+      </CuScreen>
+    );
+  }
   const item = queue[index % queue.length];
 
   const pos = (index % queue.length) + 1;

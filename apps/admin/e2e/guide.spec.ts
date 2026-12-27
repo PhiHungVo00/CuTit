@@ -66,7 +66,7 @@ test('ghi nhớ Bỏ qua riêng theo tài khoản và bộ vai trò, vẫn mở 
   await step(page, 'control-content');
   await expect(tour(page)).toContainText('Tìm nội dung');
   const editorSteps = (await tour(page).locator('.ops-tour-progress').textContent())?.split('/')[1];
-  expect(editorSteps).toBe(eventsOn ? '6' : '5'); // tiêu đề, ô tìm, các mục được cấp
+  expect(editorSteps).toBe(eventsOn ? '7' : '6'); // tiêu đề, ô tìm, các mục được cấp
   await page.keyboard.press('Escape');
   await expect(openGuide(page)).toBeFocused();
 
@@ -76,8 +76,8 @@ test('ghi nhớ Bỏ qua riêng theo tài khoản và bộ vai trò, vẫn mở 
   await openGuide(page).click();
   await step(page, 'workspace');
   await expect(tour(page)).toContainText('Có thể duyệt');
-  await expect(tour(page).locator('.ops-tour-progress')).toHaveText(eventsOn ? 'Bước 1/7' : 'Bước 1/6');
-  for (let i = 0; i < 5; i++) await next(page).click();
+  await expect(tour(page).locator('.ops-tour-progress')).toHaveText(eventsOn ? 'Bước 1/8' : 'Bước 1/7');
+  for (let i = 0; i < 6; i++) await next(page).click();
   await step(page, 'nav-release');
   if (eventsOn) {
     await next(page).click();
@@ -133,6 +133,9 @@ test('rọi đúng điều khiển thật, không cho kích hoạt nền, bàn p
   // Nút biến mất (vai trò khác/DOM đổi) thì không bị kẹt; đi tới đích kế tiếp còn tồn tại.
   await page.evaluate(() => document.querySelector('[data-admin-guide="nav-units"]')?.removeAttribute('data-admin-guide'));
   await next(page).click();
+  await step(page, 'nav-audio');
+  await checkHole(page, '[data-admin-guide="nav-audio"]');
+  await next(page).click();
   await step(page, 'nav-import');
   await checkHole(page, '[data-admin-guide="nav-import"]');
   await page.setViewportSize({ width: 1280, height: 830 });
@@ -142,6 +145,8 @@ test('rọi đúng điều khiển thật, không cho kích hoạt nền, bàn p
   await step(page, 'nav-import'); // điểm sáng chỉ để chỉ dẫn, click không mở trang nền
   expect(await tour(page).evaluate((e) => e.getAnimations({ subtree: true }).length)).toBe(0);
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  await tour(page).getByRole('button', { name: 'Quay lại' }).click();
+  await step(page, 'nav-audio');
   await tour(page).getByRole('button', { name: 'Quay lại' }).click();
   await step(page, 'nav-content');
   await page.keyboard.press('Escape');
