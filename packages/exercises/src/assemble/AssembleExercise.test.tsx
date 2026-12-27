@@ -14,7 +14,10 @@ const item: ExerciseItem = {
   pieces: { onsets: ['', 'l2'], rimes: ['l1', 'l3'], tones: ['ngang', 'huyen'] }
 };
 
-beforeEach(() => learnerStore.getState().setPreferences({ uiLanguage: 'vi' }));
+beforeEach(() => {
+  learnerStore.getState().setPreferences({ uiLanguage: 'vi' });
+  playText.mockReset().mockResolvedValue(true);
+});
 afterEach(() => {
   cleanup();
   setContentSource(BUNDLED);
@@ -42,7 +45,7 @@ it('có thể nghe tiếng cần ghép trước khi xem đáp án viết', async
   const listen = await screen.findByRole('button', { name: 'Nghe mẫu' });
   expect(screen.queryByText('ba')).toBeNull();
   fireEvent.click(listen);
-  expect(playText).toHaveBeenCalledWith('ba', 'north');
+  expect(playText).toHaveBeenCalledWith('ba', 'north', { signal: expect.any(AbortSignal) });
 });
 
 it('phím mũi tên đổi mảnh và chuyển tiêu điểm trong cùng hàng', async () => {
@@ -55,6 +58,28 @@ it('phím mũi tên đổi mảnh và chuyển tiêu điểm trong cùng hàng',
   expect(document.activeElement).toBe(second);
   expect(second.getAttribute('aria-checked')).toBe('true');
   expect(first.textContent).toBe('∅');
+});
+
+it.each([
+  ['vi', 'Nghe mẫu', 'Âm thanh chưa sẵn sàng. Thử lại.', /Không nghe được lúc này/],
+  ['en', 'Play sample', 'Audio unavailable. Try again.', /Can.t listen/]
+] as const)('báo lỗi phát mẫu, cho thử lại và để dành (%s)', async (uiLanguage, sample, message, skip) => {
+  learnerStore.getState().setPreferences({ uiLanguage });
+  playText.mockResolvedValueOnce(false).mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+  const onSkip = vi.fn();
+  const onDone = vi.fn();
+  render(<ExerciseView item={item} onDone={onDone} onSkip={onSkip} />);
+  const listen = await screen.findByRole('button', { name: sample });
+  expect(screen.queryByText(message)).toBeNull();
+  fireEvent.click(listen);
+  expect(await screen.findByRole('status')).toHaveProperty('textContent', message);
+  fireEvent.click(listen);
+  expect(screen.queryByText(message)).toBeNull();
+  fireEvent.click(listen);
+  expect(await screen.findByText(message)).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: skip }));
+  expect(onSkip).toHaveBeenCalledOnce();
+  expect(onDone).not.toHaveBeenCalled();
 });
 
 it.each([
