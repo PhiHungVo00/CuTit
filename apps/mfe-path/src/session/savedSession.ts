@@ -68,21 +68,25 @@ export function fingerprint(refs: readonly ExerciseRef[], dialect = learnerStore
 const memory: Map<string, string> = ((globalThis as Record<string, unknown>)[SAVED_MEMORY_KEY] as Map<string, string> | undefined)
   ?? ((globalThis as Record<string, unknown>)[SAVED_MEMORY_KEY] = new Map<string, string>()) as Map<string, string>;
 
-function storage(): Storage | undefined {
+const isArr = Array.isArray;
+const isNum = (x: unknown): x is number => typeof x === 'number';
+const isStr = (x: unknown): x is string => typeof x === 'string';
+
+const clearStorage = (saveKey: string) => {
   try {
-    return typeof localStorage === 'undefined' ? undefined : localStorage;
+    localStorage.removeItem(PREFIX + saveKey);
   } catch {
-    return undefined;
+    // bỏ qua
   }
-}
+};
 
 function validState(s: unknown, length: number): s is SessionState {
   if (!s || typeof s !== 'object') return false;
   const v = s as SessionState;
-  return Array.isArray(v.queue) && v.queue.length >= length && typeof v.pos === 'number' && v.pos >= 0 && v.pos <= v.queue.length
-    && Array.isArray(v.skipped) && Array.isArray(v.pending) && typeof v.done === 'boolean' && typeof v.maxRetries === 'number'
+  return isArr(v.queue) && v.queue.length >= length && isNum(v.pos) && v.pos >= 0 && v.pos <= v.queue.length
+    && isArr(v.skipped) && isArr(v.pending) && typeof v.done === 'boolean' && isNum(v.maxRetries)
     && !!v.firstTry && typeof v.firstTry === 'object'
-    && v.queue.every((q) => q && typeof q.key === 'string' && typeof q.slot === 'number' && q.slot >= 0 && q.slot < length && typeof q.attempt === 'number');
+    && v.queue.every((q) => q && isStr(q.key) && isNum(q.slot) && q.slot >= 0 && q.slot < length && isNum(q.attempt));
 }
 
 export function loadSession(saveKey: string, refs: readonly ExerciseRef[], now = Date.now(), fp?: string): SavedSession | undefined {
@@ -90,26 +94,29 @@ export function loadSession(saveKey: string, refs: readonly ExerciseRef[], now =
   let raw = memory.get(saveKey);
   if (!raw) {
     try {
-      raw = storage()?.getItem(PREFIX + saveKey) ?? undefined;
+      raw = localStorage.getItem(PREFIX + saveKey) ?? undefined;
     } catch {
-      raw = undefined;
+      // bỏ qua
     }
   }
   if (!raw) return undefined;
-  try {
-    const saved = JSON.parse(raw) as SavedSession;
-    if (saved.fp !== (fp ?? fingerprint(refs)) || typeof saved.seedKey !== 'string' || typeof saved.at !== 'number'
-      || now - saved.at > SAVED_MAX_AGE_MS || !validState(saved.state, refs.length)) throw new Error('cũ');
-    // ref lấy lại từ bài hiện tại (không tin ref trong máy), khóa phải khớp vị trí
-    const queue = saved.state.queue.map((q) => ({ ...q, ref: refs[q.slot]! }));
-    if (queue.some((q) => !q.ref || refKey(q.ref) !== q.key)) throw new Error('lệch');
-    const off = Array.isArray(saved.state.off) ? saved.state.off.filter((k) => k === 'listen' || k === 'speak') : [];
-    const proof = saved.proof && typeof saved.proof.run === 'string' && typeof saved.proof.at === 'number' ? saved.proof : undefined;
-    const weakTones = Array.isArray(saved.weakTones) ? saved.weakTones.filter((x): x is string => typeof x === 'string') : [];
-    return { ...saved, proof, weakTones, state: { ...saved.state, queue, off }, answers: Array.isArray(saved.answers) ? saved.answers : [] };
-  } catch {
+  const drop = () => {
     clearSession(saveKey);
     return undefined;
+  };
+  try {
+    const saved = JSON.parse(raw) as SavedSession;
+    if (saved.fp !== (fp ?? fingerprint(refs)) || !isStr(saved.seedKey) || !isNum(saved.at)
+      || now - saved.at > SAVED_MAX_AGE_MS || !validState(saved.state, refs.length)) return drop();
+    // ref lấy lại từ bài hiện tại (không tin ref trong máy), khóa phải khớp vị trí
+    const queue = saved.state.queue.map((q) => ({ ...q, ref: refs[q.slot]! }));
+    if (queue.some((q) => !q.ref || refKey(q.ref) !== q.key)) return drop();
+    const off = isArr(saved.state.off) ? saved.state.off.filter((k) => k === 'listen' || k === 'speak') : [];
+    const proof = saved.proof && isStr(saved.proof.run) && isNum(saved.proof.at) ? saved.proof : undefined;
+    const weakTones = isArr(saved.weakTones) ? saved.weakTones.filter(isStr) : [];
+    return { ...saved, proof, weakTones, state: { ...saved.state, queue, off }, answers: isArr(saved.answers) ? saved.answers : [] };
+  } catch {
+    return drop();
   }
 }
 
@@ -120,26 +127,16 @@ export function hasSession(saveKey: string, refs: readonly ExerciseRef[]): boole
 export function saveSession(saveKey: string, saved: Omit<SavedSession, 'at'>, now = Date.now()) {
   const raw = JSON.stringify({ ...saved, at: now });
   try {
-    const store = storage();
-    if (!store) throw new Error('không có bộ lưu');
-    store.setItem(PREFIX + saveKey, raw);
+    localStorage.setItem(PREFIX + saveKey, raw);
     memory.delete(saveKey);
   } catch {
     // máy hết chỗ hoặc chặn lưu: vẫn làm nốt được ngay, chỉ không còn sau khi tải lại trang
     memory.set(saveKey, raw);
-    try {
-      storage()?.removeItem(PREFIX + saveKey); // bỏ bản cũ hơn để tải lại trang không mở nhầm chỗ cũ
-    } catch {
-      // bỏ qua
-    }
+    clearStorage(saveKey); // bỏ bản cũ hơn để tải lại trang không mở nhầm chỗ cũ
   }
 }
 
 export function clearSession(saveKey: string) {
   memory.delete(saveKey);
-  try {
-    storage()?.removeItem(PREFIX + saveKey);
-  } catch {
-    // bỏ qua
-  }
+  clearStorage(saveKey);
 }

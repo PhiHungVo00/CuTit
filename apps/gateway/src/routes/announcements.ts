@@ -4,13 +4,12 @@ import {
   AnnouncementOptInSchema,
   AnnouncementPrefResponseSchema
 } from '@vietlearning/contracts/api/broadcasts';
-import { z } from 'zod';
 import type { RouteDeps } from '../app.js';
 import { parseOr400, respond } from '../lib/validate.js';
 import { GatewayError, requireUserId } from '../pipeline/RequestPipeline.js';
 import { getAnnouncementPref, revokeAnnouncementConsent, setAnnouncementOptIn } from '../services/push/tokens.js';
 
-const PrefQuerySchema = z.object({ consentId: z.string().uuid().optional() }).strict();
+const PrefQuerySchema = AnnouncementConsentParamsSchema.partial();
 
 export interface AnnouncementRouteDeps extends RouteDeps {
   pushAvailable: boolean;

@@ -1,8 +1,9 @@
 import { z } from 'zod';
+import { UuidSchema } from './wire-formats.js';
 
 export const DILIGENCE_POLICY = 'friends-together-v1' as const;
 export const MAX_STREAK_PAIRS = 5;
-const id = z.string().uuid();
+const id = UuidSchema;
 export const DiligenceReady = z.object({
   active: z.boolean(), incomingIds: z.array(id),
   // Chỉ trả khi yêu cầu danh sách: tối đa 5 cặp đang hoạt động + 5 lời mời mình đã gửi.
