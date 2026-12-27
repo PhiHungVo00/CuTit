@@ -157,6 +157,8 @@ export function CallStage({
   avatar,
   blue = false,
   ring = false,
+  topInset = 0,
+  bottomInset = 0,
   onBack,
   backLabel,
   topRight,
@@ -173,6 +175,8 @@ export function CallStage({
   avatar?: string;
   blue?: boolean;
   ring?: boolean;
+  topInset?: number;
+  bottomInset?: number;
   onBack?: () => void;
   backLabel?: string;
   topRight?: ReactNode;
@@ -183,21 +187,34 @@ export function CallStage({
 }) {
   return (
     <View
+      testID="call-stage"
       accessibilityRole={accessibilityRole}
       accessibilityLabel={accessibilityLabel}
-      style={styles.stage}
+      style={[
+        styles.stage,
+        {
+          paddingTop: topInset + 84,
+          paddingBottom: bottomInset + 26,
+        },
+      ]}
     >
       {onBack ? (
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={backLabel}
           onPress={onBack}
-          style={({ pressed }) => [styles.stageBack, pressed && styles.pressed]}
+          style={({ pressed }) => [
+            styles.stageBack,
+            { top: topInset + 14 },
+            pressed && styles.pressed,
+          ]}
         >
           <CallIcon name="back" size={24} color={theme.colors.ink} />
         </Pressable>
       ) : null}
-      {topRight ? <View style={styles.stageRight}>{topRight}</View> : null}
+      {topRight ? (
+        <View style={[styles.stageRight, { top: topInset + 14 }]}>{topRight}</View>
+      ) : null}
 
       <View style={styles.header}>
         <Text accessibilityRole="header" style={styles.title} numberOfLines={2}>
@@ -293,7 +310,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: 18,
     paddingHorizontal: 18,
-    paddingTop: 72,
+    paddingTop: 84,
     paddingBottom: 26,
     backgroundColor: theme.colors.canvas,
   },
@@ -390,8 +407,8 @@ const styles = StyleSheet.create({
   },
   avText: {
     fontFamily: theme.fonts.display,
-    fontSize: 82,
-    lineHeight: 90,
+    fontSize: 88,
+    lineHeight: 96,
     color: theme.colors.accentText,
   },
   bar: {
@@ -399,7 +416,8 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
     alignItems: 'flex-start',
     justifyContent: 'center',
-    gap: 18,
+    rowGap: 12,
+    columnGap: 26,
     width: '100%',
   },
   ctl: {
