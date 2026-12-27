@@ -25,12 +25,20 @@ import {
   LetterNoteIcon,
 } from './FriendParts';
 import { QuestCard } from './QuestCard';
+import { FriendActivities } from './FriendActivities';
+import { DiligencePanel } from './DiligencePanel';
+import { ConnectedVerifiedXp } from './VerifiedXpPanel';
+import {
+  resolveFriendActivityFlags,
+  type FriendActivityFlags,
+} from './featureFlags';
 
 type Msg = { kind: 'ok' | 'error'; text: string } | null;
 
 export interface FriendsPanelProps {
   api?: FriendsApi;
   messagingEnabled?: boolean;
+  flags?: FriendActivityFlags;
   onOpenProfile?: () => void;
   onMessageFriend?: (friendshipId: string) => void;
 }
@@ -38,9 +46,14 @@ export interface FriendsPanelProps {
 export function FriendsPanel({
   api = friendsApi,
   messagingEnabled = false,
+  flags,
   onOpenProfile,
   onMessageFriend,
 }: FriendsPanelProps) {
+  const resolvedFlags = resolveFriendActivityFlags(flags);
+  const hasActivities =
+    resolvedFlags.privateEventsEnabled || resolvedFlags.friendChallengesEnabled;
+  const diligenceActive = resolvedFlags.diligenceEnabled && messagingEnabled;
   const t = friendsMessages.useT();
   const lang = useUiLanguage();
   const formatErr = useCallback((err: unknown): string => {
@@ -216,6 +229,14 @@ export function FriendsPanel({
         </View>
       </View>
 
+      {messagingEnabled && hasActivities ? (
+        <FriendActivities
+          friends={data.friends}
+          messagingEnabled={messagingEnabled}
+          flags={resolvedFlags}
+        />
+      ) : null}
+
       {friends.length === 0 ? (
         <FriendsEmptyState
           mood="chao"
@@ -252,6 +273,21 @@ export function FriendsPanel({
           />
         ))
       )}
+
+      {diligenceActive || data.verifiedXpShared ? (
+        <ConnectedVerifiedXp
+          name={data.displayName ?? ''}
+          friends={data.friends}
+          enabled={diligenceActive}
+        />
+      ) : null}
+
+      {diligenceActive || data.diligenceShared ? (
+        <DiligencePanel
+          friends={data.friends}
+          enabled={diligenceActive}
+        />
+      ) : null}
 
       {msg ? (
         <View
