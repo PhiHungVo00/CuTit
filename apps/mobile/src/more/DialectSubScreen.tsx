@@ -193,7 +193,7 @@ export function DialectSubScreen({ onBack }: SubRouteProps) {
                           active && styles.quietPressed,
                         ]}
                       >
-                        <Text style={styles.chapterChipText}>{unit.title}</Text>
+                        <Text style={styles.chapterChipText}>{lang === 'en' ? unit.titleEn : unit.title}</Text>
                       </Pressable>
                     );
                   })}
