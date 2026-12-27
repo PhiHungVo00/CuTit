@@ -20,7 +20,7 @@ import { mediaFileExists } from './mediaFiles.js';
 import { placementBank } from '../placement/placementBank.js';
 import { MIN_QUESTIONS_PER_LEVEL } from '../placement/adaptivePlacement.js';
 import { labelOf } from './workflow.js';
-import { buildAudioMap, releaseAssetSource, type AudioMap } from './audioPacks.js';
+import { buildAudioMap, createReleaseVersionCache, type AudioMap } from './audioPacks.js';
 
 const { contentEntries, contentReleases } = schema;
 
@@ -291,10 +291,16 @@ async function lockReleases(tx: Tx) {
   await tx.execute(sql`lock table ${contentReleases} in share row exclusive mode`);
 }
 
+const cachedMediaPacks = createReleaseVersionCache(async (db, version) => {
+  const [row] = await db.select({ snapshot: contentReleases.snapshot }).from(contentReleases)
+    .where(eq(contentReleases.version, version)).limit(1);
+  return row ? mediaPacks(row.snapshot as AuthoringBundle) : undefined;
+});
+
 export async function releasedMediaPack(db: Db, unitId: string, version?: number) {
-  const row = await releaseAssetSource(db, version);
-  if (!row) return version === undefined ? undefined : null;
-  return mediaPacks(row.snapshot as AuthoringBundle).get(unitId) ?? (version === undefined ? undefined : null);
+  const packs = await cachedMediaPacks(db, version);
+  if (!packs) return version === undefined ? undefined : null;
+  return packs.get(unitId) ?? (version === undefined ? undefined : null);
 }
 
 export async function isReleasedContentPack(db: Db, hash: string): Promise<boolean> {

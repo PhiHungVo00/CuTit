@@ -1,5 +1,5 @@
 import { AudioPackSchema } from '@vietlearning/contracts/api';
-import { asc, eq, gt } from 'drizzle-orm';
+import { asc, eq, gt, sql } from 'drizzle-orm';
 import { schema, type Db } from '../../db/client.js';
 import type { FileAudioStore } from '../tts/audioStore.js';
 import { readCachedBundledPacks } from './mediaFiles.js';
@@ -12,6 +12,7 @@ interface ReleaseAssetsCache {
 }
 
 const releaseCache = new WeakMap<Db, ReleaseAssetsCache>();
+const releaseInflight = new WeakMap<Db, Promise<ReleaseAssetsCache>>();
 const audioPackKeysCache = new WeakMap<readonly unknown[], Set<string>>();
 const mediaPackFilesCache = new WeakMap<readonly unknown[], Set<string>>();
 
@@ -25,9 +26,7 @@ function collectAudioKeys(target: Set<string>, audioMap: unknown): void {
   }
 }
 
-function collectMediaFiles(target: Set<string>, snapshot: unknown): void {
-  if (!snapshot || typeof snapshot !== 'object' || Array.isArray(snapshot)) return;
-  const media = (snapshot as { media?: unknown }).media;
+function collectMediaFiles(target: Set<string>, media: unknown): void {
   if (!Array.isArray(media)) return;
   for (const item of media) {
     if (item && typeof item === 'object' && !Array.isArray(item)) {
@@ -37,28 +36,36 @@ function collectMediaFiles(target: Set<string>, snapshot: unknown): void {
   }
 }
 
-/** Bản phát hành bất biến: mỗi request chỉ đọc các bản mới hơn `lastVersion`. */
-async function getReleaseAssets(db: Db): Promise<ReleaseAssetsCache> {
-  let cache = releaseCache.get(db);
-  if (!cache) {
-    cache = { lastVersion: 0, audioKeys: new Set(), mediaFiles: new Set() };
-    releaseCache.set(db, cache);
-  }
+async function loadReleaseAssets(db: Db): Promise<ReleaseAssetsCache> {
+  const existing = releaseCache.get(db);
+  const cache: ReleaseAssetsCache = existing ?? { lastVersion: 0, audioKeys: new Set(), mediaFiles: new Set() };
   const rows = await db
     .select({
       version: contentReleases.version,
       audioMap: contentReleases.audioMap,
-      snapshot: contentReleases.snapshot,
+      media: sql<unknown>`${contentReleases.snapshot}->'media'`,
     })
     .from(contentReleases)
     .where(gt(contentReleases.version, cache.lastVersion))
     .orderBy(asc(contentReleases.version));
   for (const row of rows) {
     collectAudioKeys(cache.audioKeys, row.audioMap);
-    collectMediaFiles(cache.mediaFiles, row.snapshot);
+    collectMediaFiles(cache.mediaFiles, row.media);
     if (row.version > cache.lastVersion) cache.lastVersion = row.version;
   }
+  if (!existing) releaseCache.set(db, cache);
   return cache;
+}
+
+/** Bản phát hành bất biến: mỗi request chỉ đọc các bản mới hơn `lastVersion`. */
+function getReleaseAssets(db: Db): Promise<ReleaseAssetsCache> {
+  const inflight = releaseInflight.get(db);
+  if (inflight) return inflight;
+  const promise: Promise<ReleaseAssetsCache> = loadReleaseAssets(db).finally(() => {
+    if (releaseInflight.get(db) === promise) releaseInflight.delete(db);
+  });
+  releaseInflight.set(db, promise);
+  return promise;
 }
 
 async function getBundledAudioKeys(dir: string): Promise<Set<string>> {
