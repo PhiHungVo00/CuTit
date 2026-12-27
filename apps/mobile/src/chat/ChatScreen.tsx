@@ -474,6 +474,7 @@ export function ChatScreen({
   const log = useRef<ComponentRef<typeof ScrollView>>(null);
   const input = useRef<ComponentRef<typeof TextInput>>(null);
   const follow = useRef(true);
+  const dragging = useRef(false);
   useEffect(() => {
     const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
     const sub = Keyboard.addListener(showEvent, () => {
@@ -623,7 +624,22 @@ export function ChatScreen({
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
           scrollEventThrottle={32}
+          // Chỉ người dùng kéo mới đổi việc bám cuối: sự kiện cuộn do bố cục đổi
+          // (thẻ mới, bàn phím ẩn) đến trễ sẽ tắt nhầm và câu trả lời nằm ngoài màn.
+          onScrollBeginDrag={() => {
+            dragging.current = true;
+          }}
+          onScrollEndDrag={() => {
+            dragging.current = false;
+          }}
+          onMomentumScrollBegin={() => {
+            dragging.current = true;
+          }}
+          onMomentumScrollEnd={() => {
+            dragging.current = false;
+          }}
           onScroll={({ nativeEvent }) => {
+            if (!dragging.current) return;
             follow.current =
               nativeEvent.contentSize.height -
                 nativeEvent.contentOffset.y -
