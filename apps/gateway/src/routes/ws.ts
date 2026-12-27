@@ -1,5 +1,5 @@
 import type { FastifyPluginAsync } from 'fastify';
-import { AppChannelSchema, WS_LIMITS } from '@vietlearning/contracts/api';
+import { GatewayAppChannelSchema, WS_LIMITS } from '@vietlearning/contracts/api';
 import { GatewayError } from '../pipeline/RequestPipeline.js';
 import type { RuntimeSettings } from '../services/admin/runtimeSettings.js';
 import type { RealtimeHub, WsSocketLike } from '../services/realtime/RealtimeHub.js';
@@ -19,7 +19,7 @@ export const wsRoutes: FastifyPluginAsync<{ hub: RealtimeHub; settings: RuntimeS
     try {
       // `channel` không nhạy cảm (khác token): nói kênh để kiểm bản tối thiểu đúng kênh; sai/thiếu thì bỏ qua
       const q = req.query as { channel?: unknown } | undefined;
-      const channel = AppChannelSchema.safeParse(q?.channel);
+      const channel = GatewayAppChannelSchema.safeParse(q?.channel);
       hub.attach(socket as unknown as WsSocketLike, channel.success ? { channel: channel.data } : {});
     } catch (err) {
       req.log.warn({ err }, 'ws: attach lỗi');
