@@ -86,12 +86,14 @@ function PendingCard({
   speak,
   onResume,
   onLater,
+  onSettings,
 }: {
   lessonTitle: string;
   pending: number;
   speak: number;
   onResume(): void;
   onLater(): void;
+  onSettings(): void;
 }) {
   const t = pathFullMessages.useT();
   const whatKey = speak === 0 ? 'pendingWhat.listen' : speak === pending ? 'pendingWhat.speak' : 'pendingWhat.both';
@@ -108,6 +110,12 @@ function PendingCard({
         </Text>
         <Text style={styles.sumBody}>
           {t('pendingBody', { what, lesson: lessonTitle, can, n: pending })}
+        </Text>
+        <Text style={styles.caption}>
+          {t('pendingSettings')}{' '}
+          <Text accessibilityRole="link" onPress={onSettings} style={styles.inlineLink}>
+            {t('pendingSettingsLink')}
+          </Text>
         </Text>
       </View>
 
@@ -209,6 +217,8 @@ export function LessonScreen({
   if (!ready) return null;
 
   const { unit, lesson } = found;
+  const unitTitle = lang === 'en' ? unit.titleEn : unit.title;
+  const lessonTitle = lang === 'en' ? lesson.titleEn : lesson.title;
   if (lesson.roleplay) {
     return <RoleplaySubScreen lessonId={lessonId} scenarioId={lesson.roleplay} onBack={onBack} open={onOpen} />;
   }
@@ -238,7 +248,7 @@ export function LessonScreen({
         showsVerticalScrollIndicator={false}
       >
         <PendingCard
-          lessonTitle={lesson.title}
+          lessonTitle={lessonTitle}
           pending={paused.pending}
           speak={paused.speak}
           onResume={() => {
@@ -247,6 +257,7 @@ export function LessonScreen({
             setRound(r => r + 1);
           }}
           onLater={onBack}
+          onSettings={() => onOpen('/cai-dat/hoc')}
         />
       </ScrollView>
     );
@@ -269,11 +280,11 @@ export function LessonScreen({
               <View style={styles.eyebrowRow}>
                 <View style={styles.eyebrowMark} />
                 <Text style={styles.eyebrowText}>
-                  {unit.title.toUpperCase()}
+                  {unitTitle.toUpperCase()}
                 </Text>
               </View>
               <Text accessibilityRole="header" style={styles.heroTitle}>
-                {lesson.title}
+                {lessonTitle}
               </Text>
             </View>
             <LessonScene />
@@ -285,7 +296,7 @@ export function LessonScreen({
           refs={refs}
           seedKey={lessonId}
           pack={unit.id}
-          title={lesson.title}
+          title={lessonTitle}
           initialState={resumedState}
           onStateChange={draft => {
             if (!draft.done || draft.pending.length > 0) saveLessonDraft(lessonId, draft);
@@ -329,7 +340,7 @@ export function LessonScreen({
         <View style={styles.celebrate}>
           <LessonScene pose={result.firstTryCorrect ? 'happy' : 'coach'} />
           <Text accessibilityRole="header" style={styles.sumTitle}>
-            {t('summaryTitle', { lesson: lesson.title })}
+            {t('summaryTitle', { lesson: lessonTitle })}
           </Text>
           {result.firstTryCorrect >= 1 ? (
             <Text style={styles.sumBody}>{t('summaryAccuracy', { pct })}</Text>
@@ -400,7 +411,7 @@ export function LessonScreen({
           <View style={styles.sumBlock}>
             <Text style={styles.sumBlockTitle}>{t('summaryTones')}</Text>
             <Text style={styles.sumBody}>
-              {result.weakTones.map(id => toneName(id as ToneId)).join(' · ')}
+              {result.weakTones.map(id => toneName(id as ToneId, lang)).join(' · ')}
             </Text>
           </View>
         ) : null}
@@ -416,7 +427,7 @@ export function LessonScreen({
                 <View style={styles.ctaEdge}>
                   <View style={[styles.ctaInner, pressed && styles.pressed]}>
                     <Text style={styles.ctaText}>
-                      {t('nextLesson', { lesson: next.title })}
+                      {t('nextLesson', { lesson: lang === 'en' ? next.titleEn : next.title })}
                     </Text>
                   </View>
                 </View>
@@ -445,6 +456,7 @@ export function LessonScreen({
             }
           </Pressable>
         </View>
+        {!unit.reviewed ? <Text style={styles.caption}>{t('draftContent')}</Text> : null}
       </View>
     </ScrollView>
   );
@@ -620,6 +632,11 @@ const styles = StyleSheet.create({
     lineHeight: 19,
     color: theme.colors.inkMuted,
     textAlign: 'center',
+  },
+  inlineLink: {
+    fontFamily: theme.fonts.bodyBold,
+    color: theme.colors.accentText,
+    textDecorationLine: 'underline',
   },
   unlocked: {
     backgroundColor: theme.colors.surface2,

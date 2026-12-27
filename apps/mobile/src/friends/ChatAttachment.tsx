@@ -31,13 +31,13 @@ export function ChatAttachment({ attachment }: { attachment: Attachment }) {
   useEffect(() => { if (media === 'image') load(); }, [id, media]);
 
   if (media === 'image' && image && !failed) {
-    return <Image accessibilityLabel={lang === 'en' ? t('media.imageAlt') : 'Ảnh trong tin nhắn'} source={{ uri: image }}
+    return <Image accessibilityLabel={t('media.imageAlt')} source={{ uri: image }}
       style={{ width: Math.min(220, width), aspectRatio: width / height, borderRadius: 12 }}
       resizeMode="contain" onError={() => setFailed(true)} />;
   }
   return <>
-    {(failed || action.notice) && <DetailText>{lang === 'en' ? t('media.loadFail') : 'Chưa tải được tệp đính kèm.'}</DetailText>}
-    <DetailButton label={action.busy ? t('loading') : media === 'voice' ? (lang === 'en' ? t('media.play') : 'Nghe tin nhắn thoại') : (lang === 'en' ? 'Reload photo' : 'Tải lại ảnh')}
+    {(failed || action.notice) && <DetailText>{t('media.loadFail')}</DetailText>}
+    <DetailButton label={action.busy ? t('loading') : media === 'voice' ? t('media.play') : (lang === 'en' ? 'Reload photo' : 'Tải lại ảnh')}
       disabled={action.busy} onPress={load} />
   </>;
 }

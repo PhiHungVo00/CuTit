@@ -21,6 +21,7 @@ import {
   Text,
   View,
 } from 'react-native';
+import Svg, { Path } from 'react-native-svg';
 import {
   SafeAreaProvider,
   useSafeAreaInsets,
@@ -47,7 +48,6 @@ import { ProfileScreen } from './src/profile/ProfileScreen';
 import { CallScreen } from './src/screens/CallScreen';
 import { TutorCallScreen } from './src/screens/TutorCallScreen';
 import { CameraStudyPage } from './src/more/CameraStudyPage';
-import { DetailButton, DetailCard, DetailText } from './src/more/DetailParts';
 import { isDeletingAccount, resumeDeleteCleanup } from './src/auth/deleteAccount';
 import { onAccountLocked } from './src/auth/session';
 import { HomeScreen, type SubScreen } from './src/screens/HomeScreen';
@@ -70,12 +70,22 @@ const LEGACY_ROUTES: Record<string, string> = {
   '/camera': '/hoi-thoai',
 };
 
-const SCREEN_TITLES: Record<SubScreen, string> = {
-  login: 'Đăng nhập',
-  remote: 'Bài tập nạp động',
-  record: 'Ghi âm',
-  call: 'Gọi thử',
+const SCREEN_TITLES: Record<SubScreen, { vi: string; en: string }> = {
+  login: { vi: 'Đăng nhập', en: 'Sign in' },
+  remote: { vi: 'Bài tập nạp động', en: 'Dynamic exercise' },
+  record: { vi: 'Ghi âm', en: 'Record audio' },
+  call: { vi: 'Gọi thử', en: 'Call' },
 };
+
+const CALL_PHONE_PATH =
+  'M6.6 10.8a15 15 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.6 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.45.6 3.6a1 1 0 0 1-.25 1z';
+
+function incomingAvatarLetter(name: string | null | undefined): string {
+  const trimmed = (name ?? '').trim();
+  if (!trimmed) return '?';
+  const parts = trimmed.split(/\s+/);
+  return (parts[parts.length - 1] ?? trimmed).charAt(0).toUpperCase();
+}
 
 const TAB_ROUTES: Record<string, TabId> = {
   '/': 'hoc',
@@ -522,7 +532,7 @@ function AppContent() {
               <Text style={styles.backText}>‹ {tsp('back')}</Text>
             </Pressable>
             <Text style={styles.headerTitle} numberOfLines={1}>
-              {lang === 'en' && subScreen === 'call' ? tc('call.title') : SCREEN_TITLES[subScreen]}
+              {subScreen === 'call' && lang === 'en' ? tc('call.title') : SCREEN_TITLES[subScreen][lang]}
             </Text>
             <View style={styles.headerSpacer} />
           </View>
@@ -571,23 +581,64 @@ function AppContent() {
         />
       </View>
     </Modal>}
-    {incoming.invite && <Modal transparent animationType="none" visible onRequestClose={incoming.clear}>
-      <View style={styles.incomingScrim}>
-        <DetailCard>
-          <DetailText title>{incoming.invite.from.displayName}</DetailText>
-          <DetailText>{incoming.invite.kind === 'video' ? tc('call.incomingKindVideo') : tc('call.incomingKindVoice')}</DetailText>
-          <DetailButton primary label={tc('call.accept')} onPress={() => {
-            const invite = incoming.invite;
-            if (!invite) return;
-            incoming.clear();
-            openRoute(`/goi/${invite.callId}?video=${invite.kind === 'video' ? 1 : 0}&accept=1`);
-          }} />
-          <DetailButton label={tc('call.decline')} onPress={() => {
-            const invite = incoming.invite;
-            incoming.clear();
-            if (invite) void social.declineCall(invite.callId).catch(() => undefined);
-          }} />
-        </DetailCard>
+    {incoming.invite && <Modal animationType="none" visible onRequestClose={incoming.clear}>
+      <View
+        accessibilityRole="alert"
+        accessibilityLabel={tc('call.incoming')}
+        style={[styles.incomingStage, { paddingTop: safeAreaInsets.top + 84, paddingBottom: safeAreaInsets.bottom + 26 }]}
+      >
+        <View style={styles.incomingHeader}>
+          <Text accessibilityRole="header" style={styles.incomingName} numberOfLines={2}>
+            {incoming.invite.from.displayName}
+          </Text>
+          <Text style={styles.incomingStatus}>
+            {incoming.invite.kind === 'video' ? tc('call.incomingKindVideo') : tc('call.incomingKindVoice')}
+          </Text>
+        </View>
+        <View style={styles.incomingAvWrap}>
+          <View style={styles.incomingAv}>
+            <Text style={styles.incomingAvText}>
+              {incomingAvatarLetter(incoming.invite.from.displayName)}
+            </Text>
+          </View>
+        </View>
+        <View style={styles.incomingBar}>
+          <View style={styles.incomingCtl}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={tc('call.decline')}
+              onPress={() => {
+                const invite = incoming.invite;
+                incoming.clear();
+                if (invite) void social.declineCall(invite.callId).catch(() => undefined);
+              }}
+              style={({ pressed }) => [styles.incomingBtn, styles.incomingNo, pressed && styles.incomingBtnPressed]}
+            >
+              <Svg width={44} height={44} viewBox="0 0 24 24" accessible={false}>
+                <Path d={CALL_PHONE_PATH} fill="#fff" transform="rotate(135 12 12)" />
+              </Svg>
+            </Pressable>
+            <Text style={styles.incomingCaption} accessible={false}>{tc('call.decline')}</Text>
+          </View>
+          <View style={styles.incomingCtl}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={tc('call.accept')}
+              onPress={() => {
+                const invite = incoming.invite;
+                if (!invite) return;
+                incoming.clear();
+                openRoute(`/goi/${invite.callId}?video=${invite.kind === 'video' ? 1 : 0}&accept=1`);
+              }}
+              style={({ pressed }) => [styles.incomingBtn, styles.incomingGo, pressed && styles.incomingBtnPressed]}
+            >
+              <Svg width={44} height={44} viewBox="0 0 24 24" accessible={false}>
+                <Path d={CALL_PHONE_PATH} fill="#fff" />
+              </Svg>
+            </Pressable>
+            <Text style={styles.incomingCaption} accessible={false}>{tc('call.accept')}</Text>
+          </View>
+        </View>
       </View>
     </Modal>}
   </>;
@@ -601,7 +652,70 @@ const styles = StyleSheet.create({
   tabContent: {
     flex: 1,
   },
-  incomingScrim: { flex: 1, justifyContent: 'center', padding: 24, backgroundColor: theme.colors.backdrop },
+  incomingStage: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 18,
+    paddingHorizontal: 18,
+    backgroundColor: theme.colors.canvas,
+  },
+  incomingHeader: { alignItems: 'center', gap: 8 },
+  incomingName: {
+    fontFamily: theme.fonts.display,
+    fontSize: 34,
+    lineHeight: 38,
+    color: theme.colors.ink,
+    textAlign: 'center',
+  },
+  incomingStatus: {
+    fontFamily: theme.fonts.body,
+    fontSize: 20,
+    lineHeight: 26,
+    color: theme.colors.inkMuted,
+    textAlign: 'center',
+  },
+  incomingAvWrap: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  incomingAv: {
+    width: 200,
+    height: 200,
+    borderRadius: 100,
+    borderWidth: 5,
+    borderColor: '#fff',
+    backgroundColor: theme.colors.zoneFriends,
+    alignItems: 'center',
+    justifyContent: 'center',
+    boxShadow: '0 2px 12px rgba(22, 70, 46, 0.12)',
+  },
+  incomingAvText: {
+    fontFamily: theme.fonts.display,
+    fontSize: 88,
+    lineHeight: 96,
+    color: theme.colors.accentText,
+  },
+  incomingBar: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'center',
+    gap: 36,
+    width: '100%',
+  },
+  incomingCtl: { alignItems: 'center', gap: 8 },
+  incomingBtn: {
+    width: 96,
+    height: 96,
+    borderRadius: 48,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  incomingNo: { backgroundColor: '#d8453b' },
+  incomingGo: { backgroundColor: theme.colors.accent },
+  incomingBtnPressed: { opacity: 0.85, transform: [{ scale: 0.96 }] },
+  incomingCaption: {
+    fontFamily: theme.fonts.body,
+    fontSize: 19,
+    color: theme.colors.ink,
+  },
   subScreenWrapper: {
     flex: 1,
   },

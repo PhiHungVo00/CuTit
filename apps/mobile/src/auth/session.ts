@@ -9,6 +9,7 @@ import type {
   AuthRegisterResponse,
   AuthSignedIn,
 } from '@vietlearning/contracts/api';
+import { getUiLanguage } from '../i18n';
 import { gatewayUrl } from '../networkUrls';
 import { authStorage } from './storage';
 
@@ -41,86 +42,87 @@ export class AuthError extends Error {
   }
 }
 
-const ERROR_BY_CODE: Record<string, string> = {
-  invalid_credentials: 'Sai tên đăng nhập hoặc mật khẩu.',
-  username_taken: 'Tên đăng nhập đã được sử dụng.',
-  weak_password: 'Mật khẩu quá yếu, hãy chọn mật khẩu mạnh hơn.',
-  rate_limited: 'Bạn thao tác quá nhanh, vui lòng thử lại sau.',
-  quota_exceeded: 'Bạn đã hết lượt sử dụng hôm nay.',
-  account_locked: 'Tài khoản đang bị khóa.',
-  account_pending_deletion: 'Tài khoản đang chờ xóa.',
-  account_deleted: 'Tài khoản đã bị xóa.',
-  account_upgraded: 'Phiên khách đã được nâng cấp, hãy đăng nhập lại.',
-  account_merged: 'Tài khoản đã được gộp ở thiết bị khác, hãy đăng nhập lại.',
-  signed_out: 'Phiên đăng nhập đã hết hạn, hãy đăng nhập lại.',
-  invalid_token: 'Phiên đăng nhập không hợp lệ, hãy đăng nhập lại.',
-  invalid_recovery_code: 'Mã khôi phục không đúng.',
-  password_required: 'Tài khoản chưa có mật khẩu.',
-  provider_unavailable: 'Tính năng đang tạm ngưng, vui lòng thử lại sau.',
+const ERROR_BY_CODE: Record<string, { vi: string; en: string }> = {
+  invalid_credentials: { vi: 'Sai tên đăng nhập hoặc mật khẩu.', en: 'Wrong username or password.' },
+  username_taken: { vi: 'Tên đăng nhập đã được sử dụng.', en: 'That username is already taken.' },
+  weak_password: { vi: 'Mật khẩu quá yếu, hãy chọn mật khẩu mạnh hơn.', en: 'That password is too weak. Choose a stronger one.' },
+  rate_limited: { vi: 'Bạn thao tác quá nhanh, vui lòng thử lại sau.', en: 'Too many tries. Please try again later.' },
+  quota_exceeded: { vi: 'Bạn đã hết lượt sử dụng hôm nay.', en: 'You reached today’s limit.' },
+  account_locked: { vi: 'Tài khoản đang bị khóa.', en: 'This account is locked.' },
+  account_pending_deletion: { vi: 'Tài khoản đang chờ xóa.', en: 'This account is pending deletion.' },
+  account_deleted: { vi: 'Tài khoản đã bị xóa.', en: 'This account has been deleted.' },
+  account_upgraded: { vi: 'Phiên khách đã được nâng cấp, hãy đăng nhập lại.', en: 'This guest session was upgraded. Please sign in again.' },
+  account_merged: { vi: 'Tài khoản đã được gộp ở thiết bị khác, hãy đăng nhập lại.', en: 'This account was merged on another device. Please sign in again.' },
+  signed_out: { vi: 'Phiên đăng nhập đã hết hạn, hãy đăng nhập lại.', en: 'Your session expired. Please sign in again.' },
+  invalid_token: { vi: 'Phiên đăng nhập không hợp lệ, hãy đăng nhập lại.', en: 'Invalid session. Please sign in again.' },
+  invalid_recovery_code: { vi: 'Mã khôi phục không đúng.', en: 'That recovery code is incorrect.' },
+  password_required: { vi: 'Tài khoản chưa có mật khẩu.', en: 'This account does not have a password yet.' },
+  provider_unavailable: { vi: 'Tính năng đang tạm ngưng, vui lòng thử lại sau.', en: 'This feature is temporarily unavailable. Please try again later.' },
 };
 
-/** Đổi lỗi bất kỳ (thường là GatewayRequestError) thành AuthError có thông báo tiếng Việt. */
+/** Đổi lỗi bất kỳ (thường là GatewayRequestError) thành AuthError có thông báo theo ngôn ngữ giao diện. */
 export function authErrorMessage(err: unknown): string {
   return toAuthError(err).message;
 }
 
 function toAuthError(err: unknown): AuthError {
+  const en = getUiLanguage() === 'en';
   if (err instanceof AuthError) return err;
   if (err instanceof GatewayRequestError) {
     const code = err.code;
     const byCode = code ? ERROR_BY_CODE[code] : undefined;
-    if (byCode) return new AuthError(byCode, { code, status: err.status, kind: err.kind });
+    if (byCode) return new AuthError(en ? byCode.en : byCode.vi, { code, status: err.status, kind: err.kind });
     const kind = err.kind;
     if (kind === 'offline') {
-      return new AuthError('Không có kết nối mạng. Hãy kiểm tra rồi thử lại.', {
+      return new AuthError(en ? 'No internet connection. Check and try again.' : 'Không có kết nối mạng. Hãy kiểm tra rồi thử lại.', {
         code,
         status: err.status,
         kind,
       });
     }
     if (kind === 'timeout') {
-      return new AuthError('Máy chủ phản hồi chậm, vui lòng thử lại.', {
+      return new AuthError(en ? 'The server is slow to respond. Please try again.' : 'Máy chủ phản hồi chậm, vui lòng thử lại.', {
         code,
         status: err.status,
         kind,
       });
     }
     if (kind === 'unauthorized') {
-      return new AuthError('Phiên đăng nhập đã hết hạn, hãy đăng nhập lại.', {
+      return new AuthError(en ? 'Your session expired. Please sign in again.' : 'Phiên đăng nhập đã hết hạn, hãy đăng nhập lại.', {
         code,
         status: err.status,
         kind,
       });
     }
     if (kind === 'quota') {
-      return new AuthError('Bạn thao tác quá nhanh, vui lòng thử lại sau.', {
+      return new AuthError(en ? 'Too many tries. Please try again later.' : 'Bạn thao tác quá nhanh, vui lòng thử lại sau.', {
         code,
         status: err.status,
         kind,
       });
     }
     if (kind === 'invalid-request') {
-      return new AuthError('Dữ liệu gửi lên chưa hợp lệ.', {
+      return new AuthError(en ? 'Invalid request data.' : 'Dữ liệu gửi lên chưa hợp lệ.', {
         code,
         status: err.status,
         kind,
       });
     }
     if (kind === 'contract') {
-      return new AuthError('Phản hồi máy chủ không hợp lệ.', {
+      return new AuthError(en ? 'Invalid server response.' : 'Phản hồi máy chủ không hợp lệ.', {
         code,
         status: err.status,
         kind,
       });
     }
     if (kind === 'unavailable') {
-      return new AuthError('Máy chủ tạm thời không khả dụng, vui lòng thử lại sau.', {
+      return new AuthError(en ? 'Server is temporarily unavailable. Please try again later.' : 'Máy chủ tạm thời không khả dụng, vui lòng thử lại sau.', {
         code,
         status: err.status,
         kind,
       });
     }
-    return new AuthError('Có lỗi máy chủ, vui lòng thử lại.', {
+    return new AuthError(en ? 'Server error. Please try again.' : 'Có lỗi máy chủ, vui lòng thử lại.', {
       code,
       status: err.status,
       kind,
@@ -130,14 +132,14 @@ function toAuthError(err: unknown): AuthError {
     err instanceof Error &&
     (err as { code?: string }).code === 'E_SECURE_STORAGE_RESET'
   ) {
-    return new AuthError('Phiên lưu trên máy bị lỗi, hãy đăng nhập lại.', {
+    return new AuthError(en ? 'Stored session was reset. Please sign in again.' : 'Phiên lưu trên máy bị lỗi, hãy đăng nhập lại.', {
       code: 'E_SECURE_STORAGE_RESET',
     });
   }
   if (err instanceof Error && err.message) {
-    return new AuthError('Có lỗi xảy ra, vui lòng thử lại.');
+    return new AuthError(en ? 'Something went wrong. Please try again.' : 'Có lỗi xảy ra, vui lòng thử lại.');
   }
-  return new AuthError('Có lỗi xảy ra, vui lòng thử lại.');
+  return new AuthError(en ? 'Something went wrong. Please try again.' : 'Có lỗi xảy ra, vui lòng thử lại.');
 }
 
 /** Cấu hình Gateway + kho phiên; gọi lại được khi đổi mạng/môi trường. */

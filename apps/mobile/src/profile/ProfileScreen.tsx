@@ -129,33 +129,54 @@ export function ProfileScreen({ onOpen, onOpenRoute }: ProfileScreenProps) {
   const streak = getCurrentStreak(learning.xpByDay, new Date(), learning.frozenDays);
   const studyMinutes = Math.round(Object.values(learning.studySecondsByDay).reduce((sum, sec) => sum + sec, 0) / 60);
   const stats: StatItem[] = STATS.map(stat => {
-    if (stat.key === 'streak') return { ...stat, label: t('statStreak'), value: t('daysN', { n: streak }) };
+    if (stat.key === 'streak') return { ...stat, label: t('statStreak'), value: t(streak === 1 ? 'daysOne' : 'daysN', { n: streak }) };
     if (stat.key === 'minutes') return { ...stat, label: t('statMinutes'), value: t('minutesN', { n: studyMinutes }) };
     if (stat.key === 'badges') return { ...stat, label: t('statBadges'), value: String(learning.badges.length) };
     if (stat.key === 'words') {
-      return { ...stat, label: t('statWords'), value: String(Object.values(learning.srs).filter(card => card.intervalDays >= 6).length) };
+      return { ...stat, label: t('statWords'), value: String(Object.values(learning.srs).filter(card => card.repetitions >= 3).length) };
     }
     return stat;
   });
 
   useEffect(() => {
-    const controller = new AbortController();
-    const { signal } = controller;
-    void session.info()
-      .then(info => {
-        if (signal.aborted) return;
-        setUser(info);
-        if (!info) return;
-        void request('/v1/friends', {
-          schema: FriendsResponseSchema, signal,
-          getToken: rejected => session.getUserToken(info, rejected),
-        }).then(profile => { if (!signal.aborted) setDisplayName(profile.displayName); }).catch(() => undefined);
-        if (info.kind === 'account') {
-          void ownAvatar(info, signal).then(image => { if (!signal.aborted) setAvatar(image); }).catch(() => undefined);
-        }
-      })
-      .catch(() => undefined);
-    return () => controller.abort();
+    let active = true;
+    let controller = new AbortController();
+    const loadProfile = () => {
+      controller.abort();
+      controller = new AbortController();
+      const { signal } = controller;
+      void session.info()
+        .then(info => {
+          if (!active || signal.aborted) return;
+          setUser(info);
+          if (!info) {
+            setDisplayName(null);
+            setAvatar(undefined);
+            return;
+          }
+          void request('/v1/friends', {
+            schema: FriendsResponseSchema, signal,
+            getToken: rejected => session.getUserToken(info, rejected),
+          }).then(profile => { if (active && !signal.aborted) setDisplayName(profile.displayName); }).catch(() => undefined);
+          if (info.kind === 'account') {
+            void ownAvatar(info, signal).then(image => { if (active && !signal.aborted) setAvatar(image); }).catch(() => undefined);
+          } else {
+            setAvatar(undefined);
+          }
+        })
+        .catch(() => undefined);
+    };
+    loadProfile();
+    const offUser = session.onUserChange(() => {
+      setDisplayName(null);
+      setAvatar(undefined);
+      loadProfile();
+    });
+    return () => {
+      active = false;
+      offUser();
+      controller.abort();
+    };
   }, []);
 
   const isGuest = user?.kind !== 'account';
