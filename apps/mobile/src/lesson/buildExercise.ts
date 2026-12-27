@@ -265,8 +265,9 @@ function* introFallback(kind: TeachTarget['kind'], dialect: Dialect): Iterable<s
   }
 }
 
-export function toneName(id: ToneId): string {
-  return (getTone(id)?.name ?? id).toLowerCase();
+export function toneName(id: ToneId, lang: 'vi' | 'en' = 'vi'): string {
+  const tone = getTone(id);
+  return ((lang === 'en' ? tone?.nameEn : tone?.name) ?? id).toLowerCase();
 }
 
 function buildTeach(

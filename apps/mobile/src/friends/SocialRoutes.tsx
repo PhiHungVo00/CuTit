@@ -288,10 +288,18 @@ function Gate({
                   await social.setHandle(input.trim(), signal);
                   reload();
                 },
-                error =>
-                  error instanceof GatewayRequestError && error.code === 'display_name_required'
-                    ? t('handle.err.display_name_required')
-                    : authErrorMessage(error),
+                error => {
+                  if (error instanceof GatewayRequestError && error.code === 'display_name_required') {
+                    return t('handle.err.display_name_required');
+                  }
+                  if (error instanceof GatewayRequestError && error.code === 'handle_taken') {
+                    return t('handle.err.handle_taken');
+                  }
+                  if (error instanceof GatewayRequestError && error.code === 'handle_cooldown') {
+                    return t('handle.err.handle_cooldown');
+                  }
+                  return authErrorMessage(error);
+                },
               )
             }
           />
@@ -353,19 +361,22 @@ function FindFriendPage({ onBack, open, route }: SocialProps) {
         <>
           {!requests && !error ? <Text style={styles.note}>{t('loading')}</Text> : null}
           {error ? (
-            <SettingPaper>
-              <Text style={styles.notice}>{error}</Text>
-              <QuietButton
-                fullWidth
-                label={t('retry')}
-                onPress={() => {
-                  setError('');
-                  setRevision(n => n + 1);
-                }}
-              />
-            </SettingPaper>
+            <GateEmpty
+              image={cutitSad}
+              title={error}
+              action={
+                <QuietButton
+                  fullWidth
+                  label={t('retry')}
+                  onPress={() => {
+                    setError('');
+                    setRevision(n => n + 1);
+                  }}
+                />
+              }
+            />
           ) : null}
-          {requests?.length === 0 ? <Text style={styles.note}>{t('req.empty')}</Text> : null}
+          {requests?.length === 0 ? <GateEmpty image={cutitSleep} title={t('req.empty')} /> : null}
           {requests?.map(item => (
             <SettingPaper key={item.id}>
               <Text style={styles.body}>
@@ -412,10 +423,15 @@ function FindFriendPage({ onBack, open, route }: SocialProps) {
                   setHandle('');
                   return t('find.sent');
                 },
-                err =>
-                  err instanceof GatewayRequestError && err.code === 'handle_not_found'
-                    ? t('find.err.handle_not_found')
-                    : authErrorMessage(err),
+                err => {
+                  if (err instanceof GatewayRequestError) {
+                    if (err.code === 'handle_not_found') return t('find.err.handle_not_found');
+                    if (err.code === 'request_limit') return t('find.err.request_limit');
+                    if (err.code === 'already_friends') return t('find.err.already_friends');
+                    if (err.kind === 'offline' || err.kind === 'timeout') return t('offline');
+                  }
+                  return authErrorMessage(err);
+                },
               )
             }
           />
@@ -487,14 +503,13 @@ function InvitePage({ route, onBack, open }: SocialProps) {
                   return t('invite.ok', { name: friend.displayName });
                 },
                 error => {
-                  if (error instanceof GatewayRequestError && error.code === 'invite_invalid') {
-                    return t('invite.err.invite_invalid');
-                  }
-                  if (
-                    error instanceof GatewayRequestError &&
-                    error.code === 'display_name_required'
-                  ) {
-                    return t('invite.err.display_name_required');
+                  if (error instanceof GatewayRequestError) {
+                    if (error.code === 'invite_invalid') return t('invite.err.invite_invalid');
+                    if (error.code === 'self_invite') return t('invite.err.self_invite');
+                    if (error.code === 'already_friends') return t('invite.err.already_friends');
+                    if (error.code === 'friend_limit') return t('invite.err.friend_limit');
+                    if (error.code === 'display_name_required') return t('invite.err.display_name_required');
+                    if (error.kind === 'offline' || error.kind === 'timeout') return t('offline');
                   }
                   return authErrorMessage(error);
                 },

@@ -297,7 +297,7 @@ export function LoginScreen({ initialTab = 'login', open, onBack }: {
                 : user.userId}
             </Text>
             <Text style={authStyles.caption}>{lang === 'en' ? 'Account type' : 'Loại tài khoản'}</Text>
-            <Text style={styles.status}>{t('guestAcctTitle')}</Text>
+            <Text style={styles.status}>{lang === 'en' ? 'Account' : 'Tài khoản'}</Text>
             {user.recoveryCode ? (
               <Text selectable style={styles.status}>
                 {tl('recoveryLabel')}{'\n'}
