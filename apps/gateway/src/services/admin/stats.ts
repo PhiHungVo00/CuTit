@@ -1,4 +1,4 @@
-import { and, count, eq, gt, isNotNull, isNull, lte, sql, type SQL } from 'drizzle-orm';
+import { and, count, desc, eq, gt, gte, inArray, isNotNull, isNull, lte, sql, type SQL } from 'drizzle-orm';
 import { CALL_LIMITS } from '@vietlearning/contracts/api';
 import { AdminStatsSchema, type AdminStats } from '@vietlearning/contracts/api/adminStats';
 import type { GatewayConfig } from '../../config.js';
@@ -7,6 +7,7 @@ import { respond } from '../../lib/validate.js';
 import { quotaDay } from '../../pipeline/QuotaStore.js';
 import type { BlobStore } from '../blob/BlobStore.js';
 import { RELAY_MB_PER_SEC } from '../calls/budget.js';
+import { weekStartOf } from '../social/friends.js';
 import type { RuntimeSettingsSnapshot } from './runtimeSettings.js';
 
 const MIB = 1024 ** 2;
@@ -18,6 +19,25 @@ type StatsConfig = Pick<GatewayConfig,
 >;
 
 const countWhere = (predicate: SQL) => sql<number>`count(*) filter (where ${predicate})`.mapWith(Number);
+const DAY_MS = 86_400_000;
+
+// Cùng quy tắc với pinQuestions. Chỉ đếm, kể cả khi pool chưa đủ để mở một vòng.
+function eligibleWordCount(words: unknown): number {
+  if (!Array.isArray(words)) return 0;
+  const counts = new Map<string, number>();
+  const candidates: [string, string][] = [];
+  const normalize = (value: string) => value.normalize('NFC').trim().replace(/\s+/g, ' ');
+  for (const entry of words) {
+    if (entry?.reviewed !== true || typeof entry.vi !== 'string' || typeof entry.en !== 'string') continue;
+    const vi = normalize(entry.vi);
+    const en = normalize(entry.en);
+    if (!vi || vi.length > 120 || !en || en.length > 120) continue;
+    const keys: [string, string] = [`vi:${vi.toLowerCase()}`, `en:${en.toLowerCase()}`];
+    candidates.push(keys);
+    for (const key of keys) counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  return candidates.filter(([vi, en]) => counts.get(vi) === 1 && counts.get(en) === 1).length;
+}
 
 export async function loadAdminStats(
   db: Db,
@@ -29,9 +49,29 @@ export async function loadAdminStats(
   const {
     placementSessions: placement, diligencePairs: pairs, diligenceRuns: runs, friendChallenges: challenges,
     privateEventEntries: entries, refreshTokens: tokens, users, identities,
-    callParticipants: participants, calls, chatAttachments, aiGlobalUsage: usage
+    callParticipants: participants, calls, chatAttachments, aiGlobalUsage: usage,
+    auditEvents: audit, friendRequests, friendInvites, friendships, dailyActivity, contentReleases
   } = schema;
   const day = quotaDay(now);
+  const since = new Date(now.getTime() - 7 * DAY_MS);
+  const recent = (field: typeof audit.createdAt | typeof identities.lastUsedAt |
+    typeof friendRequests.createdAt | typeof friendRequests.resolvedAt) => and(gte(field, since), lte(field, now))!;
+  const weekStart = weekStartOf(day);
+  const weekEnd = new Date(Date.parse(weekStart) + 6 * DAY_MS).toISOString().slice(0, 10);
+  const auditTypes = [
+    'auth.guest_created', 'auth.register', 'auth.signin', 'auth.recover', 'auth.email_code_sent',
+    'auth.email_code_failed', 'auth.identity_linked', 'auth.password_reset', 'account.exported',
+    'account.deletion_scheduled', 'account.deleted', 'account.restored'
+  ];
+  const event = (type: string, outcome = 'success', meta?: SQL) =>
+    countWhere(and(eq(audit.type, type), eq(audit.outcome, outcome), meta)!);
+  const provider = (name: string) => sql`${audit.metadata}->>'provider' = ${name}`;
+  const minutes = (member: typeof friendships.userA | typeof friendships.userB) => sql`(
+    select coalesce(sum(${dailyActivity.seconds}), 0) / 60
+    from ${dailyActivity}
+    where ${dailyActivity.userId} = ${member}
+      and ${dailyActivity.day} between ${weekStart} and ${weekEnd}
+  )`;
   const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
   const completedPlacement = isNotNull(placement.finishedAt);
   const levelCount = (level: number) => countWhere(sql`${completedPlacement} and ${eq(placement.estimateLevel, level)}`);
@@ -40,7 +80,8 @@ export async function loadAdminStats(
 
   const [
     [placementCounts], [pairCounts], [runCounts], [challengeCounts], [eventCounts],
-    [turnCounts], [sessionCounts], [chatBytes], usageRows, feedbackBytes, contentBytes
+    [turnCounts], [sessionCounts], [chatBytes], usageRows, feedbackBytes, contentBytes,
+    [accountEvents], [googleUsed], [requests], [inviteCodes], [codeEvents], [goals], [release]
   ] = await Promise.all([
     db.select({
       started: count(),
@@ -87,7 +128,42 @@ export async function loadAdminStats(
       .from(chatAttachments).where(isNull(chatAttachments.purgedAt)),
     db.select({ capability: usage.capability, units: usage.units }).from(usage).where(eq(usage.usageDay, day)),
     blobBytes('feedback/'),
-    blobBytes('content/')
+    blobBytes('content/'),
+    db.select({
+      guestsCreated: event('auth.guest_created'),
+      registrations: event('auth.register'),
+      passwordSignIns: event('auth.signin', 'success', provider('password')),
+      passwordSignInFailures: event('auth.signin', 'failure', provider('password')),
+      recoverySuccesses: event('auth.recover'),
+      recoveryFailures: event('auth.recover', 'failure'),
+      emailCodesSent: event('auth.email_code_sent'),
+      emailCodeFailures: countWhere(and(eq(audit.type, 'auth.email_code_failed'), inArray(audit.outcome, ['failure', 'blocked']))!),
+      emailLinks: event('auth.identity_linked', 'success', provider('email')),
+      emailPasswordResets: event('auth.password_reset', 'success', sql`${audit.metadata}->>'method' = 'email'`),
+      emailPasswordResetFailures: event('auth.password_reset', 'failure', sql`${audit.metadata}->>'method' = 'email'`),
+      exports: event('account.exported'),
+      deletionRequests: event('account.deletion_scheduled'),
+      immediateDeletions: event('account.deleted'),
+      restoreRequests: event('account.restored')
+    }).from(audit).where(and(inArray(audit.type, auditTypes), recent(audit.createdAt))),
+    db.select({ googleIdentitiesUsed: count() }).from(identities)
+      .where(and(eq(identities.provider, 'google'), recent(identities.lastUsedAt))),
+    db.select({
+      requests7d: countWhere(recent(friendRequests.createdAt)),
+      accepted7d: countWhere(and(eq(friendRequests.status, 'accepted'), recent(friendRequests.resolvedAt))!),
+      declined7d: countWhere(and(eq(friendRequests.status, 'declined'), recent(friendRequests.resolvedAt))!)
+    }).from(friendRequests).where(sql`${recent(friendRequests.createdAt)} or ${recent(friendRequests.resolvedAt)}`),
+    db.select({ activeInviteCodes: count() }).from(friendInvites).where(gt(friendInvites.expiresAt, now)),
+    db.select({
+      inviteCodesCreated7d: event('friends.invite_created'),
+      inviteCodesAccepted7d: event('friends.invite_accepted')
+    }).from(audit).where(and(inArray(audit.type, ['friends.invite_created', 'friends.invite_accepted']), recent(audit.createdAt))),
+    db.select({
+      activeWeeklyGoals: count(),
+      completedWeeklyGoals: countWhere(sql`${minutes(friendships.userA)} + ${minutes(friendships.userB)} >= ${friendships.goalMinutes}`)
+    }).from(friendships).where(eq(friendships.questActive, true)),
+    db.select({ version: contentReleases.version, words: sql<unknown>`${contentReleases.snapshot}->'words'` })
+      .from(contentReleases).orderBy(desc(contentReleases.version)).limit(1)
   ]);
 
   const levels: AdminStats['placement']['levels'] = [
@@ -137,6 +213,9 @@ export async function loadAdminStats(
     turn,
     storage,
     sessions: sessionCounts!,
+    accounts7d: { ...accountEvents!, ...googleUsed! },
+    friends: { ...requests!, ...inviteCodes!, ...codeEvents!, ...goals!, weekStart },
+    challengePool: { releaseVersion: release?.version ?? null, eligibleWords: eligibleWordCount(release?.words) },
     warnings
   });
 }

@@ -5,11 +5,13 @@ import type { AdminClient } from '@vietlearning/api-client/admin';
 import { CourseOrderSchema, type ExerciseRef, type Lesson, type Unit } from '@vietlearning/contracts/course';
 import { useI18n } from '../i18n';
 import { OpsGlyph } from '../ops';
-import { contentError, type ContentApi } from './api';
+import type { ContentApi, ItemSummary } from './api';
 import { ContentEmpty } from './ContentArtwork';
 import { ExerciseForm, exerciseCaption } from './ExerciseForm';
 import { ItemEditor } from './ItemEditor';
+import { ReferenceInput } from './ReferenceInput';
 import { exerciseLabels } from './labels';
+import { unitLessonCopy, unitLessonError } from './unitLessonCopy';
 import { useContentRequest } from './useContentRequest';
 import { ExportPanel } from './import/ExportPanel';
 
@@ -18,7 +20,8 @@ const LessonPreview = lazy(() => import('./LessonPreview').then((module) => ({ d
 export function UnitLessonPage({ api, roles, initialUnitId, exportJson }: {
   api: ContentApi; roles: readonly StaffRoleValue[]; initialUnitId?: string; exportJson?: AdminClient['contentExport'];
 }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
+  const copy = unitLessonCopy[lang];
   const [unitId, setUnitId] = useState(initialUnitId);
   const course = useContentRequest(async () => {
     const detail = await api.detail('vi-a1');
@@ -26,12 +29,12 @@ export function UnitLessonPage({ api, roles, initialUnitId, exportJson }: {
     return detail;
   }, [api]);
   const units = useContentRequest(async () => {
-    const units = new Map<string, string>();
+    const units = new Map<string, ItemSummary>();
     let offset = 0;
     let total: number;
     do {
       const page = await api.list({ kind: 'unit', limit: 100, offset });
-      for (const item of page.items) units.set(item.id, item.label);
+      for (const item of page.items) units.set(item.id, item);
       offset += page.items.length;
       total = page.items.length ? page.total : offset;
     } while (offset < total);
@@ -45,22 +48,40 @@ export function UnitLessonPage({ api, roles, initialUnitId, exportJson }: {
       <p className="small muted content-section-hint">{t('unitsOrderHint')}</p>
       <RequestStatus request={course} />
       {course.data && <ItemEditor api={api} roles={roles} kind="course" detail={course.data} saveLabel={t('unitsSave')} onSaved={() => undefined}>
-        {(doc, set, editable) => <ol className="content-order">
-          {(doc.unitIds as string[]).map((id, index, ids) => {
-            const label = units.data?.get(id) ?? id;
-            return <li key={id} className="content-order-row">
-              <button type="button" className="item" aria-current={unitId === id} onClick={() => setUnitId(id)}>
-                <span className="content-position" aria-hidden="true">{index + 1}</span>
-                <span className="content-card-copy">
-                  <span className="excerpt">{label}</span>
-                  {label !== id && <span className="small muted">{id}</span>}
-                </span>
-              </button>
-              {editable && <MoveButtons label={label} index={index} length={ids.length}
-                move={(direction) => set('unitIds', moveAt(ids, index, direction))} />}
-            </li>;
-          })}
-        </ol>}
+        {(doc, set, editable) => {
+          const ids = doc.unitIds as string[];
+          const unlisted = Array.from(units.data?.values() ?? []).filter((item) => !item.deprecated && !ids.includes(item.id));
+          return <>
+            <ol className="content-order">
+              {ids.map((id, index) => {
+                const label = units.data?.get(id)?.label ?? id;
+                return <li key={id} className="content-order-row">
+                  <button type="button" className="item" aria-current={unitId === id} onClick={() => setUnitId(id)}>
+                    <span className="content-position" aria-hidden="true">{index + 1}</span>
+                    <span className="content-card-copy">
+                      <span className="excerpt">{label}</span>
+                      {label !== id && <span className="small muted">{id}</span>}
+                    </span>
+                  </button>
+                  {editable && <MoveButtons label={label} index={index} length={ids.length}
+                    move={(direction) => set('unitIds', moveAt(ids, index, direction))} />}
+                </li>;
+              })}
+            </ol>
+            {unlisted.length > 0 && <section className="content-group">
+              <h3>{copy.unitUnlisted}</h3>
+              <ul className="content-order">
+                {unlisted.map(({ id, label }) => <li key={id} className="content-order-row">
+                  <button type="button" className="item" aria-current={unitId === id} onClick={() => setUnitId(id)}>
+                    <span className="excerpt">{label}</span>
+                  </button>
+                  {editable && <Button type="button" variant="secondary" aria-label={`${copy.unitAdd} · ${label}`}
+                    onClick={() => set('unitIds', [...ids, id])}>{copy.unitAdd}</Button>}
+                </li>)}
+              </ul>
+            </section>}
+          </>;
+        }}
       </ItemEditor>}
     </section>
     <section className="ops-panel content-detail">
@@ -76,9 +97,9 @@ export function UnitLessonPage({ api, roles, initialUnitId, exportJson }: {
 }
 
 function RequestStatus({ request }: { request: { data?: unknown; error?: unknown; retry(): void } }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   if (request.error) return <div role="alert" className="error">
-    <p>{contentError(t, request.error)}</p>
+    <p>{unitLessonError(t, lang, request.error)}</p>
     <Button type="button" variant="secondary" onClick={request.retry}>{t('retry')}</Button>
   </div>;
   if (!request.data) return <p role="status">{t('loading')}</p>;
@@ -104,7 +125,8 @@ function MoveButtons({ label, index, length, move }: {
 function UnitLessons({ api, unit, set, editable, errors }: {
   api: ContentApi; unit: Unit; set(name: string, value: unknown): void; editable: boolean; errors: Record<string, string>;
 }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
+  const copy = unitLessonCopy[lang];
   const [selected, setSelected] = useState(unit.lessons[0]?.id);
   const [preview, setPreview] = useState(false);
   const lesson = unit.lessons.find((item) => item.id === selected);
@@ -112,6 +134,12 @@ function UnitLessons({ api, unit, set, editable, errors }: {
   const updateLesson = (changes: Partial<Lesson>) => set('lessons', unit.lessons.map((item) => item === lesson ? { ...item, ...changes } : item));
   return <>
     <section className="content-group">
+      <div className="row gap content-actions">
+        {unit.inactive && <span className="badge">{copy.inactive}</span>}
+        {editable && <Button type="button" variant="secondary" onClick={() => set('inactive', unit.inactive ? undefined : true)}>
+          {unit.inactive ? copy.unitActive : copy.unitInactive}
+        </Button>}
+      </div>
       <div className="row between">
         <h3>{t('unitsLessons')}</h3>
         {editable && <Button type="button" variant="secondary" onClick={() => {
@@ -128,6 +156,7 @@ function UnitLessons({ api, unit, set, editable, errors }: {
             <span className="content-card-copy">
               <span className="excerpt">{item.title || t('unitsNewTitle')}</span>
               <span className="small muted">{t('unitsExerciseCount', { n: item.exercises.length })}</span>
+              {item.inactive && <span className="small muted">{copy.inactive}</span>}
             </span>
           </button>
           {editable && <MoveButtons label={item.title || t('unitsNewTitle')} index={index} length={unit.lessons.length}
@@ -149,7 +178,14 @@ function UnitLessons({ api, unit, set, editable, errors }: {
               {error && <span className="content-field-error">{error}</span>}
             </label>;
           })}
+          <ReferenceInput api={api} kinds="roleplay_scenario" label={copy.roleplay} value={lesson.roleplay}
+            onChange={(roleplay) => updateLesson({ roleplay })} approvedOnly hint={copy.roleplayHint}
+            error={errors[`lessons.${lessonIndex}.roleplay`]} />
+          <Button type="button" variant="secondary" onClick={() => updateLesson({ inactive: lesson.inactive ? undefined : true })}>
+            {lesson.inactive ? copy.lessonActive : copy.lessonInactive}
+          </Button>
         </div>}
+        {!editable && lesson.roleplay && <p className="small">{copy.roleplay} · {lesson.roleplay}</p>}
         <ExerciseOrder api={api} refs={lesson.exercises} editable={editable} onChange={(exercises) => updateLesson({ exercises })} />
       </section>}
     </section>

@@ -25,6 +25,7 @@ import { adminEventRoutes } from './privateEvents.js';
 import { adminBroadcastRoutes } from './broadcasts.js';
 import { adminContentRoutes } from './content.js';
 import { adminContentImportRoutes } from './contentImport.js';
+import { adminAudioOverviewRoutes } from './audioOverview.js';
 import { createBlobUrlSigner } from '../../services/admin/signedUrl.js';
 
 /**
@@ -120,6 +121,7 @@ export const adminRoutes: FastifyPluginAsync<RouteDeps & { adminAlerts: AdminAle
     });
     await scope.register(adminContentRoutes, { ...feedbackDeps, prefix: '/content' });
     await scope.register(adminContentImportRoutes, { ...feedbackDeps, prefix: '/content' });
+    await scope.register(adminAudioOverviewRoutes, { ...feedbackDeps, prefix: '/content' });
   });
   await server.register(async (scope) => {
     await limited(config.ADMIN_BLOB_RATE_LIMIT_PER_MINUTE)(scope);

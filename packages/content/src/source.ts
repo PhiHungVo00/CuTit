@@ -101,6 +101,9 @@ const byId = <T extends { id: string }>(list: readonly T[]) => new Map(list.map(
 /** Câu của khóa học mang mã `cs*`; mã còn lại là kho cũ `s*` (câu cũ giữ mã cũ, câu mới luôn `cs*`). */
 const isCourseSentence = (s: SentenceBank) => s.id[0] === 'c';
 
+/** Câu hiện ở màn Ghép câu (M8): theo cờ tường minh; vắng thì giữ mặc định cũ (chỉ kho `s*`, ẩn `cs*`). */
+export const isSentenceInBuilder = (s: SentenceBank): boolean => s.showInBuilder ?? !isCourseSentence(s);
+
 let source: ContentBundle = BUNDLED;
 let revision = 0;
 let index: Index | null = null;
@@ -147,7 +150,7 @@ export const getCourse = (): Course => source.course;
 export const getCourseWords = (): readonly CourseWord[] => source.words;
 export const getAllSentences = (): readonly SentenceBank[] => source.sentences;
 export const getCourseSentences = (): readonly SentenceBank[] => source.sentences.filter(isCourseSentence);
-export const getSentenceItems = (): readonly SentenceBank[] => source.sentences.filter((s) => !isCourseSentence(s));
+export const getSentenceItems = (): readonly SentenceBank[] => source.sentences.filter(isSentenceInBuilder);
 export const getStories = (): readonly Story[] => source.stories;
 export const getSituations = (): readonly Situation[] => source.situations;
 export const getDialogues = (): readonly Dialogue[] => source.dialogues;

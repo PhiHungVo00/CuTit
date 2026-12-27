@@ -4,7 +4,6 @@ import { defineMessages } from '@vietlearning/state';
 export const { useT } = defineMessages(
   {
     back: 'Quay lại',
-    lockedTitle: 'Tài khoản đang bị khóa',
     eyebrow: 'HỘ CHIẾU',
     statusTitle: 'Tình trạng dịch vụ',
     statusWeb: 'Trang web',
@@ -23,7 +22,6 @@ export const { useT } = defineMessages(
   },
   {
     back: 'Back',
-    lockedTitle: 'Your account is locked',
     eyebrow: 'PASSPORT',
     statusTitle: 'Service status',
     statusWeb: 'Website',
