@@ -1,18 +1,26 @@
 import { readFile, readdir, realpath, stat } from 'node:fs/promises';
-import { isAbsolute, join, relative, sep } from 'node:path';
+import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { BUNDLED } from '@vietlearning/content';
 import type { BlobStore } from '../blob/BlobStore.js';
 
 export const IMAGE_FILE_RE = /^[a-f0-9]{64}\.(svg|webp)$/;
 
+function isBelow(root: string, file: string): boolean {
+  const fromRoot = relative(root, file);
+  return fromRoot !== '' && fromRoot !== '..' && !fromRoot.startsWith(`..${sep}`) && !isAbsolute(fromRoot);
+}
+
 /** Đường dẫn thật của `name` nằm trong `dir` (chặn traversal và liên kết trỏ ra ngoài). */
 async function insideDir(dir: string, name: string): Promise<string | null> {
   try {
     const root = await realpath(dir);
-    const file = await realpath(join(root, name));
-    const fromRoot = relative(root, file);
-    if (fromRoot === '..' || fromRoot.startsWith(`..${sep}`) || isAbsolute(fromRoot)) return null;
-    return file;
+    if (isAbsolute(name)) return null;
+    const candidate = resolve(root, name);
+    // Kiểm tra trước khi phân giải để không tra cứu đường dẫn nằm ngoài thư mục.
+    if (!isBelow(root, candidate)) return null;
+    const file = await realpath(candidate);
+    // Vẫn kiểm tra đường dẫn thật để chặn liên kết trỏ ra ngoài.
+    return isBelow(root, file) ? file : null;
   } catch {
     return null;
   }
