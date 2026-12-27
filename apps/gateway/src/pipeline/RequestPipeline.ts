@@ -4,6 +4,7 @@ import { quotaDay, quotaResetAt, type Capability, type Clock, type GlobalQuotaSt
 import type { Remaining } from '@vietlearning/contracts';
 import type { AdminRuntimeLimitKey } from '@vietlearning/contracts/api';
 import { and, eq, isNull } from 'drizzle-orm';
+import { ipRateLimitKey } from '../lib/clientIp.js';
 import { schema, type DbProvider } from '../db/client.js';
 import { AuditLog } from '../services/audit/audit.js';
 import { accessSession, cachedLiveFamily } from '../services/auth/accessSession.js';
@@ -146,7 +147,7 @@ export class RequestPipeline {
       return;
     }
 
-    request.principal = { id: `anon:${request.ip}`, anonymous: true };
+    request.principal = { id: `anon:${ipRateLimitKey(request)}`, anonymous: true };
   };
 
   /** Giờ của pipeline (đồng hồ tiêm được) — route dùng chung để test mốc thời gian không chờ thật */

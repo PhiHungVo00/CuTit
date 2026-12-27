@@ -13,6 +13,7 @@ import {
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import type { RouteDeps } from '../app.js';
 import { schema, type Db } from '../db/client.js';
+import { ipRateLimitKey } from '../lib/clientIp.js';
 import { parseOr400, respond } from '../lib/validate.js';
 import { requireUserId } from '../pipeline/RequestPipeline.js';
 import { AuditLog } from '../services/audit/audit.js';
@@ -113,7 +114,7 @@ export const authMeRoutes: FastifyPluginAsync<RouteDeps> = async (server, { db, 
     if (!(await checkCurrentPassword(req, reply, d, userId, body.currentPassword, now))) return reply;
     if (!mail.available()) return reply.status(503).send({ error: 'provider_unavailable' });
     if ((await counters.hit(d, authKeys.sendLink(body.email), 15 * MIN, now)) > OTP_SEND_EMAIL_MAX) return reply.status(429).send({ error: 'rate_limited' });
-    if ((await counters.hit(d, authKeys.sendIp(req.ip), 60 * MIN, now)) > OTP_SEND_IP_MAX) return reply.status(429).send({ error: 'rate_limited' });
+    if ((await counters.hit(d, authKeys.sendIp(ipRateLimitKey(req)), 60 * MIN, now)) > OTP_SEND_IP_MAX) return reply.status(429).send({ error: 'rate_limited' });
     // Trần thư theo người dùng/ngày: một tài khoản (tạo hàng loạt không tốn gì) không đốt được trần chung (rà PR #18 mục 2)
     if ((await counters.hit(d, authKeys.mailUser(userId), MAIL_USER_WINDOW_MS, now)) > config.MAIL_USER_DAILY_CAP) {
       audit.record('auth.email_code_failed', { outcome: 'blocked', userId, metadata: { purpose: 'link', reason: 'user_daily_cap' } });
