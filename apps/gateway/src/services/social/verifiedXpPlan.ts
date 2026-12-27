@@ -1,7 +1,7 @@
 type Answer = string | number[] | { story: string[] } | null;
-type Grade = (answer: NonNullable<Answer>) => boolean | undefined;
+export type Grade = (answer: NonNullable<Answer>) => boolean | number | undefined;
 export type XpQuestion =
-  | { kind: 'objective'; grade: Grade }
+  | { kind: 'objective'; grade: Grade; weight?: number }
   | { kind: 'speak'; text: string }
   | { kind: 'tone'; tone: 'ngang' | 'huyen' | 'sac' | 'hoi' | 'nga' | 'nang' };
 
@@ -9,9 +9,11 @@ export type XpQuestion =
 export function xpScore(kind: 'lesson' | 'test', questions: readonly XpQuestion[], answers: readonly Answer[], speech: Readonly<Record<string, boolean>>) {
   if (questions.length === 0 || answers.length !== questions.length) return null;
   let right = 0;
+  let total = 0;
   let evidence = 0;
   let skipped = false;
   for (const [i, q] of questions.entries()) {
+    total += q.kind === 'objective' ? q.weight ?? 1 : 1;
     const answer = answers[i]!;
     if (q.kind === 'objective') {
       if (answer === null) {
@@ -21,7 +23,7 @@ export function xpScore(kind: 'lesson' | 'test', questions: readonly XpQuestion[
       const score = q.grade(answer);
       if (score === undefined) return null;
       evidence++;
-      if (score) right++;
+      right += Number(score);
     } else {
       if (answer !== null) return null;
       if (Object.hasOwn(speech, i)) evidence++;
@@ -29,6 +31,6 @@ export function xpScore(kind: 'lesson' | 'test', questions: readonly XpQuestion[
     }
   }
   if (!evidence) return 0;
-  const accuracy = right / questions.length;
+  const accuracy = right / total;
   return kind === 'test' ? (!skipped && accuracy >= 0.8 ? 30 : 0) : 10 + Math.round(10 * accuracy) + (accuracy === 1 ? 5 : 0);
 }

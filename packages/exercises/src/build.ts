@@ -38,7 +38,7 @@ import {
 } from '@vietlearning/content';
 import { learnerStore } from '@vietlearning/state';
 import { meaningFor, t } from './i18n';
-import type { ExerciseItem } from './types';
+import type { ExerciseItem, ExerciseResult } from './types';
 
 const lang = () => learnerStore.getState().preferences.uiLanguage;
 /** Chế độ miền (GĐ2): đổi từ vựng hiển thị/đọc theo miền đã chọn (A7). refKey KHÔNG đổi (thẻ ôn, lỗi gần đây dùng chung) */
@@ -520,4 +520,33 @@ export function buildItem(ref: ExerciseRef, seed: number, choices = 4): Exercise
       };
     }
   }
+}
+
+/** Gộp điểm lần đầu, số câu bỏ qua và số câu còn lại. Phiên đã lưu có thể dùng boolean cho truyện. */
+export function summarizeExercises({ firstTry, queue, skipped: skippedSlots, pos, pending }: {
+  firstTry: Record<number, boolean | NonNullable<ExerciseResult['storyScore']>>;
+  queue: readonly { key: string; ref: ExerciseRef; slot: number }[];
+  skipped: readonly number[];
+  pos: number;
+  pending: readonly number[];
+}) {
+  let total = 0;
+  let firstTryCorrect = 0;
+  const mistakes = new Set<string>();
+  for (const [slot, score] of Object.entries(firstTry)) {
+    const ordinary = typeof score === 'boolean';
+    const count = ordinary ? 1 : score.total;
+    const right = ordinary ? Number(score) : score.correct;
+    total += count;
+    firstTryCorrect += right;
+    if (right < count) mistakes.add(queue[Number(slot)]!.key);
+  }
+  // Bỏ qua hết thẻ tô thì bài chưa xong. Đã tô ít nhất một thẻ thì không tính các thẻ tô đã bỏ qua.
+  const traced = queue.some((entry, i) => i < pos && entry.ref.type === 'trace' && !skippedSlots.includes(entry.slot));
+  const skipped = traced ? skippedSlots.filter((slot) => queue[slot]?.ref.type !== 'trace').length : skippedSlots.length;
+  const pendingSpeak = pending.filter((slot) => {
+    const type = queue.find((entry) => entry.slot === slot)?.ref.type;
+    return type === 'speak' || type === 'tone';
+  }).length;
+  return { total, firstTryCorrect, accuracy: total ? firstTryCorrect / total : 0, mistakes: [...mistakes], skipped, pending: pending.length, pendingSpeak };
 }

@@ -6,6 +6,15 @@ import { useT as useCommonT } from '../i18n';
 import { useT } from './i18n';
 import type { ExerciseItem, ExerciseResult } from '../types';
 import strokesData from './strokes.json';
+import {
+  checkStroke,
+  dist,
+  DOT_LENGTH_MAX,
+  measureStroke,
+  MIN_BOX,
+  type Point,
+  type StrokeMetrics,
+} from './checkStroke';
 
 type TraceItem = Extract<ExerciseItem, { kind: 'trace' }>;
 
@@ -14,103 +23,16 @@ interface GlyphData {
   strokes: string[];
 }
 
-interface Point {
-  x: number;
-  y: number;
-}
-
-interface StrokeMetrics {
-  d: string;
-  length: number;
-  start: Point;
-  arrow: { x: number; y: number; angle: number } | null;
-  points: Point[];
-}
-
 const STROKES = strokesData as Record<string, GlyphData>;
 const TONE_KEYS = new Set<string>(['huyen', 'sac', 'hoi', 'nga', 'nang']);
 
 // Hệ tọa độ vở ô li: y = 0..800, 1 ô li = 100, đường chân y = 500. Khung vuông ôm sát chữ để tô bằng ngón tay được,
 // đệm thêm để không cắt nét, không nhỏ hơn MIN_BOX để chữ thấp và dấu thanh không bị phóng quá to.
 const PAD = 70;
-const MIN_BOX = 440;
 const BASE_Y = 500;
 const GRID_STEP = 100;
-const BEZIER_STEPS = 16;
-const DOT_LENGTH_MAX = 20;
-const MIN_LENGTH_RATIO = 0.5;
 const DEMO_PAUSE_MS = 180;
 const REDUCED_PREVIEW_MS = 1200;
-
-function dist(a: Point, b: Point): number {
-  return Math.hypot(b.x - a.x, b.y - a.y);
-}
-
-/** Đo chiều dài, điểm đầu và hướng mũi tên từ đường path tuyệt đối (chỉ M, L, C) — không phụ thuộc DOM. */
-function measureStroke(d: string): StrokeMetrics {
-  const tokens = d.match(/[MLC]|-?\d+(?:\.\d+)?/g) ?? [];
-  const points: Point[] = [];
-  let i = 0;
-  let cmd = '';
-  let cur: Point = { x: 0, y: 0 };
-
-  while (i < tokens.length) {
-    const tok = tokens[i]!;
-    if (tok === 'M' || tok === 'L' || tok === 'C') {
-      cmd = tok;
-      i++;
-      continue;
-    }
-    if (cmd === 'M' || cmd === 'L') {
-      const next: Point = { x: Number(tok), y: Number(tokens[i + 1]) };
-      if (points.length === 0 || dist(cur, next) > 0) points.push(next);
-      cur = next;
-      i += 2;
-      if (cmd === 'M') cmd = 'L';
-    } else if (cmd === 'C') {
-      const p0 = cur;
-      const p1: Point = { x: Number(tok), y: Number(tokens[i + 1]) };
-      const p2: Point = { x: Number(tokens[i + 2]), y: Number(tokens[i + 3]) };
-      const p3: Point = { x: Number(tokens[i + 4]), y: Number(tokens[i + 5]) };
-      for (let s = 1; s <= BEZIER_STEPS; s++) {
-        const t = s / BEZIER_STEPS;
-        const u = 1 - t;
-        points.push({
-          x: u * u * u * p0.x + 3 * u * u * t * p1.x + 3 * u * t * t * p2.x + t * t * t * p3.x,
-          y: u * u * u * p0.y + 3 * u * u * t * p1.y + 3 * u * t * t * p2.y + t * t * t * p3.y,
-        });
-      }
-      cur = p3;
-      i += 6;
-    } else {
-      i++;
-    }
-  }
-
-  const start = points[0] ?? { x: 0, y: 0 };
-  const cumLen = [0];
-  for (let k = 1; k < points.length; k++) {
-    cumLen.push(cumLen[k - 1]! + dist(points[k - 1]!, points[k]!));
-  }
-  const length = cumLen[cumLen.length - 1]!;
-
-  let arrow: StrokeMetrics['arrow'] = null;
-  if (length >= 36 && points.length >= 2) {
-    const target = Math.min(Math.max(length * 0.25, 46), 140, length * 0.65);
-    let idx = 1;
-    while (idx < cumLen.length - 1 && cumLen[idx]! < target) idx++;
-    const a = points[idx - 1]!;
-    const b = points[idx]!;
-    const segLen = cumLen[idx]! - cumLen[idx - 1]!;
-    const frac = segLen > 0 ? (target - cumLen[idx - 1]!) / segLen : 0;
-    const x = a.x + (b.x - a.x) * frac;
-    const y = a.y + (b.y - a.y) * frac;
-    const angle = (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI;
-    arrow = { x, y, angle };
-  }
-
-  return { d, length, start, arrow, points };
-}
 
 function prefersReducedMotion(): boolean {
   return typeof window !== 'undefined' && typeof window.matchMedia === 'function'
@@ -184,8 +106,7 @@ export default function TraceExercise({ item, onDone }: { item: TraceItem; onDon
   const svgRef = useRef<SVGSVGElement>(null);
   const demoPathRef = useRef<SVGPathElement>(null);
   const pointerIdRef = useRef<number | null>(null);
-  const lastPointRef = useRef<Point | null>(null);
-  const drawnLenRef = useRef(0);
+  const drawnPointsRef = useRef<Point[]>([]);
   const rafRef = useRef<number | null>(null);
   const timerRef = useRef<number | null>(null);
 
@@ -297,8 +218,7 @@ export default function TraceExercise({ item, onDone }: { item: TraceItem; onDon
   const handleClear = () => {
     stopDemo();
     pointerIdRef.current = null;
-    lastPointRef.current = null;
-    drawnLenRef.current = 0;
+    drawnPointsRef.current = [];
     setTrail([]);
     setActiveIndex(0);
     setAnnouncement(t('traceCleared'));
@@ -318,8 +238,7 @@ export default function TraceExercise({ item, onDone }: { item: TraceItem; onDon
     }
     const pt = clientToSvg(svg, event.clientX, event.clientY, view);
     pointerIdRef.current = event.pointerId;
-    lastPointRef.current = pt;
-    drawnLenRef.current = 0;
+    drawnPointsRef.current = [pt];
     setTrail([pt]);
   };
 
@@ -329,9 +248,7 @@ export default function TraceExercise({ item, onDone }: { item: TraceItem; onDon
     if (!svg) return;
     event.preventDefault();
     const pt = clientToSvg(svg, event.clientX, event.clientY, view);
-    const prev = lastPointRef.current;
-    if (prev) drawnLenRef.current += dist(prev, pt);
-    lastPointRef.current = pt;
+    drawnPointsRef.current.push(pt);
     setTrail((cur) => [...cur, pt]);
   };
 
@@ -347,18 +264,17 @@ export default function TraceExercise({ item, onDone }: { item: TraceItem; onDon
     }
     if (!cancelled && svg) {
       const pt = clientToSvg(svg, event.clientX, event.clientY, view);
-      if (lastPointRef.current) drawnLenRef.current += dist(lastPointRef.current, pt);
+      const prev = drawnPointsRef.current[drawnPointsRef.current.length - 1];
+      if (!prev || dist(prev, pt) > 0) drawnPointsRef.current.push(pt);
     }
-    const drawn = drawnLenRef.current;
+    const drawnPoints = drawnPointsRef.current;
     pointerIdRef.current = null;
-    lastPointRef.current = null;
-    drawnLenRef.current = 0;
+    drawnPointsRef.current = [];
     setTrail([]);
 
     if (cancelled || allDone) return;
     const current = strokes[activeIndex]!;
-    const minLen = current.length < DOT_LENGTH_MAX ? 0 : current.length * MIN_LENGTH_RATIO;
-    if (drawn >= minLen) {
+    if (checkStroke(current, drawnPoints, view.box).ok) {
       const next = activeIndex + 1;
       setActiveIndex(next);
       setAnnouncement(
