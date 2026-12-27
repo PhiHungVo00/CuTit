@@ -51,6 +51,16 @@
 	<string>Bé Cu Tít dùng camera khi bạn đồng ý gọi video.</string>
 	<key>CuTitGatewayURL</key>
 	<string>$(GATEWAY_URL)</string>
+	<key>UIAppFonts</key>
+	<array>
+		<string>Baloo2_700Bold.ttf</string>
+		<string>Baloo2_800ExtraBold.ttf</string>
+		<string>BeVietnamPro_400Regular.ttf</string>
+		<string>BeVietnamPro_500Medium.ttf</string>
+		<string>BeVietnamPro_600SemiBold.ttf</string>
+		<string>BeVietnamPro_700Bold.ttf</string>
+		<string>BeVietnamPro_800ExtraBold.ttf</string>
+	</array>
 	<key>RCTNewArchEnabled</key>
 	<true/>
 	<key>UIApplicationSceneManifest</key>

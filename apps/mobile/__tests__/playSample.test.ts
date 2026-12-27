@@ -519,7 +519,7 @@ it('pins audio to the applied release and ignores pack maps from the previous re
   mockContentVersion = 1;
   mockFetch.mockImplementation(async (url: string) => {
     if (url === `${BASE}/audio/packs/u1-north.json?v=1`) return packResponse({ 'Xin chào': KEY_A });
-    if (url === `${BASE}/audio/packs/chung-north.json?v=3`) return packResponse({ 'Xin chào': KEY_B });
+    if (url === `${BASE}/audio/packs/chung-north.json`) return packResponse({ 'Xin chào': KEY_B });
     return packResponse({}, 404);
   });
   await audio.playSample('Xin chào', { pack: 'u1' });
@@ -533,6 +533,45 @@ it('pins audio to the applied release and ignores pack maps from the previous re
   expect(mockNative.play.mock.calls[0][0]).toBe(`${BASE}/audio/${KEY_B}.wav`);
   expect(mockFetch.mock.calls.map(([url]) => url)).toEqual([
     `${BASE}/audio/packs/u1-north.json?v=1`,
-    `${BASE}/audio/packs/chung-north.json?v=3`,
+    `${BASE}/audio/packs/chung-north.json`,
   ]);
+});
+
+
+it('keeps shared chung fallback unversioned with an active release; unit remains pinned', async () => {
+  mockContentVersion = 16;
+  mockNative.speak.mockRejectedValue(new Error('no-vietnamese-voice'));
+  mockFetch.mockImplementation(async (url: string) => {
+    if (url === `${BASE}/audio/packs/u1-south.json?v=16`) return packResponse({}, 404);
+    if (url === `${BASE}/audio/packs/chung-south.json`) return packResponse({}, 404);
+    if (url === `${BASE}/audio/packs/chung-north.json`) return packResponse({ 'Xin chào': KEY_A });
+    return packResponse({}, 404);
+  });
+  const audio = loadAudio();
+  await audio.playSample('Xin chào', { pack: 'u1', dialect: 'south' });
+  expect(mockFetch.mock.calls.map(([url]) => url)).toEqual([
+    `${BASE}/audio/packs/u1-south.json?v=16`,
+    `${BASE}/audio/packs/chung-south.json`,
+    `${BASE}/audio/packs/chung-north.json`,
+  ]);
+  expect(mockNative.speak).toHaveBeenCalledTimes(1);
+  expect(mockNative.play).toHaveBeenCalledWith(`${BASE}/audio/${KEY_A}.wav`, 0.85);
+  expect(mockRequest).not.toHaveBeenCalled();
+  expect(mockAlert).not.toHaveBeenCalled();
+});
+
+it('keeps standalone tones pack unversioned with an active release', async () => {
+  mockContentVersion = 16;
+  mockFetch.mockImplementation(async (url: string) => {
+    if (url === `${BASE}/audio/packs/tones-central.json`) return packResponse({ 'má': KEY_A });
+    return packResponse({}, 404);
+  });
+  const audio = loadAudio();
+  await audio.playSample('má', { pack: 'tones', dialect: 'central' });
+  expect(mockFetch.mock.calls.map(([url]) => url)).toEqual([
+    `${BASE}/audio/packs/tones-central.json`,
+  ]);
+  expect(mockNative.play).toHaveBeenCalledWith(`${BASE}/audio/${KEY_A}.wav`, 1);
+  expect(mockNative.speak).not.toHaveBeenCalled();
+  expect(mockRequest).not.toHaveBeenCalled();
 });

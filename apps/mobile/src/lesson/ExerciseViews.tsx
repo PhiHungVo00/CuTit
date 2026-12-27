@@ -37,6 +37,7 @@ import {
 import { ContourChart } from './ContourChart';
 import { findLetter, findMedia, findSyllable, getTone, sentenceText, type ToneId } from './contentData';
 import { SpeakerIcon } from './LessonIcons';
+import { composeSyllable, TONE_GLYPHS } from './composeSyllable';
 
 const cutitPraise = require('../assets/cutit/cutit-khen.webp');
 const cutitCoach = require('../assets/cutit/cutit-dong-vien.webp');
@@ -108,6 +109,8 @@ function QuietButton({
   fullWidth = false,
   disabled = false,
   muted = false,
+  wrapText = false,
+  testID,
 }: {
   label: string;
   onPress(): void;
@@ -116,9 +119,12 @@ function QuietButton({
   fullWidth?: boolean;
   disabled?: boolean;
   muted?: boolean;
+  wrapText?: boolean;
+  testID?: string;
 }) {
   return (
     <Pressable
+      testID={testID}
       accessibilityRole="button"
       accessibilityLabel={label}
       disabled={disabled}
@@ -136,6 +142,7 @@ function QuietButton({
         style={[
           styles.quietText,
           muted && styles.quietTextMuted,
+          wrapText && styles.quietTextWrap,
         ]}
       >
         {label}
@@ -588,6 +595,80 @@ function spellingHint(
   return lang === 'en' ? expected.spellingNoteEn : expected.spellingNote;
 }
 
+type AssemblePiece<T extends string> = {
+  id: T;
+  text: string;
+  label?: string;
+  glyph?: string;
+};
+
+/** Mỗi nhóm là một hàng chọn một mảnh; nhóm nhiều hơn ba mảnh sẽ xuống hàng, không tràn ngang. */
+function AssemblePieceGroup<T extends string>({
+  category,
+  label,
+  pieces,
+  selected,
+  checked,
+  onSelect,
+}: {
+  category: 'onset' | 'rime' | 'tone';
+  label: string;
+  pieces: readonly AssemblePiece<T>[];
+  selected: T | null;
+  checked: boolean;
+  onSelect(id: T): void;
+}) {
+  const rows: AssemblePiece<T>[][] = [];
+  for (let i = 0; i < pieces.length; i += 3) {
+    rows.push(pieces.slice(i, i + 3));
+  }
+  return (
+    <View accessibilityRole="radiogroup" accessibilityLabel={label} style={styles.assembleGroup}>
+      {rows.map((row, rowIndex) => (
+        <View key={rowIndex} style={styles.assembleRow}>
+          {row.map(piece => {
+            const active = selected === piece.id;
+            return (
+              <Pressable
+                key={piece.id}
+                testID={`assemble-${category}-${piece.id || 'empty'}`}
+                accessibilityRole="radio"
+                accessibilityLabel={piece.label ?? piece.text}
+                accessibilityState={{ checked: active, disabled: checked }}
+                disabled={checked}
+                onPress={() => onSelect(piece.id)}
+                style={({ pressed }) => [
+                  styles.assembleTile,
+                  piece.glyph && styles.assembleToneTile,
+                  active && styles.assembleTileActive,
+                  pressed && !checked && styles.quietBtnPressed,
+                ]}
+              >
+                {piece.glyph ? (
+                  <>
+                    <Text style={[styles.assembleToneGlyph, active && styles.assembleToneTextActive]}>
+                      {piece.glyph}
+                    </Text>
+                    <Text style={[styles.assembleToneLabel, active && styles.assembleToneTextActive]}>
+                      {piece.text}
+                    </Text>
+                  </>
+                ) : (
+                  <Text style={styles.assembleTileText}>{piece.text}</Text>
+                )}
+              </Pressable>
+            );
+          })}
+        </View>
+      ))}
+    </View>
+  );
+}
+
+function shortToneName(full: string, lang: 'vi' | 'en'): string {
+  return lang === 'vi' ? full.replace(/^thanh /, '') : full.replace(/ tone$/, '');
+}
+
 export function AssembleExerciseView({
   item,
   pack,
@@ -614,11 +695,18 @@ export function AssembleExerciseView({
     onset === (item.onset ?? '') &&
     rime === item.rime &&
     tone === item.tone;
-  const preview = [
-    onset === null ? '—' : displayPiece('onset', onset),
-    rime === null ? '—' : displayPiece('rime', rime),
-    tone === null ? '—' : toneName(tone, lang),
-  ];
+  // Chỉ ghép những mảnh người học đã chọn; không lấy item.text làm gợi ý trước khi kiểm tra.
+  const composed = composeSyllable(
+    onset === null ? undefined : onset === '' ? '' : displayPiece('onset', onset),
+    rime === null ? undefined : displayPiece('rime', rime),
+    tone ?? undefined,
+  );
+  const previewText = composed || (tone !== null ? TONE_GLYPHS[tone] : onset === '' ? '∅' : '—');
+  const previewLabel = composed || (tone !== null ? toneName(tone, lang) : onset === '' ? t('assembleNoOnset') : '—');
+  const selectedParts: { key: string; text: string; isTone?: boolean }[] = [];
+  if (onset !== null) selectedParts.push({ key: 'o', text: displayPiece('onset', onset) });
+  if (rime !== null) selectedParts.push({ key: 'r', text: displayPiece('rime', rime) });
+  if (tone !== null) selectedParts.push({ key: 't', text: TONE_GLYPHS[tone], isTone: true });
   const solution = [
     item.onset ? findLetter(item.onset)?.glyph : t('assembleNoOnset'),
     displayPiece('rime', item.rime),
@@ -633,103 +721,110 @@ export function AssembleExerciseView({
   ].filter(Boolean);
 
   return (
-    <View style={styles.exBody}>
+    <View style={styles.assembleBody}>
       <Text accessibilityRole="header" style={styles.question}>
-        {item.prompt}
+        {t('assemblePrompt')}
       </Text>
-      <QuietButton
-        label={t('playSample')}
-        icon
-        onPress={() => void playSample(item.text, { pack })}
-      />
-      <View
-        accessibilityLabel={t('assembleSelection')}
-        style={styles.phraseTray}
-      >
-        {preview.map((piece, index) => (
-          <View key={index} style={styles.wordTile}>
-            <Text style={styles.wordTileText}>{piece}</Text>
+      <View style={styles.audioRow}>
+        <QuietButton
+          testID="assemble-listen"
+          label={t('playSample')}
+          icon
+          onPress={() => void playSample(item.text, { pack })}
+        />
+      </View>
+      <View style={styles.assemblePreview}>
+        <Text
+          testID="assemble-preview"
+          accessibilityLiveRegion="polite"
+          accessibilityLabel={`${t('assembleSelection')}: ${previewLabel}`}
+          style={[
+            styles.assemblePreviewText,
+            !composed && (tone !== null ? styles.assemblePreviewTone : styles.assembleEmpty),
+          ]}
+        >
+          {previewText}
+        </Text>
+        {selectedParts.length > 0 ? (
+          <View
+            style={styles.assembleFormula}
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
+          >
+            {selectedParts.map((part, index) => (
+              <View key={part.key} style={styles.assembleFormulaPart}>
+                {index > 0 && <Text style={styles.assembleFormulaText}>+</Text>}
+                <Text style={[styles.assembleFormulaText, part.isTone && styles.assembleFormulaTone]}>
+                  {part.text}
+                </Text>
+              </View>
+            ))}
           </View>
-        ))}
+        ) : null}
       </View>
-      <Text style={styles.groupLabel}>{t('assembleOnset')}</Text>
-      <View style={styles.chipRow}>
-        {item.onsets.map(id => (
-          <Pressable
-            key={`o-${id}`}
-            accessibilityRole="radio"
-            accessibilityLabel={id ? undefined : t('assembleNoOnset')}
-            accessibilityState={{ checked: onset === id, disabled: checked }}
-            disabled={checked}
-            onPress={() => setOnset(id)}
-            style={[
-              styles.chipBtn,
-              onset === id && styles.chipBtnActive,
-            ]}
-          >
-            <Text style={styles.chipText}>
-              {displayPiece('onset', id)}
-            </Text>
-          </Pressable>
-        ))}
+      <View testID="assemble-grid" style={styles.assembleGrid}>
+        <AssemblePieceGroup
+          category="onset"
+          label={t('assembleOnset')}
+          pieces={item.onsets.map(id => ({
+            id,
+            text: displayPiece('onset', id),
+            label: id ? undefined : t('assembleNoOnset'),
+          }))}
+          selected={onset}
+          checked={checked}
+          onSelect={setOnset}
+        />
+        <AssemblePieceGroup
+          category="rime"
+          label={t('assembleRime')}
+          pieces={item.rimes.map(id => ({ id, text: displayPiece('rime', id) }))}
+          selected={rime}
+          checked={checked}
+          onSelect={setRime}
+        />
+        <AssemblePieceGroup<ToneId>
+          category="tone"
+          label={t('assembleTone')}
+          pieces={item.tones.map(id => {
+            const full = toneName(id, lang);
+            return { id, text: shortToneName(full, lang), label: full, glyph: TONE_GLYPHS[id] };
+          })}
+          selected={tone}
+          checked={checked}
+          onSelect={setTone}
+        />
       </View>
-
-      <Text style={styles.groupLabel}>{t('assembleRime')}</Text>
-      <View style={styles.chipRow}>
-        {item.rimes.map(id => (
-          <Pressable
-            key={`r-${id}`}
-            accessibilityRole="radio"
-            accessibilityState={{ checked: rime === id, disabled: checked }}
-            disabled={checked}
-            onPress={() => setRime(id)}
-            style={[
-              styles.chipBtn,
-              rime === id && styles.chipBtnActive,
-            ]}
-          >
-            <Text style={styles.chipText}>{displayPiece('rime', id)}</Text>
-          </Pressable>
-        ))}
-      </View>
-
-      <Text style={styles.groupLabel}>{t('assembleTone')}</Text>
-      <View style={styles.chipRow}>
-        {item.tones.map(id => (
-          <Pressable
-            key={`t-${id}`}
-            accessibilityRole="radio"
-            accessibilityState={{ checked: tone === id, disabled: checked }}
-            disabled={checked}
-            onPress={() => setTone(id)}
-            style={[
-              styles.chipBtn,
-              tone === id && styles.chipBtnActive,
-            ]}
-          >
-            <Text style={styles.chipText}>
-              {toneName(id, lang)}
-            </Text>
-          </Pressable>
-        ))}
+      <View style={styles.assembleLegend}>
+        <View style={styles.assembleLegendItem}>
+          <View style={styles.assembleLegendDot} />
+          <Text style={styles.assembleLegendText}>{t('assembleLegendLetter')}</Text>
+        </View>
+        <View style={styles.assembleLegendItem}>
+          <View style={[styles.assembleLegendDot, styles.assembleLegendToneDot]} />
+          <Text style={styles.assembleLegendText}>{t('assembleLegendTone')}</Text>
+        </View>
       </View>
 
       {!checked ? (
-        <>
+        <View style={styles.assembleActions}>
           <PrimaryButton
             label={t('assembleCheck')}
+            testID="assemble-check"
             disabled={!ready}
-            onPress={() => setChecked(true)}
+            onPress={() => { if (ready) setChecked(true); }}
           />
           {onSkip ? (
             <QuietButton
+              testID="assemble-skip"
               label={t('cantListen')}
               fullWidth
               muted
+              wrapText
               onPress={onSkip}
             />
           ) : null}
-        </>
+        </View>
       ) : (
         <FeedbackBox
           correct={correct}
@@ -1433,6 +1528,149 @@ const styles = StyleSheet.create({
     color: theme.colors.inkMuted,
     textAlign: 'center',
   },
+  // Chính tả: preview + lưới ba hàng theo mẫu web, giữ chiều cao co giãn khi tăng cỡ chữ.
+  assembleBody: { gap: 8 },
+  assemblePreview: {
+    minHeight: 108,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderWidth: 1.5,
+    borderStyle: 'dashed',
+    borderColor: theme.colors.accentText,
+    borderRadius: 15,
+    backgroundColor: theme.colors.canvas,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 3,
+  },
+  assemblePreviewText: {
+    maxWidth: '100%',
+    fontFamily: theme.fonts.display,
+    fontSize: 48,
+    lineHeight: 58,
+    color: theme.colors.ink,
+    textAlign: 'center',
+    includeFontPadding: false,
+  },
+  assembleEmpty: { color: theme.colors.inkMuted },
+  assemblePreviewTone: { fontFamily: theme.fonts.bodyExtraBold, color: theme.colors.badgeEarnedInk },
+  assembleFormula: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  assembleFormulaPart: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  assembleFormulaText: {
+    fontFamily: theme.fonts.bodyBold,
+    fontSize: 13,
+    color: theme.colors.inkMuted,
+  },
+  assembleFormulaTone: {
+    paddingHorizontal: 6,
+    borderRadius: 6,
+    fontSize: 19,
+    color: theme.colors.badgeEarnedInk,
+    backgroundColor: theme.colors.badgeEarnedBg,
+  },
+  assembleGrid: {
+    backgroundColor: theme.colors.sunken,
+    borderRadius: 15,
+    padding: 9,
+    gap: 8,
+  },
+  assembleGroup: { gap: 8 },
+  assembleRow: {
+    flexDirection: 'row',
+    alignItems: 'stretch',
+    gap: 8,
+  },
+  assembleTile: {
+    flex: 1,
+    minWidth: 0,
+    minHeight: 52,
+    paddingHorizontal: 4,
+    paddingVertical: 6,
+    borderWidth: 1,
+    borderBottomWidth: 2,
+    borderColor: theme.colors.line,
+    borderRadius: 12,
+    backgroundColor: theme.colors.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  assembleTileText: {
+    fontFamily: theme.fonts.display,
+    fontSize: 23,
+    color: theme.colors.ink,
+    textAlign: 'center',
+    includeFontPadding: false,
+    flexShrink: 1,
+  },
+  assembleToneTile: {
+    minHeight: 62,
+    paddingVertical: 4,
+    backgroundColor: theme.colors.badgeEarnedBg,
+    borderColor: theme.colors.gold,
+  },
+  assembleTileActive: {
+    backgroundColor: theme.colors.surface2,
+    borderColor: theme.colors.accentText,
+    borderBottomWidth: 3,
+  },
+  assembleToneGlyph: {
+    fontFamily: theme.fonts.bodyExtraBold,
+    fontSize: 26,
+    lineHeight: 32,
+    color: theme.colors.badgeEarnedInk,
+    includeFontPadding: false,
+    textAlign: 'center',
+  },
+  assembleToneLabel: {
+    fontFamily: theme.fonts.bodyBold,
+    color: theme.colors.badgeEarnedInk,
+    fontSize: 12,
+    lineHeight: 17,
+    textAlign: 'center',
+    flexShrink: 1,
+  },
+  assembleToneTextActive: { color: theme.colors.accentText },
+  assembleLegend: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 12,
+  },
+  assembleLegendItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  assembleLegendDot: {
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+    borderWidth: 1,
+    borderColor: theme.colors.lineStrong,
+    backgroundColor: theme.colors.surface,
+  },
+  assembleLegendToneDot: {
+    backgroundColor: theme.colors.badgeEarnedBg,
+    borderColor: theme.colors.gold,
+  },
+  assembleLegendText: {
+    fontFamily: theme.fonts.bodyBold,
+    fontSize: 12,
+    color: theme.colors.inkMuted,
+  },
+  // Nằm trong ScrollView bài học có bottomInset, không đặt absolute/fixed che vùng an toàn.
+  assembleActions: { gap: 8, marginTop: 3 },
   // Chip ghép tiếng & ghép câu
   groupLabel: {
     fontFamily: theme.fonts.display,
@@ -1444,28 +1682,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 8,
-  },
-  chipBtn: {
-    minWidth: 56,
-    minHeight: 44,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: theme.radius.md,
-    borderWidth: 1,
-    borderColor: theme.colors.line,
-    backgroundColor: theme.colors.surface,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  chipBtnActive: {
-    backgroundColor: theme.colors.surface2,
-    borderColor: theme.colors.accentText,
-    borderBottomWidth: 3,
-  },
-  chipText: {
-    fontFamily: theme.fonts.display,
-    fontSize: 16,
-    color: theme.colors.ink,
   },
   phraseTray: {
     minHeight: 92,
@@ -1585,4 +1801,5 @@ const styles = StyleSheet.create({
   quietTextMuted: {
     color: theme.colors.inkMuted,
   },
+  quietTextWrap: { flexShrink: 1, textAlign: 'center' },
 });

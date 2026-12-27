@@ -1,0 +1,10 @@
+# Đồng nhất font React Native iOS với Cu Tít đã duyệt
+
+- Phiên Dot iOS core, 27/12/2026. Chủ dự án duyệt mẫu so sánh font; không đổi bố cục, màu sắc, nhân vật hay nội dung. PR #413 vẫn nháp, không gộp/triển khai.
+- Hiện trạng: Android dùng alias tên tệp TTF; iOS không có UIAppFonts hoặc font trong Resources. RCTFont trên iOS sẽ thử UIFont theo tên rồi dùng font hệ thống nếu không nhận ra. Đã đọc tên PostScript của từng TTF từ dữ liệu font thật: Baloo2-Bold / Baloo2-ExtraBold và BeVietnamPro-Regular / Medium / SemiBold / Bold / ExtraBold.
+- Dùng lại 7 tệp TTF hiện có làm Xcode Copy Bundle Resources (không chép binary trong repo). Đăng ký UIAppFonts; chọn tên font trong một theme TypeScript chung; AuthParts/Chat dùng theme. Android giữ nguyên tên alias, bản web giữ nguyên CSS. Không thêm thư viện, Swift app, theme tối hoặc thiết kế mới.
+- Hai thông báo bản quyền SIL OFL lấy từ LICENSE_FONT của package Expo font đã có; so byte từng TTF với font gốc trong package trước khi dùng. Bundle notices cả Android/iOS.
+- Nguồn: [Apple custom fonts](https://developer.apple.com/documentation/uikit/adding-a-custom-font-to-your-app), [Apple fonts and PostScript names](https://developer.apple.com/documentation/technologyoverviews/managing-the-fonts-for-your-app), font metadata và RCTFont của dependency hiện có.
+- Kiểm local: đọc PostScript metadata thật, so byte TTF gốc, kiểm XML Info.plist; Jest 2 platform mapping tests. CI Mac kiểm từng TTF và notice thực sự có trong .app, byte đúng nguồn, và UIAppFonts khớp. Chưa kết luận hình ảnh thực tế trên iOS device trước khi Simulator thành công. Mẫu minh họa được duyệt dùng font hệ thống chung ở trái (không phải SF Pro), font thực Cu Tít ở phải, không phải screenshot.
+- Trạng thái: ĐANG THỰC HIỆN; không gộp.
+- Tiền kiểm iOS font theo layer cô lập: 2 mapping tests + 17 appUpdate tests = **19/19 PASS (2 suites)**. Đã kiểm các TTF sẵn có giống byte với package Expo pin, Xcode resources và Info.plist/YAML; không đổi alias Android và không thêm TTF mới. Chưa chụp ảnh Xcode Simulator/thiết bị thật. Ghép layer vào checkout #413 cô lập, chưa push/gộp.

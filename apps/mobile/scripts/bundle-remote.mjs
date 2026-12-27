@@ -8,8 +8,13 @@ const { rspack } = rspackPkg;
 
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(scriptDir, '..');
-const outDir = path.resolve(rootDir, 'build/remote');
-const assetsDir = path.resolve(rootDir, 'android/app/src/main/assets');
+const platform = process.env.CUTIT_REMOTE_PLATFORM ?? 'android';
+const outDir = path.resolve(rootDir, platform === 'ios' ? 'build/remote-ios' : 'build/remote');
+const iosApp = process.env.CUTIT_REMOTE_ASSETS_DIR;
+if (platform === 'ios' && (!iosApp || !path.isAbsolute(iosApp) || !iosApp.endsWith('.app'))) {
+  throw new Error('iOS remote requires an absolute .app bundle destination from Xcode.');
+}
+const assetsDir = platform === 'ios' ? iosApp : path.resolve(rootDir, 'android/app/src/main/assets');
 const PREFIX = 'exercise.';
 
 async function main() {
