@@ -8,6 +8,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { eq } from 'drizzle-orm';
 import { schema } from '../dist/db/client.js';
 import { createBlobStore } from '../dist/services/blob/index.js';
+import { CONTENT_LIMITS } from '../dist/services/content/limits.js';
 import { seedFromBundled } from '../dist/services/content/seed.js';
 import { bearer, enrollFully, grant, makeAdminApp, registerUser } from './admin-helpers.mjs';
 
@@ -229,7 +230,7 @@ async function importContext(t, env = {}) {
       });
     }
 
-    return { db, blob, directory, reviewer, putEvents, firstPutStarted, startSlowUpload, httpRequest, closeAll };
+    return { app: ctx.app, db, blob, directory, reviewer, putEvents, firstPutStarted, startSlowUpload, httpRequest, closeAll };
   } catch (err) {
     await closeAll();
     throw err;
@@ -321,4 +322,204 @@ test('tải tệp nhập bị ngắt giữa chừng không để lại job hay t
     if (slow && !slow.req.destroyed) slow.req.destroy();
     await ctx.closeAll();
   }
+});
+
+async function withPrivateTempDir(fn) {
+  const dir = await mkdtemp(join(tmpdir(), 'cutit-import-tempcheck-'));
+  const saved = { TMPDIR: process.env.TMPDIR, TMP: process.env.TMP, TEMP: process.env.TEMP };
+  process.env.TMPDIR = dir;
+  process.env.TMP = dir;
+  process.env.TEMP = dir;
+  try {
+    return await fn(dir);
+  } finally {
+    for (const [key, value] of Object.entries(saved)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+    await rm(dir, { recursive: true, force: true });
+  }
+}
+
+async function listImportTempDirs(dir) {
+  return (await listDir(dir)).filter((name) => name.startsWith('cutit-import-'));
+}
+
+async function waitForImportTempDirs(dir, expectedCount, timeoutMs) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    const entries = await listImportTempDirs(dir);
+    if (entries.length === expectedCount) return entries;
+    await delay(10);
+  }
+  const found = await listImportTempDirs(dir);
+  throw new Error(`expected ${expectedCount} cutit-import-* temp dir(s) in ${dir} within ${timeoutMs}ms, found ${found.length}: ${found.join(', ')}`);
+}
+
+async function waitForNoImportTempDirs(dir, timeoutMs) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    const entries = await listImportTempDirs(dir);
+    if (entries.length === 0) return;
+    await delay(10);
+  }
+  const remaining = await listImportTempDirs(dir);
+  throw new Error(`expected no cutit-import-* temp dirs in ${dir} within ${timeoutMs}ms, found: ${remaining.join(', ')}`);
+}
+
+test('hàng chờ nhập đầy trả 429 ngay khi thân yêu cầu chưa gửi xong và không để lại thư mục tạm', async (t) => {
+  const ctx = await importContext(t);
+  let blocked;
+  await withPrivateTempDir(async (tempRoot) => {
+    try {
+      for (let i = 0; i < CONTENT_LIMITS.importPendingPerEditor; i++) {
+        const upload = ctx.startSlowUpload({
+          filename: `queued-${i}.json`,
+          headBody: Buffer.from('['),
+          tailBody: Buffer.from(']'),
+        });
+        await upload.sendHead();
+        const res = await upload.finish();
+        assert.equal(res.statusCode, 202, res.body);
+      }
+
+      blocked = ctx.startSlowUpload({
+        filename: 'blocked.json',
+        headBody: Buffer.from('[{"kind":"word","doc":{"vi":"ca"'),
+        tailBody: Buffer.from(',"en":"eggplant"}}]'),
+      });
+      await blocked.sendHead();
+      // Không gọi blocked.finish(): phản hồi 429 phải về ngay khi thân yêu cầu chưa gửi xong.
+      const res = await withTimeout(blocked.response, LOCK_OP_TIMEOUT_MS, 'full queue upload did not return 429 before body finished');
+      assert.equal(res.statusCode, 429, res.body);
+      assert.deepEqual(JSON.parse(res.body), { error: 'import_queue_full' });
+
+      if (!blocked.req.destroyed) blocked.req.destroy();
+      await withTimeout(blocked.closed, CLEANUP_TIMEOUT_MS, 'blocked upload socket did not close');
+      await waitForNoImportTempDirs(tempRoot, CLEANUP_TIMEOUT_MS);
+      const jobs = await ctx.db.select().from(schema.contentJobs);
+      assert.equal(jobs.length, CONTENT_LIMITS.importPendingPerEditor);
+    } finally {
+      if (blocked && !blocked.req.destroyed) blocked.req.destroy();
+      await ctx.closeAll();
+    }
+  });
+});
+
+test('vượt trần lượt tải đồng thời cùng người trả 429, tải lại được sau khi xong hoặc bị ngắt và dọn hết thư mục tạm', async (t) => {
+  const ctx = await importContext(t);
+  const limit = CONTENT_LIMITS.importPendingPerEditor;
+  const active = [];
+  const all = [];
+  await withPrivateTempDir(async (tempRoot) => {
+    try {
+      for (let i = 0; i < limit; i++) {
+        const upload = ctx.startSlowUpload({
+          filename: `active-${i}.json`,
+          headBody: Buffer.from('[{"kind":"word","doc":{"vi":"ca"'),
+          tailBody: Buffer.from(',"en":"eggplant"}}]'),
+        });
+        active.push(upload);
+        all.push(upload);
+        await upload.sendHead();
+      }
+      await waitForImportTempDirs(tempRoot, limit, LOCK_OP_TIMEOUT_MS);
+
+      const overLimit = ctx.startSlowUpload({
+        filename: 'over-limit.json',
+        headBody: Buffer.from('['),
+        tailBody: Buffer.from(']'),
+      });
+      all.push(overLimit);
+      await overLimit.sendHead();
+      const dupRes = await withTimeout(overLimit.response, LOCK_OP_TIMEOUT_MS, 'upload over per-editor limit did not return 429');
+      assert.equal(dupRes.statusCode, 429, dupRes.body);
+      assert.deepEqual(JSON.parse(dupRes.body), { error: 'import_queue_full' });
+      if (!overLimit.req.destroyed) overLimit.req.destroy();
+      await withTimeout(overLimit.closed, CLEANUP_TIMEOUT_MS, 'over-limit upload socket did not close');
+
+      const aborted = active.pop();
+      aborted.req.destroy();
+      await withTimeout(aborted.closed, CLEANUP_TIMEOUT_MS, 'aborted upload socket did not close');
+      await waitForImportTempDirs(tempRoot, limit - 1, CLEANUP_TIMEOUT_MS);
+
+      const afterAbort = ctx.startSlowUpload({
+        filename: 'after-abort.json',
+        headBody: Buffer.from('[{"kind":"word","doc":{"vi":"ca"'),
+        tailBody: Buffer.from(',"en":"eggplant"}}]'),
+      });
+      active.push(afterAbort);
+      all.push(afterAbort);
+      await afterAbort.sendHead();
+      await waitForImportTempDirs(tempRoot, limit, LOCK_OP_TIMEOUT_MS);
+
+      const overLimitAgain = ctx.startSlowUpload({
+        filename: 'over-limit-again.json',
+        headBody: Buffer.from('['),
+        tailBody: Buffer.from(']'),
+      });
+      all.push(overLimitAgain);
+      await overLimitAgain.sendHead();
+      const dupAbortRes = await withTimeout(overLimitAgain.response, LOCK_OP_TIMEOUT_MS, 'upload over per-editor limit after replacement did not return 429');
+      assert.equal(dupAbortRes.statusCode, 429, dupAbortRes.body);
+      assert.deepEqual(JSON.parse(dupAbortRes.body), { error: 'import_queue_full' });
+      if (!overLimitAgain.req.destroyed) overLimitAgain.req.destroy();
+      await withTimeout(overLimitAgain.closed, CLEANUP_TIMEOUT_MS, 'over-limit upload socket did not close');
+
+      const results = await Promise.all(active.map((upload) => upload.finish()));
+      for (const res of results) assert.equal(res.statusCode, 202, res.body);
+      await waitForNoImportTempDirs(tempRoot, CLEANUP_TIMEOUT_MS);
+
+      // Giải phóng hàng chờ DB để xác nhận bộ đếm lượt tải trong bộ nhớ đã được nhả sau khi hoàn tất.
+      await ctx.db.update(schema.contentJobs).set({ status: 'failed' });
+      const afterFinish = ctx.startSlowUpload({
+        filename: 'after-finish.json',
+        headBody: Buffer.from('['),
+        tailBody: Buffer.from(']'),
+      });
+      all.push(afterFinish);
+      await afterFinish.sendHead();
+      const afterFinishRes = await afterFinish.finish();
+      assert.equal(afterFinishRes.statusCode, 202, afterFinishRes.body);
+      await waitForNoImportTempDirs(tempRoot, CLEANUP_TIMEOUT_MS);
+    } finally {
+      for (const upload of all) {
+        if (upload && !upload.req.destroyed) upload.req.destroy();
+      }
+      await ctx.closeAll();
+    }
+  });
+});
+
+test('tải tệp nhập vượt trần 413 không để lại thư mục tạm cutit-import-*', async (t) => {
+  const ctx = await importContext(t);
+  await withPrivateTempDir(async (tempRoot) => {
+    try {
+      const boundary = 'cutit-too-large-boundary';
+      const payload = Buffer.concat([
+        Buffer.from(
+          `--${boundary}\r\n` +
+          'Content-Disposition: form-data; name="file"; filename="too-large.json"\r\n' +
+          'Content-Type: application/json\r\n\r\n'
+        ),
+        Buffer.alloc(CONTENT_LIMITS.importFileBytes + 1, 0x20),
+        Buffer.from(`\r\n--${boundary}--\r\n`),
+      ]);
+      const res = await ctx.app.inject({
+        method: 'POST',
+        url: '/admin/v1/content/import',
+        headers: {
+          ...ctx.reviewer,
+          'content-type': `multipart/form-data; boundary=${boundary}`,
+        },
+        payload,
+      });
+      assert.equal(res.statusCode, 413, res.body);
+      assert.deepEqual(res.json(), { error: 'file_too_large' });
+      await waitForNoImportTempDirs(tempRoot, CLEANUP_TIMEOUT_MS);
+      assert.deepEqual(await ctx.db.select().from(schema.contentJobs), []);
+    } finally {
+      await ctx.closeAll();
+    }
+  });
 });

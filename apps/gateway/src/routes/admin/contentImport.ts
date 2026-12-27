@@ -31,6 +31,7 @@ import type { Guard } from './feedback.js';
 
 const jobs = schema.contentJobs;
 const aiImportWindowMs = 24 * 60 * 60_000;
+const DISCARD_MAX_BYTES = 8 * 1024 * 1024;
 const contentTypes: Record<ContentImportFormat, string> = {
   json: 'application/json',
   csv: 'text/csv; charset=utf-8',
@@ -41,8 +42,23 @@ const contentTypes: Record<ContentImportFormat, string> = {
   txt: 'text/plain; charset=utf-8',
 };
 
+/** Đọc bỏ phần thân còn lại có giới hạn để phản hồi 429 tới client mà không bị TCP RST. */
+function discardRest(req: FastifyRequest): void {
+  const raw = req.raw;
+  if (raw.readableEnded || raw.destroyed) return;
+  raw.unpipe();
+  let n = 0;
+  raw.on('data', (c: Buffer) => {
+    n += c.length;
+    if (n > DISCARD_MAX_BYTES) raw.destroy();
+  });
+  raw.resume();
+}
+
 export const adminContentImportRoutes: FastifyPluginAsync<RouteDeps & { guard: Guard }> = async (server, { settings, db, audit, blob, guard, clock, config, contentJobs }) => {
   const edit = guard(['editor', 'reviewer']);
+  const activeUploads = new Map<string, number>();
+  let activeUploadTotal = 0;
   const aiImportLimit = config.CONTENT_AI_IMPORT_PER_EDITOR_PER_DAY;
   async function aiImportQuotaReached(query: Db | Tx, userId: string, now: Date) {
     if (aiImportLimit === 0) return true;
@@ -65,12 +81,24 @@ export const adminContentImportRoutes: FastifyPluginAsync<RouteDeps & { guard: G
     if (!req.isMultipart()) return reply.status(415).send({ error: 'unsupported_media_type' });
     const id = randomUUID();
     const userId = req.admin!.userId;
+    const ownUploads = activeUploads.get(userId) ?? 0;
+    if (ownUploads >= CONTENT_LIMITS.importPendingPerEditor || activeUploadTotal >= CONTENT_LIMITS.importPendingTotal) {
+      discardRest(req);
+      return reply.header('connection', 'close').status(429).send({ error: 'import_queue_full' });
+    }
+    activeUploads.set(userId, ownUploads + 1);
+    activeUploadTotal += 1;
     let input: Readable | undefined;
     let tempDir: string | undefined;
     let sourceKey: string | undefined;
     let queued = false;
     const capBytes = config.CONTENT_BLOB_CAP_MB * 1024 ** 2;
     try {
+      // Kiểm nhanh không khóa trước khi nhận nội dung tệp; vẫn kiểm lại trong khóa kho bên dưới.
+      if (await importQueueFull(await db.get() as unknown as Tx, userId)) {
+        discardRest(req);
+        return reply.header('connection', 'close').status(429).send({ error: 'import_queue_full' });
+      }
       const parts = multipartParts(req, reply, CONTENT_LIMITS.zipBytes + MULTIPART_OVERHEAD_BYTES, {
         throwFileSizeLimit: false,
         limits: { fileSize: CONTENT_LIMITS.zipBytes + 1, files: 1, fields: 0, parts: 2 },
@@ -161,6 +189,10 @@ export const adminContentImportRoutes: FastifyPluginAsync<RouteDeps & { guard: G
       }
       throw err;
     } finally {
+      activeUploadTotal -= 1;
+      const remainingUploads = (activeUploads.get(userId) ?? 1) - 1;
+      if (remainingUploads > 0) activeUploads.set(userId, remainingUploads);
+      else activeUploads.delete(userId);
       input?.resume();
       if (tempDir) {
         const dir = tempDir;
