@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -236,10 +236,9 @@ function hasRecoveryCode(nodes) {
   );
 }
 
-async function openSettings() {
+async function openSettings(label = 'Cài đặt') {
   await openExperiments();
-  const gear = await waitFor('nút Cài đặt', () => ui().find(node => node['content-desc'] === 'Cài đặt'));
-  await tapNode('nút Cài đặt', gear);
+  await tapLabel(label);
   await element('settings-scroll');
 }
 
@@ -320,6 +319,87 @@ async function openExperiments(targetId) {
   if (targetId) {
     await scrollToId(targetId);
   }
+}
+
+async function openPathMore() {
+  await home();
+  const bubble = findId(ui(), 'bubble-dismiss');
+  if (bubble) {
+    await tapNode('Đã hiểu', bubble);
+    // Trên máy mới, đóng bong bóng sẽ mở màn chào và phần giới thiệu.
+    const next = await waitFor('sau khi đóng bong bóng', () => {
+      const nodes = ui();
+      const welcome = findLabel(nodes, 'Học thử, chưa cần tài khoản');
+      if (welcome) return { welcome };
+      if (!findId(nodes, 'bubble-dismiss') && findId(nodes, 'tab-learn')) return {};
+    });
+    if (next.welcome) {
+      await tapNode('bắt đầu hướng dẫn', next.welcome);
+      await tapLabel('Bỏ qua');
+    }
+  }
+  await tapNode('Thêm', await scrollToLabel('Thêm'));
+  return waitFor('menu Thêm', () => {
+    const nodes = ui();
+    return findLabel(nodes, 'Huy hiệu & nhắc học') || findLabel(nodes, 'Thành tích và mục tiêu');
+  }, 10_000);
+}
+
+// Cùng Gateway PGlite tạm và cổng với call-smoke.mjs. Không đưa body, token hay ID vào log.
+async function gatewayRequest(method, path, token, body) {
+  const response = await fetch('http://127.0.0.1:4030' + path, {
+    method,
+    headers: {
+      ...(token && { authorization: 'Bearer ' + token }),
+      ...(body !== undefined && { 'content-type': 'application/json' }),
+    },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(8_000),
+  });
+  const logPath = path.replace(/[0-9a-f-]{36}/gi, ':id');
+  assert(response.ok, method + ' ' + logPath + ' trả HTTP ' + response.status);
+  if (response.status !== 204) return response.json();
+}
+
+const peerName = 'Mai thử nghiệm';
+const groupName = 'Nhóm học thử';
+const dmMessage = 'Chào bạn, mình cùng học tiếng Việt nhé!';
+const groupMessage = 'Chào cả nhóm, hôm nay mình ôn từ mới.';
+
+async function prepareFriends() {
+  assert(accountSessionVerified, 'Cần tài khoản thử từ bước Đăng nhập.');
+  const handle = 'mai.' + randomBytes(6).toString('hex');
+  const owner = await gatewayRequest('POST', '/v1/auth/login', undefined, { username, password });
+  const peer = await gatewayRequest('POST', '/v1/auth/register', undefined, {
+    username: handle,
+    password: 'Smoke9' + randomBytes(12).toString('hex'),
+  });
+  await Promise.all([owner, peer].map(async ({ accessToken }, index) => {
+    await gatewayRequest('PUT', '/v1/me/age', accessToken, { birthYear: 1995 });
+    await gatewayRequest('PUT', '/v1/friends/profile', accessToken, {
+      displayName: index === 0 ? 'Người học thử' : peerName,
+    });
+    await gatewayRequest('PUT', '/v1/chat/handle', accessToken, { handle: index === 0 ? username : handle });
+  }));
+  await gatewayRequest('POST', '/v1/friends/requests', owner.accessToken, { handle });
+  const { requests } = await gatewayRequest('GET', '/v1/friends/requests', peer.accessToken);
+  assert(requests.length === 1, 'Thiếu lời mời kết bạn thử.');
+  await gatewayRequest('POST', '/v1/friends/requests/' + requests[0].id + '/accept', peer.accessToken);
+  return { owner, peer };
+}
+
+async function seedConversation(token, data, body) {
+  const { id } = await gatewayRequest('POST', '/v1/chat/conversations', token, data);
+  await gatewayRequest('POST', '/v1/chat/conversations/' + id + '/messages', token, {
+    clientMsgId: randomUUID(), kind: 'text', body,
+  });
+}
+
+async function openInbox() {
+  await home();
+  await tap('tab-friends');
+  await tap('friends-messages-btn');
+  await waitFor('hộp thư đã tải', () => findLabel(ui(), 'Làm mới'), 12_000);
 }
 
 async function screenshot(name) {
@@ -650,6 +730,109 @@ const checks = [
       await home();
       await tap('tab-cutit');
       await tapLabel('Gọi thường');
+    });
+  }],
+  ['Ảnh so sánh bổ sung', async () => {
+    await captureStep('45-hoc-them', openPathMore);
+    await captureStep('46-muc-tieu-nhac-hoc', async () => {
+      await tapNode('Huy hiệu & nhắc học', await openPathMore());
+      await scrollToMatch('mục nhắc học', nodes =>
+        findLabel(nodes, 'Nhắc học mỗi ngày') || findLabel(nodes, 'Nhắc học'));
+    });
+    await captureStep('47-camera-tu-vung', async () => {
+      await home();
+      await tap('tab-cutit');
+      await tapLabel('Học từ trong ảnh');
+      await waitFor('Camera từ vựng', () => findLabel(ui(), 'Camera từ vựng'), 10_000);
+    });
+    await captureStep('48-xoa-tai-khoan-huong-dan', async () => {
+      await openSettings();
+      await tapNode('Tài khoản', await scrollToId('settings-row-tai-khoan'));
+      await tapNode('Xóa tài khoản và dữ liệu', await scrollToLabel('Xóa tài khoản và dữ liệu…'));
+      await tapNode('Cách xóa trong ứng dụng', await scrollToLabel('Cách xóa trong ứng dụng'));
+      await waitFor('trang hướng dẫn xóa tài khoản', () => findLabel(ui(), 'Xóa tài khoản'), 10_000);
+    });
+    await captureStep('49-bai-hoc-cau-dau', async () => {
+      await home();
+      await tap('start-first-lesson');
+      await element('lesson-close');
+      if (findId(ui(), 'lesson-teach-continue')) {
+        await tapNode('qua thẻ dạy chữ', await scrollToId('lesson-teach-continue'));
+      }
+      await element('lesson-choice-0');
+    });
+    await captureStep('50-on-tap-co-the', async () => {
+      await home();
+      await tap('tab-practice');
+      await tapNode('Phương ngữ', await scrollToId('practice-card-phuong-ngu'));
+      await element('dialect-scroll');
+      const save = await scrollToMatch('nút lưu từ phương ngữ', nodes => nodes.find(node =>
+        /(?:^|:id\/)dialect-save-/.test(node['resource-id']) && node.enabled !== 'false'));
+      await tapNode('lưu từ phương ngữ', save);
+      await waitFor('thẻ đã lưu', () => ui().some(node =>
+        node['resource-id'] === save['resource-id'] && node.enabled === 'false'), 10_000);
+      pressBack();
+      await tap('practice-review-cta');
+      await element('review-scroll');
+      const start = await scrollToMatch('nút bắt đầu ôn thẻ', nodes => {
+        const text = nodes.find(node => /^Ôn \d+ thẻ →$/.test(node.text))?.text;
+        return text && findLabel(nodes, text);
+      });
+      await tapNode('bắt đầu ôn thẻ', start);
+      await waitFor('thẻ ôn tập', () => findLabel(ui(), 'Lật thẻ'), 10_000);
+    });
+
+    // Khởi tạo chung quan hệ bạn bè. Hai cuộc trò chuyện có kết quả riêng.
+    const friends = prepareFriends();
+    const fixtures = await Promise.allSettled([
+      friends.then(async ({ owner }) => {
+        const { friends: list } = await gatewayRequest('GET', '/v1/friends', owner.accessToken);
+        const peer = list.find(friend => friend.displayName === peerName);
+        assert(peer, 'Thiếu bạn thử để tạo chat riêng.');
+        await seedConversation(owner.accessToken, { peerFriendshipId: peer.id }, dmMessage);
+      }),
+      friends.then(({ owner, peer }) =>
+        seedConversation(owner.accessToken, { title: groupName, memberIds: [peer.userId] }, groupMessage)),
+    ]);
+    await captureStep('51-hop-thu', openInbox);
+    for (const [index, name, title, message] of [
+      [0, '52-chat-ban-be', peerName, dmMessage],
+      [1, '53-chat-nhom', groupName, groupMessage],
+    ]) {
+      await captureStep(name, async () => {
+        const fixture = fixtures[index];
+        if (fixture.status === 'rejected') throw fixture.reason;
+        await openInbox();
+        await tapLabel(title);
+        await waitFor('nội dung hội thoại thử', () => findLabel(ui(), message), 12_000);
+      });
+    }
+
+    for (const [tab, label, name] of [
+      ['tab-learn', 'Learn', '54-en-hoc'],
+      ['tab-practice', 'Practice', '55-en-luyen-tap'],
+      ['tab-cutit', 'Cu Tít', '56-en-cu-tit'],
+      ['tab-friends', 'Friends', '57-en-ban-be'],
+      ['tab-profile', 'Profile', '58-en-ho-so'],
+    ]) {
+      await captureStep(name, async () => {
+        if (tab === 'tab-learn') {
+          await openSettings();
+          await tapNode('Ngôn ngữ', await scrollToId('settings-row-ngon-ngu'));
+          await tap('lang-en');
+          pressBack();
+          await element('settings-scroll');
+          await waitFor('Cài đặt bằng tiếng Anh', () => findLabel(ui(), 'Settings'), 10_000);
+        }
+        await home();
+        await tap(tab, node => node['content-desc'] === label);
+        await element(tab, node => node.selected === 'true');
+        await element('tab-learn', node => node['content-desc'] === 'Learn');
+      });
+    }
+    await captureStep('59-en-cai-dat', async () => {
+      await openSettings('Settings');
+      await waitFor('trang Settings', () => findLabel(ui(), 'Settings'), 10_000);
     });
   }],
 ];
