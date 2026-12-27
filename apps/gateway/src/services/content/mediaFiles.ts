@@ -62,6 +62,84 @@ export async function* readBundledPacks(dir: string): AsyncGenerator<unknown> {
   }
 }
 
+interface CachedPackEntry {
+  path: string;
+  stamp: string;
+  parsed: boolean;
+  data: unknown;
+}
+
+interface CachedPackDir {
+  packsDir: string;
+  entries: Map<string, CachedPackEntry>;
+  values: unknown[];
+}
+
+const packDirCache = new Map<string, CachedPackDir>();
+
+/** Đọc và nhớ gói `dir/packs/*.json` theo thư mục; vẫn kiểm tra đường dẫn/liên kết, danh sách tệp và dấu thời gian/kích thước mỗi lần gọi. */
+export async function readCachedBundledPacks(dir: string): Promise<readonly unknown[]> {
+  const packsDir = await insideDir(dir, 'packs');
+  if (!packsDir) {
+    packDirCache.delete(dir);
+    return [];
+  }
+  let names: string[];
+  try {
+    names = (await readdir(packsDir)).filter((name) => name.endsWith('.json'));
+  } catch {
+    packDirCache.delete(dir);
+    return [];
+  }
+  if (!names.length) {
+    packDirCache.delete(dir);
+    return [];
+  }
+  const prev = packDirCache.get(dir);
+  const prevEntries = prev?.packsDir === packsDir ? prev.entries : undefined;
+  const next = new Map<string, CachedPackEntry>();
+  let changed = !prevEntries;
+
+  for (const name of names) {
+    const file = await insideDir(dir, join('packs', name));
+    if (!file) continue;
+    let stamp: string;
+    try {
+      const info = await stat(file, { bigint: true });
+      if (!info.isFile()) continue;
+      stamp = `${info.mtimeNs}:${info.size}:${info.ctimeNs}`;
+    } catch {
+      continue;
+    }
+    const cached = prevEntries?.get(name);
+    if (cached && cached.path === file && cached.stamp === stamp) {
+      next.set(name, cached);
+      continue;
+    }
+    changed = true;
+    try {
+      next.set(name, {
+        path: file,
+        stamp,
+        parsed: true,
+        data: JSON.parse((await readFile(file)).toString('utf8')),
+      });
+    } catch {
+      /* Bỏ qua gói hỏng nhưng nhớ dấu thời gian để không parse lặp lại khi tệp chưa đổi. */
+      next.set(name, { path: file, stamp, parsed: false, data: undefined });
+    }
+  }
+
+  if (!next.size) {
+    packDirCache.delete(dir);
+    return [];
+  }
+  if (!changed && prev && prevEntries && next.size === prevEntries.size) return prev.values;
+  const values = [...next.values()].filter((entry) => entry.parsed).map((entry) => entry.data);
+  packDirCache.set(dir, { packsDir, entries: next, values });
+  return values;
+}
+
 const BUNDLED_MEDIA_FILES = new Set(BUNDLED.media.map((item) => item.file).filter((file): file is string => typeof file === 'string'));
 
 /** Tệp tranh có thật trong kho tệp, thư mục tranh mang sẵn hoặc danh mục tranh gốc (dùng khi lưu và khi phát hành). */
