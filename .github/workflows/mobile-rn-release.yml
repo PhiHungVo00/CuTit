@@ -1,0 +1,207 @@
+# Ứng viên RN Android đã ký, CHƯA phát hành. Không có workflow_run/deploy/Release.
+# Chỉ chủ dự án chủ động chạy trên main đúng commit đã kiểm; kiểm cài đè/migration/máy thật sau khi có artifact.
+name: RN Android · ứng viên đã ký (chưa phát hành)
+on:
+  workflow_dispatch:
+    inputs:
+      source_commit:
+        description: 'SHA main đã kiểm (40 ký tự)'
+        required: true
+        type: string
+      release_version:
+        description: 'Phiên bản RN x.y.z cao hơn cả APK cũ và RN đang phát hành'
+        required: true
+        type: string
+      confirm_candidate:
+        description: 'Chỉ dựng và ký artifact ứng viên, KHÔNG đăng lên trang tải'
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: rn-release-candidate
+  cancel-in-progress: false
+
+env:
+  NODE_VERSION: '24'
+  BECUTIT_BUILD_TOOLS: '35.0.0'
+  GATEWAY_URL: https://api-thu.becutit.me
+  LANDING_SITE_ORIGIN: https://becutit.me
+  TURBO_TELEMETRY_DISABLED: '1'
+
+jobs:
+  plan:
+    if: github.ref == 'refs/heads/main' && inputs.confirm_candidate == true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      commit: ${{ steps.plan.outputs.commit }}
+      version: ${{ steps.plan.outputs.version }}
+      build: ${{ steps.plan.outputs.build }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          package-manager-cache: false
+      - name: Xác nhận main, CI và số phiên bản hiện có
+        id: plan
+        env:
+          SOURCE: ${{ inputs.source_commit }}
+          VERSION: ${{ inputs.release_version }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$SOURCE" =~ ^[0-9a-f]{40}$ ]]
+          test "$(git rev-parse HEAD)" = "$SOURCE"
+          test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$SOURCE"
+          node apps/mobile/scripts/verify-rn-apk-release.mjs --gates --commit "$SOURCE" --repo "$GITHUB_REPOSITORY" --out "$RUNNER_TEMP/gates.json"
+          node -e 'const g=require(process.argv[1]); for(const c of g.checks) console.log(c.path+" run "+c.runId+" attempt "+c.runAttempt+" job "+c.jobId)' "$RUNNER_TEMP/gates.json" >> "$GITHUB_STEP_SUMMARY"
+          curl -fsS --retry 3 -H 'Cache-Control: no-cache' "$LANDING_SITE_ORIGIN/apk/app-versions.json" -o "$RUNNER_TEMP/live.json"
+          BUILD=$(node apps/mobile/scripts/verify-rn-apk-release.mjs --plan --version "$VERSION" --live "$RUNNER_TEMP/live.json")
+          printf 'commit=%s\nversion=%s\nbuild=%s\n' "$SOURCE" "$VERSION" "$BUILD" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.plan.outputs.commit }}
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          package-manager-cache: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Dựng packages dùng chung
+        env:
+          COREPACK_ENABLE_AUTO_PIN: '0'
+        run: |
+          corepack enable pnpm
+          pnpm install --frozen-lockfile
+          pnpm exec turbo run build --filter=@vietlearning/api-client... --filter=@vietlearning/gateway... --filter=@vietlearning/shared... --env-mode=loose
+      - name: Cài thư viện RN, kiểm kiểu và unit test
+        working-directory: apps/mobile
+        run: |
+          npm ci
+          npm run typecheck
+          npm test -- --runInBand
+          node --test scripts/verify-rn-apk-release.test.mjs
+      - name: Đặt cấu hình Firebase cùng ứng dụng Android cũ (không có khóa ký)
+        env:
+          GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+        run: |
+          node --input-type=module <<'JS'
+          import { writeFileSync } from 'node:fs';
+          import { decodeGoogleServices } from './apps/host-shell/scripts/google-services.mjs';
+          writeFileSync('apps/mobile/android/app/google-services.json', decodeGoogleServices(process.env.GOOGLE_SERVICES_JSON_BASE64), { mode: 0o600 });
+          JS
+      - name: Dựng RN production unsigned, ABI ARM64 và x86_64
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
+          NODE_ENV: production
+        run: |
+          set -euo pipefail
+          # Cùng OAuth web-client công khai của bản phát hành hiện có; không tự đổi dự án Google.
+          GOOGLE_WEB_CLIENT_ID=$(node --input-type=module -e 'import {readFileSync} from "node:fs"; const m=/^  VITE_GOOGLE_WEB_CLIENT_ID:[ \t]*([A-Za-z0-9_-]+\.apps\.googleusercontent\.com)[ \t]*$/m.exec(readFileSync(".github/workflows/phat-hanh.yml","utf8")); if (!m) throw new Error("Thiếu OAuth client công khai của bản cũ"); process.stdout.write(m[1]);')
+          export GOOGLE_WEB_CLIENT_ID
+          cd apps/mobile/android
+          chmod +x gradlew
+          ./gradlew assembleRelease -PrnReleaseVersion="$VERSION" -PrnMigrationFixture=false -PreactNativeArchitectures=arm64-v8a,x86_64 --no-daemon
+          mkdir -p "$RUNNER_TEMP/rn-unsigned"
+          cp app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/rn-unsigned/"
+          cd "$RUNNER_TEMP/rn-unsigned"
+          sha256sum app-release-unsigned.apk > unsigned.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rn-unsigned
+          path: ${{ runner.temp }}/rn-unsigned/*
+          if-no-files-found: error
+          retention-days: 3
+
+  sign:
+    needs: [plan, build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    # Cùng Environment ký hiện có (main); không tải npm/Gradle hoặc dùng token Pages trong job này.
+    environment: phat-hanh
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.plan.outputs.commit }}
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          package-manager-cache: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/download-artifact@v4
+        with:
+          name: rn-unsigned
+          path: vao
+      - name: Kiểm chính artifact và production trước khi nạp khóa
+        env:
+          SOURCE: ${{ needs.plan.outputs.commit }}
+          VERSION: ${{ needs.plan.outputs.version }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$SOURCE"
+          test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$SOURCE"
+          (cd vao && sha256sum -c unsigned.sha256)
+          BT="$ANDROID_HOME/build-tools/$BECUTIT_BUILD_TOOLS"
+          [ -f "$BT/lib/apksigner.jar" ] || "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "build-tools;$BECUTIT_BUILD_TOOLS" > /dev/null
+          test -f "$BT/lib/apksigner.jar" && test -x "$BT/aapt" && test -x "$BT/zipalign"
+          curl -fsS --retry 3 -H 'Cache-Control: no-cache' "$LANDING_SITE_ORIGIN/apk/app-versions.json" -o "$RUNNER_TEMP/live.json"
+          node apps/mobile/scripts/verify-rn-apk-release.mjs --unsigned-check --apk vao/app-release-unsigned.apk --version "$VERSION" --live "$RUNNER_TEMP/live.json"
+          node apps/mobile/scripts/verify-rn-apk-release.mjs --gates --commit "$SOURCE" --repo "$GITHUB_REPOSITORY" --out "$RUNNER_TEMP/gates.json"
+          test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$SOURCE"
+      - name: Ký RN ứng viên bằng chứng chỉ phát hành hiện có
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          set -euo pipefail
+          umask 077
+          KS="$RUNNER_TEMP/rn-ky.jks"
+          trap 'rm -f "$KS"' EXIT
+          printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$KS"
+          BT="$ANDROID_HOME/build-tools/$BECUTIT_BUILD_TOOLS"
+          mkdir -p ra
+          "$BT/apksigner" sign --ks "$KS" --ks-key-alias "$KEY_ALIAS" --ks-pass env:KS_PASS --key-pass env:KEY_PASS \
+            --out "ra/becutit-rn-$VERSION.apk" vao/app-release-unsigned.apk
+      - name: Kiểm chữ ký, ID, ABI, bundle native, version và SHA của ứng viên
+        env:
+          SOURCE: ${{ needs.plan.outputs.commit }}
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: |
+          set -euo pipefail
+          test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$SOURCE"
+          curl -fsS --retry 3 -H 'Cache-Control: no-cache' "$LANDING_SITE_ORIGIN/apk/app-versions.json" -o "$RUNNER_TEMP/live.json"
+          node apps/mobile/scripts/verify-rn-apk-release.mjs --apk "ra/becutit-rn-$VERSION.apk" --version "$VERSION" --commit "$SOURCE" --live "$RUNNER_TEMP/live.json" --gate-evidence "$RUNNER_TEMP/gates.json" --out ra/rn-candidate.json
+          printf 'Ứng viên RN %s đã kiểm, CHƯA phát hành. Cần kiểm cài đè giữ dữ liệu + máy thật theo quy trình.\n' "$VERSION" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rn-signed-candidate-${{ needs.plan.outputs.version }}
+          path: |
+            ra/*.apk
+            ra/rn-candidate.json
+          if-no-files-found: error
+          retention-days: 30

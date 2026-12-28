@@ -8,7 +8,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { calculateSM2 } from '@vietlearning/shared';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import type { Dialect } from '../audio/playSample';
-import { getCourse, TONES, type ToneId } from './contentData';
+import { getCourse, isIntroUnit, TONES, type ToneId } from './contentData';
 import type { SessionState } from './lessonSession';
 
 const STORAGE_KEY = 'cutit_rn_learning_v1';
@@ -19,6 +19,7 @@ const XP_ACCURACY = 10;
 const XP_PERFECT = 5;
 const LESSONS_PER_FREEZE = 5;
 const MAX_FREEZES = 2;
+const LESSON_DAYS_KEPT = 70;
 
 export const TONE_MASTERY = 80;
 export const TONE_MIN_TRIES = 3;
@@ -88,6 +89,11 @@ export interface LessonRecord {
 export interface LearningState {
   xpByDay: Record<string, number>;
   studySecondsByDay: Record<string, number>;
+  /** Actual completion counts by day; absent means older RN history has no daily ledger. */
+  lessonsByDay?: Record<string, number>;
+  /** First (possibly partial) tracked day after older undated completion history. */
+  lessonsByDaySince?: string;
+  lessonQuestDay?: string;
   reviewedQuestDay?: string;
   advancedQuestDay?: string;
   lessons: Record<string, LessonRecord>;
@@ -110,6 +116,7 @@ export interface LearningState {
 const initialState = (): LearningState => ({
   xpByDay: {},
   studySecondsByDay: {},
+  lessonsByDay: {},
   lessons: {},
   testedOut: {},
   badges: [],
@@ -186,6 +193,33 @@ const numRecord = (x: unknown): Record<string, number> =>
         ),
       ) as Record<string, number>)
     : {};
+
+/** A stored daily ledger is evidence, not a reconstruction from latest lesson dates. */
+function validDay(value: unknown): value is string {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const ms = Date.parse(value + 'T00:00:00Z');
+  return Number.isFinite(ms) && new Date(ms).toISOString().slice(0, 10) === value;
+}
+
+function boundedLessonDays(days: Record<string, number>): Record<string, number> {
+  return Object.fromEntries(Object.entries(days).sort(([a], [b]) => a.localeCompare(b)).slice(-LESSON_DAYS_KEPT));
+}
+
+function lessonDays(raw: unknown): Record<string, number> | undefined {
+  if (!isObj(raw)) return undefined;
+  const valid = Object.fromEntries(Object.entries(raw).filter(([day, n]) => validDay(day) &&
+    typeof n === 'number' && Number.isSafeInteger(n) && n >= 0)) as Record<string, number>;
+  // A corrupted nonempty map is not evidence of zero lessons.
+  if (Object.keys(raw).length && !Object.keys(valid).length) return undefined;
+  return boundedLessonDays(valid);
+}
+
+/** Exact count, known lower bound, or unavailable when prior days were not recorded. */
+export function lessonCountLabel(s: Pick<LearningState, 'lessonsByDay' | 'lessonsByDaySince'>, count: number, from: string): string {
+  if (!s.lessonsByDay) return '—';
+  if (s.lessonsByDaySince && s.lessonsByDaySince >= from) return count > 0 ? `≥${count}` : '—';
+  return String(count);
+}
 
 const shiftDay = (today: Date, days: number) => {
   const d = new Date(today.getFullYear(), today.getMonth(), today.getDate());
@@ -575,9 +609,15 @@ function hydrate(): Promise<void> {
               Object.entries(p.knownAt).filter(([, d]) => typeof d === 'string'),
             ) as Record<string, string>)
           : {};
+        const storedLessonDays = lessonDays(p.lessonsByDay);
+        const hasOldLessons = (typeof p.lessonsDone === 'number' && p.lessonsDone > 0) ||
+          (isObj(p.lessons) && Object.keys(p.lessons).length > 0);
         state = {
           xpByDay: numRecord(p.xpByDay),
           studySecondsByDay: numRecord(p.studySecondsByDay),
+          lessonsByDay: storedLessonDays ?? (hasOldLessons ? undefined : {}),
+          lessonsByDaySince: storedLessonDays && validDay(p.lessonsByDaySince) ? p.lessonsByDaySince : undefined,
+          lessonQuestDay: validDay(p.lessonQuestDay) ? p.lessonQuestDay : undefined,
           advancedQuestDay: typeof p.advancedQuestDay === 'string' ? p.advancedQuestDay : undefined,
           reviewedQuestDay:
             typeof p.reviewedQuestDay === 'string'
@@ -785,6 +825,7 @@ export function completeLesson(
   lessonId: string,
   score: { total: number; firstTryCorrect: number },
   now = new Date(),
+  quest?: { unitId: string },
 ): { xp: number; freezeEarned: boolean } {
   const xp = lessonXp(score);
   const acc = score.total > 0 ? score.firstTryCorrect / score.total : 0;
@@ -801,13 +842,23 @@ export function completeLesson(
     const freezeEarned = nextFreezes > state.freezes;
     const drafts = { ...state.drafts };
     delete drafts[lessonId];
+    const previousDayCounts = state.lessonsByDay;
+    const questUnit = quest && getCourse().units.find(unit => unit.id === quest.unitId);
+    const eligibleLesson = questUnit && questUnit.reviewed && !isIntroUnit(questUnit) &&
+      score.total > 0 && questUnit.lessons.some(lesson => lesson.id === lessonId && !lesson.roleplay);
+    // As on Web, going back in time must not replace a later actual quest marker.
+    const latestQuestDay = [state.lessonQuestDay, state.reviewedQuestDay, state.advancedQuestDay]
+      .filter((day): day is string => typeof day === 'string').sort().at(-1);
+    const markQuest = eligibleLesson && (!latestQuestDay || latestQuestDay <= today);
 
     state = {
       ...state,
       drafts,
       lessonsDone: nextDone,
-      advancedQuestDay: !prev && !getCourse().units.some(unit => state.testedOut[unit.id] &&
-        unit.lessons.some(lesson => lesson.id === lessonId)) ? today : state.advancedQuestDay,
+      lessonsByDay: boundedLessonDays({ ...(previousDayCounts ?? {}), [today]: (previousDayCounts?.[today] ?? 0) + 1 }),
+      lessonsByDaySince: previousDayCounts ? state.lessonsByDaySince : today,
+      lessonQuestDay: markQuest ? today : state.lessonQuestDay,
+      advancedQuestDay: markQuest && !prev && !state.testedOut[questUnit!.id] ? today : state.advancedQuestDay,
       freezes: nextFreezes,
       lessons: {
         ...state.lessons,

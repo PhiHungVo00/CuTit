@@ -66,6 +66,121 @@ afterEach(async () => {
   await flush();
 });
 
+describe('legacy daily lesson and quest evidence', () => {
+  const score = { total: 2, firstTryCorrect: 2 };
+  const lesson = { best: 1, times: 5, at: new Date(2026, 11, 26, 10).toISOString() };
+
+  it('preserves actual migrated repeated daily counts and bit1 through hydration, same-owner update and reset', async () => {
+    const store = await loadHydratedStore({
+      lessonsDone: 5,
+      lessons: { u1l1: lesson },
+      lessonsByDay: { '2026-12-24': 2, '2026-12-26': 3 },
+      lessonQuestDay: '2026-12-24',
+      reviewedQuestDay: '2026-12-24',
+      advancedQuestDay: '2026-12-24',
+      xpByDay: { '2026-12-24': 30 },
+    });
+    expect(store.getLearningState().lessonsByDay).toEqual({ '2026-12-24': 2, '2026-12-26': 3 });
+    expect(store.getLearningState().lessonQuestDay).toBe('2026-12-24');
+    const hydrated = store.getLearningState();
+    const weekly = store.weeklySummary({ activity: {}, lessonsByDay: hydrated.lessonsByDay!, knownAt: {}, xpByDay: {}, toneStats: {}, toneWeek: null }, new Date(2026, 11, 26, 12));
+    expect(weekly.thisWeek.lessons).toBe(5);
+    expect(store.lessonCountLabel(hydrated, weekly.thisWeek.lessons, weekly.weekStart)).toBe('5');
+    let changes = 0;
+    const unsubscribe = store.subscribeLearningChanges(() => { changes++; });
+    // Applying another same-owner snapshot must not synthesize local completion events.
+    await store.applySyncedLearningState(current => ({
+      ...current,
+      lessons: { ...current.lessons, 'u1l2': { best: 1, times: 9, at: lesson.at } },
+    }));
+    expect(changes).toBe(0);
+    expect(store.getLearningState().lessonsByDay).toEqual({ '2026-12-24': 2, '2026-12-26': 3 });
+    const date = new Date(2026, 11, 26, 12);
+    store.completeLesson('u1l1', score, date);
+    store.completeLesson('u1l1', { total: 0, firstTryCorrect: 0 }, date); // genuinely finished teaching-only lesson
+    expect(store.getLearningState().lessonsByDay).toEqual({ '2026-12-24': 2, '2026-12-26': 5 });
+    expect(store.getLearningState().xpByDay['2026-12-26']).toBe(25);
+    expect(store.getLearningState().lessonQuestDay).toBe('2026-12-24');
+    expect(changes).toBe(2);
+    unsubscribe();
+    await flush();
+    const reloaded = await loadHydratedStore();
+    expect(reloaded.getLearningState().lessonsByDay).toEqual({ '2026-12-24': 2, '2026-12-26': 5 });
+    expect(reloaded.getLearningState().lessonQuestDay).toBe('2026-12-24');
+    await reloaded.resetLearningState();
+    expect(reloaded.getLearningState().lessonsByDay).toEqual({});
+    expect(reloaded.getLearningState().lessonsByDaySince).toBeUndefined();
+    expect(reloaded.getLearningState().lessonQuestDay).toBeUndefined();
+    expect(reloaded.getLearningState().xpByDay).toEqual({});
+  });
+
+  it('old RN record missing a daily ledger stays unknown instead of inventing times from the last completion', async () => {
+    const store = await loadHydratedStore({ lessonsDone: 5, lessons: { u1l1: lesson } });
+    expect(store.getLearningState().lessonsByDay).toBeUndefined();
+    expect(store.getLearningState().lessons.u1l1.times).toBe(5);
+    expect(store.lessonCountLabel(store.getLearningState(), 0, '2026-12-21')).toBe('—');
+    expect(store.getLearningState().lessonQuestDay).toBeUndefined();
+    store.completeLesson('u1l1', score, new Date(2026, 11, 26, 12));
+    expect(store.getLearningState().lessonsByDay).toEqual({ '2026-12-26': 1 });
+    expect(store.getLearningState().lessonsByDaySince).toBe('2026-12-26');
+    expect(store.lessonCountLabel(store.getLearningState(), 1, '2026-12-21')).toBe('≥1');
+    expect(store.lessonCountLabel(store.getLearningState(), 0, '2026-12-14')).toBe('—');
+    expect(store.lessonCountLabel(store.getLearningState(), 1, '2026-12-26')).toBe('≥1');
+    expect(store.lessonCountLabel(store.getLearningState(), 0, '2026-12-27')).toBe('0');
+    await flush();
+    const reloaded = await loadHydratedStore();
+    expect(reloaded.getLearningState().lessonsByDaySince).toBe('2026-12-26');
+    expect(reloaded.getLearningState().lessons.u1l1.times).toBe(6);
+  });
+
+  it('normalizes invalid daily entries, retains only the latest 70 actual date counts and increments without reconstruction', async () => {
+    const formatDay = loadStore().dayKey;
+    const ledger: Record<string, unknown> = Object.fromEntries(Array.from({ length: 71 }, (_, i) => [
+      formatDay(new Date(2026, 0, 1 + i, 12)), i + 1,
+    ]));
+    ledger.invalid = 10;
+    ledger['2026-02-30'] = 8;
+    ledger['2026-12-20'] = -1;
+    ledger['2026-12-21'] = 1.5;
+    const store = await loadHydratedStore({ lessonsDone: 71, lessonsByDay: ledger as Record<string, number> });
+    const days = store.getLearningState().lessonsByDay!;
+    expect(Object.keys(days)).toHaveLength(70);
+    expect(days['2026-01-01']).toBeUndefined();
+    expect(days['2026-01-02']).toBe(2);
+    expect(days.invalid).toBeUndefined();
+    expect(days['2026-02-30']).toBeUndefined();
+    expect(days['2026-12-20']).toBeUndefined();
+    expect(days['2026-12-21']).toBeUndefined();
+    store.completeLesson('u1l1', score, new Date(2026, 3, 15, 12));
+    expect(Object.keys(store.getLearningState().lessonsByDay!)).toHaveLength(70);
+    expect(store.getLearningState().lessonsByDay!['2026-01-02']).toBeUndefined();
+    expect(store.getLearningState().lessonsByDay!['2026-04-15']).toBe(1);
+  });
+
+  it('quest lesson and path bits require an eligible reviewed non-intro ordinary completion with actual scored items', async () => {
+    const store = await loadHydratedStore();
+    const unit = getCourse().units.find(u => u.reviewed && u.group !== 'intro' && u.lessons.some(l => !l.roleplay))!;
+    const ordinary = unit.lessons.find(l => !l.roleplay)!;
+    const day = new Date(2026, 11, 26, 12);
+    store.completeLesson('u1l1', score, day);
+    expect(store.getLearningState().lessonQuestDay).toBeUndefined();
+    store.completeLesson(ordinary.id, { total: 0, firstTryCorrect: 0 }, day, { unitId: unit.id });
+    expect(store.getLearningState().lessonQuestDay).toBeUndefined();
+    store.completeLesson(ordinary.id, score, day, { unitId: 'not-this-unit' });
+    expect(store.getLearningState().lessonQuestDay).toBeUndefined();
+    store.completeLesson(ordinary.id, score, day, { unitId: unit.id });
+    expect(store.getLearningState().lessonQuestDay).toBe('2026-12-26');
+    // A repeat does not fabricate the path-advance bit.
+    expect(store.getLearningState().advancedQuestDay).toBeUndefined();
+    const next = unit.lessons.find(l => !l.roleplay && l.id !== ordinary.id && l.id !== 'u1l1');
+    expect(next).toBeDefined();
+    store.completeLesson(next!.id, score, new Date(2026, 11, 27, 12), { unitId: unit.id });
+    expect(store.getLearningState().advancedQuestDay).toBe('2026-12-27');
+    store.completeLesson(ordinary.id, score, new Date(2026, 11, 25, 12), { unitId: unit.id });
+    expect(store.getLearningState().lessonQuestDay).toBe('2026-12-27');
+  });
+});
+
 describe('learningStore – pure helpers vs web gamification/state', () => {
   it('dayKey formats local YYYY-MM-DD with zero padding', () => {
     const store = loadStore();

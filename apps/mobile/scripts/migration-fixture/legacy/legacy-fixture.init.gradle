@@ -1,0 +1,22 @@
+// Test-only Gradle init script: real legacy Capacitor app, distinct fixture application ID.
+// Never consult any user's signing configuration; CI supplies an intentionally absent path.
+if (System.getenv('GITHUB_ACTIONS') != 'true' || System.getenv('CUTIT_SYNTHETIC_MIGRATION_FIXTURE') != '1') {
+    throw new GradleException('Only the disposable CI migration fixture may use this init script')
+}
+def runnerTemp = new File(System.getenv('RUNNER_TEMP') ?: '').canonicalFile
+def signingProps = new File(System.getenv('BECUTIT_SIGNING_PROPERTIES') ?: '').canonicalFile
+if (!runnerTemp.isDirectory() || !signingProps.toPath().startsWith(runnerTemp.toPath()) || signingProps.exists()) {
+    throw new GradleException('Fixture must set an absent BECUTIT_SIGNING_PROPERTIES path inside RUNNER_TEMP')
+}
+gradle.beforeProject { p ->
+    if (p.path == ':app') {
+        p.plugins.withId('com.android.application') {
+            p.androidComponents.finalizeDsl { android ->
+                android.defaultConfig.applicationId = 'vn.edu.uit.becutit.migrationfixture'
+                // Keep the old app's actual versionCode; runner independently validates increase.
+                android.buildTypes.debug.signingConfig = null
+                android.buildTypes.release.signingConfig = null
+            }
+        }
+    }
+}

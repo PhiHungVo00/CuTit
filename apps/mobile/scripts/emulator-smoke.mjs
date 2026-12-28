@@ -367,12 +367,17 @@ async function captureStep(name, action, { waitMs = 1_500, skipIf } = {}) {
   }
 }
 
-async function openExperiments(targetId) {
+async function openExperiments(targetId, stage = () => {}) {
+  stage('home');
   await home();
+  stage('profile-tab');
   await tap('tab-profile');
+  stage('profile-screen');
   await element('profile-scroll');
   if (targetId) {
+    stage('qa-toggle');
     await tapNode('Debug QA', await scrollToId('debug-qa-open'));
+    stage('qa-route');
     await scrollToId(targetId);
   }
 }
@@ -547,19 +552,27 @@ async function printSafeAuthTrace() {
   } catch { console.error('SMOKE_AUTH trace unavailable'); }
 }
 
-async function recordMicrophone(saveScreenshot) {
+async function recordMicrophone(saveScreenshot, stage = () => {}) {
+  stage('permission');
   shell('pm', 'grant', appId, 'android.permission.RECORD_AUDIO');
-  await openExperiments('nav-record');
+  await openExperiments('nav-record', stage);
+  stage('nav-record-tap');
   await tap('nav-record');
   // Bắt đầu lượt ghi mới với logcat sạch. Không được dùng PCM của preflight/lượt trước.
+  stage('clear-log');
   adb('logcat', '-c');
+  stage('toggle-start');
   await tap('record-toggle');
   const stop = node => node['content-desc'] === 'Dừng ghi âm';
+  stage('recording-state');
   await element('record-toggle', stop);
   await delay(3_000);
+  stage('toggle-stop');
   await tap('record-toggle', stop);
+  stage('result');
   await element('record-result');
   if (saveScreenshot) await screenshot('05-ghi-am');
+  stage('metrics');
   const recording = await waitFor('log CuTitRecord', () =>
     Array.from(logcat('CuTitRecord:I', '*:S').matchAll(
       /sampleRate=(\d+) channels=(\d+) bits(?:PerSample)?=(\d+) durationMs=([\d.]+) bytes=(\d+) rms=([0-9.Ee+-]+)/g,
@@ -585,6 +598,37 @@ function ranchuReadFailures(logs) {
   ).length;
 }
 
+function preflightUiEvidence(nodes) {
+  const knownIds = ['tab-learn', 'tab-profile', 'profile-scroll', 'debug-qa-open',
+    'nav-record', 'record-toggle', 'record-result', 'bubble-dismiss'];
+  const flags = knownIds.map(id => [id, Boolean(findId(nodes, id))]);
+  const auth = ['login-username', 'login-password', 'login-register', 'login-submit', 'login-status']
+    .some(id => Boolean(findId(nodes, id))) ||
+    nodes.some(node => node.password === 'true' || node.class === 'android.widget.EditText') ||
+    hasRecoveryCode(nodes);
+  const recordError = nodes.some(node =>
+    ['Ghi âm thất bại', 'Recording failed'].includes(node.text));
+  return { flags, auth, recordError, safeScreenshot: !auth && flags.some(([, present]) => present) };
+}
+
+async function printPreflightFailureEvidence() {
+  // AVD mới, chỉ app fixture chưa từng nhập tài khoản. Chỉ in boolean và số lỗi HAL.
+  try {
+    const evidence = preflightUiEvidence(ui({ fresh: true }));
+    console.error('SMOKE_MIC_PREFLIGHT UI ' + evidence.flags.map(([id, present]) =>
+      id + '=' + present).join(' ') + ' recordError=' + evidence.recordError + ' authFields=' + evidence.auth);
+    if (evidence.safeScreenshot) {
+      const attempt = process.env.CUTIT_MIC_PREFLIGHT_ATTEMPT === '2' ? '2' : '1';
+      await screenshot('preflight-mic-' + attempt + '-failure');
+    }
+  } catch { console.error('SMOKE_MIC_PREFLIGHT UI unavailable'); }
+  try {
+    const failures = ranchuReadFailures(adb('logcat', '-d', '-v', 'brief',
+      'android.hardware.audio@7.1-impl.ranchu:E', '*:S').toString());
+    console.error('SMOKE_MIC_PREFLIGHT failureRanchuReadFailures=' + failures);
+  } catch { console.error('SMOKE_MIC_PREFLIGHT HAL trace unavailable'); }
+}
+
 async function microphonePreflight() {
   // Chỉ dùng trên máy ảo CI mới được tạo cho workflow này; không đụng AVD local/thiết bị thật.
   assert(process.env.GITHUB_ACTIONS === 'true' && process.platform === 'linux' &&
@@ -602,9 +646,12 @@ async function microphonePreflight() {
     stage = 'wake';
     shell('input', 'keyevent', 'KEYCODE_WAKEUP');
     shell('wm', 'dismiss-keyguard');
-    stage = 'record';
+    stage = 'record-init';
     adb('logcat', '-c');
-    const rms = await recordMicrophone(false);
+    const rms = await recordMicrophone(false, name => {
+      stage = 'record-' + name;
+      console.log('SMOKE_MIC_PREFLIGHT stage=' + stage);
+    });
     if (rms < 0.001) {
       // Chỉ phân loại lỗi hạ tầng nếu PCM thật đúng format/thời lượng nhưng im
       // lặng và chính audio HAL của emulator báo lỗi đọc PCM trong lượt này.
@@ -623,7 +670,13 @@ async function microphonePreflight() {
     }
   } catch {
     console.error('SMOKE_MIC_PREFLIGHT FAIL stage=' + stage);
+    // Lỗi UI/record không phải HAL đã xác nhận. Chỉ có thể tiếp tục lấy bằng chứng
+    // smoke chính nếu dọn sạch app fixture thành công; cuối job vẫn bắt buộc đỏ.
+    if (installed && stage.startsWith('record-')) exitCode = 43;
   } finally {
+    if (installed && stage.startsWith('record-') && exitCode !== 0) {
+      await printPreflightFailureEvidence();
+    }
     if (installed) {
       try {
         shell('am', 'force-stop', appId);
@@ -631,7 +684,7 @@ async function microphonePreflight() {
         assert(adb('uninstall', appId).toString().trim() === 'Success');
         shell('rm', '-f', dumpPath);
         // Đã ghi số liệu preflight ra stdout; xóa log thiết bị trước smoke chính.
-        if (exitCode === 0) adb('logcat', '-c');
+        if (exitCode === 0 || exitCode === 43) adb('logcat', '-c');
       } catch {
         console.error('SMOKE_MIC_PREFLIGHT FAIL stage=cleanup');
         exitCode = 1;
@@ -639,6 +692,7 @@ async function microphonePreflight() {
     }
   }
   if (exitCode === 0) console.log('SMOKE_MIC_PREFLIGHT PASS');
+  if (exitCode === 43) console.error('SMOKE_MIC_PREFLIGHT FAILED_WITH_CLEAN_APP');
   return exitCode;
 }
 

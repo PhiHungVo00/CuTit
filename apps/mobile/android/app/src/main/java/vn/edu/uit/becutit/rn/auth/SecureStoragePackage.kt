@@ -19,6 +19,7 @@ import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReactContextBaseJavaModule
 import com.facebook.react.bridge.ReactMethod
 import com.facebook.react.uimanager.ViewManager
+import org.json.JSONObject
 import java.security.InvalidAlgorithmParameterException
 import java.security.InvalidKeyException
 import java.security.KeyStore
@@ -32,6 +33,7 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 import vn.edu.uit.becutit.rn.BuildConfig
+import vn.edu.uit.becutit.rn.migration.LegacyMigrationPolicy
 
 class SecureStoragePackage : ReactPackage {
     override fun createNativeModules(reactContext: ReactApplicationContext): List<NativeModule> =
@@ -131,7 +133,54 @@ class SecureStorageModule(private val context: ReactApplicationContext) :
     }
 
     private fun requireValidKey(key: String) {
-        require(key.isNotBlank() && !key.startsWith(RESET_PREFIX)) { "Invalid storage key" }
+        require(key.isNotBlank() && !key.startsWith(RESET_PREFIX) && key != LEGACY_RECEIPT) { "Invalid storage key" }
+    }
+
+    // Internal-only migration, sharing the existing storage lock, key alias and AES-GCM AAD.
+    // Inspecting a target for migration never invokes the normal corrupt-entry/key reset path.
+    internal fun legacySessionState(owner: String, credential: String): LegacyMigrationPolicy.TargetState = synchronized(lock) {
+        val exists = prefs.contains(AUTH_KEY)
+        val reset = prefs.getBoolean(RESET_PREFIX + AUTH_KEY, false)
+        val receipt = prefs.getString(LEGACY_RECEIPT, null)
+        val exact = if (exists && !reset && receipt == owner) {
+            runCatching { decrypt(AUTH_KEY, checkNotNull(prefs.getString(AUTH_KEY, null))) == credential }.getOrDefault(false)
+        } else false
+        LegacyMigrationPolicy.targetState(exists, reset, receipt, owner, exact)
+    }
+
+    internal fun installLegacySession(owner: String, credential: String) = synchronized(lock) {
+        when (legacySessionState(owner, credential)) {
+            LegacyMigrationPolicy.TargetState.INSTALLED -> Unit
+            LegacyMigrationPolicy.TargetState.CONFLICT -> error("Legacy session target unavailable")
+            LegacyMigrationPolicy.TargetState.EMPTY -> {
+                val encrypted = encrypt(AUTH_KEY, credential)
+                // The non-public receipt and encrypted auth are durable in one commit. A logout
+                // removes only auth; the receipt prevents replay even if the outer journal is pending.
+                check(prefs.edit().putString(AUTH_KEY, encrypted).putString(LEGACY_RECEIPT, owner).commit())
+                check(legacySessionState(owner, credential) == LegacyMigrationPolicy.TargetState.INSTALLED)
+            }
+        }
+    }
+
+    // Hold the existing auth lock for the narrow owner-bound managed-media operation. No raw
+    // credential is returned or logged; never reset the key or repair a session here.
+    internal fun <T> withVerifiedOwner(owner: String, action: () -> T): T = synchronized(lock) {
+        check(LegacyMigrationPolicy.validOwner(owner) && !prefs.getBoolean(RESET_PREFIX + AUTH_KEY, false))
+        val stored = checkNotNull(prefs.getString(AUTH_KEY, null))
+        val auth = JSONObject(decrypt(AUTH_KEY, stored))
+        check(auth.opt("userId") == owner && (auth.opt("refreshToken") as? String)?.length?.let { it in 20..200 } == true)
+        action()
+    }
+
+    private fun decrypt(key: String, stored: String): String {
+        val parts = stored.split(':', limit = 2)
+        if (parts.size != 2) throw IllegalArgumentException("Malformed secure storage entry")
+        val iv = decode(parts[0])
+        val data = decode(parts[1])
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.DECRYPT_MODE, secretKey(false), GCMParameterSpec(128, iv))
+        cipher.updateAAD(key.toByteArray(Charsets.UTF_8))
+        return String(cipher.doFinal(data), Charsets.UTF_8)
     }
 
     @ReactMethod
@@ -145,14 +194,7 @@ class SecureStorageModule(private val context: ReactApplicationContext) :
             return@runStorage null
         }
         try {
-            val parts = stored.split(':', limit = 2)
-            if (parts.size != 2) throw IllegalArgumentException("Malformed secure storage entry")
-            val iv = decode(parts[0])
-            val data = decode(parts[1])
-            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-            cipher.init(Cipher.DECRYPT_MODE, secretKey(false), GCMParameterSpec(128, iv))
-            cipher.updateAAD(key.toByteArray(Charsets.UTF_8))
-            String(cipher.doFinal(data), Charsets.UTF_8)
+            decrypt(key, stored)
         } catch (err: Exception) {
             when {
                 isPermanentKeyError(err) || isPermanentDecryptError(err) -> {
@@ -230,6 +272,8 @@ class SecureStorageModule(private val context: ReactApplicationContext) :
 
     private companion object {
         const val KEY_ALIAS = "cutit_session_v1"
+        const val AUTH_KEY = "becutit.auth"
+        const val LEGACY_RECEIPT = "__cutit_legacy_import_receipt_v1__"
         const val RESET_PREFIX = "__corrupt_reset__:"
         val lock = Any()
     }

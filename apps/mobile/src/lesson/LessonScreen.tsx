@@ -24,6 +24,7 @@ import {
 import {
   findLesson,
   findWord,
+  isIntroUnit,
   lessonSupported,
   type ToneId,
 } from './contentData';
@@ -35,6 +36,7 @@ import {
 } from './learningStore';
 import { refKey, resumePending, summarizeSession, type SessionState } from './lessonSession';
 import { SessionRunner, type SessionOutcome } from './SessionRunner';
+import { DAILY_QUEST_PREVIEW } from './DailyQuestReview';
 
 const cutitWave = require('../assets/cutit/cutit-chao.webp');
 const cutitHappy = require('../assets/cutit/cutit-an-mung.webp');
@@ -242,7 +244,9 @@ export function LessonScreen({
       });
       return;
     }
-    const saved = completeLesson(lessonId, outcome);
+    const quest = DAILY_QUEST_PREVIEW && unit.reviewed && !isIntroUnit(unit) && !lesson.roleplay
+      ? { unitId: unit.id } : undefined;
+    const saved = completeLesson(lessonId, outcome, undefined, quest);
     setResult({ ...outcome, ...saved });
   };
 

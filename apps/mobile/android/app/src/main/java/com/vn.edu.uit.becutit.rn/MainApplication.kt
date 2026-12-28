@@ -15,6 +15,8 @@ import vn.edu.uit.becutit.rn.avatar.ChibiAvatarPackage
 import vn.edu.uit.becutit.rn.audio.PlaybackPackage
 import vn.edu.uit.becutit.rn.live.LiveMediaPackage
 import vn.edu.uit.becutit.rn.media.MediaPickerPackage
+import vn.edu.uit.becutit.rn.media.OutboxMediaPackage
+import vn.edu.uit.becutit.rn.migration.LegacyMigrationPackage
 import vn.edu.uit.becutit.rn.push.PushPackage
 import vn.edu.uit.becutit.rn.record.PcmRecordPackage
 import vn.edu.uit.becutit.rn.study.StudyRemindersPackage
@@ -27,6 +29,7 @@ class MainApplication : Application(), ReactApplication {
       packageList =
         PackageList(this).packages.apply {
           add(SecureStoragePackage())
+          add(LegacyMigrationPackage())
           add(GoogleSignInPackage())
           add(AccountExportPackage())
           add(StudyRemindersPackage())
@@ -36,6 +39,7 @@ class MainApplication : Application(), ReactApplication {
           add(CallAudioPackage())
           add(ChibiAvatarPackage())
           add(MediaPickerPackage())
+          add(OutboxMediaPackage())
           add(LiveMediaPackage())
           add(PushPackage())
           // Packages that cannot be autolinked yet can be added manually here, for example:

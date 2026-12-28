@@ -27,6 +27,16 @@ export interface SessionState {
   off: HoldKind[];
   done: boolean;
   maxRetries: number;
+  /** Chỉ có ở bài dở Capacitor đã kiểm nội dung/owner; giữ seed đề cũ, không phải proof XP. */
+  legacySeedKey?: string;
+  /** Các thanh thực sự đã sai trước nâng cấp và các lần làm tiếp. */
+  legacyWeakTones?: string[];
+}
+
+/** Seed chính xác do TestOutScreen Web cũ lưu: unitId-test-attempt. */
+export function validLegacyTestSeed(unitId: string, value: unknown): value is string {
+  const prefix = unitId + '-test-';
+  return typeof value === 'string' && value.startsWith(prefix) && /^(0|[1-9][0-9]{0,8})$/.test(value.slice(prefix.length));
 }
 
 export function refKey(ref: ExerciseRef): string {
