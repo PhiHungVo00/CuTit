@@ -263,7 +263,9 @@ function kindOf(status: number, code: string | undefined): AdminErrorKind {
 }
 
 export function createAdminClient(baseUrl: string, opts: AdminClientOptions = {}): AdminClient & { learnerContent: AdminLearnerContentClient } {
-  const root = baseUrl.replace(/\/+$/, '');
+  let rootEnd = baseUrl.length;
+  while (rootEnd > 0 && baseUrl.charCodeAt(rootEnd - 1) === 47) rootEnd -= 1;
+  const root = baseUrl.slice(0, rootEnd);
   const doFetch: typeof fetch = opts.fetch ?? ((input, init) => fetch(input, init));
   const timeoutMs = opts.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   let access: string | null = null;

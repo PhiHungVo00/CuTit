@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto';
+import { createReadStream } from 'node:fs';
 import { extname } from 'node:path';
+import type { Readable } from 'node:stream';
 import { and, count, eq, gt, inArray, sql } from 'drizzle-orm';
 import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
 import {
@@ -20,7 +22,8 @@ import { CONTENT_LIMITS, contentBytesRemaining, lockContentStorage } from '../..
 import { acceptImport, ImportAcceptError } from '../../services/content/import/accept.js';
 import { exportContent } from '../../services/content/import/export.js';
 import { importTemplate } from '../../services/content/import/templates.js';
-import { ImportReadError, importBlobKey, importByteLimit, type ImportPreview } from '../../services/content/import/types.js';
+import { ImportReadError, importBlobKey, type ImportPreview } from '../../services/content/import/types.js';
+import { createImportUploadStage, discardImportRest, type ImportUploadLimiter } from '../../services/content/import/uploadStaging.js';
 import { WorkflowError } from '../../services/content/workflow.js';
 import type { Guard } from './feedback.js';
 
@@ -36,7 +39,7 @@ const contentTypes: Record<ContentImportFormat, string> = {
   txt: 'text/plain; charset=utf-8',
 };
 
-export const adminContentImportRoutes: FastifyPluginAsync<RouteDeps & { guard: Guard }> = async (server, { settings, db, audit, blob, guard, clock, config, contentJobs }) => {
+export const adminContentImportRoutes: FastifyPluginAsync<RouteDeps & { guard: Guard; uploads: ImportUploadLimiter }> = async (server, { settings, db, audit, blob, guard, clock, config, contentJobs, uploads }) => {
   const edit = guard(['editor', 'reviewer']);
   const aiImportLimit = config.CONTENT_AI_IMPORT_PER_EDITOR_PER_DAY;
   async function aiImportQuotaReached(query: Db | Tx, userId: string, now: Date) {
@@ -60,11 +63,22 @@ export const adminContentImportRoutes: FastifyPluginAsync<RouteDeps & { guard: G
     if (!req.isMultipart()) return reply.status(415).send({ error: 'unsupported_media_type' });
     const id = randomUUID();
     const userId = req.admin!.userId;
-    let input: import('node:stream').Readable | undefined;
+    const release = uploads.tryAcquire(userId);
+    if (!release) {
+      discardImportRest(req);
+      return reply.header('connection', 'close').status(429).send({ error: 'import_queue_full' });
+    }
+    let input: Readable | undefined;
+    const staged = createImportUploadStage();
     let sourceKey: string | undefined;
     let queued = false;
     const capBytes = config.CONTENT_BLOB_CAP_MB * 1024 ** 2;
     try {
+      // Kiểm nhanh không khóa trước khi nhận nội dung tệp; vẫn kiểm lại trong khóa kho bên dưới.
+      if (await importQueueFull(await db.get(), userId)) {
+        discardImportRest(req);
+        return reply.header('connection', 'close').status(429).send({ error: 'import_queue_full' });
+      }
       const parts = multipartParts(req, reply, CONTENT_LIMITS.zipBytes + MULTIPART_OVERHEAD_BYTES, {
         throwFileSizeLimit: false,
         limits: { fileSize: CONTENT_LIMITS.zipBytes + 1, files: 1, fields: 0, parts: 2 },
@@ -91,6 +105,14 @@ export const adminContentImportRoutes: FastifyPluginAsync<RouteDeps & { guard: G
             return reply.status(429).send({ error: ContentImportAiQuotaError });
           }
         }
+        if (!(await contentBytesRemaining(blob, capBytes))) {
+          part.file.resume();
+          return reply.status(507).send({ error: 'content_storage_full' });
+        }
+        const { tempFile, bytes, fileLimit } = await staged.stage(part.file, id, format.data);
+        // Đọc hết multipart trước khi khóa kho để phát hiện tệp hoặc trường dư.
+        if (!(await parts.next()).done) throw new BlobError(400, 'invalid_request', 'Tệp nhập không hợp lệ');
+
         const d = await db.get();
         const admission = await d.transaction(async (tx) => {
           await lockContentStorage(tx);
@@ -98,21 +120,20 @@ export const adminContentImportRoutes: FastifyPluginAsync<RouteDeps & { guard: G
           if (ai && await aiImportQuotaReached(tx, userId, now)) return ContentImportAiQuotaError;
           if (await importQueueFull(tx, userId)) return 'import_queue_full';
           const remaining = await contentBytesRemaining(blob, capBytes);
-          if (!remaining) throw new BlobError(507, 'content_storage_full', 'Kho tệp nội dung đã đầy');
-          const fileLimit = importByteLimit(format.data);
+          if (!remaining || bytes > remaining) throw new BlobError(507, 'content_storage_full', 'Kho tệp nội dung đã đầy');
           const key = importBlobKey(id, format.data);
           sourceKey = key;
+          const fileStream = createReadStream(tempFile);
           try {
-            await blob.put(key, part.file, { contentType: contentTypes[format.data], maxBytes: Math.min(remaining, fileLimit) });
+            await blob.put(key, fileStream, { contentType: contentTypes[format.data], maxBytes: Math.min(remaining, fileLimit) });
           } catch (error) {
             if (error instanceof BlobTooLargeError && remaining < fileLimit) {
               throw new BlobError(507, 'content_storage_full', 'Kho tệp nội dung đã đầy');
             }
             throw error;
+          } finally {
+            fileStream.destroy();
           }
-          if (part.file.truncated) throw new BlobTooLargeError(fileLimit);
-          // Đọc hết multipart trước khi tạo việc để phát hiện tệp hoặc trường dư.
-          if (!(await parts.next()).done) throw new BlobError(400, 'invalid_request', 'Tệp nhập không hợp lệ');
           await tx.insert(jobs).values({
             id, kind: 'import', status: 'queued', payload: { format: format.data, name: part.filename },
             createdBy: userId, createdAt: now, updatedAt: now,
@@ -120,10 +141,7 @@ export const adminContentImportRoutes: FastifyPluginAsync<RouteDeps & { guard: G
           await insertAdminAudit(tx, { ...auditContext(req, id), action: 'content.import.queue' });
           return null;
         }, { isolationLevel: 'read committed' });
-        if (admission) {
-          part.file.resume();
-          return reply.status(429).send({ error: admission });
-        }
+        if (admission) return reply.status(429).send({ error: admission });
         queued = true;
         contentJobs?.wake();
         return reply.status(202).send(respond(ContentImportJobIdSchema, { jobId: id }));
@@ -138,7 +156,9 @@ export const adminContentImportRoutes: FastifyPluginAsync<RouteDeps & { guard: G
       }
       throw err;
     } finally {
+      release();
       input?.resume();
+      await staged.cleanup(req.log, id);
       if (sourceKey && !queued) {
         const key = sourceKey;
         try {
