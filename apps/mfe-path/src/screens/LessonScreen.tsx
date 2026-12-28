@@ -1,12 +1,12 @@
 import { lazy, Suspense, useState, type ReactNode } from 'react';
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
-import { getCourse, dialogueForUnit, findLesson, findWord, isIntroUnit, lessonSupported, packDialect, PitchReferenceFlyweight, type ToneId } from '@vietlearning/content';
+import { getCourse, findLesson, findWord, isIntroUnit, lessonSupported, packDialect, PitchReferenceFlyweight, type ToneId } from '@vietlearning/content';
 import { useLearner, useUiLanguage } from '@vietlearning/state';
 import { progressStore, useProgress } from '@vietlearning/state/progress';
 import { useT } from '../i18n';
 import { nextLesson } from '../path/pathModel';
 import { lessonHref } from '../path/lessonHref';
-import { defaultVisible, draftsEnabled, unitVisible } from '../path/visibility';
+import { defaultVisible, dialogueForLesson, draftsEnabled, isInactive, unitVisible } from '../path/visibility';
 import { syncReminders } from '../motivation/reminders';
 import { SessionRunner, type SessionOutcome } from '../session/SessionRunner';
 import { withTeachCards } from '../session/teachCards';
@@ -51,16 +51,17 @@ function LessonBody({ lessonId }: { lessonId: string }) {
   const testedOut = useProgress((s) => s.testedOut);
   const dialect = useLearner((s) => s.preferences.dialect);
   const skipIntro = useLearner((s) => s.profile.skipIntro);
-  const unitId = found && unitVisible(found.unit) ? found.unit.id : undefined;
+  const unitId = found && !isInactive(found.lesson) && unitVisible(found.unit) ? found.unit.id : undefined;
   const audioDialect = found ? packDialect(found.unit, dialect) : dialect;
   useSessionPacks(unitId, audioDialect);
 
   // Bài cần bản app mới hơn: chặn cả URL đã lưu và link cũ, không dựng phiên (SessionRunner/buildItem không chạy)
-  if (found && !lessonSupported(lessonId)) return <NeedsUpdate />;
+  if (found && !isInactive(found.unit) && !isInactive(found.lesson) && !lessonSupported(lessonId)) return <NeedsUpdate />;
   if (!found || !unitId) return <MissingLesson />;
   const { unit, lesson } = found;
   // Tình huống cuối unit: chỉ mở khi có kịch bản đã duyệt (hoặc nháp ở bản dev); không thì về lộ trình, không treo phiên rỗng
-  if (lesson.roleplay && !defaultVisible(lesson)) return <Navigate replace to="/" />;
+  const dialogue = dialogueForLesson(unit.id, lesson, draftsEnabled());
+  if (lesson.roleplay && !dialogue) return <Navigate replace to="/" />;
   const lessonTitle = en ? lesson.titleEn : lesson.title;
   const finish = (outcome: SessionOutcome, playSound = true) => {
     // pending = 0 mà total = 0 và có câu bị bỏ: chưa câu nào được chấm, cũng không tính là xong.
@@ -75,12 +76,11 @@ function LessonBody({ lessonId }: { lessonId: string }) {
     void syncReminders().catch(() => undefined);
   };
 
-  const dialogue = lesson.roleplay ? dialogueForUnit(unit.id, { includeUnreviewed: draftsEnabled() }) : undefined;
   if (lesson.roleplay && dialogue && (!result || !summaryShown)) {
     return (
       <Page>
         <Suspense fallback={null}>
-          <LessonDialogue dialogue={dialogue} onDone={(outcome) => finish(outcome, false)} onSeeSummary={result ? () => setSummaryShown(true) : undefined} />
+          <LessonDialogue dialogue={dialogue} lesson={lesson} onDone={(outcome) => finish(outcome, false)} onSeeSummary={result ? () => setSummaryShown(true) : undefined} />
         </Suspense>
       </Page>
     );

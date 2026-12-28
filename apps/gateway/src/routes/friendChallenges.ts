@@ -7,7 +7,7 @@ import { parseOr400, respond } from '../lib/validate.js';
 import { requireUserId } from '../pipeline/RequestPipeline.js';
 import { changeChallenge, listChallenges } from '../services/social/friendChallenges.js';
 
-export const friendChallengeRoutes: FastifyPluginAsync<RouteDeps> = async (server, { settings, db, config, clock }) => {
+export const friendChallengeRoutes: FastifyPluginAsync<RouteDeps> = async (server, { settings, db, clock }) => {
   server.addHook('onRequest', async (_req, reply) => {
     if (!(await settings.enabled('friendChallenges'))) return reply.callNotFound();
   });
@@ -17,7 +17,7 @@ export const friendChallengeRoutes: FastifyPluginAsync<RouteDeps> = async (serve
     return respond(FriendChallengesSchema, await listChallenges(await db.get(), user, clock()));
   });
 
-  const limits = { rateLimit: { max: config.FRIEND_INVITE_RATE_LIMIT_PER_MINUTE, timeWindow: '1 minute' } };
+  const limits = { rateLimit: { max: async () => (await settings.read()).effective.FRIEND_INVITE_RATE_LIMIT_PER_MINUTE, timeWindow: '1 minute' } };
   server.post('/friend-challenges/:friendshipId', { config: limits }, async (req, reply) => {
     reply.header('Cache-Control', 'private, no-store');
     const user = requireUserId(req);
