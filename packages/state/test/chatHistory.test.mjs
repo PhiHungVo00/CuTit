@@ -8,6 +8,7 @@ import {
   listConversations,
   createConversation,
   appendMessage,
+  promoteFailedUser,
   recentMessages,
   renameConversation,
   setSummary,
@@ -89,6 +90,34 @@ test('userTurnsSinceSummary tăng theo tin user, về 0 khi setSummary', async (
   const after = (await listConversations())[0];
   assert.equal(after.userTurnsSinceSummary, 0);
   assert.equal(after.summary, 'tóm tắt');
+});
+
+test('giữ tin chưa có AI thật, gửi lại thành công chỉ đổi đúng tin và đếm một lần', async () => {
+  await deleteAll();
+  const c = await createConversation({});
+  const other = await createConversation({});
+  const failed = await appendMessage({ ...msg(c.id, 'chữ người học'), status: 'failed' });
+  const tutor = await appendMessage(msg(c.id, 'lời thật cũ', 'tutor'));
+  const get = async () => (await listConversations()).find((x) => x.id === c.id);
+  assert.equal((await get()).title, 'chữ người học');
+  assert.equal((await get()).userTurnsSinceSummary, 0);
+  assert.equal(await promoteFailedUser(other.id, failed.id), false);
+  assert.equal(await promoteFailedUser(c.id, tutor.id), false);
+  assert.equal(await promoteFailedUser(c.id, 'missing'), false);
+  assert.equal((await get()).userTurnsSinceSummary, 0);
+  assert.deepEqual(await Promise.all([promoteFailedUser(c.id, failed.id), promoteFailedUser(c.id, failed.id)]), [true, true]);
+  const rows = await recentMessages(c.id, 10);
+  assert.equal(rows.length, 2);
+  const same = rows.find((x) => x.id === failed.id);
+  assert.equal(same.text, 'chữ người học');
+  assert.equal(same.status, 'sent');
+  assert.equal((await get()).userTurnsSinceSummary, 1);
+  await appendMessage(msg(c.id, 'tin mới thật'));
+  assert.equal((await get()).userTurnsSinceSummary, 2);
+  await setSummary(c.id, 'chỉ tóm tắt lượt thật');
+  await appendMessage({ ...msg(c.id, 'chưa có AI'), status: 'failed' });
+  assert.equal((await get()).userTurnsSinceSummary, 0);
+  assert.equal((await get()).summary, 'chỉ tóm tắt lượt thật');
 });
 
 test('danh sách: cuộc mới cập nhật nhất trước', async () => {
