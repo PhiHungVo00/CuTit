@@ -4,9 +4,9 @@
  */
 import { lazy, memo, Suspense } from 'react';
 import type { CardChat } from './InteractiveBlockView';
-import { Button, Icon } from '@vietlearning/ui';
+import { Button } from '@vietlearning/ui';
 import { CU_CAST } from '@vietlearning/ui/cu';
-import { SlowListen, say as sayAt } from '../listen';
+import { ListenControls } from '../listen';
 import { AgentBlockView } from './AgentBlockView';
 import type { ChatMessage } from './useChatSession';
 import { useT } from '../i18n';
@@ -60,13 +60,7 @@ export const MessageBubble = memo(function MessageBubble({ message: m, tutorName
           <span lang="vi">{m.text || (m.pending ? '…' : '')}</span>
         </div>
         {!m.pending && m.text && (
-          <div className="flex gap-2 self-start">
-            <Button variant="secondary" onClick={() => void sayAt(m.text, BASE)}>
-              <Icon name="loa" size={18} />
-              {t('listen')}
-            </Button>
-            <SlowListen text={m.text} base={BASE} className="min-h-11 min-w-11 rounded-xl border border-line bg-surface-2 px-3 text-base" />
-          </div>
+          <ListenControls text={m.text} base={BASE} />
         )}
         {m.blocks?.map((b) =>
           b.type !== 'quick_replies' && b.type !== 'quiz_choice' ? (
