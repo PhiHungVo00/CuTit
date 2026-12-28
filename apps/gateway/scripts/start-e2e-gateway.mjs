@@ -110,14 +110,26 @@ try {
     BECUTIT_ENV_FILE: join(isolated, 'khong-co.env'),
     ...(systemRoot ? { SYSTEMROOT: systemRoot } : {})
   });
-  const [{ buildApp }, { loadConfig }, { fixtureTutorProvider }] = await Promise.all([
-    import('../dist/app.js'), import('../dist/config.js'), import('../test/fixtures/ai.mjs')
+  const [{ buildApp }, { loadConfig }, { fixtureTutorProvider }, { GatewayError }] = await Promise.all([
+    import('../dist/app.js'), import('../dist/config.js'), import('../test/fixtures/ai.mjs'), import('../dist/pipeline/RequestPipeline.js')
   ]);
+  // Fixture riêng cho ghi âm tổng hợp của Playwright: lời chép định trước để
+  // kiểm cuộc gọi qua Gateway thật; A3 không có vocabulary là tình huống test
+  // nguồn bận chưa gọi nhà cung cấp, để kiểm báo lỗi và thử lại. Không gọi mạng.
+  const fixtureStt = {
+    name: 'test-e2e-stt',
+    async transcribe(audio) {
+      if (!audio.vocabulary?.length) {
+        throw Object.assign(new GatewayError(503, 'llm_busy', 'Cu Tít đang bận, thử lại sau ít giây'), { providerCalls: 0 });
+      }
+      return { text: 'Xin chào bạn', confidence: 1, tokens: 0, provider: 'test-e2e-stt' };
+    }
+  };
   const config = loadConfig(env);
   app = await buildApp(config, {
     llm: fixtureTutorProvider('test-e2e-chat').provider,
     vision: fixtureTutorProvider('test-e2e-vision').provider,
-    stt: null, sttConsent4: null, tts: null, identity: null
+    stt: fixtureStt, sttConsent4: null, tts: null, identity: null
   });
   await app.listen({ host: config.HOST, port: config.PORT });
   let closing = false;
