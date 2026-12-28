@@ -14,13 +14,38 @@ if (source.BLOB_DIR || (source.MEDIA_DIR && !source.TTS_AUDIO_DIR)) {
 const port = Number(source.PORT || 4000);
 if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('Cổng E2E không hợp lệ.');
 
+// Các workflow Chăm chỉ/Chuỗi cùng bạn khai báo cờ thử trước khi mở
+// runner. Chỉ cho qua đúng giá trị đã biết; vắng thì dùng mặc định config.
+function testFlag(key) {
+  const value = source[key];
+  if (value !== undefined && value !== 'true' && value !== 'false') {
+    throw new Error(`Cờ E2E ${key} phải là true hoặc false.`);
+  }
+  return value;
+}
+function testPositiveInt(key) {
+  const value = source[key];
+  if (value !== undefined && (!/^[1-9][0-9]*$/.test(value) || !Number.isSafeInteger(Number(value)))) {
+    throw new Error(`Giới hạn E2E ${key} phải là số nguyên dương an toàn.`);
+  }
+  return value;
+}
+
 // Chỉ giữ cấu hình kiểm thử hữu hạn, không kế thừa khóa AI/DB/mail/cloud, kể cả
 // khi module phụ đọc process.env trực tiếp thay vì loadConfig(env).
+// XP is graded only against actually reviewed/published content, never a fake grade.
+// Explicitly opt into publication only in the isolated RAM test Gateway.
+const seedVerifiedXp = testFlag('E2E_VERIFIED_XP_SEED_CONTENT') === 'true';
+if (seedVerifiedXp && (source.CHAT_ENABLED !== 'true' || source.DILIGENCE_ENABLED !== 'true')) {
+  throw new Error('Nạp bản phát hành XP E2E chỉ hợp lệ khi cả hai cờ được bật.');
+}
 const env = {
   NODE_ENV: 'test', HOST: source.HOST, PORT: String(port), PGLITE_DIR: 'memory://',
   CORS_ORIGIN: source.CORS_ORIGIN, AUTH_REQUIRED: 'true',
   BLOB_PROVIDER: 'fs', TTS_PROVIDER: 'none', CONTENT_TTS_PROVIDER: 'none', CONTENT_AI_IMPORT_ENABLED: 'false',
   MAIL_PROVIDER: 'none', PUSH_PROVIDER: 'log', TURN_PROVIDER: 'none', LIVE_CALL_ENABLED: 'false',
+  CHAT_ENABLED: testFlag('CHAT_ENABLED'), DILIGENCE_ENABLED: testFlag('DILIGENCE_ENABLED'),
+  FRIEND_INVITE_RATE_LIMIT_PER_MINUTE: testPositiveInt('FRIEND_INVITE_RATE_LIMIT_PER_MINUTE'),
   APP_VERSIONS_TTL_MS: source.APP_VERSIONS_TTL_MS,
   APP_VERSION_RATE_LIMIT_PER_MINUTE: source.APP_VERSION_RATE_LIMIT_PER_MINUTE,
   AUTH_RATE_LIMIT_PER_MINUTE: source.AUTH_RATE_LIMIT_PER_MINUTE,
@@ -73,7 +98,7 @@ async function copyFixture(value, dest) {
   await copyTree(path, dest);
 }
 
-let app;
+let app, dbProvider;
 try {
   env.BLOB_DIR = join(isolated, 'blobs');
   env.TTS_AUDIO_DIR = join(isolated, 'audio');
@@ -110,27 +135,58 @@ try {
     BECUTIT_ENV_FILE: join(isolated, 'khong-co.env'),
     ...(systemRoot ? { SYSTEMROOT: systemRoot } : {})
   });
-  const [{ buildApp }, { loadConfig }, { fixtureTutorProvider }] = await Promise.all([
-    import('../dist/app.js'), import('../dist/config.js'), import('../test/fixtures/ai.mjs')
+  const [{ buildApp }, { loadConfig }, { fixtureTutorProvider }, { GatewayError }] = await Promise.all([
+    import('../dist/app.js'), import('../dist/config.js'), import('../test/fixtures/ai.mjs'), import('../dist/pipeline/RequestPipeline.js')
   ]);
+  // Fixture riêng cho ghi âm tổng hợp của Playwright: lời chép định trước để
+  // kiểm cuộc gọi qua Gateway thật; A3 không có vocabulary là tình huống test
+  // nguồn bận chưa gọi nhà cung cấp, để kiểm báo lỗi và thử lại. Không gọi mạng.
+  const fixtureStt = {
+    name: 'test-e2e-stt',
+    async transcribe(audio) {
+      if (!audio.vocabulary?.length) {
+        throw Object.assign(new GatewayError(503, 'llm_busy', 'Cu Tít đang bận, thử lại sau ít giây'), { providerCalls: 0 });
+      }
+      return { text: 'Xin chào bạn', confidence: 1, tokens: 0, provider: 'test-e2e-stt' };
+    }
+  };
   const config = loadConfig(env);
+  let verifiedXpVersion = null;
+  let blob;
+  if (seedVerifiedXp) {
+    const [{ createDbProvider }, { createBlobStore }, { seedAndPublish }] = await Promise.all([
+      import('../dist/db/client.js'), import('../dist/services/blob/index.js'), import('../dist/services/content/bootstrap.js')
+    ]);
+    dbProvider = createDbProvider(config);
+    blob = createBlobStore(config);
+    const published = await seedAndPublish(await dbProvider.get(), blob);
+    if (published.skipped || !published.version) throw new Error('Chưa phát hành nội dung XP E2E.');
+    verifiedXpVersion = published.version;
+  }
   app = await buildApp(config, {
+    ...(dbProvider ? { db: dbProvider, blob } : {}),
     llm: fixtureTutorProvider('test-e2e-chat').provider,
     vision: fixtureTutorProvider('test-e2e-vision').provider,
-    stt: null, sttConsent4: null, tts: null, identity: null
+    stt: fixtureStt, sttConsent4: null, tts: null, identity: null
   });
+  if (verifiedXpVersion !== null && await app.contentReady !== verifiedXpVersion) {
+    throw new Error('Gateway E2E chưa nạp bản phát hành XP.');
+  }
   await app.listen({ host: config.HOST, port: config.PORT });
   let closing = false;
   async function close() {
     if (closing) return;
     closing = true;
-    try { await app.close(); } finally { process.chdir(tempRoot); await rm(isolated, { recursive: true, force: true }); }
+    try { await app.close(); } finally {
+      try { await dbProvider?.close(); } finally { process.chdir(tempRoot); await rm(isolated, { recursive: true, force: true }); }
+    }
   }
   for (const signal of ['SIGINT', 'SIGTERM']) {
     process.once(signal, () => close().then(() => process.exit(0), () => process.exit(1)));
   }
 } catch (error) {
   await app?.close().catch(() => undefined);
+  await dbProvider?.close().catch(() => undefined);
   process.chdir(tempRoot);
   await rm(isolated, { recursive: true, force: true });
   throw error;
