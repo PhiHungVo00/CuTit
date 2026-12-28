@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { eq } from 'drizzle-orm';
 import { CONTENT_JOB_ERROR_MAX } from '@vietlearning/contracts/api';
 import { schema } from '../dist/db/client.js';
 import { bearer, createAdmin, enrollFully, makeAdminApp, makeStaff, registerUser } from './admin-helpers.mjs';
@@ -24,6 +25,45 @@ test('việc nền content_jobs: chỉ owner được xem', async () => {
       await createAdmin(ctx, `nv.${role}`, role);
       assert.equal((await get(ctx, '/admin/v1/jobs', (await enrollFully(ctx, `nv.${role}`)).accessToken)).statusCode, 403, role);
     }
+  } finally {
+    await ctx.close();
+  }
+});
+
+test('chủ app gửi lại tệp và chỉ xếp một lượt chạy lại, audit cùng lượt ghi', async () => {
+  const { ctx, owner, ownerId } = await setup();
+  try {
+    const d = await ctx.db();
+    const [failed, tts] = await d.insert(s.contentJobs).values([
+      { kind: 'import', status: 'failed', payload: { format: 'json' }, error: 'read_failed', createdBy: ownerId },
+      { kind: 'tts', status: 'failed', payload: {} }
+    ]).returning();
+    const boundary = 'retry-job-test';
+    const retry = (id, token, filename = 'words.json') => ctx.app.inject({
+      method: 'POST', url: `/admin/v1/jobs/${id}/retry`,
+      headers: { ...bearer(token), 'content-type': `multipart/form-data; boundary=${boundary}` },
+      payload: `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="${filename}"\r\n\r\n[]\r\n--${boundary}--\r\n`
+    });
+    await createAdmin(ctx, 'nv.editor', 'editor');
+    const { accessToken: editor } = await enrollFully(ctx, 'nv.editor');
+    assert.equal((await retry(failed.id, editor)).statusCode, 403);
+    assert.equal((await retry(tts.id, owner)).statusCode, 409);
+    assert.equal((await retry(failed.id, owner, 'words.csv')).statusCode, 415);
+    const results = await Promise.all([retry(failed.id, owner), retry(failed.id, owner)]);
+    assert.deepEqual(results.map((r) => r.statusCode).sort(), [202, 409], results.map((r) => r.body).join('\n'));
+    const { jobId } = results.find((r) => r.statusCode === 202).json();
+    assert.notEqual(jobId, failed.id);
+    const [record] = await d.select().from(s.adminAuditLog).where(eq(s.adminAuditLog.action, 'content.import.retry'));
+    assert.equal(record.actorUserId, ownerId);
+    assert.equal(record.targetId, failed.id);
+    assert.deepEqual(record.meta, { jobId });
+    const jobs = (await get(ctx, '/admin/v1/jobs', owner)).json().items;
+    assert.equal(jobs.find((job) => job.id === failed.id).retried, true);
+    assert.equal(jobs.find((job) => job.id === jobId).status, 'queued');
+    await ctx.app.contentJobs.runIfNeeded();
+    const [processed] = await d.select().from(s.contentJobs).where(eq(s.contentJobs.id, jobId));
+    assert.notEqual(processed.status, 'queued');
+    assert.notEqual(processed.error, 'read_failed');
   } finally {
     await ctx.close();
   }
