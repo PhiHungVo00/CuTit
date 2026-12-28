@@ -18,6 +18,7 @@ const sample: AdminStats = {
     content: { usedBytes: null, limitBytes: 1024 ** 2 }
   },
   sessions: { total: 5, unlinked: 2, password: 3, google: 1, email: 0 },
+  challengePool: { releaseVersion: 3, eligibleWords: 12 },
   warnings: [{ metric: 'aiTurns', usedPct: 85, thresholdPct: 80 }]
 };
 
@@ -31,12 +32,10 @@ function view(stats: () => Promise<AdminStats>, refreshKey = 0) {
   return <I18nProvider initial="vi"><Toggle /><StatsSection client={client} refreshKey={refreshKey} /></I18nProvider>;
 }
 
-it('ẩn mục khi Gateway cũ trả 404', async () => {
+it('báo khi Gateway cũ trả 404', async () => {
   const stats = vi.fn().mockRejectedValue(new AdminRequestError('not-found', 'missing', 404));
   render(view(stats));
-  await waitFor(() => expect(stats).toHaveBeenCalledOnce());
-  expect(screen.queryByRole('region')).toBeNull();
-  expect(screen.queryByRole('alert')).toBeNull();
+  expect((await screen.findByRole('alert')).textContent).toContain('Máy chủ chưa hỗ trợ.');
 });
 
 it('hiển thị nhóm số liệu, cảnh báo, số đo thiếu và đổi ngôn ngữ tại chỗ', async () => {
@@ -48,6 +47,7 @@ it('hiển thị nhóm số liệu, cảnh báo, số đo thiếu và đổi ng�
   expect(screen.getByText('Chưa đo được / 1 MiB')).toBeTruthy();
   expect(screen.getByText('85% đã dùng (mốc 80%)')).toBeTruthy();
   expect(screen.getByRole('region', { name: 'Phiên đăng nhập còn hiệu lực' })).toBeTruthy();
+  expect(within(screen.getByRole('region', { name: 'Nguồn từ thách đấu' })).getByText('12')).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'đổi' }));
   expect(await screen.findByRole('heading', { name: 'Feature statistics' })).toBeTruthy();
   expect(screen.getByText('Unavailable / 1 MiB')).toBeTruthy();

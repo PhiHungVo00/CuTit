@@ -51,10 +51,10 @@ const MessagesQuery = z
  * chạy TRƯỚC khi đọc body/tham số nên người không đủ điều kiện không chạm được tới DB chat.
  * userId của tin gửi: tin chỉ dựng từ id trong token (không có trường "người gửi" nào nhận từ client).
  */
-export const chatSocialRoutes: FastifyPluginAsync<ChatSocialDeps> = async (server, { settings, db, config, bus, eligibility: gate, limiter, clock }) => {
+export const chatSocialRoutes: FastifyPluginAsync<ChatSocialDeps> = async (server, { settings, db, bus, eligibility: gate, limiter, clock }) => {
   // không có cổng => ĐÓNG (không bao giờ mở ngầm)
   const eligibility = gate ?? closedChatEligibility;
-  const perRoute = { config: { rateLimit: { max: config.CHAT_RATE_LIMIT_PER_MINUTE, timeWindow: '1 minute' } } };
+  const perRoute = { config: { rateLimit: { max: async () => (await settings.read()).effective.CHAT_RATE_LIMIT_PER_MINUTE, timeWindow: '1 minute' } } };
 
   server.addHook('preHandler', async (req: FastifyRequest) => {
     if (!(await settings.enabled('chat'))) throw new GatewayError(404, 'chat_disabled', 'Tính năng nhắn tin chưa được bật');
@@ -81,7 +81,8 @@ export const chatSocialRoutes: FastifyPluginAsync<ChatSocialDeps> = async (serve
     const body = parseOr400(ConversationCreateRequestSchema, req.body, reply);
     if (!body) return reply;
     if (!('peerFriendshipId' in body)) {
-      return respond(ConversationSchema, await createGroup(d, bus, userId, body, { gate: eligibility, softCap: config.GROUP_SOFT_CAP, now: clock() }));
+      const { effective } = await settings.read();
+      return respond(ConversationSchema, await createGroup(d, bus, userId, body, { gate: eligibility, softCap: effective.GROUP_SOFT_CAP, now: clock() }));
     }
     return respond(ConversationSchema, await getOrCreateDm(d, userId, body.peerFriendshipId, { gate: eligibility, now: clock() }));
   });

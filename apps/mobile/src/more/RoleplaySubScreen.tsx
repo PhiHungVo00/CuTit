@@ -30,11 +30,12 @@ import {
   type ChatHistoryItem,
   type NewWord,
 } from '@vietlearning/contracts/api/chat';
-import { session } from '../auth/session';
+import { session, type AuthUser } from '../auth/session';
 import { handleUpdateRequiredBody } from '../update/bridge';
 import { ChatIcon } from '../chat/ChatIcon';
 import { chatFailure } from '../chat/chatFailure';
 import { chatOwner } from '../chat/chatGateway';
+import { appendRealChatTurn, listChatHistory, type HistoryThread } from '../chat/historyStore';
 import { useChatVoice } from '../chat/useChatVoice';
 import { addCard, completeLesson, useLearningState } from '../lesson/learningStore';
 import { conversationMessages } from '../i18n/tools';
@@ -77,6 +78,9 @@ function makeUuid(): string {
     return (ch === 'x' ? digit : (digit & 3) | 8).toString(16);
   });
 }
+
+type RoleplayOwner = Pick<AuthUser, 'userId' | 'kind'>;
+const sameRoleplayOwner = (a?: RoleplayOwner | null, b?: RoleplayOwner | null) => !!a && !!b && a.userId === b.userId && a.kind === b.kind;
 
 type RoleplayMessage = {
   id: number;
@@ -243,17 +247,23 @@ function RoleplaySession({
   scenario,
   onExit,
   lessonId,
+  archived,
 }: {
   scenario: RoleplayScenario;
   onExit: () => void;
   lessonId?: string;
+  archived?: { thread: HistoryThread; owner: RoleplayOwner };
 }) {
   const t = conversationMessages.useT();
   const lang = useUiLanguage();
   const { srs } = useLearningState();
   const reduceMotion = useReduceMotion();
-  const [sessionId] = useState(makeUuid);
-  const [messages, setMessages] = useState<RoleplayMessage[]>([]);
+  const [sessionId] = useState(() => archived?.thread.id ?? makeUuid());
+  const [messages, setMessages] = useState<RoleplayMessage[]>(() => archived?.thread.messages ?? []);
+  const boundOwner = useRef<RoleplayOwner | undefined>(archived?.owner);
+  const leaving = useRef(false);
+  const exit = useRef(onExit);
+  exit.current = onExit;
   const [draft, setDraft] = useState('');
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<number[]>([]);
@@ -264,7 +274,7 @@ function RoleplaySession({
   const [learnerDialect, setLearnerDialect] = useState<Dialect>('north');
   const turns = useRef(0);
   const endedRef = useRef(false);
-  const seqRef = useRef(0);
+  const seqRef = useRef(Math.max(0, ...(archived?.thread.messages.map(m => m.id) ?? [])));
   const abortRef = useRef<AbortController | null>(null);
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
   const scrollTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -273,8 +283,20 @@ function RoleplaySession({
   const voice = useChatVoice(text => setDraft(prev => (prev ? `${prev} ${text}` : text)));
 
   useEffect(() => {
+    leaving.current = false;
     void getSpeechPreferences().then(prefs => setLearnerDialect(prefs.dialect));
+    const unsubscribe = session.onUserChange(event => {
+      // Khách được tạo lười trong lượt đầu; không có hội thoại cũ để lộ.
+      if (!boundOwner.current && event.reason === 'guest') return;
+      leaving.current = true;
+      abortRef.current?.abort();
+      setMessages([]);
+      setDraft('');
+      exit.current();
+    });
     return () => {
+      leaving.current = true;
+      unsubscribe();
       abortRef.current?.abort();
       stopSample();
     };
@@ -286,7 +308,7 @@ function RoleplaySession({
 
   const sendMessage = async () => {
     const text = draft.trim().slice(0, 500);
-    if (!text || busy) return;
+    if (!text || busy || abortRef.current || leaving.current) return;
     setDraft('');
     voice.clearNote();
     const userId = ++seqRef.current;
@@ -307,6 +329,11 @@ function RoleplaySession({
 
     try {
       const owner = await chatOwner();
+      if (leaving.current || controller.signal.aborted || session.blockedReason() ||
+          boundOwner.current && !sameRoleplayOwner(boundOwner.current, owner)) return;
+      boundOwner.current = owner;
+      const live = () => !leaving.current && !controller.signal.aborted &&
+        sameRoleplayOwner(boundOwner.current, owner) && !session.blockedReason();
       let token = await session.getUserToken(owner);
       let pendingCorrections: ChatCorrection[] = [];
       const run = (tok: string) => {
@@ -322,7 +349,7 @@ function RoleplaySession({
           tok,
           lang,
           event => {
-            if (controller.signal.aborted) return;
+            if (!live()) return;
             if (event.type === 'token') {
               setMessages(prev =>
                 prev.map(m =>
@@ -351,7 +378,8 @@ function RoleplaySession({
           throw err;
         }
       }
-      if (controller.signal.aborted) return;
+      const after = await session.info();
+      if (!live() || !sameRoleplayOwner(after, owner)) return;
       if (result.mock !== false)
         throw new GatewayRequestError('unavailable', 'Gia sư chưa sẵn sàng', 503, 'llm_busy');
       turns.current++;
@@ -375,7 +403,16 @@ function RoleplaySession({
       if (result.newWords?.length) {
         setWords(prev => [...prev, ...result.newWords!]);
       }
+      // Lưu chỉ chữ của lượt thật; mở lại từ lịch sử không có lessonId nên
+      // không thể nhận lại XP bài học hoặc tự khôi phục thành tích cũ.
+      await appendRealChatTurn(owner.userId, {
+        id: sessionId, scenarioId: scenario.id,
+        turnsSince: (archived?.thread.turnsSince ?? 0) + turns.current, mock: result.mock,
+        user: { id: userId, role: 'user', text, correction: pendingCorrections.at(-1) },
+        tutor: { id: tutorId, role: 'tutor', text: result.reply },
+      }, live).catch(() => undefined);
     } catch (err) {
+      if (leaving.current) return;
       const info = controller.signal.aborted
         ? { text: lang === 'en' ? 'Stopped.' : 'Đã dừng.' }
         : chatFailure(err);
@@ -386,9 +423,11 @@ function RoleplaySession({
       );
     } finally {
       if (abortRef.current === controller) abortRef.current = null;
-      setBusy(false);
-      clearTimeout(scrollTimer.current);
-      scrollTimer.current = setTimeout(() => scrollRef.current?.scrollToEnd({ animated: !reduceMotion }), 80);
+      if (!leaving.current) {
+        setBusy(false);
+        clearTimeout(scrollTimer.current);
+        scrollTimer.current = setTimeout(() => scrollRef.current?.scrollToEnd({ animated: !reduceMotion }), 80);
+      }
     }
   };
 
@@ -662,7 +701,7 @@ function RoleplaySession({
   );
 }
 
-export function RoleplaySubScreen({ open, onBack, scenarioId, lessonId }: SubRouteProps & {
+export function RoleplaySubScreen({ open, onBack, route, scenarioId, lessonId }: SubRouteProps & {
   scenarioId?: string;
   lessonId?: string;
 }) {
@@ -671,6 +710,40 @@ export function RoleplaySubScreen({ open, onBack, scenarioId, lessonId }: SubRou
   const [scenario, setScenario] = useState<RoleplayScenario | null>(
     () => getRoleplayScenarios().find(item => item.id === scenarioId) ?? null,
   );
+  const archiveId = !lessonId && route ? new URLSearchParams(route.split('?')[1] ?? '').get('cuoc') : null;
+  const [archived, setArchived] = useState<{ thread: HistoryThread; owner: RoleplayOwner }>();
+  const [archiveStatus, setArchiveStatus] = useState<'loading' | 'missing' | 'ready'>(archiveId ? 'loading' : 'ready');
+  useEffect(() => {
+    if (!archiveId) return;
+    let active = true;
+    const unsubscribe = session.onUserChange(() => {
+      active = false;
+      setArchived(undefined);
+      setScenario(null);
+      setArchiveStatus('missing');
+    });
+    void (async () => {
+      try {
+        const owner = await session.info();
+        if (!owner || !active || session.blockedReason()) return;
+        const rows = await listChatHistory(owner.userId, () => active && !session.blockedReason());
+        const thread = rows.find(row => row.id === archiveId && !!row.scenarioId);
+        const restored = thread && getRoleplayScenarios().find(item => item.id === thread.scenarioId);
+        const after = await session.info();
+        if (active && restored && thread && sameRoleplayOwner(owner, after) && !session.blockedReason()) {
+          setArchived({ thread, owner });
+          setScenario(restored);
+          setArchiveStatus('ready');
+          active = false;
+        }
+      } catch {
+        // Chỉ báo không thể mở cuộc đã lưu, không dựng transcript thay thế.
+      } finally {
+        if (active) setArchiveStatus('missing');
+      }
+    })();
+    return () => { active = false; unsubscribe(); };
+  }, [archiveId]);
 
   return (
     <ScrollView
@@ -706,11 +779,16 @@ export function RoleplaySubScreen({ open, onBack, scenarioId, lessonId }: SubRou
 
       {scenario ? (
         <RoleplaySession
-          key={scenario.id}
+          key={archived?.thread.id ?? scenario.id}
           scenario={scenario}
-          lessonId={lessonId}
-          onExit={lessonId ? onBack : () => setScenario(null)}
+          lessonId={archived ? undefined : lessonId}
+          archived={archived}
+          onExit={lessonId || archived ? onBack : () => setScenario(null)}
         />
+      ) : archiveId && archiveStatus !== 'ready' ? (
+        <Text style={styles.caption} accessibilityLiveRegion="polite">{archiveStatus === 'loading'
+          ? (lang === 'en' ? 'Opening chat history…' : 'Đang mở lịch sử trò chuyện…')
+          : (lang === 'en' ? 'This saved conversation is unavailable.' : 'Không mở được cuộc trò chuyện đã lưu.')}</Text>
       ) : (
         <>
           {/* Hero Card (.card.route-mock) */}

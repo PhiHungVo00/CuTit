@@ -149,6 +149,7 @@ async function tapAndroid(id, label, scroll = false) {
 
 async function signInAndroid(account) {
   await tapAndroid('tab-profile', 'Hồ sơ');
+  await tapAndroid('debug-qa-open', 'Debug QA', true);
   await tapAndroid('nav-login', 'Đăng nhập', true);
   await waitFor(() => androidNode('login-username') ?? androidNode('login-logout'), 'Android chưa mở màn đăng nhập.');
   if (androidNode('login-logout')) {
@@ -164,8 +165,9 @@ async function signInAndroid(account) {
   }
   await tapAndroid('login-submit', 'Đăng nhập');
   await waitFor(() => androidNode('login-logout', 'Đăng xuất'), 'Android chưa đăng nhập được tài khoản thử.');
-  // Màn đăng nhập không có nút Quay lại (giống web): dùng phím Back của Android để về Hồ sơ.
+  // Dùng phím Back của Android để về Hồ sơ; công cụ Debug mặc định đóng.
   adb('shell', 'input', 'keyevent', 'KEYCODE_BACK');
+  await tapAndroid('debug-qa-open', 'Debug QA', true);
   await tapAndroid('nav-call', 'Gọi thử', true);
 }
 

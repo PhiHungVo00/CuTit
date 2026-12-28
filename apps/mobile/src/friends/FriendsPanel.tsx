@@ -19,12 +19,12 @@ import { useUiLanguage } from '../i18n';
 import { theme } from '../theme';
 import { dayKey, friendsApi, type FriendsApi } from './friendsApi';
 import {
-  AvatarCircle,
   BusyLabel,
   FriendsEmptyState,
   LetterNoteIcon,
 } from './FriendParts';
 import { QuestCard } from './QuestCard';
+import { FriendAvatar } from './FriendAvatar';
 import { FriendActivities } from './FriendActivities';
 import { DiligencePanel } from './DiligencePanel';
 import { ConnectedVerifiedXp } from './VerifiedXpPanel';
@@ -218,7 +218,7 @@ export function FriendsPanel({
         accessibilityLabel={t('profileEyebrow')}
       >
         <View style={styles.paperPin} pointerEvents="none" />
-        <AvatarCircle name={displayName} />
+        <FriendAvatar kind="own" name={displayName} />
         <View style={styles.noticeCopy}>
           <Text style={styles.eyebrow}>
             {t('profileEyebrow').toUpperCase()}
