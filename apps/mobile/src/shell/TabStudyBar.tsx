@@ -2,7 +2,7 @@
  * Thanh trên chung cho 5 tab: chuỗi ngày + điểm XP.
  * Khớp `apps/host-shell/src/shell/TabStudyBar.tsx`.
  */
-import { StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { tabStudyBarMessages } from '../i18n/shell';
 import { theme } from '../theme';
 import { CuIcon } from '../ui/CuIcon';
@@ -11,30 +11,34 @@ export interface TabStudyBarProps {
   streak?: number;
   xp?: number;
   topInset?: number;
+  onOpenProgress: () => void;
 }
 
 export function TabStudyBar({
   streak = 0,
   xp = 0,
   topInset = 0,
+  onOpenProgress,
 }: TabStudyBarProps) {
   const t = tabStudyBarMessages.useT();
   const unit = t(streak === 1 ? 'one' : 'many');
   return (
     <View style={[styles.bar, { paddingTop: topInset }]}>
-      <View style={styles.inner}>
-        <View
-          style={styles.streak}
-          accessible
-          accessibilityLabel={`${t('progress')}: ${streak} ${unit}`}
-        >
+      <Pressable
+        testID="tab-study-progress"
+        accessibilityRole="button"
+        accessibilityLabel={`${t('progress')}: ${streak} ${unit}, ${xp} XP`}
+        onPress={onOpenProgress}
+        style={({ pressed }) => [styles.inner, pressed && styles.pressed]}
+      >
+        <View style={styles.streak}>
           <CuIcon id="flag" size={20} />
-          <Text style={styles.streakText}>{streak} {unit}</Text>
+          <Text style={styles.streakText}><Text testID="streak">{streak}</Text> {unit}</Text>
         </View>
         <View style={styles.xpPill}>
-          <Text style={styles.xpText}>{xp} XP</Text>
+          <Text style={styles.xpText}><Text testID="xp">{xp}</Text> XP</Text>
         </View>
-      </View>
+      </Pressable>
     </View>
   );
 }
@@ -53,15 +57,17 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
     gap: 12,
   },
+  pressed: { backgroundColor: theme.colors.surface2 },
   streak: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
   },
   streakText: {
-    fontFamily: theme.fonts.bodyExtraBold,
+    fontFamily: theme.fonts.bodyBold,
     fontSize: 14,
     lineHeight: 20,
+    includeFontPadding: false,
     color: theme.colors.ink,
   },
   xpPill: {
@@ -71,9 +77,10 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
   },
   xpText: {
-    fontFamily: theme.fonts.bodyExtraBold,
+    fontFamily: theme.fonts.bodyBold,
     fontSize: 14,
     lineHeight: 20,
+    includeFontPadding: false,
     color: theme.colors.ink,
     fontVariant: ['tabular-nums'],
   },

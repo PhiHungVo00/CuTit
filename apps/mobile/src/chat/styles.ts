@@ -273,28 +273,6 @@ export const styles = StyleSheet.create({
   },
   image: { width: 180, height: 150, borderRadius: 16 },
   listen: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  sheetBackground: {
-    flex: 1,
-    justifyContent: 'flex-end',
-    backgroundColor: '#18261A80',
-  },
-  sheet: {
-    ...border,
-    backgroundColor: surface,
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
-    padding: 16,
-    gap: 12,
-    maxHeight: '75%',
-  },
-  sheetHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 8,
-  },
-  sheetRows: { gap: 8 },
-  sheetRow: { alignSelf: 'stretch' },
   agentCard: {
     gap: 8,
     borderRadius: 12,

@@ -11,6 +11,10 @@ import { sanitizeAgentBlocks } from '../../../../packages/ui/src/agent-blocks/sa
 import { getUiLanguage } from '../i18n';
 import { chatFailure } from './chatFailure';
 import { chatOwner, sendTurn, summarize } from './chatGateway';
+import { session, type AuthUser } from '../auth/session';
+import { appendRealChatTurn, deleteChatHistory, listChatHistory, saveChatSummary, type HistoryThread } from './historyStore';
+type Owner = Pick<AuthUser, 'userId' | 'kind'>;
+const sameOwner = (a?: Owner | null, b?: Owner | null) => !!a && !!b && a.userId === b.userId && a.kind === b.kind;
 
 export type ChatImage = { base64: string; uri: string };
 export type Message = {
@@ -53,22 +57,84 @@ function context(messages: Message[], limit: number): ChatHistoryItem[] {
 export function useConversation() {
   const [conversation, setConversation] = useState(newConversation);
   const current = useRef(conversation);
-  const saved = useRef<Conversation[]>([]);
+  const [rows, setRows] = useState<HistoryThread[]>([]);
+  const [historyStatus, setHistoryStatus] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [scopeVersion, setScopeVersion] = useState(0);
+  const owner = useRef<Owner | undefined>(undefined);
+  const generation = useRef(0);
+  const awaitingOwner = useRef<AbortController | null>(null);
   const [remaining, setRemaining] = useState<Remaining>();
   const [phase, setPhase] = useState<'sending' | 'replying'>();
   const active = useRef<AbortController | null>(null);
   const summaryRequest = useRef<AbortController | null>(null);
-  const ownerId = useRef<string | undefined>(undefined);
   const mounted = useRef(true);
+  const renderedRevision = generation.current;
+  const renderedOwner = owner.current;
 
   useEffect(() => {
     mounted.current = true;
+    const identify = async () => {
+      const revision = generation.current;
+      try {
+        const info = await session.info();
+        if (!mounted.current || generation.current !== revision || awaitingOwner.current) return;
+        if (info && !session.blockedReason()) {
+          owner.current = info;
+          await refreshHistory(info, revision);
+        } else {
+          setRows([]);
+          setHistoryStatus('ready');
+        }
+      } catch {
+        if (mounted.current && generation.current === revision) setHistoryStatus('error');
+      }
+    };
+    const unsubscribe = session.onUserChange(event => {
+      // Khách được tạo lười bởi chính lượt đầu tiên: chưa hề có lịch sử cũ.
+      if (event.reason === 'guest' && !owner.current && awaitingOwner.current) return;
+      generation.current++;
+      active.current?.abort();
+      active.current = null;
+      awaitingOwner.current = null;
+      summaryRequest.current?.abort();
+      summaryRequest.current = null;
+      owner.current = undefined;
+      publish(newConversation());
+      setRows([]);
+      setRemaining(undefined);
+      setPhase(undefined);
+      setHistoryStatus('loading');
+      setScopeVersion(v => v + 1);
+      // Kể cả phiên hết hạn: ẩn ngay, không tự xóa dữ liệu được giữ.
+      void identify();
+    });
+    void identify();
     return () => {
       mounted.current = false;
+      generation.current++;
       active.current?.abort();
       summaryRequest.current?.abort();
+      unsubscribe();
     };
   }, []);
+
+  function isCurrent(expected: Owner, revision: number) {
+    return mounted.current && generation.current === revision &&
+      sameOwner(owner.current, expected) && !session.blockedReason();
+  }
+  async function refreshHistory(expected = owner.current, revision = generation.current) {
+    if (!expected || !isCurrent(expected, revision)) return;
+    try {
+      const list = await listChatHistory(expected.userId, () => isCurrent(expected, revision));
+      if (isCurrent(expected, revision)) {
+        setRows(list);
+        setHistoryStatus('ready');
+      }
+    } catch {
+      if (isCurrent(expected, revision)) setHistoryStatus('error');
+    }
+  }
+
 
   function publish(next: Conversation) {
     current.current = next;
@@ -83,9 +149,8 @@ export function useConversation() {
     if (active.current || next.id === current.current.id) return;
     summaryRequest.current?.abort();
     summaryRequest.current = null;
-    const previous = current.current;
-    saved.current = saved.current.filter(item => item.id !== next.id);
-    if (previous.messages.length) saved.current.unshift(previous);
+    // Chỉ mở những lượt thực đã lưu; không mang theo tin chờ/ảnh của cuộc cũ.
+    sequence = Math.max(sequence, ...next.messages.map(m => m.id));
     publish(next);
   }
 
@@ -98,9 +163,12 @@ export function useConversation() {
     } = {},
   ) {
     const text = raw.trim().slice(0, 500);
-    if (!mounted.current || !text || active.current) return false;
+    if (!mounted.current || renderedRevision !== generation.current || !text || active.current) return false;
     const controller = new AbortController();
+    const revision = generation.current;
+    const originalOwner = owner.current;
     active.current = controller;
+    awaitingOwner.current = controller;
     setPhase('sending');
     const user: Message = {
       id: options.existing?.id ?? ++sequence,
@@ -131,20 +199,18 @@ export function useConversation() {
       let correction: ChatCorrection | undefined;
       let blocks: AgentUIBlock[] | undefined;
       try {
-        const owner = await chatOwner();
-        if (controller.signal.aborted) throw new Error('Đã dừng');
-        if (ownerId.current && ownerId.current !== owner.userId) {
-          summaryRequest.current?.abort();
-          summaryRequest.current = null;
-          saved.current = [];
-          setRemaining(undefined);
-          publish({ ...newConversation(), messages: [user, tutor] });
-        }
-        ownerId.current = owner.userId;
+        const bound = await chatOwner();
+        if (awaitingOwner.current === controller) awaitingOwner.current = null;
+        if (controller.signal.aborted || generation.current !== revision || session.blockedReason() ||
+            originalOwner && !sameOwner(originalOwner, bound) ||
+            owner.current && !sameOwner(owner.current, bound)) throw new Error('Đã dừng');
+        owner.current = bound;
+        if (!originalOwner) void refreshHistory(bound, revision);
         const thread = current.current;
+        const live = () => active.current === controller && !controller.signal.aborted && isCurrent(bound, revision);
         const history = thread.id === previous.id ? context(prior, 10) : [];
         const done = await sendTurn(
-          owner,
+          bound,
           {
             sessionId: thread.id,
             userText: text,
@@ -154,7 +220,7 @@ export function useConversation() {
             uiAction: user.uiAction,
           },
           event => {
-            if (controller.signal.aborted) return;
+            if (!live()) return;
             setPhase('replying');
             if (event.type === 'token') {
               tokens += event.text;
@@ -162,6 +228,7 @@ export function useConversation() {
                 const chunk = tokens;
                 tokens = '';
                 frame = undefined;
+                if (!live()) return;
                 updateMessages(list =>
                   list.map(message =>
                     message.id === tutor.id
@@ -179,7 +246,8 @@ export function useConversation() {
           },
           controller.signal,
         );
-        if (controller.signal.aborted) throw new Error('Đã dừng');
+        const after = await session.info();
+        if (!live() || !sameOwner(after, bound)) throw new Error('Đã dừng');
         if (frame !== undefined) cancelAnimationFrame(frame);
         // Gateway cũ vẫn có thể phát kết quả giả. Giữ tin của người học để
         // thử lại, không đưa câu trả lời, sửa lỗi hay thẻ giả vào lịch sử.
@@ -207,11 +275,21 @@ export function useConversation() {
           turnsSince: current.current.turnsSince + 1,
         };
         publish(completed);
-        if (completed.turnsSince >= 10 && !summaryRequest.current) {
+        // Ghi chỉ cặp user/tutor vừa được done thật xác nhận; media ở RAM không qua kho.
+        try {
+          const persisted = await appendRealChatTurn(bound.userId, {
+            id: completed.id, turnsSince: completed.turnsSince, mock: done.mock,
+            user: { ...user, correction }, tutor: { id: tutor.id, role: 'tutor', text: done.reply, blocks },
+          }, () => isCurrent(bound, revision) && current.current.id === completed.id);
+          if (persisted) await refreshHistory(bound, revision);
+        } catch {
+          if (isCurrent(bound, revision)) setHistoryStatus('error');
+        }
+        if (live() && completed.turnsSince >= 10 && !summaryRequest.current) {
           const task = new AbortController();
           summaryRequest.current = task;
           void summarize(
-            owner,
+            bound,
             {
               sessionId: completed.id,
               history: context(completed.messages, 20),
@@ -221,12 +299,14 @@ export function useConversation() {
             task.signal,
           )
             .then(({ summary }) => {
-              if (!task.signal.aborted && current.current.id === completed.id) {
-                publish({
-                  ...current.current,
-                  summary,
-                  turnsSince: current.current.turnsSince - completed.turnsSince,
-                });
+              const still = () => !task.signal.aborted && isCurrent(bound, revision) && current.current.id === completed.id;
+              if (still()) {
+                const turnsSince = Math.max(0, current.current.turnsSince - completed.turnsSince);
+                publish({ ...current.current, summary, turnsSince });
+                void saveChatSummary(bound.userId, completed.id, summary, turnsSince, still)
+                  .then(() => refreshHistory(bound, revision)).catch(() => {
+                    if (still()) setHistoryStatus('error');
+                  });
               }
             })
             .catch(() => undefined)
@@ -237,6 +317,7 @@ export function useConversation() {
         }
       } catch (error) {
         if (frame !== undefined) cancelAnimationFrame(frame);
+        if (generation.current !== revision || active.current !== controller) return;
         const failure = controller.signal.aborted
           ? { text: '', retry: true }
           : chatFailure(error);
@@ -248,8 +329,11 @@ export function useConversation() {
             ),
         );
       } finally {
-        active.current = null;
-        if (mounted.current) setPhase(undefined);
+        if (awaitingOwner.current === controller) awaitingOwner.current = null;
+        if (active.current === controller) {
+          active.current = null;
+          if (mounted.current && generation.current === revision) setPhase(undefined);
+        }
       }
     })();
     return true;
@@ -261,11 +345,31 @@ export function useConversation() {
     remaining,
     send,
     cancel: () => active.current?.abort(),
-    list: () =>
-      [current.current, ...saved.current].filter(
-        thread => thread.messages.length,
-      ),
-    open: switchConversation,
-    newChat: () => switchConversation(newConversation()),
+    scopeVersion,
+    historyStatus,
+    rows,
+    refreshHistory: () => refreshHistory(renderedOwner, renderedRevision),
+    open: (thread: HistoryThread) => {
+      const row = rows.find(item => item.id === thread.id && !item.scenarioId);
+      if (row && renderedOwner && isCurrent(renderedOwner, renderedRevision)) {
+        switchConversation({ id: row.id, summary: row.summary, turnsSince: row.turnsSince, messages: row.messages });
+      }
+    },
+    newChat: () => { if (generation.current === renderedRevision) switchConversation(newConversation()); },
+    removeHistory: async (id?: string) => {
+      const expected = renderedOwner;
+      const revision = renderedRevision;
+      if (!expected || active.current || !isCurrent(expected, revision)) return;
+      try {
+        summaryRequest.current?.abort();
+        summaryRequest.current = null;
+        const removed = await deleteChatHistory(expected.userId, () => isCurrent(expected, revision), id);
+        if (!removed || !isCurrent(expected, revision)) return;
+        if (id === undefined || id === current.current.id) switchConversation(newConversation());
+        await refreshHistory(expected, revision);
+      } catch {
+        if (isCurrent(expected, revision)) setHistoryStatus('error');
+      }
+    },
   };
 }

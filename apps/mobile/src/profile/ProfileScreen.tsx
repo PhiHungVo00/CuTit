@@ -1,8 +1,7 @@
 /**
  * Tab Hồ sơ — dựng theo web `ProfileRoute` / `ProfileScreen` / `AvatarEditor`
  * (`apps/mfe-learner/src/profile/`, `packages/ui/src/cu/cu-profile.css`)
- * và ảnh mẫu `_ref/04-ho-so.png`, giữ mục "Thử nghiệm" (nav-login, nav-remote,
- * nav-record, nav-call) ở cuối trang.
+ * và ảnh Web đã duyệt. Công cụ QA độc lập chỉ có trong bản Debug.
  */
 import { useEffect, useState } from 'react';
 import {
@@ -11,13 +10,16 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { request } from '@vietlearning/api-client';
-import { FriendsResponseSchema } from '@vietlearning/contracts/api';
+import { FriendsResponseSchema, UnreadCountSchema } from '@vietlearning/contracts/api';
 import { session, type AuthUser } from '../auth/session';
 import { settingsMessages } from '../i18n/messages';
+import { settingsFullMessages } from '../i18n/learner';
+import { debugNetwork } from '../networkUrls';
 import { useUiLanguage } from '../i18n';
 import { getCurrentStreak, useLearningState } from '../lesson/learningStore';
 import type { SubScreen } from '../screens/HomeScreen';
@@ -35,37 +37,6 @@ interface StatItem {
   value: string;
   bg: string;
 }
-
-const STATS: readonly StatItem[] = [
-  {
-    key: 'streak',
-    icon: 'flag',
-    label: 'Chuỗi ngày',
-    value: '0 ngày',
-    bg: theme.colors.metricStreakBg,
-  },
-  {
-    key: 'minutes',
-    icon: 'clock',
-    label: 'Phút học',
-    value: '0 phút',
-    bg: theme.colors.metricMinutesBg,
-  },
-  {
-    key: 'words',
-    icon: 'book',
-    label: 'Từ đã thuộc',
-    value: '0',
-    bg: theme.colors.metricWordsBg,
-  },
-  {
-    key: 'badges',
-    icon: 'stamp',
-    label: 'Huy hiệu',
-    value: '0',
-    bg: theme.colors.metricBadgesBg,
-  },
-];
 
 interface TestMenuItem {
   key: SubScreen;
@@ -118,25 +89,28 @@ export interface ProfileScreenProps {
 
 export function ProfileScreen({ onOpen, onOpenRoute }: ProfileScreenProps) {
   const t = settingsMessages.useT();
+  const ts = settingsFullMessages.useT();
   const lang = useUiLanguage();
+  const { width } = useWindowDimensions();
+  const titleSize = Math.max(23, Math.min(31, width * .065));
+  const meadowWidth = Math.max(36, Math.min(104, width * .14));
   const learning = useLearningState();
   const [user, setUser] = useState<AuthUser | null>(null);
   const [displayName, setDisplayName] = useState<string | null>(null);
   const [avatar, setAvatar] = useState<string>();
   const [editOpen, setEditOpen] = useState(false);
+  const [qaOpen, setQaOpen] = useState(false);
+  const [feedbackUnread, setFeedbackUnread] = useState(0);
   const [bannerSize, setBannerSize] = useState({ width: 0, height: 0 });
 
   const streak = getCurrentStreak(learning.xpByDay, new Date(), learning.frozenDays);
   const studyMinutes = Math.round(Object.values(learning.studySecondsByDay).reduce((sum, sec) => sum + sec, 0) / 60);
-  const stats: StatItem[] = STATS.map(stat => {
-    if (stat.key === 'streak') return { ...stat, label: t('statStreak'), value: t(streak === 1 ? 'daysOne' : 'daysN', { n: streak }) };
-    if (stat.key === 'minutes') return { ...stat, label: t('statMinutes'), value: t('minutesN', { n: studyMinutes }) };
-    if (stat.key === 'badges') return { ...stat, label: t('statBadges'), value: String(learning.badges.length) };
-    if (stat.key === 'words') {
-      return { ...stat, label: t('statWords'), value: String(Object.values(learning.srs).filter(card => card.repetitions >= 3).length) };
-    }
-    return stat;
-  });
+  const stats: StatItem[] = [
+    { key: 'streak', icon: 'flag', label: t('statStreak'), value: t(streak === 1 ? 'daysOne' : 'daysN', { n: streak }), bg: theme.colors.metricStreakBg },
+    { key: 'minutes', icon: 'clock', label: t('statMinutes'), value: t('minutesN', { n: studyMinutes }), bg: theme.colors.metricMinutesBg },
+    { key: 'words', icon: 'book', label: t('statWords'), value: String(Object.values(learning.srs).filter(card => card.repetitions >= 3).length), bg: theme.colors.metricWordsBg },
+    { key: 'badges', icon: 'stamp', label: t('statBadges'), value: String(learning.badges.length), bg: theme.colors.metricBadgesBg },
+  ];
 
   useEffect(() => {
     let active = true;
@@ -152,12 +126,20 @@ export function ProfileScreen({ onOpen, onOpenRoute }: ProfileScreenProps) {
           if (!info) {
             setDisplayName(null);
             setAvatar(undefined);
+            setFeedbackUnread(0);
             return;
           }
           void request('/v1/friends', {
             schema: FriendsResponseSchema, signal,
             getToken: rejected => session.getUserToken(info, rejected),
           }).then(profile => { if (active && !signal.aborted) setDisplayName(profile.displayName); }).catch(() => undefined);
+          // Hỏi đúng phiên hiện tại, không tự tạo khách chỉ để lấy chấm đỏ.
+          void request('/v1/feedback/mine/unread-count', {
+            schema: UnreadCountSchema, signal,
+            getToken: rejected => session.getUserToken(info, rejected),
+          }).then(result => {
+            if (active && !signal.aborted) setFeedbackUnread(result.count);
+          }).catch(() => undefined);
           if (info.kind === 'account') {
             void ownAvatar(info, signal).then(image => { if (active && !signal.aborted) setAvatar(image); }).catch(() => undefined);
           } else {
@@ -170,6 +152,7 @@ export function ProfileScreen({ onOpen, onOpenRoute }: ProfileScreenProps) {
     const offUser = session.onUserChange(() => {
       setDisplayName(null);
       setAvatar(undefined);
+      setFeedbackUnread(0);
       loadProfile();
     });
     return () => {
@@ -193,7 +176,7 @@ export function ProfileScreen({ onOpen, onOpenRoute }: ProfileScreenProps) {
       {/* Đầu trang (.app-head) vùng passport */}
       <View style={styles.headShadow}>
         <View style={styles.head}>
-          <Text accessibilityRole="header" style={styles.title}>
+          <Text accessibilityRole="header" style={[styles.title, { fontSize: titleSize, lineHeight: titleSize * 1.2 }]}>
             {t('profileTitle')}
           </Text>
           <Pressable
@@ -264,7 +247,7 @@ export function ProfileScreen({ onOpen, onOpenRoute }: ProfileScreenProps) {
             <Image
               source={avatar ? { uri: avatar } : cutitWave}
               style={styles.avatar}
-              resizeMode="contain"
+              resizeMode="cover"
               accessibilityIgnoresInvertColors
             />
 
@@ -275,8 +258,8 @@ export function ProfileScreen({ onOpen, onOpenRoute }: ProfileScreenProps) {
               </Text>
             </View>
 
-            <View style={styles.meadowWrap} pointerEvents="none">
-              <CuIcon id="village-prop" width={54} height={44} />
+            <View style={[styles.meadowWrap, { width: meadowWidth, height: meadowWidth * .82 }]} pointerEvents="none">
+              <CuIcon id="village-prop" width={meadowWidth} height={meadowWidth * .82} />
             </View>
           </View>
         </View>
@@ -411,7 +394,8 @@ export function ProfileScreen({ onOpen, onOpenRoute }: ProfileScreenProps) {
         </Pressable>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={t('rowHelp')}
+          testID="profile-help"
+          accessibilityLabel={feedbackUnread > 0 ? `${t('rowHelp')}, ${ts('rowFeedbackDot')}` : t('rowHelp')}
           onPress={() => openRoute('/tro-giup')}
           style={({ pressed }) => [
             styles.linkRow,
@@ -419,23 +403,31 @@ export function ProfileScreen({ onOpen, onOpenRoute }: ProfileScreenProps) {
           ]}
         >
           <CuIcon id="chat" size={20} />
-          <Text style={styles.linkLabel}>{t('rowHelp')}</Text>
+          <View style={styles.helpLabel}>
+            <Text style={styles.helpLabelText}>{t('rowHelp')}</Text>
+            {feedbackUnread > 0 && <View testID="profile-feedback-unread" style={styles.unreadDot} accessible={false} />}
+          </View>
           <Text style={styles.chev} accessible={false}>
             ›
           </Text>
         </Pressable>
-        <Pressable accessibilityRole="button" onPress={() => openRoute('/bat-dau')}
-          style={[styles.linkRow, styles.linkRowBorder]}>
-          <CuIcon id="book" size={20} />
-          <Text style={styles.linkLabel}>{learning.onboarding ? t('rowPlacementRedo') : t('rowPlacementDo')}</Text>
-          <Text style={styles.chev} accessible={false}>›</Text>
-        </Pressable>
       </View>
 
-      {/* Mục Thử nghiệm ở cuối trang — giữ nguyên testID cho emulator-smoke */}
-      <View style={styles.section}>
-        <Text style={styles.sectionTitle}>{lang === 'en' ? 'Experiments' : 'Thử nghiệm'}</Text>
-        <View style={styles.testList}>
+      {/* Bản phát hành không có mục QA. Debug có công cụ thật riêng, mặc định đóng. */}
+      {debugNetwork && <View style={styles.section}>
+        <Pressable
+          testID="debug-qa-open"
+          accessibilityRole="button"
+          accessibilityLabel="Debug QA"
+          accessibilityState={{ expanded: qaOpen }}
+          onPress={() => setQaOpen(value => !value)}
+          style={({ pressed }) => [styles.qaToggle, pressed && styles.pressedSoft]}
+        >
+          <CuIcon id="gear" size={20} />
+          <Text style={styles.linkLabel}>Debug QA</Text>
+          <Text style={styles.chev} accessible={false}>{qaOpen ? '⌃' : '›'}</Text>
+        </Pressable>
+        {qaOpen && <View style={styles.testList}>
           {TEST_ITEMS.map(item => {
             const title = lang === 'en' ? ({
               login: 'Sign in',
@@ -474,8 +466,8 @@ export function ProfileScreen({ onOpen, onOpenRoute }: ProfileScreenProps) {
             </Pressable>
             );
           })}
-        </View>
-      </View>
+        </View>}
+      </View>}
     </ScrollView>
   );
 }
@@ -486,9 +478,12 @@ const styles = StyleSheet.create({
     backgroundColor: theme.colors.canvas,
   },
   content: {
+    alignSelf: 'center',
+    width: '100%',
+    maxWidth: 640,
     paddingHorizontal: 13,
     paddingTop: 14,
-    paddingBottom: 24,
+    paddingBottom: 20,
   },
   // Đầu trang
   headShadow: {
@@ -508,17 +503,15 @@ const styles = StyleSheet.create({
     borderLeftWidth: 3,
     borderLeftColor: theme.colors.panelEdge,
     borderRadius: theme.radius.lg,
-    paddingHorizontal: 11,
+    paddingHorizontal: 9,
     paddingVertical: 8,
   },
   title: {
     fontFamily: theme.fonts.display,
-    fontSize: 28,
-    lineHeight: 31,
+    flexShrink: 1,
     letterSpacing: -0.5,
     color: theme.colors.ink,
     includeFontPadding: false,
-    paddingLeft: 2,
   },
   settingsBtn: {
     minWidth: 44,
@@ -588,8 +581,6 @@ const styles = StyleSheet.create({
     includeFontPadding: false,
   },
   meadowWrap: {
-    width: 54,
-    height: 44,
     alignSelf: 'flex-end',
     opacity: 0.35,
     flexShrink: 0,
@@ -724,8 +715,7 @@ const styles = StyleSheet.create({
     borderColor: theme.colors.line,
     borderRadius: theme.radius.lg,
     paddingHorizontal: 13,
-    paddingVertical: 4,
-    marginBottom: 20,
+    paddingVertical: 13,
   },
   linkRow: {
     flexDirection: 'row',
@@ -741,11 +731,32 @@ const styles = StyleSheet.create({
   linkLabel: {
     flex: 1,
     minWidth: 0,
-    fontFamily: theme.fonts.bodyExtraBold,
+    fontFamily: theme.fonts.bodyBold,
     fontSize: 15,
     lineHeight: 22,
     color: theme.colors.ink,
     includeFontPadding: false,
+  },
+  helpLabel: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  helpLabelText: {
+    flexShrink: 1,
+    fontFamily: theme.fonts.bodyBold,
+    fontSize: 15,
+    lineHeight: 22,
+    color: theme.colors.ink,
+    includeFontPadding: false,
+  },
+  unreadDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: theme.colors.dangerInk,
   },
   chev: {
     fontFamily: theme.fonts.display,
@@ -753,17 +764,22 @@ const styles = StyleSheet.create({
     lineHeight: 20,
     color: theme.colors.ink,
   },
-  // Mục Thử nghiệm
+  // Công cụ QA chỉ có ở bản Debug.
   section: {
     gap: 10,
+    marginTop: 16,
   },
-  sectionTitle: {
-    fontFamily: theme.fonts.bodyExtraBold,
-    fontSize: 16,
-    lineHeight: 22,
-    color: theme.colors.heading,
-    paddingHorizontal: 2,
-    includeFontPadding: false,
+  qaToggle: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    minHeight: 48,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: theme.radius.md,
+    borderWidth: 1,
+    borderColor: theme.colors.line,
+    backgroundColor: theme.colors.surface,
   },
   testList: {
     gap: 10,

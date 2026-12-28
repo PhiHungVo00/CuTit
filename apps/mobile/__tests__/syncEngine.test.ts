@@ -12,6 +12,8 @@ const mockApplySyncedLearningState = jest.fn(async (updater: (s: object) => obje
 }));
 const mockRequest = jest.fn();
 const mockLogout = jest.fn();
+const mockClearLocalAccountData = jest.fn(async (_ownerId?: string) => undefined);
+let mockUserChange: ((event: { reason: string; userId: string | null }) => void) | undefined;
 
 jest.mock('@react-native-async-storage/async-storage', () => ({
   getItem: (...args: unknown[]) => mockGet(...args),
@@ -23,13 +25,13 @@ jest.mock('react-native', () => ({
 jest.mock('@vietlearning/api-client', () => ({ request: (...args: unknown[]) => mockRequest(...args) }));
 jest.mock('@vietlearning/contracts/api', () => ({ SyncResponseSchema: {} }));
 jest.mock('../src/auth/accountExport', () => ({ clearAccountExports: jest.fn() }));
-jest.mock('../src/auth/localAccountData', () => ({ clearLocalAccountData: jest.fn() }));
+jest.mock('../src/auth/localAccountData', () => ({ clearLocalAccountData: (ownerId?: string) => mockClearLocalAccountData(ownerId) }));
 jest.mock('../src/auth/session', () => ({
   session: {
     info: () => mockTokenInfo(),
     getToken: () => mockGetToken(),
     logout: (everywhere: boolean) => mockLogout(everywhere),
-    onUserChange: () => () => undefined,
+    onUserChange: (cb: typeof mockUserChange) => { mockUserChange = cb; return () => { mockUserChange = undefined; }; },
   },
 }));
 jest.mock('../src/audio/playSample', () => {
@@ -298,4 +300,29 @@ test('applySnapshot preserves knownAt, toneWeek, and local badge seen flags whil
     testout: { at: '2026-12-25T00:00:00.000Z', seen: false },
     roleplay: { at: '2026-12-23T00:00:00.000Z', seen: true },
   });
+});
+
+test('normal logout cleans precisely the authenticated owner; keep-local logout does not clear archive', async () => {
+  const sync = loadSync();
+  mockLogout.mockResolvedValue(undefined);
+  mockGet.mockResolvedValueOnce(JSON.stringify({
+    owner: 'test', outbox: [],
+    shadow: { preferences: { voiceId: 'north', speed: 1, dialect: 'north', correctionLevel: 'gentle', persona: 'tutor', uiLanguage: 'vi' } },
+  }));
+  await expect(sync.requestSignOut(false)).resolves.toBe(true);
+  expect(mockClearLocalAccountData).toHaveBeenCalledWith('test');
+  mockClearLocalAccountData.mockClear();
+  await sync.signOutKeepLocal();
+  expect(mockClearLocalAccountData).not.toHaveBeenCalled();
+});
+
+test('remote account deletion clears only last confirmed owner, not an old cached sync owner', async () => {
+  const sync = loadSync();
+  const stop = sync.startAccountSync();
+  try {
+    mockUserChange?.({ reason: 'signed-in', userId: 'new-owner' });
+    mockUserChange?.({ reason: 'remote-deleted', userId: null });
+    for (let i = 0; i < 20 && !mockClearLocalAccountData.mock.calls.length; i++) await new Promise<void>(r => setTimeout(r, 0));
+    expect(mockClearLocalAccountData).toHaveBeenCalledWith('new-owner');
+  } finally { stop(); }
 });

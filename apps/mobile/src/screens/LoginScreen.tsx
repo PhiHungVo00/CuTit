@@ -3,6 +3,7 @@ import {
   ActivityIndicator,
   Keyboard,
   Linking,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -341,6 +342,9 @@ export function LoginScreen({ initialTab = 'login', open, onBack }: {
       style={styles.screen}
       contentContainerStyle={styles.content}
       keyboardShouldPersistTaps="handled"
+      // Trên iOS, bàn phím có thể che nút gửi; vẫn cuộn và kéo để đóng bàn phím như màn web.
+      automaticallyAdjustKeyboardInsets={Platform.OS === 'ios'}
+      keyboardDismissMode={Platform.OS === 'ios' ? 'on-drag' : 'none'}
       showsVerticalScrollIndicator={false}
     >
       {mergeTicket ? (

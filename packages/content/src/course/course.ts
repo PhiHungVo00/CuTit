@@ -106,6 +106,7 @@ export interface Lesson {
   titleEn: string;
   /** GĐ3: bài nhập vai cuối unit — id kịch bản (scenarios.json); khi có thì `exercises` rỗng */
   roleplay?: string;
+  inactive?: true;
   exercises: ExerciseRef[];
 }
 
@@ -117,6 +118,7 @@ export interface Unit {
   titleEn: string;
   icon: string;
   reviewed: boolean;
+  inactive?: true;
   lessons: Lesson[];
   /** bộ câu cố định của bài “kiểm tra để vượt unit” */
   testOut: ExerciseRef[];

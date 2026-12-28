@@ -41,7 +41,7 @@ jest.mock('../src/sync/syncEngine', () => ({
 }));
 
 jest.mock('../src/auth/localAccountData', () => ({
-  clearLocalAccountData: () => mockClearLocalAccountData(),
+  clearLocalAccountData: (ownerId?: string) => mockClearLocalAccountData(ownerId),
 }));
 
 const owner = {
@@ -71,7 +71,7 @@ test('resumeDeleteCleanup clears local data when session was reset by corrupt ke
     Object.assign(new Error('reset'), { code: 'E_SECURE_STORAGE_RESET' }),
   );
   await resumeDeleteCleanup();
-  expect(mockClearLocalAccountData).toHaveBeenCalledTimes(1);
+  expect(mockClearLocalAccountData).toHaveBeenCalledWith(undefined);
   expect(mockStorage.has('cutit_rn_account_cleanup')).toBe(false);
 });
 
@@ -89,7 +89,7 @@ test('deleteOwnAccount keeps original error and pending flag when session check 
     .mockRejectedValueOnce(new Error('storage check failed'));
   mockDeleteAccount.mockRejectedValueOnce(new Error('network down'));
   await expect(deleteOwnAccount(owner, 'now')).rejects.toThrow('network down');
-  expect(mockStorage.get('cutit_rn_account_cleanup')).toBe('pending');
+  expect(JSON.parse(mockStorage.get('cutit_rn_account_cleanup')!)).toEqual({ ownerId: owner.userId });
   expect(mockClearLocalAccountData).not.toHaveBeenCalled();
 });
 
@@ -106,6 +106,26 @@ test('deleteOwnAccount completes local cleanup when server reports account_delet
     Object.assign(new Error('gone'), { code: 'account_deleted' }),
   );
   await deleteOwnAccount(owner, 'now');
-  expect(mockClearLocalAccountData).toHaveBeenCalledTimes(1);
+  expect(mockClearLocalAccountData).toHaveBeenCalledWith(owner.userId);
+  expect(mockStorage.has('cutit_rn_account_cleanup')).toBe(false);
+});
+
+test('resumed cleanup uses only the deleted owner recorded in the marker', async () => {
+  mockStorage.set('cutit_rn_account_cleanup', JSON.stringify({ ownerId: 'u-deleted' }));
+  mockInfo.mockResolvedValueOnce(null);
+  await resumeDeleteCleanup();
+  expect(mockClearLocalAccountData).toHaveBeenCalledWith('u-deleted');
+  expect(mockStorage.has('cutit_rn_account_cleanup')).toBe(false);
+});
+
+test('retry after confirmed server deletion and failed local cleanup keeps original owner scope even when session is gone', async () => {
+  mockInfo.mockResolvedValueOnce(owner);
+  mockClearLocalAccountData.mockRejectedValueOnce(new Error('local disk failed'));
+  await expect(deleteOwnAccount(owner, 'now')).rejects.toThrow('local disk failed');
+  expect(JSON.parse(mockStorage.get('cutit_rn_account_cleanup')!)).toEqual({ ownerId: owner.userId });
+  mockInfo.mockResolvedValue(null);
+  await deleteOwnAccount(null, 'now');
+  expect(mockDeleteAccount).toHaveBeenCalledTimes(1);
+  expect(mockClearLocalAccountData).toHaveBeenLastCalledWith(owner.userId);
   expect(mockStorage.has('cutit_rn_account_cleanup')).toBe(false);
 });
