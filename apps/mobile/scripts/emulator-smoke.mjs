@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 
@@ -100,13 +100,47 @@ async function hideKeyboard() {
   }
 }
 
-async function enterCredentials() {
+async function enterCredentials(stage) {
   const nameField = await tap('login-username');
   if (nameField.text !== username) shell('input', 'text', username);
+  const usernameMatches = findId(ui(), 'login-username')?.text === username;
   await tap('login-password');
+  const passwordFocused = findId(ui(), 'login-password')?.focused === 'true';
   shell('input', 'text', password);
-  // Ẩn bàn phím để nút gửi hiện trọn vẹn.
+  // Ẩn bàn phím để nút gửi hiện trọn vẹn. Chỉ ghi boolean, không ghi ô nhập.
   await hideKeyboard();
+  console.log('SMOKE_LOGIN ' + stage + ' usernameMatches=' + usernameMatches +
+    ' passwordFocused=' + passwordFocused + ' keyboardHidden=' +
+    !/\bmInputShown=true\b/.test(shell('dumpsys', 'input_method')));
+}
+
+async function loginStage(stage, action, signedIn) {
+  console.log('SMOKE_LOGIN ' + stage + ' start');
+  try {
+    const result = await action();
+    console.log('SMOKE_LOGIN ' + stage + ' pass');
+    return result;
+  } catch (error) {
+    try {
+      const nodes = ui();
+      const status = findId(nodes, 'login-status');
+      const submit = findId(nodes, 'login-register') || findId(nodes, 'login-submit');
+      console.error('SMOKE_LOGIN ' + stage +
+        ' statusPresent=' + Boolean(status) + ' statusMatches=' + Boolean(status && signedIn(status)) +
+        ' formPresent=' + Boolean(findId(nodes, 'login-username')) +
+        ' submitEnabled=' + Boolean(submit && submit.enabled !== 'false') +
+        ' usernameFocused=' + (findId(nodes, 'login-username')?.focused === 'true') +
+        ' passwordFocused=' + (findId(nodes, 'login-password')?.focused === 'true'));
+    } catch { console.error('SMOKE_LOGIN ' + stage + ' UI diagnostic unavailable'); }
+    throw error;
+  }
+}
+
+function loginStatus(stage, signedIn) {
+  return loginStage(stage, () => waitFor(stage, () => {
+    const node = findId(ui(), 'login-status');
+    return node && signedIn(node) && node;
+  }), signedIn);
 }
 
 async function home() {
@@ -448,14 +482,20 @@ function logcat(...filters) {
   return adb('logcat', '-d', '-t', '1500', '-v', 'brief', ...filters).toString();
 }
 
-function printFailureLogs() {
+function printFailureLogs(loginFailure = false) {
   try {
-    const logs = logcat()
+    const matched = logcat()
       .split(/\r?\n/)
-      .filter(line => /^[VDIWEAF]\/(?:ReactNativeJS|ReactNative|ScriptManager|RePack|CuTit[\w.-]*)\s*\(|^[EF]\//.test(line))
+      .filter(line => /^[VDIWEAF]\/(?:ReactNativeJS|ReactNative|ScriptManager|RePack|CuTit[\w.-]*)\s*\(|^[EF]\//.test(line));
+    // Lỗi audio HAL lặp lại chỉ được ẩn khi chẩn đoán đăng nhập; không
+    // thay đổi log của kiểm thử microphone.
+    const relevant = loginFailure ? matched.filter(line => !/^E\/android\.hardware\.audio@7\.1-impl\.ranchu\s*\(/.test(line)) : matched;
+    if (loginFailure) console.error('SMOKE_LOGIN audioHALLinesSuppressed=' + (matched.length - relevant.length));
+    const logs = relevant
       .slice(-100)
       .join('\n')
       .replaceAll(password, '[REDACTED]')
+      .replaceAll(username, '[REDACTED]')
       .replace(/(Bearer\s+)[A-Za-z0-9._-]+/gi, '$1[REDACTED]')
       .replace(/eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/g, '[REDACTED]')
       .replace(/(?<![A-Za-z0-9_-])[A-Za-z0-9_-]{43}(?![A-Za-z0-9_-])/g, '[REDACTED]')
@@ -464,6 +504,16 @@ function printFailureLogs() {
   } catch {
     console.error('Không đọc được logcat.');
   }
+}
+
+async function printSafeAuthTrace() {
+  try {
+    const lines = await readFile(join(process.env.RUNNER_TEMP, 'cutit-rn-gateway.log'), 'utf8');
+    for (const line of lines.split(/\r?\n/)) {
+      if (/^SMOKE_AUTH (guest|register|login|refresh|recover|logout|identities) (received|result [1-5][0-9]{2})$/.test(line))
+        console.error(line);
+    }
+  } catch { console.error('SMOKE_AUTH trace unavailable'); }
 }
 
 assert(process.env.RUNNER_TEMP && (
@@ -501,22 +551,30 @@ const checks = [
     await element('login-username');
     await screenshot('02-form-dang-nhap');
     await tap('tab-register');
-    await enterCredentials();
-    await tap('login-register');
-    await element('login-status', signedIn);
-    await tap('login-logout');
-    await element('login-username');
-    await enterCredentials();
-    await tap('login-submit');
-    await element('login-status', signedIn);
+    await loginStage('register-submit', async () => {
+      await enterCredentials('register-submit');
+      await tap('login-register');
+    }, signedIn);
+    await loginStatus('register-status', signedIn);
+    await loginStage('logout-form', async () => {
+      await tap('login-logout');
+      await element('login-username');
+    }, signedIn);
+    await loginStage('login-submit', async () => {
+      await enterCredentials('login-submit');
+      await tap('login-submit');
+    }, signedIn);
+    await loginStatus('login-status', signedIn);
     await openExperiments('nav-login');
     await tap('nav-login');
-    await element('login-status', signedIn);
-    await tap('login-check');
-    const nodes = await waitFor('phiên hợp lệ', () => {
-      const current = ui();
-      return current.some(node => node.text === 'Phiên đăng nhập hợp lệ.') && current;
-    });
+    await loginStatus('reopen-status', signedIn);
+    const nodes = await loginStage('session-check', async () => {
+      await tap('login-check');
+      return waitFor('phiên hợp lệ', () => {
+        const current = ui();
+        return current.some(node => node.text === 'Phiên đăng nhập hợp lệ.') && current;
+      });
+    }, signedIn);
     accountSessionVerified = true;
     // Form ở trên được chụp khi trống. Chỉ chụp trạng thái phiên nếu không hiện mã khôi phục.
     if (!nodes.some(node => node.text === 'Mã khôi phục')) {
@@ -950,8 +1008,9 @@ const checks = [
       shell('input', 'text', 'do%svui%sthanh%sdieu');
       await hideKeyboard();
       await tapLabel('Gửi');
-      // Gateway smoke dùng gia sư mẫu đã ghi rõ mock:true; không chứng minh AI thật.
-      await waitFor('phản hồi mẫu từ Gia sư', () => {
+      // Gateway smoke tiêm provider fixture như #483; qua contract/SSE thật
+      // nhưng KHÔNG gọi hoặc chứng minh provider AI bên ngoài.
+      await waitFor('phản hồi fixture từ Gia sư', () => {
         const nodes = ui();
         return hasCopy(nodes, 'Bạn thử câu đố này nhé!') || findLabel(nodes, 'Luyện thanh điệu') || findLabel(nodes, quizPrompt);
       }, 15_000);
@@ -1078,7 +1137,8 @@ for (const [name, check] of checks) {
   } catch (error) {
     process.exitCode = 1;
     console.error('FAIL ' + name + ' — ' + error.message);
-    printFailureLogs();
+    printFailureLogs(name === 'Đăng nhập');
+    if (name === 'Đăng nhập') await printSafeAuthTrace();
     // Màn lúc hỏng (chỉ app với tài khoản thử; không chụp màn đăng nhập).
     try {
       if (name !== 'Đăng nhập') {
