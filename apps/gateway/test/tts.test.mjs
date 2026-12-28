@@ -53,6 +53,7 @@ test('GeminiTtsProvider: PCM L16 => WAV hợp lệ; 429 => tts_quota_exhausted; 
   assert.equal(info.sampleRate, 24000);
   assert.equal(info.durationSec, 1);
   assert.equal(seen.init.headers['x-goog-api-key'], 'SECRET');
+  assert.equal(seen.init.redirect, 'error');
   assert.ok(!seen.url.includes('SECRET'));
   const body = JSON.parse(seen.init.body);
   assert.deepEqual(body.generationConfig.responseModalities, ['AUDIO']);
@@ -60,6 +61,68 @@ test('GeminiTtsProvider: PCM L16 => WAV hợp lệ; 429 => tts_quota_exhausted; 
 
   const p429 = new GeminiTtsProvider('SECRET', 'm', 'Kore', 1000, async () => new Response('{}', { status: 429 }));
   await assert.rejects(p429.synthesize({ text: 'a', dialect: 'north' }), (e) => e instanceof GatewayError && e.code === 'tts_quota_exhausted');
+});
+
+test('Gemini 3.8: chỉ đọc nguyên văn, metadata riêng và WAV không bị bọc lần hai', async () => {
+  const expected = new Uint8Array(encodeWav(new Float32Array(2400).fill(0.1), 24000));
+  for (const [model, dialect, accent] of [
+    ['gemini-3.8-flash-tts', 'south', 'Saigon'],
+    ['gemini-3.8-flash-lite-tts', 'central', 'Hue'],
+    ['gemini-3.8-flash-tts', 'north', 'Hanoi']
+  ]) {
+    let seen;
+    const p = new GeminiTtsProvider('fake-key', model, 'Kore', 1000, async (url, init) => {
+      seen = { url, init };
+      return new Response(JSON.stringify({
+        candidates: [{ content: { parts: [{ inlineData: { mimeType: 'audio/wav', data: Buffer.from(expected).toString('base64') } }] } }]
+      }));
+    });
+    const text = '  Chào chị ạ'.normalize('NFD');
+    const { wav } = await p.synthesize({ text, dialect });
+    const body = JSON.parse(seen.init.body);
+    assert.equal(seen.url, 'https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent');
+    assert.equal(seen.init.headers['x-goog-api-key'], 'fake-key');
+    assert.equal(seen.init.redirect, 'error');
+    assert.deepEqual(body.contents.map(c => [c.role, c.parts[0].text]), [['user', 'Chào chị ạ']]);
+    assert.match(body.contents[0].parts[0].speech_metadata.style, new RegExp(accent));
+    assert.deepEqual(body.generationConfig.speechConfig.voiceConfig, { voice: 'Kore' });
+    assert.deepEqual(body.generationConfig.responseFormat.audio, { mimeType: 'AUDIO_WAV', sampleRate: 24000 });
+    assert.equal(p.promptVersion, 'd9-v2');
+    assert.deepEqual(wav, expected, 'trả nguyên WAV hợp lệ');
+    assert.equal(readWavInfo(wav).sampleRate, 24000);
+  }
+});
+
+test('Gemini 3.8: WAV/PCM hỏng không được trả vào cache; model cũ giữ định dạng cũ', async () => {
+  const valid = Buffer.from(encodeWav(new Float32Array(2400).fill(0.1), 24000));
+  const truncated = Buffer.from(valid.subarray(0, valid.length - 2));
+  truncated.writeUInt32LE(truncated.length - 8, 4); // RIFF đúng nhưng data khai báo dài hơn dữ liệu thật
+  const brokenRate = Buffer.from(valid);
+  brokenRate.writeUInt32LE(24000, 28); // byteRate sai dù sampleRate đúng
+  for (const [mimeType, data] of [
+    ['audio/wav', Buffer.alloc(2)],
+    ['audio/wav', Buffer.from(fakeWav())], // 16 kHz không đúng kỳ vọng 3.8
+    ['audio/wav', truncated],
+    ['audio/wav', brokenRate],
+    ['audio/l16;rate=24000', Buffer.alloc(1)],
+    ['audio/l16;rate=24000;channels=2', Buffer.alloc(4)],
+    ['audio/l16;rate=0', Buffer.alloc(4)]
+  ]) {
+    const p = new GeminiTtsProvider('fake-key', 'gemini-3.8-flash-tts', 'Kore', 1000, async () =>
+      new Response(JSON.stringify({ candidates: [{ content: { parts: [{ inlineData: { mimeType, data: data.toString('base64') } }] } }] })));
+    await assert.rejects(p.synthesize({ text: 'Xin chào', dialect: 'north' }), (e) => e instanceof GatewayError && e.code === 'tts_bad_output');
+  }
+  let legacyBody;
+  const legacy = new GeminiTtsProvider('fake-key', 'gemini-2.5-flash-preview-tts', 'Kore', 1000, async (_url, init) => {
+    legacyBody = JSON.parse(init.body);
+    assert.equal(init.redirect, 'error');
+    return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ inlineData: { mimeType: 'audio/L16;rate=24000', data: Buffer.alloc(4).toString('base64') } }] } }] }));
+  });
+  await legacy.synthesize({ text: 'Xin chào', dialect: 'north' });
+  assert.equal(legacy.promptVersion, 'd9-v1');
+  assert.equal(legacyBody.contents[0].parts[0].text, directorPrompt('Xin chào', 'north'));
+  assert.equal(legacyBody.contents[0].parts[0].speech_metadata, undefined);
+  assert.deepEqual(legacyBody.generationConfig.speechConfig.voiceConfig, { prebuiltVoiceConfig: { voiceName: 'Kore' } });
 });
 
 test('matchesVerbatim: bỏ qua dấu câu/hoa thường, KHÔNG bỏ qua từ thêm hoặc đổi', () => {
