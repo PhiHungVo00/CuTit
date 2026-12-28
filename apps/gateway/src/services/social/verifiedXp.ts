@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { and, count, eq, gt, gte, isNull, lt, lte, or } from 'drizzle-orm';
 import {
-  DILIGENCE_POLICY, type BeginRun, type FinishRun, type ShareChoice, type ShareState
+  DILIGENCE_POLICY, type BeginRun, type ResumeRun, type FinishRun, type ShareChoice, type ShareState
 } from '@vietlearning/contracts/api/verifiedXp';
 import { schema, type Db } from '../../db/client.js';
 import { GatewayError } from '../../pipeline/RequestPipeline.js';
@@ -83,6 +83,26 @@ export function beginRun(db: Db, user: string, body: BeginRun, clock: () => Date
   });
 }
 
+/**
+ * Xác nhận lượt dở thuộc đúng lần đồng ý và đúng bản đề đã mở. Chỉ đọc: không cấp vé mới,
+ * không làm mới TTL, không cập nhật câu đã chấm hay tính điểm; các trường hợp không hợp lệ cùng trả null.
+ */
+export function resumeRun(db: Db, user: string, body: ResumeRun, clock: () => Date) {
+  return db.transaction(async tx => {
+    await lockUsers(tx, user, user);
+    const now = clock();
+    const c = await active(tx, user, now);
+    if (c?.grant !== body.revision) return null;
+    const [run] = await tx.select().from(runs)
+      .where(and(eq(runs.id, body.run), eq(runs.grant, c.grant))).for('share');
+    if (!run || run.completedAt || run.xp !== null || run.openedAt > now ||
+        +now - +run.openedAt >= TTL || run.kind !== body.kind || run.target !== body.target ||
+        run.dialect !== body.dialect) return null;
+    const plan = await gradingPlan(tx, run.kind, run.target, run.dialect, now, run.version);
+    return plan?.version === run.version && plan.contentHash === body.contentHash ? { run: run.id } : null;
+  });
+}
+
 export function finishRun(db: Db, user: string, body: FinishRun, clock: () => Date) {
   return db.transaction(async tx => {
     await lockUsers(tx, user, user);
@@ -150,7 +170,9 @@ export function recordXpVoice(db: Db, user: string, slot: { run: string; slot: n
     const c = await active(tx, user, now);
     if (!c) return false;
     const [consent] = await tx.select({ key: schema.consents.key }).from(schema.consents)
-      .where(and(eq(schema.consents.userId, user), eq(schema.consents.key, 'voice'))).limit(1);
+      // Chỉ nội dung đồng ý voice v4 hiện tại cho phép ghi bằng chứng mới; không sửa điểm đã có.
+      .where(and(eq(schema.consents.userId, user), eq(schema.consents.key, 'voice'),
+        eq(schema.consents.version, '4'))).limit(1);
     if (!consent) return false;
     const [run] = await tx.select().from(runs).where(and(eq(runs.id, slot.run), eq(runs.grant, c.grant))).for('update');
     if (!run || run.kind !== 'lesson' || run.completedAt || run.openedAt > now || +now - +run.openedAt >= TTL ||
