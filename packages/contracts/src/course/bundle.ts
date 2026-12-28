@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { IsoDateTimeSchema } from '../api/wire-formats.js';
 import {
-  AppPageSchema, CultureCardSchema, DeprecatedLearnerIdsSchema, DialectEntrySchema, HonorificPairSchema,
+  AppPageSchema, CultureCardSchema, DeprecatedLearnerIdsSchema, DialectEntrySchema, ExtraAppPageSchema, HonorificPairSchema,
   RoleplayScenarioFieldsSchema, RoleplayScenarioSchema, matchingTasks,
   PlacementBankQuestionSchema, PlacementQuestionFieldsSchema, placementAnswer, ToneSetFieldsSchema,
 } from './learner-content.js';
@@ -158,7 +158,9 @@ export const UnitPackSchema = z.object({
 export type UnitPack = z.infer<typeof UnitPackSchema>;
 
 /** Phần dùng chung: mọi câu `s*`, mục ≥ 2 unit tham chiếu hoặc không unit nào tham chiếu. */
-export const SharedPackSchema = ContentBundleSchema.omit({ course: true }).partial();
+export const SharedPackSchema = ContentBundleSchema.omit({ course: true }).extend({
+  extraAppPages: z.array(ExtraAppPageSchema).optional(),
+}).partial();
 export type SharedPack = z.infer<typeof SharedPackSchema>;
 
 const sha256Hex = z.string().regex(/^[a-f0-9]{64}$/);
