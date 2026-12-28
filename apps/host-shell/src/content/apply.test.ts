@@ -38,11 +38,13 @@ describe('assembleBundle', () => {
     const pair = { ...HONORIFIC_PAIRS_20[0], speaker: 'cặp thử', reviewed: true };
     const dialect = { ...DIALECT_DICTIONARY[0], south: 'phương ngữ thử', reviewed: true };
     const page = { id: 'page-terms', vi: { termsTitle: 'Điều khoản mới' }, en: { termsTitle: 'New terms' }, reviewed: true };
+    const extraPage = { id: 'page-account-locked', vi: { lockedTitle: 'Đã khóa' }, en: { lockedTitle: 'Locked' }, reviewed: true };
     shared.roleplayScenarios = [scenario];
     shared.cultureCards = [card];
     shared.honorificPairs = [pair];
     shared.dialectEntries = [dialect];
     shared.appPages = [page];
+    shared.extraAppPages = [extraPage];
     const tone = { ...TONE_SETS[0], base: 'updated', reviewed: true };
     shared.toneSets = [tone];
     shared.placementQuestions = [{ id: 'pq-1', answer: 0 }];
@@ -51,7 +53,7 @@ describe('assembleBundle', () => {
     expect(getCultureCards()).toEqual([...CULTURE_CARDS, card]);
     expect(getHonorificPairs()).toEqual([pair, ...HONORIFIC_PAIRS_20.slice(1)]);
     expect(translateDialect(dialect.north, 'south')).toBe(dialect.south);
-    expect(getContentSource().appPages).toEqual([page]);
+    expect(getContentSource().appPages).toEqual([page, extraPage]);
     expect(getToneSets()).toEqual([tone, ...TONE_SETS.slice(1)]);
     expect(getContentSource()).not.toHaveProperty('placementQuestions');
 
@@ -61,6 +63,7 @@ describe('assembleBundle', () => {
     shared.dialectEntries = [{ ...dialect, reviewed: false }];
     shared.toneSets = [{ ...tone, reviewed: false }];
     shared.appPages = [{ ...page, vi: { termsTitle: ' ' } }];
+    delete shared.extraAppPages;
     setContentSource(assembleBundle(fx.manifest, packs));
     expect(getRoleplayScenarios()).toBe(ROLEPLAY_SCENARIOS);
     expect(getCultureCards()).toBe(CULTURE_CARDS);

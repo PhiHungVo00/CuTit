@@ -1,4 +1,4 @@
-import { and, count, countDistinct, eq, gt, gte, isNotNull, isNull, ne, or, sql } from 'drizzle-orm';
+import { and, count, countDistinct, eq, gt, gte, isNotNull, isNull, lte, ne, or, sql } from 'drizzle-orm';
 import { AdminFeatureKeySchema, AdminMetricsSchema, type AdminMetrics } from '@vietlearning/contracts/api';
 import { schema, type Db } from '../../db/client.js';
 import { respond } from '../../lib/validate.js';
@@ -15,7 +15,8 @@ export async function loadMetrics(db: Db, effective: RuntimeSettingsSnapshot['ef
   const {
     users, dailyActivity, aiGlobalUsage, friendships, chatMessages, calls, callParticipants,
     chatReports, chatRestrictions, feedbackReports, feedbackFiles, chatAttachments, audioAssets,
-    blobDeletions, pushTokens, contentEntries, contentAudio, contentJobs, contentReleases
+    blobDeletions, pushTokens, contentEntries, contentAudio, contentJobs, contentReleases,
+    adminAuditLog, conversations, aiUsage
   } = schema;
 
   const [u] = await db
@@ -56,7 +57,12 @@ export async function loadMetrics(db: Db, effective: RuntimeSettingsSnapshot['ef
     return { ...row, dailyLimit, todayPct };
   });
   const [friends] = await db.select({ n: count() }).from(friendships);
-  const [messages] = await db.select({ n: count() }).from(chatMessages).where(gte(chatMessages.createdAt, since));
+  const [messages] = await db.select({
+    n: count(),
+    dm: sql<number>`count(*) filter (where ${eq(conversations.kind, 'dm')})`.mapWith(Number),
+    group: sql<number>`count(*) filter (where ${eq(conversations.kind, 'group')})`.mapWith(Number)
+  }).from(chatMessages).innerJoin(conversations, eq(conversations.id, chatMessages.conversationId))
+    .where(and(gte(chatMessages.createdAt, since), lte(chatMessages.createdAt, now)));
   const [calls7d] = await db.select({ n: count() }).from(calls).where(gte(calls.startedAt, since));
   const [relay] = await db
     .select({ n: sql<number>`coalesce(sum(${callParticipants.relaySeconds}), 0)::int` })
@@ -68,6 +74,22 @@ export async function loadMetrics(db: Db, effective: RuntimeSettingsSnapshot['ef
     .from(chatRestrictions)
     .where(and(isNull(chatRestrictions.liftedAt), or(isNull(chatRestrictions.until), gt(chatRestrictions.until, now))));
   const [feedback] = await db.select({ n: count() }).from(feedbackReports).where(ne(feedbackReports.status, 'done'));
+  // Hai kỳ đếm số góp ý khác nhau đã chuyển sang "đã xử lý", kể cả góp ý sau đó mở lại.
+  const [feedbackHandled] = await db.select({
+    last7d: sql<number>`count(distinct ${adminAuditLog.targetId}) filter (where ${gte(adminAuditLog.createdAt, since)})`.mapWith(Number),
+    last30d: countDistinct(adminAuditLog.targetId)
+  }).from(adminAuditLog).where(and(
+    eq(adminAuditLog.action, 'feedback.status'),
+    eq(adminAuditLog.targetType, 'feedback'),
+    sql`${adminAuditLog.meta}->>'to' = 'done' and ${adminAuditLog.meta}->>'from' <> 'done'`,
+    gte(adminAuditLog.createdAt, new Date(now.getTime() - 30 * DAY_MS)),
+    lte(adminAuditLog.createdAt, now)
+  ));
+  const [tts] = await db.select({
+    highestAccountUse: sql<number>`coalesce(max(${aiUsage.units}) filter (where not ${users.isGuest}), 0)`.mapWith(Number),
+    highestGuestUse: sql<number>`coalesce(max(${aiUsage.units}) filter (where ${users.isGuest}), 0)`.mapWith(Number)
+  }).from(aiUsage).innerJoin(users, eq(aiUsage.userId, users.id))
+    .where(and(eq(aiUsage.capability, 'tts'), eq(aiUsage.usageDayUtc, today)));
   const [push] = await db.select({ n: count() }).from(pushTokens).where(isNull(pushTokens.disabledAt));
   const [fbStorage] = await db
     .select({
@@ -131,6 +153,13 @@ export async function loadMetrics(db: Db, effective: RuntimeSettingsSnapshot['ef
       activeRestrictions: restricted!.n
     },
     openFeedback: feedback!.n,
+    feedbackHandled,
+    messagesByKind7d: { dm: messages!.dm, group: messages!.group },
+    ttsQuota: {
+      accountLimit: effective.MAX_TTS_CHARS_PER_DAY,
+      guestLimit: Math.floor(effective.MAX_TTS_CHARS_PER_DAY * Math.min(1, effective.GUEST_QUOTA_FACTOR)),
+      ...tts!
+    },
     pushDevices: push!.n,
     storage: {
       feedbackFiles: fbStorage!.files,
