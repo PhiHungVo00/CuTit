@@ -33,3 +33,37 @@ project.save
 scheme = Xcodeproj::XCScheme.new
 scheme.configure_with_targets(app, tests)
 scheme.save_as(project.path, 'RnStartupTests', true)
+
+# Native social media unit fixture: separate hostless XCTest on Simulator only.
+# Compile the exact same production helper source into the test bundle. It does
+# not link RN, start the app, use Keychain credentials, or change the UI target.
+if ARGV.length > 2
+  abort 'Expected media XCTest and helper source paths' unless ARGV.length == 4
+  media_test = File.expand_path(ARGV.fetch(2))
+  media_helper = File.expand_path(ARGV.fetch(3))
+  abort 'Missing native media fixture/helper' unless File.file?(media_test) && File.file?(media_helper)
+  helper_refs = project.files.select { |ref| ref.real_path.to_s == media_helper }
+  abort 'Native helper must be the exact registered app source' unless helper_refs.size == 1 && app.source_build_phase.files_references.include?(helper_refs.first)
+  media = project.new_target(:unit_test_bundle, 'RnSocialMediaTests', :ios, '15.1')
+  media.add_file_references([project.main_group.new_file(media_test), helper_refs.first])
+  media.build_configurations.each do |configuration|
+    configuration.build_settings.merge!(
+      'GENERATE_INFOPLIST_FILE' => 'YES',
+      'PRODUCT_BUNDLE_IDENTIFIER' => 'vn.edu.uit.becutit.rn.socialmediatests',
+      'PRODUCT_NAME' => '$(TARGET_NAME)',
+      'CLANG_ENABLE_OBJC_ARC' => 'YES',
+      'CLANG_ENABLE_MODULES' => 'YES',
+      'TARGETED_DEVICE_FAMILY' => '1,2',
+      'CODE_SIGNING_ALLOWED[sdk=iphonesimulator*]' => 'YES',
+      'CODE_SIGN_IDENTITY[sdk=iphonesimulator*]' => '-',
+      'FRAMEWORK_SEARCH_PATHS' => ['$(inherited)', '$(PLATFORM_DIR)/Developer/Library/Frameworks'],
+      'OTHER_LDFLAGS' => ['$(inherited)', '-framework', 'XCTest', '-framework', 'Foundation', '-framework', 'UIKit', '-framework', 'AVFoundation', '-framework', 'Security'],
+      'TEST_HOST' => '',
+      'BUNDLE_LOADER' => ''
+    )
+  end
+  project.save
+  media_scheme = Xcodeproj::XCScheme.new
+  media_scheme.configure_with_targets(nil, media)
+  media_scheme.save_as(project.path, 'RnSocialMediaTests', true)
+end

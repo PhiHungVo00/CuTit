@@ -84,13 +84,15 @@ jest.mock('../src/i18n/tools', () => {
   };
 });
 
+jest.mock('../src/sync/syncEngine', () => ({ settleHomeFreezes: async () => 0 }));
+jest.mock('../src/auth/session', () => ({ session: { onUserChange: () => () => undefined } }));
 jest.mock('../src/lesson/BadgeNotice', () => ({ BadgeNotice: () => null }));
 jest.mock('../src/lesson/LessonIcons', () => ({ SpeakerIcon: 'SpeakerIcon' }));
 jest.mock('../src/lesson/learningStore', () => ({
   dayKey: () => '2026-12-27',
   getDueCards: () => [],
   addCard: jest.fn(),
-  useLearningState: () => mockLearning,
+  useLearningState: () => mockLearning, useLearningReady: () => true,
 }));
 jest.mock('../src/shell/BubbleIntro', () => ({ BubbleIntro: () => null }));
 jest.mock('../src/more/deviceSettings', () => ({

@@ -15,6 +15,7 @@ import java.io.ByteArrayInputStream
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.facebook.react.ReactApplication
 import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.Callback
 import com.facebook.react.bridge.Promise
@@ -47,7 +48,15 @@ class LegacyUpgradeFixtureTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val target = instrumentation.targetContext
     private val journal = target.getSharedPreferences("cutit_legacy_migration_v1", Context.MODE_PRIVATE)
-    private val react by lazy { ReactApplicationContext(target.applicationContext) }
+    // First used after the real MainActivity reaches the migrated marker or blocked UI.
+    // Retain its actual bridgeless context for native readback after ActivityScenario closes.
+    private val react: ReactApplicationContext by lazy {
+        val context = checkNotNull((target.applicationContext as ReactApplication).reactHost?.currentReactContext as? ReactApplicationContext) {
+            "Actual RN application context unavailable after bootstrap"
+        }
+        check(context.hasActiveReactInstance()) { "Actual RN instance is not active after bootstrap" }
+        context
+    }
     private val secure by lazy { SecureStorageModule(react) }
     private var verifiedMediaRef: JSONObject? = null
 

@@ -2,7 +2,7 @@
  * Màn Học — dựng lại giống `_ref/01-hoc.png` và bản web
  * (`apps/host-shell/src/screens/hoc/Home.tsx` + `apps/mfe-path/src/screens/PathHome.tsx`).
  */
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import {
   Alert,
   Image,
@@ -16,7 +16,9 @@ import {
 } from 'react-native';
 import Svg, { Circle, Line, Path } from 'react-native-svg';
 import { BadgeNotice } from '../lesson/BadgeNotice';
-import { dayKey, getDueCards, useLearningState, type LearningState } from '../lesson/learningStore';
+import { dayKey, getDueCards, useLearningReady, useLearningState, type LearningState } from '../lesson/learningStore';
+import { settleHomeFreezes } from '../sync/syncEngine';
+import { session } from '../auth/session';
 import { getContentVersion } from '../content/source';
 import { withTeachCards } from '../lesson/buildExercise';
 import { isCard, refKey } from '../lesson/lessonSession';
@@ -286,6 +288,17 @@ export function HomeScreen({ onAskCuTit, onOpenRoute, showBubble = true, onDismi
   const tpf = pathFullMessages.useT();
   const lang = useUiLanguage();
   const learning = useLearningState();
+  const learningReady = useLearningReady();
+  const [freezeUsed, setFreezeUsed] = useState(0);
+  // Equivalent to Web PathHome entry. Never show a notice before persisted
+  // genuine spend, or after the screen's account generation was revoked.
+  useEffect(() => {
+    if (!learningReady) return;
+    let active = true;
+    const off = session.onUserChange(() => { active = false; setFreezeUsed(0); });
+    void settleHomeFreezes().then(n => { if (active) setFreezeUsed(n); }).catch(() => undefined);
+    return () => { active = false; off(); };
+  }, [learningReady]);
   const [pickedChapter, setChapterIndex] = useState<number>();
   const [pickerOpen, setPickerOpen] = useState(false);
   const [more, setMore] = useState<'menu' | 'goal' | null>(null);
@@ -389,6 +402,12 @@ export function HomeScreen({ onAskCuTit, onOpenRoute, showBubble = true, onDismi
             </View>
           </View>
         </View>
+
+        {freezeUsed > 0 ? (
+          <Text testID="home-freeze-used" accessibilityLiveRegion="polite" style={styles.freezeNotice}>
+            {tpf('freezeUsed', { n: freezeUsed })}
+          </Text>
+        ) : null}
 
         {/* Huy hiệu mới (như BadgeNotice trên web) */}
         <BadgeNotice />
@@ -934,6 +953,7 @@ export function HomeScreen({ onAskCuTit, onOpenRoute, showBubble = true, onDismi
 }
 
 const styles = StyleSheet.create({
+  freezeNotice: { color: theme.colors.inkMuted, fontFamily: theme.fonts.body, fontSize: 14, lineHeight: 20, marginBottom: 12 },
   unsupportedNote: {
     fontFamily: theme.fonts.body,
     fontSize: 12,

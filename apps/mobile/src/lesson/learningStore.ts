@@ -86,6 +86,10 @@ export interface LessonRecord {
   at: string;
 }
 
+/** Explicit local freeze spends only; imported/server frozenDays never create these. */
+export type PendingFreezeSpend = { ownerId: string; clientEventId: string; at: string; day: string };
+const MAX_PENDING_FREEZE_SPENDS = 200;
+
 export interface LearningState {
   xpByDay: Record<string, number>;
   studySecondsByDay: Record<string, number>;
@@ -107,6 +111,7 @@ export interface LearningState {
   drafts: Record<string, SessionState & { contentVersion?: number }>;
   freezes: number;
   frozenDays: string[];
+  pendingFreezeSpends?: PendingFreezeSpend[];
   mistakes: { key: string; at: string }[];
   attempts: { skill: string; itemRef: string; correct: boolean; at: string; score?: number }[];
   toneStats: Record<string, { n: number; sum: number }>;
@@ -199,6 +204,25 @@ function validDay(value: unknown): value is string {
   if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   const ms = Date.parse(value + 'T00:00:00Z');
   return Number.isFinite(ms) && new Date(ms).toISOString().slice(0, 10) === value;
+}
+
+const freezeUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+function readFreezeSpends(raw: unknown, frozen: unknown): PendingFreezeSpend[] | undefined {
+  if (raw === undefined) return undefined;
+  if (!Array.isArray(raw) || raw.length > MAX_PENDING_FREEZE_SPENDS || !Array.isArray(frozen)) throw new Error('freeze-storage-read');
+  const ids = new Set<string>();
+  const dates = new Set<string>();
+  const rows: PendingFreezeSpend[] = [];
+  for (const item of raw) {
+    if (!isObj(item) || Object.keys(item).some(k => !['ownerId','clientEventId','at','day'].includes(k)) ||
+        typeof item.ownerId !== 'string' || !item.ownerId || item.ownerId.length > 128 ||
+        typeof item.clientEventId !== 'string' || !freezeUuid.test(item.clientEventId) ||
+        typeof item.at !== 'string' || !Number.isFinite(Date.parse(item.at)) || !validDay(item.day) ||
+        !frozen.includes(item.day) || ids.has(item.clientEventId) || dates.has(item.day)) throw new Error('freeze-storage-read');
+    ids.add(item.clientEventId); dates.add(item.day);
+    rows.push({ ownerId:item.ownerId, clientEventId:item.clientEventId, at:item.at, day:item.day });
+  }
+  return rows.length ? rows : undefined;
 }
 
 function boundedLessonDays(days: Record<string, number>): Record<string, number> {
@@ -657,6 +681,7 @@ function hydrate(): Promise<void> {
           frozenDays: Array.isArray(p.frozenDays)
             ? p.frozenDays.filter((d): d is string => typeof d === 'string')
             : [],
+          pendingFreezeSpends: readFreezeSpends(p.pendingFreezeSpends, p.frozenDays),
           mistakes: Array.isArray(p.mistakes)
             ? (p.mistakes
                 .filter(
@@ -762,6 +787,35 @@ export function settleFreezes(now = new Date()): number {
     persist();
   }
   return r.used;
+}
+
+/** Owner-confirmed producer: store the original event IDs in the same durable
+ * snapshot as the changed balance/calendar. No XP, inferred imported flags or
+ * generic learning event. The sync owner checks its generation again in guard.
+ */
+export async function settleOwnedFreezes(
+  ownerId: string, guard: () => boolean, makeId: () => string, now = new Date(),
+): Promise<number> {
+  const initial = await waitForLearningHydration();
+  if (!guard() || (initial.pendingFreezeSpends ?? []).some(row => row.ownerId !== ownerId)) throw new Error('freeze-owner-changed');
+  if (!applyStreakFreezes({ learned:initial.xpByDay, frozenDays:initial.frozenDays, freezes:initial.freezes }, now).used) return 0;
+  let used = 0;
+  await applySyncedLearningState(current => {
+    if (!guard()) throw new Error('freeze-owner-changed');
+    if (!ownerId || ownerId.length > 128) throw new Error('freeze-owner-required');
+    const pending = current.pendingFreezeSpends ?? [];
+    if (pending.some(row => row.ownerId !== ownerId)) throw new Error('freeze-owner-changed');
+    const r = applyStreakFreezes({ learned: current.xpByDay, frozenDays: current.frozenDays, freezes: current.freezes }, now);
+    if (!r.used) return current;
+    if (pending.length + r.used > MAX_PENDING_FREEZE_SPENDS) throw new Error('freeze-pending-full');
+    const at = now.toISOString();
+    const added = r.frozenDays.filter(day => !current.frozenDays.includes(day));
+    const rows = [...pending, ...added.map(day => ({ ownerId, clientEventId: makeId(), at, day }))];
+    const validated = readFreezeSpends(rows, r.frozenDays);
+    used = r.used;
+    return { ...current, frozenDays:r.frozenDays, freezes:r.freezes, pendingFreezeSpends:validated };
+  });
+  return used;
 }
 
 export function addStudySeconds(seconds: number, day: string): void {

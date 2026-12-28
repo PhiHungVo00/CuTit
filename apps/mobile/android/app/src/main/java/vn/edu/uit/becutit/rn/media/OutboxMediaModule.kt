@@ -1,6 +1,7 @@
 package vn.edu.uit.becutit.rn.media
 
 import android.net.Uri
+import android.content.Context
 import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
@@ -16,6 +17,7 @@ import java.net.URI
 class OutboxMediaModule(private val context: ReactApplicationContext) : ReactContextBaseJavaModule(context) {
     private val store = OutboxMediaStore(context.noBackupFilesDir)
     private val secure = SecureStorageModule(context)
+    private val deletionReceipts = context.getSharedPreferences("cutit_outbox_owner_deletion_v1", Context.MODE_PRIVATE)
     override fun getName() = "CuTitOutboxMedia"
 
     private fun bytes(value: Double): Long {
@@ -61,9 +63,60 @@ class OutboxMediaModule(private val context: ReactApplicationContext) : ReactCon
         store.remove(Key(ownerId, cid, clientMsgId), ref); null
     }
 
-    // Call only on explicit owner-confirmed local/account cleanup while that owner is still verified.
+    // Explicit local clear only while that owner is still verified. Account deletion uses the
+    // separate prepared/confirmed receipt below, never an ordinary logout or arbitrary owner.
     @ReactMethod
     fun clearOutboxOwner(ownerId: String, promise: Promise) = run(ownerId, promise) {
         store.clearOwner(ownerId); null
+    }
+
+    private fun receipt(binding: OutboxDeletionReceipt.Binding): OutboxDeletionReceipt.Receipt? =
+        deletionReceipts.getString(binding.key, null)?.let(OutboxDeletionReceipt::decode)
+
+    /** Before or after the request, while still the exact secure owner. PREPARED never permits deletion. */
+    @ReactMethod
+    fun prepareOutboxOwnerDeletion(ownerId: String, operationId: String, promise: Promise) = run(ownerId, promise) {
+        val binding = OutboxDeletionReceipt.bind(ownerId, operationId)
+        synchronized(deletionLock) {
+            val previous = receipt(binding)
+            val next = OutboxDeletionReceipt.prepare(binding, previous)
+            if (previous == null) {
+                val count = deletionReceipts.getInt(RECEIPT_COUNT, 0)
+                check(count in 0 until OutboxDeletionReceipt.MAX_RECEIPTS)
+                check(deletionReceipts.edit().putString(binding.key,next.encode()).putInt(RECEIPT_COUNT,count+1).commit())
+            }
+        }
+        null
+    }
+
+    /** Trusted bound-owner server deletion ACK hook only, still before secure auth removal. */
+    @ReactMethod
+    fun confirmOutboxOwnerDeletion(ownerId: String, operationId: String, promise: Promise) = run(ownerId, promise) {
+        val binding = OutboxDeletionReceipt.bind(ownerId, operationId)
+        synchronized(deletionLock) {
+            val previous = receipt(binding)
+            val next = OutboxDeletionReceipt.confirm(binding, previous)
+            if (previous != next) check(deletionReceipts.edit().putString(binding.key,next.encode()).commit())
+        }
+        null
+    }
+
+    /** Retry after confirmed revocation. Only old managed owner dir; never any legacy source. */
+    @ReactMethod
+    fun finishOutboxOwnerDeletion(ownerId: String, operationId: String, promise: Promise) {
+        try {
+            val binding = OutboxDeletionReceipt.bind(ownerId, operationId)
+            synchronized(deletionLock) {
+                val previous = receipt(binding)
+                val next = OutboxDeletionReceipt.finish(binding, previous) { store.clearOwner(ownerId) }
+                if (previous != next) check(deletionReceipts.edit().putString(binding.key,next.encode()).commit())
+            }
+            promise.resolve(null)
+        } catch (_: Exception) { promise.reject("E_OUTBOX_OWNER_DELETION", "Confirmed managed attachment cleanup unavailable") }
+    }
+
+    private companion object {
+        val deletionLock = Any()
+        const val RECEIPT_COUNT = "receipt-count-v1"
     }
 }
