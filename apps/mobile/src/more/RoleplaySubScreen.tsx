@@ -292,7 +292,7 @@ function RoleplaySession({
     const userId = ++seqRef.current;
     const tutorId = ++seqRef.current;
     const history: ChatHistoryItem[] = messages
-      .filter(m => !m.pending && !m.error && m.text)
+      .filter(m => !m.pending && !m.error && !m.mock && m.text)
       .slice(-10)
       .map(m => ({ role: m.role, text: m.text.slice(0, 500) }));
 
@@ -308,8 +308,10 @@ function RoleplaySession({
     try {
       const owner = await chatOwner();
       let token = await session.getUserToken(owner);
-      const run = (tok: string) =>
-        streamRoleplayTurn(
+      let pendingCorrections: ChatCorrection[] = [];
+      const run = (tok: string) => {
+        pendingCorrections = [];
+        return streamRoleplayTurn(
           {
             sessionId,
             scenarioId: scenario.id,
@@ -320,6 +322,7 @@ function RoleplaySession({
           tok,
           lang,
           event => {
+            if (controller.signal.aborted) return;
             if (event.type === 'token') {
               setMessages(prev =>
                 prev.map(m =>
@@ -327,16 +330,12 @@ function RoleplaySession({
                 ),
               );
             } else if (event.type === 'correction') {
-              setMessages(prev =>
-                prev.map(m =>
-                  m.id === userId ? { ...m, correction: event.correction } : m,
-                ),
-              );
-              setCorrections(prev => [...prev, event.correction]);
+              pendingCorrections.push(event.correction);
             }
           },
           controller.signal,
         );
+      };
       let result: DoneEvent;
       try {
         result = await run(token);
@@ -353,14 +352,19 @@ function RoleplaySession({
         }
       }
       if (controller.signal.aborted) return;
+      if (result.mock !== false)
+        throw new GatewayRequestError('unavailable', 'Gia sư chưa sẵn sàng', 503, 'llm_busy');
       turns.current++;
       setMessages(prev =>
         prev.map(m =>
           m.id === tutorId
-            ? { ...m, text: result.reply, pending: false, mock: result.mock }
-            : m,
+            ? { ...m, text: result.reply, pending: false, mock: false }
+            : m.id === userId
+              ? { ...m, correction: pendingCorrections.at(-1) }
+              : m,
         ),
       );
+      if (pendingCorrections.length) setCorrections(prev => [...prev, ...pendingCorrections]);
       if (result.completedTasks?.length) {
         setDone(prev =>
           Array.from(new Set([...prev, ...result.completedTasks!.filter(task => task >= 0 && task < scenario.tasks.length)])).sort(
