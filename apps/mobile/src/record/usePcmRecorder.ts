@@ -13,12 +13,15 @@ export type PcmResult = {
   bytes: number;
   rms: number;
   peak: number;
+  /** Only opt-in native acoustic endpoint, never a pronunciation score. */
+  endpointReason?: 'manual' | 'speech-end' | 'no-speech' | 'limit';
 };
 
 type RecorderState = 'idle' | 'recording' | 'done' | 'error';
 
 type NativeRecorder = {
   start(id: string, onStarted: () => void): Promise<PcmResult>;
+  startWithSpeechEnd?(id: string, onStarted: () => void): Promise<PcmResult>;
   stop(id: string): void;
   discard(path: string): void;
 };
@@ -28,47 +31,68 @@ type Session = {
   native: NativeRecorder;
   completion?: Promise<void>;
   releaseAudio?: () => void;
+  stopSent?: boolean;
+  discardOnResolve?: boolean;
 };
 
 let nextSessionId = 0;
 const sessionPrefix = Date.now().toString();
+const requestStop = (capture: Session) => {
+  if (!capture.stopSent) {
+    capture.stopSent = true;
+    capture.native.stop(capture.id);
+  }
+};
 
-export function usePcmRecorder({ discardAfterUse = false } = {}): {
+export function usePcmRecorder({ discardAfterUse = false, speechEndpoint = false } = {}): {
   state: RecorderState;
   result: PcmResult | null;
   error: string | null;
   start(): Promise<void>;
   stop(): Promise<void>;
+  /** Abandon this capture, including a late native result. Never submit it. */
+  cancel(): Promise<void>;
+  endpointSupported: boolean;
 } {
   const [state, setState] = useState<RecorderState>('idle');
   const [result, setResult] = useState<PcmResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const active = useRef<Session | null>(null);
+  const closing = useRef<Promise<void> | null>(null);
+  const startRevision = useRef(0);
+  const completed = useRef<{ native: NativeRecorder; recording: PcmResult } | null>(null);
   const mounted = useRef(true);
-
+  const discardRef = useRef(discardAfterUse);
+  discardRef.current = discardAfterUse;
+  const discardCompleted = useCallback((force = false) => {
+    const previous = completed.current;
+    completed.current = null;
+    if (previous && (force || discardRef.current)) previous.native.discard(previous.recording.path);
+  }, []);
   useEffect(() => {
     mounted.current = true;
     return () => {
       mounted.current = false;
-      const session = active.current;
+      startRevision.current++;
+      const capture = active.current;
       active.current = null;
-      if (session?.completion) {
-        session.native.stop(session.id);
+      if (capture?.completion) {
+        capture.discardOnResolve = discardRef.current;
+        requestStop(capture);
       }
-      session?.releaseAudio?.();
+      capture?.releaseAudio?.();
+      discardCompleted();
     };
-  }, []);
-
-  useEffect(() => {
-    if (!discardAfterUse || !result) return;
-    return () => (NativeModules.CuTitRecord as NativeRecorder | undefined)?.discard(result.path);
-  }, [discardAfterUse, result]);
+  }, [discardCompleted]);
 
   const start = useCallback(async () => {
-    if (!mounted.current || active.current) {
+    const revision = startRevision.current;
+    if (closing.current) await closing.current;
+    if (!mounted.current || active.current || revision !== startRevision.current) {
       return;
     }
 
+    discardCompleted();
     setState('idle');
     setResult(null);
     setError(null);
@@ -116,17 +140,19 @@ export function usePcmRecorder({ discardAfterUse = false } = {}): {
     await new Promise<void>(ready => {
       session.completion = (async () => {
         try {
-          const recording = await native.start(session.id, () => {
-            if (active.current === session) {
-              setState('recording');
-            }
+          const started = () => {
+            if (active.current === session) setState('recording');
             ready();
-          });
+          };
+          const recording = speechEndpoint && native.startWithSpeechEnd
+            ? await native.startWithSpeechEnd(session.id, started)
+            : await native.start(session.id, started);
           if (active.current === session) {
             active.current = null;
+            completed.current = {native, recording};
             setResult(recording);
             setState('done');
-          } else if (discardAfterUse) {
+          } else if (session.discardOnResolve || discardRef.current) {
             native.discard(recording.path);
           }
         } catch (cause) {
@@ -146,7 +172,7 @@ export function usePcmRecorder({ discardAfterUse = false } = {}): {
         }
       })();
     });
-  }, [discardAfterUse]);
+  }, [discardCompleted, speechEndpoint]);
 
   const stop = useCallback(async () => {
     const session = active.current;
@@ -157,9 +183,31 @@ export function usePcmRecorder({ discardAfterUse = false } = {}): {
       active.current = null;
       return;
     }
-    session.native.stop(session.id);
+    requestStop(session);
     await session.completion;
   }, []);
 
-  return { state, result, error, start, stop };
+  const cancel = useCallback(async () => {
+    startRevision.current++;
+    const capture = active.current;
+    active.current = null;
+    discardCompleted(true);
+    if (mounted.current) {
+      setState('idle');
+      setResult(null);
+      setError(null);
+    }
+    if (!capture?.completion) return;
+    capture.discardOnResolve = true;
+    const completion = capture.completion;
+    closing.current = completion;
+    requestStop(capture);
+    try { await completion; } finally {
+      if (closing.current === completion) closing.current = null;
+    }
+  }, [discardCompleted]);
+
+  const endpointSupported = speechEndpoint &&
+    typeof (NativeModules.CuTitRecord as NativeRecorder | undefined)?.startWithSpeechEnd === 'function';
+  return { state, result, error, start, stop, cancel, endpointSupported };
 }

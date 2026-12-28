@@ -577,6 +577,40 @@ describe('FriendsPanel gating', () => {
     jest.useRealTimers();
   });
 
+  it('chia sẻ mã mời mà không báo đã chép vào bộ nhớ tạm', async () => {
+    const { Share } = require('react-native');
+    Share.share.mockClear();
+    const api = {
+      list: async () => ({
+        displayName: 'An',
+        invite: { code: 'ABCD-EFGH', expiresAt: futureIso(48) },
+        maxFriends: 5,
+        friends: [],
+      }),
+      invite: jest.fn(),
+      accept: jest.fn(),
+      setGoal: jest.fn(),
+      remove: jest.fn(),
+    };
+
+    let renderer!: ReactTestRenderer;
+    await act(async () => {
+      renderer = create(<FriendsPanel api={api} messagingEnabled={false} />);
+    });
+    try {
+      await flush();
+      const share = renderer.root.findAllByProps({ accessibilityLabel: 'Chia sẻ mã mời' })[0];
+      expect(share).toBeDefined();
+      await act(async () => share.props.onPress());
+      expect(Share.share).toHaveBeenCalledWith({ message: 'ABCD-EFGH' });
+      const text = collectText(renderer);
+      expect(text).not.toContain('Đã chép');
+      expect(text).toContain('Chia sẻ mã mời');
+    } finally {
+      await act(async () => renderer.unmount());
+    }
+  });
+
   it('hiển thị Chăm chỉ và Chuỗi cùng bạn khi data trả verifiedXpShared/diligenceShared dù cờ tắt', async () => {
     mockRequest.mockImplementation(async (url: string) => {
       if (url === '/v1/diligence/xp') return { mode: 'on', revision: REV1 };
