@@ -20,7 +20,9 @@ export async function verifiedXpDigest(
     honorificPairs?: Readonly<NonNullable<ContentBundle['honorificPairs']>>;
     dialectEntries?: Readonly<NonNullable<ContentBundle['dialectEntries']>>;
     deprecatedLearnerIds?: ContentBundle['deprecatedLearnerIds'];
-  }
+  },
+  // RN/Hermes dùng SHA-256 của native-compatible JS với đúng UTF-8 đầu vào.
+  hashText?: (canonical: string) => string | Promise<string>
 ): Promise<string> {
   const honorificPairs = withPublished(HONORIFIC_PAIRS_20, data.honorificPairs, data.deprecatedLearnerIds?.honorificPairs);
   const dialectEntries = withPublished(DIALECT_DICTIONARY, data.dialectEntries, data.deprecatedLearnerIds?.dialectEntries);
@@ -48,7 +50,9 @@ export async function verifiedXpDigest(
     }
     return null;
   });
-  const bytes = new TextEncoder().encode(JSON.stringify([dialect, questions]));
+  const canonical = JSON.stringify([dialect, questions]);
+  if (hashText) return hashText(canonical);
+  const bytes = new TextEncoder().encode(canonical);
   const digest = await crypto.subtle.digest('SHA-256', bytes);
   return Array.from(new Uint8Array(digest), n => n.toString(16).padStart(2, '0')).join('');
 }
