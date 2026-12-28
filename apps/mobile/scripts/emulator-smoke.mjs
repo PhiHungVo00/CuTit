@@ -40,10 +40,15 @@ function decodeXml(value) {
   });
 }
 
-function ui() {
+function ui({ fresh = false } = {}) {
+  // Không đọc cây cũ nếu vừa chuyển màn và uiautomator chưa ghi thành công.
+  if (fresh) adb('shell', 'rm', '-f', dumpPath);
   const dump = adb('shell', 'uiautomator', 'dump', dumpPath).toString();
   if (!dump.includes('dumped to:')) throw new Error('Chưa đọc được cây giao diện');
   const xml = adb('exec-out', 'cat', dumpPath).toString();
+  if (fresh && (!xml.includes('<hierarchy ') || !xml.includes('</hierarchy>'))) {
+    throw new Error('Chưa đọc được cây giao diện');
+  }
   return Array.from(xml.matchAll(/<node\s+([^>]+)>/g), ([, attributes]) =>
     Object.fromEntries(Array.from(attributes.matchAll(/([\w-]+)="([^"]*)"/g),
       ([, key, value]) => [key, decodeXml(value)])),
@@ -208,13 +213,25 @@ async function tapLabel(label, timeout = 25_000) {
   return tapNode(label, node);
 }
 
+async function readUiForScroll(read = () => ui({ fresh: true }), pause = delay) {
+  // Chỉ đọc lại khi dump chưa thành công trong lúc đổi màn; không lặp thao tác UI.
+  for (let attempt = 1; attempt <= 3; attempt += 1) {
+    try {
+      return read();
+    } catch (error) {
+      if (error.message !== 'Chưa đọc được cây giao diện' || attempt === 3) throw error;
+      await pause(250);
+    }
+  }
+}
+
 async function scrollToMatch(description, find, maxSwipes = 8) {
   const { width, height } = viewportSize();
   const x = String(Math.floor(width / 2));
   let prevSig = '';
   let unchanged = 0;
   for (let attempt = 0; attempt <= maxSwipes; attempt += 1) {
-    const nodes = ui();
+    const nodes = await readUiForScroll();
     const node = find(nodes);
     const tabBar = findId(nodes, 'tab-profile');
     const safeBottom = parseBounds(tabBar)?.top ?? height;
@@ -441,6 +458,19 @@ async function openFriendsTab() {
   await element('friends-scroll');
 }
 
+function findStudyAnyway(nodes) {
+  // Android AlertDialog có thể hiển thị/đọc nhãn nút theo chữ in hoa.
+  return nodes.find(node => {
+    const bounds = parseBounds(node);
+    return node.class === 'android.widget.Button' &&
+      node['resource-id'] === 'android:id/button1' &&
+      node.clickable === 'true' && node.enabled !== 'false' &&
+      bounds && bounds.right > bounds.left && bounds.bottom > bounds.top &&
+      [node.text, node['content-desc']].some(label =>
+        label?.normalize('NFC').toLocaleUpperCase('vi-VN') === 'VẪN HỌC');
+  });
+}
+
 async function openChapterLesson(chapter, lessonTitle) {
   await home();
   const picker = await scrollToMatch('chọn chương', nodes => nodes.find(node =>
@@ -452,7 +482,7 @@ async function openChapterLesson(chapter, lessonTitle) {
     const proceed = await waitFor('mở bài học', () => {
       const nodes = ui();
       if (findId(nodes, 'lesson-close')) return { opened: true };
-      const anyway = findLabel(nodes, 'Vẫn học');
+      const anyway = findStudyAnyway(nodes);
       if (anyway) return { anyway };
     }, 10_000);
     if (proceed.anyway) {
@@ -515,6 +545,109 @@ async function printSafeAuthTrace() {
         console.error(line);
     }
   } catch { console.error('SMOKE_AUTH trace unavailable'); }
+}
+
+async function recordMicrophone(saveScreenshot) {
+  shell('pm', 'grant', appId, 'android.permission.RECORD_AUDIO');
+  await openExperiments('nav-record');
+  await tap('nav-record');
+  // Bắt đầu lượt ghi mới với logcat sạch. Không được dùng PCM của preflight/lượt trước.
+  adb('logcat', '-c');
+  await tap('record-toggle');
+  const stop = node => node['content-desc'] === 'Dừng ghi âm';
+  await element('record-toggle', stop);
+  await delay(3_000);
+  await tap('record-toggle', stop);
+  await element('record-result');
+  if (saveScreenshot) await screenshot('05-ghi-am');
+  const recording = await waitFor('log CuTitRecord', () =>
+    Array.from(logcat('CuTitRecord:I', '*:S').matchAll(
+      /sampleRate=(\d+) channels=(\d+) bits(?:PerSample)?=(\d+) durationMs=([\d.]+) bytes=(\d+) rms=([0-9.Ee+-]+)/g,
+    )).at(-1));
+  const [, rate, channels, bits, duration, bytes, rmsText] = recording;
+  const rms = Number(rmsText);
+  assert(Number.isFinite(rms) && rms >= 0, 'RMS không hợp lệ');
+  console.log('CuTitRecord: sampleRate=' + rate + ' channels=' + channels +
+    ' bits=' + bits + ' durationMs=' + duration + ' rms=' + rms);
+  if (rms < 0.001) console.log('Bản ghi gần như im lặng.');
+  assert(rate === '16000' && channels === '1' && bits === '16', 'Sai định dạng PCM');
+  assert(Number(duration) >= 3_000 && Number(bytes) > 44, 'Bản ghi thiếu dữ liệu hoặc ngắn hơn 3 giây');
+  return rms;
+}
+
+function assertMicrophoneSignal(rms) {
+  assert(rms >= 0.001, 'Bản ghi im lặng: micro ảo không đưa được âm vào app (rms=' + rms + ')');
+}
+
+function ranchuReadFailures(logs) {
+  return logs.split(/\r?\n/).filter(line =>
+    /^E\/android\.hardware\.audio@7\.1-impl\.ranchu\s*\(\s*\d+\): pcmRead:\d+ failure: -[1-9]\d*$/.test(line),
+  ).length;
+}
+
+async function microphonePreflight() {
+  // Chỉ dùng trên máy ảo CI mới được tạo cho workflow này; không đụng AVD local/thiết bị thật.
+  assert(process.env.GITHUB_ACTIONS === 'true' && process.platform === 'linux' &&
+    process.env.RUNNER_TEMP && process.env.ANDROID_AVD_HOME === join(process.env.RUNNER_TEMP, 'cutit-rn-avd') &&
+    serial === 'emulator-5554' && adb('emu', 'avd', 'name').toString().split(/\r?\n/)[0].trim() === 'cutit-rn-smoke',
+  'Mic preflight chỉ hỗ trợ AVD CI cutit-rn-smoke');
+  assert(shell('getprop', 'ro.kernel.qemu').trim() === '1' &&
+    shell('getprop', 'ro.build.version.sdk').trim() === '35', 'Cần giả lập Android 35');
+  let exitCode = 1;
+  let installed = false;
+  let stage = 'install';
+  try {
+    adb('install', apk);
+    installed = true;
+    stage = 'wake';
+    shell('input', 'keyevent', 'KEYCODE_WAKEUP');
+    shell('wm', 'dismiss-keyguard');
+    stage = 'record';
+    adb('logcat', '-c');
+    const rms = await recordMicrophone(false);
+    if (rms < 0.001) {
+      // Chỉ phân loại lỗi hạ tầng nếu PCM thật đúng format/thời lượng nhưng im
+      // lặng và chính audio HAL của emulator báo lỗi đọc PCM trong lượt này.
+      const failures = ranchuReadFailures(adb('logcat', '-d', '-v', 'brief',
+        'android.hardware.audio@7.1-impl.ranchu:E', '*:S').toString());
+      console.log('SMOKE_MIC_PREFLIGHT ranchuReadFailures=' + failures);
+      if (failures > 0) {
+        console.error('SMOKE_MIC_PREFLIGHT HAL_UNHEALTHY');
+        exitCode = 42;
+      } else {
+        assertMicrophoneSignal(rms);
+      }
+    } else {
+      assertMicrophoneSignal(rms);
+      exitCode = 0;
+    }
+  } catch {
+    console.error('SMOKE_MIC_PREFLIGHT FAIL stage=' + stage);
+  } finally {
+    if (installed) {
+      try {
+        shell('am', 'force-stop', appId);
+        assert(shell('pm', 'clear', appId).trim() === 'Success');
+        assert(adb('uninstall', appId).toString().trim() === 'Success');
+        shell('rm', '-f', dumpPath);
+        // Đã ghi số liệu preflight ra stdout; xóa log thiết bị trước smoke chính.
+        if (exitCode === 0) adb('logcat', '-c');
+      } catch {
+        console.error('SMOKE_MIC_PREFLIGHT FAIL stage=cleanup');
+        exitCode = 1;
+      }
+    }
+  }
+  if (exitCode === 0) console.log('SMOKE_MIC_PREFLIGHT PASS');
+  return exitCode;
+}
+
+if (process.argv.includes('--preflight-mic')) {
+  const exitCode = await microphonePreflight();
+  // Đợi các dòng chẩn đoán cố định được ghi ra trước khi kết thúc chế độ preflight.
+  await Promise.all([process.stdout, process.stderr].map(stream =>
+    new Promise(resolve => stream.write('', resolve))));
+  process.exit(exitCode);
 }
 
 assert(process.env.RUNNER_TEMP && (
@@ -604,29 +737,7 @@ const checks = [
     await screenshot('04-bai-tap');
   }],
   ['Ghi âm', async () => {
-    shell('pm', 'grant', appId, 'android.permission.RECORD_AUDIO');
-    await openExperiments('nav-record');
-    await tap('nav-record');
-    await tap('record-toggle');
-    const stop = node => node['content-desc'] === 'Dừng ghi âm';
-    await element('record-toggle', stop);
-    await delay(3_000);
-    await tap('record-toggle', stop);
-    await element('record-result');
-    await screenshot('05-ghi-am');
-    const recording = await waitFor('log CuTitRecord', () =>
-      logcat('CuTitRecord:I', '*:S').match(
-        /sampleRate=(\d+) channels=(\d+) bits(?:PerSample)?=(\d+) durationMs=([\d.]+) bytes=(\d+) rms=([0-9.Ee+-]+)/,
-      ));
-    const [, rate, channels, bits, duration, bytes, rmsText] = recording;
-    const rms = Number(rmsText);
-    assert(Number.isFinite(rms) && rms >= 0, 'RMS không hợp lệ');
-    console.log('CuTitRecord: sampleRate=' + rate + ' channels=' + channels +
-      ' bits=' + bits + ' durationMs=' + duration + ' rms=' + rms);
-    if (rms < 0.001) console.log('Bản ghi gần như im lặng.');
-    assert(rate === '16000' && channels === '1' && bits === '16', 'Sai định dạng PCM');
-    assert(Number(duration) >= 3_000 && Number(bytes) > 44, 'Bản ghi thiếu dữ liệu hoặc ngắn hơn 3 giây');
-    assert(rms >= 0.001, 'Bản ghi im lặng: micro ảo không đưa được âm vào app (rms=' + rms + ')');
+    assertMicrophoneSignal(await recordMicrophone(true));
   }],
   ['Màn con', async () => {
     // Chụp các màn con để so với web; bấm theo testID hoặc nhãn trợ năng có thật.

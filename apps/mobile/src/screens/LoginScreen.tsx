@@ -338,6 +338,7 @@ export function LoginScreen({ initialTab = 'login', open, onBack }: {
 
   return (
     <ScrollView
+      testID="login-scroll"
       ref={scroll}
       style={styles.screen}
       contentContainerStyle={styles.content}
