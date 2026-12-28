@@ -112,3 +112,48 @@ export async function uploadChatAttachment(
   });
   return res.attachmentId;
 }
+
+/** Durable outbox files are separate from transient picker cache. Native verifies
+ * owner/cid/client ID, canonical source, digest and size; no arbitrary URI fallback. */
+import type { ManagedMediaRef, MediaMeta } from './socialOutboxStore';
+interface NativeOutboxMedia {
+  stagePickedOutboxMedia(ownerId: string, cid: string, clientMsgId: string, sourceUri: string, type: string, size: number, name: string): Promise<ManagedMediaRef>;
+  resolveOutboxMedia(ownerId: string, cid: string, clientMsgId: string, ref: string, sha256: string, size: number, type: string): Promise<{ uri: string; name: string; type: string; size: number }>;
+  removeOutboxMedia(ownerId: string, cid: string, clientMsgId: string, ref: string): Promise<void>;
+  clearOutboxOwner(ownerId: string): Promise<void>;
+}
+const managed = () => NativeModules.CuTitOutboxMedia as NativeOutboxMedia | undefined;
+export async function stagePickedOutboxMedia(owner: string, cid: string, id: string, file: PickedImage | PickedVoice): Promise<ManagedMediaRef | undefined> {
+  const bridge = managed();
+  if (!bridge) return undefined; // caller must show explicit volatile status; do not claim durable.
+  return bridge.stagePickedOutboxMedia(owner, cid, id, file.uri, file.type, file.size, file.name);
+}
+export async function resolveManagedOutboxMedia(owner: string, cid: string, id: string, ref: ManagedMediaRef, meta: MediaMeta = {}): Promise<PickedImage | PickedVoice> {
+  const bridge = managed();
+  if (!bridge) throw new Error('outbox_media_unavailable');
+  const file = await bridge.resolveOutboxMedia(owner, cid, id, ref.ref, ref.sha256, ref.size, ref.type);
+  if (!file.uri.startsWith('file://') || file.size !== ref.size || file.type !== ref.type || file.name !== ref.name) {
+    throw new Error('outbox_media_unavailable');
+  }
+  return { ...file, ...meta } as PickedImage | PickedVoice;
+}
+export async function removeManagedOutboxMedia(owner: string, cid: string, id: string, ref: ManagedMediaRef): Promise<void> {
+  const bridge = managed();
+  if (!bridge) throw new Error('outbox_media_unavailable');
+  await bridge.removeOutboxMedia(owner, cid, id, ref.ref);
+}
+export async function clearManagedOutboxOwner(owner: string): Promise<void> {
+  const bridge = managed();
+  if (bridge) await bridge.clearOutboxOwner(owner);
+}
+
+/** Call only after the exact owner's session work has been invalidated for explicit account/local deletion. */
+export async function clearLocalSocialOutbox(ownerId?: string): Promise<void> {
+  if (!ownerId) return;
+  const { socialOutboxStore } = require('./socialOutboxStore') as typeof import('./socialOutboxStore');
+  const rows = await socialOutboxStore.list(ownerId);
+  const bridge = managed();
+  if (bridge) await bridge.clearOutboxOwner(ownerId);
+  else if (rows.some(row => row.mediaRef)) throw new Error('outbox_media_unavailable');
+  await socialOutboxStore.clearOwner(ownerId);
+}

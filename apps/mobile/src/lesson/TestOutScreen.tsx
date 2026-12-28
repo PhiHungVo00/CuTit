@@ -8,7 +8,7 @@ import { theme } from '../theme';
 import { CuIcon } from '../ui/CuIcon';
 import { getCourse, testOutSupported } from './contentData';
 import { finishTestOut, loadLessonDraft, saveLessonDraft } from './learningStore';
-import { refKey, resumePending, summarizeSession, type SessionState } from './lessonSession';
+import { refKey, resumePending, summarizeSession, validLegacyTestSeed, type SessionState } from './lessonSession';
 import { SessionRunner } from './SessionRunner';
 
 const PASS = 0.8;
@@ -41,6 +41,7 @@ export function TestOutScreen({ unitId, onBack, onOpen }: {
     void loadLessonDraft(saveKey).then(draft => {
       if (!active) return;
       const valid = draft && unit && visible && draft.maxRetries === 0 &&
+        (draft.legacySeedKey === undefined || validLegacyTestSeed(unit.id, draft.legacySeedKey)) &&
         unit.testOut.every((ref, slot) => draft.queue[slot]?.key === refKey(ref));
       if (valid && draft.done && draft.pending.length) {
         setPhase({ kind: 'run', draft: resumePending(draft) });
@@ -62,7 +63,7 @@ export function TestOutScreen({ unitId, onBack, onOpen }: {
   if (phase.kind === 'loading') return null;
   const unitTitle = lang === 'en' ? unit.titleEn : unit.title;
   if (phase.kind === 'run') {
-    return <SessionRunner refs={unit.testOut} seedKey={saveKey} title={unitTitle} pack={unit.id}
+    return <SessionRunner refs={unit.testOut} seedKey={phase.draft?.legacySeedKey ?? saveKey} title={unitTitle} pack={unit.id}
       maxRetries={0} initialState={phase.draft}
       onClose={onBack} onStateChange={draft => {
         if (!draft.done || draft.pending.length) saveLessonDraft(saveKey, draft);

@@ -106,7 +106,7 @@ beforeEach(() => {
     mockFetch as unknown as typeof fetch;
 });
 
-describe('playSample – source ordering (unit pack -> device TTS -> chung dialect -> chung north -> synthesize)', () => {
+describe('playSample – exact unit/common audio before generic fallback for lessons', () => {
   it('1. prefers unit pack audio over TTS, chung pack, and gateway synthesize', async () => {
     mockFetch.mockImplementation(async (url: string) => {
       if (url === `${BASE}/audio/packs/u1-south.json`) {
@@ -124,7 +124,7 @@ describe('playSample – source ordering (unit pack -> device TTS -> chung diale
     expect(isAudioBusy()).toBe(false);
   });
 
-  it('2. falls back from missing unit pack to device TTS before chung pack', async () => {
+  it('2. falls back from missing unit pack to exact chung pack before device TTS', async () => {
     const events: string[] = [];
     mockFetch.mockImplementation(async (url: string) => {
       events.push(`fetch:${url}`);
@@ -141,14 +141,56 @@ describe('playSample – source ordering (unit pack -> device TTS -> chung diale
 
     expect(events).toEqual([
       `fetch:${BASE}/audio/packs/u1-south.json`,
-      'tts',
+      `fetch:${BASE}/audio/packs/chung-south.json`,
+    ]);
+    expect(mockNative.speak).not.toHaveBeenCalled();
+    expect(mockNative.play).toHaveBeenCalledWith(`${BASE}/audio/${KEY_B}.wav`, 0.85);
+    expect(mockRequest).not.toHaveBeenCalled();
+  });
+
+  it('an unlabeled lesson uses the generic device voice only after both exact packs miss', async () => {
+    mockStorage.set('cutit_rn_speech_preferences', JSON.stringify({ dialect: 'south', speed: 1, voiceId: 'vi-VN-Standard-C' }));
+    const audio = loadAudio();
+    await audio.playSample('Xin chào', { pack: 'u1' });
+    expect(mockFetch.mock.calls.map(([url]) => url)).toEqual([
+      `${BASE}/audio/packs/u1-south.json`,
+      `${BASE}/audio/packs/chung-south.json`,
     ]);
     expect(mockNative.speak).toHaveBeenCalledWith('Xin chào', 0.85);
     expect(mockNative.play).not.toHaveBeenCalled();
     expect(mockRequest).not.toHaveBeenCalled();
   });
 
-  it('3. falls back from failing TTS to chung-<dialect>, skipping duplicate keys already tried in unit pack', async () => {
+  it.each(['central', 'south'] as const)('M6 comparison plays exact %s audio rather than the default North voice', async (dialect) => {
+    mockFetch.mockImplementation(async (url: string) => url.endsWith(`chung-${dialect}.json`)
+      ? packResponse({ 'Xin chào': KEY_B })
+      : packResponse({ 'Xin chào': KEY_A }));
+    const audio = loadAudio();
+    await audio.playSample('Xin chào', { pack: 'chung', dialect });
+    expect(mockFetch.mock.calls.map(([url]) => url)).toEqual([`${BASE}/audio/packs/chung-${dialect}.json`]);
+    expect(mockNative.play.mock.calls).toEqual([[`${BASE}/audio/${KEY_B}.wav`, 1]]);
+    expect(mockNative.speak).not.toHaveBeenCalled();
+    expect(mockRequest).not.toHaveBeenCalled();
+    expect(mockAlert).not.toHaveBeenCalled();
+    expect(isAudioBusy()).toBe(false);
+  });
+
+  it.each(['missing', 'playback-error'] as const)('M6 comparison reports exact South unavailable (%s) instead of generic or North audio', async (mode) => {
+    mockFetch.mockImplementation(async (url: string) => url.endsWith('chung-south.json')
+      ? packResponse(mode === 'missing' ? {} : { 'Xin chào': KEY_B })
+      : packResponse({ 'Xin chào': KEY_A }));
+    mockNative.play.mockRejectedValueOnce(new Error('wav failed'));
+    const audio = loadAudio();
+    await audio.playSample('Xin chào', { pack: 'chung', dialect: 'south' });
+    expect(mockFetch.mock.calls.map(([url]) => url)).toEqual([`${BASE}/audio/packs/chung-south.json`]);
+    expect(mockNative.play.mock.calls).toEqual(mode === 'missing' ? [] : [[`${BASE}/audio/${KEY_B}.wav`, 1]]);
+    expect(mockNative.speak).not.toHaveBeenCalled();
+    expect(mockRequest).not.toHaveBeenCalled();
+    expect(mockAlert).toHaveBeenCalledWith('Chưa có mẫu giọng miền này', 'Chưa phát được mẫu âm thanh đúng miền. Hãy thử lại sau.');
+    expect(isAudioBusy()).toBe(false);
+  });
+
+  it('3. deduplicates exact unit/common keys before ordinary generic fallback', async () => {
     mockFetch.mockImplementation(async (url: string) => {
       if (url === `${BASE}/audio/packs/u1-south.json`) {
         return packResponse({ 'Xin chào': KEY_A });

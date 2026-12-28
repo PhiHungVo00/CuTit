@@ -16,7 +16,7 @@ import { useUiLanguage } from '../i18n';
 import { motivationMessages, pathFullMessages } from '../i18n/lesson';
 import { shellMessages } from '../i18n/messages';
 import { getCourse, TONES, getTone, type ToneId } from '../lesson/contentData';
-import { dayKey, useLearningState, weeklySummary } from '../lesson/learningStore';
+import { dayKey, lessonCountLabel, useLearningState, weeklySummary } from '../lesson/learningStore';
 import {
   canPickStudyReminderTime,
   canScheduleStudyReminders,
@@ -203,16 +203,9 @@ function MotivationSection() {
   const [badgesOpen, setBadgesOpen] = useState(false);
 
   const summary = useMemo(() => {
-    const lessonsByDay: Record<string, number> = {};
-    for (const item of Object.values(learning.lessons)) {
-      const ms = Date.parse(item.at);
-      if (!Number.isFinite(ms)) continue;
-      const d = dayKey(new Date(ms));
-      lessonsByDay[d] = (lessonsByDay[d] ?? 0) + 1;
-    }
     return weeklySummary({
       activity: learning.studySecondsByDay,
-      lessonsByDay,
+      lessonsByDay: learning.lessonsByDay ?? {},
       knownAt: learning.knownAt,
       xpByDay: learning.xpByDay,
       toneStats: learning.toneStats,
@@ -220,12 +213,16 @@ function MotivationSection() {
     });
   }, [
     learning.knownAt,
-    learning.lessons,
+    learning.lessonsByDay,
     learning.studySecondsByDay,
     learning.toneStats,
     learning.toneWeek,
     learning.xpByDay,
   ]);
+  const thisWeekLessons = lessonCountLabel(learning, summary.thisWeek.lessons, summary.weekStart);
+  const lastWeekLessons = lessonCountLabel(learning, summary.lastWeek.lessons, dayKey(addDays(startOfWeek(new Date()), -7)));
+  const incompleteLessonHistory = thisWeekLessons.startsWith('≥') || thisWeekLessons === '—' ||
+    lastWeekLessons.startsWith('≥') || lastWeekLessons === '—';
   const bestToneRef = summary.bestTone
     ? getTone(summary.bestTone.tone as ToneId)
     : undefined;
@@ -330,11 +327,11 @@ function MotivationSection() {
           <View style={styles.statTile}>
             <Text style={styles.statLabel}>{tm('statLessons')}</Text>
             <Text style={styles.statValue}>
-              {summary.thisWeek.lessons} <Text style={styles.statUnit}>{tm('lessons')}</Text>
+              {thisWeekLessons} <Text style={styles.statUnit}>{tm('lessons')}</Text>
             </Text>
             {summary.hasLastWeek ? (
               <Text style={styles.statLast}>
-                {tm('lastWeek', { n: `${summary.lastWeek.lessons} ${tm('lessons')}` })}
+                {tm('lastWeek', { n: `${lastWeekLessons} ${tm('lessons')}` })}
               </Text>
             ) : null}
           </View>
@@ -360,6 +357,10 @@ function MotivationSection() {
           </Text>
         ) : null}
         {!summary.hasLastWeek ? <Text style={styles.noLastWeek}>{tm('noLastWeek')}</Text> : null}
+        {incompleteLessonHistory ? <Text style={styles.summaryNote}>
+          {en ? 'Earlier daily lesson counts are incomplete; only recorded completions are shown.'
+            : 'Số bài theo ngày trước đây chưa đầy đủ; chỉ hiện lượt đã ghi nhận.'}
+        </Text> : null}
         <Text style={styles.summaryNote}>{tm('wordsHint')}</Text>
       </View>
 

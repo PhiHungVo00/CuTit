@@ -84,6 +84,24 @@ def configuredGoogleWebClientId = (providers.gradleProperty("googleWebClientId")
     .getOrElse("")).trim()
 def debugGateway = configuredGateway ?: "http://10.0.2.2:4030"
 def buildConfigString = { value -> groovy.json.JsonOutput.toJson(value) }
+// Bản RN phát hành là bản nâng cấp đúng package cũ; debug vẫn cài riêng .rn.
+// Version phát hành luôn được truyền rõ ràng và xác nhận với manifest công khai trước khi ký.
+def rnReleaseVersion = providers.gradleProperty("rnReleaseVersion").orElse(providers.environmentVariable("BECUTIT_RN_RELEASE_VERSION")).getOrElse("").trim()
+def rnVersionCode = 1
+if (rnReleaseVersion) {
+    def match = rnReleaseVersion =~ /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/
+    if (!match.matches()) throw new GradleException("rnReleaseVersion must be x.y.z.")
+    def (x, y, z) = [match.group(1), match.group(2), match.group(3)].collect { new BigInteger(it) }
+    if (y > 999 || z > 999) throw new GradleException("rnReleaseVersion y and z must be <= 999.")
+    def code = x * 1000000 + y * 1000 + z
+    if (code < 1 || code > 2100000000) throw new GradleException("rnReleaseVersion build outside Android range.")
+    rnVersionCode = code.intValue()
+}
+// Chỉ fixture cô lập: ghép APK cũ/mới cùng ID thử, ký bằng chứng chỉ thử bên ngoài Gradle.
+// Không có đường vô tình đổi package production qua biến môi trường / cấu hình SDK.
+def migrationFixtureArg = providers.gradleProperty("rnMigrationFixture").getOrElse("false")
+if (!(migrationFixtureArg in ["true", "false"])) throw new GradleException("rnMigrationFixture must be true or false.")
+def migrationFixture = migrationFixtureArg == "true"
 def rnTestKeystore = providers.gradleProperty("rnTestKeystore")
     .orElse(providers.environmentVariable("BECUTIT_RN_TEST_KEYSTORE"))
     .getOrElse("").trim()
@@ -96,17 +114,23 @@ if (rnTestKeystore && !rnTestKeystorePassword) {
 
 android {
     buildFeatures { buildConfig true }
+    if (migrationFixture) testBuildType "release"
     ndkVersion rootProject.ext.ndkVersion
     buildToolsVersion rootProject.ext.buildToolsVersion
     compileSdk rootProject.ext.compileSdkVersion
 
     namespace "vn.edu.uit.becutit.rn"
     defaultConfig {
-        applicationId "vn.edu.uit.becutit.rn"
+        applicationId "vn.edu.uit.becutit"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1
-        versionName "1.0"
+        versionCode rnVersionCode
+        versionName(rnReleaseVersion ?: "1.0")
+        buildConfigField "boolean", "MIGRATION_FIXTURE", "false"
+        if (migrationFixture) {
+            testApplicationId "vn.edu.uit.becutit.migrationfixture.test"
+            testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+        }
         buildConfigField "String", "GATEWAY_URL", buildConfigString(configuredGateway)
         buildConfigField "String", "GOOGLE_WEB_CLIENT_ID", buildConfigString(configuredGoogleWebClientId)
     }
@@ -128,13 +152,16 @@ android {
     }
     buildTypes {
         debug {
+            applicationIdSuffix ".rn"
             buildConfigField "String", "GATEWAY_URL", buildConfigString(debugGateway)
             signingConfig(rnTestKeystore ? signingConfigs.rnTest : signingConfigs.debug)
         }
         release {
-            // Caution! In production, you need to generate your own keystore file.
-            // see https://reactnative.dev/docs/signed-apk-android.
-            signingConfig signingConfigs.debug
+            // Build không giữ khóa ký. APK unsigned được ký/kiểm ở job cách ly sau khi chủ dự án duyệt.
+            if (migrationFixture) applicationIdSuffix ".migrationfixture"
+            buildConfigField "boolean", "MIGRATION_FIXTURE", migrationFixture.toString()
+            resValue("string", "cutit_release_profile", migrationFixture ? "migration-fixture" : "production")
+            manifestPlaceholders["usesCleartextTraffic"] = "false"
             minifyEnabled enableProguardInReleaseBuilds
             proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"
         }
@@ -143,6 +170,7 @@ android {
 
 def validateReleaseGateway = tasks.register("validateReleaseGateway") {
     doLast {
+        if (!rnReleaseVersion) throw new GradleException("Release requires explicit rnReleaseVersion=x.y.z.")
         if (!configuredGateway || configuredGateway =~ /[\u0000-\u001f\u007f\s\\]/) {
             throw new GradleException("Release requires an HTTPS GATEWAY_URL with a host.")
         }
@@ -184,6 +212,11 @@ dependencies {
     implementation("androidx.credentials:credentials:1.5.0")
     implementation("androidx.credentials:credentials-play-services-auth:1.5.0")
     implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
+    testImplementation "junit:junit:4.13.2"
+    if (migrationFixture) {
+        androidTestImplementation "androidx.test:runner:1.6.2"
+        androidTestImplementation "androidx.test.ext:junit:1.2.1"
+    }
 
     if (hermesEnabled.toBoolean()) {
         implementation("com.facebook.react:hermes-android")

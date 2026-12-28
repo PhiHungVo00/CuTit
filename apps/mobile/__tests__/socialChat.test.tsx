@@ -21,6 +21,8 @@ const mockGetAccountToken = jest.fn(async (owner: string, rejected?: string) => 
   return rejected ? 'refreshed-test-token-' + owner : 'test-token-' + owner;
 });
 const mockCreateSocialRest = jest.fn((getToken: TokenGetter) => ({
+  getSocialMe: async () => { await getToken(); return { ineligible: null, chatAvailable: true }; },
+  listMessages: async (...args: unknown[]) => { await getToken(); return mockListMessages(...args); },
   sendMessage: async (...args: unknown[]) => {
     await getToken();
     return mockSendMessage(...args);
@@ -30,6 +32,19 @@ const mockCleanupMedia = jest.fn();
 const mockPickImage = jest.fn();
 const mockPickVoice = jest.fn();
 const mockUploadAttachment = jest.fn();
+const mockStageMedia = jest.fn();
+const mockResolveMedia = jest.fn();
+const mockRemoveManaged = jest.fn();
+const mockOutboxStorage = new Map<string, string>();
+let mockStorageFail = false;
+jest.mock('@react-native-async-storage/async-storage', () => ({
+  __esModule: true,
+  default: {
+    getItem: async (key: string) => mockOutboxStorage.get(key) ?? null,
+    setItem: async (key: string, value: string) => { if (mockStorageFail) throw new Error('storage full'); mockOutboxStorage.set(key, value); },
+    removeItem: async (key: string) => { mockOutboxStorage.delete(key); },
+  },
+}));
 
 
 jest.mock('react-native', () => ({
@@ -52,6 +67,25 @@ jest.mock('react-native-svg', () => ({
   Path: 'Path',
 }));
 jest.mock('@vietlearning/api-client', () => ({
+  request: async (path: string, opts: {getToken: TokenGetter; signal: AbortSignal}) => {
+    await opts.getToken();
+    if (path === '/v1/chat/settings') return { ineligible: null, chatAvailable: true };
+    const match = path.match(/^\/v1\/chat\/conversations\/([^/?]+)(\/messages)?(?:\?(.*))?$/);
+    if (!match) throw new Error('unexpected owner-bound GET');
+    const cid = decodeURIComponent(match[1]!);
+    if (!match[2]) return mockGetConversation(cid, opts.signal);
+    const query = Object.fromEntries((match[3] ?? '').split('&').filter(Boolean).map(pair => {
+      const [key, value] = pair.split('=');
+      return [key, Number(value)];
+    }));
+    return mockListMessages(cid, query, opts.signal);
+  },
+  send: async (path: string, _method: string, body: {seq:number}, signal: AbortSignal, _accept: string, _retried: boolean, auth: {getToken:TokenGetter}) => {
+    await auth.getToken();
+    const match = path.match(/^\/v1\/chat\/conversations\/([^/?]+)\/read$/);
+    if (!match) throw new Error('unexpected owner-bound POST');
+    return mockMarkRead(decodeURIComponent(match[1]!), body.seq, signal);
+  },
   GatewayRequestError: class GatewayRequestError extends Error {
     code?: string;
     constructor(code: string, message: string) {
@@ -129,6 +163,9 @@ jest.mock('../src/friends/mediaPicker', () => ({
   startChatVoiceRecording: (signal: AbortSignal) => mockStartVoice(signal),
   stopChatVoiceRecording: (cancel: boolean) => mockStopVoice(cancel),
   uploadChatAttachment: (...args: unknown[]) => mockUploadAttachment(...args),
+  stagePickedOutboxMedia: (...args: unknown[]) => mockStageMedia(...args),
+  resolveManagedOutboxMedia: (...args: unknown[]) => mockResolveMedia(...args),
+  removeManagedOutboxMedia: (...args: unknown[]) => mockRemoveManaged(...args),
 }));
 jest.mock('../src/friends/SocialRoutes', () => ({
   social: {
@@ -161,6 +198,11 @@ const flush = async () => {
 beforeEach(() => {
   jest.clearAllMocks();
   mockRealtimeListeners.clear();
+  mockOutboxStorage.clear();
+  mockStorageFail = false;
+  mockStageMedia.mockReset().mockResolvedValue(undefined);
+  mockResolveMedia.mockReset();
+  mockRemoveManaged.mockReset().mockResolvedValue(undefined);
   mockSessionOwner = { userId: 'u1', kind: 'account' };
   mockSessionInfo.mockReset().mockImplementation(async () => mockSessionOwner);
   mockPickImage.mockReset().mockResolvedValue(null);
@@ -447,6 +489,7 @@ test('text provider remains owner-bound on 401 refresh and late response cannot 
 test('media upload and send use same owner provider and abort signal, then clean temp file', async () => {
   mockPickImage.mockResolvedValueOnce(photo);
   await mountRoute('media-owner');
+  const beforeMedia = mockGetAccountToken.mock.calls.length;
   await act(async () => { renderer!.root.findByProps({ testID: 'chat-send-image' }).props.onPress(); });
   expect(mockUploadAttachment).toHaveBeenCalledTimes(1);
   const [cid, , kind, signal, getToken] = mockUploadAttachment.mock.calls[0];
@@ -455,7 +498,8 @@ test('media upload and send use same owner provider and abort signal, then clean
   expect(mockCreateSocialRest.mock.calls[0][0]).toBe(getToken);
   expect(mockSendMessage.mock.calls[0][2]).toBe(signal);
   expect(mockSendMessage.mock.calls[0][1]).toMatchObject({ kind: 'image', attachmentId: 'attachment-ok' });
-  expect(mockGetAccountToken).toHaveBeenCalledTimes(2);
+  // Initial conversation GETs also use the same owner; media adds upload, send, read acknowledgment.
+  expect(mockGetAccountToken.mock.calls.slice(beforeMedia)).toEqual([['u1', undefined], ['u1', undefined], ['u1', undefined]]);
   await expect((getToken as TokenGetter)('rejected')).resolves.toBe('refreshed-test-token-u1');
   expect(mockGetAccountToken).toHaveBeenCalledWith('u1', 'rejected');
   expect(mockCleanupMedia).toHaveBeenCalledWith(photo.uri);
@@ -538,8 +582,9 @@ test('slow initial owner resolution cannot reactivate previous account after new
 
 test('token returned after invalidation cannot dispatch old text', async () => {
   let resolveToken!: (token: string) => void;
-  mockGetAccountToken.mockImplementationOnce(() => new Promise(resolve => { resolveToken = resolve; }));
   await mountRoute('waiting-token');
+  // Initial owner-bound history reads complete; delay the send/eligibility token only.
+  mockGetAccountToken.mockImplementationOnce(() => new Promise(resolve => { resolveToken = resolve; }));
   await typeDraft('old private intent');
   await act(async () => { renderer!.root.findByProps({ testID: 'chat-send' }).props.onPress(); });
   await changeOwner('u2');
@@ -573,4 +618,73 @@ test('late voice file picker returns to wrong owner and is cleaned without uploa
   await act(async () => { resolveFile(file); });
   expect(mockCleanupMedia).toHaveBeenCalledWith(file.uri);
   expect(mockUploadAttachment).not.toHaveBeenCalled();
+});
+
+
+test('saved text survives process-like route close and owner switch; same owner retries original client ID', async () => {
+  let observedAck!: (value: unknown) => void;
+  mockSendMessage.mockImplementationOnce(() => new Promise(resolve => { observedAck = resolve; }));
+  await mountRoute('durable-owner');
+  await typeDraft('Tin giữ thật');
+  await act(async () => { renderer!.root.findByProps({ testID: 'chat-send' }).props.onPress(); });
+  const id = mockSendMessage.mock.calls[0][1].clientMsgId;
+  const stored = JSON.parse(mockOutboxStorage.get('cutit_rn_social_outbox_v1:u1')!);
+  expect(stored.items[0]).toMatchObject({ cid: 'durable-owner', clientMsgId: id, body: 'Tin giữ thật' });
+  await changeOwner('u2');
+  expect(renderedText()).not.toContain('Tin giữ thật');
+  expect(mockSendMessage).toHaveBeenCalledTimes(1);
+  await act(async () => { observedAck({ id: 'server-original', seq: 1, createdAt: '2026-12-27T01:00:00Z' }); });
+  await changeOwner('u1');
+  await flush();
+  expect(mockSendMessage).toHaveBeenCalledTimes(2);
+  expect(mockSendMessage.mock.calls[1][1]).toMatchObject({ clientMsgId: id, body: 'Tin giữ thật' });
+  expect(JSON.parse(mockOutboxStorage.get('cutit_rn_social_outbox_v1:u1')!).items).toEqual([]);
+});
+
+test('storage write failure keeps the original composer text visible and never dispatches', async () => {
+  await mountRoute('storage-failure');
+  await typeDraft('Chưa ghi được');
+  mockStorageFail = true;
+  await act(async () => { renderer!.root.findByProps({ testID: 'chat-send' }).props.onPress(); });
+  await flush();
+  expect(mockSendMessage).not.toHaveBeenCalled();
+  expect(composer().props.value).toBe('Chưa ghi được');
+  expect(renderedText()).toContain('chat.outboxStorage');
+});
+
+test('managed media is retained on explicit failed send and retry reuses uploaded attachment ID', async () => {
+  const managed = { ref: 'managed-1', sha256: 'b'.repeat(64), name: photo.name, type: photo.type, size: photo.size };
+  mockStageMedia.mockResolvedValueOnce(managed);
+  mockResolveMedia.mockResolvedValue({ ...photo, uri: 'file:///private/managed-1.jpg' });
+  mockPickImage.mockResolvedValueOnce(photo);
+  mockSendMessage.mockRejectedValueOnce(new GatewayRequestError('chat_rate', 'rate'));
+  await mountRoute('managed-retry');
+  await act(async () => { renderer!.root.findByProps({ testID: 'chat-send-image' }).props.onPress(); });
+  await flush();
+  const firstId = mockSendMessage.mock.calls[0][1].clientMsgId;
+  const stored = JSON.parse(mockOutboxStorage.get('cutit_rn_social_outbox_v1:u1')!);
+  expect(stored.items[0]).toMatchObject({ clientMsgId: firstId, mediaRef: managed, attachmentId: 'attachment-ok', status: 'failed' });
+  expect(mockRemoveManaged).not.toHaveBeenCalled();
+  expect(mockCleanupMedia).toHaveBeenCalledWith(photo.uri);
+  await act(async () => { renderer!.root.findByProps({ accessibilityLabel: 'chat.resend' }).props.onPress(); });
+  await flush();
+  expect(mockUploadAttachment).toHaveBeenCalledTimes(1);
+  expect(mockSendMessage.mock.calls[1][1]).toEqual({ clientMsgId: firstId, kind: 'image', attachmentId: 'attachment-ok' });
+  expect(mockRemoveManaged).toHaveBeenCalledWith('u1', 'managed-retry', firstId, managed);
+  expect(JSON.parse(mockOutboxStorage.get('cutit_rn_social_outbox_v1:u1')!).items).toEqual([]);
+});
+
+test('realtime seq gap fetches every missing page with owner-bound afterSeq before reading past it', async () => {
+  mockListMessages.mockResolvedValueOnce({ messages: [newMessage('gap', 1, 'first')], hasMore: false });
+  await mountRoute('gap');
+  mockListMessages.mockResolvedValueOnce({ messages: [newMessage('gap', 2, 'missed two'), newMessage('gap', 3, 'missed three')], hasMore: true });
+  mockListMessages.mockResolvedValueOnce({ messages: [newMessage('gap', 4, 'missed four'), newMessage('gap', 5, 'latest five')], hasMore: false });
+  await act(async () => { for (const onFrame of mockRealtimeListeners) onFrame({ t: 'msg', message: newMessage('gap', 5, 'latest five') }); });
+  await flush();
+  expect(mockListMessages.mock.calls.slice(1).map(args => args[1].afterSeq)).toEqual([1, 3]);
+  expect(renderedText()).toContain('missed two');
+  expect(renderedText()).toContain('missed three');
+  expect(renderedText()).toContain('missed four');
+  expect(renderedText()).toContain('latest five');
+  expect(mockMarkRead.mock.calls.some(args => args[0] === 'gap' && args[1] === 5)).toBe(true);
 });

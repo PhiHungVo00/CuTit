@@ -136,10 +136,13 @@ jobs:
         run: |
           UDID="${IOS_SIMULATOR_UDID:?Thiếu Simulator đã kiểm ở bước preflight}"
           xcrun simctl bootstatus "$UDID" -b
+          # XCTest tự ghi dòng Type; chỉ che phần nội dung ô tài khoản thử, giữ nguyên trạng thái/xuất log khác.
+          set -o pipefail
           xcodebuild -workspace BeCuTit.xcworkspace -scheme RnStartupTests -configuration Debug \
             -destination "platform=iOS Simulator,id=$UDID" -parallel-testing-enabled NO \
             -derivedDataPath "$RUNNER_TEMP/rn-ios-dd" -resultBundlePath "$RUNNER_TEMP/rn-ios-smoke.xcresult" \
-            CODE_SIGN_IDENTITY=- FORCE_BUNDLING=1 GATEWAY_URL=http://localhost:4030 test
+            CODE_SIGN_IDENTITY=- FORCE_BUNDLING=1 GATEWAY_URL=http://localhost:4030 test 2>&1 | \
+            sed -E "s/(Type )'[^']*'( into \"login-(username|password)\" (TextField|SecureTextField))/\1'[REDACTED]'\2/"
           APP="$RUNNER_TEMP/rn-ios-dd/Build/Products/Debug-iphonesimulator/BeCuTit.app"
           test -s "$APP/main.jsbundle"
           test -s "$APP/exercise.container.bundle"

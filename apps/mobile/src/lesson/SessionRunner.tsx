@@ -97,7 +97,9 @@ export function SessionRunner({
     void getSpeechPreferences().then(prefs => { if (mounted) setDialect(prefs.dialect); });
     return () => { mounted = false; };
   }, []);
-  const weakTones = useRef(new Set<string>());
+  const weakTones = useRef(new Set<string>((initialState?.legacyWeakTones ?? []).filter(
+    tone => ['ngang', 'huyen', 'sac', 'hoi', 'nga', 'nang'].includes(tone),
+  )));
   const finished = useRef(false);
   const submitted = useRef<number | undefined>(undefined);
   const [pictureListen, setPictureListen] = useState<number>();
@@ -138,7 +140,10 @@ export function SessionRunner({
     if (submitted.current === state.pos) return;
     submitted.current = state.pos;
     stopSample();
-    const next = answerSession(state, r);
+    const answered = answerSession(state, r);
+    const next = state.legacyWeakTones === undefined
+      ? answered
+      : { ...answered, legacyWeakTones: [...weakTones.current] };
     setState(next);
     onStateChange?.(next);
     if (next.done && !finished.current) {

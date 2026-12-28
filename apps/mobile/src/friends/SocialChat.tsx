@@ -15,9 +15,9 @@ import {
   type NativeScrollEvent,
   type NativeSyntheticEvent,
 } from 'react-native';
-import { GatewayRequestError } from '@vietlearning/api-client';
+import { GatewayRequestError, request, send } from '@vietlearning/api-client';
 import { createRealtime, createSocialRest } from '@vietlearning/api-client/social';
-import { CHAT_LIMITS, REPORT_REASONS, type Conversation, type Message, type ReportCreate } from '@vietlearning/contracts/api/chat-social';
+import { CHAT_LIMITS, REPORT_REASONS, SocialMeSchema, MessagePageSchema, ConversationSchema, type Conversation, type Message, type ReportCreate } from '@vietlearning/contracts/api/chat-social';
 import type { FriendQuest } from '@vietlearning/contracts/api/friends';
 import { authErrorMessage, session } from '../auth/session';
 import { appRealtimeDefaults } from '../update/realtime';
@@ -52,7 +52,10 @@ import {
   startChatVoiceRecording,
   stopChatVoiceRecording,
   uploadChatAttachment,
+  stagePickedOutboxMedia, resolveManagedOutboxMedia, removeManagedOutboxMedia,
 } from './mediaPicker';
+import { createSocialOutbox } from './socialOutbox';
+import { type DurableOutboxItem, validManagedRef } from './socialOutboxStore';
 
 const TYPING_MAX_GROUP = 50;
 const NEAR_BOTTOM = 80;
@@ -484,7 +487,15 @@ function ConversationSession({ cid, onBack, open, owner, ownerError, retryOwner 
 
   const [conversation, setConversation] = useState<Conversation>();
   const [messages, setMessages] = useState<Message[]>([]);
-  const [pending, setPending] = useState<QueuedChatMessage[]>([]);
+  const syncCursor = useRef(0);
+  const [confirmedSeq, setConfirmedSeq] = useState(0);
+  const [readRevision, setReadRevision] = useState(0);
+  const catchUpRef = useRef<(seq: number) => void>(() => undefined);
+  const [volatilePending, setPending] = useState<QueuedChatMessage[]>([]);
+  const [durablePending, setDurablePending] = useState<QueuedChatMessage[]>([]);
+  const pending = [...durablePending, ...volatilePending];
+  const queueRef = useRef<ReturnType<typeof createSocialOutbox> | null>(null);
+  const queuingText = useRef(false);
   const [names, setNames] = useState<ReadonlyMap<string, string>>(new Map());
   const [typingUntil, setTypingUntil] = useState<Record<string, number>>({});
   const [hasMore, setHasMore] = useState(false);
@@ -492,6 +503,8 @@ function ConversationSession({ cid, onBack, open, owner, ownerError, retryOwner 
   const [loadError, setError] = useState('');
   const error = ownerError || loadError;
   const [body, setBody] = useState(() => owner ? chatDrafts.get(owner.id)?.get(cid) ?? '' : '');
+  const bodyRef = useRef(body);
+  bodyRef.current = body;
   const [revision, setRevision] = useState(0);
   const [info, setInfo] = useState(false);
   const [showSafety, setShowSafety] = useState(false);
@@ -520,19 +533,43 @@ function ConversationSession({ cid, onBack, open, owner, ownerError, retryOwner 
     return Boolean(owner && operation && activeScope.current === operation &&
       !operation.signal.aborted && !owner.controller.signal.aborted);
   }
+  const tokenCache = useRef<{ operation: AbortController; provider: (rejected?: string) => Promise<string> } | undefined>(undefined);
   function ownerToken(operation: AbortController) {
-    return async (rejected?: string): Promise<string> => {
+    if (tokenCache.current?.operation === operation) return tokenCache.current.provider;
+    const provider = async (rejected?: string): Promise<string> => {
       if (!owner || !isCurrent(operation)) throw new Error('stale conversation');
       const token = await session.getAccountToken(owner.id, rejected);
       if (!isCurrent(operation)) throw new Error('stale conversation');
       return token;
     };
+    tokenCache.current = { operation, provider };
+    return provider;
+  }
+  function readOwnedMessages(operation: AbortController, query: { beforeSeq?: number; afterSeq?: number; limit?: number }, signal = operation.signal) {
+    const q = Object.entries(query).filter(([, value]) => value !== undefined)
+      .map(([key, value]) => key + '=' + value).join('&');
+    return request('/v1/chat/conversations/' + encodeURIComponent(cid) + '/messages' + (q ? '?' + q : ''), {
+      schema: MessagePageSchema, signal, getToken: ownerToken(operation),
+    });
   }
   const updateBody = (next: string) => {
     if (!owner || !isCurrent()) return;
+    bodyRef.current = next;
     setBody(next);
     saveChatDraft(owner.id, cid, next);
   };
+
+  function advanceCursor(seq: number) {
+    if (seq > syncCursor.current) {
+      syncCursor.current = seq;
+      setConfirmedSeq(seq);
+    }
+  }
+  function observeAck(seq: number) {
+    if (!loadedConversation.current) return;
+    if (seq === syncCursor.current + 1) advanceCursor(seq);
+    else if (seq > syncCursor.current + 1) catchUpRef.current(seq);
+  }
 
   function releaseMedia(uri: string) {
     if (pendingMediaUris.current.delete(uri)) cleanupPickedMedia(uri);
@@ -546,6 +583,8 @@ function ConversationSession({ cid, onBack, open, owner, ownerError, retryOwner 
       if (activeScope.current !== operation) return;
       activeScope.current = null;
       operation.abort();
+      queueRef.current?.close();
+      queueRef.current = null;
       const current = voice.current;
       voice.current = null;
       current?.controller.abort();
@@ -561,6 +600,60 @@ function ConversationSession({ cid, onBack, open, owner, ownerError, retryOwner 
   }, [owner, cid]);
 
   useEffect(() => {
+    const operation = activeScope.current;
+    if (!owner || !isCurrent(operation)) return;
+    const token = ownerToken(operation);
+    const rest = createSocialRest(token);
+    const queue = createSocialOutbox({
+      owner: owner.id,
+      cid,
+      signal: operation.signal,
+      current: () => isCurrent(operation),
+      visible: () => AppState.currentState === 'active',
+      allowed: async () => {
+        // createSocialRest's token provider is only bound to send/upload; bind this eligibility GET explicitly.
+        const me = await request('/v1/chat/settings', { schema: SocialMeSchema, signal: operation.signal, getToken: token });
+        return isCurrent(operation) && me.ineligible === null && me.chatAvailable !== false;
+      },
+      send: request => rest.sendMessage(cid, request, operation.signal),
+      upload: async row => {
+        if (row.kind === 'text' || !row.mediaRef) throw new Error('outbox_media_unavailable');
+        const file = await resolveManagedOutboxMedia(owner.id, cid, row.clientMsgId, row.mediaRef, row.meta);
+        if (!isCurrent(operation)) throw new Error('stale conversation');
+        return uploadChatAttachment(cid, file, row.kind, operation.signal, token);
+      },
+      removeMedia: row => removeManagedOutboxMedia(owner.id, cid, row.clientMsgId, row.mediaRef),
+      change: rows => {
+        if (isCurrent(operation)) setDurablePending(rows.map(row => ({
+          clientMsgId: row.clientMsgId, kind: row.kind, body: row.body, status: row.status,
+          error: row.error, createdAt: new Date(row.createdAt).toISOString(),
+          requiresConfirmation: row.requiresConfirmation,
+        })));
+      },
+      sent: (row, ack) => {
+        if (!isCurrent(operation)) return;
+        setMessages(current => mergeMessages(current, [{
+          id: ack.id, cid, seq: ack.seq, kind: row.kind, createdAt: ack.createdAt, mine: true,
+          ...(row.kind === 'text' ? { body: row.body } : row.attachmentId ?
+            { attachment: { id: row.attachmentId, media: row.kind, ...row.meta } } : {}),
+        }]));
+        observeAck(ack.seq);
+      },
+      error: () => { if (isCurrent(operation)) setMediaNotice(t('chat.outboxStorage')); },
+    });
+    queueRef.current = queue;
+    void queue.load().catch(() => { if (isCurrent(operation)) setMediaNotice(t('chat.outboxStorage')); });
+    const app = AppState.addEventListener('change', state => {
+      if (state === 'active' && isCurrent(operation)) void queue.flush();
+    });
+    return () => {
+      app.remove();
+      queue.close();
+      if (queueRef.current === queue) queueRef.current = null;
+    };
+  }, [cid, owner]);
+
+  useEffect(() => {
     const scope = activeScope.current;
     if (!isCurrent(scope)) return;
     const controller = new AbortController();
@@ -568,28 +661,77 @@ function ConversationSession({ cid, onBack, open, owner, ownerError, retryOwner 
     const stop = () => controller.abort();
     scope.signal.addEventListener('abort', stop, { once: true });
     let requestNumber = 0;
+    let filling: Promise<void> | null = null;
+    let wantedSeq = 0;
+    const buffered = new Map<number, Message>();
+    const getToken = ownerToken(scope);
+    const live = () => !signal.aborted && isCurrent(scope);
+    const flushFrames = () => {
+      const ready: Message[] = [];
+      for (const frame of [...buffered.values()].sort((a, b) => a.seq - b.seq)) {
+        if (frame.seq > syncCursor.current + 1) break;
+        buffered.delete(frame.seq);
+        ready.push(frame);
+        advanceCursor(frame.seq);
+      }
+      if (ready.length) setMessages(current => mergeMessages(current, ready));
+    };
+    const fill = () => {
+      if (filling) return filling;
+      const task = (async () => {
+        // The latest page is not a gap repair: fetch every intervening page by
+        // afterSeq, and refuse to mark/read past any unresolved gap.
+        for (let i = 0; i < 20 && live(); i++) {
+          const before = syncCursor.current;
+          const page = await readOwnedMessages(scope, { afterSeq: before, limit: CHAT_LIMITS.pageMax || 100 }, signal);
+          if (!live()) return;
+          if (page.messages.length) {
+            setMessages(current => mergeMessages(current, page.messages));
+            advanceCursor(Math.max(before, ...page.messages.map(message => message.seq)));
+          }
+          flushFrames();
+          if (!page.hasMore && syncCursor.current >= wantedSeq) return;
+          if (syncCursor.current <= before) throw new Error(t('chat.syncGap'));
+        }
+        if (live()) throw new Error(t('chat.syncGap'));
+      })().finally(() => { if (filling === task) filling = null; });
+      filling = task;
+      return task;
+    };
+    const catchUp = (seq: number) => {
+      wantedSeq = Math.max(wantedSeq, seq);
+      if (!loadedConversation.current || !live()) return;
+      void fill().catch(() => { if (live()) setError(t('chat.syncGap')); });
+    };
+    catchUpRef.current = catchUp;
     const load = async () => {
       const number = ++requestNumber;
-      if (signal.aborted || !isCurrent(scope)) return;
+      if (!live()) return;
       try {
+        const firstLoad = loadedConversation.current !== cid;
         const [infoRes, page] = await Promise.all([
-          social.getConversation(cid, signal),
-          social.listMessages(cid, {}, signal),
+          request('/v1/chat/conversations/' + encodeURIComponent(cid), { schema: ConversationSchema, signal, getToken }),
+          firstLoad ? readOwnedMessages(scope, {}, signal) : Promise.resolve(undefined),
         ]);
-        if (signal.aborted || !isCurrent(scope) || number !== requestNumber) return;
+        if (!live() || number !== requestNumber) return;
         setConversation(infoRes);
-        setMessages(current => mergeMessages(current, page.messages));
-        if (loadedConversation.current !== cid) {
+        if (page) {
+          setMessages(current => mergeMessages(current, page.messages));
+          advanceCursor(Math.max(0, ...page.messages.map(message => message.seq)));
           loadedConversation.current = cid;
           setHasMore(page.hasMore);
+          flushFrames();
+          if (wantedSeq > syncCursor.current) await fill();
+        } else {
+          await fill();
         }
+        if (!live() || number !== requestNumber) return;
         setLoaded(true);
         setError('');
       } catch (err) {
-        if (!signal.aborted && isCurrent(scope) && number === requestNumber) setError(authErrorMessage(err));
+        if (live() && number === requestNumber) setError(authErrorMessage(err));
       }
     };
-    const getToken = ownerToken(scope);
     const realtime = createRealtime({
       ...appRealtimeDefaults(),
       getToken: async () => isCurrent(scope) && !signal.aborted ? getToken() : null,
@@ -604,12 +746,20 @@ function ConversationSession({ cid, onBack, open, owner, ownerError, retryOwner 
     const offState = realtime.onState(state => {
       if (signal.aborted || !isCurrent(scope)) return;
       setConnection(state === 'online' ? '' : state === 'reconnecting' ? 'reconnecting' : 'connecting');
-      if (state === 'online') void load();
+      if (state === 'online') { void load(); void queueRef.current?.flush(); }
     });
     const offFrame = realtime.on(frame => {
       if (signal.aborted || !isCurrent(scope)) return;
       if (frame.t === 'msg' && frame.message.cid === cid) {
-        setMessages(current => mergeMessages(current, [frame.message]));
+        const message = frame.message;
+        if (!loadedConversation.current || message.seq > syncCursor.current + 1) {
+          buffered.set(message.seq, message);
+          catchUp(message.seq);
+        } else {
+          advanceCursor(message.seq);
+          setMessages(current => mergeMessages(current, [message]));
+          flushFrames();
+        }
       }
       if (frame.t === 'restore' && frame.message.cid === cid) {
         setMessages(current => mergeMessages(current, [frame.message]));
@@ -635,6 +785,7 @@ function ConversationSession({ cid, onBack, open, owner, ownerError, retryOwner 
       scope.signal.removeEventListener('abort', stop);
       offState();
       offFrame();
+      if (catchUpRef.current === catchUp) catchUpRef.current = () => undefined;
       realtime.close();
     };
   }, [cid, owner, revision]);
@@ -683,15 +834,14 @@ function ConversationSession({ cid, onBack, open, owner, ownerError, retryOwner 
     else setNewBelow(true);
   }, [messages, pending.length, toBottom]);
 
-  const lastSeq = messages.at(-1)?.seq ?? 0;
+  const lastSeq = confirmedSeq;
   useEffect(() => {
     const scope = activeScope.current;
     if (!isCurrent(scope) || !lastSeq || sentReads.current >= lastSeq || !atBottomRef.current) return;
     const controller = new AbortController();
     const stop = () => controller.abort();
     scope.signal.addEventListener('abort', stop, { once: true });
-    void social
-      .markRead(cid, lastSeq, controller.signal)
+    void send('/v1/chat/conversations/' + encodeURIComponent(cid) + '/read', 'POST', { seq: lastSeq }, controller.signal, 'application/json', false, { getToken: ownerToken(scope) })
       .then(() => {
         if (!controller.signal.aborted && isCurrent(scope)) sentReads.current = Math.max(lastSeq, sentReads.current);
       })
@@ -700,7 +850,7 @@ function ConversationSession({ cid, onBack, open, owner, ownerError, retryOwner 
       controller.abort();
       scope.signal.removeEventListener('abort', stop);
     };
-  }, [cid, owner, lastSeq]);
+  }, [cid, owner, lastSeq, readRevision]);
 
   const handleScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
     const { contentOffset, contentSize, layoutMeasurement } = event.nativeEvent;
@@ -711,6 +861,7 @@ function ConversationSession({ cid, onBack, open, owner, ownerError, retryOwner 
     };
     const distance = contentSize.height - contentOffset.y - layoutMeasurement.height;
     const near = distance < NEAR_BOTTOM;
+    if (near && !atBottomRef.current) setReadRevision(n => n + 1);
     atBottomRef.current = near;
     if (near) setNewBelow(false);
   };
@@ -724,6 +875,7 @@ function ConversationSession({ cid, onBack, open, owner, ownerError, retryOwner 
         );
         if (!isCurrent(operation)) return;
         setPending(current => current.filter(item => item.clientMsgId !== clientMsgId));
+        observeAck(res.seq);
         setMessages(current =>
           mergeMessages(current, [
             {
@@ -771,6 +923,7 @@ function ConversationSession({ cid, onBack, open, owner, ownerError, retryOwner 
         if (!isCurrent(operation)) return;
         releaseMedia(file.uri);
         setPending(current => current.filter(item => item.clientMsgId !== clientMsgId));
+        observeAck(res.seq);
         setMessages(current =>
           mergeMessages(current, [
             {
@@ -780,10 +933,14 @@ function ConversationSession({ cid, onBack, open, owner, ownerError, retryOwner 
               kind: media,
               createdAt: res.createdAt,
               mine: true,
+              attachment: {
+                id: attachmentId, media,
+                ...(media === 'image' ? { width: file.width, height: file.height }
+                  : { durationMs: file.durationMs, waveform: file.waveform }),
+              },
             },
           ]),
         );
-        setRevision(n => n + 1);
       } catch (err) {
         if (!isCurrent(operation)) return;
         const code = messageErrorCode(err);
@@ -801,37 +958,79 @@ function ConversationSession({ cid, onBack, open, owner, ownerError, retryOwner 
     [cid, owner],
   );
 
-  const sendText = () => {
+  const sendText = async () => {
     const operation = activeScope.current;
-    if (!isCurrent(operation)) return;
-    const trimmed = body.trim();
-    if (!trimmed || body.length > CHAT_LIMITS.bodyMax) return;
-    const clientMsgId = makeMsgId();
-    const item: QueuedChatMessage = {
-      clientMsgId,
-      kind: 'text',
-      body: trimmed,
-      status: 'pending',
-      createdAt: new Date().toISOString(),
+    const queue = queueRef.current;
+    if (!isCurrent(operation) || !queue || queuingText.current) return;
+    const original = body;
+    const trimmed = original.trim();
+    if (!trimmed || original.length > CHAT_LIMITS.bodyMax) return;
+    const item: DurableOutboxItem = {
+      cid, clientMsgId: makeMsgId(), kind: 'text', body: trimmed,
+      status: 'pending', attempts: 0, createdAt: Date.now(),
     };
-    setPending(current => [...current, item]);
-    updateBody('');
-    toBottom();
-    void deliverText(clientMsgId, trimmed, operation);
+    queuingText.current = true;
+    try {
+      await queue.enqueue(item);
+      if (!isCurrent(operation)) return;
+      if (bodyRef.current === original) updateBody('');
+      toBottom();
+    } catch (err) {
+      if (isCurrent(operation)) setMediaNotice(err instanceof Error && err.message === 'outbox_full'
+        ? t('chat.outboxFull') : t('chat.outboxStorage'));
+    } finally {
+      queuingText.current = false;
+    }
   };
 
-  const queueMedia = (media: 'image' | 'voice', file: QueuedMediaPayload, operation: AbortController) => {
+  const queueMedia = async (media: 'image' | 'voice', file: QueuedMediaPayload, operation: AbortController) => {
     if (!isCurrent(operation)) {
       cleanupPickedMedia(file.uri);
       return;
     }
     const clientMsgId = makeMsgId();
+    const queue = queueRef.current;
+    try {
+      const mediaRef = owner && queue ? await stagePickedOutboxMedia(owner.id, cid, clientMsgId,
+        file as Parameters<typeof stagePickedOutboxMedia>[3]) : undefined;
+      if (!isCurrent(operation)) {
+        cleanupPickedMedia(file.uri);
+        if (owner && mediaRef) void removeManagedOutboxMedia(owner.id, cid, clientMsgId, mediaRef).catch(() => undefined);
+        return;
+      }
+      if (mediaRef && owner && queue) {
+        if (!validManagedRef(mediaRef, media)) throw new Error('outbox_media_unavailable');
+        const meta = media === 'image' ? { width: file.width, height: file.height } :
+          { durationMs: file.durationMs, waveform: file.waveform };
+        try {
+          await queue.enqueue({ cid, clientMsgId, kind: media, mediaRef, meta, status: 'pending', attempts: 0, createdAt: Date.now() });
+        } catch (err) {
+          // The original picker file still exists. Do not send on a failed durable save.
+          void removeManagedOutboxMedia(owner.id, cid, clientMsgId, mediaRef).catch(() => undefined);
+          throw err;
+        }
+        cleanupPickedMedia(file.uri);
+        if (isCurrent(operation)) toBottom();
+        return;
+      }
+      // Older native builds can still send picked media, but it is not durable.
+      // Tell the learner explicitly and never pretend that a cache path is staged.
+      setMediaNotice(t('chat.volatileMedia'));
+    } catch {
+      if (!isCurrent(operation)) { cleanupPickedMedia(file.uri); return; }
+      pendingMediaUris.current.add(file.uri);
+      setPending(current => [...current, { clientMsgId, kind: media, media: file, status: 'failed',
+        error: 'outbox_storage_failed', unsaved: true, createdAt: new Date().toISOString() }]);
+      setMediaNotice(t('chat.outboxStorage'));
+      return;
+    }
     pendingMediaUris.current.add(file.uri);
     const item: QueuedChatMessage = {
       clientMsgId,
       kind: media,
       media: file,
       status: 'pending',
+      unsaved: true,
       createdAt: new Date().toISOString(),
     };
     setPending(current => [...current, item]);
@@ -842,7 +1041,11 @@ function ConversationSession({ cid, onBack, open, owner, ownerError, retryOwner 
   const resendPending = (clientMsgId: string) => {
     const operation = activeScope.current;
     if (!isCurrent(operation)) return;
-    const target = pending.find(item => item.clientMsgId === clientMsgId);
+    if (durablePending.some(item => item.clientMsgId === clientMsgId)) {
+      void queueRef.current?.retry(clientMsgId).catch(() => setMediaNotice(t('chat.outboxStorage')));
+      return;
+    }
+    const target = volatilePending.find(item => item.clientMsgId === clientMsgId);
     if (!target) return;
     setPending(current =>
       current.map(item =>
@@ -860,7 +1063,11 @@ function ConversationSession({ cid, onBack, open, owner, ownerError, retryOwner 
 
   const discardPending = (clientMsgId: string) => {
     if (!isCurrent()) return;
-    const target = pending.find(item => item.clientMsgId === clientMsgId);
+    if (durablePending.some(item => item.clientMsgId === clientMsgId)) {
+      void queueRef.current?.discard(clientMsgId).catch(() => setMediaNotice(t('chat.outboxStorage')));
+      return;
+    }
+    const target = volatilePending.find(item => item.clientMsgId === clientMsgId);
     if (target?.media) releaseMedia(target.media.uri);
     setPending(current => current.filter(item => item.clientMsgId !== clientMsgId));
   };
@@ -907,7 +1114,7 @@ function ConversationSession({ cid, onBack, open, owner, ownerError, retryOwner 
     try {
       const picked = await pickChatImage();
       if (!picked) return;
-      queueMedia('image', picked, operation);
+      void queueMedia('image', picked, operation);
     } catch (err) {
       if (!isCurrent(operation)) return;
       setMediaNotice(
@@ -923,7 +1130,7 @@ function ConversationSession({ cid, onBack, open, owner, ownerError, retryOwner 
     try {
       const picked = await pickChatVoiceFile();
       if (!picked) return;
-      queueMedia('voice', picked, operation);
+      void queueMedia('voice', picked, operation);
     } catch (err) {
       if (!isCurrent(operation)) return;
       setMediaNotice(
@@ -1191,7 +1398,7 @@ function ConversationSession({ cid, onBack, open, owner, ownerError, retryOwner 
                   const signal = scope.signal;
                   const beforeSeq = messages[0]?.seq;
                   if (!beforeSeq) return;
-                  const page = await social.listMessages(cid, { beforeSeq }, signal);
+                  const page = await readOwnedMessages(scope, { beforeSeq }, signal);
                   if (operationSignal.aborted || !isCurrent(scope)) return;
                   setHasMore(page.hasMore);
                   setMessages(current => mergeMessages(current, page.messages));
@@ -1241,7 +1448,7 @@ function ConversationSession({ cid, onBack, open, owner, ownerError, retryOwner 
                         const signal = scope.signal;
                         await social.restoreMessage(message.id, signal);
                         if (operationSignal.aborted || !isCurrent(scope)) return;
-                        const page = await social.listMessages(cid, { afterSeq: message.seq - 1, limit: 1 }, signal);
+                        const page = await readOwnedMessages(scope, { afterSeq: message.seq - 1, limit: 1 }, signal);
                         if (operationSignal.aborted || !isCurrent(scope)) return;
                         setMessages(current => mergeMessages(current, page.messages));
                       })
@@ -1289,7 +1496,7 @@ function ConversationSession({ cid, onBack, open, owner, ownerError, retryOwner 
                                 : item,
                             ),
                           );
-                          const page = await social.listMessages(cid, { afterSeq: message.seq - 1, limit: 1 }, signal);
+                          const page = await readOwnedMessages(scope, { afterSeq: message.seq - 1, limit: 1 }, signal);
                           if (operationSignal.aborted || !isCurrent(scope)) return;
                           setMessages(current => mergeMessages(current, page.messages));
                         })

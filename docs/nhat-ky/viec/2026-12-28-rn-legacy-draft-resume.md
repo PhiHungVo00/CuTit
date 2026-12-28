@@ -1,0 +1,8 @@
+# Giữ seed bài đang làm dở khi chuyển RN (28/12/2026)
+
+- Nền JS migration 22a313f (sau owner-fence/caller/mapper/completed-owner). Kiểm nguồn Web thật: bài thường seedKey=lessonId; bài vượt unit seedKey=unitId-test-attempt, khác RN mặc định kiem-tra:unitId. Dùng seed mới cho bài dở sẽ đổi đề/thứ tự đáp án.
+- Chỉ khôi phục phiên proof-free có nội dung bundled fingerprint khớp, unit/bài hỗ trợ, đúng seed, queue slot/ref/lần làm đúng và điểm lần đầu thuộc slot đã đi qua. Native owner xác minh trước mapper. Bài có verified proof/run không chuyển sang thưởng XP RN; giữ nguồn, fail closed. Không mint/chuyển chứng cứ xác thực hoặc tự hoàn thành bài.
+- Giữ optional legacySeedKey trên SessionState cho bài vượt; TestOutScreen chỉ dùng seed cũ khớp đúng unit/attempt. Giữ nguyên firstTry/pos/queue và weakTones thực tế trước nâng cấp qua những lần làm tiếp, summary; không đổi seed/luật điểm của phiên RN mới. Bản draft nguồn nguyên còn ở archive của đúng owner để phục hồi khi nội dung đổi.
+- Synthetic fixture từ refs/bundled hiện hành và thuật toán fingerprint Web độc lập: test-out seed thật dạng u1-test-3, firstTry của slot đã làm; sai seed bị từ chối, không thêm XP/event.
+- Actual RN TestOutScreen+SessionRunner render xác nhận dùng seed cũ, câu tiếp theo dựng đúng, lưu tiếp firstTry + metadata. Actual SessionRunner summary giữ weak tones cũ và thanh mới làm sai. Không provider/mạng ngoài. Typecheck pass; full suite với Gateway thật localhost/PGlite RAM healthz/db HTTP200: 36/36 suites 374/374 tests, không skip.
+- Chưa push/gộp. Actual Android in-place fixture và social/feedback recovery/consent/integration là các bước riêng. Không khẳng định phiên có proof đã chuyển.
