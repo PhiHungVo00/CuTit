@@ -38,7 +38,7 @@ export function StatsSection({ client, refreshKey }: { client: StatsClient; refr
       if (current) setResult({ data });
     }, (error: unknown) => {
       if (!current) return;
-      setResult(error instanceof AdminRequestError && error.status === 404 ? null : { error });
+      setResult({ error });
     });
     return () => { current = false; };
   }, [client, refreshKey, retry]);
@@ -49,13 +49,16 @@ export function StatsSection({ client, refreshKey }: { client: StatsClient; refr
     <section className="ops-panel" aria-labelledby="admin-stats-heading">
       <header className="ops-panel-title"><h2 id="admin-stats-heading">{copy('title')}</h2></header>
       <p role="alert" className="error">
-        {errorText(t, result.error)}{' '}
-        <button type="button" className="linklike" onClick={() => setRetry((n) => n + 1)}>{t('retry')}</button>
+        {result.error instanceof AdminRequestError && result.error.status === 404 ? copy('unsupported') : (
+          <>{errorText(t, result.error)}{' '}
+            <button type="button" className="linklike" onClick={() => setRetry((n) => n + 1)}>{t('retry')}</button>
+          </>
+        )}
       </p>
     </section>
   );
 
-  const { placement, diligence, challenges, events, turn, storage, sessions, warnings } = result.data;
+  const { placement, diligence, challenges, events, turn, storage, sessions, warnings, accounts7d, friends, challengePool } = result.data;
   const locale = lang === 'vi' ? 'vi-VN' : 'en-US';
   const fmt = (n: number, maximumFractionDigits = 0) => n.toLocaleString(locale, { maximumFractionDigits });
   const retained = copy('retained');
@@ -98,6 +101,26 @@ export function StatsSection({ client, refreshKey }: { client: StatsClient; refr
           [copy('sessionTotal'), fmt(sessions.total)],
           ...(['unlinked', 'google', 'password', 'email'] as const).map((key): Row => [copy(key), fmt(sessions[key])])
         ]} />
+        {accounts7d && <StatsBlock id="stats-accounts" title={copy('accounts7d')} note={copy('accountsNote')} rows={([
+          'guestsCreated', 'registrations', 'passwordSignIns', 'passwordSignInFailures',
+          'recoverySuccesses', 'recoveryFailures', 'googleIdentitiesUsed', 'emailCodesSent',
+          'emailCodeFailures', 'emailLinks', 'emailPasswordResets', 'emailPasswordResetFailures',
+          'exports', 'deletionRequests', 'immediateDeletions', 'restoreRequests'
+        ] as const).map((metric) => [copy(metric), fmt(accounts7d[metric])])} />}
+        {friends && <StatsBlock id="stats-friends" title={copy('friends')} note={copy('friendsNote', { week: friends.weekStart })} rows={[
+          [copy('requests7d'), fmt(friends.requests7d)],
+          [copy('accepted7d'), fmt(friends.accepted7d)],
+          [copy('declined7d'), fmt(friends.declined7d)],
+          [copy('inviteCodesCreated7d'), fmt(friends.inviteCodesCreated7d)],
+          [copy('inviteCodesAccepted7d'), fmt(friends.inviteCodesAccepted7d)],
+          [copy('activeInviteCodes'), fmt(friends.activeInviteCodes)],
+          [copy('activeWeeklyGoals'), fmt(friends.activeWeeklyGoals)],
+          [copy('completedWeeklyGoals'), fmt(friends.completedWeeklyGoals)]
+        ]} />}
+        {challengePool && <StatsBlock id="stats-challenge-pool" title={copy('challengePool')} rows={[
+          [copy('releaseVersion'), challengePool.releaseVersion === null ? copy('unavailable') : fmt(challengePool.releaseVersion)],
+          [copy('eligibleWords'), fmt(challengePool.eligibleWords)]
+        ]} />}
       </div>
     </section>
   );
