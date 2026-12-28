@@ -33,7 +33,8 @@ export function ProgressScreen({ questPanel }: { questPanel?: ReactNode } = {}) 
   const [reviewing, setReviewing] = useState<SrsCard[] | null>(null);
 
   const week = useMemo(() => lastSevenDays(activity, new Date(), lang), [activity, lang]);
-  const weekMinutes = week.reduce((a, d) => a + d.minutes, 0);
+  const weekSeconds = week.reduce((total, day) => total + day.seconds, 0);
+  const weekMinutes = Math.round(weekSeconds / 60);
   const max = Math.max(10, ...week.map((d) => d.minutes));
   const streak = streakWithFreezes(activity, xpByDay, frozenDays);
   const due = useMemo(() => dueCards(srs), [srs]);
@@ -103,7 +104,7 @@ export function ProgressScreen({ questPanel }: { questPanel?: ReactNode } = {}) 
           <section role="region" aria-labelledby="ct-week" className="card route-mock">
             <div className="mock-section">
               <h2 id="ct-week">{t('weekTitle')}</h2>
-              {weekMinutes === 0 ? (
+              {weekSeconds === 0 ? (
                 <div role="status" className="mock-empty" style={{ padding: 0 }}>
                   <img className="cast" src={CU_CAST.think} alt="" width={96} height={96} />
                   <h2>{t('weekEmptyTitle')}</h2>

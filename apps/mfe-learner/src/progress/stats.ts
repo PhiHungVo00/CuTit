@@ -7,12 +7,19 @@ const WEEKDAY: Record<UiLanguage, string[]> = {
 const TODAY: Record<UiLanguage, string> = { vi: 'Nay', en: 'Today' };
 
 /** 7 ngày gần nhất (cũ → mới, ngày cuối là hôm nay): phút học mỗi ngày */
-export function lastSevenDays(activity: Record<string, number>, today = new Date(), lang: UiLanguage = 'vi'): { key: string; label: string; minutes: number; isToday: boolean }[] {
+export function lastSevenDays(activity: Record<string, number>, today = new Date(), lang: UiLanguage = 'vi'): { key: string; label: string; seconds: number; minutes: number; isToday: boolean }[] {
   const out = [];
   for (let i = 6; i >= 0; i--) {
     const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() - i);
     const key = dayKey(d);
-    out.push({ key, label: i === 0 ? TODAY[lang] : WEEKDAY[lang][d.getDay()], minutes: Math.round((activity[key] ?? 0) / 60), isToday: i === 0 });
+    const seconds = activity[key] ?? 0;
+    out.push({
+      key,
+      label: i === 0 ? TODAY[lang] : WEEKDAY[lang][d.getDay()],
+      seconds,
+      minutes: Math.round(seconds / 60),
+      isToday: i === 0
+    });
   }
   return out;
 }
