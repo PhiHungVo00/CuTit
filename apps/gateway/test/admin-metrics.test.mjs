@@ -1,9 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
+import Fastify from 'fastify';
 import { schema } from '../dist/db/client.js';
 import { quotaDay } from '../dist/pipeline/QuotaStore.js';
-import { bearer, createAdmin, enrollFully, makeAdminApp, makeStaff, registerUser } from './admin-helpers.mjs';
+import { adminMetricsRoutes } from '../dist/routes/admin/metrics.js';
+import { ADMIN_ORIGIN, bearer, createAdmin, enrollFully, makeAdminApp, makeStaff, registerUser } from './admin-helpers.mjs';
 
 test('số liệu: chỉ chủ app; chỉ số đếm, không định danh người học', async () => {
   const ctx = await makeAdminApp({ RATE_LIMIT_PER_MINUTE: '1000', GLOBAL_MAX_TURNS_PER_DAY: '100', GLOBAL_MAX_LLM_TOKENS_PER_DAY: '1000' });
@@ -15,9 +17,12 @@ test('số liệu: chỉ chủ app; chỉ số đếm, không định danh ngư�
 
     assert.equal((await get()).statusCode, 401);
     assert.equal((await get(u.appAccessToken)).statusCode, 401);
+    const staffTokens = new Map();
     for (const role of ['editor', 'reviewer', 'support']) {
       await createAdmin(ctx, `nv.${role}`, role);
-      assert.equal((await get((await enrollFully(ctx, `nv.${role}`)).accessToken)).statusCode, 403, role);
+      const token = (await enrollFully(ctx, `nv.${role}`)).accessToken;
+      staffTokens.set(role, token);
+      assert.equal((await get(token)).statusCode, 403, role);
     }
 
     const d = await ctx.db();
@@ -43,6 +48,20 @@ test('số liệu: chỉ chủ app; chỉ số đếm, không định danh ngư�
       { feedbackId: fb.id, blobKey: `feedback/${fb.id}/b.png`, media: 'image', contentType: 'image/png', bytes: 9999, purgedAt: now }
     ]);
     const [conv] = await d.insert(schema.conversations).values({ kind: 'dm', dmKey: `${u.userId}:peer` }).returning({ id: schema.conversations.id });
+    const [group] = await d.insert(schema.conversations).values({ kind: 'group', title: 'private group' }).returning({ id: schema.conversations.id });
+    await d.insert(schema.chatMessages).values([
+      { conversationId: conv.id, seq: 1, kind: 'text', body: 'private message', createdAt: now },
+      { conversationId: group.id, seq: 1, kind: 'text', body: 'private group message', createdAt: now },
+      { conversationId: group.id, seq: 2, kind: 'text', createdAt: new Date(now.getTime() - 8 * 86_400_000) }
+    ]);
+    const statusAudit = { actorKind: 'user', action: 'feedback.status', targetType: 'feedback' };
+    await d.insert(schema.adminAuditLog).values([
+      { ...statusAudit, targetId: fb.id, meta: { from: 'received', to: 'done' }, createdAt: now },
+      { ...statusAudit, targetId: fb.id, meta: { from: 'in_progress', to: 'done' }, createdAt: now },
+      { ...statusAudit, targetId: randomUUID(), meta: { from: 'done', to: 'done' }, createdAt: now },
+      { ...statusAudit, targetId: randomUUID(), meta: { from: 'received', to: 'done' }, createdAt: new Date(now.getTime() - 8 * 86_400_000) }
+    ]);
+    await d.insert(schema.aiUsage).values({ userId: u.userId, usageDayUtc: today, capability: 'tts', units: 123 });
     await d.insert(schema.chatAttachments).values([
       { conversationId: conv.id, uploaderId: u.userId, blobKey: `chat/${conv.id}/a.webp`, media: 'image', contentType: 'image/webp', bytes: 2048 },
       { conversationId: conv.id, uploaderId: u.userId, blobKey: `chat/${conv.id}/b.webp`, media: 'image', contentType: 'image/webp', bytes: 5000, purgedAt: now }
@@ -71,6 +90,20 @@ test('số liệu: chỉ chủ app; chỉ số đếm, không định danh ngư�
     const body = r.json();
     assert.equal(body.users.total, 1);
     assert.equal(body.social.activeRestrictions, 1);
+    assert.deepEqual(body.messagesByKind7d, { dm: 1, group: 1 });
+    assert.deepEqual(body.feedbackHandled, { last7d: 1, last30d: 2 });
+    assert.deepEqual(body.ttsQuota, { accountLimit: 15000, guestLimit: 15000, highestAccountUse: 123, highestGuestUse: 0 });
+    assert.doesNotMatch(r.body, /private (message|group)/);
+
+    assert.equal((await ctx.app.inject({ url: '/admin/v1/metrics/health' })).statusCode, 401);
+    assert.equal((await ctx.app.inject({ url: '/admin/v1/metrics/health', headers: bearer(u.appAccessToken) })).statusCode, 401);
+    for (const role of ['editor', 'reviewer', 'support']) {
+      assert.equal((await ctx.app.inject({ url: '/admin/v1/metrics/health', headers: bearer(staffTokens.get(role)) })).statusCode, 403, role);
+    }
+    const health = await ctx.app.inject({ url: '/admin/v1/metrics/health', headers: { ...bearer(owner), origin: ADMIN_ORIGIN } });
+    assert.equal(health.statusCode, 200);
+    assert.equal(health.headers['access-control-allow-origin'], ADMIN_ORIGIN);
+    assert.deepEqual(health.json(), { gateway: 'healthy', database: 'healthy', timestamp: now.toISOString() });
 
     const turnRow = body.ai.find((a) => a.capability === 'turn');
     assert.deepEqual(turnRow, { capability: 'turn', today: 25, last7d: 25, dailyLimit: 100, todayPct: 25 });
@@ -99,4 +132,21 @@ test('số liệu: chỉ chủ app; chỉ số đếm, không định danh ngư�
   } finally {
     await ctx.close();
   }
+});
+
+test('ô sức khỏe báo DB không phản hồi mà vẫn nhận được phản hồi Gateway', async (t) => {
+  const server = Fastify();
+  t.after(() => server.close());
+  server.get('/healthz/db', async (_req, reply) => reply.code(503).send({ status: 'db_unavailable' }));
+  await server.register(adminMetricsRoutes, {
+    prefix: '/admin/v1',
+    clock: () => new Date('2026-12-27T00:00:00Z'),
+    guard: (role) => async (req) => { req.log.debug({ role }, 'stub owner guard'); }
+  });
+  const health = await server.inject({ url: '/admin/v1/metrics/health' });
+  assert.equal(health.statusCode, 200);
+  assert.equal(health.headers['cache-control'], 'no-store');
+  assert.deepEqual(health.json(), {
+    gateway: 'healthy', database: 'db_unavailable', timestamp: '2026-12-27T00:00:00.000Z'
+  });
 });
