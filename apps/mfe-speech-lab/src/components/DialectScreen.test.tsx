@@ -1,9 +1,9 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { learnerStore } from '@vietlearning/state';
 import { DialectScreen } from './DialectScreen';
 
-const { playText } = vi.hoisted(() => ({ playText: vi.fn(async (_text: string, _region: string) => undefined) }));
+const { playText } = vi.hoisted(() => ({ playText: vi.fn(async (_text: string, _region: string, _opts: { exact: boolean; signal: AbortSignal }) => true) }));
 vi.mock('@vietlearning/exercises', () => ({ playText }));
 
 vi.mock('@vietlearning/native', () => ({ getDeviceSpeech: () => ({ speak: vi.fn(async () => undefined) }) }));
@@ -11,6 +11,7 @@ vi.mock('@vietlearning/native', () => ({ getDeviceSpeech: () => ({ speak: vi.fn(
 // Nạp sẵn mảnh tải trễ: lần import đầu trên CI có thể lâu hơn hạn chờ của findBy
 beforeAll(() => import('./DialectCard').then(() => undefined));
 beforeEach(() => {
+  playText.mockReset().mockResolvedValue(true);
   learnerStore.getState().reset();
   learnerStore.getState().setPreferences({ uiLanguage: 'vi' });
 });
@@ -43,8 +44,36 @@ describe('M6 DialectScreen', () => {
     const row = within(table).getAllByRole('row')[1]!;
     expect(row.textContent).not.toBe(first);
     playText.mockClear();
-    within(row).getAllByRole('button').forEach((button) => fireEvent.click(button));
+    const buttons = within(row).getAllByRole('button');
+    for (const [index, region] of ['north', 'central', 'south'].entries()) {
+      fireEvent.click(buttons[index]!);
+      await waitFor(() => expect(playText).toHaveBeenNthCalledWith(index + 1, expect.any(String), region, expect.objectContaining({ exact: true })));
+    }
     expect(playText.mock.calls.map(([, region]) => region)).toEqual(['north', 'central', 'south']);
+    expect(playText.mock.calls.every(([, , opts]) => opts.exact)).toBe(true);
+  });
+
+  it('list explicitly requests the selected region and reports missing exact audio', async () => {
+    playText.mockResolvedValueOnce(false);
+    render(<DialectScreen />);
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'thom' } });
+    fireEvent.click(screen.getByRole('button', { name: /Nam.*Nghe/i }));
+    expect(await screen.findByText('Chưa phát được mẫu âm thanh đúng miền. Hãy thử lại sau.')).toBeTruthy();
+    expect(playText).toHaveBeenCalledWith(expect.any(String), 'south', expect.objectContaining({ exact: true }));
+  });
+
+  it('comparison reports unavailable regional audio in English rather than a substitute', async () => {
+    learnerStore.getState().setPreferences({ uiLanguage: 'en' });
+    playText.mockResolvedValueOnce(false);
+    const { container } = render(<DialectScreen />);
+    const details = container.querySelector('details')!;
+    details.open = true;
+    fireEvent(details, new Event('toggle'));
+    const table = await screen.findByRole('table', { name: 'How do other regions say it?' });
+    const row = within(table).getAllByRole('row')[1]!;
+    fireEvent.click(within(row).getAllByRole('button')[1]!);
+    expect(await screen.findByText('The matching regional audio is unavailable. Please try again later.')).toBeTruthy();
+    expect(playText).toHaveBeenCalledWith(expect.any(String), 'central', expect.objectContaining({ exact: true }));
   });
 
   it('shows a recovery hint when the search and filters return no words', () => {
