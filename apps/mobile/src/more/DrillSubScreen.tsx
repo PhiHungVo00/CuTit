@@ -1,4 +1,8 @@
-import { recordLearningAttempt } from '../lesson/learningStore';
+import {
+  getCurrentStreak, getDueCards, getLearningState, recordLearningAttempt,
+  useLearningReady, useLearningState, type LearningState,
+} from '../lesson/learningStore';
+import { useCompletedSessionStudyTimer } from '../lesson/useStudyTimer';
 import { playSample } from '../audio/playSample';
 /**
  * Màn Luyện tập theo câu (`/luyen-tap`) — dựng theo web `DrillScreen.tsx` + `generateDrills.ts`
@@ -17,6 +21,7 @@ import {
 import Svg, { Path } from 'react-native-svg';
 import { theme } from '../theme';
 import { practiceMessages } from '../i18n/lesson';
+import { shellMessages } from '../i18n/messages';
 import { useUiLanguage } from '../i18n';
 import { MoreBackButton, MoreStreakPill, MoreZoneHeader } from './MoreParts';
 import {
@@ -24,6 +29,9 @@ import {
   HONORIFIC_PAIRS_20,
   SENTENCE_BANK,
   type DialectRegion,
+  type DialectEntry,
+  type HonorificPair,
+  type SentenceBankItem,
 } from './practiceData';
 import type { SubRouteProps } from './index';
 
@@ -109,11 +117,11 @@ function meaningFor(meaning: string, lang: 'vi' | 'en'): string {
   return m ? m[1] : meaning;
 }
 
-function makeDialectQuiz(r: () => number, n: number, t: TranslateFn, lang: 'vi' | 'en'): ChoiceDrill {
+function makeDialectQuiz(r: () => number, n: number, t: TranslateFn, lang: 'vi' | 'en', fixed?: { entry: DialectEntry; region: 'south' | 'central' }): ChoiceDrill {
   const differing = DIALECT_DICTIONARY.filter(e => e.north !== e.south);
-  const e = pick(differing, r);
+  const e = fixed?.entry ?? pick(differing, r);
   const regions = (['south', 'central'] as const).filter(d => e[d] !== e.north);
-  const target: DialectRegion = pick(regions, r);
+  const target: DialectRegion = fixed?.region ?? pick(regions, r);
   const answer = e[target];
   return {
     key: `dialect:${e.id}:${target}`,
@@ -136,8 +144,8 @@ function makeDialectQuiz(r: () => number, n: number, t: TranslateFn, lang: 'vi' 
   };
 }
 
-function makeHonorificQuiz(r: () => number, n: number, t: TranslateFn, lang: 'vi' | 'en'): ChoiceDrill {
-  const p = pick(HONORIFIC_PAIRS_20, r);
+function makeHonorificQuiz(r: () => number, n: number, t: TranslateFn, lang: 'vi' | 'en', fixed?: HonorificPair): ChoiceDrill {
+  const p = fixed ?? pick(HONORIFIC_PAIRS_20, r);
   return {
     key: `honorific:${p.id}`,
     type: 'quiz',
@@ -155,18 +163,17 @@ function makeHonorificQuiz(r: () => number, n: number, t: TranslateFn, lang: 'vi
   };
 }
 
-function makeFill(r: () => number, n: number, maxLevel: number, t: TranslateFn, lang: 'vi' | 'en'): ChoiceDrill {
+function makeFill(r: () => number, n: number, maxLevel: number, t: TranslateFn, lang: 'vi' | 'en', fixed?: { sentence: SentenceBankItem; index: number }): ChoiceDrill {
   const items = SENTENCE_BANK.filter(
     s => s.level <= maxLevel && s.tokens.length >= 3,
   );
-  const s = pick(items, r);
+  const s = fixed?.sentence ?? pick(items, r);
   const candidates = s.tokens
     .map((tok, i) => ({ tok, i }))
     .filter(({ tok }) => ['V', 'O', 'N', 'ADJ', 'MOD', 'QW'].includes(tok.tag));
-  const { tok: pickedTok, i } = pick(
-    candidates.length ? candidates : s.tokens.map((tok, idx) => ({ tok, i: idx })),
-    r,
-  );
+  const { tok: pickedTok, i } = fixed
+    ? { tok: s.tokens[fixed.index], i: fixed.index }
+    : pick(candidates.length ? candidates : s.tokens.map((tok, idx) => ({ tok, i: idx })), r);
   const order = s.accepted[0];
   const shown = order
     .map(idx => (idx === i ? '____' : s.tokens[idx].text))
@@ -189,23 +196,24 @@ function makeFill(r: () => number, n: number, maxLevel: number, t: TranslateFn, 
   };
 }
 
-function makeListen(r: () => number, n: number, t: TranslateFn, lang: 'vi' | 'en'): ChoiceDrill {
-  const tones = ['ma', 'mà', 'má', 'mả', 'mã', 'mạ'];
-  if (r() < 0.5) {
-    const answer = pick(tones, r);
+const TONES = ['ma', 'mà', 'má', 'mả', 'mã', 'mạ'];
+
+function makeListen(r: () => number, n: number, t: TranslateFn, lang: 'vi' | 'en', fixed?: { tone: string } | { entry: DialectEntry }): ChoiceDrill {
+  if (fixed ? 'tone' in fixed : r() < 0.5) {
+    const answer = fixed && 'tone' in fixed ? fixed.tone : pick(TONES, r);
     return {
       key: `listen:tone:${answer}`,
       type: 'listen',
       prompt: lang === 'en' ? t('qTone') : 'Nghe và chọn âm tiết bạn nghe được',
       speak: answer,
-      options: makeOptions(answer, tones, n, r),
+      options: makeOptions(answer, TONES, n, r),
       answer,
       explanation: lang === 'en'
         ? t('qToneExplain')
         : 'Sáu thanh: ma (ngang), mà (huyền), má (sắc), mả (hỏi), mã (ngã), mạ (nặng).',
     };
   }
-  const e = pick(DIALECT_DICTIONARY, r);
+  const e = fixed && 'entry' in fixed ? fixed.entry : pick(DIALECT_DICTIONARY, r);
   return {
     key: `listen:word:${e.id}`,
     type: 'listen',
@@ -222,11 +230,14 @@ function makeListen(r: () => number, n: number, t: TranslateFn, lang: 'vi' | 'en
   };
 }
 
-function makeMatch(r: () => number): MatchDrill {
-  const chosen = shuffle(
-    DIALECT_DICTIONARY.filter(e => e.north !== e.south),
-    r,
-  ).slice(0, 4);
+function makeMatch(r: () => number, fixed?: readonly DialectEntry[]): MatchDrill {
+  // Cùng luật Web: một phía chỉ có một từ, tránh cặp trùng khiến bài không hoàn tất được.
+  const chosen: DialectEntry[] = [];
+  for (const entry of shuffle(fixed ?? DIALECT_DICTIONARY.filter(e => e.north !== e.south), r)) {
+    if (chosen.some(e => e.north === entry.north || e.south === entry.south)) continue;
+    chosen.push(entry);
+    if (chosen.length === 4) break;
+  }
   return {
     key: `match:${chosen
       .map(e => e.id)
@@ -238,8 +249,8 @@ function makeMatch(r: () => number): MatchDrill {
   };
 }
 
-function makeRepeat(r: () => number, maxLevel: number): RepeatDrill {
-  const s = pick(
+function makeRepeat(r: () => number, maxLevel: number, fixed?: SentenceBankItem): RepeatDrill {
+  const s = fixed ?? pick(
     SENTENCE_BANK.filter(x => x.level <= maxLevel),
     r,
   );
@@ -252,18 +263,73 @@ function makeRepeat(r: () => number, maxLevel: number): RepeatDrill {
   };
 }
 
-function generateSession(seed: number, level: number, size: number, t: TranslateFn, lang: 'vi' | 'en'): Drill[] {
+/** Dựng lại nội dung thật từ khóa ổn định của thẻ SM-2; bỏ khóa cũ không còn hợp lệ. */
+export function drillFromKey(key: string, level: number, seed: number, t: TranslateFn, lang: 'vi' | 'en'): Drill | null {
+  const r = rng(seed);
+  const n = level <= 1 ? 3 : 4;
+  const [kind, a, b, ...rest] = key.split(':');
+  if (!a || rest.length) return null;
+  if (kind === 'dialect' && (b === 'south' || b === 'central')) {
+    const entry = DIALECT_DICTIONARY.find(e => e.id === a && e[b] !== e.north);
+    return entry ? makeDialectQuiz(r, n, t, lang, { entry, region: b }) : null;
+  }
+  if (kind === 'honorific' && b === undefined) {
+    const pair = HONORIFIC_PAIRS_20.find(e => e.id === a);
+    return pair ? makeHonorificQuiz(r, n, t, lang, pair) : null;
+  }
+  if (kind === 'fill' && b !== undefined && /^(0|[1-9]\d*)$/.test(b)) {
+    const sentence = SENTENCE_BANK.find(s => s.id === a);
+    const index = Number(b);
+    return Number.isSafeInteger(index) && sentence?.tokens[index] && sentence.accepted[0]?.includes(index)
+      ? makeFill(r, n, level + 1, t, lang, { sentence, index }) : null;
+  }
+  if (kind === 'listen' && a === 'tone' && b && TONES.includes(b)) {
+    return makeListen(r, n, t, lang, { tone: b });
+  }
+  if (kind === 'listen' && a === 'word' && b) {
+    const entry = DIALECT_DICTIONARY.find(e => e.id === b);
+    return entry ? makeListen(r, n, t, lang, { entry }) : null;
+  }
+  if (kind === 'match' && b === undefined) {
+    const ids = a.split('-');
+    const entries = ids.map(id => DIALECT_DICTIONARY.find(e => e.id === id && e.north !== e.south));
+    if (entries.length < 2 || entries.length > 4 || entries.some(e => !e)) return null;
+    const match = makeMatch(r, entries as DialectEntry[]);
+    return match.key === key && match.pairs.length === ids.length ? match : null;
+  }
+  if (kind === 'repeat' && b === undefined) {
+    const sentence = SENTENCE_BANK.find(s => s.id === a);
+    return sentence ? makeRepeat(r, level + 1, sentence) : null;
+  }
+  return null;
+}
+
+export function drillPlanFromLearning(learning: LearningState, seed: number) {
+  const level = learning.onboarding?.level;
+  return {
+    seed,
+    level: typeof level === 'number' && Number.isFinite(level) && level >= 1 ? level : 1,
+    dueKeys: getDueCards(learning.srs)
+      .filter(c => c.itemRef.startsWith('drill:'))
+      .map(c => c.itemRef.slice('drill:'.length)),
+  };
+}
+
+export function generateSession(seed: number, level: number, size: number, t: TranslateFn, lang: 'vi' | 'en', dueKeys: readonly string[] = []): Drill[] {
   const r = rng(seed);
   const n = level <= 1 ? 3 : 4;
   const maxLevel = Math.max(1, level + 1);
   const out: Drill[] = [];
   const keys = new Set<string>();
-  const push = (d: Drill) => {
-    if (!keys.has(d.key) && out.length < size) {
+  const push = (d: Drill | null) => {
+    if (d && !keys.has(d.key) && out.length < size) {
       keys.add(d.key);
       out.push(d);
     }
   };
+  for (let i = 0; i < dueKeys.length && out.length < size; i++) {
+    push(drillFromKey(dueKeys[i], level, seed + i, t, lang));
+  }
   const makers: (() => Drill)[] = [
     () => makeDialectQuiz(r, n, t, lang),
     () => makeFill(r, n, maxLevel, t, lang),
@@ -354,7 +420,7 @@ function ChoiceView({
                 disabled: chosen !== null,
               }}
               disabled={chosen !== null}
-              onPress={() => setChosen(opt)}
+              onPress={() => setChosen(previous => previous ?? opt)}
               style={({ pressed }) => [
                 styles.choice,
                 isRight && styles.choiceRight,
@@ -459,20 +525,23 @@ function MatchView({
     [drill],
   );
   const [left, setLeft] = useState<string | null>(null);
+  const leftRef = useRef<string | null>(null);
   const [matched, setMatched] = useState<string[]>([]);
   const [mistakes, setMistakes] = useState(0);
   const finished = matched.length === drill.pairs.length;
 
   const tryRight = (r: string) => {
-    if (!left) return;
-    const pair = drill.pairs.find(p => p.left === left);
-    if (!pair) return;
+    const selected = leftRef.current;
+    if (!selected) return;
+    leftRef.current = null;
+    setLeft(null);
+    const pair = drill.pairs.find(p => p.left === selected);
+    if (!pair || matched.includes(selected)) return;
     if (pair.right === r) {
-      setMatched(prev => [...prev, left]);
+      setMatched(prev => prev.includes(selected) ? prev : [...prev, selected]);
     } else {
       setMistakes(prev => prev + 1);
     }
-    setLeft(null);
   };
 
   return (
@@ -491,7 +560,7 @@ function MatchView({
                 accessibilityRole="button"
                 accessibilityState={{ selected: isSelected, disabled: isMatched }}
                 disabled={isMatched}
-                onPress={() => setLeft(p.left)}
+                onPress={() => { if (!isMatched) { leftRef.current = p.left; setLeft(p.left); } }}
                 style={[
                   styles.choice,
                   isSelected && styles.choiceRight,
@@ -537,7 +606,7 @@ function MatchView({
         <Pressable
           testID="drill-next"
           accessibilityRole="button"
-          onPress={() => onDone(mistakes === 0)}
+          onPress={() => onDone(mistakes === 0, mistakes === 0 ? 5 : mistakes === 1 ? 3 : 1)}
           style={({ pressed }) => [
             styles.ctaBtn,
             styles.ctaFull,
@@ -592,7 +661,7 @@ function RepeatView({
       <View style={styles.replies} accessibilityLabel={t('selfRate')}>
         <Pressable
           accessibilityRole="button"
-          onPress={() => onDone(false)}
+          onPress={() => onDone(false, 2)}
           style={({ pressed }) => [
             styles.quietBtn,
             pressed && styles.pressedSoft,
@@ -602,7 +671,7 @@ function RepeatView({
         </Pressable>
         <Pressable
           accessibilityRole="button"
-          onPress={() => onDone(true, 3)}
+          onPress={() => onDone(true, 4)}
           style={({ pressed }) => [
             styles.quietBtn,
             pressed && styles.pressedSoft,
@@ -626,23 +695,42 @@ function RepeatView({
 }
 
 export function DrillSubScreen({ onBack }: SubRouteProps) {
+  const ready = useLearningReady();
+  const t = practiceMessages.useT();
+  const shellT = shellMessages.useT();
+  const clock = useCompletedSessionStudyTimer(ready);
+  // Chờ kho học thật trước khi chọn trình độ/thẻ ôn. Không mở phiên giả với dữ liệu mặc định khi đang đọc.
+  if (!ready) return <View style={[styles.scroll, styles.content]}>
+    <MoreBackButton testID="drill-back" label={t('practiceLink')} onPress={onBack} />
+    <Text accessibilityLiveRegion="polite" style={styles.caption}>{shellT('loading')}</Text>
+  </View>;
+  return <DrillSession onBack={onBack} clock={clock} />;
+}
+
+function DrillSession({ onBack, clock }: {
+  onBack: SubRouteProps['onBack'];
+  clock: ReturnType<typeof useCompletedSessionStudyTimer>;
+}) {
   const t = practiceMessages.useT();
   const lang = useUiLanguage();
-  const [seed, setSeed] = useState(() => Date.now() % 100000);
+  const learning = useLearningState();
+  const streak = getCurrentStreak(learning.xpByDay, new Date(), learning.frozenDays);
+  // Freeze the level/due queue for this session; answering a card changes SRS but cannot reorder ongoing questions.
+  const [plan, setPlan] = useState(() => drillPlanFromLearning(getLearningState(), Date.now() % 100000));
   const [index, setIndex] = useState(0);
   const [score, setScore] = useState(0);
-  const answered = useRef<string | null>(null);
-
-  const session = useMemo(() => generateSession(seed, 1, 8, t, lang), [seed, t, lang]);
+  const accepted = useRef({ seed: plan.seed, index: 0 });
+  const { seed, level, dueKeys } = plan;
+  const session = useMemo(() => generateSession(seed, level, 8, t, lang, dueKeys), [seed, level, dueKeys, t, lang]);
   const drill = session[index];
   const finished = index >= session.length;
   const shown = Math.min(index, session.length);
-  const progressPct = (shown / session.length) * 100;
+  const progressPct = session.length ? (shown / session.length) * 100 : 0;
 
   const handleDone = (correct: boolean, quality = correct ? 5 : 1) => {
-    const slot = `${seed}:${index}`;
-    if (!drill || answered.current === slot) return;
-    answered.current = slot;
+    if (!drill || !clock.canAnswer() || accepted.current.seed !== seed || accepted.current.index !== index) return;
+    accepted.current.index += 1;
+    clock.touch();
     const prompt = lang === 'en' && drill.type === 'match' ? t('qMatch')
       : lang === 'en' && drill.type === 'repeat' ? t('qRepeat')
       : drill.prompt;
@@ -653,11 +741,23 @@ export function DrillSubScreen({ onBack }: SubRouteProps) {
     });
     if (correct) setScore(s => s + 1);
     setIndex(i => i + 1);
+    if (index + 1 === session.length) clock.complete();
+  };
+
+  const newSession = () => {
+    if (accepted.current.seed !== seed || accepted.current.index !== session.length) return;
+    const next = drillPlanFromLearning(getLearningState(), seed + 1);
+    accepted.current = { seed: next.seed, index: 0 };
+    clock.restart();
+    setPlan(next);
+    setIndex(0);
+    setScore(0);
   };
 
   return (
     <ScrollView
       testID="drill-scroll"
+      onTouchStart={clock.touch}
       style={styles.scroll}
       contentContainerStyle={styles.content}
       showsVerticalScrollIndicator={false}
@@ -667,7 +767,7 @@ export function DrillSubScreen({ onBack }: SubRouteProps) {
         zone="trail"
         eyebrow={t('drillEyebrow')}
         title={t('drillTitle')}
-        right={<MoreStreakPill days={0} />}
+        right={<MoreStreakPill days={streak} />}
         marginBottom={12}
       />
 
@@ -731,11 +831,7 @@ export function DrillSubScreen({ onBack }: SubRouteProps) {
           <Pressable
             testID="drill-new-session"
             accessibilityRole="button"
-            onPress={() => {
-              setSeed(s => s + 1);
-              setIndex(0);
-              setScore(0);
-            }}
+            onPress={newSession}
             style={({ pressed }) => [
               styles.ctaBtn,
               styles.ctaFull,

@@ -901,7 +901,7 @@ async function finishSignOut(): Promise<boolean> {
     await resetLocalSync(async () => {
       if ((await session.info())?.userId !== intent.userId) throw new Error('session-changed');
       await session.logout(intent.everywhere);
-    }, clearLocalAccountData);
+    }, () => clearLocalAccountData(intent.userId));
     return true;
   } catch (error) {
     const kind = (error as { kind?: string } | null)?.kind;
@@ -1050,6 +1050,8 @@ export function startAccountSync(): () => void {
   started = true;
   const run = ++lifecycle;
   const current = () => started && run === lifecycle;
+  let lastConfirmedOwner: string | undefined;
+  let ownerEventRevision = 0;
 
   unsubs.push(subscribeLearningChanges(() => void scan(true)));
   unsubs.push(
@@ -1079,8 +1081,13 @@ export function startAccountSync(): () => void {
   unsubs.push(() => appStateSub.remove());
 
   const offUser = session.onUserChange(event => {
+    const previousOwner = lastConfirmedOwner;
+    ownerEventRevision++;
+    lastConfirmedOwner = event.userId ?? undefined;
     if (event.reason === 'remote-deleted') {
-      void resetLocalSync(undefined, clearLocalAccountData).catch(() => undefined);
+      // Sự kiện đã bỏ phiên, chỉ dùng chủ đã xác nhận ngay trước đó; nếu
+      // chưa biết chủ thì không dò/xóa lịch sử của tài khoản khác.
+      void resetLocalSync(undefined, () => clearLocalAccountData(previousOwner)).catch(() => undefined);
     }
   });
   unsubs.push(offUser);
@@ -1108,8 +1115,11 @@ export function startAccountSync(): () => void {
     await scan(false);
     if (!current()) return;
     let has = false;
+    const revision = ownerEventRevision;
     try {
-      has = Boolean(await session.info());
+      const info = await session.info();
+      has = Boolean(info);
+      if (current() && ownerEventRevision === revision) lastConfirmedOwner = info?.userId;
     } catch (err) {
       if (!current()) return;
       lastError = sessionErrorKind(err);

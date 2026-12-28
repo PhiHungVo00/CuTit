@@ -107,13 +107,17 @@ test('real fixture auth, seed and #64 quiz; no external configuration or credent
     const quiz = first.flatMap(event => event.type === 'blocks' ? event.blocks : []).find(block => block.type === 'quiz_choice');
     assert.ok(quiz, 'Expected real validated fixture quiz block');
     assert.equal(quiz.payload.prompt, 'Từ nào có dấu nặng?');
-    assert.deepEqual(quiz.payload.options, ['bạn', 'bán', 'bàn']);
-    assert.equal(quiz.payload.answerIndex, 0);
+    // Gateway chủ ý xáo lựa chọn và dời answerIndex; kiểm đúng bộ đáp án và nội dung đúng.
+    assert.equal(quiz.payload.options.length, 3);
+    assert.deepEqual([...quiz.payload.options].sort(), ['bạn', 'bán', 'bàn'].sort());
+    const correctIndex = quiz.payload.answerIndex;
+    assert.ok(Number.isInteger(correctIndex));
+    assert.equal(quiz.payload.options[correctIndex], 'bạn');
     assert.equal(first.find(event => event.type === 'done')?.mock, false, 'Fixture must enter provider path');
     const after = await turn({
       userText: 'bạn',
       uiAction: { blockId: quiz.id, blockType: 'quiz_choice', action: 'answer', prompt: quiz.payload.prompt,
-        options: quiz.payload.options, answerIndex: quiz.payload.answerIndex, chosenIndex: 0 },
+        options: quiz.payload.options, answerIndex: correctIndex, chosenIndex: correctIndex },
     });
     const done = after.find(event => event.type === 'done');
     assert.equal(done?.mock, false);

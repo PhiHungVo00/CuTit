@@ -157,7 +157,7 @@ function AppContent() {
   const incoming = useIncomingCall(!photoStudy && !onCallRoute && subScreen !== 'call');
   useContentRelease(activeRoute, photoStudy || subScreen === 'call' || subScreen === 'record' || Boolean(incoming.invite));
   const totalXp = getTotalXp(learning.xpByDay);
-  const streak = getCurrentStreak(learning.xpByDay);
+  const streak = getCurrentStreak(learning.xpByDay, new Date(), learning.frozenDays);
 
   useEffect(() => {
     let active = true;
@@ -575,7 +575,7 @@ function AppContent() {
         },
       ]}
     >
-      <TabStudyBar streak={streak} xp={totalXp} topInset={safeAreaInsets.top} />
+      <TabStudyBar streak={streak} xp={totalXp} topInset={safeAreaInsets.top} onOpenProgress={() => openRoute('/tien-do')} />
       <View style={styles.tabContent}>{renderTabContent()}</View>
       <TabBar
         active={activeTab}
