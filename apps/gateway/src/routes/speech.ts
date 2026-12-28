@@ -38,7 +38,7 @@ export const speechRoutes: FastifyPluginAsync<RouteDeps> = async (server, { sett
   };
 
   // POST /v1/speech/transcribe (multipart: file "audio"). Có AI => chép lời thật (không có mốc thời gian từng từ);
-  // không có AI => câu mẫu, mock: true
+  // không có AI => báo bận (503), không trả lời mẫu hay trừ hạn mức
   server.post('/speech/transcribe', audioLimit, async (request, reply) => {
     if (await settings.paused('stt')) {
       return reply.status(503).send({ error: 'stt_disabled', message: 'Nhận diện giọng nói đang tạm ngưng' });
@@ -54,18 +54,7 @@ export const speechRoutes: FastifyPluginAsync<RouteDeps> = async (server, { sett
       if (provider) reply.header('x-ai-provider', provider);
       return respond(TranscribeResponseSchema, { text, confidence, words: [], mock: false, remaining: await pipeline.remaining(request) });
     }
-    await pipeline.consume(request, 'stt', seconds);
-    return respond(TranscribeResponseSchema, {
-      remaining: await pipeline.remaining(request),
-      mock: true,
-      text: 'Xin chào bạn',
-      confidence: 0.96,
-      words: [
-        { w: 'Xin', start: 0.1, end: 0.3 },
-        { w: 'chào', start: 0.35, end: 0.6 },
-        { w: 'bạn', start: 0.65, end: 0.9 }
-      ]
-    });
+    throw new GatewayError(503, 'llm_busy', 'Cu Tít đang bận, thử lại sau ít giây');
   });
 
   // POST /v1/speech/synthesize
@@ -116,7 +105,7 @@ export const speechRoutes: FastifyPluginAsync<RouteDeps> = async (server, { sett
     let transcript: string | null = null;
     const activeStt = await sttForConsent(request, upload.fields.voiceConsent);
     if (activeStt) transcript = (await pipeline.run(request, [['stt', seconds]], () => activeStt.transcribe({ bytes: upload.bytes, mimetype: upload.mimetype }))).text;
-    else await pipeline.consume(request, 'stt', seconds);
+    else throw new GatewayError(503, 'llm_busy', 'Cu Tít đang bận, thử lại sau ít giây');
     const assessment = assessPronunciation({ expectedText, transcript, pcm: wav?.pcm ?? null, sampleRate: wav?.sampleRate ?? 16000 });
     if (!assessment.mock && await settings.enabled('diligence')) {
       const slot = XpSpeechSlot.safeParse({ run: upload.fields.run, slot: upload.fields.slot });

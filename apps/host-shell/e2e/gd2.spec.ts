@@ -107,7 +107,7 @@ const crafted = {
 };
 
 test.describe('GĐ2 Nói lại câu (A3)', () => {
-  test('ghi âm câu → Gateway chấm (mock) → kết quả tô màu từng từ, thanh lệch, thử lại, tiếp', async ({ page }) => {
+  test('ghi âm câu → Gateway báo bận → thử lại, kết quả tô màu từng từ, thanh lệch, tiếp', async ({ page }) => {
     test.setTimeout(60_000);
     await fakeMic(page);
     await page.goto('/bai-hoc/u1l3');
@@ -119,14 +119,22 @@ test.describe('GĐ2 Nói lại câu (A3)', () => {
     await section.getByRole('button', { name: 'Bắt đầu đọc câu' }).click();
     await section.getByRole('button', { name: 'Đồng ý và ghi âm' }).click();
     await page.waitForTimeout(1500);
+    const unavailable = page.waitForResponse(response => response.url().includes('/v1/speech/assess') && response.request().method() === 'POST');
     await section.getByRole('button', { name: 'Dừng ghi âm' }).click();
-    // Gateway thật của e2e không có khóa AI => mock: không chấm chữ, câu không tính đúng/sai
-    const result = section.getByRole('status');
-    await expect(result).toContainText('chưa nối nhận dạng giọng nói', { timeout: 15_000 });
+    // Gateway thật của e2e tiêm tình huống nguồn bận A3, không trả kết quả mẫu.
+    const failed = await unavailable;
+    expect(failed.status()).toBe(503);
+    const errorBody = await failed.json();
+    expect(errorBody.error).toBe('llm_busy');
+    for (const field of ['score', 'mock', 'transcript', 'words']) expect(errorBody).not.toHaveProperty(field);
+    await expect(section.getByRole('alert')).toContainText('Chưa chấm được. Thử lại hoặc bỏ qua.', { timeout: 15_000 });
+    await expect(section.getByRole('list', { name: 'Kết quả từng từ' })).toHaveCount(0);
+    await expect(section.getByRole('button', { name: /Không nói được lúc này/ })).toBeEnabled();
+    await expect(section.getByRole('button', { name: 'Bắt đầu đọc câu' })).toBeEnabled();
 
     // Lần 2: Gateway (giả lập qua route) trả kết quả có đủ trạng thái
     await page.route('**/v1/speech/assess', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(crafted) }));
-    await section.getByRole('button', { name: 'Thử lại' }).click();
+    const result = section.getByRole('status');
     await section.getByRole('button', { name: 'Bắt đầu đọc câu' }).click();
     await page.waitForTimeout(1200);
     await section.getByRole('button', { name: 'Dừng ghi âm' }).click();
