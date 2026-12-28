@@ -9,7 +9,8 @@ import { playSample } from '../audio/playSample';
  * (`apps/mfe-practice/src/drills/`, `packages/ui/src/cu/cu-learn.css`, `cu-practice.css`)
  * và ảnh mẫu `_ref/05-luyen-tap.png`.
  */
-import { useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { contentRevision, subscribeContent } from '../content/source';
 import {
   Image,
   Pressable,
@@ -25,9 +26,8 @@ import { shellMessages } from '../i18n/messages';
 import { useUiLanguage } from '../i18n';
 import { MoreBackButton, MoreStreakPill, MoreZoneHeader } from './MoreParts';
 import {
-  DIALECT_DICTIONARY,
-  HONORIFIC_PAIRS_20,
-  SENTENCE_BANK,
+  getPracticeContent,
+  type PracticeContent,
   type DialectRegion,
   type DialectEntry,
   type HonorificPair,
@@ -117,8 +117,9 @@ function meaningFor(meaning: string, lang: 'vi' | 'en'): string {
   return m ? m[1] : meaning;
 }
 
-function makeDialectQuiz(r: () => number, n: number, t: TranslateFn, lang: 'vi' | 'en', fixed?: { entry: DialectEntry; region: 'south' | 'central' }): ChoiceDrill {
-  const differing = DIALECT_DICTIONARY.filter(e => e.north !== e.south);
+function makeDialectQuiz(content: PracticeContent, r: () => number, n: number, t: TranslateFn, lang: 'vi' | 'en', fixed?: { entry: DialectEntry; region: 'south' | 'central' }): ChoiceDrill | null {
+  const differing = content.dictionary.filter(e => e.north !== e.south);
+  if (!fixed && !differing.length) return null;
   const e = fixed?.entry ?? pick(differing, r);
   const regions = (['south', 'central'] as const).filter(d => e[d] !== e.north);
   const target: DialectRegion = fixed?.region ?? pick(regions, r);
@@ -131,8 +132,8 @@ function makeDialectQuiz(r: () => number, n: number, t: TranslateFn, lang: 'vi' 
       : `Người miền ${REGION_LABEL[target]} gọi “${e.north}” là gì?`,
     options: makeOptions(
       answer,
-      DIALECT_DICTIONARY.map(x => x[target]).concat(
-        DIALECT_DICTIONARY.map(x => x.north),
+      content.dictionary.map(x => x[target]).concat(
+        content.dictionary.map(x => x.north),
       ),
       n,
       r,
@@ -144,8 +145,9 @@ function makeDialectQuiz(r: () => number, n: number, t: TranslateFn, lang: 'vi' 
   };
 }
 
-function makeHonorificQuiz(r: () => number, n: number, t: TranslateFn, lang: 'vi' | 'en', fixed?: HonorificPair): ChoiceDrill {
-  const p = fixed ?? pick(HONORIFIC_PAIRS_20, r);
+function makeHonorificQuiz(content: PracticeContent, r: () => number, n: number, t: TranslateFn, lang: 'vi' | 'en', fixed?: HonorificPair): ChoiceDrill | null {
+  if (!fixed && !content.pairs.length) return null;
+  const p = fixed ?? pick(content.pairs, r);
   return {
     key: `honorific:${p.id}`,
     type: 'quiz',
@@ -154,7 +156,7 @@ function makeHonorificQuiz(r: () => number, n: number, t: TranslateFn, lang: 'vi
       : `${p.relationName}: người nói xưng là gì và gọi người nghe là “${p.listener}”?`,
     options: makeOptions(
       p.speaker,
-      HONORIFIC_PAIRS_20.map(x => x.speaker),
+      content.pairs.map(x => x.speaker),
       n,
       r,
     ),
@@ -163,10 +165,11 @@ function makeHonorificQuiz(r: () => number, n: number, t: TranslateFn, lang: 'vi
   };
 }
 
-function makeFill(r: () => number, n: number, maxLevel: number, t: TranslateFn, lang: 'vi' | 'en', fixed?: { sentence: SentenceBankItem; index: number }): ChoiceDrill {
-  const items = SENTENCE_BANK.filter(
+function makeFill(content: PracticeContent, r: () => number, n: number, maxLevel: number, t: TranslateFn, lang: 'vi' | 'en', fixed?: { sentence: SentenceBankItem; index: number }): ChoiceDrill | null {
+  const items = content.sentences.filter(
     s => s.level <= maxLevel && s.tokens.length >= 3,
   );
+  if (!fixed && !items.length) return null;
   const s = fixed?.sentence ?? pick(items, r);
   const candidates = s.tokens
     .map((tok, i) => ({ tok, i }))
@@ -178,7 +181,7 @@ function makeFill(r: () => number, n: number, maxLevel: number, t: TranslateFn, 
   const shown = order
     .map(idx => (idx === i ? '____' : s.tokens[idx].text))
     .join(' ');
-  const sameTag = SENTENCE_BANK.flatMap(x =>
+  const sameTag = content.sentences.flatMap(x =>
     x.tokens.filter(k => k.tag === pickedTok.tag).map(k => k.text),
   );
   const sentence = order.map(idx => s.tokens[idx].text).join(' ');
@@ -198,7 +201,7 @@ function makeFill(r: () => number, n: number, maxLevel: number, t: TranslateFn, 
 
 const TONES = ['ma', 'mà', 'má', 'mả', 'mã', 'mạ'];
 
-function makeListen(r: () => number, n: number, t: TranslateFn, lang: 'vi' | 'en', fixed?: { tone: string } | { entry: DialectEntry }): ChoiceDrill {
+function makeListen(content: PracticeContent, r: () => number, n: number, t: TranslateFn, lang: 'vi' | 'en', fixed?: { tone: string } | { entry: DialectEntry }): ChoiceDrill | null {
   if (fixed ? 'tone' in fixed : r() < 0.5) {
     const answer = fixed && 'tone' in fixed ? fixed.tone : pick(TONES, r);
     return {
@@ -213,7 +216,8 @@ function makeListen(r: () => number, n: number, t: TranslateFn, lang: 'vi' | 'en
         : 'Sáu thanh: ma (ngang), mà (huyền), má (sắc), mả (hỏi), mã (ngã), mạ (nặng).',
     };
   }
-  const e = fixed && 'entry' in fixed ? fixed.entry : pick(DIALECT_DICTIONARY, r);
+  if (!fixed && !content.dictionary.length) return null;
+  const e = fixed && 'entry' in fixed ? fixed.entry : pick(content.dictionary, r);
   return {
     key: `listen:word:${e.id}`,
     type: 'listen',
@@ -221,7 +225,7 @@ function makeListen(r: () => number, n: number, t: TranslateFn, lang: 'vi' | 'en
     speak: e.north,
     options: makeOptions(
       e.north,
-      DIALECT_DICTIONARY.map(x => x.north),
+      content.dictionary.map(x => x.north),
       n,
       r,
     ),
@@ -230,14 +234,15 @@ function makeListen(r: () => number, n: number, t: TranslateFn, lang: 'vi' | 'en
   };
 }
 
-function makeMatch(r: () => number, fixed?: readonly DialectEntry[]): MatchDrill {
+function makeMatch(content: PracticeContent, r: () => number, fixed?: readonly DialectEntry[]): MatchDrill | null {
   // Cùng luật Web: một phía chỉ có một từ, tránh cặp trùng khiến bài không hoàn tất được.
   const chosen: DialectEntry[] = [];
-  for (const entry of shuffle(fixed ?? DIALECT_DICTIONARY.filter(e => e.north !== e.south), r)) {
+  for (const entry of shuffle(fixed ?? content.dictionary.filter(e => e.north !== e.south), r)) {
     if (chosen.some(e => e.north === entry.north || e.south === entry.south)) continue;
     chosen.push(entry);
     if (chosen.length === 4) break;
   }
+  if (chosen.length < 2) return null;
   return {
     key: `match:${chosen
       .map(e => e.id)
@@ -249,11 +254,10 @@ function makeMatch(r: () => number, fixed?: readonly DialectEntry[]): MatchDrill
   };
 }
 
-function makeRepeat(r: () => number, maxLevel: number, fixed?: SentenceBankItem): RepeatDrill {
-  const s = fixed ?? pick(
-    SENTENCE_BANK.filter(x => x.level <= maxLevel),
-    r,
-  );
+function makeRepeat(content: PracticeContent, r: () => number, maxLevel: number, fixed?: SentenceBankItem): RepeatDrill | null {
+  const items = content.sentences.filter(x => x.level <= maxLevel);
+  if (!fixed && !items.length) return null;
+  const s = fixed ?? pick(items, r);
   return {
     key: `repeat:${s.id}`,
     type: 'repeat',
@@ -264,42 +268,70 @@ function makeRepeat(r: () => number, maxLevel: number, fixed?: SentenceBankItem)
 }
 
 /** Dựng lại nội dung thật từ khóa ổn định của thẻ SM-2; bỏ khóa cũ không còn hợp lệ. */
-export function drillFromKey(key: string, level: number, seed: number, t: TranslateFn, lang: 'vi' | 'en'): Drill | null {
+function validDrill(drill: Drill | null): Drill | null {
+  // No exercise that has only the answer or an empty matching grid.
+  if (!drill || ('options' in drill && drill.options.length < 2) ||
+    ('pairs' in drill && drill.pairs.length < 2)) return null;
+  return drill;
+}
+
+export function drillFromKey(key: string, level: number, seed: number, t: TranslateFn, lang: 'vi' | 'en', content = getPracticeContent()): Drill | null {
+  return validDrill(buildDrillFromKey(key, level, seed, t, lang, content));
+}
+
+function buildDrillFromKey(key: string, level: number, seed: number, t: TranslateFn, lang: 'vi' | 'en', content: PracticeContent): Drill | null {
   const r = rng(seed);
   const n = level <= 1 ? 3 : 4;
   const [kind, a, b, ...rest] = key.split(':');
   if (!a || rest.length) return null;
   if (kind === 'dialect' && (b === 'south' || b === 'central')) {
-    const entry = DIALECT_DICTIONARY.find(e => e.id === a && e[b] !== e.north);
-    return entry ? makeDialectQuiz(r, n, t, lang, { entry, region: b }) : null;
+    const entry = content.dictionary.find(e => e.id === a && e[b] !== e.north);
+    return entry ? makeDialectQuiz(content, r, n, t, lang, { entry, region: b }) : null;
   }
   if (kind === 'honorific' && b === undefined) {
-    const pair = HONORIFIC_PAIRS_20.find(e => e.id === a);
-    return pair ? makeHonorificQuiz(r, n, t, lang, pair) : null;
+    const pair = content.pairs.find(e => e.id === a);
+    return pair ? makeHonorificQuiz(content, r, n, t, lang, pair) : null;
   }
   if (kind === 'fill' && b !== undefined && /^(0|[1-9]\d*)$/.test(b)) {
-    const sentence = SENTENCE_BANK.find(s => s.id === a);
+    const sentence = content.sentences.find(s => s.id === a);
     const index = Number(b);
     return Number.isSafeInteger(index) && sentence?.tokens[index] && sentence.accepted[0]?.includes(index)
-      ? makeFill(r, n, level + 1, t, lang, { sentence, index }) : null;
+      ? makeFill(content, r, n, level + 1, t, lang, { sentence, index }) : null;
   }
   if (kind === 'listen' && a === 'tone' && b && TONES.includes(b)) {
-    return makeListen(r, n, t, lang, { tone: b });
+    return makeListen(content, r, n, t, lang, { tone: b });
   }
   if (kind === 'listen' && a === 'word' && b) {
-    const entry = DIALECT_DICTIONARY.find(e => e.id === b);
-    return entry ? makeListen(r, n, t, lang, { entry }) : null;
+    const entry = content.dictionary.find(e => e.id === b);
+    return entry ? makeListen(content, r, n, t, lang, { entry }) : null;
   }
   if (kind === 'match' && b === undefined) {
-    const ids = a.split('-');
-    const entries = ids.map(id => DIALECT_DICTIONARY.find(e => e.id === id && e.north !== e.south));
-    if (entries.length < 2 || entries.length > 4 || entries.some(e => !e)) return null;
-    const match = makeMatch(r, entries as DialectEntry[]);
-    return match.key === key && match.pairs.length === ids.length ? match : null;
+    // Admin-allocated dialect IDs contain hyphens (de-...). Decode the
+    // existing sorted key against exact active IDs, not split('-'). Ambiguous
+    // historical keys are not graded against a guessed group.
+    const candidates = content.dictionary.filter(e => e.north !== e.south);
+    const matches: DialectEntry[][] = [];
+    const walk = (rest: string, selected: DialectEntry[]) => {
+      if (matches.length > 1 || selected.length >= 4) return;
+      for (const entry of candidates) {
+        if (selected.length && entry.id <= selected[selected.length - 1].id) continue;
+        if (rest === entry.id) {
+          if (selected.length >= 1) matches.push([...selected, entry]);
+        } else if (rest.startsWith(entry.id + '-')) {
+          walk(rest.slice(entry.id.length + 1), [...selected, entry]);
+        }
+        if (matches.length > 1) return;
+      }
+    };
+    walk(a, []);
+    if (matches.length !== 1) return null;
+    const entries = matches[0];
+    const match = makeMatch(content, r, entries);
+    return match?.key === key && match.pairs.length === entries.length ? match : null;
   }
   if (kind === 'repeat' && b === undefined) {
-    const sentence = SENTENCE_BANK.find(s => s.id === a);
-    return sentence ? makeRepeat(r, level + 1, sentence) : null;
+    const sentence = content.sentences.find(s => s.id === a);
+    return sentence ? makeRepeat(content, r, level + 1, sentence) : null;
   }
   return null;
 }
@@ -308,6 +340,7 @@ export function drillPlanFromLearning(learning: LearningState, seed: number) {
   const level = learning.onboarding?.level;
   return {
     seed,
+    content: getPracticeContent(),
     level: typeof level === 'number' && Number.isFinite(level) && level >= 1 ? level : 1,
     dueKeys: getDueCards(learning.srs)
       .filter(c => c.itemRef.startsWith('drill:'))
@@ -315,28 +348,29 @@ export function drillPlanFromLearning(learning: LearningState, seed: number) {
   };
 }
 
-export function generateSession(seed: number, level: number, size: number, t: TranslateFn, lang: 'vi' | 'en', dueKeys: readonly string[] = []): Drill[] {
+export function generateSession(seed: number, level: number, size: number, t: TranslateFn, lang: 'vi' | 'en', dueKeys: readonly string[] = [], content = getPracticeContent()): Drill[] {
   const r = rng(seed);
   const n = level <= 1 ? 3 : 4;
   const maxLevel = Math.max(1, level + 1);
   const out: Drill[] = [];
   const keys = new Set<string>();
-  const push = (d: Drill | null) => {
+  const push = (candidate: Drill | null) => {
+    const d = validDrill(candidate);
     if (d && !keys.has(d.key) && out.length < size) {
       keys.add(d.key);
       out.push(d);
     }
   };
   for (let i = 0; i < dueKeys.length && out.length < size; i++) {
-    push(drillFromKey(dueKeys[i], level, seed + i, t, lang));
+    push(drillFromKey(dueKeys[i], level, seed + i, t, lang, content));
   }
-  const makers: (() => Drill)[] = [
-    () => makeDialectQuiz(r, n, t, lang),
-    () => makeFill(r, n, maxLevel, t, lang),
-    () => makeListen(r, n, t, lang),
-    () => makeMatch(r),
-    () => makeHonorificQuiz(r, n, t, lang),
-    () => makeRepeat(r, maxLevel),
+  const makers: (() => Drill | null)[] = [
+    () => makeDialectQuiz(content, r, n, t, lang),
+    () => makeFill(content, r, n, maxLevel, t, lang),
+    () => makeListen(content, r, n, t, lang),
+    () => makeMatch(content, r),
+    () => makeHonorificQuiz(content, r, n, t, lang),
+    () => makeRepeat(content, r, maxLevel),
   ];
   for (let i = 0, guard = 0; out.length < size && guard < 200; i++, guard++) {
     push(makers[i % makers.length]());
@@ -698,19 +732,20 @@ export function DrillSubScreen({ onBack }: SubRouteProps) {
   const ready = useLearningReady();
   const t = practiceMessages.useT();
   const shellT = shellMessages.useT();
-  const clock = useCompletedSessionStudyTimer(ready);
+  const revision = useSyncExternalStore(subscribeContent, contentRevision, contentRevision);
   // Chờ kho học thật trước khi chọn trình độ/thẻ ôn. Không mở phiên giả với dữ liệu mặc định khi đang đọc.
   if (!ready) return <View style={[styles.scroll, styles.content]}>
     <MoreBackButton testID="drill-back" label={t('practiceLink')} onPress={onBack} />
     <Text accessibilityLiveRegion="polite" style={styles.caption}>{shellT('loading')}</Text>
   </View>;
-  return <DrillSession onBack={onBack} clock={clock} />;
+  return <DrillSession key={revision} onBack={onBack} revision={revision} />;
 }
 
-function DrillSession({ onBack, clock }: {
+function DrillSession({ onBack, revision }: {
   onBack: SubRouteProps['onBack'];
-  clock: ReturnType<typeof useCompletedSessionStudyTimer>;
+  revision: number;
 }) {
+  const clock = useCompletedSessionStudyTimer(true);
   const t = practiceMessages.useT();
   const lang = useUiLanguage();
   const learning = useLearningState();
@@ -720,15 +755,15 @@ function DrillSession({ onBack, clock }: {
   const [index, setIndex] = useState(0);
   const [score, setScore] = useState(0);
   const accepted = useRef({ seed: plan.seed, index: 0 });
-  const { seed, level, dueKeys } = plan;
-  const session = useMemo(() => generateSession(seed, level, 8, t, lang, dueKeys), [seed, level, dueKeys, t, lang]);
+  const { seed, level, dueKeys, content } = plan;
+  const session = useMemo(() => generateSession(seed, level, 8, t, lang, dueKeys, content), [seed, level, dueKeys, t, lang, content]);
   const drill = session[index];
   const finished = index >= session.length;
   const shown = Math.min(index, session.length);
   const progressPct = session.length ? (shown / session.length) * 100 : 0;
 
   const handleDone = (correct: boolean, quality = correct ? 5 : 1) => {
-    if (!drill || !clock.canAnswer() || accepted.current.seed !== seed || accepted.current.index !== index) return;
+    if (contentRevision() !== revision || !drill || !clock.canAnswer() || accepted.current.seed !== seed || accepted.current.index !== index) return;
     accepted.current.index += 1;
     clock.touch();
     const prompt = lang === 'en' && drill.type === 'match' ? t('qMatch')
@@ -814,7 +849,7 @@ function DrillSession({ onBack, clock }: {
         </View>
       ) : null}
 
-      {finished ? (
+      {finished && session.length ? (
         <View style={styles.celebrate}>
           <Image
             source={cutitCelebrate}
@@ -842,6 +877,9 @@ function DrillSession({ onBack, clock }: {
           </Pressable>
         </View>
       ) : null}
+      {!session.length ? <Text style={styles.caption}>{lang === 'en'
+        ? 'No published practice content is available.'
+        : 'Chưa có nội dung luyện tập đã phát hành.'}</Text> : null}
     </ScrollView>
   );
 }

@@ -1,5 +1,5 @@
 import { isBusy } from './busy';
-import { safeHttpsUrl } from './safeUrl';
+import { apkLandingPage, isProductionDevice, makeApkReceipt, matchesApkReceipt, validApkStatus, type ApkDriver, type ApkReceipt, type ApkStatus } from './apk';
 import {
   APP_CHANNEL,
   APP_BUILD_HEADER,
@@ -21,6 +21,7 @@ import type { UpdateErrorKey } from './updateI18n';
 export const MIN_RECHECK_MS = 30 * 60_000;
 export const SNOOZE_MS = 3 * 86_400_000;
 const FETCH_TIMEOUT_MS = 10_000;
+const APK_POLL_MS = 500;
 
 export type ApkCard =
   | { kind: 'ready'; version: string; install: () => Promise<void> }
@@ -32,6 +33,8 @@ export interface EngineDeps {
   /** versionCode thật từ native; <= 0 ⇒ không kiểm */
   build: number;
   channel: RnAppChannel;
+  /** Only a real Android native updater or an explicitly injected test driver. */
+  apk?: ApkDriver | null;
   storage: UpdateStateStore;
   now(): number;
   isOnline(): boolean;
@@ -90,6 +93,7 @@ type FetchOutcome =
 export function createEngine(deps: EngineDeps): Engine {
   let path = deps.getPath();
   let forcedBy426: number | null = null;
+  let requirementGeneration = 0;
   let progress: number | null = null;
   let applying = false;
   let starting = false;
@@ -102,20 +106,45 @@ export function createEngine(deps: EngineDeps): Engine {
   let lastFailAt = 0;
   let inflight: Promise<FetchOutcome> | null = null;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let apkTimer: ReturnType<typeof setTimeout> | undefined;
+  let eligible = false;
+  let stopped = false;
+  let hydration: Promise<unknown> | null = null;
+  let receiptSequence = 0;
+  let cancellation: Promise<unknown> = Promise.resolve();
+  type Transfer = { receipt: ApkReceipt; ticket?: string; phase: 'downloading' | 'metered' | 'verified' | 'installing' };
+  let transfer: Transfer | null = null;
   const listeners = new Set<() => void>();
   let view!: UpdateView;
 
-  const enabled = () => deps.build > 0;
+  const driver = deps.apk ?? null;
+  const enabled = () => !stopped && deps.build > 0 && deps.channel === APP_CHANNEL && !!driver;
+  function hydrateOnce(): Promise<unknown> {
+    return deps.storage.isHydrated() ? Promise.resolve() : (hydration ??= deps.storage.hydrate());
+  }
+  async function ensureDevice(): Promise<boolean> {
+    try { eligible = !!driver && enabled() && isProductionDevice(await driver.getDeviceInfo(), deps.build) && enabled(); }
+    catch { eligible = false; }
+    if (!eligible) { stopTransfer(); error = null; }
+    evaluate();
+    return eligible;
+  }
+
+  function coherentResponse(r: RnAppVersionResponse | null): r is RnAppVersionResponse {
+    return !!r && r.channel === deps.channel && Number.isSafeInteger(r.latestBuild) && Number.isSafeInteger(r.minBuild) &&
+      r.latestBuild >= r.minBuild && r.status === (deps.build < r.minBuild ? 'update_required' : deps.build < r.latestBuild ? 'update_available' : 'up_to_date');
+  }
   const busy = () => deps.isAudioBusy() || isBusy(path);
 
   function isRequired(r: RnAppVersionResponse | null): boolean {
+    if (!eligible) return false;
     if (forcedBy426 !== null) return true;
     return !!r && r.channel === deps.channel && r.status === 'update_required' && deps.build < r.minBuild;
   }
 
   function compute(): UpdateView {
     const st = deps.storage.read();
-    const r = st.lastResponse;
+    const r = eligible && coherentResponse(st.lastResponse) ? st.lastResponse : null;
     const req = isRequired(r);
     const online = deps.isOnline() && !networkFailed;
     const idle = !busy();
@@ -126,16 +155,16 @@ export function createEngine(deps: EngineDeps): Engine {
       r.channel === deps.channel &&
       r.status === 'update_available' &&
       deps.build < r.latestBuild &&
-      !snoozed;
+      !snoozed && transfer?.phase !== 'installing';
     return {
       response: r,
       forced: req && online && idle,
       forcedOffline: req && !online,
       soft: softOk && idle ? r : null,
-      progress: idle ? progress : null,
+      progress: eligible && idle ? progress : null,
       applying: idle && applying,
       ready: idle && !req ? ready : null,
-      card: idle && card && (req || card.kind !== 'ready' || !snoozed) ? card : null,
+      card: eligible && idle && card && (req || card.kind !== 'ready' || !snoozed) ? card : null,
       webReload: webReload && idle && !req,
       error,
     };
@@ -150,7 +179,7 @@ export function createEngine(deps: EngineDeps): Engine {
     if (next.forced && !syncPaused) {
       syncPaused = true;
       deps.pauseSync();
-    } else if (!next.forced && !next.forcedOffline && syncPaused) {
+    } else if (!stopped && !next.forced && !next.forcedOffline && syncPaused) {
       syncPaused = false;
       deps.resumeSync?.();
     }
@@ -161,6 +190,7 @@ export function createEngine(deps: EngineDeps): Engine {
 
   function arm(afterSec: number): void {
     clearTimeout(timer);
+    if (stopped) return;
     timer = setTimeout(() => {
       if (deps.isAppActive ? deps.isAppActive() : true) void check({ force: true });
       else arm(afterSec);
@@ -168,6 +198,9 @@ export function createEngine(deps: EngineDeps): Engine {
   }
 
   async function fetchResponse(): Promise<FetchOutcome> {
+    if (!(await ensureDevice())) return { kind: 'unsupported' };
+    await hydrateOnce();
+    if (!enabled()) return { kind: 'unsupported' };
     const url = `${deps.baseUrl()}/v1/app/version?channel=${deps.channel}&build=${deps.build}`;
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
@@ -185,22 +218,26 @@ export function createEngine(deps: EngineDeps): Engine {
       if (res.status === 400) return { kind: 'unsupported' };
       if (!res.ok) return { kind: 'failed' };
       const parsed = RnAppVersionResponseSchema.safeParse(await res.json());
-      return parsed.success ? { kind: 'ok', response: parsed.data } : { kind: 'failed' };
+      return parsed.success && coherentResponse(parsed.data) ? { kind: 'ok', response: parsed.data } : { kind: 'failed' };
     } finally {
       clearTimeout(timeout);
     }
   }
 
   async function doCheck(): Promise<FetchOutcome> {
+    const requirementAtStart = requirementGeneration;
     try {
       const outcome = await fetchResponse();
+      if (!enabled()) return { kind: 'unsupported' };
       if (outcome.kind !== 'ok') {
         lastFailAt = deps.now();
         return outcome;
       }
       const r = outcome.response;
+      if (transfer && !matchesApkReceipt(r, deps.build, transfer.receipt)) stopTransfer();
+      if (r.status === 'up_to_date') { card = null; progress = null; error = null; }
       deps.storage.write({ lastCheckAt: deps.now(), lastResponse: r });
-      if (r.status !== 'update_required' && forcedBy426 !== null) {
+      if (r.status !== 'update_required' && forcedBy426 !== null && requirementAtStart === requirementGeneration) {
         forcedBy426 = null;
         deps.onRequirementCleared?.();
       }
@@ -223,8 +260,10 @@ export function createEngine(deps: EngineDeps): Engine {
     }));
   }
 
-  function check(opts: { force?: boolean } = {}): Promise<void> {
-    if (!enabled()) return Promise.resolve();
+  async function check(opts: { force?: boolean } = {}): Promise<void> {
+    if (!enabled() || !(await ensureDevice())) return;
+    await hydrateOnce();
+    if (!enabled()) return;
     if (inflight) return inflight.then(() => undefined);
     if (!deps.isOnline()) {
       evaluate();
@@ -241,7 +280,8 @@ export function createEngine(deps: EngineDeps): Engine {
   }
 
   async function checkNow(): Promise<CheckResult> {
-    if (!enabled() || !deps.isOnline()) {
+    if (!enabled() || !(await ensureDevice())) return { kind: 'unsupported' };
+    if (!deps.isOnline()) {
       evaluate();
       return { kind: 'failed' };
     }
@@ -260,71 +300,280 @@ export function createEngine(deps: EngineDeps): Engine {
     return { kind: 'latest' };
   }
 
-  async function openDownloadUrl(): Promise<void> {
-    if (applying || starting) return;
+  function stopTransfer(): void {
+    clearTimeout(apkTimer);
+    const previous = transfer;
+    transfer = null;
+    progress = null;
+    card = null;
+    // After an explicit handoff the OS may already be displaying confirmation,
+    // even if its bridge Promise hasn't resolved. Do not abandon that session.
+    if (previous && driver && previous.phase !== 'installing') cancellation = cancellation.then(() => driver.cancel(previous.receipt.requestId)).catch(() => undefined);
+  }
+
+  function failApk(r: RnAppVersionResponse | null): void {
+    stopTransfer();
     error = null;
-    starting = true;
+    card = { kind: 'failed', retry: () => runUpdate(false), openPage: r && apkLandingPage(r) ? () => void openLanding() : null };
     evaluate();
+  }
+
+  async function freshUpdate(): Promise<RnAppVersionResponse | null> {
+    if (!enabled() || !deps.isOnline()) return null;
+    const outcome = await ask();
+    if (outcome.kind !== 'ok') return null;
+    const r = outcome.response;
+    return r.status !== 'up_to_date' && r.latestBuild > deps.build ? r : null;
+  }
+
+  async function openLanding(): Promise<void> {
+    if (starting || !driver) return;
+    starting = true;
+    error = null;
     try {
-      const url = safeHttpsUrl(deps.storage.read().lastResponse?.downloadUrl);
-      if (!url) {
-        error = 'apkNoLink';
+      const r = await freshUpdate();
+      const url = r && apkLandingPage(r);
+      if (!url) { error = 'apkNoLink'; return; }
+      await deps.openUrl(url);
+    } catch { error = 'apkFailed'; }
+    finally { starting = false; evaluate(); }
+  }
+
+  async function sameFresh(t: Transfer): Promise<boolean> {
+    const r = await freshUpdate();
+    return !!r && transfer === t && matchesApkReceipt(r, deps.build, t.receipt) && await ensureDevice() && transfer === t;
+  }
+
+  function readyCard(t: Transfer): void {
+    card = { kind: 'ready', version: t.receipt.version, install: () => install(t) };
+    evaluate();
+  }
+
+  async function permissionCard(t: Transfer): Promise<void> {
+    if (!driver || transfer !== t) return;
+    const allowed = await driver.canInstall();
+    if (transfer !== t) return;
+    if (allowed === true) readyCard(t);
+    else card = { kind: 'allow', openSettings: () => openSettings(t) };
+    evaluate();
+  }
+
+  async function refreshVerified(t: Transfer): Promise<boolean> {
+    if (!driver || !t.ticket || transfer !== t) return false;
+    const status = await driver.getStatus(t.receipt.requestId);
+    return transfer === t && validApkStatus(status, t.receipt) && status.status === 'verified' && status.ticket === t.ticket;
+  }
+
+  async function openSettings(t: Transfer): Promise<void> {
+    if (starting || !driver || transfer !== t || t.phase !== 'verified') return;
+    starting = true;
+    try {
+      if (!(await sameFresh(t)) || !(await refreshVerified(t))) { failApk(deps.storage.read().lastResponse); return; }
+      if (await driver.canInstall() === true) readyCard(t);
+      else await driver.openInstallSettings();
+    } catch { if (transfer === t) failApk(deps.storage.read().lastResponse); }
+    finally { starting = false; evaluate(); }
+  }
+
+  async function install(t: Transfer): Promise<void> {
+    if (starting || !driver || transfer !== t || t.phase !== 'verified' || !t.ticket || busy()) return;
+    starting = true;
+    try {
+      if (!(await sameFresh(t))) { failApk(deps.storage.read().lastResponse); return; }
+      const status = await driver.getStatus(t.receipt.requestId);
+      if (transfer !== t) return;
+      if (!validApkStatus(status, t.receipt) || status.status !== 'verified' || status.ticket !== t.ticket) {
+        failApk(deps.storage.read().lastResponse); return;
+      }
+      if (await driver.canInstall() !== true) { await permissionCard(t); return; }
+      if (transfer !== t || busy() || (deps.isAppActive && !deps.isAppActive())) return;
+      // Only the native verifier and OS installer may accept the APK. 'launched' is
+      // not an installed version; never mutate the installed build or user's data.
+      t.phase = 'installing';
+      card = null;
+      evaluate();
+      const result = await driver.confirmInstall({ ticket: t.ticket, requestId: t.receipt.requestId, sha256: t.receipt.sha256, build: t.receipt.build });
+      if (transfer !== t) return;
+      if (!validApkStatus(result, t.receipt) || result.status !== 'launched') { failApk(deps.storage.read().lastResponse); return; }
+      clearTimeout(apkTimer);
+      card = null;
+      progress = null;
+      error = null;
+    } catch { if (transfer === t) failApk(deps.storage.read().lastResponse); }
+    finally { starting = false; evaluate(); }
+  }
+
+  async function readInstallStatus(t: Transfer): Promise<void> {
+    if (starting || !driver || transfer !== t || t.phase !== 'installing') return;
+    try {
+      const s = await driver.getStatus(t.receipt.requestId);
+      if (transfer !== t) return;
+      // A launched OS confirmation is not an installed APK; the installed
+      // version is read again only in the installed app. A cancelled/failed
+      // native session can be retried on an explicit update action.
+      if (!validApkStatus(s, t.receipt) || s.status !== 'launched') failApk(deps.storage.read().lastResponse);
+    } catch { if (transfer === t) failApk(deps.storage.read().lastResponse); }
+  }
+
+  function armApk(t: Transfer): void {
+    clearTimeout(apkTimer);
+    apkTimer = setTimeout(() => void readProgress(t), APK_POLL_MS);
+  }
+
+  async function readProgress(t: Transfer): Promise<void> {
+    if (!driver || transfer !== t) return;
+    try { await reportStatus(t, await driver.getStatus(t.receipt.requestId)); }
+    catch { if (transfer === t) failApk(deps.storage.read().lastResponse); }
+  }
+
+  async function reportStatus(t: Transfer, s: ApkStatus): Promise<void> {
+    if (transfer !== t) return;
+    if (!validApkStatus(s, t.receipt)) { failApk(deps.storage.read().lastResponse); return; }
+    switch (s.status) {
+      case 'downloading':
+        t.phase = 'downloading';
+        card = null;
+        // The last byte is not proof of package/signature verification.
+        progress = Math.min(99, Math.floor(s.downloadedBytes * 100 / s.totalBytes));
+        armApk(t);
+        break;
+      case 'verified':
+        t.phase = 'verified';
+        t.ticket = s.ticket;
+        progress = null;
+        await permissionCard(t);
+        break;
+      case 'metered':
+        t.phase = 'metered';
+        progress = null;
+        card = {
+          kind: 'metered', sizeMb: Math.ceil(t.receipt.sizeBytes / 1_000_000),
+          downloadNow: async () => { if (transfer === t) await runUpdate(true, t); },
+          waitWifi: () => {
+            if (transfer !== t) return;
+            stopTransfer();
+            // Optional updates can be deferred; required stays blocked and a new
+            // tap when connected to Wi-Fi retries without cellular permission.
+            if (!isRequired(deps.storage.read().lastResponse)) snooze();
+            evaluate();
+          },
+        };
+        break;
+      default: failApk(deps.storage.read().lastResponse); return;
+    }
+    evaluate();
+  }
+
+  async function runUpdate(allowMetered: boolean, consented?: Transfer): Promise<void> {
+    if (starting || !driver || busy() || (deps.isAppActive && !deps.isAppActive())) return;
+    if (allowMetered && (!consented || transfer !== consented || consented.phase !== 'metered')) return;
+    if (transfer?.phase === 'downloading') return;
+    if (transfer?.phase === 'installing') { await readInstallStatus(transfer); return; }
+    if (transfer?.phase === 'verified') {
+      const t = transfer;
+      try {
+        if (await sameFresh(t) && await refreshVerified(t)) await permissionCard(t);
+        else if (transfer === t) failApk(deps.storage.read().lastResponse);
+      } catch { if (transfer === t) failApk(deps.storage.read().lastResponse); }
+      return;
+    }
+    starting = true;
+    error = null;
+    try {
+      const r = await freshUpdate();
+      if (!r || !(await ensureDevice())) { failApk(null); return; }
+      // An explicit mobile-data choice is only for the same exact manifest receipt.
+      if (allowMetered && (!consented || transfer !== consented || !matchesApkReceipt(r, deps.build, consented.receipt))) {
+        failApk(r); return;
+      }
+      if (busy() || (deps.isAppActive && !deps.isAppActive())) return;
+      if (!r.apkFile) {
+        const url = apkLandingPage(r);
+        if (!url) { error = 'apkNoLink'; return; }
+        stopTransfer();
+        try { await deps.openUrl(url); } catch { error = 'apkFailed'; }
         return;
       }
-      await deps.openUrl(url);
-    } catch {
-      error = 'apkFailed';
-    } finally {
-      starting = false;
-      evaluate();
-    }
+      const receipt = makeApkReceipt(r, deps.build, `rn-${deps.now()}-${++receiptSequence}`);
+      if (!receipt) { failApk(r); return; }
+      stopTransfer();
+      await cancellation;
+      const current = deps.storage.read().lastResponse;
+      if (!enabled() || !eligible || !current || !matchesApkReceipt(current, deps.build, receipt) || busy() || (deps.isAppActive && !deps.isAppActive())) return;
+      const t: Transfer = { receipt, phase: 'downloading' };
+      transfer = t;
+      await reportStatus(t, await driver.startDownload(receipt, allowMetered));
+    } catch { failApk(deps.storage.read().lastResponse); }
+    finally { starting = false; evaluate(); }
+  }
+
+  function snooze(): void {
+    const r = deps.storage.read().lastResponse;
+    if (eligible && coherentResponse(r)) deps.storage.write({ snoozedBuild: r.latestBuild, snoozedUntil: deps.now() + SNOOZE_MS });
+    evaluate();
   }
 
   view = compute();
 
   return {
     start() {
+      stopped = false;
       if (!enabled()) return () => undefined;
       const offAudio = deps.onAudioBusyChange(() => evaluate());
       const offActive = deps.onAppActive?.(() => {
         void check();
+        const t = transfer;
+        if (t?.phase === 'installing') void readInstallStatus(t);
+        if (t?.phase === 'verified' && card?.kind === 'allow') void sameFresh(t).then(async fresh => {
+          if (fresh && await refreshVerified(t)) return permissionCard(t);
+          if (transfer === t) failApk(deps.storage.read().lastResponse);
+        }).catch(() => { if (transfer === t) failApk(deps.storage.read().lastResponse); });
       });
-      void deps.storage.hydrate().then(() => {
+      void hydrateOnce().then(() => {
         evaluate();
         void check();
       });
       return () => {
+        stopped = true;
         offAudio();
         offActive?.();
         clearTimeout(timer);
+        stopTransfer();
+        eligible = false;
+        evaluate();
       };
     },
     check,
     checkNow,
     forceRequired(info) {
-      forcedBy426 = info.minBuild;
-      networkFailed = false;
-      evaluate();
-      void check({ force: true });
+      if (info.channel !== deps.channel || !Number.isSafeInteger(info.minBuild) || info.minBuild <= deps.build || !enabled()) return;
+      const generation = ++requirementGeneration;
+      void ensureDevice().then(ok => {
+        if (!ok || generation !== requirementGeneration) return;
+        forcedBy426 = info.minBuild;
+        networkFailed = false;
+        evaluate();
+        // A check that started before this 426 cannot clear it; obtain a fresh
+        // same-channel response after the prior request has settled.
+        const previous = inflight;
+        if (previous) void previous.then(() => { if (generation === requirementGeneration) void check({ force: true }); });
+        else void check({ force: true });
+      });
     },
     setPath(nextPath) {
       path = nextPath;
       evaluate();
     },
-    snooze() {
-      const r = deps.storage.read().lastResponse;
-      if (r) deps.storage.write({ snoozedBuild: r.latestBuild, snoozedUntil: deps.now() + SNOOZE_MS });
-      evaluate();
-    },
-    runSoft: openDownloadUrl,
-    runForced: openDownloadUrl,
+    snooze,
+    runSoft: () => runUpdate(false),
+    runForced: () => runUpdate(false),
     dismissError() {
       error = null;
       webReload = false;
       evaluate();
     },
     dismissCard() {
-      card = null;
+      stopTransfer();
       evaluate();
     },
     getView: () => view,

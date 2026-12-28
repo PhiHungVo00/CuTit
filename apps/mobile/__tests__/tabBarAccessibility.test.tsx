@@ -10,6 +10,8 @@ jest.mock('react-native', () => ({
   View: 'View',
 }));
 jest.mock('../src/i18n/messages', () => ({ shellMessages: { useT: () => (key: string) => key } }));
+jest.mock('../src/i18n', () => ({ useUiLanguage: () => 'vi' }));
+jest.mock('../src/push/useUnreadBadge', () => ({ useUnreadBadge: () => false }));
 jest.mock('../src/ui/CuIcon', () => ({ CuIcon: 'CuIcon' }));
 
 const { TabBar } = require('../src/shell/TabBar') as typeof import('../src/shell/TabBar');

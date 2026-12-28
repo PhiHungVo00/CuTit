@@ -9,6 +9,7 @@ import {
 } from '@vietlearning/contracts/api/broadcasts';
 import { session } from '../auth/session';
 import { getUiLanguage } from '../i18n';
+import { getNativeAppBuild } from '../update/appInfo';
 import { announcementPushNative, nativePush, socialPushNative } from './nativePush';
 import {
   bannerTarget,
@@ -18,8 +19,6 @@ import {
   createPushSync,
   pushOpenPath,
 } from './pushLogic';
-
-const APP_BUILD = 1;
 
 async function getAnnouncementPref(consentId?: string, signal?: AbortSignal): Promise<AnnouncementPrefResponse> {
   const q = consentId ? `?consentId=${encodeURIComponent(consentId)}` : '';
@@ -65,7 +64,7 @@ const socialSync = createPushSync({
   canSend: id => socialPushController.canSend(id),
   canUnregister: () => !announcementPushController.active(),
   onRegistered: id => socialPushController.registered(id),
-  appBuild: () => APP_BUILD,
+  appBuild: getNativeAppBuild,
   locale: () => getUiLanguage(),
   navigate: route => {
     if (socialPushController.active()) navigateFn(route);
@@ -98,7 +97,7 @@ const announcementSync = createAnnouncementSync({
   canSend: id => announcementPushController.canSend(id),
   canUnregister: () => !socialPushController.active(),
   onRegistered: id => announcementPushController.registered(id),
-  appBuild: () => APP_BUILD,
+  appBuild: getNativeAppBuild,
   locale: () => getUiLanguage(),
 });
 

@@ -13,6 +13,7 @@ import { LetterNoteIcon } from './FriendParts';
 import { FriendsPanel } from './FriendsPanel';
 import { type FriendActivityFlags } from './featureFlags';
 import { useSocialChatAvailable } from './SocialRoutes';
+import { useUnreadBadge } from '../push/useUnreadBadge';
 
 export interface FriendsScreenProps {
   api?: FriendsApi;
@@ -29,7 +30,7 @@ export function FriendsScreen({
   api,
   messagingEnabled,
   flags,
-  unread = false,
+  unread,
   onOpenProfile,
   onOpenFind,
   onOpenMessages,
@@ -38,6 +39,8 @@ export function FriendsScreen({
   const t = settingsMessages.useT();
   const available = useSocialChatAvailable(messagingEnabled === undefined);
   const canMessage = messagingEnabled ?? available === true;
+  const actualUnread = useUnreadBadge('messages', canMessage && unread === undefined);
+  const hasUnread = unread ?? actualUnread;
   const [gatewayFlags, setGatewayFlags] = useState<FriendActivityFlags>();
   useEffect(() => {
     if (flags || api || !canMessage) {
@@ -94,7 +97,7 @@ export function FriendsScreen({
               testID="friends-messages-btn"
               accessibilityRole="button"
               accessibilityLabel={
-                unread
+                hasUnread
                   ? `${t('rowMessages')} — ${t('rowMessagesDot')}`
                   : t('rowMessages')
               }
@@ -108,7 +111,7 @@ export function FriendsScreen({
               <Text style={styles.inboxCtaText}>
                 {t('rowMessages')}
               </Text>
-              {unread ? <View style={styles.unreadDot} /> : null}
+              {hasUnread ? <View testID="friends-unread-dot" style={styles.unreadDot} accessible={false} /> : null}
             </Pressable>
           ) : null}
 
