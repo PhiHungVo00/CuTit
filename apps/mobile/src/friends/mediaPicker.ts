@@ -1,4 +1,4 @@
-import { request } from '@vietlearning/api-client';
+import { request, type RequestTokenProvider } from '@vietlearning/api-client';
 import {
   AttachmentUploadResponseSchema,
   CHAT_LIMITS,
@@ -77,7 +77,8 @@ export async function uploadChatAttachment(
   cid: string,
   file: PickedImage | PickedVoice,
   media: 'image' | 'voice',
-  signal?: AbortSignal,
+  signal: AbortSignal,
+  getToken: RequestTokenProvider,
 ): Promise<string> {
   const form = new FormData();
   const meta =
@@ -107,6 +108,7 @@ export async function uploadChatAttachment(
     body: form,
     schema: AttachmentUploadResponseSchema,
     signal,
+    getToken,
   });
   return res.attachmentId;
 }
