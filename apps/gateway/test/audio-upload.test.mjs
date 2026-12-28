@@ -4,8 +4,9 @@ import { loadConfig } from '../dist/config.js';
 import { buildApp } from '../dist/app.js';
 import { encodeWav } from '@vietlearning/audio-dsp';
 
-const app = (env = {}) =>
-  buildApp(loadConfig({ NODE_ENV: 'test', AUTH_REQUIRED: 'false', CORS_ORIGIN: 'http://localhost:3000', ...env }), { logger: false });
+const testStt = { name: 'audio-upload-test-stt', async transcribe() { return { text: 'má', confidence: 1, tokens: 0 }; } };
+const app = (env = {}, stt = null) =>
+  buildApp(loadConfig({ NODE_ENV: 'test', AUTH_REQUIRED: 'false', CORS_ORIGIN: 'http://localhost:3000', ...env }), { logger: false, stt, sttConsent4: null });
 
 /** Dựng body multipart/form-data thủ công (không cần thư viện form-data). */
 function multipart(parts) {
@@ -23,7 +24,7 @@ function multipart(parts) {
 const wavOf = (seconds) => Buffer.from(encodeWav(new Float32Array(16000 * seconds).fill(0.1), 16000));
 
 test('Upload WAV nhị phân: 200, nhỏ hơn base64 ~25%', async () => {
-  const a = await app();
+  const a = await app({}, testStt);
   const wav = wavOf(2);
   const res = await a.inject({
     method: 'POST',
@@ -36,13 +37,14 @@ test('Upload WAV nhị phân: 200, nhỏ hơn base64 ~25%', async () => {
   });
   assert.equal(res.statusCode, 200, res.body);
   assert.ok(typeof res.json().score === 'number');
+  assert.equal(res.json().mock, false);
   const base64Len = wav.toString('base64').length;
   assert.ok(wav.length < base64Len * 0.76, `nhị phân ${wav.length} B vs base64 ${base64Len} B`);
   await a.close();
 });
 
 test('Quota STT trừ theo số giây thật của bản ghi (đọc từ header WAV)', async () => {
-  const a = await app({ MAX_STT_SECONDS_PER_DAY: '5' });
+  const a = await app({ MAX_STT_SECONDS_PER_DAY: '5' }, testStt);
   const send = (sec) =>
     a.inject({ method: 'POST', url: '/v1/speech/transcribe', ...multipart([{ name: 'audio', filename: 'a.wav', type: 'audio/wav', data: wavOf(sec) }]) });
   assert.equal((await send(3)).statusCode, 200); // còn 2 giây

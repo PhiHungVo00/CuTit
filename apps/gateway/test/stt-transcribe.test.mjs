@@ -382,23 +382,67 @@ test('Route: chưa cấu hình chuỗi v4 thì đồng ý v4 vẫn dùng STT cũ
   } finally { await app.close(); }
 });
 
-test('Route: không có STT cũ thì không đồng ý v4 chỉ dùng mock, không tự gửi tới STT v4', async () => {
+test('Route: chỉ có STT v4 thì thiếu đồng ý v4 báo 503, không gọi nguồn hay trừ hạn mức người dùng/trần chung', async () => {
   let calls = 0;
   const consent = { name: 'consent4', async transcribe() { calls++; return { text: 'mới', confidence: 1, tokens: 0 }; } };
-  const app = await makeApp({}, { stt: null, sttConsent4: consent, llm: null, vision: null });
+  const app = await makeApp(
+    { MAX_STT_SECONDS_PER_DAY: '5', GLOBAL_MAX_STT_SECONDS_PER_DAY: '2' },
+    { stt: null, sttConsent4: consent, llm: null, vision: null }
+  );
   try {
     const { headers } = await guest(app);
-    const mp = multipart([{ name: 'audio', filename: 'a.wav', type: 'audio/wav', data: wavOf(0.1, 0.2) }, { name: 'voiceConsent', data: '4' }]);
-    const r = await app.inject({ method: 'POST', url: '/v1/speech/transcribe', payload: mp.payload, headers: { ...headers, ...mp.headers } });
-    assert.equal(r.statusCode, 200, r.body);
-    assert.equal(r.json().mock, true);
+    const upload = (endpoint) => {
+      const parts = [
+        { name: 'audio', filename: 'a.wav', type: 'audio/wav', data: wavOf(0.1, 0.2) },
+        { name: 'voiceConsent', data: '4' }
+      ];
+      if (endpoint === 'assess') parts.push({ name: 'expectedText', data: 'mới' });
+      const mp = multipart(parts);
+      return app.inject({ method: 'POST', url: '/v1/speech/' + endpoint, payload: mp.payload, headers: { ...headers, ...mp.headers } });
+    };
+    const used = async () => {
+      const q = await app.inject({ method: 'GET', url: '/v1/quota', headers });
+      assert.equal(q.statusCode, 200, q.body);
+      return q.json().sttSeconds.used;
+    };
+    const unavailable = async (endpoint) => {
+      const r = await upload(endpoint);
+      assert.equal(r.statusCode, 503, r.body);
+      const body = r.json();
+      assert.equal(body.error, 'llm_busy');
+      for (const field of ['mock', 'text', 'transcript', 'score', 'words']) assert.ok(!(field in body), field);
+      assert.equal(r.headers['x-ai-provider'], undefined);
+    };
+
+    await unavailable('transcribe');
+    await unavailable('assess');
     assert.equal(calls, 0);
+    assert.equal(await used(), 0);
     const granted = await app.inject({ method: 'POST', url: '/v1/sync', headers, payload: { events: [{ type: 'consent.grant', key: 'voice', version: '4', at: new Date().toISOString(), clientEventId: randomUUID() }] } });
     assert.equal(granted.statusCode, 200, granted.body);
-    const after = await app.inject({ method: 'POST', url: '/v1/speech/transcribe', payload: mp.payload, headers: { ...headers, ...mp.headers } });
-    assert.equal(after.statusCode, 200, after.body);
-    assert.equal(after.json().mock, false);
-    assert.equal(calls, 1);
+    const transcript = await upload('transcribe');
+    assert.equal(transcript.statusCode, 200, transcript.body);
+    assert.equal(transcript.json().mock, false);
+    assert.equal(transcript.json().text, 'mới');
+    const assessed = await upload('assess');
+    assert.equal(assessed.statusCode, 200, assessed.body);
+    assert.equal(assessed.json().mock, false);
+    assert.equal(assessed.json().transcript, 'mới');
+    assert.equal(calls, 2);
+    assert.equal(await used(), 2);
+
+    // Hai lượt không có nguồn không chiếm trần chung: đúng hai lượt có nguồn mới dùng hết trần.
+    const over = await upload('transcribe');
+    assert.equal(over.statusCode, 429, over.body);
+    assert.equal(over.json().scope, 'global');
+    assert.equal(calls, 2);
+    assert.equal(await used(), 2);
+    const revoked = await app.inject({ method: 'POST', url: '/v1/sync', headers, payload: { events: [{ type: 'consent.revoke', key: 'voice', at: new Date().toISOString(), clientEventId: randomUUID() }] } });
+    assert.equal(revoked.statusCode, 200, revoked.body);
+    await unavailable('transcribe');
+    await unavailable('assess');
+    assert.equal(calls, 2);
+    assert.equal(await used(), 2);
   } finally { await app.close(); }
 });
 
