@@ -5,7 +5,7 @@ import {
 } from '@vietlearning/content';
 import {
   AUTHORING_CONTENT_KINDS, ContentBundleSchema, ContentManifestSchema, CourseOrderSchema, ID_PREFIX,
-  draftSchemaFor, lessonMinAppBuild, MIN_APP_BUILD_BY_TYPE, schemaFor, UnitPackSchema,
+  SentenceBankSchema, draftSchemaFor, lessonMinAppBuild, MIN_APP_BUILD_BY_TYPE, schemaFor, UnitPackSchema,
 } from '@vietlearning/contracts/course';
 
 const bundle = {
@@ -79,4 +79,28 @@ test('mã hiện có khớp tiền tố đã định', () => {
 test('UnitPackSchema nhận unit + mục riêng', () => {
   const unit = getCourse().units[0];
   assert.ok(UnitPackSchema.safeParse({ unit, items: { words: getCourseWords().slice(0, 2) } }).success);
+});
+
+test('SentenceBankSchema hỗ trợ showInBuilder tùy chọn và tương thích bản cũ', () => {
+  const base = {
+    level: 1,
+    topic: 'Chào hỏi',
+    tokens: [{ text: 'Chào', tag: 'V' }, { text: 'bạn', tag: 'O' }],
+    accepted: [[0, 1]],
+    translation: 'Hello friend.',
+  };
+  assert.ok(draftSchemaFor('sentence').safeParse(base).success);
+  assert.ok(draftSchemaFor('sentence').safeParse({ ...base, showInBuilder: true }).success);
+  assert.ok(draftSchemaFor('sentence').safeParse({ ...base, showInBuilder: false }).success);
+  assert.equal(draftSchemaFor('sentence').safeParse({ ...base, showInBuilder: 'yes' }).success, false);
+  assert.ok(SentenceBankSchema.safeParse({ ...base, id: 'cs99', reviewed: true, showInBuilder: true }).success);
+  // App cũ chưa biết trường mới: z.object mặc định strip khóa lạ nên vẫn parse được
+  const parsed = SentenceBankSchema.omit({ showInBuilder: true }).safeParse({
+    ...base,
+    id: 'cs99',
+    reviewed: true,
+    showInBuilder: true,
+  });
+  assert.ok(parsed.success);
+  assert.equal('showInBuilder' in parsed.data, false);
 });

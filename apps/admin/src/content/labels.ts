@@ -50,7 +50,9 @@ export const appPageLabels = {
   'page-privacy': 'appPagePrivacy',
   'page-guide': 'appPageGuide',
   'page-help': 'appPageHelp',
-} as const satisfies Record<'page-terms' | 'page-privacy' | 'page-guide' | 'page-help', Parameters<T>[0]>;
+  'page-account-locked': 'appPageAccountLocked',
+  'page-delete-account': 'appPageDeleteAccount',
+} as const satisfies Record<keyof typeof import('@vietlearning/content/pages').APP_PAGE_MESSAGES, Parameters<T>[0]>;
 
 export const statusLabels = {
   draft: 'statusDraft', in_review: 'statusReview', approved: 'statusApproved',
