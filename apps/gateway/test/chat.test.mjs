@@ -4,9 +4,11 @@ import { ChatEventSchema } from '@vietlearning/contracts';
 import { loadConfig } from '../dist/config.js';
 import { buildApp } from '../dist/app.js';
 import { mockTutorTurn } from '../dist/services/chat/mockTutor.js';
+import { fixtureTutorProvider } from './fixtures/ai.mjs';
 
 const ORIGIN = 'http://localhost:3000';
-const app = () => buildApp(loadConfig({ NODE_ENV: 'test', AUTH_REQUIRED: 'false', CORS_ORIGIN: ORIGIN }), { logger: false });
+const app = () => buildApp(loadConfig({ NODE_ENV: 'test', AUTH_REQUIRED: 'false', CORS_ORIGIN: ORIGIN }),
+  { logger: false, llm: fixtureTutorProvider().provider, vision: null, stt: null });
 const SID = '7d444840-9dc0-11d1-b245-5ffdce74fad2';
 
 function parseSse(body) {
@@ -32,7 +34,7 @@ test('/chat/turn SSE: giữ header CORS, mọi sự kiện đúng contract, ghé
   assert.equal(events[0].type, 'transcript');
   const done = events.at(-1);
   assert.equal(done.type, 'done');
-  assert.equal(done.mock, true);
+  assert.equal(done.mock, false, 'fixture provider được tiêm chủ động; không có nhánh mock runtime');
   assert.equal(events.filter((e) => e.type === 'token').map((e) => e.text).join(''), done.reply);
   const corr = events.find((e) => e.type === 'correction');
   assert.equal(corr.correction.corrected, 'xin chào Cu Tit');

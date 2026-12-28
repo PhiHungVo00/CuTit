@@ -6,6 +6,7 @@ import { createDbProvider, schema } from '../dist/db/client.js';
 import { DbQuotaStore } from '../dist/pipeline/DbQuotaStore.js';
 import { quotaDay, quotaResetAt } from '../dist/pipeline/QuotaStore.js';
 import { makeApp, guest } from './helpers.mjs';
+import { fixtureAiProvider, tutorFixtureReply } from './fixtures/ai.mjs';
 
 const SID = '7d444840-9dc0-11d1-b245-5ffdce74fad2';
 const SECRET = 'q'.repeat(40);
@@ -18,7 +19,7 @@ const nextVnMidnight = () => quotaResetAt(new Date());
 test('lượt hội thoại AI theo ngày: đếm trong DB, còn sau khi khởi động lại, hết lượt => 429 quota_exceeded có resetAt', async () => {
   const db = createDbProvider({ PGLITE_DIR: 'memory://' });
   const env = { JWT_SECRET: SECRET, MAX_CHAT_TURNS_PER_DAY: '2' };
-  const a = await makeApp(env, { db });
+  const a = await makeApp(env, { db, llm: fixtureAiProvider(tutorFixtureReply('Chào bạn!')).provider, vision: null, stt: null });
   const g = await guest(a);
   const d1 = events((await turn(a, g.headers)).body).at(-1);
   assert.equal(d1.turnsLeft, 1);
@@ -37,7 +38,7 @@ test('lượt hội thoại AI theo ngày: đếm trong DB, còn sau khi khởi 
   await a.close();
 
   // Khởi động lại (cùng DB): vẫn hết lượt — không reset khi deploy/khởi động lại
-  const b = await makeApp(env, { db });
+  const b = await makeApp(env, { db, llm: fixtureAiProvider(tutorFixtureReply('Chào bạn!')).provider, vision: null, stt: null });
   assert.equal((await turn(b, g.headers)).statusCode, 429);
   // người khác không bị ảnh hưởng
   const other = await guest(b);

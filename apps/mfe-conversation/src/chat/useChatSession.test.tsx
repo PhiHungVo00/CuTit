@@ -6,17 +6,20 @@ const sendTurn = vi.hoisted(() => vi.fn());
 const summarizeConversation = vi.hoisted(() => vi.fn());
 vi.mock('./chatClient', async (orig) => ({ ...(await orig<typeof import('./chatClient')>()), sendTurn, summarizeConversation }));
 
-import { useChatSession, type ChatMessage, type ChatPersistence } from './useChatSession';
+import { useChatSession, type ChatMessage } from './useChatSession';
+import { createChatPersistence, type ChatHistoryWriter } from './persistence';
 import { TurnError } from './chatClient';
 
 const ok = (reply = 'Chào bạn!', extra: object = {}) => ({ reply, completedTasks: [], newWords: [], mock: false, ...extra });
-const store = () => {
+const store = (initialMessages: ChatMessage[] = []) => {
   let n = 0;
-  return {
-    appendMessage: vi.fn(async (_message: Parameters<ChatPersistence['appendMessage']>[0]) => ({ id: `saved-${++n}` })),
+  const writer = {
+    appendMessage: vi.fn(async (_message: Parameters<ChatHistoryWriter['appendMessage']>[0]) => ({ id: `saved-${++n}` })),
     promoteFailedUser: vi.fn(async (_id: string) => true),
     setSummary: vi.fn(async (_summary: string) => undefined)
   };
+  // Kho giả chỉ thay I/O, còn logic lưu/promote là adapter thật của ChatScreen.
+  return { ...writer, ...createChatPersistence(writer, initialMessages) };
 };
 const old = (n: number): ChatMessage[] => Array.from({ length: n }, (_, i) => ({ id: `o${i}`, role: i % 2 ? ('tutor' as const) : ('user' as const), text: `tin ${i}`, status: 'sent' as const }));
 
@@ -161,8 +164,8 @@ describe('chỉ ghi tiến bộ và nội dung AI thật', () => {
   });
 
   it('gửi lại bản failed nạp từ lịch sử: promote đúng ID, không thêm bản sao chữ người học', async () => {
-    const st = store();
     const msg: ChatMessage = { id: 'stored-failed', role: 'user', text: 'Lời của tôi', status: 'failed' };
+    const st = store([msg]);
     sendTurn.mockResolvedValueOnce(ok('Lời thật'));
     const { result } = renderHook(() => useChatSession({ initialMessages: [msg], store: st }));
     await act(async () => result.current.resend(msg.id));

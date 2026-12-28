@@ -7,6 +7,8 @@ import { TurnStateMachine, type TurnState } from '../state/TurnStateMachine';
 import type { Remaining } from '@vietlearning/contracts/api';
 import { sendTurn, summarizeConversation, TurnError } from './chatClient';
 import { messageForError } from './errors';
+import type { ChatPersistence } from './persistence';
+export type { ChatPersistence } from './persistence';
 
 export interface ChatImage {
   /** JPEG base64 gửi cho AI — chỉ giữ trong RAM của phiên để gửi lại, không lưu vào kho lịch sử */
@@ -38,13 +40,6 @@ export interface ChatMessage {
 export const HISTORY_TURNS = 10;
 export const SUMMARY_EVERY = 10;
 const SUMMARY_HISTORY = 20;
-
-/** Nơi lưu bền cuộc trò chuyện (IndexedDB qua `@vietlearning/state/chat-history`); tiêm vào để hook không phụ thuộc kho */
-export interface ChatPersistence {
-  appendMessage(m: { role: 'user' | 'tutor'; kind: 'text' | 'voice' | 'image'; text: string; status: 'sent' | 'failed'; blocks?: AgentUIBlock[]; uiAction?: UiAction }): Promise<{ id: string } | void>;
-  promoteFailedUser(id: string): Promise<boolean>;
-  setSummary(summary: string): Promise<unknown>;
-}
 
 let seq = 0;
 const nextId = () => `m${++seq}`;
@@ -103,8 +98,6 @@ export function useChatSession({ scenarioId, dialect, mode, onTurnDone, initialM
   onDoneRef.current = onTurnDone;
   const storeRef = useRef(store);
   storeRef.current = store;
-  // ID bản ghi failed của chữ người học: giữ nguyên bản ghi nếu gửi lại thành công (kể cả khi đã nạp từ kho).
-  const savedFailed = useRef(new Map<string, Promise<string | undefined>>(initialMessages?.filter((m) => m.role === 'user' && m.status === 'failed').map((m) => [m.id, Promise.resolve(m.id)] as const)));
   const messagesRef = useRef(messages);
   messagesRef.current = messages;
   const summaryRef = useRef(initialSummary);
@@ -126,8 +119,8 @@ export function useChatSession({ scenarioId, dialect, mode, onTurnDone, initialM
       const userId = opts.existingId ?? nextId();
       const kind = opts.kind ?? (opts.image ? 'image' : 'text');
       // Bỏ cả hai tin thuộc lượt mẫu: không gửi nội dung giả lập vào ngữ cảnh của AI thật.
-      const prior = messagesRef.current.filter((x) => x.id !== userId && !x.pending && !x.mock && x.text && x.status !== 'failed');
-      const toHistory = (list: ChatMessage[], n: number): ChatHistoryItem[] =>
+      const prior = messagesRef.current.filter((x) => x.id !== userId && !x.pending && !x.mock && x.status !== 'failed');
+      const toHistory = (list: Pick<ChatMessage, 'role' | 'text'>[], n: number): ChatHistoryItem[] =>
         list.filter((x) => x.text).slice(-n).map((x) => ({ role: x.role, text: x.text.slice(0, 500) }));
       const history = toHistory(prior, HISTORY_TURNS);
       const tutorId = nextId();
@@ -155,16 +148,6 @@ export function useChatSession({ scenarioId, dialect, mode, onTurnDone, initialM
         const chunk = buffer;
         buffer = '';
         setMessages((list) => list.map((x) => (x.id === tutorId ? { ...x, text: x.text + chunk } : x)));
-      };
-      // Giữ đúng chữ người học tự nhập khi chưa có AI thật. Không lưu bản chép giọng/ảnh,
-      // câu có sẵn do thẻ AI tạo, hoặc lần người học chủ động hủy. Cùng ID chỉ ghi một lần.
-      const archiveFailedText = () => {
-        const st = storeRef.current;
-        if (!st || kind !== 'text' || opts.uiAction || savedFailed.current.has(userId)) return;
-        const pending = st.appendMessage({ role: 'user', kind, text, status: 'failed' })
-          .then((row) => row ? row.id : undefined).catch(() => undefined);
-        savedFailed.current.set(userId, pending);
-        void pending.then((id) => { if (!id && savedFailed.current.get(userId) === pending) savedFailed.current.delete(userId); });
       };
 
       try {
@@ -209,7 +192,7 @@ export function useChatSession({ scenarioId, dialect, mode, onTurnDone, initialM
         if (done.remaining) setRemaining(done.remaining);
         // Gateway cũ có thể trả câu mẫu thay cho AI chưa sẵn sàng. Bỏ cả lời đáp chưa xác thực
         // (kể cả phần chữ đã stream) và dùng đường lỗi/thử lại sẵn có; không ghi thành tích hay ngữ cảnh.
-        if (done.mock) throw new TurnError('unavailable', messageForError({ kind: 'unavailable' }, preferences.uiLanguage).text);
+        if (done.mock) throw new TurnError('unavailable', '');
         // Chỉ công bố sửa lỗi/thẻ hành động sau khi nhận done thật; chữ đáp vẫn stream như trước.
         setMessages((list) => list.map((x) => x.id === userId ? { ...x, correction } :
           x.id === tutorId ? { ...x, text: done.reply, pending: false, mock: false, blocks } : x));
@@ -219,16 +202,8 @@ export function useChatSession({ scenarioId, dialect, mode, onTurnDone, initialM
         if (a?.blockType !== 'quick_replies') learnerStore.getState().recordAttempt('conversation', a ? a.chosenIndex === a.answerIndex : !correction);
 
         // Lưu bền (chỉ chữ) rồi cân nhắc tóm tắt; lỗi lưu không làm hỏng lượt
-        const st = storeRef.current;
-        const stored = st ? (async () => {
-          const failedId = await savedFailed.current.get(userId);
-          if (!failedId || !(await st.promoteFailedUser(failedId))) {
-            await st.appendMessage({ role: 'user', kind, text, status: 'sent', uiAction: a });
-          }
-          savedFailed.current.delete(userId);
-          await st.appendMessage({ role: 'tutor', kind: 'text', text: done.reply.slice(0, 500), status: 'sent', blocks: blocks?.filter((b) => b.type === 'quiz_choice') });
-        })() : Promise.resolve();
-        void stored.catch(() => undefined);
+        const stored = storeRef.current?.appendTurn(userId, kind, text, done.reply, a, blocks);
+        void stored?.catch(() => undefined);
         turnsSinceRef.current += 1;
         // Tóm tắt nền: lỗi/AI bận ⇒ giữ tóm tắt cũ, không báo lỗi, bộ đếm giữ nguyên nên thử lại ở lượt sau
         if (turnsSinceRef.current >= SUMMARY_EVERY && !summarizing.current) {
@@ -236,7 +211,7 @@ export function useChatSession({ scenarioId, dialect, mode, onTurnDone, initialM
           void summarizeConversation({
             sessionId: sessionId.current,
             previousSummary: summaryRef.current,
-            history: toHistory([...prior, { id: userId, role: 'user', text }, { id: tutorId, role: 'tutor', text: done.reply }], SUMMARY_HISTORY),
+            history: toHistory([...prior, { role: 'user', text }, { role: 'tutor', text: done.reply }], SUMMARY_HISTORY),
             explanationLanguage: learnerStore.getState().preferences.uiLanguage
           })
             .then(async (summary) => {
@@ -261,9 +236,9 @@ export function useChatSession({ scenarioId, dialect, mode, onTurnDone, initialM
         // Bỏ chỗ trống của gia sư; tin của người học ở lại, đánh dấu chưa gửi được (ảnh còn trong RAM để gửi lại)
         setMessages((list) => list.filter((x) => x.id !== tutorId).map((x) => (x.id === userId ? { ...x, status: 'failed' as const, errorText: info.text, canRetry: info.retry } : x)));
         if (aborted) return; // người dùng hủy / rời màn hình
-        archiveFailedText();
+        void storeRef.current?.archiveFailedText(userId, kind, text, opts.uiAction).catch(() => undefined);
         // `error` giữ câu cũ của TurnError: màn nhập vai và màn gọi (ChatPanel/CallScreen) vẫn dựa vào chữ này; chat mới dùng `errorText` theo mã
-        setError(te?.message ?? info.text);
+        setError(te?.message || info.text);
         setErrorCode(te ? (te.code ?? te.kind) : null);
       } finally {
         EventBus.getInstance().emit('cutit:thinking', { thinking: false });
