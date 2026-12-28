@@ -4,6 +4,7 @@ import { isAudioBusy, onAudioBusyChange } from '@vietlearning/shared/audio/focus
 import { AppState, Linking } from 'react-native';
 import { pauseSync, resumeSync } from '../sync/syncEngine';
 import { APP_CHANNEL, getAppBuild } from './appInfo';
+import { getNativeApkDriver } from './apk';
 import { clearPendingUpdateRequired, notifyUpdateRequired, onUpdateRequired } from './bridge';
 import { createAppWebSocketCtor } from './networkHeaders';
 import { createEngine } from './scheduler';
@@ -15,6 +16,7 @@ const storage = createUpdateStorage(AsyncStorage);
 export const engine = createEngine({
   build: getAppBuild(),
   channel: APP_CHANNEL,
+  apk: getNativeApkDriver(),
   storage,
   now: () => Date.now(),
   isOnline: () => true,
@@ -59,7 +61,7 @@ export function startUpdates(): () => void {
   }
   started = true;
   offBridge = onUpdateRequired(info => {
-    engine.forceRequired({ minBuild: info.minBuild, channel: APP_CHANNEL });
+    engine.forceRequired(info);
   });
   stopEngine = engine.start();
   return () => {

@@ -4,7 +4,8 @@
  */
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useEffect, useState } from 'react';
-import { TONE_SETS, type ToneId, type ToneSet } from './moreData';
+import { getToneSets, type ToneSet } from '../../../../packages/content/src/pitch/toneSets';
+import type { ToneId } from '../../../../packages/content/src/pitch/PitchReferenceFlyweight';
 
 const STORAGE_KEY = 'cutit_rn_tone_gym_v1';
 export const TONES: readonly ToneId[] = ['ngang', 'huyen', 'sac', 'hoi', 'nga', 'nang'];
@@ -16,6 +17,7 @@ const KEEP_DAYS = 30;
 export interface ToneOption {
   tone: ToneId;
   vi: string;
+  en: string;
 }
 
 export interface MinimalPairQuestion {
@@ -43,7 +45,7 @@ function rng(seed: number): () => number {
 }
 
 const formsOf = (s: ToneSet): ToneOption[] =>
-  TONES.filter(t => s.forms[t]).map(t => ({ tone: t, vi: s.forms[t]!.vi }));
+  TONES.filter(t => s.forms[t]).map(t => ({ tone: t, ...s.forms[t]! }));
 
 const pick = <T,>(arr: readonly T[], r: () => number): T =>
   arr[Math.floor(r() * arr.length)];
@@ -57,9 +59,11 @@ function shuffle<T>(arr: readonly T[], r: () => number): T[] {
   return a;
 }
 
-export function minimalPairQuestion(seed: number): MinimalPairQuestion {
+export function minimalPairQuestion(seed: number, sets: readonly ToneSet[] = getToneSets()): MinimalPairQuestion | undefined {
   const r = rng(seed);
-  const set = pick(TONE_SETS, r);
+  const eligible = sets.filter(set => formsOf(set).length >= 2);
+  if (!eligible.length) return undefined;
+  const set = pick(eligible, r);
   const n = r() < 0.5 ? 2 : 3;
   const options = shuffle(formsOf(set), r).slice(0, n);
   const answer = pick(options, r);
@@ -69,12 +73,13 @@ export function minimalPairQuestion(seed: number): MinimalPairQuestion {
 export function catchToneRound(
   seed: number,
   n = 10,
+  sets: readonly ToneSet[] = getToneSets(),
 ): { word: string; tone: ToneId }[] {
   const r = rng(seed);
-  const all = TONE_SETS.flatMap(s =>
+  const all = sets.flatMap(s =>
     formsOf(s).map(f => ({ word: f.vi, tone: f.tone })),
   );
-  return Array.from({ length: n }, () => pick(all, r));
+  return all.length ? Array.from({ length: n }, () => pick(all, r)) : [];
 }
 
 export function nextTimeLimit(ms: number, correct: boolean): number {

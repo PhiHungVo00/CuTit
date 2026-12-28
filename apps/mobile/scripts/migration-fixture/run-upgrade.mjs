@@ -19,18 +19,30 @@ if(!buildTools)throw Error('SDK build-tools missing');
 const tools=join(sdk,'build-tools',buildTools), aapt=join(tools,'aapt'), apksigner=join(tools,'apksigner');
 const cmd=(file,args,timeout=60_000)=>execFileSync(file,args,{encoding:'utf8',timeout,maxBuffer:4_000_000,stdio:['ignore','pipe','pipe']});
 const adb=(...args)=>cmd('adb',['-s',serial,...args]);
+function verifiedFixtureSigner(sign){
+  const lines=sign.split(/\r?\n/);
+  const signers=lines.filter(line=>/^Number of signers:/i.test(line));
+  // Count every certificate SHA-256 line, including unknown schemes, before accepting
+  // the single recognized signer format used by Build Tools 36 and 37.
+  const certificates=lines.filter(line=>/certificate SHA-256 digest:/i.test(line));
+  const digest=/^(?:Signer #1|V2 Signer:|V3\.0 Signer:) certificate SHA-256 digest: ([a-fA-F0-9]{64})$/.exec(certificates[0]??'');
+  if(lines.filter(line=>line==='Verifies').length!==1||lines.some(line=>/DOES NOT VERIFY/i.test(line))||
+     signers.length!==1||signers[0]!=='Number of signers: 1'||certificates.length!==1||!digest)
+    throw Error('Invalid fixture APK metadata/signature');
+  return digest[1].toLowerCase();
+}
 function apkMeta(path){
   const badging=cmd(aapt,['dump','badging',path]);
   const pkg=/^package: name='([^']+)' versionCode='(\d+)'/m.exec(badging);
-  const sign=cmd(apksigner,['verify','--print-certs',path]);
-  const digests=[...sign.matchAll(/^Signer #\d+ certificate SHA-256 digest: ([a-fA-F\d]+)$/gm)].map(m=>m[1].toLowerCase());
-  if(!pkg||digests.length!==1||digests[0].length!==64)throw Error('Invalid fixture APK metadata/signature');
-  return {id:pkg[1],version:Number(pkg[2]),cert:digests[0]};
+  // execFileSync also refuses nonzero signature verification before parsing its output.
+  const sign=cmd(apksigner,['verify','--verbose','--print-certs',path]);
+  if(!pkg)throw Error('Invalid fixture APK metadata/signature');
+  return {id:pkg[1],version:Number(pkg[2]),cert:verifiedFixtureSigner(sign)};
 }
 const old=apkMeta(oldApk),next=apkMeta(newApk),test=apkMeta(testApk);
 const expectedFixtureCert=(process.env.CUTIT_FIXTURE_CERT_SHA256??'').trim().toLowerCase();
 const publicProductionCert=(process.env.CUTIT_PRODUCTION_CERT_SHA256??'').trim().toLowerCase();
-if(!/^[a-f0-9]{64}$/.test(expectedFixtureCert)||expectedFixtureCert===publicProductionCert)throw Error('Expected isolated ephemeral fixture certificate required');
+if(!/^[a-f0-9]{64}$/.test(expectedFixtureCert)||!/^[a-f0-9]{64}$/.test(publicProductionCert)||expectedFixtureCert===publicProductionCert)throw Error('Expected isolated ephemeral fixture certificate required');
 if(old.id!==FIXTURE||next.id!==FIXTURE||test.id!==TEST||old.version>=next.version||old.cert!==expectedFixtureCert||next.cert!==expectedFixtureCert||test.cert!==expectedFixtureCert)throw Error('Fixture package/certificate/version guard failed');
 function verifyAvd(){if(adb('emu','avd','name').split(/\r?\n/)[0].trim()!==AVD)throw Error('Wrong disposable AVD');}
 verifyAvd();

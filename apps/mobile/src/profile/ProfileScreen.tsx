@@ -15,7 +15,7 @@ import {
 } from 'react-native';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { request } from '@vietlearning/api-client';
-import { FriendsResponseSchema, UnreadCountSchema } from '@vietlearning/contracts/api';
+import { FriendsResponseSchema } from '@vietlearning/contracts/api';
 import { session, type AuthUser } from '../auth/session';
 import { settingsMessages } from '../i18n/messages';
 import { settingsFullMessages } from '../i18n/learner';
@@ -27,6 +27,7 @@ import { theme } from '../theme';
 import { CuIcon, type CuIconId } from '../ui/CuIcon';
 import { ProfileInsights } from './ProfileInsights';
 import { ownAvatar } from './AvatarPage';
+import { useUnreadBadge } from '../push/useUnreadBadge';
 
 const cutitWave = require('../assets/cutit/cutit-chao.webp');
 
@@ -100,7 +101,7 @@ export function ProfileScreen({ onOpen, onOpenRoute }: ProfileScreenProps) {
   const [avatar, setAvatar] = useState<string>();
   const [editOpen, setEditOpen] = useState(false);
   const [qaOpen, setQaOpen] = useState(false);
-  const [feedbackUnread, setFeedbackUnread] = useState(0);
+  const feedbackUnread = useUnreadBadge('feedback');
   const [bannerSize, setBannerSize] = useState({ width: 0, height: 0 });
 
   const streak = getCurrentStreak(learning.xpByDay, new Date(), learning.frozenDays);
@@ -126,20 +127,12 @@ export function ProfileScreen({ onOpen, onOpenRoute }: ProfileScreenProps) {
           if (!info) {
             setDisplayName(null);
             setAvatar(undefined);
-            setFeedbackUnread(0);
             return;
           }
           void request('/v1/friends', {
             schema: FriendsResponseSchema, signal,
             getToken: rejected => session.getUserToken(info, rejected),
           }).then(profile => { if (active && !signal.aborted) setDisplayName(profile.displayName); }).catch(() => undefined);
-          // Hỏi đúng phiên hiện tại, không tự tạo khách chỉ để lấy chấm đỏ.
-          void request('/v1/feedback/mine/unread-count', {
-            schema: UnreadCountSchema, signal,
-            getToken: rejected => session.getUserToken(info, rejected),
-          }).then(result => {
-            if (active && !signal.aborted) setFeedbackUnread(result.count);
-          }).catch(() => undefined);
           if (info.kind === 'account') {
             void ownAvatar(info, signal).then(image => { if (active && !signal.aborted) setAvatar(image); }).catch(() => undefined);
           } else {
@@ -152,7 +145,6 @@ export function ProfileScreen({ onOpen, onOpenRoute }: ProfileScreenProps) {
     const offUser = session.onUserChange(() => {
       setDisplayName(null);
       setAvatar(undefined);
-      setFeedbackUnread(0);
       loadProfile();
     });
     return () => {
@@ -395,7 +387,7 @@ export function ProfileScreen({ onOpen, onOpenRoute }: ProfileScreenProps) {
         <Pressable
           accessibilityRole="button"
           testID="profile-help"
-          accessibilityLabel={feedbackUnread > 0 ? `${t('rowHelp')}, ${ts('rowFeedbackDot')}` : t('rowHelp')}
+          accessibilityLabel={feedbackUnread ? `${t('rowHelp')}, ${ts('rowFeedbackDot')}` : t('rowHelp')}
           onPress={() => openRoute('/tro-giup')}
           style={({ pressed }) => [
             styles.linkRow,
@@ -405,7 +397,7 @@ export function ProfileScreen({ onOpen, onOpenRoute }: ProfileScreenProps) {
           <CuIcon id="chat" size={20} />
           <View style={styles.helpLabel}>
             <Text style={styles.helpLabelText}>{t('rowHelp')}</Text>
-            {feedbackUnread > 0 && <View testID="profile-feedback-unread" style={styles.unreadDot} accessible={false} />}
+            {feedbackUnread && <View testID="profile-feedback-unread" style={styles.unreadDot} accessible={false} />}
           </View>
           <Text style={styles.chev} accessible={false}>
             ›

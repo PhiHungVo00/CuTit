@@ -9,6 +9,7 @@ const mockNativeConfig: { versionCode?: unknown; versionName?: unknown; debugBui
 };
 let mockLang: 'vi' | 'en' = 'vi';
 let mockPlatform: 'android' | 'ios' = 'android';
+let mockApkModule: unknown;
 
 jest.mock('react-native', () => ({
   Animated: {
@@ -34,6 +35,7 @@ jest.mock('react-native', () => ({
     get CuTitSecureStorage() {
       return mockNativeConfig;
     },
+    get RnApkUpdate() { return mockApkModule; },
   },
   Platform: { get OS() { return mockPlatform; } },
   Pressable: 'Pressable',
@@ -59,6 +61,7 @@ jest.mock('../src/more/deviceSettings', () => ({
 }));
 
 import { readServiceStatus } from '../src/shell/serviceStatus';
+import { getNativeApkDriver, isProductionDevice, makeApkReceipt, type ApkDriver, type ApkStatus } from '../src/update/apk';
 import { getAppBuild, getAppVersion, getNativeAppBuild } from '../src/update/appInfo';
 import { isBusy } from '../src/update/busy';
 import { ForcedUpdate } from '../src/update/ForcedUpdate';
@@ -85,7 +88,7 @@ function versionResp(over: Partial<RnAppVersionResponse> = {}): RnAppVersionResp
     status: 'up_to_date',
     notes: null,
     apkFile: null,
-    downloadUrl: 'https://becutit.example/download',
+    downloadUrl: 'https://becutit.me/tai-apk',
     checkAfterSec: 21_600,
     ...over,
   };
@@ -101,6 +104,19 @@ function makeMemoryAdapter() {
   };
 }
 
+const idleStatus = (): ApkStatus => ({ status: 'idle', downloadedBytes: 0, totalBytes: 0 });
+function makeDriver() {
+  return {
+    getDeviceInfo: jest.fn(async () => ({ packageName: 'vn.edu.uit.becutit', releaseProfile: 'production', build: BUILD, version: '1.2.3', debugBuild: false, supported: true })),
+    getStatus: jest.fn(async (_id: string): Promise<ApkStatus> => idleStatus()),
+    startDownload: jest.fn(async (_receipt: Parameters<ApkDriver['startDownload']>[0], _metered: boolean): Promise<ApkStatus> => idleStatus()),
+    cancel: jest.fn(async (_id: string): Promise<ApkStatus> => ({ status: 'cancelled', downloadedBytes: 0, totalBytes: 0 })),
+    canInstall: jest.fn(async () => true),
+    openInstallSettings: jest.fn(async () => undefined),
+    confirmInstall: jest.fn(async (_input: Parameters<ApkDriver['confirmInstall']>[0]): Promise<ApkStatus> => ({ status: 'launched', downloadedBytes: 0, totalBytes: 0 })),
+  };
+}
+
 function makeHarness(over: Partial<EngineDeps> = {}) {
   let nextResp: { status: number; body: unknown } = { status: 200, body: versionResp() };
   let throwErr: unknown = null;
@@ -113,6 +129,7 @@ function makeHarness(over: Partial<EngineDeps> = {}) {
     } as Response;
   });
   const openUrl = jest.fn(async () => undefined);
+  const apk = makeDriver();
   const pauseSync = jest.fn();
   const resumeSync = jest.fn();
   const onRequirementCleared = jest.fn();
@@ -130,6 +147,7 @@ function makeHarness(over: Partial<EngineDeps> = {}) {
   const deps: EngineDeps = {
     build: BUILD,
     channel: 'rn',
+    apk,
     storage,
     now: () => nowMs,
     isOnline: () => true,
@@ -158,6 +176,7 @@ function makeHarness(over: Partial<EngineDeps> = {}) {
   };
   return {
     deps,
+    apk,
     fetchFn,
     openUrl,
     pauseSync,
@@ -191,6 +210,7 @@ const renderText = (tree: ReactTestRenderer): string =>
 beforeEach(() => {
   mockLang = 'vi';
   mockPlatform = 'android';
+  mockApkModule = undefined;
   mockNativeConfig.versionCode = 42;
   mockNativeConfig.versionName = '1.2.3';
   jest.clearAllMocks();
@@ -321,7 +341,7 @@ describe('scheduler kênh rn', () => {
 
     expect(engine.getView().soft?.latestVersion).toBe('1.3.0');
     await engine.runSoft();
-    expect(h.openUrl).toHaveBeenCalledWith('https://becutit.example/download');
+    expect(h.openUrl).toHaveBeenCalledWith('https://becutit.me/tai-apk');
 
     engine.snooze();
     expect(engine.getView().soft).toBeNull();
@@ -351,7 +371,7 @@ describe('scheduler kênh rn', () => {
 
     h.setNext(
       200,
-      versionResp({ status: 'update_available', latestBuild: 45, latestVersion: '1.3.0', downloadUrl: 'https://becutit.example/dl' }),
+      versionResp({ status: 'update_available', latestBuild: 45, latestVersion: '1.3.0', downloadUrl: 'https://becutit.me/tai-apk' }),
     );
     await engine.check({ force: true });
     h.openUrl.mockRejectedValueOnce(new Error('no-browser'));
@@ -386,6 +406,7 @@ describe('scheduler kênh rn', () => {
     engine.forceRequired({ minBuild: 60, channel: 'rn' });
     h.setNext(200, versionResp({ status: 'up_to_date', minBuild: 0 }));
     await engine.check({ force: true });
+    await flush();
     expect(engine.getView().forced).toBe(false);
     expect(h.pauseSync.mock.calls.length).toBeGreaterThanOrEqual(1);
     expect(h.resumeSync.mock.calls.length).toBe(h.pauseSync.mock.calls.length);
@@ -413,7 +434,7 @@ describe('scheduler kênh rn', () => {
     const stop = engine.start();
     await flush();
     expect(h.fetchFn).not.toHaveBeenCalled();
-    await expect(engine.checkNow()).resolves.toEqual({ kind: 'failed' });
+    await expect(engine.checkNow()).resolves.toEqual({ kind: 'unsupported' });
     stop();
   });
 });
@@ -554,4 +575,426 @@ describe('giao diện cập nhật (vi/en)', () => {
     expect(renderText(tree)).toContain("Update needed when you're online · Downloaded lessons still work");
     act(() => tree.unmount());
   });
+});
+
+const APK_BUILD = 2_001_004;
+const APK_VERSION = '2.1.4';
+const APK_SIZE = 10_000_000;
+const APK_SHA = 'a'.repeat(64);
+const APK_URL = `https://github.com/PhiHungVo00/CuTit/releases/download/rn-v${APK_VERSION}/becutit-rn-${APK_VERSION}.apk`;
+const releaseResponse = (over: Partial<RnAppVersionResponse> = {}) => versionResp({
+  latestBuild: APK_BUILD, latestVersion: APK_VERSION, minBuild: 0, status: 'update_available',
+  apkFile: { url: APK_URL, sha256: APK_SHA, sizeBytes: APK_SIZE }, ...over,
+});
+const reported = (status: ApkStatus['status'], bytes = 0, ticket?: string): ApkStatus => ({ status, downloadedBytes: bytes, totalBytes: APK_SIZE, ...(ticket ? { ticket } : {}) });
+
+function requireCard<T extends 'ready' | 'allow' | 'metered' | 'failed'>(engine: ReturnType<typeof createEngine>, kind: T) {
+  const card = engine.getView().card;
+  if (card?.kind !== kind) throw new Error(`expected ${kind} instead of ${card?.kind}`);
+  return card as Extract<NonNullable<typeof card>, { kind: T }>;
+}
+
+describe('RN updater: production receipt, explicit native verified install', () => {
+  it('detects the actual complete native adapter only on Android; no fake bridge on iOS or absent/missing methods', () => {
+    expect(getNativeApkDriver()).toBeNull();
+    mockApkModule = { getDeviceInfo: jest.fn() };
+    expect(getNativeApkDriver()).toBeNull();
+    const actual = makeDriver();
+    mockApkModule = actual;
+    expect(getNativeApkDriver()).toBe(actual);
+    mockPlatform = 'ios';
+    expect(getNativeApkDriver()).toBeNull();
+  });
+
+  it.each([
+    { releaseProfile: 'debug', debugBuild: true },
+    { releaseProfile: 'migration-fixture', packageName: 'vn.edu.uit.becutit.migrationfixture' },
+    { releaseProfile: 'unsupported', packageName: 'vn.edu.uit.becutit.rn.physicalqa' },
+    { supported: false },
+    { build: BUILD + 1 },
+    { packageName: 'vn.edu.uit.becutit.rn' },
+  ])('rejects unsupported installed identity before version requests, downloads or fallback links: %j', async over => {
+    const h = makeHarness();
+    h.apk.getDeviceInfo.mockResolvedValue({ ...(await h.apk.getDeviceInfo()), ...over });
+    h.setNext(200, releaseResponse());
+    const engine = createEngine(h.deps);
+    const stop = engine.start();
+    try {
+      await flush();
+      await expect(engine.checkNow()).resolves.toEqual({ kind: 'unsupported' });
+      engine.forceRequired({ minBuild: APK_BUILD, channel: 'rn' });
+      await engine.runSoft();
+      await flush();
+      expect(h.fetchFn).not.toHaveBeenCalled();
+      expect(h.apk.startDownload).not.toHaveBeenCalled();
+      expect(h.apk.confirmInstall).not.toHaveBeenCalled();
+      expect(h.openUrl).not.toHaveBeenCalled();
+      expect(engine.getView().forced).toBe(false);
+      expect(engine.getView().card).toBeNull();
+    } finally { stop(); }
+  });
+
+  it('absent native bridge: no requests, no page or installation', async () => {
+    const h = makeHarness({ apk: null });
+    const engine = createEngine(h.deps);
+    const stop = engine.start();
+    try {
+      await expect(engine.checkNow()).resolves.toEqual({ kind: 'unsupported' });
+      await engine.runForced();
+      expect(h.fetchFn).not.toHaveBeenCalled();
+      expect(h.openUrl).not.toHaveBeenCalled();
+      expect(h.apk.startDownload).not.toHaveBeenCalled();
+    } finally { stop(); }
+  });
+
+  it.each([
+    releaseResponse({ channel: 'apk' }),
+    releaseResponse({ minBuild: APK_BUILD + 1 }),
+    releaseResponse({ status: 'up_to_date' }),
+  ])('incoherent/cross-channel response cannot appear as latest or authorize update: %j', async response => {
+    const h = makeHarness();
+    h.setNext(200, response);
+    const engine = createEngine(h.deps);
+    const stop = engine.start();
+    try {
+      await expect(engine.checkNow()).resolves.toEqual({ kind: 'failed' });
+      await engine.runSoft();
+      expect(engine.getView().response).toBeNull();
+      expect(h.apk.startDownload).not.toHaveBeenCalled();
+      expect(h.openUrl).not.toHaveBeenCalled();
+    } finally { stop(); }
+  });
+
+  it.each([
+    { url: APK_URL.replace('/rn-v', '/v') }, { url: `${APK_URL}?x=1` },
+    { url: APK_URL.replace('github.com', 'evil.example') }, { url: APK_URL.replace('PhiHungVo00', 'Other') },
+    { sha256: 'b'.repeat(63) }, { sizeBytes: 200_000_001 },
+  ])('rejects non-receipt URL/hash/size without native download or silent browser fallback: %j', async fields => {
+    const h = makeHarness();
+    const response = releaseResponse({ apkFile: { ...releaseResponse().apkFile!, ...fields } });
+    h.setNext(200, response);
+    const engine = createEngine(h.deps);
+    const stop = engine.start();
+    try {
+      expect(makeApkReceipt(response, BUILD, 'r')).toBeNull();
+      await engine.checkNow();
+      await engine.runSoft();
+      expect(h.apk.startDownload).not.toHaveBeenCalled();
+      expect(h.openUrl).not.toHaveBeenCalled();
+    } finally { stop(); }
+  });
+
+  it('matches the Gateway exact 2-billion build ceiling; rejects a canonical APK beyond it', async () => {
+    const atLimit = (build: number, version: string) => releaseResponse({ latestBuild: build, latestVersion: version,
+      apkFile: { ...releaseResponse().apkFile!, url: `https://github.com/PhiHungVo00/CuTit/releases/download/rn-v${version}/becutit-rn-${version}.apk` } });
+    expect(makeApkReceipt(atLimit(2_000_000_000, '2000.0.0'), BUILD, 'r')?.build).toBe(2_000_000_000);
+    expect(makeApkReceipt(atLimit(2_000_000_001, '2000.0.1'), BUILD, 'r')).toBeNull();
+    const device = await makeDriver().getDeviceInfo();
+    expect(isProductionDevice({ ...device, build: 2_000_000_000 }, 2_000_000_000)).toBe(true);
+    expect(isProductionDevice({ ...device, build: 2_000_000_001 }, 2_000_000_001)).toBe(false);
+  });
+
+  it('requires canonical version/build and exact RN asset; null paired receipt opens only first-party landing on tap', async () => {
+    expect(makeApkReceipt(releaseResponse({ latestBuild: APK_BUILD + 1 }), BUILD, 'r')).toBeNull();
+    expect(makeApkReceipt(releaseResponse({ latestVersion: '02.1.4' }), BUILD, 'r')).toBeNull();
+    const h = makeHarness();
+    h.setNext(200, releaseResponse({ apkFile: null }));
+    const engine = createEngine(h.deps);
+    const stop = engine.start();
+    try {
+      await engine.checkNow();
+      expect(h.openUrl).not.toHaveBeenCalled();
+      await engine.runSoft();
+      expect(h.openUrl).toHaveBeenCalledWith('https://becutit.me/tai-apk');
+      expect(h.apk.startDownload).not.toHaveBeenCalled();
+      h.setNext(200, releaseResponse({ apkFile: null, downloadUrl: 'https://evil.example/download' }));
+      await engine.runSoft();
+      expect(h.openUrl).toHaveBeenCalledTimes(1);
+      expect(engine.getView().error).toBe('apkNoLink');
+    } finally { stop(); }
+  });
+
+  it('actual native byte progress only, 99% until verified; explicit install is separate and launched is not installed', async () => {
+    jest.useFakeTimers();
+    const h = makeHarness();
+    h.setNext(200, releaseResponse());
+    h.apk.startDownload.mockResolvedValue(reported('downloading', APK_SIZE / 4));
+    h.apk.getStatus.mockResolvedValueOnce(reported('downloading', APK_SIZE)).mockResolvedValue(reported('verified', APK_SIZE, 'ticket-1'));
+    const engine = createEngine(h.deps);
+    const stop = engine.start();
+    try {
+      await engine.checkNow();
+      expect(h.apk.startDownload).not.toHaveBeenCalled();
+      await engine.runSoft();
+      const [receipt, allowMetered] = h.apk.startDownload.mock.calls[0];
+      expect(receipt).toEqual({ requestId: expect.any(String), url: APK_URL, sha256: APK_SHA, sizeBytes: APK_SIZE, build: APK_BUILD, version: APK_VERSION });
+      expect(allowMetered).toBe(false);
+      expect(engine.getView().progress).toBe(25);
+      await jest.advanceTimersByTimeAsync(500);
+      expect(engine.getView().progress).toBe(99);
+      expect(engine.getView().card).toBeNull();
+      await jest.advanceTimersByTimeAsync(500);
+      expect(engine.getView().progress).toBeNull();
+      const ready = requireCard(engine, 'ready');
+      expect(h.apk.confirmInstall).not.toHaveBeenCalled();
+      await engine.runSoft();
+      expect(h.apk.confirmInstall).not.toHaveBeenCalled();
+      await ready.install();
+      expect(h.apk.confirmInstall).toHaveBeenCalledWith({ ticket: 'ticket-1', requestId: receipt.requestId, sha256: APK_SHA, build: APK_BUILD });
+      await expect(engine.checkNow()).resolves.toEqual({ kind: 'available', version: APK_VERSION });
+      expect(engine.getView().card).toBeNull();
+    } finally { stop(); jest.useRealTimers(); }
+  });
+
+  it('metered opt-in applies once only to the same verified manifest; Wi-Fi deferral never enables cellular', async () => {
+    const h = makeHarness();
+    h.setNext(200, releaseResponse());
+    h.apk.startDownload.mockResolvedValueOnce(reported('metered')).mockResolvedValue(reported('verified', APK_SIZE, 'ticket-2'));
+    const engine = createEngine(h.deps);
+    const stop = engine.start();
+    try {
+      await engine.checkNow();
+      await engine.runSoft();
+      const card = requireCard(engine, 'metered');
+      expect(card.sizeMb).toBe(10);
+      expect(h.apk.startDownload.mock.calls[0][1]).toBe(false);
+      await card.downloadNow();
+      expect(h.apk.startDownload.mock.calls[1][1]).toBe(true);
+      expect(h.apk.startDownload.mock.calls[1][0].requestId).not.toBe(h.apk.startDownload.mock.calls[0][0].requestId);
+      expect(requireCard(engine, 'ready').version).toBe(APK_VERSION);
+      await card.downloadNow();
+      expect(h.apk.startDownload).toHaveBeenCalledTimes(2);
+    } finally { stop(); }
+
+    const deferred = makeHarness();
+    deferred.setNext(200, releaseResponse());
+    deferred.apk.startDownload.mockResolvedValue(reported('metered'));
+    const next = createEngine(deferred.deps);
+    const off = next.start();
+    try {
+      await next.checkNow(); await next.runSoft();
+      requireCard(next, 'metered').waitWifi();
+      expect(deferred.apk.startDownload).toHaveBeenCalledTimes(1);
+      expect(next.getView().card).toBeNull();
+      expect(deferred.apk.startDownload.mock.calls[0][1]).toBe(false);
+    } finally { off(); }
+  });
+
+  it('new manifest bytes/hash revoke old metered or verified receipt; stale/offline action never launches', async () => {
+    const h = makeHarness();
+    h.setNext(200, releaseResponse());
+    h.apk.startDownload.mockResolvedValue(reported('metered'));
+    const engine = createEngine(h.deps);
+    const stop = engine.start();
+    try {
+      await engine.checkNow(); await engine.runSoft();
+      const metered = requireCard(engine, 'metered');
+      h.setNext(200, releaseResponse({ apkFile: { ...releaseResponse().apkFile!, sha256: 'b'.repeat(64) } }));
+      await metered.downloadNow();
+      expect(h.apk.startDownload).toHaveBeenCalledTimes(1);
+      expect(h.apk.confirmInstall).not.toHaveBeenCalled();
+      expect(requireCard(engine, 'failed').kind).toBe('failed');
+
+      h.apk.startDownload.mockResolvedValue(reported('verified', APK_SIZE, 'ticket-3'));
+      await engine.runSoft();
+      const ready = requireCard(engine, 'ready');
+      h.apk.getStatus.mockResolvedValue(reported('verified', APK_SIZE, 'ticket-3'));
+      h.setNetworkError(new TypeError('offline'));
+      await ready.install();
+      expect(h.apk.confirmInstall).not.toHaveBeenCalled();
+      expect(requireCard(engine, 'failed').kind).toBe('failed');
+      expect(h.apk.cancel).toHaveBeenCalled();
+    } finally { stop(); }
+  });
+
+  it('permission Settings roundtrip never auto-installs; user taps install again after real allowed state', async () => {
+    const h = makeHarness();
+    h.setNext(200, releaseResponse());
+    h.apk.canInstall.mockResolvedValue(false);
+    h.apk.startDownload.mockResolvedValue(reported('verified', APK_SIZE, 'ticket-4'));
+    h.apk.getStatus.mockResolvedValue(reported('verified', APK_SIZE, 'ticket-4'));
+    const engine = createEngine(h.deps);
+    const stop = engine.start();
+    try {
+      await engine.checkNow(); await engine.runSoft();
+      await requireCard(engine, 'allow').openSettings();
+      expect(h.apk.openInstallSettings).toHaveBeenCalledTimes(1);
+      expect(h.apk.confirmInstall).not.toHaveBeenCalled();
+      h.triggerActive(); await flush();
+      expect(requireCard(engine, 'allow').kind).toBe('allow');
+      h.apk.canInstall.mockResolvedValue(true);
+      h.triggerActive(); await flush();
+      const ready = requireCard(engine, 'ready');
+      expect(h.apk.confirmInstall).not.toHaveBeenCalled();
+      await ready.install();
+      expect(h.apk.confirmInstall).toHaveBeenCalledTimes(1);
+    } finally { stop(); }
+  });
+
+  it.each([reported('verified', APK_SIZE - 1, 'ticket-5'), reported('verified', APK_SIZE), reported('failed')])('invalid/native failure is never ready or installable: %j', async status => {
+    const h = makeHarness();
+    h.setNext(200, releaseResponse());
+    h.apk.startDownload.mockResolvedValue(status);
+    const engine = createEngine(h.deps);
+    const stop = engine.start();
+    try {
+      await engine.checkNow(); await engine.runSoft();
+      expect(requireCard(engine, 'failed').kind).toBe('failed');
+      expect(h.apk.confirmInstall).not.toHaveBeenCalled();
+      expect(h.openUrl).not.toHaveBeenCalled();
+    } finally { stop(); }
+  });
+
+  it('rechecks native verified ticket before install; process restart/cached stale ticket cannot launch', async () => {
+    const h = makeHarness();
+    h.setNext(200, releaseResponse());
+    h.apk.startDownload.mockResolvedValue(reported('verified', APK_SIZE, 'ticket-6'));
+    h.apk.getStatus.mockResolvedValue(idleStatus());
+    const engine = createEngine(h.deps);
+    const stop = engine.start();
+    try {
+      await engine.checkNow(); await engine.runSoft();
+      await requireCard(engine, 'ready').install();
+      expect(h.apk.confirmInstall).not.toHaveBeenCalled();
+      expect(requireCard(engine, 'failed').kind).toBe('failed');
+    } finally { stop(); }
+  });
+
+  it('foreign 426 never forces RN; coherent same-channel response required to clear real 426', async () => {
+    const h = makeHarness();
+    h.setNext(200, releaseResponse());
+    const engine = createEngine(h.deps);
+    const stop = engine.start();
+    try {
+      await engine.checkNow();
+      engine.forceRequired({ minBuild: APK_BUILD, channel: 'apk' });
+      await flush();
+      expect(engine.getView().forced).toBe(false);
+      h.setNext(200, releaseResponse({ channel: 'apk' }));
+      engine.forceRequired({ minBuild: APK_BUILD, channel: 'rn' });
+      await flush();
+      expect(engine.getView().forced).toBe(true);
+      expect(h.onRequirementCleared).not.toHaveBeenCalled();
+    } finally { stop(); }
+  });
+});
+
+
+describe('RN updater forced UI and lifecycle', () => {
+  it('shows explicit forced metered choice and separate install action without Later', () => {
+    const downloadNow = jest.fn(async () => undefined);
+    const waitWifi = jest.fn();
+    const install = jest.fn(async () => undefined);
+    const onUpdate = jest.fn();
+    let tree!: ReactTestRenderer;
+    act(() => { tree = create(<ForcedUpdate onUpdate={onUpdate} card={{ kind: 'metered', sizeMb: 10, downloadNow, waitWifi }} />); });
+    expect(renderText(tree)).toContain('Tải ngay');
+    expect(renderText(tree)).toContain('Đợi Wi-Fi');
+    expect(renderText(tree)).not.toContain('Để sau');
+    act(() => { tree.root.findAllByProps({ testID: 'update-forced-btn' })[0].props.run(); });
+    expect(downloadNow).toHaveBeenCalledTimes(1);
+    expect(onUpdate).not.toHaveBeenCalled();
+    act(() => { tree.update(<ForcedUpdate onUpdate={onUpdate} card={{ kind: 'ready', version: APK_VERSION, install }} />); });
+    expect(renderText(tree)).toContain('Đã tải xong bản mới 2.1.4');
+    expect(renderText(tree)).toContain('Cài đặt');
+    expect(renderText(tree)).not.toContain('Để sau');
+    act(() => { tree.root.findAllByProps({ testID: 'update-forced-btn' })[0].props.run(); });
+    expect(install).toHaveBeenCalledTimes(1);
+    expect(onUpdate).not.toHaveBeenCalled();
+    act(() => tree.unmount());
+  });
+
+  it('stopping while a native transfer is in flight cancels it and never publishes late ready/launch', async () => {
+    const h = makeHarness();
+    h.setNext(200, releaseResponse());
+    let finish!: (s: ApkStatus) => void;
+    h.apk.startDownload.mockImplementation(() => new Promise(resolve => { finish = resolve; }));
+    const engine = createEngine(h.deps);
+    const stop = engine.start();
+    await engine.checkNow();
+    const updating = engine.runSoft();
+    await flush();
+    expect(h.apk.startDownload).toHaveBeenCalledTimes(1);
+    stop();
+    finish(reported('verified', APK_SIZE, 'late-ticket'));
+    await updating;
+    await flush();
+    expect(h.apk.cancel).toHaveBeenCalledTimes(1);
+    expect(engine.getView().card).toBeNull();
+    expect(h.apk.confirmInstall).not.toHaveBeenCalled();
+    const calls = h.fetchFn.mock.calls.length;
+    await engine.checkNow();
+    expect(h.fetchFn).toHaveBeenCalledTimes(calls);
+  });
+
+  it('a pre-426 check cannot clear a new real requirement; only a later matching authoritative check can', async () => {
+    const h = makeHarness();
+    h.setNext(200, releaseResponse());
+    const engine = createEngine(h.deps);
+    const stop = engine.start();
+    try {
+      await engine.checkNow();
+      let finish!: (r: Response) => void;
+      h.fetchFn.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+      const oldCheck = engine.check({ force: true });
+      await flush();
+      h.setNext(200, releaseResponse({ channel: 'apk' }));
+      engine.forceRequired({ minBuild: APK_BUILD, channel: 'rn' });
+      await flush();
+      expect(engine.getView().forced).toBe(true);
+      finish({ ok: true, status: 200, json: async () => releaseResponse() } as Response);
+      await oldCheck;
+      await flush();
+      expect(engine.getView().forced).toBe(true);
+      expect(h.onRequirementCleared).not.toHaveBeenCalled();
+      h.setNext(200, releaseResponse());
+      await engine.check({ force: true });
+      expect(engine.getView().forced).toBe(false);
+      expect(h.onRequirementCleared).toHaveBeenCalledTimes(1);
+    } finally { stop(); }
+  });
+});
+
+
+it('OS installer handoff is never cancelled on cleanup, and native cancellation on return is shown honestly', async () => {
+  const h = makeHarness();
+  h.setNext(200, releaseResponse());
+  h.apk.startDownload.mockResolvedValue(reported('verified', APK_SIZE, 'os-ticket'));
+  h.apk.getStatus.mockResolvedValue(reported('verified', APK_SIZE, 'os-ticket'));
+  const engine = createEngine(h.deps);
+  const stop = engine.start();
+  try {
+    await engine.checkNow(); await engine.runSoft();
+    await requireCard(engine, 'ready').install();
+    expect(h.apk.confirmInstall).toHaveBeenCalledTimes(1);
+    h.apk.getStatus.mockResolvedValue(reported('launched', APK_SIZE));
+    h.triggerActive(); await flush();
+    await engine.runSoft();
+    expect(h.apk.confirmInstall).toHaveBeenCalledTimes(1);
+    expect(h.apk.startDownload).toHaveBeenCalledTimes(1);
+    expect(engine.getView().soft).toBeNull();
+    h.apk.getStatus.mockResolvedValue(reported('cancelled'));
+    h.triggerActive(); await flush();
+    expect(requireCard(engine, 'failed').kind).toBe('failed');
+    expect(h.apk.confirmInstall).toHaveBeenCalledTimes(1);
+    expect(h.apk.cancel).not.toHaveBeenCalled();
+  } finally { stop(); }
+
+  const race = makeHarness();
+  race.setNext(200, releaseResponse());
+  race.apk.startDownload.mockResolvedValue(reported('verified', APK_SIZE, 'race-ticket'));
+  race.apk.getStatus.mockResolvedValue(reported('verified', APK_SIZE, 'race-ticket'));
+  let launched!: (s: ApkStatus) => void;
+  race.apk.confirmInstall.mockImplementation(() => new Promise(resolve => { launched = resolve; }));
+  const next = createEngine(race.deps);
+  const off = next.start();
+  await next.checkNow(); await next.runSoft();
+  const installing = requireCard(next, 'ready').install();
+  await flush();
+  expect(race.apk.confirmInstall).toHaveBeenCalledTimes(1);
+  off();
+  launched(reported('launched', APK_SIZE));
+  await installing; await flush();
+  expect(race.apk.cancel).not.toHaveBeenCalled();
+  expect(next.getView().card).toBeNull();
 });

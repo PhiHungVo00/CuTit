@@ -4,6 +4,8 @@
  */
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { shellMessages } from '../i18n/messages';
+import { useUiLanguage } from '../i18n';
+import { useUnreadBadge } from '../push/useUnreadBadge';
 import { theme } from '../theme';
 import { CuIcon, type CuIconId } from '../ui/CuIcon';
 
@@ -33,6 +35,8 @@ export interface TabBarProps {
 
 export function TabBar({ active, onSelect, bottomInset = 0, highlightedTab }: TabBarProps) {
   const t = shellMessages.useT();
+  const lang = useUiLanguage();
+  const feedbackUnread = useUnreadBadge('feedback', true, active === 'ho-so' ? 'profile' : undefined);
   return (
     <View
       accessibilityRole="tablist"
@@ -42,13 +46,14 @@ export function TabBar({ active, onSelect, bottomInset = 0, highlightedTab }: Ta
         {TABS.map(tab => {
           const isActive = active === tab.id;
           const label = t(tab.labelKey);
+          const unread = tab.id === 'ho-so' && feedbackUnread;
           return (
             <Pressable
               key={tab.id}
               testID={tab.testID}
               // Native iOS không ánh xạ role tab sang trait tương tác; giữ selected trên nút.
               accessibilityRole={Platform.OS === 'ios' ? 'button' : 'tab'}
-              accessibilityLabel={label}
+              accessibilityLabel={unread ? `${label}, ${lang === 'en' ? 'New reply' : 'Có tin mới'}` : label}
               accessibilityState={{ selected: isActive }}
               onPress={() => onSelect(tab.id)}
               style={({ pressed }) => [
@@ -60,6 +65,7 @@ export function TabBar({ active, onSelect, bottomInset = 0, highlightedTab }: Ta
             >
               <View style={styles.iconWrap}>
                 <CuIcon id={tab.icon} size={23} />
+                {unread ? <View testID="tab-profile-feedback-unread" style={styles.unreadDot} accessible={false} /> : null}
               </View>
               <Text
                 style={[styles.label, isActive && styles.labelActive]}
@@ -120,6 +126,15 @@ const styles = StyleSheet.create({
     height: 24,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  unreadDot: {
+    position: 'absolute',
+    top: 0,
+    right: -3,
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+    backgroundColor: '#C0553A', // Chấm phản hồi của Web FeedbackDot.
   },
   label: {
     fontFamily: theme.fonts.display,

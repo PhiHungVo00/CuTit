@@ -78,6 +78,7 @@ export const updateRowMessages = defineMessages(
     available: 'Có bản mới {version}',
     availableNoVersion: 'Có bản mới',
     failed: 'Không kiểm tra được, hãy thử lại khi có mạng',
+    unsupported: 'Bản này không hỗ trợ cập nhật APK trong ứng dụng',
   },
   {
     label: 'Check for updates',
@@ -87,6 +88,7 @@ export const updateRowMessages = defineMessages(
     available: 'New version {version} available',
     availableNoVersion: 'A new version is available',
     failed: "Couldn't check. Try again when you're online",
+    unsupported: 'In-app APK updates are unavailable for this build',
   },
 );
 
