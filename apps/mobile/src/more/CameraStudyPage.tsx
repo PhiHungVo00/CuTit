@@ -64,7 +64,12 @@ export function CameraStudyPage({
         schema: VisionLabelResponseSchema,
         signal: task.signal,
       });
-      if (!task.signal.aborted) setResult(response);
+      if (!task.signal.aborted) {
+        // Không trưng bày/lưu từ do Gateway cũ dựng giả. Dùng trạng thái lỗi
+        // và thử lại đã có, giữ nguyên ảnh do người dùng chọn.
+        if (response.mock !== false) setErrorKind('generic');
+        else setResult(response);
+      }
     } catch (err) {
       if (!task.signal.aborted) {
         if (err instanceof GatewayRequestError && err.code === 'vision_disabled') setErrorKind('paused');

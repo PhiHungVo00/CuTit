@@ -427,4 +427,44 @@ describe('chatGateway & useConversation block parity', () => {
     expect(tutor?.blocks?.[1].payload).toEqual({ tip: 'Nội dung sạch' });
     expect(ChatScreen).toBeDefined();
   });
+
+  it('old-server mock terminal discards correction, blocks and reply but keeps typed retry text', async () => {
+    MockXHR.nextEvents = [
+      { type: 'token', text: 'Lời giả không được giữ' },
+      { type: 'correction', correction: { original: 'Câu gõ', corrected: 'Sửa giả', explanation: 'Giả' } },
+      { type: 'blocks', blocks: [{ id: 'fake', type: 'quick_replies', title: 'Thẻ giả', payload: { replies: ['A', 'B'] } }] },
+      { type: 'done', turnId: '00000000-0000-4000-8000-000000000004', reply: 'Lời giả', completedTasks: [0], mock: true, newWords: [] },
+    ];
+    let api!: ReturnType<typeof useConversation>;
+    function Harness() { api = useConversation(); return null; }
+    render(<Harness />);
+    await act(async () => {
+      api.send('Câu gõ do người học');
+      await new Promise(resolve => setTimeout(resolve, 25));
+    });
+    expect(api.conversation.messages).toHaveLength(1);
+    const user = api.conversation.messages[0];
+    expect(user).toMatchObject({ role: 'user', text: 'Câu gõ do người học', failure: { retry: true } });
+    expect(user.correction).toBeUndefined();
+    expect(user.blocks).toBeUndefined();
+    expect(api.conversation.turnsSince).toBe(0);
+    expect(api.list()[0].messages).toEqual([user]);
+
+    MockXHR.nextEvents = [
+      { type: 'correction', correction: { original: 'Câu gõ', corrected: 'Sửa thật', explanation: 'Thật' } },
+      { type: 'done', turnId: '00000000-0000-4000-8000-000000000005', reply: 'Phản hồi thật', completedTasks: [], mock: false, newWords: [] },
+    ];
+    await act(async () => {
+      api.send(user.text, { existing: user });
+      await new Promise(resolve => setTimeout(resolve, 25));
+    });
+    expect(MockXHR.lastBody?.history).toEqual([]);
+    expect(api.conversation.messages).toHaveLength(2);
+    expect(api.conversation.messages[0].id).toBe(user.id);
+    expect(api.conversation.messages[0].failure).toBeUndefined();
+    expect(api.conversation.messages[0].correction?.corrected).toBe('Sửa thật');
+    expect(api.conversation.messages[1]).toMatchObject({ role: 'tutor', text: 'Phản hồi thật', mock: false });
+    expect(api.conversation.turnsSince).toBe(1);
+  });
+
 });
