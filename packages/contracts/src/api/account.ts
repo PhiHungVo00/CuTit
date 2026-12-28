@@ -206,6 +206,9 @@ export const CurrentPasswordSchema = z.string().min(1).max(PASSWORD_MAX);
 export const EmailStartRequestSchema = z.object({ email: EmailSchema, currentPassword: CurrentPasswordSchema });
 export const EmailVerifyRequestSchema = z.object({ email: EmailSchema, code: OtpCodeSchema });
 
+/** GET /v1/auth/recovery-options — chỉ năng lực cấu hình chung, không phải kết quả gửi thư hay thông tin tài khoản. */
+export const PasswordRecoveryOptionsResponseSchema = z.object({ emailResetAvailable: z.boolean() }).strict();
+
 // POST /v1/auth/password/forgot (luôn 202, không lộ)
 export const PasswordForgotRequestSchema = z.object({ usernameOrEmail: z.string().trim().min(1).max(254) });
 // POST /v1/auth/password/reset-email
