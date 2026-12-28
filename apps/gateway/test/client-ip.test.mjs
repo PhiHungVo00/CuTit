@@ -1,5 +1,11 @@
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { encodeWav } from '@vietlearning/audio-dsp';
+import { ttsCacheKey } from '../dist/cache/TTSCacheProxy.js';
+import { FileAudioStore } from '../dist/services/tts/audioStore.js';
 import { test } from 'node:test';
 import { eq } from 'drizzle-orm';
 import { schema } from '../dist/db/client.js';
@@ -218,17 +224,37 @@ test('đăng nhập quản trị và TOTP gom giới hạn IP theo /64 nhưng nh
 });
 
 test('khách ẩn danh anon:<ip> (AUTH_REQUIRED=false) gom hạn mức theo /64', async (t) => {
-  const app = await makeApp({ AUTH_REQUIRED: 'false', MAX_TTS_CHARS_PER_DAY: '5' });
-  t.after(() => app.close());
+  const root = await mkdtemp(join(tmpdir(), 'cutit-client-ip-tts-'));
+  let app;
+  t.after(async () => {
+    try { await app?.close(); } finally { await rm(root, { recursive: true, force: true }); }
+  });
+  const audio = join(root, 'audio');
+  const store = new FileAudioStore(audio);
+  const wav = new Uint8Array(encodeWav(new Float32Array(1600).fill(0.1), 16000));
+  // Tệp WAV kiểm thử có sẵn cho cả ba câu: không phụ thuộc nhà cung cấp hay tính phí khi 503.
+  for (const text of ['aaaa', 'bb', 'cc']) {
+    await store.write(ttsCacheKey({ text, voiceId: 'vi-VN-Standard-A', speed: 1, dialect: 'north' }), wav);
+  }
+  app = await makeApp({
+    AUTH_REQUIRED: 'false', MAX_TTS_CHARS_PER_DAY: '5', PGLITE_DIR: 'memory://',
+    TTS_PROVIDER: 'none', TTS_AUDIO_DIR: audio, BLOB_DIR: join(root, 'blob'), MEDIA_DIR: join(root, 'media')
+  }, { tts: null });
   const synth = (remoteAddress, text) =>
     app.inject({ method: 'POST', url: '/v1/speech/synthesize', remoteAddress, payload: { text, dialect: 'north' } });
+  const assertAudio = async (res) => {
+    assert.equal(res.statusCode, 200);
+    const file = await app.inject({ url: new URL(res.json().audioUrl).pathname });
+    assert.equal(file.statusCode, 200);
+    assert.deepEqual(file.rawPayload, Buffer.from(wav));
+  };
 
   // 4 ký tự từ V6_A rồi 2 ký tự từ V6_B (cùng /64) => vượt hạn mức 5 => 429; V6_OTHER còn nguyên hạn mức
   const r1 = await synth(V6_A, 'aaaa');
-  assert.notEqual(r1.statusCode, 429);
+  await assertAudio(r1);
   const r2 = await synth(V6_B, 'bb');
   assert.equal(r2.statusCode, 429);
   assert.equal(r2.json().error, 'quota_exceeded');
   const r3 = await synth(V6_OTHER, 'cc');
-  assert.notEqual(r3.statusCode, 429);
+  await assertAudio(r3);
 });
