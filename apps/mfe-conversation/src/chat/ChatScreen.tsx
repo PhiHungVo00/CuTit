@@ -8,7 +8,8 @@ import { ChatHeader, useTutorCall } from './ChatHeader';
 import { Composer } from './Composer';
 import type { ConversationRow } from './HistorySheet';
 import { MessageBubble } from './MessageBubble';
-import { useChatSession, type ChatMessage, type ChatPersistence } from './useChatSession';
+import { useChatSession, type ChatMessage } from './useChatSession';
+import { createChatPersistence, type ChatPersistence } from './persistence';
 import { useFollowReply } from './useFollowReply';
 import { useT } from '../i18n';
 
@@ -122,11 +123,11 @@ function ChatSession({ opened, mod, onNavigate, onNewChat, photoStudy }: { photo
       return (creating.current ??= mod.createConversation({ scenarioId: opened.scenarioId })
         .then((c) => (convId.current = c.id)).finally(() => { creating.current = undefined; }));
     };
-    return {
+    return createChatPersistence({
       appendMessage: async (m) => mod.appendMessage({ ...m, conversationId: await ensure() }),
       promoteFailedUser: async (id) => mod.promoteFailedUser(await ensure(), id),
       setSummary: async (s) => mod.setSummary(await ensure(), s)
-    };
+    }, opened.messages);
   }, [mod, opened.scenarioId]);
 
   const session = useChatSession({ scenarioId: opened.scenarioId, initialMessages: opened.messages, initialSummary: opened.summary, initialTurnsSinceSummary: opened.turnsSince, store: persistence, interactive: true });

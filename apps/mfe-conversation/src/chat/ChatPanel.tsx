@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { canOpenAppSettings, openAppSettings } from '@vietlearning/native';
 import { useLearner } from '@vietlearning/state';
-import { Button, CuTit, Icon } from '@vietlearning/ui';
-import { SlowListen, say as sayAt } from '../listen';
+import { Button, CuTit } from '@vietlearning/ui';
+import { ListenControls } from '../listen';
 import { VoiceConsent } from './VoiceConsent';
 import { AgentBlockView } from './AgentBlockView';
 import type { useChatSession } from './useChatSession';
@@ -13,7 +13,6 @@ import { useFollowReply } from './useFollowReply';
 type Session = ReturnType<typeof useChatSession>;
 
 const BASE = 0.95;
-const say = (text: string) => sayAt(text, BASE);
 
 const BUSY_STATES = new Set(['UPLOADING', 'STREAMING', 'PLAYING']);
 
@@ -100,13 +99,7 @@ export function ChatPanel({ session, placeholder, emptyHint, tutorName, avatar =
                 </p>
               </div>
               {!m.pending && m.text && (
-                <div className="flex gap-2 self-start">
-                  <Button variant="secondary" onClick={() => void say(m.text)}>
-                    <Icon name="loa" size={18} />
-                    {t('listen')}
-                  </Button>
-                  <SlowListen text={m.text} base={BASE} className="min-h-11 min-w-11 rounded-xl border border-line bg-surface-2 px-3 text-base" />
-                </div>
+                <ListenControls text={m.text} base={BASE} />
               )}
               {m.blocks?.map((b) => <AgentBlockView key={b.id} block={b} />)}
               </div>
