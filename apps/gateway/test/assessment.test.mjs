@@ -155,19 +155,50 @@ test('POST /v1/speech/assess: STT giả => chấm thật; STT không nhận expe
   await app.close();
 });
 
-test('POST /v1/speech/assess: không STT => mock; thiếu expectedText => 400', async () => {
-  const app = await makeApp({}, { stt: null, llm: null });
+test('POST /v1/speech/assess: không STT => 503 không trừ hạn mức; thiếu expectedText => 400', async () => {
+  const app = await makeApp({}, { stt: null, sttConsent4: null, llm: null });
   const { headers } = await guest(app);
   const ok = multipart([
     { name: 'audio', filename: 's.wav', type: 'audio/wav', data: wav },
     { name: 'expectedText', data: 'Xin chào' }
   ]);
   const res = await app.inject({ method: 'POST', url: '/v1/speech/assess', payload: ok.payload, headers: { ...headers, ...ok.headers } });
-  assert.equal(res.statusCode, 200, res.body);
-  assert.equal(res.json().mock, true);
+  assert.equal(res.statusCode, 503, res.body);
+  const body = res.json();
+  assert.equal(body.error, 'llm_busy');
+  for (const field of ['mock', 'score', 'transcript', 'words']) assert.ok(!(field in body), field);
+  const mp = multipart([{ name: 'audio', filename: 's.wav', type: 'audio/wav', data: wav }]);
+  const noTranscript = await app.inject({ method: 'POST', url: '/v1/speech/transcribe', payload: mp.payload, headers: { ...headers, ...mp.headers } });
+  assert.equal(noTranscript.statusCode, 503, noTranscript.body);
+  assert.equal(noTranscript.json().error, 'llm_busy');
+  for (const field of ['mock', 'text', 'confidence', 'words']) assert.ok(!(field in noTranscript.json()), field);
+  const quota = await app.inject({ method: 'GET', url: '/v1/quota', headers });
+  assert.equal(quota.statusCode, 200, quota.body);
+  assert.equal(quota.json().sttSeconds.used, 0);
   const missing = multipart([{ name: 'audio', filename: 's.wav', type: 'audio/wav', data: wav }]);
   const bad = await app.inject({ method: 'POST', url: '/v1/speech/assess', payload: missing.payload, headers: { ...headers, ...missing.headers } });
   assert.equal(bad.statusCode, 400);
   assert.equal(bad.json().error, 'missing_expected_text');
   await app.close();
+});
+
+test('POST /v1/speech/assess: nguồn STT trả lời rỗng vẫn là kết quả thật, điểm 0', async () => {
+  let calls = 0;
+  const stt = { name: 'silent-test-stt', async transcribe() { calls++; return { text: '', confidence: 1, tokens: 0 }; } };
+  const app = await makeApp({}, { stt, sttConsent4: null, llm: null });
+  try {
+    const { headers } = await guest(app);
+    const mp = multipart([
+      { name: 'audio', filename: 's.wav', type: 'audio/wav', data: wav },
+      { name: 'expectedText', data: 'Xin chào' }
+    ]);
+    const res = await app.inject({ method: 'POST', url: '/v1/speech/assess', payload: mp.payload, headers: { ...headers, ...mp.headers } });
+    assert.equal(res.statusCode, 200, res.body);
+    const body = AssessResponseSchema.parse(res.json());
+    assert.equal(body.mock, false);
+    assert.equal(body.transcript, '');
+    assert.equal(body.score, 0);
+    assert.ok(body.words.every(w => w.status === 'missing'));
+    assert.equal(calls, 1);
+  } finally { await app.close(); }
 });
