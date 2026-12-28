@@ -85,6 +85,41 @@ def local_listener(text, pid):
     return sorted(endpoints)[0]
 
 
+def discovery_path(reply, discovery, pid, uid_runtime=None):
+    # Android Emulator's official ADB console returns its own file path followed by OK.
+    # Never list directories or print the returned path. Only the exact verified QEMU PID,
+    # isolated runtime root (or the documented uid-private Linux runtime), and safe file.
+    require(0 < len(reply) <= 4096, 'discovery-command')
+    try:
+        lines = reply.decode('utf-8').splitlines()
+    except UnicodeError:
+        raise GuardFailure('discovery-command') from None
+    require(len(lines) == 2 and lines[1] == 'OK' and bool(lines[0]), 'discovery-command')
+    path = Path(lines[0])
+    require(path.is_absolute() and path.name in (f'pid_{pid}.ini', f'pid_{pid}_info.ini'),
+            'discovery-path')
+    runtime = uid_runtime if uid_runtime is not None else Path('/run/user') / str(os.getuid())
+    roots = {discovery: discovery, discovery / 'avd/running': discovery,
+             runtime / 'avd/running': runtime}
+    root = roots.get(path.parent)
+    require(root is not None, 'discovery-path')
+    try:
+        root_meta = root.stat()
+        require(root.resolve(strict=True) == root and stat.S_ISDIR(root_meta.st_mode) and
+                root_meta.st_uid == os.getuid() and not root_meta.st_mode & 0o077, 'discovery-private')
+        # No symlink in either nested directory, no non-owner write permission.
+        parent = path.parent
+        while parent != root:
+            meta = parent.stat()
+            require(parent.resolve(strict=True) == parent and stat.S_ISDIR(meta.st_mode) and
+                    meta.st_uid == os.getuid() and not meta.st_mode & 0o022, 'discovery-private')
+            parent = parent.parent
+        require(path.resolve(strict=True) == path and path.is_file(), 'discovery-file')
+    except OSError:
+        raise GuardFailure('discovery-file') from None
+    return path
+
+
 def ci_endpoint():
     require(os.environ.get('GITHUB_ACTIONS') == 'true' and os.environ.get('ANDROID_SERIAL') == 'emulator-5554', 'ci-only')
     temp = Path(os.environ['RUNNER_TEMP']).resolve(strict=True)
@@ -107,12 +142,19 @@ def ci_endpoint():
     require(b'cutit-rn-smoke' in name.splitlines(), 'ci-serial')
     uid = subprocess.check_output([str(sdk / 'platform-tools/adb'), '-s', 'emulator-5554', 'shell', 'id', '-u'], timeout=5, stderr=subprocess.DEVNULL)
     require(uid.strip() == b'2000', 'guest-not-normal-shell')
-    paths = [discovery / 'avd/running' / f'pid_{pid}.ini', discovery / 'avd/running' / f'pid_{pid}_info.ini']
-    found = [p for p in paths if p.is_file() and p.resolve() == p]
-    require(len(found) == 1, 'discovery-file')
-    token = parse_discovery(fixed_read(found[0]), expected_avd)
+    # Verify the exact owned loopback listener before ever opening its token file.
     listeners = subprocess.check_output(['ss', '-H', '-ltnp', f'sport = :{PORT}'], text=True, timeout=5, stderr=subprocess.DEVNULL)
-    return local_listener(listeners, pid), token
+    endpoint = local_listener(listeners, pid)
+    print('SMOKE_VIRTUAL_MIC ownedLoopback=true', flush=True)
+    try:
+        reply = subprocess.check_output([str(sdk / 'platform-tools/adb'), '-s', 'emulator-5554',
+                                         'emu', 'avd', 'discoverypath'], timeout=5, stderr=subprocess.DEVNULL)
+    except (subprocess.SubprocessError, OSError):
+        raise GuardFailure('discovery-command') from None
+    path = discovery_path(reply, discovery, pid)
+    token = parse_discovery(fixed_read(path), expected_avd)
+    print('SMOKE_VIRTUAL_MIC exactDiscoveryFile=true', flush=True)
+    return endpoint, token
 
 
 def pcm_rms(data):

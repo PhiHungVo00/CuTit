@@ -34,14 +34,16 @@ export function ForcedUpdate({
   }, [percent]);
 
   const allow = card?.kind === 'allow' ? card : null;
+  const metered = card?.kind === 'metered' ? card : null;
+  const ready = card?.kind === 'ready' ? card : null;
   const downloading = percent === null ? null : t('downloading', { percent });
   const webApplying = !allow && percent === null && applying ? t('webApplying') : null;
 
   return (
     <UpdateDialog
       required
-      stage={allow ? 'allow' : downloading ? 'downloading' : webApplying ? 'applying' : 'forced'}
-      title={t(allow ? 'apkAllowTitle' : 'forcedTitle')}
+      stage={allow ? 'allow' : metered ? 'metered' : ready ? 'ready' : downloading ? 'downloading' : webApplying ? 'applying' : 'forced'}
+      title={allow ? t('apkAllowTitle') : metered ? t('apkMeteredAsk', { size: metered.sizeMb }) : ready ? t('apkReadyTitle', { version: ready.version }) : t('forcedTitle')}
       description={
         allow ? (
           <InstallPermission />
@@ -51,14 +53,15 @@ export function ForcedUpdate({
       }
       actions={
         <>
+          {metered ? <UpdateAction secondary label={t('apkWaitWifi')} run={metered.waitWifi} /> : null}
           {card?.kind === 'failed' && card.openPage ? (
             <UpdateAction secondary label={t('apkOpenPage')} run={card.openPage} />
           ) : null}
           <UpdateAction
             testID="update-forced-btn"
             disabled={(percent !== null && !stalled) || Boolean(webApplying)}
-            label={t(allow ? 'apkAllowAction' : 'forcedAction')}
-            run={allow ? allow.openSettings : onUpdate}
+            label={t(allow ? 'apkAllowAction' : metered ? 'apkMeteredYes' : ready ? 'apkInstall' : 'forcedAction')}
+            run={allow ? allow.openSettings : metered ? metered.downloadNow : ready ? ready.install : card?.kind === 'failed' ? card.retry : onUpdate}
           />
         </>
       }

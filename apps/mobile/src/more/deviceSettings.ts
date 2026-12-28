@@ -140,8 +140,11 @@ export function useReduceMotion() {
   return reducedMotion || system;
 }
 
-export async function updateDeviceSettings(patch: Partial<DeviceSettings>) {
+export async function updateDeviceSettings(patch: Partial<DeviceSettings>, commitIf?: () => boolean) {
   await ready;
+  // Scoped callers may revoke a pending consent before this asynchronous store
+  // becomes ready. Check at the actual mutation boundary, not after it.
+  if (commitIf && !commitIf()) return;
   const nextVolume =
     patch.musicVolume !== undefined
       ? Math.max(0, Math.min(1, patch.musicVolume))

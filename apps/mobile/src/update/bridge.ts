@@ -21,11 +21,10 @@ export function onUpdateRequired(listener: Listener): () => void {
 
 export function notifyUpdateRequired(info: { minBuild: number; channel?: string }): void {
   if (!Number.isSafeInteger(info.minBuild) || info.minBuild < 0) return;
-  const channel: RnAppChannel =
-    info.channel === 'web' || info.channel === 'play' || info.channel === 'apk' || info.channel === 'rn'
-      ? info.channel
-      : APP_CHANNEL;
-  const normalized: UpdateRequiredInfo = { minBuild: info.minBuild, channel };
+  // This bridge belongs to the RN app. Never reinterpret another distribution
+  // channel (or an unrecognized value) as a production RN update requirement.
+  if (info.channel !== APP_CHANNEL) return;
+  const normalized: UpdateRequiredInfo = { minBuild: info.minBuild, channel: APP_CHANNEL };
   pending = normalized;
   for (const listener of [...listeners]) {
     try {
@@ -38,7 +37,7 @@ export function notifyUpdateRequired(info: { minBuild: number; channel?: string 
 
 export function handleUpdateRequiredBody(details: unknown): boolean {
   const parsed = RnUpdateRequiredErrorSchema.safeParse(details);
-  if (!parsed.success) return false;
+  if (!parsed.success || parsed.data.channel !== APP_CHANNEL) return false;
   notifyUpdateRequired({ minBuild: parsed.data.minBuild, channel: parsed.data.channel });
   return true;
 }

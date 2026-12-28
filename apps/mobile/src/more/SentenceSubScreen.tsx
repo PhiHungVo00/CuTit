@@ -1,4 +1,4 @@
-import { recordLearningAttempt } from '../lesson/learningStore';
+import { getDueCards, getLearningState, recordLearningAttempt, useLearningReady, useLearningState, type LearningState } from '../lesson/learningStore';
 import { playSample } from '../audio/playSample';
 /**
  * Màn Ghép câu (`/ghep-cau`) — dựng theo web `SentenceBuilderScreen.tsx`
@@ -6,7 +6,9 @@ import { playSample } from '../audio/playSample';
  * dùng trực tiếp thuật toán A8 `checkSentenceOrder` từ `@vietlearning/contracts/a8`
  * và ảnh mẫu `_ref/06-ghep-cau.png`.
  */
-import { useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { contentRevision, subscribeContent } from '../content/source';
+import { getSentenceItems } from '../../../../packages/content/src/source';
 import {
   Image,
   Pressable,
@@ -25,7 +27,7 @@ import { theme } from '../theme';
 import { practiceMessages } from '../i18n/lesson';
 import { useUiLanguage } from '../i18n';
 import { MoreBackButton, MoreZoneHeader } from './MoreParts';
-import { SENTENCE_BANK, type SentenceBankItem } from './practiceData';
+import type { SentenceBankItem } from './practiceData';
 import type { SubRouteProps } from './index';
 
 const baNamImage = require('../assets/ba-nam.webp');
@@ -77,10 +79,12 @@ function SentenceExercise({
   item,
   seed,
   onNext,
+  revision,
 }: {
   item: SentenceBankItem;
   seed: number;
   onNext: () => void;
+  revision: number;
 }) {
   const t = practiceMessages.useT();
   const lang = useUiLanguage();
@@ -114,7 +118,7 @@ function SentenceExercise({
 
   const lastChecked = useRef<number[] | null>(null);
   const check = () => {
-    if (lastChecked.current === placed || placed.length !== item.tokens.length) return;
+    if (contentRevision() !== revision || lastChecked.current === placed || placed.length !== item.tokens.length) return;
     lastChecked.current = placed;
     const r = checkSentenceOrder(
       item as unknown as SentenceItem,
@@ -140,6 +144,7 @@ function SentenceExercise({
         {t('levelTag', { topic: item.topic.toUpperCase(), level: item.level }).toUpperCase()}
       </Text>
       <Text style={styles.question}>{item.translation}</Text>
+      {!item.reviewed && <Text style={styles.eyebrow}>{t('unreviewed')}</Text>}
 
       {/* Khối lời nhắn Bà Năm (.encounter) */}
       <View style={styles.encounter}>
@@ -343,14 +348,27 @@ function SentenceExercise({
   );
 }
 
+/** Same queue as Web: existing due SRS references first, then published
+ * learner-visible sentences up to actual learner level + 1. */
+export function buildSentenceQueue(learning: LearningState, items = getSentenceItems()): SentenceBankItem[] {
+  const level = learning.onboarding?.level ?? 1;
+  const due = getDueCards(learning.srs).filter(c => c.itemRef.startsWith('sentence:'))
+    .map(c => items.find(s => `sentence:${s.id}` === c.itemRef))
+    .filter((s): s is SentenceBankItem => Boolean(s));
+  return [...due, ...items.filter(s => s.level <= Math.max(1, level + 1) && !due.includes(s))];
+}
+
 export function SentenceSubScreen({ onBack }: SubRouteProps) {
   const t = practiceMessages.useT();
-  // level mặc định = 1 => lọc level <= 2 (59/60 câu, khớp _ref/06-ghep-cau.png)
-  const queue = useMemo(() => SENTENCE_BANK.filter(s => s.level <= 2), []);
+  const language = useUiLanguage();
+  const ready = useLearningReady();
+  const level = useLearningState().onboarding?.level;
+  const revision = useSyncExternalStore(subscribeContent, contentRevision, contentRevision);
+  const queue = useMemo(() => ready ? buildSentenceQueue(getLearningState()) : [], [level, revision, ready]);
   const [index, setIndex] = useState(0);
-  const item = queue[index % queue.length];
-  const pos = (index % queue.length) + 1;
-  const pct = (pos / queue.length) * 100;
+  const item = queue.length ? queue[index % queue.length] : undefined;
+  const pos = queue.length ? (index % queue.length) + 1 : 0;
+  const pct = queue.length ? (pos / queue.length) * 100 : 0;
 
   return (
     <ScrollView
@@ -373,7 +391,7 @@ export function SentenceSubScreen({ onBack }: SubRouteProps) {
           label={t('practiceLink')}
           onPress={onBack}
         />
-        <View style={styles.progressCol}>
+        {item ? <View style={styles.progressCol}>
           <Text style={styles.progressLabel}>
             {t('sentenceIntro', { i: pos, n: queue.length })}
           </Text>
@@ -385,15 +403,18 @@ export function SentenceSubScreen({ onBack }: SubRouteProps) {
           >
             <View style={[styles.meterFill, { width: `${pct}%` }]} />
           </View>
-        </View>
+        </View> : null}
       </View>
 
-      <SentenceExercise
-        key={`${item.id}-${index}`}
+      {item ? <SentenceExercise
+        key={`${revision}-${item.id}-${index}`}
         item={item}
         seed={index + 7}
-        onNext={() => setIndex(i => i + 1)}
-      />
+        revision={revision}
+        onNext={() => { if (contentRevision() === revision) setIndex(i => i + 1); }}
+      /> : <Text style={styles.placeholder}>{ready
+        ? language === 'en' ? 'No published practice content is available.' : 'Chưa có nội dung luyện tập đã phát hành.'
+        : language === 'en' ? 'Loading…' : 'Đang tải…'}</Text>}
     </ScrollView>
   );
 }

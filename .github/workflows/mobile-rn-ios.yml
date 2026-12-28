@@ -114,11 +114,13 @@ jobs:
           /usr/bin/plutil -lint "$ENTITLEMENTS"
           if ruby -rxcodeproj -e '' 2>/dev/null; then
             ruby "$GITHUB_WORKSPACE/.github/rn-ios/prepare-tests.rb" "$GITHUB_WORKSPACE/.github/rn-ios/RnStartupTests.swift" "$ENTITLEMENTS" \
-              "$GITHUB_WORKSPACE/.github/rn-ios/CuTitSocialMediaTests.m" "$GITHUB_WORKSPACE/apps/mobile/ios/BeCuTit/CuTitSocialMediaFiles.m"
+              "$GITHUB_WORKSPACE/.github/rn-ios/CuTitSocialMediaTests.m" "$GITHUB_WORKSPACE/apps/mobile/ios/BeCuTit/CuTitSocialMediaFiles.m" \
+              "$GITHUB_WORKSPACE/.github/rn-ios/CuTitLiveMediaTests.m" "$GITHUB_WORKSPACE/apps/mobile/ios/BeCuTit/CuTitLiveMediaIO.m"
           else
             GEM_HOME="$(brew --prefix cocoapods)/libexec" "$(brew --prefix ruby)/bin/ruby" \
               "$GITHUB_WORKSPACE/.github/rn-ios/prepare-tests.rb" "$GITHUB_WORKSPACE/.github/rn-ios/RnStartupTests.swift" "$ENTITLEMENTS" \
-              "$GITHUB_WORKSPACE/.github/rn-ios/CuTitSocialMediaTests.m" "$GITHUB_WORKSPACE/apps/mobile/ios/BeCuTit/CuTitSocialMediaFiles.m"
+              "$GITHUB_WORKSPACE/.github/rn-ios/CuTitSocialMediaTests.m" "$GITHUB_WORKSPACE/apps/mobile/ios/BeCuTit/CuTitSocialMediaFiles.m" \
+              "$GITHUB_WORKSPACE/.github/rn-ios/CuTitLiveMediaTests.m" "$GITHUB_WORKSPACE/apps/mobile/ios/BeCuTit/CuTitLiveMediaIO.m"
           fi
 
       - name: Khởi động Gateway thật trong RAM (localhost)
@@ -184,6 +186,28 @@ jobs:
               throw new Error("Native social media XCTest count/result mismatch");
             }
             console.log("RN_NATIVE_SOCIAL_MEDIA tests=3 passed=3 failed=0 skipped=0 expectedFailures=0");
+          '
+
+      - name: XCTest xử lý âm thanh và khung hình Live thật (fixture không dùng provider)
+        if: ${{ !cancelled() && steps.ios-simulator-preflight.outcome == 'success' && steps.ios-test-prep.outcome == 'success' }}
+        working-directory: apps/mobile/ios
+        run: |
+          set -euo pipefail
+          UDID="${IOS_SIMULATOR_UDID:?Thiếu Simulator đã kiểm ở bước preflight}"
+          xcrun simctl bootstatus "$UDID" -b
+          RESULT="$RUNNER_TEMP/rn-ios-live-media.xcresult"
+          xcodebuild -workspace BeCuTit.xcworkspace -scheme RnLiveMediaTests -configuration Debug \
+            -destination "platform=iOS Simulator,id=$UDID" -parallel-testing-enabled NO \
+            -only-testing:RnLiveMediaTests/CuTitLiveMediaTests \
+            -derivedDataPath "$RUNNER_TEMP/rn-ios-live-media-dd" -resultBundlePath "$RESULT" \
+            CODE_SIGN_IDENTITY=- test
+          # Chỉ fixture chuyển đổi/render/encode thật. Không khẳng định mic/camera/speaker vật lý.
+          xcrun xcresulttool get test-results summary --path "$RESULT" | node -e '
+            const s = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
+            if (s.result !== "Passed" || s.totalTestCount !== 5 || s.passedTests !== 5 || s.failedTests !== 0 || s.skippedTests !== 0 || s.expectedFailures !== 0) {
+              throw new Error("Native Live media XCTest count/result mismatch");
+            }
+            console.log("RN_NATIVE_LIVE_MEDIA tests=5 passed=5 failed=0 skipped=0 expectedFailures=0");
           '
 
       - name: Chỉ in mã trạng thái auth thử khi thất bại

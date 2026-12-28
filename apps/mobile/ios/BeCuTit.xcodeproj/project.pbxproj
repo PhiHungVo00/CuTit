@@ -29,6 +29,13 @@
 		94AC106A2C1234510013C001 /* CuTitSocialMediaFiles.m in Sources */ = {isa = PBXBuildFile; fileRef = 94AC106A2C1234510013C002 /* CuTitSocialMediaFiles.m */; };
 		94AC106A2C1234510013C003 /* CuTitMediaPicker.m in Sources */ = {isa = PBXBuildFile; fileRef = 94AC106A2C1234510013C004 /* CuTitMediaPicker.m */; };
 		94AC106A2C1234510013C005 /* CuTitOutboxMedia.m in Sources */ = {isa = PBXBuildFile; fileRef = 94AC106A2C1234510013C006 /* CuTitOutboxMedia.m */; };
+		94AC106A2C1234510013D001 /* CuTitLiveMediaIO.m in Sources */ = {isa = PBXBuildFile; fileRef = 94AC106A2C1234510013D002 /* CuTitLiveMediaIO.m */; };
+		94AC106A2C1234510013D003 /* CuTitLiveMedia.m in Sources */ = {isa = PBXBuildFile; fileRef = 94AC106A2C1234510013D004 /* CuTitLiveMedia.m */; };
+		94AC106A2C1234510013D010 /* AVFoundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 94AC106A2C1234510013D011 /* AVFoundation.framework */; };
+		94AC106A2C1234510013D012 /* CoreImage.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 94AC106A2C1234510013D013 /* CoreImage.framework */; };
+		94AC106A2C1234510013D014 /* CoreVideo.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 94AC106A2C1234510013D015 /* CoreVideo.framework */; };
+		94AC106A2C1234510013D016 /* ImageIO.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 94AC106A2C1234510013D017 /* ImageIO.framework */; };
+		94AC106A2C1234510013D018 /* QuartzCore.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 94AC106A2C1234510013D019 /* QuartzCore.framework */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -61,6 +68,14 @@
 		94AC106A2C1234510013C004 /* CuTitMediaPicker.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = BeCuTit/CuTitMediaPicker.m; sourceTree = "<group>"; };
 		94AC106A2C1234510013C006 /* CuTitOutboxMedia.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = BeCuTit/CuTitOutboxMedia.m; sourceTree = "<group>"; };
 		94AC106A2C1234510013C007 /* CuTitSocialMediaFiles.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = BeCuTit/CuTitSocialMediaFiles.h; sourceTree = "<group>"; };
+		94AC106A2C1234510013D002 /* CuTitLiveMediaIO.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = BeCuTit/CuTitLiveMediaIO.m; sourceTree = "<group>"; };
+		94AC106A2C1234510013D004 /* CuTitLiveMedia.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = BeCuTit/CuTitLiveMedia.m; sourceTree = "<group>"; };
+		94AC106A2C1234510013D005 /* CuTitLiveMediaIO.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = BeCuTit/CuTitLiveMediaIO.h; sourceTree = "<group>"; };
+		94AC106A2C1234510013D011 /* AVFoundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = AVFoundation.framework; path = System/Library/Frameworks/AVFoundation.framework; sourceTree = SDKROOT; };
+		94AC106A2C1234510013D013 /* CoreImage.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = CoreImage.framework; path = System/Library/Frameworks/CoreImage.framework; sourceTree = SDKROOT; };
+		94AC106A2C1234510013D015 /* CoreVideo.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = CoreVideo.framework; path = System/Library/Frameworks/CoreVideo.framework; sourceTree = SDKROOT; };
+		94AC106A2C1234510013D017 /* ImageIO.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = ImageIO.framework; path = System/Library/Frameworks/ImageIO.framework; sourceTree = SDKROOT; };
+		94AC106A2C1234510013D019 /* QuartzCore.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = QuartzCore.framework; path = System/Library/Frameworks/QuartzCore.framework; sourceTree = SDKROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -69,6 +84,11 @@
 			buildActionMask = 2147483647;
 			files = (
 				0C80B921A6F3F58F76C31292 /* libPods-BeCuTit.a in Frameworks */,
+				94AC106A2C1234510013D010 /* AVFoundation.framework in Frameworks */,
+				94AC106A2C1234510013D012 /* CoreImage.framework in Frameworks */,
+				94AC106A2C1234510013D014 /* CoreVideo.framework in Frameworks */,
+				94AC106A2C1234510013D016 /* ImageIO.framework in Frameworks */,
+				94AC106A2C1234510013D018 /* QuartzCore.framework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -88,6 +108,9 @@
 				94AC106A2C1234510013C006 /* CuTitOutboxMedia.m */,
 				94AC106A2C1234510013C004 /* CuTitMediaPicker.m */,
 				94AC106A2C1234510013C002 /* CuTitSocialMediaFiles.m */,
+				94AC106A2C1234510013D002 /* CuTitLiveMediaIO.m */,
+				94AC106A2C1234510013D004 /* CuTitLiveMedia.m */,
+				94AC106A2C1234510013D005 /* CuTitLiveMediaIO.h */,
 				761780EC2CA45674006654EE /* AppDelegate.swift */,
 				761780EE2CA45674006654EF /* SceneDelegate.swift */,
 				13B07FB61A68108700A75B9A /* Info.plist */,
@@ -110,6 +133,11 @@
 			isa = PBXGroup;
 			children = (
 				ED297162215061F000B7C4FE /* JavaScriptCore.framework */,
+				94AC106A2C1234510013D011 /* AVFoundation.framework */,
+				94AC106A2C1234510013D013 /* CoreImage.framework */,
+				94AC106A2C1234510013D015 /* CoreVideo.framework */,
+				94AC106A2C1234510013D017 /* ImageIO.framework */,
+				94AC106A2C1234510013D019 /* QuartzCore.framework */,
 				5DCACB8F33CDC322A6C60F78 /* libPods-BeCuTit.a */,
 			);
 			name = Frameworks;
@@ -316,6 +344,8 @@
 				94AC106A2C1234510013C005 /* CuTitOutboxMedia.m in Sources */,
 				94AC106A2C1234510013C003 /* CuTitMediaPicker.m in Sources */,
 				94AC106A2C1234510013C001 /* CuTitSocialMediaFiles.m in Sources */,
+				94AC106A2C1234510013D001 /* CuTitLiveMediaIO.m in Sources */,
+				94AC106A2C1234510013D003 /* CuTitLiveMedia.m in Sources */,
 				94AC106A2C1234510013A003 /* CuTitRecord.m in Sources */,
 				761780ED2CA45674006654EE /* AppDelegate.swift in Sources */,
 				761780EF2CA45674006654EF /* SceneDelegate.swift in Sources */,

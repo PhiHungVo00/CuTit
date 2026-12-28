@@ -6,7 +6,9 @@ import { playSample } from '../audio/playSample';
  * + `HonorificExplorerDrawer.tsx` (`packages/ui/src/cu/cu-know.css`)
  * và ảnh mẫu `_ref/03-xung-ho.png`.
  */
-import { useMemo, useState } from 'react';
+import { useMemo, useState, useSyncExternalStore } from 'react';
+import { getHonorificPairs } from '../../../../packages/content/src/honorifics/HonorificInterpreter';
+import { contentRevision, subscribeContent } from '../content/source';
 import {
   Image,
   Modal,
@@ -36,7 +38,6 @@ import {
 } from './honorificModel';
 import {
   CAST_IMAGES,
-  HONORIFIC_PAIRS_20,
   foldVietnamese,
   type HonorificPairItem,
 } from './moreData';
@@ -58,7 +59,7 @@ const DRAWER_CATEGORIES = [
   { id: 'civic', label: 'Công sở' },
 ] as const;
 
-const PAIR_SEARCH_INDEX = HONORIFIC_PAIRS_20.map(pair => ({
+const pairSearchIndex = (pairs: readonly HonorificPairItem[]) => pairs.map(pair => ({
   pair,
   haystack: foldVietnamese(
     [
@@ -151,12 +152,15 @@ export function HonorificSubScreen({ onBack }: SubRouteProps) {
   const [pairCategory, setPairCategory] =
     useState<(typeof DRAWER_CATEGORIES)[number]['id']>('all');
 
-  const pg = useHonorificPlayground(WHO[0]);
+  const revision = useSyncExternalStore(subscribeContent, contentRevision, contentRevision);
+  const pairs = useMemo(getHonorificPairs, [revision]);
+  const searchIndex = useMemo(() => pairSearchIndex(pairs), [pairs]);
+  const pg = useHonorificPlayground(WHO[0], pairs);
   const { state, result } = pg;
 
   const applyWho = (w: (typeof WHO)[number]) => {
     const pair = w.pairId
-      ? HONORIFIC_PAIRS_20.find(p => p.id === w.pairId)
+      ? pairs.find(p => p.id === w.pairId)
       : undefined;
     if (pair) {
       pg.applyPair(pair, w.partner);
@@ -199,16 +203,17 @@ export function HonorificSubScreen({ onBack }: SubRouteProps) {
 
   const drawerPairs = useMemo(() => {
     const q = foldVietnamese(pairQuery.trim());
-    return PAIR_SEARCH_INDEX.filter(
+    return searchIndex.filter(
       ({ pair, haystack }) =>
         (pairCategory === 'all' ||
           pair.category === pairCategory ||
           pair.relation === pairCategory) &&
         (!q || haystack.includes(q)),
     ).map(x => x.pair);
-  }, [pairQuery, pairCategory]);
+  }, [pairQuery, pairCategory, searchIndex]);
 
   const selectPairFromDrawer = (pair: HonorificPairItem) => {
+    if (contentRevision() !== revision) return;
     pg.applyPair(pair);
     setDrawerOpen(false);
   };
@@ -489,12 +494,12 @@ export function HonorificSubScreen({ onBack }: SubRouteProps) {
 
           <View style={styles.quoteBox}>
             <Text style={styles.eyebrow}>{t('oldSaying').toUpperCase()}</Text>
-            <Text style={styles.quoteText}>“{lang === 'en' ? (HONORIFIC_PAIRS_20.find(p => p.id === result.pairId)?.wisdomEn || result.wisdomTip) : result.wisdomTip}”</Text>
+            <Text style={styles.quoteText}>“{lang === 'en' ? (pairs.find(p => p.id === result.pairId)?.wisdomEn || result.wisdomTip) : result.wisdomTip}”</Text>
           </View>
 
           <Text style={styles.meaningText}>
             <Text style={styles.meaningLabel}>{t('meaning')}</Text>
-            {lang === 'en' ? (HONORIFIC_PAIRS_20.find(p => p.id === result.pairId)?.explanationEn || result.explanation) : result.explanation}
+            {lang === 'en' ? (pairs.find(p => p.id === result.pairId)?.explanationEn || result.explanation) : result.explanation}
           </Text>
         </View>
       </ScrollView>

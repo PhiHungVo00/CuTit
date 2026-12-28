@@ -4,7 +4,9 @@ import { playSample } from '../audio/playSample';
  * (`apps/mfe-speech-lab/src/gym/`, `packages/ui/src/cu/cu-start.css`)
  * và ảnh mẫu `_ref/01-phong-thanh.png`.
  */
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { getToneSets, type ToneSet } from '../../../../packages/content/src/pitch/toneSets';
+import { contentRevision, subscribeContent } from '../content/source';
 import {
   Image,
   Pressable,
@@ -20,7 +22,6 @@ import { useUiLanguage } from '../i18n';
 import { theme } from '../theme';
 import {
   CAST_IMAGES,
-  TONE_SETS,
   getToneReference,
   type ToneId,
 } from './moreData';
@@ -50,18 +51,18 @@ const toneNameFor = (id: ToneId, lang: 'vi' | 'en') => {
   return (lang === 'en' ? ref.nameEn : ref.name).toLowerCase();
 };
 
-function MinimalPairs({ seed }: { seed: number }) {
+function MinimalPairs({ seed, sets, revision }: { seed: number; sets: readonly ToneSet[]; revision: number }) {
   const t = toneGymMessages.useT();
   const lang = useUiLanguage();
   const toneName = (id: ToneId) => toneNameFor(id, lang);
   const [i, setI] = useState(0);
-  const q = useMemo(() => minimalPairQuestion(seed + i), [seed, i]);
+  const q = useMemo(() => minimalPairQuestion(seed + i, sets), [seed, i, sets]);
   const [chosen, setChosen] = useState<ToneId | null>(null);
-  const set = TONE_SETS.find(s => s.id === q.setId)!;
+  if (!q) return <Text style={styles.caption}>{lang === 'en' ? 'No published practice content is available.' : 'Chưa có nội dung luyện tập đã phát hành.'}</Text>;
   const isRight = chosen !== null && chosen === q.answer;
 
   const choose = (tone: ToneId) => {
-    if (chosen !== null) return;
+    if (chosen !== null || contentRevision() !== revision) return;
     setChosen(tone);
     recordGymListen(q.answer, tone === q.answer);
   };
@@ -143,7 +144,7 @@ function MinimalPairs({ seed }: { seed: number }) {
           <View style={styles.gymList}>
             {q.options.map(o => (
               <Text key={o.tone} style={styles.gymListItem}>
-                {t('meaning', { word: o.vi, tone: toneName(o.tone), en: set.forms[o.tone]?.en ?? '' })}
+                {t('meaning', { word: o.vi, tone: toneName(o.tone), en: o.en })}
               </Text>
             ))}
           </View>
@@ -169,14 +170,14 @@ function MinimalPairs({ seed }: { seed: number }) {
 
 const ROUND = 10;
 
-function CatchTone({ seed }: { seed: number }) {
+function CatchTone({ seed, sets, revision }: { seed: number; sets: readonly ToneSet[]; revision: number }) {
   const t = toneGymMessages.useT();
   const lang = useUiLanguage();
   const toneName = (id: ToneId) => toneNameFor(id, lang);
   const [game, setGame] = useState(0);
   const round = useMemo(
-    () => catchToneRound(seed + 1000 * game, ROUND),
-    [seed, game],
+    () => catchToneRound(seed + 1000 * game, ROUND, sets),
+    [seed, game, sets],
   );
   const [started, setStarted] = useState(false);
   const [i, setI] = useState(0);
@@ -190,10 +191,10 @@ function CatchTone({ seed }: { seed: number }) {
   const deadline = useRef(0);
   const answeredItem = useRef<number | null>(null);
   const item = round[i];
-  const done = started && i >= ROUND;
+  const done = started && i >= round.length;
 
   const submit = (tone: ToneId | null) => {
-    if (answer || !item || answeredItem.current === i) return;
+    if (answer || !item || answeredItem.current === i || contentRevision() !== revision) return;
     answeredItem.current = i;
     const ok = tone === item.tone;
     setAnswer({ tone, ok });
@@ -203,7 +204,7 @@ function CatchTone({ seed }: { seed: number }) {
   };
 
   useEffect(() => {
-    if (!started || done || answer) return;
+    if (!started || done || answer || !item) return;
     deadline.current = Date.now() + limit;
     setLeft(limit);
     const id = setInterval(() => {
@@ -218,6 +219,8 @@ function CatchTone({ seed }: { seed: number }) {
     return () => clearInterval(id);
   }, [started, i, done, answer, limit, item]);
 
+  if (!round.length) return <Text style={styles.caption}>{lang === 'en' ? 'No published practice content is available.' : 'Chưa có nội dung luyện tập đã phát hành.'}</Text>;
+
   if (!started || done) {
     return (
       <View style={styles.stack}>
@@ -227,7 +230,7 @@ function CatchTone({ seed }: { seed: number }) {
         {done ? (
           <View accessibilityLiveRegion="polite" style={styles.msgBox}>
             <Text style={styles.msgText}>
-              {t('catchDone', { c: correct, n: ROUND, s: (limit / 1000).toFixed(1) })}
+              {t('catchDone', { c: correct, n: round.length, s: (limit / 1000).toFixed(1) })}
             </Text>
           </View>
         ) : null}
@@ -262,7 +265,7 @@ function CatchTone({ seed }: { seed: number }) {
     <View style={styles.stack}>
       <View style={styles.gymAsk}>
         <Text style={styles.gymQ}>
-          {t('catchQ', { i: i + 1, n: ROUND })}
+          {t('catchQ', { i: i + 1, n: round.length })}
         </Text>
         <Pressable
           accessibilityRole="button"
@@ -412,6 +415,8 @@ export function ToneGymSubScreen({ onBack }: SubRouteProps) {
   const t = toneGymMessages.useT();
   const [tab, setTab] = useState<Tab>('pairs');
   const [seed] = useState(() => Date.now() % 2147483646);
+  const revision = useSyncExternalStore(subscribeContent, contentRevision, contentRevision);
+  const sets = useMemo(getToneSets, [revision]);
 
   return (
     <ScrollView
@@ -467,8 +472,8 @@ export function ToneGymSubScreen({ onBack }: SubRouteProps) {
         </View>
 
         <View style={styles.gymPanel}>
-          {tab === 'pairs' ? <MinimalPairs seed={seed} /> : null}
-          {tab === 'catch' ? <CatchTone seed={seed} /> : null}
+          {tab === 'pairs' ? <MinimalPairs key={revision} seed={seed} sets={sets} revision={revision} /> : null}
+          {tab === 'catch' ? <CatchTone key={revision} seed={seed} sets={sets} revision={revision} /> : null}
           {tab === 'progress' ? <ToneProgress /> : null}
         </View>
       </View>

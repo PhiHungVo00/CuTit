@@ -20,6 +20,7 @@ import vn.edu.uit.becutit.rn.migration.LegacyMigrationPackage
 import vn.edu.uit.becutit.rn.push.PushPackage
 import vn.edu.uit.becutit.rn.record.PcmRecordPackage
 import vn.edu.uit.becutit.rn.study.StudyRemindersPackage
+import vn.edu.uit.becutit.rn.update.RnApkUpdatePackage
 
 class MainApplication : Application(), ReactApplication {
 
@@ -42,6 +43,7 @@ class MainApplication : Application(), ReactApplication {
           add(OutboxMediaPackage())
           add(LiveMediaPackage())
           add(PushPackage())
+          add(RnApkUpdatePackage())
           // Packages that cannot be autolinked yet can be added manually here, for example:
           // add(MyReactNativePackage())
         },

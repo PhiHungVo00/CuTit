@@ -4,7 +4,10 @@ import { playSample } from '../audio/playSample';
  * (`apps/mfe-speech-lab/src/components/`, `packages/ui/src/cu/cu-lookup.css`)
  * và ảnh mẫu `_ref/02-phuong-ngu.png`.
  */
-import { useMemo, useState } from 'react';
+import { useMemo, useState, useSyncExternalStore } from 'react';
+import { getDialectEntries } from '../../../../packages/content/src/dialects/dialectMap';
+import { getCourse } from '../../../../packages/content/src/source';
+import { contentRevision, subscribeContent } from '../content/source';
 import {
   Pressable,
   ScrollView,
@@ -20,8 +23,6 @@ import { useUiLanguage } from '../i18n';
 import { theme } from '../theme';
 import { CuIcon } from '../ui/CuIcon';
 import {
-  DIALECT_CHAPTERS,
-  DIALECT_DICTIONARY,
   foldVietnamese,
   type Dialect,
   type DialectEntry,
@@ -45,34 +46,33 @@ export function DialectSubScreen({ onBack }: SubRouteProps) {
   const [query, setQuery] = useState('');
   const [onlyDifferent, setOnlyDifferent] = useState(false);
   const [compareOpen, setCompareOpen] = useState(false);
-  const [chapterId, setChapterId] = useState<string>(
-    DIALECT_CHAPTERS[0]?.id ?? '',
-  );
-
-  const chapter =
-    DIALECT_CHAPTERS.find(u => u.id === chapterId) ?? DIALECT_CHAPTERS[0];
-  const featured =
-    DIALECT_DICTIONARY.find(e => e.id === 'd3') ?? DIALECT_DICTIONARY[0];
+  const revision = useSyncExternalStore(subscribeContent, contentRevision, contentRevision);
+  const dictionary = useMemo(getDialectEntries, [revision]);
+  const chapters = useMemo(() => getCourse().units.filter(u => u.dialectNotes?.length), [revision]);
+  const [chapterId, setChapterId] = useState('');
+  const chapter = chapters.find(u => u.id === chapterId) ?? chapters[0];
+  const featured = dictionary.find(e => e.id === 'd3') ?? dictionary[0];
 
   const entries = useMemo(() => {
     const q = foldVietnamese(query.trim());
-    return DIALECT_DICTIONARY.filter(
+    return dictionary.filter(
       e =>
         (!onlyDifferent ||
           new Set([e.north, e.central, e.south]).size === 3) &&
         (!q ||
           foldVietnamese(`${e.north} ${e.central} ${e.south} ${e.meaning}`).includes(q)),
     );
-  }, [query, onlyDifferent]);
+  }, [dictionary, query, onlyDifferent]);
 
   const chapterEntries = useMemo(() => {
     if (!chapter) return [];
-    return chapter.dialectNotes
-      .map(id => DIALECT_DICTIONARY.find(e => e.id === id))
+    return (chapter.dialectNotes ?? [])
+      .map(id => dictionary.find(e => e.id === id))
       .filter((e): e is DialectEntry => Boolean(e));
-  }, [chapter]);
+  }, [chapter, dictionary]);
 
   const saveEntry = (e: DialectEntry) => {
+    if (contentRevision() !== revision) return;
     addCard({
       itemRef: `dialect:${e.id}`,
       front: e[region],
@@ -180,7 +180,7 @@ export function DialectSubScreen({ onBack }: SubRouteProps) {
               <View style={styles.compareBody}>
                 <Text style={styles.compareLabel}>{t('dialectChapter')}</Text>
                 <View style={styles.chapterRow}>
-                  {DIALECT_CHAPTERS.map(unit => {
+                  {chapters.map(unit => {
                     const active = unit.id === chapter.id;
                     return (
                       <Pressable
