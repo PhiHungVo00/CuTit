@@ -33,6 +33,7 @@ export function runtimeCeilings(
   return {
     chat: config.CHAT_ENABLED,
     liveCall: live,
+    liveVideo: live,
     privateEvents: events,
     friendChallenges: config.CHAT_ENABLED && config.FRIEND_CHALLENGES_ENABLED,
     diligence: config.CHAT_ENABLED && config.DILIGENCE_ENABLED,
@@ -41,6 +42,8 @@ export function runtimeCeilings(
     stt: true,
     tts,
     vision: true,
+    visionCamera: true,
+    visionChatImage: true,
     aiImport: config.CONTENT_AI_IMPORT_ENABLED,
     privateEventSharing: events && config.PRIVATE_EVENT_SHARING_ENABLED,
     tutorCards: true,
@@ -50,6 +53,8 @@ export function runtimeCeilings(
     callPush: config.CHAT_ENABLED && push,
     broadcastPush: config.CHAT_ENABLED && push,
     friendCalls: config.CHAT_ENABLED,
+    friendVoiceCalls: config.CHAT_ENABLED,
+    friendVideoCalls: config.CHAT_ENABLED,
     chatImages: config.CHAT_ENABLED,
     chatVoice: config.CHAT_ENABLED,
     googleSignIn: google,
@@ -63,6 +68,12 @@ export function runtimeCeilings(
     MAIL_USER_DAILY_CAP: config.MAIL_USER_DAILY_CAP,
     CALL_MAX_PARTICIPANTS: config.CALL_MAX_PARTICIPANTS,
     BROADCAST_MAX_PER_DAY: config.BROADCAST_MAX_PER_DAY,
+    GROUP_SOFT_CAP: config.GROUP_SOFT_CAP,
+    CHAT_RATE_LIMIT_PER_MINUTE: config.CHAT_RATE_LIMIT_PER_MINUTE,
+    FRIEND_INVITE_RATE_LIMIT_PER_MINUTE: config.FRIEND_INVITE_RATE_LIMIT_PER_MINUTE,
+    FEEDBACK_IP_PER_HOUR: config.FEEDBACK_IP_PER_HOUR,
+    MAIL_RESET_RESERVE_RATIO: config.MAIL_RESET_RESERVE_RATIO,
+    AUTH_RATE_LIMIT_PER_MINUTE: config.AUTH_RATE_LIMIT_PER_MINUTE,
     GLOBAL_MAX_TURNS_PER_DAY: config.GLOBAL_MAX_TURNS_PER_DAY,
     GLOBAL_MAX_LLM_TOKENS_PER_DAY: config.GLOBAL_MAX_LLM_TOKENS_PER_DAY,
     GLOBAL_MAX_STT_SECONDS_PER_DAY: config.GLOBAL_MAX_STT_SECONDS_PER_DAY,
@@ -145,9 +156,20 @@ export class RuntimeSettings {
     for (const key of AdminRuntimeLimitKeySchema.options) {
       effective[key] = Math.min(this.ceilings[key], overrides[key] ?? this.ceilings[key]);
     }
+    if (!effective.liveCall) {
+      effective.liveVideo = false;
+    }
     if (!effective.chat) {
       effective.privateEvents = effective.friendChallenges = effective.diligence = effective.push = false;
-      effective.friendCalls = effective.chatImages = effective.chatVoice = false;
+      effective.friendCalls = effective.friendVoiceCalls = effective.friendVideoCalls = effective.chatImages = effective.chatVoice = false;
+    }
+    if (!effective.friendCalls) {
+      effective.friendVoiceCalls = effective.friendVideoCalls = false;
+    } else if (!effective.friendVoiceCalls && !effective.friendVideoCalls) {
+      effective.friendCalls = false;
+    }
+    if (!effective.vision) {
+      effective.visionCamera = effective.visionChatImage = false;
     }
     effective.messagePush = effective.push && effective.messagePush;
     effective.callPush = effective.push && effective.friendCalls && effective.callPush;

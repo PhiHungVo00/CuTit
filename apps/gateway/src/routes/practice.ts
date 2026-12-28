@@ -14,14 +14,24 @@ import {
   type SentenceItem
 } from '@vietlearning/contracts';
 import { ExplainCache, explainAnswer, explainKey, mockExplain } from '../services/explain/explain.js';
-import { getSentenceItems } from '@vietlearning/content';
+import { BUNDLED, isSentenceInBuilder, type SentenceBank } from '@vietlearning/content';
 import type { RouteDeps } from '../app.js';
-import { eq } from 'drizzle-orm';
+import { desc, eq, sql } from 'drizzle-orm';
 import { AdaptivePlacement, PlacementError, type PlacementSession } from '../services/placement/adaptivePlacement.js';
 import { readPlacementBank } from '../services/placement/placementBank.js';
-import { schema } from '../db/client.js';
+import { schema, type Db } from '../db/client.js';
 import { requireUserId } from '../pipeline/RequestPipeline.js';
 import { parseOr400, respond } from '../lib/validate.js';
+
+/** Đọc câu Ghép câu từ bản phát hành mới nhất (như `readPlacementBank`); chưa phát hành thì dùng bản đóng gói. */
+async function readSentenceBank(d: Db): Promise<readonly SentenceBank[]> {
+  const [row] = await d.select({
+    sentences: sql<SentenceBank[] | null>`${schema.contentReleases.snapshot} -> 'sentences'`,
+  }).from(schema.contentReleases)
+    .orderBy(desc(schema.contentReleases.version)).limit(1);
+  const all = Array.isArray(row?.sentences) ? row.sentences : BUNDLED.sentences;
+  return all.filter(isSentenceInBuilder);
+}
 
 /** Các route luyện tập. Hiện vẫn trả dữ liệu MOCK nhưng đã xác thực đầu vào/đầu ra. */
 export const practiceRoutes: FastifyPluginAsync<RouteDeps> = async (server, { pipeline, db, llm, settings }) => {
@@ -74,7 +84,7 @@ export const practiceRoutes: FastifyPluginAsync<RouteDeps> = async (server, { pi
   server.post('/sentence/check', async (req, reply) => {
     const body = parseOr400(SentenceCheckRequestSchema, req.body, reply);
     if (!body) return reply;
-    const item = getSentenceItems().find((s) => s.id === body.itemId);
+    const item = (await readSentenceBank(await db.get())).find((s) => s.id === body.itemId);
     if (!item) return reply.status(404).send({ error: 'unknown_item', message: 'Không có câu với itemId này' });
     // A8 thật (luật + LCS); TDD: câu phức tạp có thể thêm bước LLM chấm rubric (needs_review) sau
     return respond(SentenceCheckResponseSchema, checkSentenceOrder(item as SentenceItem, body.tokens));
