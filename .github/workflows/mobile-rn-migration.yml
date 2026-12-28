@@ -108,38 +108,53 @@ jobs:
         run: |
           set -euo pipefail
           umask 077
+          fail() { printf '::error::Fixture signing: %s\n' "$1" >&2; exit 1; }
+          test -n "${ANDROID_HOME:-}" || fail 'ANDROID_HOME missing'
           BT="$ANDROID_HOME/build-tools/37.0.0"
-          test -x "$BT/aapt" && test -x "$BT/apksigner" && test -x "$BT/zipalign"
+          for tool in aapt apksigner zipalign; do
+            test -x "$BT/$tool" || fail "build-tools 37.0.0 missing $tool"
+          done
+          echo 'Fixture signing: required build-tools available'
           IN="$RUNNER_TEMP/fixture-unsigned"
           OUT="$RUNNER_TEMP/fixture-signed"
-          mkdir "$OUT"
+          mkdir "$OUT" || fail 'could not create fixture output directory'
           FIXTURE_ID=vn.edu.uit.becutit.migrationfixture
           for f in old new test; do
             expected="$FIXTURE_ID"
             if [[ "$f" == test ]]; then expected="$FIXTURE_ID.test"; fi
-            actual=$("$BT/aapt" dump badging "$IN/$f.apk" | sed -n "s/^package: name='\([^']*\)'.*/\1/p")
-            test "$actual" = "$expected"
+            actual=$("$BT/aapt" dump badging "$IN/$f.apk" 2>/dev/null | sed -n "s/^package: name='\([^']*\)'.*/\1/p") || fail "$f APK package metadata unreadable"
+            [[ "$actual" =~ ^[A-Za-z0-9_.]+$ ]] || fail "$f APK package ID missing or malformed"
+            printf 'Fixture package %s: %s (expected %s)\n' "$f" "$actual" "$expected"
+            test "$actual" = "$expected" || fail "$f APK package ID mismatch"
           done
           KEY="$RUNNER_TEMP/migration-fixture.p12"
           trap 'rm -f "$KEY"' EXIT
-          export FIXTURE_PASS=$(openssl rand -hex 20)
+          FIXTURE_PASS=$(openssl rand -hex 20) || fail 'ephemeral passphrase generation failed'
+          [[ "$FIXTURE_PASS" =~ ^[a-f0-9]{40}$ ]] || fail 'ephemeral passphrase invalid'
+          export FIXTURE_PASS
           keytool -genkeypair -alias fixture -keyalg RSA -keysize 2048 -storetype PKCS12 -keystore "$KEY" \
-            -storepass:env FIXTURE_PASS -keypass:env FIXTURE_PASS -validity 2 -dname 'CN=CuTit Synthetic Fixture' >/dev/null 2>&1
+            -storepass:env FIXTURE_PASS -keypass:env FIXTURE_PASS -validity 2 -dname 'CN=CuTit Synthetic Fixture' >/dev/null 2>&1 || fail 'ephemeral keytool generation failed'
           # Vân tay lấy từ chứng chỉ công khai sinh tạm, độc lập với APK.
-          expected_cert=$(keytool -exportcert -alias fixture -keystore "$KEY" -storepass:env FIXTURE_PASS | sha256sum | cut -d' ' -f1)
-          [[ "$expected_cert" =~ ^[a-f0-9]{64}$ ]]
+          expected_cert=$(keytool -exportcert -alias fixture -keystore "$KEY" -storepass:env FIXTURE_PASS 2>/dev/null | sha256sum | cut -d' ' -f1) || fail 'ephemeral certificate export or fingerprint calculation failed'
+          [[ "$expected_cert" =~ ^[a-f0-9]{64}$ ]] || fail 'ephemeral certificate fingerprint malformed'
           production_cert=a4bb2dff036097982f9f7d83bae524c2ea457cd40c41aa45d16eb23dd4e9776d
-          test "$expected_cert" != "$production_cert"
+          test "$expected_cert" != "$production_cert" || fail 'fixture certificate matched production pin'
+          echo 'Fixture signing: ephemeral certificate generated and fingerprint validated'
           for f in old new test; do
-            "$BT/zipalign" -f -P 16 4 "$IN/$f.apk" "$OUT/$f-aligned.apk"
+            "$BT/zipalign" -f -P 16 4 "$IN/$f.apk" "$OUT/$f-aligned.apk" >/dev/null 2>&1 || fail "$f APK zipalign failed"
             "$BT/apksigner" sign --ks "$KEY" --ks-key-alias fixture --ks-pass env:FIXTURE_PASS --key-pass env:FIXTURE_PASS \
-              --out "$OUT/$f.apk" "$OUT/$f-aligned.apk"
-            actual_cert=$("$BT/apksigner" verify --print-certs "$OUT/$f.apk" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')
-            test "$actual_cert" = "$expected_cert"
-            rm -f "$OUT/$f-aligned.apk"
+              --out "$OUT/$f.apk" "$OUT/$f-aligned.apk" >/dev/null 2>&1 || fail "$f APK signing failed"
+            verified=$("$BT/apksigner" verify --print-certs "$OUT/$f.apk" 2>/dev/null) || fail "$f APK signature verification failed"
+            signer_count=$(printf '%s\n' "$verified" | sed -n 's/^Signer #[0-9][0-9]* certificate SHA-256 digest: //p' | wc -l) || fail "$f APK signer count unreadable"
+            [[ "$signer_count" -eq 1 ]] || fail "$f APK does not have exactly one signer"
+            actual_cert=$(printf '%s\n' "$verified" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p') || fail "$f APK signer fingerprint unreadable"
+            [[ "$actual_cert" =~ ^[a-f0-9]{64}$ ]] || fail "$f APK signer fingerprint malformed"
+            test "$actual_cert" = "$expected_cert" || fail "$f APK signer fingerprint mismatch"
+            echo "Fixture signing: $f APK verified with one expected ephemeral signer"
+            rm -f "$OUT/$f-aligned.apk" || fail "$f aligned temporary APK cleanup failed"
           done
           unset FIXTURE_PASS
-          printf 'CUTIT_FIXTURE_CERT_SHA256=%s\nCUTIT_PRODUCTION_CERT_SHA256=%s\n' "$expected_cert" "$production_cert" >> "$GITHUB_ENV"
+          printf 'CUTIT_FIXTURE_CERT_SHA256=%s\nCUTIT_PRODUCTION_CERT_SHA256=%s\n' "$expected_cert" "$production_cert" >> "$GITHUB_ENV" || fail 'fixture fingerprint export to job environment failed'
       - name: Khởi động AVD riêng Android 35 và cài đè thật giữ dữ liệu
         id: fixture
         timeout-minutes: 35
