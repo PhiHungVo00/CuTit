@@ -8,6 +8,7 @@ import {
   AuthSignedInSchema,
   BackupCodeResponseSchema,
   PasswordForgotRequestSchema,
+  PasswordRecoveryOptionsResponseSchema,
   PasswordResetWithBackupRequestSchema,
   PasswordResetWithEmailRequestSchema
 } from '@vietlearning/contracts/api';
@@ -37,7 +38,7 @@ import { otpEmail } from '../services/mail/templates.js';
 
 /**
  * Dự án 3 Task 2 — luồng KHÔNG cần Bearer dưới /v1/auth (đăng ký nhận Bearer khách TÙY CHỌN):
- *   POST /register · /login · /password/forgot · /password/reset-email · /password/reset-backup
+ *   GET /recovery-options · POST /register · /login · /password/forgot · /password/reset-email · /password/reset-backup
  * Spec docs/superpowers/specs/2026-11-21-dang-nhap-design.md mục 5.2–5.4 và 6.
  *
  * Giới hạn (spec 6 "Lộ tên và khóa tạm"; thêm vào giới hạn chung AUTH_RATE_LIMIT_PER_MINUTE theo IP của scope):
@@ -142,6 +143,13 @@ export const passwordAuthRoutes: FastifyPluginAsync<RouteDeps> = async (server, 
   const pepper = config.AUTH_OTP_PEPPER ?? '';
   const otp = new OtpService(pepper);
   const counters = new RateCounters(pepper);
+
+  // Công khai, cùng giới hạn IP của /v1/auth. Không nhận định danh, không tra tài khoản, không thử gửi thư.
+  // available() chỉ báo đã cấu hình nhà cung cấp; gửi thư thực tế vẫn có thể thất bại / hết hạn mức.
+  server.get('/recovery-options', async (_req, reply) => {
+    reply.header('cache-control', 'no-store');
+    return respond(PasswordRecoveryOptionsResponseSchema, { emailResetAvailable: deps.mail.available() });
+  });
 
   // ---------- POST /v1/auth/register ----------
   server.post('/register', async (req, reply) => {
