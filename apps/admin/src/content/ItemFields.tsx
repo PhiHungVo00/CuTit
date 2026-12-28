@@ -466,6 +466,8 @@ function AppPageFields({ doc, set, errors }: {
   return <fieldset className="content-group">
     <legend>{t('fieldAppPageTexts')}</legend>
     <p className="small muted content-section-hint">{t('fieldAppPageHint')}</p>
+    {pageId === 'page-delete-account' &&
+      <p className="small muted content-section-hint">{t('fieldAppPageDeleteAccountHint')}</p>}
     {errors.vi && <p className="content-field-error" role="alert">{t('fieldVi')}: {errors.vi}</p>}
     {errors.en && <p className="content-field-error" role="alert">{t('fieldEn')}: {errors.en}</p>}
     <ol className="content-order">
@@ -555,11 +557,27 @@ function RoleplayTasksField({ doc, set, errors }: {
   </fieldset>;
 }
 
+const SENTENCE_BUILDER_TEXT = {
+  vi: {
+    label: 'Hiện ở màn Ghép câu',
+    hint: 'Mặc định: câu kho cũ (s*) hiện, câu khóa học (cs*) ẩn cho đến khi bật.',
+  },
+  en: {
+    label: 'Show in Sentence Builder',
+    hint: 'Default: legacy sentences (s*) are shown; course sentences (cs*) stay hidden until enabled.',
+  },
+} as const;
+
 type Token = { text: string; tag: string };
 function SentenceFields({ doc, set, errors }: {
   doc: Doc; set(name: string, value: unknown): void; errors: Record<string, string>;
 }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
+  const builderHintId = useId();
+  const builderText = SENTENCE_BUILDER_TEXT[lang];
+  const showInBuilder = typeof doc.showInBuilder === 'boolean'
+    ? doc.showInBuilder
+    : typeof doc.id === 'string' && doc.id.length > 0 && doc.id[0] !== 'c';
   const tokens = (doc.tokens ?? []) as Token[];
   const [orders, setOrders] = useState(() => ((doc.accepted ?? []) as number[][])
     .map((order) => order.map((index) => index + 1).join(', ')).join('\n'));
@@ -570,6 +588,14 @@ function SentenceFields({ doc, set, errors }: {
   };
   return <fieldset className="content-group">
     <legend>{t('fieldTokens')}</legend>
+    <div className="content-field-wide">
+      <label className="content-check">
+        <input type="checkbox" checked={showInBuilder} aria-describedby={builderHintId}
+          onChange={(event) => set('showInBuilder', event.target.checked)} />
+        <span>{builderText.label}</span>
+      </label>
+      <p id={builderHintId} className="small muted content-field-hint">{builderText.hint}</p>
+    </div>
     {tokens.map((token, index) => <div className="content-token" key={index}>
       {(['text', 'tag'] as const).map((key) => <ValueField key={key}
         label={`${index + 1}. ${t(key === 'text' ? 'fieldToken' : 'fieldTag')}`} value={token[key]}

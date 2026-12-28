@@ -1,7 +1,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { getContentSource, getCourse, getDialogues, findLesson, setContentSource, setLessonMinBuilds, setRuntimeAppBuild, setTestOutMinBuilds, type Lesson } from '@vietlearning/content';
 import { hasUnsupportedLessons, lessonVisible, unitVisible } from './visibility';
-import { lessonStatuses, nextLesson, unitProgress } from './pathModel';
+import { introSkipped, lessonStatuses, nextLesson, unitProgress } from './pathModel';
 import { lessonAfter, lessonHref } from './lessonHref';
 import { badgeFacts } from '../motivation/facts';
 
@@ -22,6 +22,40 @@ describe('tình huống đã duyệt hiện ở bản phát hành', () => {
     expect(nextLesson(getCourse(), done4, {}, hideRoleplay).id).toBe('u1l5');
     expect(badgeFacts(getCourse(), hideRoleplay).units.find(({ id }) => id === 'u1')?.lessonIds).toContain('u1l5');
   });
+
+  it('không dùng hội thoại khác khi đổi mã kịch bản của bài', () => {
+    const bundled = getContentSource();
+    const lesson = findLesson('u1l5')!.lesson;
+    const changed = { ...lesson, roleplay: 'sc-new' };
+    expect(lessonVisible(changed, false)).toBe(false);
+    setContentSource({
+      ...bundled,
+      dialogues: [...bundled.dialogues, { ...bundled.dialogues[0], id: 'new-dialogue', aiScenarioId: 'sc-new' }],
+    });
+    try {
+      expect(lessonVisible(changed, false)).toBe(true);
+    } finally {
+      setContentSource(bundled);
+    }
+  });
+});
+
+it('bỏ qua chương và bài đã ngừng, dùng lại tiến độ theo mã khi bật lại', () => {
+  const first = unitOne.lessons[0];
+  const inactiveLesson = { ...first, inactive: true as const };
+  const inactiveUnit = { ...unitOne, inactive: true as const };
+  const allLessonsInactiveUnit = { ...unitOne, lessons: unitOne.lessons.map((l) => ({ ...l, inactive: true as const })) };
+  expect(unitVisible(inactiveUnit, true)).toBe(false);
+  expect(unitVisible(allLessonsInactiveUnit, true)).toBe(false);
+  expect(lessonVisible(inactiveLesson, true)).toBe(false);
+  expect(lessonAfter({ id: 'vi-a1', units: [inactiveUnit] }, first.id)).toBeNull();
+  const done = { [first.id]: rec };
+  const course = { id: 'vi-a1', units: [unitOne] };
+  const withInactive = { ...course, units: [{ ...unitOne, lessons: [inactiveLesson, ...unitOne.lessons.slice(1)] }] };
+  expect(lessonStatuses(withInactive, done, {})[first.id]).toBeUndefined();
+  expect(lessonStatuses(course, done, {})[first.id]).toBe('done');
+  expect(introSkipped({ id: 'vi-a1', units: [inactiveUnit] }, done, {}, false)).toBe(false);
+  expect(introSkipped(withInactive, done, {}, false)).toBe(false);
 });
 
 describe('tình huống chưa duyệt không khóa tiến độ (Review Focus 4)', () => {
