@@ -1,7 +1,10 @@
 import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import { linkSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
+import { createServer } from 'node:net';
+import { once } from 'node:events';
+import { setTimeout as delay } from 'node:timers/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -207,6 +210,10 @@ test('runner E2E từ chối DB/host không cô lập, đường dẫn ngoài sc
   rejects({ PGLITE_DIR: outside }, /PGlite RAM/);
   rejects({ BLOB_DIR: outside }, /kho blob riêng/);
   rejects({ MEDIA_DIR: outside }, /MEDIA_DIR/);
+  rejects({ CHAT_ENABLED: 'yes' }, /CHAT_ENABLED.*true.*false/);
+  rejects({ DILIGENCE_ENABLED: '1' }, /DILIGENCE_ENABLED.*true.*false/);
+  rejects({ FRIEND_INVITE_RATE_LIMIT_PER_MINUTE: '0' }, /FRIEND_INVITE_RATE_LIMIT_PER_MINUTE.*số nguyên dương/);
+  rejects({ FRIEND_INVITE_RATE_LIMIT_PER_MINUTE: '9007199254740992' }, /FRIEND_INVITE_RATE_LIMIT_PER_MINUTE.*số nguyên dương/);
   rejects({ TTS_AUDIO_DIR: outside }, /thư mục tạm/);
   rejects({ APP_VERSIONS_FILE: canary }, /thư mục tạm/);
   rejects({ APP_VERSIONS_FILE: join(sandbox, 'tệp-khác.json') }, /theo đúng cổng/);
@@ -231,4 +238,74 @@ test('runner E2E từ chối DB/host không cô lập, đường dẫn ngoài sc
     symlinkSync(canary, version);
     rejects({ APP_VERSIONS_FILE: version }, /symlink/);
   }
+});
+
+// Mỗi lượt là một tiến trình Gateway thật, PGlite RAM và cổng loopback riêng.
+// Kiểm đăng ký route bằng payload sai (400) hoặc route vắng (404), không
+// cần ghi tiến độ hay dùng bất kỳ tài khoản/dịch vụ thật nào.
+async function runnerWithFlags(flags, expected, attempts = 1) {
+  const socket = createServer();
+  await new Promise((resolve, reject) => {
+    socket.once('error', reject);
+    socket.listen(0, '127.0.0.1', resolve);
+  });
+  const port = socket.address().port;
+  await new Promise((resolve, reject) => socket.close(error => error ? reject(error) : resolve()));
+  const sandbox = mkdtempSync(join(root, 'runner-flags-'));
+  const base = `http://127.0.0.1:${port}`;
+  const runner = new URL('../scripts/start-e2e-gateway.mjs', import.meta.url);
+  const child = spawn(process.execPath, [fileURLToPath(runner)], {
+    env: {
+      NODE_ENV: 'test', HOST: '127.0.0.1', PORT: String(port), PGLITE_DIR: 'memory://',
+      TMPDIR: sandbox, TEMP: sandbox, TMP: sandbox,
+      ...(process.env.SYSTEMROOT ? { SYSTEMROOT: process.env.SYSTEMROOT } : {}),
+      ...flags
+    },
+    stdio: 'ignore'
+  });
+  const closed = once(child, 'close');
+  // Tránh rejection chưa xử lý nếu không khởi tạo được tiến trình.
+  closed.catch(() => undefined);
+  const stopping = () => child.exitCode !== null || child.signalCode !== null;
+  try {
+    const until = Date.now() + 30_000;
+    let ready = false;
+    while (Date.now() < until) {
+      assert.ok(child.pid && !stopping(), 'runner dừng trước healthz');
+      try {
+        if ((await fetch(base + '/healthz', { signal: AbortSignal.timeout(1000) })).ok) { ready = true; break; }
+      } catch { /* chờ chính tiến trình test sẵn sàng */ }
+      await delay(250);
+    }
+    assert.ok(ready, 'runner chưa sẵn sàng');
+    const g = await fetch(base + '/v1/auth/guest', { method: 'POST', signal: AbortSignal.timeout(10_000) });
+    assert.equal(g.status, 200);
+    const { accessToken } = await g.json();
+    assert.ok(accessToken, 'phiên khách thử');
+    for (let i = 0; i < attempts; i++) {
+      const r = await fetch(base + '/v1/diligence/xp/start', {
+        method: 'POST',
+        headers: { authorization: 'Bearer ' + accessToken, 'content-type': 'application/json' },
+        body: '{}', signal: AbortSignal.timeout(10_000)
+      });
+      assert.equal(r.status, expected, `trạng thái route thử lần ${i + 1}`);
+    }
+  } finally {
+    if (child.pid && !stopping()) {
+      child.kill('SIGTERM');
+      await Promise.race([closed.catch(() => undefined), delay(8000, undefined, { ref: false })]);
+      if (!stopping()) child.kill('SIGKILL');
+    }
+    await closed.catch(() => undefined);
+    rmSync(sandbox, { recursive: true, force: true });
+  }
+}
+
+test('runner E2E giữ cờ test Chăm chỉ bật/tắt và giới hạn lời mời đã khai báo', { timeout: 150_000 }, async () => {
+  await runnerWithFlags({}, 404);
+  await runnerWithFlags({ CHAT_ENABLED: 'true', DILIGENCE_ENABLED: 'false' }, 404);
+  await runnerWithFlags({ CHAT_ENABLED: 'false', DILIGENCE_ENABLED: 'true' }, 404);
+  // Workflow bật cả hai cờ; 6 lượt payload sai vẫn đi tới handler (400),
+  // vượt mức mặc định 5/phút nhờ giới hạn test 120 đã được truyền.
+  await runnerWithFlags({ CHAT_ENABLED: 'true', DILIGENCE_ENABLED: 'true', FRIEND_INVITE_RATE_LIMIT_PER_MINUTE: '120' }, 400, 6);
 });
