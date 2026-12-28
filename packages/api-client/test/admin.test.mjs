@@ -20,6 +20,28 @@ function mock(...responses) {
   return { fn, calls };
 }
 
+test('healthProbe: gọi có xác thực, refresh khi 401 và phân biệt DB hỏng với mất kết nối', async () => {
+  const ts = '2026-12-27T10:00:00.000Z';
+  const dbDown = { gateway: 'healthy', database: 'db_unavailable', timestamp: ts };
+  const m = mock(
+    json(200, SESSION),
+    json(401, { error: 'invalid_token' }),
+    json(200, { accessToken: 'acc-2', expiresIn: 600 }),
+    json(200, dbDown),
+    new TypeError('fetch failed'),
+    json(403, { error: 'forbidden' })
+  );
+  const client = createAdminClient('http://gw.test', { fetch: m.fn });
+  assert.deepEqual(await client.healthProbe(), dbDown);
+  assert.equal(m.calls[1].url, 'http://gw.test/admin/v1/metrics/health');
+  assert.equal(m.calls[1].init.headers.Authorization, 'Bearer acc-1');
+  assert.equal(m.calls[2].url, 'http://gw.test/admin/v1/auth/refresh');
+  assert.equal(m.calls[3].init.headers.Authorization, 'Bearer acc-2');
+  await assert.rejects(client.healthProbe(), (e) => e instanceof AdminRequestError && e.kind === 'offline');
+  await assert.rejects(client.healthProbe(), (e) => e instanceof AdminRequestError && e.kind === 'forbidden' && e.status === 403);
+  assert.equal(client.hasAccess(), true);
+});
+
 test('nhân viên, số liệu và quản lý sự kiện đi qua phiên quản trị', async () => {
   const update = { title: 'Lịch mới', startsAt: '2026-12-26T01:00:00Z', endsAt: '2026-12-26T02:00:00Z' };
   const event = { ...update, id: UUID, mine: true, state: 'draft', version: 1,
@@ -99,6 +121,23 @@ test('restore: khởi động lại client gọi refresh bằng cookie, không h
   assert.equal(m.calls[0].init.credentials, 'include');
   const s = await c.session();
   assert.deepEqual(s.roles, ['owner']);
+});
+
+test('restore: bỏ mọi dấu gạch chéo cuối URL mà không đổi phần đường dẫn bên trong', async () => {
+  for (const [base, root] of [
+    ['http://gw.test', 'http://gw.test'],
+    ['http://gw.test/', 'http://gw.test'],
+    ['http://gw.test///', 'http://gw.test'],
+    ['https://gw.test/inner//path////', 'https://gw.test/inner//path'],
+    ['', ''],
+    ['////', ''],
+  ]) {
+    const m = mock(json(200, SESSION));
+    const c = createAdminClient(base, { fetch: m.fn });
+    assert.equal(await c.restore(), true);
+    assert.equal(m.calls[0].url, `${root}/admin/v1/auth/refresh`);
+    assert.equal(m.calls[0].init.credentials, 'include');
+  }
 });
 
 test('tải tranh chỉ gửi tệp và hai mô tả, nhận ngay bản đã duyệt', async () => {
