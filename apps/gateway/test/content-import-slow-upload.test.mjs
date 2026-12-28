@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
+import { Readable } from 'node:stream';
 import { mkdtemp, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -10,7 +11,7 @@ import { schema } from '../dist/db/client.js';
 import { createBlobStore } from '../dist/services/blob/index.js';
 import { CONTENT_LIMITS } from '../dist/services/content/limits.js';
 import { seedFromBundled } from '../dist/services/content/seed.js';
-import { bearer, enrollFully, grant, makeAdminApp, registerUser } from './admin-helpers.mjs';
+import { bearer, enrollFully, grant, makeAdminApp, makeStaff, registerUser } from './admin-helpers.mjs';
 
 const LOCK_OP_TIMEOUT_MS = 3_000;
 const UPLOAD_FINISH_TIMEOUT_MS = 5_000;
@@ -108,7 +109,7 @@ async function importContext(t, env = {}) {
     const address = await ctx.app.listen({ port: 0, host: '127.0.0.1' });
     port = Number(new URL(address).port);
 
-    function startSlowUpload({ headers = reviewer, filename = 'words.json', headBody, tailBody }) {
+    function startSlowUpload({ headers = reviewer, path = '/admin/v1/content/import', filename = 'words.json', headBody, tailBody }) {
       const boundary = 'cutit-slow-import-boundary';
       const head = Buffer.concat([
         Buffer.from(
@@ -135,7 +136,7 @@ async function importContext(t, env = {}) {
         host: '127.0.0.1',
         port,
         method: 'POST',
-        path: '/admin/v1/content/import',
+        path,
         agent,
         headers: {
           ...headers,
@@ -230,7 +231,12 @@ async function importContext(t, env = {}) {
       });
     }
 
-    return { app: ctx.app, db, blob, directory, reviewer, putEvents, firstPutStarted, startSlowUpload, httpRequest, closeAll };
+    async function setupOwner() {
+      const staff = await makeStaff(ctx, 'chu.nhap.cham');
+      const headers = bearer((await enrollFully(ctx, 'chu.nhap.cham')).accessToken);
+      return { userId: staff.userId, headers };
+    }
+    return { app: ctx.app, db, blob, directory, reviewer, putEvents, firstPutStarted, startSlowUpload, httpRequest, closeAll, setupOwner };
   } catch (err) {
     await closeAll();
     throw err;
@@ -519,6 +525,140 @@ test('tải tệp nhập vượt trần 413 không để lại thư mục tạm 
       await waitForNoImportTempDirs(tempRoot, CLEANUP_TIMEOUT_MS);
       assert.deepEqual(await ctx.db.select().from(schema.contentJobs), []);
     } finally {
+      await ctx.closeAll();
+    }
+  });
+});
+
+
+async function failedImport(ctx, ownerId) {
+  const [job] = await ctx.db.insert(schema.contentJobs).values({
+    kind: 'import', status: 'failed', payload: { format: 'json', name: 'old.json' }, error: 'read_failed', createdBy: ownerId,
+  }).returning();
+  return job;
+}
+
+function retryUpload(ctx, oldId, headers) {
+  return ctx.startSlowUpload({
+    path: `/admin/v1/jobs/${oldId}/retry`, headers, filename: 'retry.json',
+    headBody: Buffer.from('['), tailBody: Buffer.from(']'),
+  });
+}
+
+test('thử lại tải chậm không giữ khóa phát hành, kiểm lại dung lượng và trả 507 không ghi lượt mới', async (t) => {
+  const capBytes = 8 * 1024 * 1024;
+  const ctx = await importContext(t, { CONTENT_BLOB_CAP_MB: '8' });
+  await withPrivateTempDir(async (tempRoot) => {
+    let slow;
+    try {
+      const owner = await ctx.setupOwner();
+      const old = await failedImport(ctx, owner.userId);
+      slow = retryUpload(ctx, old.id, owner.headers);
+      await slow.sendHead();
+      await waitForImportTempDirs(tempRoot, 1, LOCK_OP_TIMEOUT_MS);
+      assert.equal(ctx.putEvents.length, 0, 'không chuyển tệp khách vào kho khi đang tải');
+      const published = await ctx.httpRequest({ method: 'POST', path: '/admin/v1/content/release' });
+      assert.equal(published.statusCode, 200, published.body);
+      const remaining = capBytes - await ctx.blob.totalBytes('content/', { fresh: true });
+      assert.ok(remaining > 0);
+      await ctx.blob.put('content/test/filled.json', Readable.from([Buffer.alloc(remaining, 0x20)]),
+        { contentType: 'application/json', maxBytes: remaining });
+      const result = await slow.finish();
+      assert.equal(result.statusCode, 507, result.body);
+      assert.deepEqual(JSON.parse(result.body), { error: 'content_storage_full' });
+      await waitForNoImportTempDirs(tempRoot, CLEANUP_TIMEOUT_MS);
+      const rows = await ctx.db.select().from(schema.contentJobs);
+      assert.equal(rows.length, 1);
+      assert.deepEqual(rows[0].payload, old.payload);
+      const audits = await ctx.db.select().from(schema.adminAuditLog).where(eq(schema.adminAuditLog.action, 'content.import.retry'));
+      assert.deepEqual(audits, []);
+      assert.equal(await ctx.blob.totalBytes('content/import/', { fresh: true }), 0);
+    } finally {
+      if (slow && !slow.req.destroyed) slow.req.destroy();
+      await ctx.closeAll();
+    }
+  });
+});
+
+test('thử lại và nhập mới dùng chung trần tải, ngắt thử lại nhả chỗ và dọn sạch', async (t) => {
+  const ctx = await importContext(t);
+  const uploads = [];
+  await withPrivateTempDir(async (tempRoot) => {
+    try {
+      const owner = await ctx.setupOwner();
+      const old = await failedImport(ctx, owner.userId);
+      const slow = retryUpload(ctx, old.id, owner.headers);
+      uploads.push(slow);
+      await slow.sendHead();
+      const active = [];
+      for (let i = 1; i < CONTENT_LIMITS.importPendingPerEditor; i++) {
+        const upload = ctx.startSlowUpload({ headers: owner.headers, filename: `new-${i}.json`, headBody: Buffer.from('['), tailBody: Buffer.from(']') });
+        uploads.push(upload);
+        active.push(upload);
+        await upload.sendHead();
+      }
+      await waitForImportTempDirs(tempRoot, CONTENT_LIMITS.importPendingPerEditor, LOCK_OP_TIMEOUT_MS);
+      const extra = retryUpload(ctx, old.id, owner.headers);
+      uploads.push(extra);
+      await extra.sendHead();
+      const rejection = await withTimeout(extra.response, LOCK_OP_TIMEOUT_MS, 'retry over shared cap did not return 429');
+      assert.equal(rejection.statusCode, 429, rejection.body);
+      assert.deepEqual(JSON.parse(rejection.body), { error: 'import_queue_full' });
+      extra.req.destroy();
+      await withTimeout(extra.closed, CLEANUP_TIMEOUT_MS, 'blocked retry socket did not close');
+      slow.req.destroy();
+      await withTimeout(slow.closed, CLEANUP_TIMEOUT_MS, 'aborted retry socket did not close');
+      await waitForImportTempDirs(tempRoot, CONTENT_LIMITS.importPendingPerEditor - 1, CLEANUP_TIMEOUT_MS);
+      const replacement = ctx.startSlowUpload({ headers: owner.headers, filename: 'replacement.json', headBody: Buffer.from('['), tailBody: Buffer.from(']') });
+      uploads.push(replacement);
+      active.push(replacement);
+      await replacement.sendHead();
+      await waitForImportTempDirs(tempRoot, CONTENT_LIMITS.importPendingPerEditor, LOCK_OP_TIMEOUT_MS);
+      for (const res of await Promise.all(active.map(u => u.finish()))) assert.equal(res.statusCode, 202, res.body);
+      await waitForNoImportTempDirs(tempRoot, CLEANUP_TIMEOUT_MS);
+      const rows = await ctx.db.select().from(schema.contentJobs);
+      assert.equal(rows.filter(r => r.status === 'queued').length, CONTENT_LIMITS.importPendingPerEditor);
+      assert.deepEqual(rows.find(r => r.id === old.id).payload, old.payload);
+      assert.deepEqual(await ctx.db.select().from(schema.adminAuditLog).where(eq(schema.adminAuditLog.action, 'content.import.retry')), []);
+    } finally {
+      for (const u of uploads) if (!u.req.destroyed) u.req.destroy();
+      await ctx.closeAll();
+    }
+  });
+});
+
+test('hai lượt thử lại tải đồng thời chỉ tạo một job, một nguồn và một audit nguyên tử', async (t) => {
+  const ctx = await importContext(t);
+  const uploads = [];
+  await withPrivateTempDir(async (tempRoot) => {
+    try {
+      const owner = await ctx.setupOwner();
+      const old = await failedImport(ctx, owner.userId);
+      for (let i = 0; i < 2; i++) {
+        const u = retryUpload(ctx, old.id, owner.headers);
+        uploads.push(u);
+        await u.sendHead();
+      }
+      await waitForImportTempDirs(tempRoot, 2, LOCK_OP_TIMEOUT_MS);
+      const results = await Promise.all(uploads.map(u => u.finish()));
+      assert.deepEqual(results.map(r => r.statusCode).sort(), [202, 409], results.map(r => r.body).join('; '));
+      const { jobId } = JSON.parse(results.find(r => r.statusCode === 202).body);
+      assert.deepEqual(JSON.parse(results.find(r => r.statusCode === 409).body), { error: 'job_not_retryable' });
+      await waitForNoImportTempDirs(tempRoot, CLEANUP_TIMEOUT_MS);
+      const rows = await ctx.db.select().from(schema.contentJobs);
+      assert.equal(rows.length, 2);
+      assert.equal(rows.find(r => r.id === old.id).payload.retryJobId, jobId);
+      const retry = rows.find(r => r.id === jobId);
+      assert.equal(retry.createdBy, owner.userId);
+      assert.equal(retry.status, 'queued');
+      const audits = await ctx.db.select().from(schema.adminAuditLog).where(eq(schema.adminAuditLog.action, 'content.import.retry'));
+      assert.equal(audits.length, 1);
+      assert.equal(audits[0].actorUserId, owner.userId);
+      assert.equal(audits[0].targetId, old.id);
+      assert.deepEqual(audits[0].meta, { jobId });
+      assert.deepEqual(await listDir(join(ctx.directory, 'content', 'import')), [`${jobId}.json`]);
+    } finally {
+      for (const u of uploads) if (!u.req.destroyed) u.req.destroy();
       await ctx.closeAll();
     }
   });
