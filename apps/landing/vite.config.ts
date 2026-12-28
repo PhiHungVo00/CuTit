@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { defineConfig, type Plugin } from 'vite';
-import { readApkRelease } from './src/apk';
+import { readApkRelease, readRnApkPair } from './src/apk';
 import { PAGE_BY_FILE, renderBody, renderHead, type RenderContext } from './src/render';
 
 const root = __dirname;
@@ -15,6 +15,9 @@ const root = __dirname;
 const appOrigin = (process.env.LANDING_APP_ORIGIN || 'http://localhost:3000').replace(/\/$/, '');
 const siteOrigin = (process.env.LANDING_SITE_ORIGIN || '').replace(/\/$/, '');
 const apkFile = process.env.LANDING_APK_FILE || resolve(root, 'apk-release.json');
+const rnMode = process.env.LANDING_RN_MODE === '1';
+const legacyFile = process.env.LANDING_LEGACY_APK_FILE;
+if (rnMode !== Boolean(legacyFile) || (rnMode && !process.env.LANDING_APK_FILE)) throw new Error('[landing] Cần đủ hai receipt và bật rõ chế độ RN.');
 
 /** Vite chép các tệp public/audio vào dist; không thay tệp thiếu bằng âm thanh im lặng. */
 function requireAudio() {
@@ -27,7 +30,7 @@ function requireAudio() {
 }
 
 function landingPages(): Plugin {
-  const ctx = (): RenderContext => ({ appOrigin, siteOrigin, apk: readApkRelease(apkFile) });
+  const ctx = (): RenderContext => ({ appOrigin, siteOrigin, ...(rnMode ? readRnApkPair(apkFile, legacyFile!) : { apk: readApkRelease(apkFile) }) });
   let cached: RenderContext | null = null;
   return {
     name: 'landing-pages',
