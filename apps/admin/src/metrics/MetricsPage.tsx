@@ -1,11 +1,24 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Button } from '@vietlearning/ui';
-import type { AdminClient } from '@vietlearning/api-client/admin';
+import { AdminRequestError, type AdminClient } from '@vietlearning/api-client/admin';
 import type { AdminMetrics } from '@vietlearning/contracts/api';
 import { useI18n, type T } from '../i18n.js';
 import { OpsGlyph } from '../ops.js';
 import { errorText } from '../session.js';
 import { StatsSection } from './StatsSection.js';
+import { statsText } from './statsMessages.js';
+
+type Health = 'healthy' | 'db_unavailable' | 'unsupported' | 'unavailable' | 'checking';
+
+async function checkHealth(client: AdminClient): Promise<[Health, Health]> {
+  try {
+    const report = await client.healthProbe();
+    return [report.gateway, report.database];
+  } catch (error) {
+    const status = error instanceof AdminRequestError && error.status === 404 ? 'unsupported' : 'unavailable';
+    return [status, status];
+  }
+}
 
 type I18nKey = Parameters<T>[0];
 
@@ -57,20 +70,31 @@ export function MetricsPage({ client }: { client: AdminClient }) {
   const [data, setData] = useState<AdminMetrics | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [health, setHealth] = useState<[Health, Health]>(['checking', 'checking']);
   const seq = useRef(0);
   // Đổi ngôn ngữ không gọi lại API
   const tRef = useRef(t);
   tRef.current = t;
+  const langRef = useRef(lang);
+  langRef.current = lang;
 
   const load = useCallback(async () => {
     const mine = ++seq.current;
     setLoading(true);
     setError(null);
+    if (typeof client.healthProbe === 'function') {
+      setHealth(['checking', 'checking']);
+      void checkHealth(client).then((probes) => {
+        if (mine === seq.current) setHealth(probes);
+      });
+    }
     try {
       const r = await client.metrics();
       if (mine === seq.current) setData(r);
     } catch (e) {
-      if (mine === seq.current) setError(errorText(tRef.current, e));
+      if (mine === seq.current) {
+        setError(e instanceof AdminRequestError && e.status === 404 ? statsText(langRef.current, 'unsupported') : errorText(tRef.current, e));
+      }
     } finally {
       if (mine === seq.current) setLoading(false);
     }
@@ -81,6 +105,7 @@ export function MetricsPage({ client }: { client: AdminClient }) {
   }, [load]);
 
   const fmt = (n: number) => n.toLocaleString(lang === 'vi' ? 'vi-VN' : 'en-US');
+  const copy = (key: Parameters<typeof statsText>[1]) => statsText(lang, key);
   const fmtPct = (n: number) => n.toLocaleString(lang === 'vi' ? 'vi-VN' : 'en-US', { maximumFractionDigits: 1 });
   const fmtBytes = (bytes: number) => {
     if (bytes < 1024) return `${fmt(bytes)} B`;
@@ -140,6 +165,16 @@ export function MetricsPage({ client }: { client: AdminClient }) {
 
         {!loading && !error && !data ? <p className="muted">{t('metricsEmpty')}</p> : null}
 
+        {typeof client.healthProbe === 'function' && (
+          <section className="ops-block" aria-labelledby="metrics-health-h">
+            <h3 id="metrics-health-h">{copy('health')}</h3>
+            <dl className="ctx" aria-live="polite">
+              {row('Gateway', copy(health[0]))}
+              {row(copy('database'), copy(health[1]))}
+            </dl>
+          </section>
+        )}
+
         {data ? (
           <div className="metrics-grid">
             <section className="ops-block" aria-labelledby="metrics-users-h">
@@ -160,6 +195,8 @@ export function MetricsPage({ client }: { client: AdminClient }) {
               <dl className="ctx">
                 {row(t('metricsFriendships'), fmt(data.social.friendships))}
                 {row(t('metricsMessages7d'), fmt(data.social.messages7d))}
+                {data.messagesByKind7d && row(copy('directMessages'), fmt(data.messagesByKind7d.dm))}
+                {data.messagesByKind7d && row(copy('groupMessages'), fmt(data.messagesByKind7d.group))}
                 {row(t('metricsOpenChatReports'), fmt(data.social.openChatReports))}
                 {row(t('metricsActiveRestrictions'), fmt(data.social.activeRestrictions))}
               </dl>
@@ -177,6 +214,8 @@ export function MetricsPage({ client }: { client: AdminClient }) {
               <h3 id="metrics-ops-h"><OpsGlyph name="inbox" />{t('metricsSectionOps')}</h3>
               <dl className="ctx">
                 {row(t('metricsOpenFeedback'), fmt(data.openFeedback))}
+                {data.feedbackHandled && row(copy('feedbackLast7d'), fmt(data.feedbackHandled.last7d))}
+                {data.feedbackHandled && row(copy('feedbackLast30d'), fmt(data.feedbackHandled.last30d))}
                 {row(t('metricsPushDevices'), fmt(data.pushDevices))}
               </dl>
             </section>
@@ -199,6 +238,10 @@ export function MetricsPage({ client }: { client: AdminClient }) {
 
             <section className="ops-block metrics-wide" aria-labelledby="metrics-ai-h">
               <h3 id="metrics-ai-h"><OpsGlyph name="chart" />{t('metricsSectionAi')}</h3>
+              {data.ttsQuota && <dl className="ctx">
+                {row(copy('ttsAccount'), `${fmt(data.ttsQuota.highestAccountUse)} / ${fmt(data.ttsQuota.accountLimit)}`)}
+                {row(copy('ttsGuest'), `${fmt(data.ttsQuota.highestGuestUse)} / ${fmt(data.ttsQuota.guestLimit)}`)}
+              </dl>}
               {data.ai.length === 0 ? (
                 <p className="muted small metrics-pad">{t('metricsAiEmpty')}</p>
               ) : (

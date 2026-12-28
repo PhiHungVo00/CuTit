@@ -25,7 +25,9 @@ import { adminEventRoutes } from './privateEvents.js';
 import { adminBroadcastRoutes } from './broadcasts.js';
 import { adminContentRoutes } from './content.js';
 import { adminContentImportRoutes } from './contentImport.js';
+import { adminAudioOverviewRoutes } from './audioOverview.js';
 import { createBlobUrlSigner } from '../../services/admin/signedUrl.js';
+import { createImportUploadLimiter } from '../../services/content/import/uploadStaging.js';
 
 /**
  * Khối `/admin/v1` (chỉ đăng ký khi ADMIN_API_ENABLED). Gom ở đây để `app.ts` chỉ thêm một lời gọi register.
@@ -88,6 +90,7 @@ export const adminRoutes: FastifyPluginAsync<RouteDeps & { adminAlerts: AdminAle
 
   const signer = config.ADMIN_BLOB_URL_SECRET ? createBlobUrlSigner(config.ADMIN_BLOB_URL_SECRET, clock) : null;
   const feedbackDeps = { ...deps, guard: guard.requireAdmin, signer };
+  const uploads = createImportUploadLimiter();
   const noteRateLimited = (req: FastifyRequest) => audit.noteRateLimited(AuditLog.context(req), req.url.split('?')[0]);
   // Bộ đếm gọi từ preHandler dùng instance riêng để chạy độc lập với giới hạn IP của cụm.
   await server.register(rateLimit, { global: false, onExceeded: noteRateLimited });
@@ -108,7 +111,7 @@ export const adminRoutes: FastifyPluginAsync<RouteDeps & { adminAlerts: AdminAle
     await scope.register(adminMetricsRoutes, feedbackDeps);
     await scope.register(adminStatsRoutes, feedbackDeps);
     await scope.register(adminStaffRoutes, { ...feedbackDeps, adminCrypto });
-    await scope.register(adminJobsRoutes, feedbackDeps);
+    await scope.register(adminJobsRoutes, { ...feedbackDeps, uploads });
     await scope.register(adminSettingsRoutes, feedbackDeps);
     if (config.CHAT_ENABLED) await scope.register(adminChatReportRoutes, feedbackDeps);
     await scope.register(adminEventRoutes, feedbackDeps);
@@ -119,7 +122,8 @@ export const adminRoutes: FastifyPluginAsync<RouteDeps & { adminAlerts: AdminAle
       kickBroadcasts: deps.kickBroadcasts
     });
     await scope.register(adminContentRoutes, { ...feedbackDeps, prefix: '/content' });
-    await scope.register(adminContentImportRoutes, { ...feedbackDeps, prefix: '/content' });
+    await scope.register(adminContentImportRoutes, { ...feedbackDeps, uploads, prefix: '/content' });
+    await scope.register(adminAudioOverviewRoutes, { ...feedbackDeps, prefix: '/content' });
   });
   await server.register(async (scope) => {
     await limited(config.ADMIN_BLOB_RATE_LIMIT_PER_MINUTE)(scope);
