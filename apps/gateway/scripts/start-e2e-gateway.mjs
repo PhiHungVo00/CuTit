@@ -33,6 +33,12 @@ function testPositiveInt(key) {
 
 // Chỉ giữ cấu hình kiểm thử hữu hạn, không kế thừa khóa AI/DB/mail/cloud, kể cả
 // khi module phụ đọc process.env trực tiếp thay vì loadConfig(env).
+// XP is graded only against actually reviewed/published content, never a fake grade.
+// Explicitly opt into publication only in the isolated RAM test Gateway.
+const seedVerifiedXp = testFlag('E2E_VERIFIED_XP_SEED_CONTENT') === 'true';
+if (seedVerifiedXp && (source.CHAT_ENABLED !== 'true' || source.DILIGENCE_ENABLED !== 'true')) {
+  throw new Error('Nạp bản phát hành XP E2E chỉ hợp lệ khi cả hai cờ được bật.');
+}
 const env = {
   NODE_ENV: 'test', HOST: source.HOST, PORT: String(port), PGLITE_DIR: 'memory://',
   CORS_ORIGIN: source.CORS_ORIGIN, AUTH_REQUIRED: 'true',
@@ -92,7 +98,7 @@ async function copyFixture(value, dest) {
   await copyTree(path, dest);
 }
 
-let app;
+let app, dbProvider;
 try {
   env.BLOB_DIR = join(isolated, 'blobs');
   env.TTS_AUDIO_DIR = join(isolated, 'audio');
@@ -145,23 +151,42 @@ try {
     }
   };
   const config = loadConfig(env);
+  let verifiedXpVersion = null;
+  let blob;
+  if (seedVerifiedXp) {
+    const [{ createDbProvider }, { createBlobStore }, { seedAndPublish }] = await Promise.all([
+      import('../dist/db/client.js'), import('../dist/services/blob/index.js'), import('../dist/services/content/bootstrap.js')
+    ]);
+    dbProvider = createDbProvider(config);
+    blob = createBlobStore(config);
+    const published = await seedAndPublish(await dbProvider.get(), blob);
+    if (published.skipped || !published.version) throw new Error('Chưa phát hành nội dung XP E2E.');
+    verifiedXpVersion = published.version;
+  }
   app = await buildApp(config, {
+    ...(dbProvider ? { db: dbProvider, blob } : {}),
     llm: fixtureTutorProvider('test-e2e-chat').provider,
     vision: fixtureTutorProvider('test-e2e-vision').provider,
     stt: fixtureStt, sttConsent4: null, tts: null, identity: null
   });
+  if (verifiedXpVersion !== null && await app.contentReady !== verifiedXpVersion) {
+    throw new Error('Gateway E2E chưa nạp bản phát hành XP.');
+  }
   await app.listen({ host: config.HOST, port: config.PORT });
   let closing = false;
   async function close() {
     if (closing) return;
     closing = true;
-    try { await app.close(); } finally { process.chdir(tempRoot); await rm(isolated, { recursive: true, force: true }); }
+    try { await app.close(); } finally {
+      try { await dbProvider?.close(); } finally { process.chdir(tempRoot); await rm(isolated, { recursive: true, force: true }); }
+    }
   }
   for (const signal of ['SIGINT', 'SIGTERM']) {
     process.once(signal, () => close().then(() => process.exit(0), () => process.exit(1)));
   }
 } catch (error) {
   await app?.close().catch(() => undefined);
+  await dbProvider?.close().catch(() => undefined);
   process.chdir(tempRoot);
   await rm(isolated, { recursive: true, force: true });
   throw error;

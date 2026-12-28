@@ -212,6 +212,9 @@ test('runner E2E từ chối DB/host không cô lập, đường dẫn ngoài sc
   rejects({ MEDIA_DIR: outside }, /MEDIA_DIR/);
   rejects({ CHAT_ENABLED: 'yes' }, /CHAT_ENABLED.*true.*false/);
   rejects({ DILIGENCE_ENABLED: '1' }, /DILIGENCE_ENABLED.*true.*false/);
+  rejects({ E2E_VERIFIED_XP_SEED_CONTENT: 'yes' }, /E2E_VERIFIED_XP_SEED_CONTENT.*true.*false/);
+  rejects({ E2E_VERIFIED_XP_SEED_CONTENT: 'true' }, /chỉ hợp lệ khi cả hai cờ được bật/);
+  rejects({ E2E_VERIFIED_XP_SEED_CONTENT: 'true', CHAT_ENABLED: 'true', DILIGENCE_ENABLED: 'false' }, /chỉ hợp lệ khi cả hai cờ được bật/);
   rejects({ FRIEND_INVITE_RATE_LIMIT_PER_MINUTE: '0' }, /FRIEND_INVITE_RATE_LIMIT_PER_MINUTE.*số nguyên dương/);
   rejects({ FRIEND_INVITE_RATE_LIMIT_PER_MINUTE: '9007199254740992' }, /FRIEND_INVITE_RATE_LIMIT_PER_MINUTE.*số nguyên dương/);
   rejects({ TTS_AUDIO_DIR: outside }, /thư mục tạm/);
@@ -243,7 +246,7 @@ test('runner E2E từ chối DB/host không cô lập, đường dẫn ngoài sc
 // Mỗi lượt là một tiến trình Gateway thật, PGlite RAM và cổng loopback riêng.
 // Kiểm đăng ký route bằng payload sai (400) hoặc route vắng (404), không
 // cần ghi tiến độ hay dùng bất kỳ tài khoản/dịch vụ thật nào.
-async function runnerWithFlags(flags, expected, attempts = 1) {
+async function runnerWithFlags(flags, expected, attempts = 1, expectedManifest = 404) {
   const socket = createServer();
   await new Promise((resolve, reject) => {
     socket.once('error', reject);
@@ -278,6 +281,8 @@ async function runnerWithFlags(flags, expected, attempts = 1) {
       await delay(250);
     }
     assert.ok(ready, 'runner chưa sẵn sàng');
+    const manifest = await fetch(base + '/v1/content/manifest', { signal: AbortSignal.timeout(10_000) });
+    assert.equal(manifest.status, expectedManifest, 'chỉ phát hành nội dung đã duyệt khi test XP yêu cầu');
     const g = await fetch(base + '/v1/auth/guest', { method: 'POST', signal: AbortSignal.timeout(10_000) });
     assert.equal(g.status, 200);
     const { accessToken } = await g.json();
@@ -308,4 +313,8 @@ test('runner E2E giữ cờ test Chăm chỉ bật/tắt và giới hạn lời 
   // Workflow bật cả hai cờ; 6 lượt payload sai vẫn đi tới handler (400),
   // vượt mức mặc định 5/phút nhờ giới hạn test 120 đã được truyền.
   await runnerWithFlags({ CHAT_ENABLED: 'true', DILIGENCE_ENABLED: 'true', FRIEND_INVITE_RATE_LIMIT_PER_MINUTE: '120' }, 400, 6);
+});
+
+test('runner E2E chỉ nạp bản phát hành thật cho Chăm chỉ ON khi được bật riêng', { timeout: 150_000 }, async () => {
+  await runnerWithFlags({ CHAT_ENABLED: 'true', DILIGENCE_ENABLED: 'true', E2E_VERIFIED_XP_SEED_CONTENT: 'true' }, 400, 1, 200);
 });
