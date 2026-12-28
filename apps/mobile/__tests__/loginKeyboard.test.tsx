@@ -38,12 +38,34 @@ test.each(['ios', 'android'] as const)('login form preserves real submit control
   mockOS = platform;
   await act(async () => { renderer = create(<LoginScreen initialTab="register" />); await Promise.resolve(); });
   const scroll = renderer!.root.findAll(n => String(n.type) === 'ScrollView')[0];
-  expect(scroll.props.keyboardShouldPersistTaps).toBe('handled');
+  expect(scroll.props.keyboardShouldPersistTaps).toBe(platform === 'ios' ? 'always' : 'handled');
   expect(scroll.props.automaticallyAdjustKeyboardInsets).toBe(platform === 'ios');
   expect(scroll.props.keyboardDismissMode).toBe(platform === 'ios' ? 'on-drag' : 'none');
   const submit = renderer!.root.findAllByProps({ testID: 'login-register' })[0];
   expect(submit.props.disabled).toBe(false);
   expect(typeof submit.props.onPress).toBe('function');
+  const username = renderer!.root.findAllByProps({ testID: 'login-username' })[0];
+  const password = renderer!.root.findAllByProps({ testID: 'login-password' })[0];
+  expect(username.props.autoComplete).toBe('username');
+  expect(username.props.returnKeyType).toBe('next');
+  expect(typeof username.props.onSubmitEditing).toBe('function');
+  expect(password.props.autoComplete).toBe('new-password');
+  expect(password.props.editable).toBe(true);
+  expect(mockRegister).not.toHaveBeenCalled();
+  expect(mockLogin).not.toHaveBeenCalled();
+});
+
+
+test.each(['ios', 'android'] as const)('login keeps current-password AutoFill and real editable input on %s', async platform => {
+  mockOS = platform;
+  await act(async () => { renderer = create(<LoginScreen initialTab="login" />); await Promise.resolve(); });
+  const password = renderer!.root.findAllByProps({ testID: 'login-password' })[0];
+  expect(password.props.autoComplete).toBe('current-password');
+  expect(password.props.editable).toBe(true);
+  expect(typeof password.props.onChangeText).toBe('function');
+  expect(typeof password.props.onSubmitEditing).toBe('function');
+  const submit = renderer!.root.findAllByProps({ testID: 'login-submit' })[0];
+  expect(submit.props.disabled).toBe(false);
   expect(mockRegister).not.toHaveBeenCalled();
   expect(mockLogin).not.toHaveBeenCalled();
 });

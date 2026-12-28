@@ -12,6 +12,13 @@ describe('thống kê M9', () => {
     expect(days.some((d) => d.key === '2026-11-08')).toBe(false);
   });
 
+  it('giữ số giây gốc của từng ngày để tính tổng trước khi làm tròn', () => {
+    const days = lastSevenDays({ '2026-11-09': 29, '2026-11-15': 29 }, today);
+    expect(days[0]).toMatchObject({ seconds: 29, minutes: 0 });
+    expect(days[1]).toMatchObject({ seconds: 0, minutes: 0 });
+    expect(days[6]).toMatchObject({ seconds: 29, minutes: 0 });
+  });
+
   it('qua đầu tháng vẫn đúng ngày', () => {
     const days = lastSevenDays({}, new Date(2026, 11, 2));
     expect(days.map((d) => d.key)).toEqual(['2026-11-26', '2026-11-27', '2026-11-28', '2026-11-29', '2026-11-30', '2026-12-01', '2026-12-02']);

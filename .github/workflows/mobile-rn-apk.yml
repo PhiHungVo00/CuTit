@@ -197,6 +197,132 @@ jobs:
           test -x "$headful"
           headful="$(readlink -f "$headful")"
           pactl -s "$PULSE_SERVER" info >/dev/null
+          # API35 restricts /proc/asound for the ordinary adb shell. Prefer
+          # unprivileged kernel topology; a debug-only root read is permitted only
+          # for the disposable, named CI AVD and is undone before app testing.
+          guest_uid_is() {
+            local expected="$1" deadline=$((SECONDS + 20))
+            while ((SECONDS < deadline)); do
+              if [[ "$(timeout 3s adb -s emulator-5554 shell id -u 2>/dev/null | tr -d '\r' || true)" == "$expected" ]]; then
+                return 0
+              fi
+              sleep 1
+            done
+            return 1
+          }
+          named_ci_guest() {
+            [[ "${GITHUB_ACTIONS:-}" == true && "${ANDROID_SERIAL:-}" == emulator-5554 &&
+               "$ANDROID_AVD_HOME" == "$RUNNER_TEMP/cutit-rn-avd" &&
+               "$image" == 'system-images;android-35;google_apis;x86_64' ]] &&
+              timeout 5s adb -s emulator-5554 emu avd name | tr -d '\r' | grep -Fxq 'cutit-rn-smoke'
+          }
+          disposable_debug_guest() {
+            named_ci_guest &&
+              [[ "$(timeout 5s adb -s emulator-5554 shell getprop ro.kernel.qemu | tr -d '\r')" == 1 &&
+                 "$(timeout 5s adb -s emulator-5554 shell getprop ro.build.version.sdk | tr -d '\r')" == 35 &&
+                 "$(timeout 5s adb -s emulator-5554 shell getprop ro.build.type | tr -d '\r')" == userdebug &&
+                 "$(timeout 5s adb -s emulator-5554 shell getprop ro.debuggable | tr -d '\r')" == 1 &&
+                 "$(timeout 5s adb -s emulator-5554 shell getprop ro.secure | tr -d '\r')" == 1 ]]
+          }
+          read_guest_proc() {
+            timeout 5s adb -s emulator-5554 shell 'cat /proc/asound/cards && printf "\nCUTIT_PCM_BOUNDARY\n" && cat /proc/asound/pcm' | tr -d '\r'
+          }
+          read_guest_sysfs() {
+            timeout 5s adb -s emulator-5554 shell '
+              found=0
+              for card in /sys/class/sound/card[0-9]*; do
+                [ -d "$card" ] || exit 1
+                index=${card##*/card}
+                case "$index" in ""|*[!0-9]*) exit 1;; esac
+                [ -L "$card/device/driver" ] || exit 1
+                driver=$(readlink -f "$card/device/driver") || exit 1
+                [ -d "$driver" ] || exit 1
+                printf "card %s %s\n" "$index" "${driver##*/}"
+                found=1
+                for pcm in /sys/class/sound/pcmC"$index"D[0-9]*; do
+                  [ -d "$pcm" ] || continue
+                  case "${pcm##*/}" in
+                    pcmC"$index"D[0-9]*c) printf "pcm %s capture\n" "$index";;
+                    pcmC"$index"D[0-9]*p) printf "pcm %s playback\n" "$index";;
+                  esac
+                done
+              done
+              [ "$found" = 1 ]' | tr -d '\r'
+          }
+          verify_guest_proc() {
+            local topology="$1" cards pcm card
+            [[ "$topology" == *$'\nCUTIT_PCM_BOUNDARY\n'* ]] || return 1
+            cards="${topology%%$'\nCUTIT_PCM_BOUNDARY\n'*}"
+            pcm="${topology#*$'\nCUTIT_PCM_BOUNDARY\n'}"
+            [[ -n "$cards" && -n "$pcm" && "$pcm" != *CUTIT_PCM_BOUNDARY* ]] || return 1
+            if grep -Eiq 'virtio' <<< "$cards"; then return 1; fi
+            card="$(awk '/^[[:space:]]*[0-9]+[[:space:]]+\[/ && tolower($0) ~ /hda[- ]intel|intel[- ]hda/ {print $1}' <<< "$cards")"
+            [[ "$card" =~ ^[0-9]+$ ]] || return 1
+            awk -v card="$card" '
+              $1 ~ /^[0-9]+-[0-9]+:$/ {
+                card_num=$1; sub(/-.*/, "", card_num)
+                if (card_num+0 == card+0) {
+                  if ($0 ~ /capture[[:space:]]+[1-9][0-9]*/) capture=1
+                  if ($0 ~ /playback[[:space:]]+[1-9][0-9]*/) playback=1
+                }
+              }
+              END {exit !(capture && playback)}' <<< "$pcm"
+          }
+          verify_guest_sysfs() {
+            local topology="$1"
+            awk '
+              $1 == "card" && NF == 3 && $2 ~ /^[0-9]+$/ {
+                if (seen[$2]++) invalid=1
+                if (tolower($3) ~ /virtio/) invalid=1
+                if ($3 == "snd_hda_intel") {hda=$2; ++hda_count}
+                next
+              }
+              $1 == "pcm" && NF == 3 && $2 ~ /^[0-9]+$/ && ($3 == "capture" || $3 == "playback") {
+                pcm[$2, $3]=1; next
+              }
+              {invalid=1}
+              END {exit !(hda_count == 1 && !invalid && pcm[hda,"capture"] && pcm[hda,"playback"])}' <<< "$topology"
+          }
+          restore_guest_shell() {
+            # Always undo the diagnostic elevation, even if the read failed.
+            if ! timeout 10s adb -s emulator-5554 unroot >/dev/null 2>&1 ||
+               ! guest_uid_is 2000 || ! named_ci_guest; then
+              echo 'Không xác nhận được ADB shell bình thường sau chẩn đoán; dừng trước smoke.' >&2
+              return 1
+            fi
+            echo 'SMOKE_AUDIO_DEVICE adbRestoredShell=true' >&2
+          }
+          read_guest_proc_once_as_root() (
+            if ! disposable_debug_guest || ! guest_uid_is 2000; then
+              echo 'Không đủ điều kiện AVD CI userdebug riêng để đọc card; dừng trước smoke.' >&2
+              exit 1
+            fi
+            # EXIT also runs on a failed read/root command; never install or record as root.
+            trap 'status=$?; trap - EXIT; if ! restore_guest_shell; then exit 1; fi; exit "$status"' EXIT
+            trap 'exit 130' INT
+            trap 'exit 143' TERM
+            if ! timeout 10s adb -s emulator-5554 root >/dev/null 2>&1 ||
+               ! guest_uid_is 0 || ! named_ci_guest; then
+              echo 'ADB root chẩn đoán không thành công trên AVD CI riêng.' >&2
+              exit 1
+            fi
+            read_guest_proc
+          )
+          verify_guest_hda() {
+            local topology
+            if ! named_ci_guest || ! guest_uid_is 2000; then return 1; fi
+            if topology="$(read_guest_proc 2>/dev/null)"; then
+              verify_guest_proc "$topology" || return 1
+              echo 'SMOKE_AUDIO_DEVICE guestHda=true capture=true playback=true evidence=proc-shell'
+            elif topology="$(read_guest_sysfs 2>/dev/null)" && verify_guest_sysfs "$topology"; then
+              echo 'SMOKE_AUDIO_DEVICE guestHda=true capture=true playback=true evidence=sysfs-shell'
+            else
+              if ! topology="$(read_guest_proc_once_as_root)"; then return 1; fi
+              verify_guest_proc "$topology" || return 1
+              echo 'SMOKE_AUDIO_DEVICE guestHda=true capture=true playback=true evidence=proc-debug'
+            fi
+            named_ci_guest && guest_uid_is 2000
+          }
           boot_avd() {
             echo 'Khởi động emulator đầy đủ qua Xvfb, nguồn thu cutit.monitor'
             QEMU_AUDIO_DRV=pa QEMU_PA_SINK=cutit QEMU_PA_SOURCE=cutit.monitor \
@@ -261,19 +387,10 @@ jobs:
                   echo 'Không xác nhận được QEMU soundhw=hda (thu + phát thật); dừng trước smoke.' >&2
                   return 1
                 fi
-                if ! guest_cards="$(timeout 5s adb -s emulator-5554 shell cat /proc/asound/cards | tr -d '\r')" ||
-                   ! guest_pcm="$(timeout 5s adb -s emulator-5554 shell cat /proc/asound/pcm | tr -d '\r')"; then
-                  echo 'Không đọc được card/PCM thật của guest API35; dừng trước smoke.' >&2
+                if ! verify_guest_hda; then
+                  echo 'Không xác nhận được card HDA thật của guest API35 với cả thu và phát dưới ADB shell bình thường; dừng trước smoke.' >&2
                   return 1
                 fi
-                if ! grep -Eiq 'HDA[- ]Intel|Intel[- ]HDA' <<< "$guest_cards" ||
-                   grep -Eiq 'virtio' <<< "$guest_cards" ||
-                   ! grep -Eq 'capture[[:space:]]+[1-9][0-9]*' <<< "$guest_pcm" ||
-                   ! grep -Eq 'playback[[:space:]]+[1-9][0-9]*' <<< "$guest_pcm"; then
-                  echo 'Guest API35 không có card HDA thật với cả thu và phát; dừng trước smoke.' >&2
-                  return 1
-                fi
-                echo 'SMOKE_AUDIO_DEVICE guestHda=true capture=true playback=true'
                 # Bật đường âm thanh host -> micro máy ảo (mặc định emulator trả số 0
                 # cho micro dù đã có -allow-host-audio và PulseAudio monitor).
                 hostmic="$(adb -s emulator-5554 emu avd hostmicon | tr -d '\r')"

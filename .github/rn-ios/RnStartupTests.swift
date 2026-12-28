@@ -203,19 +203,29 @@ final class RnStartupTests: XCTestCase {
     return exact && restored
   }
 
-  private func focusAuthField(_ field: XCUIElement, labels: [String], fieldKind: String) {
+  private func focusAuthField(_ field: XCUIElement, labels: [String], fieldKind: String,
+                              expectSoftwareKeyboard: Bool) -> Bool {
     require(field)
     XCTAssertTrue(field.isEnabled && labels.contains(field.label), "Sai ô nhập RN: \(fieldKind)")
     tap(field)
     let keyboard = app.keyboards.firstMatch
-    // Khi đổi ô, lần chạm đầu có thể chỉ đóng bàn phím cũ. Chạm lại đúng ô
-    // nếu bàn phím chưa xuất hiện; bàn phím phần cứng không phải lỗi/gate.
+    // Khi đổi ô, chỉ chạm đúng ô thật. Nếu bàn phím phần mềm đã hoạt động ở ô
+    // tên, nó phải xuất hiện lại ở ô mật khẩu; không gõ vào focus bị mất.
     if !keyboard.waitForExistence(timeout: 2) {
       tap(field)
       _ = keyboard.waitForExistence(timeout: 2)
     }
-    XCTAssertTrue(field.exists && field.isEnabled && field.isHittable, "Không thể chạm ô nhập RN: \(fieldKind)")
+    let fieldReady = field.exists && field.isEnabled && field.isHittable
     print("RN QA auth focus \(fieldKind): field=\(geometry(field)); keyboard=\(geometry(keyboard))")
+    guard fieldReady else {
+      XCTFail("Không thể chạm ô nhập RN: \(fieldKind)")
+      return false
+    }
+    guard !expectSoftwareKeyboard || keyboard.exists else {
+      XCTFail("Bàn phím phần mềm RN mất focus khi chuyển sang ô thật: \(fieldKind)")
+      return false
+    }
+    return true
   }
 
   private func clearAuthField(_ field: XCUIElement, labels: [String], expected: String,
@@ -235,28 +245,36 @@ final class RnStartupTests: XCTestCase {
   }
 
   private func tapAndType(_ field: XCUIElement, _ text: String, fieldKind: String,
-                          labels: [String], secure: Bool, committed: () -> Bool) -> Bool {
+                          labels: [String], secure: Bool, expectSoftwareKeyboard: Bool = false,
+                          committed: () -> Bool) -> Bool {
     let characters = Array(text)
     // Hai lượt nhập cùng ô thật tối đa; không retry submit hoặc assertion HTTP.
     // Kiểm tra prefix tên đăng nhập sau từng nhóm để chờ state RN cập nhật.
     for attempt in 0..<2 {
-      focusAuthField(field, labels: labels, fieldKind: fieldKind)
+      guard focusAuthField(field, labels: labels, fieldKind: fieldKind,
+                           expectSoftwareKeyboard: expectSoftwareKeyboard) else { return false }
       guard clearAuthField(field, labels: labels, expected: text, secure: secure, firstAttempt: attempt == 0) else {
         XCTFail("Không xác nhận được ô nhập trống: \(fieldKind)")
         return false
       }
+      guard !expectSoftwareKeyboard || app.keyboards.firstMatch.exists else {
+        XCTFail("Bàn phím phần mềm RN mất focus trước khi nhập ô thật: \(fieldKind)")
+        return false
+      }
       var prefixCommitted = true
-      for offset in stride(from: 0, to: characters.count, by: 8) {
-        let end = min(offset + 8, characters.count)
-        field.typeText(String(characters[offset..<end]))
-        if !secure {
+      if secure {
+        // Một lần gõ qua SecureTextField thực, không chia nhiều lượt sửa/đổi focus.
+        // Không nhập mật khẩu khi đang bật Hiện; xác minh nội dung/HTTP bên dưới.
+        field.typeText(text)
+      } else {
+        for offset in stride(from: 0, to: characters.count, by: 8) {
+          let end = min(offset + 8, characters.count)
+          field.typeText(String(characters[offset..<end]))
           let prefix = String(characters[..<end])
           if !waitForFieldCommit(timeout: 4, { self.fieldText(field, labels: labels) == prefix }) {
             prefixCommitted = false
             break
           }
-        } else {
-          RunLoop.current.run(until: Date().addingTimeInterval(0.2))
         }
       }
       let ready = prefixCommitted && waitForFieldCommit(timeout: 6, committed)
@@ -327,9 +345,11 @@ final class RnStartupTests: XCTestCase {
     guard tapAndType(user, username, fieldKind: "username",
                      labels: ["Tên đăng nhập", "Username"], secure: false,
                      committed: { self.fieldText(user, labels: ["Tên đăng nhập", "Username"]) == username }) else { return }
+    let hadSoftwareKeyboard = app.keyboards.firstMatch.exists
     let pass = app.secureTextFields["login-password"]
     guard tapAndType(pass, password, fieldKind: "password",
                      labels: ["Mật khẩu", "Password"], secure: true,
+                     expectSoftwareKeyboard: hadSoftwareKeyboard,
                      committed: { self.passwordCommitted(pass, expected: password, registering: registering) }) else { return }
     // Chỉ ghi boolean, không ghi nội dung AX hoặc bí mật. HTTP thật vẫn là gate cuối cùng.
     let usernameMatches = (user.value as? String) == username
