@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentRef } from 'react';
 import {
   Alert,
   AppState,
@@ -16,7 +16,7 @@ import {
   type NativeSyntheticEvent,
 } from 'react-native';
 import { GatewayRequestError } from '@vietlearning/api-client';
-import { createRealtime } from '@vietlearning/api-client/social';
+import { createRealtime, createSocialRest } from '@vietlearning/api-client/social';
 import { CHAT_LIMITS, REPORT_REASONS, type Conversation, type Message, type ReportCreate } from '@vietlearning/contracts/api/chat-social';
 import type { FriendQuest } from '@vietlearning/contracts/api/friends';
 import { authErrorMessage, session } from '../auth/session';
@@ -56,7 +56,30 @@ import {
 
 const TYPING_MAX_GROUP = 50;
 const NEAR_BOTTOM = 80;
-const chatDrafts = new Map<string, string>();
+// Bản nháp chỉ ở RAM và thuộc đúng tài khoản + cuộc trò chuyện. Không
+// trộn bản nháp giữa tài khoản, kể cả cùng cid; xóa khi tài khoản bị xóa.
+const chatDrafts = new Map<string, Map<string, string>>();
+let lastDraftOwner: string | undefined;
+session.onUserChange(({ reason, userId }) => {
+  if ((reason === 'deleted' || reason === 'remote-deleted') && lastDraftOwner)
+    chatDrafts.delete(lastDraftOwner);
+  lastDraftOwner = reason === 'signed-in' || reason === 'merged' ||
+    reason === 'pending-deletion' || reason === 'password-changed'
+    ? userId ?? undefined : undefined;
+});
+function saveChatDraft(owner: string, cid: string, body: string) {
+  if (!body) {
+    const drafts = chatDrafts.get(owner);
+    drafts?.delete(cid);
+    if (drafts?.size === 0) chatDrafts.delete(owner);
+    return;
+  }
+  let drafts = chatDrafts.get(owner);
+  if (!drafts) chatDrafts.set(owner, drafts = new Map());
+  drafts.set(cid, body);
+}
+
+type ConversationOwner = { id: string; epoch: number; controller: AbortController };
 
 const cutitSleep = require('../assets/cutit/cutit-ngu.webp');
 const cutitThink = require('../assets/cutit/cutit-suy-nghi.webp');
@@ -409,7 +432,51 @@ function messageErrorCode(err: unknown): string | undefined {
   return undefined;
 }
 
-export function ConversationPage({ cid, onBack, open }: ChatProps) {
+export function ConversationPage(props: ChatProps) {
+  const [owner, setOwner] = useState<ConversationOwner>();
+  const [ownerError, setOwnerError] = useState('');
+  const retryOwner = useRef<() => void>(() => undefined);
+  const currentOwner = useRef<ConversationOwner | undefined>(undefined);
+  const epoch = useRef(0);
+  useLayoutEffect(() => {
+    let mounted = true;
+    const refresh = () => {
+      // Hủy đồng bộ trước khi React render phiên mới. Handler cũ không thể
+      // lấy token của phiên mới, ngay cả lúc người dùng đổi qua lại cùng cid.
+      currentOwner.current?.controller.abort();
+      currentOwner.current = undefined;
+      setOwner(undefined);
+      setOwnerError('');
+      const version = ++epoch.current;
+      void session.info().then(user => {
+        if (!mounted || version !== epoch.current || user?.kind !== 'account') return;
+        lastDraftOwner = user.userId;
+        const next = { id: user.userId, epoch: version, controller: new AbortController() };
+        currentOwner.current = next;
+        setOwner(next);
+      }).catch(err => {
+        if (mounted && version === epoch.current) setOwnerError(authErrorMessage(err));
+      });
+    };
+    retryOwner.current = refresh;
+    const unsubscribe = session.onUserChange(refresh);
+    refresh();
+    return () => {
+      mounted = false;
+      unsubscribe();
+      currentOwner.current?.controller.abort();
+      currentOwner.current = undefined;
+    };
+  }, []);
+  // Đổi cid hay epoch buộc React giấu toàn bộ state/render cũ ngay trong
+  // cùng commit, thay vì chờ useEffect mới dọn messages/pending/draft.
+  return <ConversationSession key={JSON.stringify([props.cid, owner?.epoch ?? 0])}
+    {...props} owner={owner} ownerError={ownerError} retryOwner={() => retryOwner.current()} />;
+}
+
+function ConversationSession({ cid, onBack, open, owner, ownerError, retryOwner }: ChatProps & {
+  owner?: ConversationOwner; ownerError: string; retryOwner(): void;
+}) {
   const t = socialFullMessages.useT();
   const tl = liveCallMessages.useT();
   const tSocial = socialMessages.useT();
@@ -422,8 +489,9 @@ export function ConversationPage({ cid, onBack, open }: ChatProps) {
   const [typingUntil, setTypingUntil] = useState<Record<string, number>>({});
   const [hasMore, setHasMore] = useState(false);
   const [loaded, setLoaded] = useState(false);
-  const [error, setError] = useState('');
-  const [body, setBody] = useState(() => chatDrafts.get(cid) ?? '');
+  const [loadError, setError] = useState('');
+  const error = ownerError || loadError;
+  const [body, setBody] = useState(() => owner ? chatDrafts.get(owner.id)?.get(cid) ?? '' : '');
   const [revision, setRevision] = useState(0);
   const [info, setInfo] = useState(false);
   const [showSafety, setShowSafety] = useState(false);
@@ -447,45 +515,68 @@ export function ConversationPage({ cid, onBack, open }: ChatProps) {
   const older = useSocialAction();
   const safety = useSocialAction();
 
+  const activeScope = useRef<AbortController | null>(null);
+  function isCurrent(operation = activeScope.current): operation is AbortController {
+    return Boolean(owner && operation && activeScope.current === operation &&
+      !operation.signal.aborted && !owner.controller.signal.aborted);
+  }
+  function ownerToken(operation: AbortController) {
+    return async (rejected?: string): Promise<string> => {
+      if (!owner || !isCurrent(operation)) throw new Error('stale conversation');
+      const token = await session.getAccountToken(owner.id, rejected);
+      if (!isCurrent(operation)) throw new Error('stale conversation');
+      return token;
+    };
+  }
   const updateBody = (next: string) => {
+    if (!owner || !isCurrent()) return;
     setBody(next);
-    if (next) chatDrafts.set(cid, next);
-    else chatDrafts.delete(cid);
+    saveChatDraft(owner.id, cid, next);
   };
 
-  useEffect(() => {
-    setBody(chatDrafts.get(cid) ?? '');
-    seenRef.current = { n: 0, lastKey: '' };
-    atBottomRef.current = true;
-    setNewBelow(false);
-    setInfo(false);
-    setShowSafety(false);
-    setTypingUntil({});
-  }, [cid]);
+  function releaseMedia(uri: string) {
+    if (pendingMediaUris.current.delete(uri)) cleanupPickedMedia(uri);
+  }
 
-  useEffect(() => () => {
-    const current = voice.current;
-    voice.current = null;
-    current?.controller.abort();
-    if (current?.started) void stopChatVoiceRecording(true).catch(() => undefined);
-    setPreparingVoice(false);
-    setRecordingVoice(false);
-    for (const uri of pendingMediaUris.current) cleanupPickedMedia(uri);
-    pendingMediaUris.current.clear();
-  }, [cid]);
+  useLayoutEffect(() => {
+    if (!owner || owner.controller.signal.aborted) return;
+    const operation = new AbortController();
+    activeScope.current = operation;
+    const revoke = () => {
+      if (activeScope.current !== operation) return;
+      activeScope.current = null;
+      operation.abort();
+      const current = voice.current;
+      voice.current = null;
+      current?.controller.abort();
+      if (current?.started) void stopChatVoiceRecording(true).catch(() => undefined);
+      for (const uri of pendingMediaUris.current) cleanupPickedMedia(uri);
+      pendingMediaUris.current.clear();
+    };
+    owner.controller.signal.addEventListener('abort', revoke, { once: true });
+    return () => {
+      owner.controller.signal.removeEventListener('abort', revoke);
+      revoke();
+    };
+  }, [owner, cid]);
 
   useEffect(() => {
+    const scope = activeScope.current;
+    if (!isCurrent(scope)) return;
     const controller = new AbortController();
     const { signal } = controller;
+    const stop = () => controller.abort();
+    scope.signal.addEventListener('abort', stop, { once: true });
     let requestNumber = 0;
     const load = async () => {
       const number = ++requestNumber;
+      if (signal.aborted || !isCurrent(scope)) return;
       try {
         const [infoRes, page] = await Promise.all([
           social.getConversation(cid, signal),
           social.listMessages(cid, {}, signal),
         ]);
-        if (signal.aborted || number !== requestNumber) return;
+        if (signal.aborted || !isCurrent(scope) || number !== requestNumber) return;
         setConversation(infoRes);
         setMessages(current => mergeMessages(current, page.messages));
         if (loadedConversation.current !== cid) {
@@ -495,13 +586,13 @@ export function ConversationPage({ cid, onBack, open }: ChatProps) {
         setLoaded(true);
         setError('');
       } catch (err) {
-        if (!signal.aborted && number === requestNumber) setError(authErrorMessage(err));
+        if (!signal.aborted && isCurrent(scope) && number === requestNumber) setError(authErrorMessage(err));
       }
     };
-    let owner: string | undefined;
+    const getToken = ownerToken(scope);
     const realtime = createRealtime({
       ...appRealtimeDefaults(),
-      getToken: async () => (owner ? session.getAccountToken(owner) : null),
+      getToken: async () => isCurrent(scope) && !signal.aborted ? getToken() : null,
       visibility: {
         isVisible: () => AppState.currentState === 'active',
         subscribe: callback => {
@@ -511,11 +602,12 @@ export function ConversationPage({ cid, onBack, open }: ChatProps) {
       },
     });
     const offState = realtime.onState(state => {
+      if (signal.aborted || !isCurrent(scope)) return;
       setConnection(state === 'online' ? '' : state === 'reconnecting' ? 'reconnecting' : 'connecting');
       if (state === 'online') void load();
     });
     const offFrame = realtime.on(frame => {
-      if (signal.aborted) return;
+      if (signal.aborted || !isCurrent(scope)) return;
       if (frame.t === 'msg' && frame.message.cid === cid) {
         setMessages(current => mergeMessages(current, [frame.message]));
       }
@@ -536,44 +628,36 @@ export function ConversationPage({ cid, onBack, open }: ChatProps) {
       }
       if ((frame.t === 'member' || frame.t === 'conv') && frame.cid === cid) void load();
     });
-    const offUser = session.onUserChange(() => {
-      controller.abort();
-      realtime.close();
-    });
-    void session
-      .info()
-      .then(user => {
-        if (signal.aborted || user?.kind !== 'account') return;
-        owner = user.userId;
-        void load();
-        realtime.connect();
-      })
-      .catch(err => {
-        if (!signal.aborted) setError(authErrorMessage(err));
-      });
+    void load();
+    realtime.connect();
     return () => {
       controller.abort();
-      offUser();
+      scope.signal.removeEventListener('abort', stop);
       offState();
       offFrame();
       realtime.close();
     };
-  }, [cid, revision]);
+  }, [cid, owner, revision]);
 
   const isGroup = conversation?.kind === 'group';
   useEffect(() => {
-    if (!isGroup) return;
-    let alive = true;
-    void social.listGroupMembers(cid).then(
+    const scope = activeScope.current;
+    if (!isGroup || !isCurrent(scope)) return;
+    const controller = new AbortController();
+    const stop = () => controller.abort();
+    scope.signal.addEventListener('abort', stop, { once: true });
+    void social.listGroupMembers(cid, undefined, controller.signal).then(
       res => {
-        if (alive) setNames(new Map(res.members.map(member => [member.id, member.displayName])));
+        if (!controller.signal.aborted && isCurrent(scope))
+          setNames(new Map(res.members.map(member => [member.id, member.displayName])));
       },
       () => undefined,
     );
     return () => {
-      alive = false;
+      controller.abort();
+      scope.signal.removeEventListener('abort', stop);
     };
-  }, [cid, isGroup, revision]);
+  }, [cid, owner, isGroup, revision]);
 
   const toBottom = useCallback(() => {
     scrollRef.current?.scrollToEnd?.({ animated: false });
@@ -601,16 +685,22 @@ export function ConversationPage({ cid, onBack, open }: ChatProps) {
 
   const lastSeq = messages.at(-1)?.seq ?? 0;
   useEffect(() => {
-    if (!lastSeq || sentReads.current >= lastSeq || !atBottomRef.current) return;
+    const scope = activeScope.current;
+    if (!isCurrent(scope) || !lastSeq || sentReads.current >= lastSeq || !atBottomRef.current) return;
     const controller = new AbortController();
+    const stop = () => controller.abort();
+    scope.signal.addEventListener('abort', stop, { once: true });
     void social
       .markRead(cid, lastSeq, controller.signal)
       .then(() => {
-        if (!controller.signal.aborted) sentReads.current = Math.max(lastSeq, sentReads.current);
+        if (!controller.signal.aborted && isCurrent(scope)) sentReads.current = Math.max(lastSeq, sentReads.current);
       })
       .catch(() => undefined);
-    return () => controller.abort();
-  }, [cid, lastSeq]);
+    return () => {
+      controller.abort();
+      scope.signal.removeEventListener('abort', stop);
+    };
+  }, [cid, owner, lastSeq]);
 
   const handleScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
     const { contentOffset, contentSize, layoutMeasurement } = event.nativeEvent;
@@ -626,9 +716,13 @@ export function ConversationPage({ cid, onBack, open }: ChatProps) {
   };
 
   const deliverText = useCallback(
-    async (clientMsgId: string, text: string) => {
+    async (clientMsgId: string, text: string, operation: AbortController) => {
+      if (!isCurrent(operation)) return;
       try {
-        const res = await social.sendMessage(cid, { kind: 'text', body: text, clientMsgId });
+        const res = await createSocialRest(ownerToken(operation)).sendMessage(
+          cid, { kind: 'text', body: text, clientMsgId }, operation.signal,
+        );
+        if (!isCurrent(operation)) return;
         setPending(current => current.filter(item => item.clientMsgId !== clientMsgId));
         setMessages(current =>
           mergeMessages(current, [
@@ -644,6 +738,7 @@ export function ConversationPage({ cid, onBack, open }: ChatProps) {
           ]),
         );
       } catch (err) {
+        if (!isCurrent(operation)) return;
         const code = messageErrorCode(err);
         setPending(current =>
           current.map(item =>
@@ -654,21 +749,27 @@ export function ConversationPage({ cid, onBack, open }: ChatProps) {
         );
       }
     },
-    [cid],
+    [cid, owner],
   );
 
   const deliverMedia = useCallback(
-    async (clientMsgId: string, media: 'image' | 'voice', file: QueuedMediaPayload) => {
+    async (clientMsgId: string, media: 'image' | 'voice', file: QueuedMediaPayload, operation: AbortController) => {
+      if (!isCurrent(operation)) return;
       setMediaBusy(true);
       try {
+        // Cùng provider gắn chủ tài khoản cho cả upload, gửi tin và 401 retry.
+        const getToken = ownerToken(operation);
         const attachmentId = await uploadChatAttachment(
           cid,
           file as Parameters<typeof uploadChatAttachment>[1],
-          media,
+          media, operation.signal, getToken,
         );
-        const res = await social.sendMessage(cid, { kind: media, attachmentId, clientMsgId });
-        cleanupPickedMedia(file.uri);
-        pendingMediaUris.current.delete(file.uri);
+        if (!isCurrent(operation)) return;
+        const res = await createSocialRest(getToken).sendMessage(
+          cid, { kind: media, attachmentId, clientMsgId }, operation.signal,
+        );
+        if (!isCurrent(operation)) return;
+        releaseMedia(file.uri);
         setPending(current => current.filter(item => item.clientMsgId !== clientMsgId));
         setMessages(current =>
           mergeMessages(current, [
@@ -684,6 +785,7 @@ export function ConversationPage({ cid, onBack, open }: ChatProps) {
         );
         setRevision(n => n + 1);
       } catch (err) {
+        if (!isCurrent(operation)) return;
         const code = messageErrorCode(err);
         setPending(current =>
           current.map(item =>
@@ -693,13 +795,15 @@ export function ConversationPage({ cid, onBack, open }: ChatProps) {
           ),
         );
       } finally {
-        setMediaBusy(false);
+        if (isCurrent(operation)) setMediaBusy(false);
       }
     },
-    [cid],
+    [cid, owner],
   );
 
   const sendText = () => {
+    const operation = activeScope.current;
+    if (!isCurrent(operation)) return;
     const trimmed = body.trim();
     if (!trimmed || body.length > CHAT_LIMITS.bodyMax) return;
     const clientMsgId = makeMsgId();
@@ -713,10 +817,14 @@ export function ConversationPage({ cid, onBack, open }: ChatProps) {
     setPending(current => [...current, item]);
     updateBody('');
     toBottom();
-    void deliverText(clientMsgId, trimmed);
+    void deliverText(clientMsgId, trimmed, operation);
   };
 
-  const queueMedia = (media: 'image' | 'voice', file: QueuedMediaPayload) => {
+  const queueMedia = (media: 'image' | 'voice', file: QueuedMediaPayload, operation: AbortController) => {
+    if (!isCurrent(operation)) {
+      cleanupPickedMedia(file.uri);
+      return;
+    }
     const clientMsgId = makeMsgId();
     pendingMediaUris.current.add(file.uri);
     const item: QueuedChatMessage = {
@@ -728,10 +836,12 @@ export function ConversationPage({ cid, onBack, open }: ChatProps) {
     };
     setPending(current => [...current, item]);
     toBottom();
-    void deliverMedia(clientMsgId, media, file);
+    void deliverMedia(clientMsgId, media, file, operation);
   };
 
   const resendPending = (clientMsgId: string) => {
+    const operation = activeScope.current;
+    if (!isCurrent(operation)) return;
     const target = pending.find(item => item.clientMsgId === clientMsgId);
     if (!target) return;
     setPending(current =>
@@ -742,18 +852,16 @@ export function ConversationPage({ cid, onBack, open }: ChatProps) {
       ),
     );
     if (target.kind === 'text' && target.body) {
-      void deliverText(clientMsgId, target.body);
+      void deliverText(clientMsgId, target.body, operation);
     } else if ((target.kind === 'image' || target.kind === 'voice') && target.media) {
-      void deliverMedia(clientMsgId, target.kind, target.media);
+      void deliverMedia(clientMsgId, target.kind, target.media, operation);
     }
   };
 
   const discardPending = (clientMsgId: string) => {
+    if (!isCurrent()) return;
     const target = pending.find(item => item.clientMsgId === clientMsgId);
-    if (target?.media) {
-      cleanupPickedMedia(target.media.uri);
-      pendingMediaUris.current.delete(target.media.uri);
-    }
+    if (target?.media) releaseMedia(target.media.uri);
     setPending(current => current.filter(item => item.clientMsgId !== clientMsgId));
   };
 
@@ -771,8 +879,12 @@ export function ConversationPage({ cid, onBack, open }: ChatProps) {
           text: t('safety.blockYes'),
           style: 'destructive',
           onPress: () =>
-            void safety.run(async signal => {
+            void safety.run(async operationSignal => {
+              const scope = activeScope.current;
+              if (operationSignal.aborted || !isCurrent(scope)) return;
+              const signal = scope.signal;
               await social.blockUser(target.userId, signal);
+              if (operationSignal.aborted || !isCurrent(scope)) return;
               if (conversation?.peer?.id === target.userId) setBlocked(true);
               setShowSafety(false);
               setMessages(current =>
@@ -789,12 +901,15 @@ export function ConversationPage({ cid, onBack, open }: ChatProps) {
     );
 
   const pickImage = async () => {
+    const operation = activeScope.current;
+    if (!isCurrent(operation)) return;
     setMediaNotice('');
     try {
       const picked = await pickChatImage();
       if (!picked) return;
-      queueMedia('image', picked);
+      queueMedia('image', picked, operation);
     } catch (err) {
+      if (!isCurrent(operation)) return;
       setMediaNotice(
         messageErrorCode(err) === 'storage_full' ? tSocial('media.storageFull') : tSocial('media.imageFail'),
       );
@@ -802,12 +917,15 @@ export function ConversationPage({ cid, onBack, open }: ChatProps) {
   };
 
   const pickVoice = async () => {
+    const operation = activeScope.current;
+    if (!isCurrent(operation)) return;
     setMediaNotice('');
     try {
       const picked = await pickChatVoiceFile();
       if (!picked) return;
-      queueMedia('voice', picked);
+      queueMedia('voice', picked, operation);
     } catch (err) {
+      if (!isCurrent(operation)) return;
       setMediaNotice(
         messageErrorCode(err) === 'storage_full' ? tSocial('media.storageFull') : tSocial('media.badFile'),
       );
@@ -815,6 +933,8 @@ export function ConversationPage({ cid, onBack, open }: ChatProps) {
   };
 
   const toggleVoiceRecord = () => {
+    const operation = activeScope.current;
+    if (!isCurrent(operation)) return;
     setMediaNotice('');
     const current = voice.current;
     if (!current) {
@@ -823,7 +943,7 @@ export function ConversationPage({ cid, onBack, open }: ChatProps) {
       setPreparingVoice(true);
       void startChatVoiceRecording(capture.controller.signal)
         .then(started => {
-          if (voice.current !== capture) {
+          if (!isCurrent(operation) || voice.current !== capture) {
             if (started) void stopChatVoiceRecording(true).catch(() => undefined);
             return;
           }
@@ -833,7 +953,7 @@ export function ConversationPage({ cid, onBack, open }: ChatProps) {
           setRecordingVoice(started);
         })
         .catch(err => {
-          if (voice.current !== capture) return;
+          if (!isCurrent(operation) || voice.current !== capture) return;
           voice.current = null;
           setPreparingVoice(false);
           const denied = err instanceof Error && err.message === 'mic-permission-denied';
@@ -850,9 +970,10 @@ export function ConversationPage({ cid, onBack, open }: ChatProps) {
       setRecordingVoice(false);
       void stopChatVoiceRecording(false)
         .then(recorded => {
-          if (recorded) queueMedia('voice', recorded);
+          if (recorded) queueMedia('voice', recorded, operation);
         })
         .catch(err => {
+          if (!isCurrent(operation)) return;
           setMediaNotice(
             messageErrorCode(err) === 'storage_full' ? tSocial('media.storageFull') : tSocial('media.badFile'),
           );
@@ -980,7 +1101,7 @@ export function ConversationPage({ cid, onBack, open }: ChatProps) {
         <View style={chatStyles.strip}>
           <DetailCard>
             <DetailText>{error}</DetailText>
-            <DetailButton label={t('retry')} onPress={() => setRevision(n => n + 1)} />
+            <DetailButton label={t('retry')} onPress={() => owner ? setRevision(n => n + 1) : retryOwner()} />
           </DetailCard>
         </View>
       ) : null}
@@ -1002,8 +1123,12 @@ export function ConversationPage({ cid, onBack, open }: ChatProps) {
                 const peer = conversation.peer!;
                 if (!blocked) confirmBlock({ userId: peer.id }, peer.displayName);
                 else {
-                  void safety.run(async signal => {
+                  void safety.run(async operationSignal => {
+                    const scope = activeScope.current;
+                    if (operationSignal.aborted || !isCurrent(scope)) return;
+                    const signal = scope.signal;
                     await social.unblockUser(peer.id, signal);
+                    if (operationSignal.aborted || !isCurrent(scope)) return;
                     setBlocked(false);
                     setShowSafety(false);
                     setRevision(n => n + 1);
@@ -1060,10 +1185,14 @@ export function ConversationPage({ cid, onBack, open }: ChatProps) {
               label={t('chat.loadOlder')}
               disabled={older.busy}
               onPress={() =>
-                void older.run(async signal => {
+                void older.run(async operationSignal => {
+                  const scope = activeScope.current;
+                  if (operationSignal.aborted || !isCurrent(scope)) return;
+                  const signal = scope.signal;
                   const beforeSeq = messages[0]?.seq;
                   if (!beforeSeq) return;
                   const page = await social.listMessages(cid, { beforeSeq }, signal);
+                  if (operationSignal.aborted || !isCurrent(scope)) return;
                   setHasMore(page.hasMore);
                   setMessages(current => mergeMessages(current, page.messages));
                 })
@@ -1106,9 +1235,14 @@ export function ConversationPage({ cid, onBack, open }: ChatProps) {
                     accessibilityRole="button"
                     disabled={safety.busy}
                     onPress={() =>
-                      void safety.run(async signal => {
+                      void safety.run(async operationSignal => {
+                        const scope = activeScope.current;
+                        if (operationSignal.aborted || !isCurrent(scope)) return;
+                        const signal = scope.signal;
                         await social.restoreMessage(message.id, signal);
+                        if (operationSignal.aborted || !isCurrent(scope)) return;
                         const page = await social.listMessages(cid, { afterSeq: message.seq - 1, limit: 1 }, signal);
+                        if (operationSignal.aborted || !isCurrent(scope)) return;
                         setMessages(current => mergeMessages(current, page.messages));
                       })
                     }
@@ -1142,8 +1276,12 @@ export function ConversationPage({ cid, onBack, open }: ChatProps) {
                       accessibilityRole="button"
                       disabled={safety.busy}
                       onPress={() =>
-                        void safety.run(async signal => {
+                        void safety.run(async operationSignal => {
+                          const scope = activeScope.current;
+                          if (operationSignal.aborted || !isCurrent(scope)) return;
+                          const signal = scope.signal;
                           await social.recallMessage(message.id, signal);
+                          if (operationSignal.aborted || !isCurrent(scope)) return;
                           setMessages(current =>
                             current.map(item =>
                               item.id === message.id
@@ -1152,6 +1290,7 @@ export function ConversationPage({ cid, onBack, open }: ChatProps) {
                             ),
                           );
                           const page = await social.listMessages(cid, { afterSeq: message.seq - 1, limit: 1 }, signal);
+                          if (operationSignal.aborted || !isCurrent(scope)) return;
                           setMessages(current => mergeMessages(current, page.messages));
                         })
                       }
