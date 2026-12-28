@@ -24,6 +24,7 @@ on:
     paths:
       - '.github/workflows/chup-man-hinh.yml'
       - 'tools/may-ao/chup-man-hinh.mjs'
+      - 'tools/may-ao/markdownCell*.mjs'
 
 concurrency:
   group: chup-man-hinh-${{ github.event_name == 'workflow_dispatch' && format('{0}-{1}', github.ref, github.run_id) || github.ref }}
@@ -59,6 +60,9 @@ jobs:
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: pnpm
+
+      - name: Kiểm thử ô Markdown trong bản tổng kết
+        run: node --test tools/may-ao/markdownCell.test.mjs
 
       - name: Cài gói phụ thuộc
         run: pnpm install --frozen-lockfile

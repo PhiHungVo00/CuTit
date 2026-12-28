@@ -1,4 +1,4 @@
-import { mkdir, readFile, rename, stat, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rename, stat, unlink, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 
 /**
@@ -37,6 +37,14 @@ export class FileAudioStore {
 
   async write(key: string, wav: Uint8Array): Promise<void> {
     await this.atomicWrite(this.wavPath(key), wav);
+  }
+
+  async remove(key: string): Promise<void> {
+    try {
+      await unlink(this.wavPath(key));
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
+    }
   }
 
   async readJson<T>(name: string): Promise<T | null> {
