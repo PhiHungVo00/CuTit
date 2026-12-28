@@ -1,6 +1,6 @@
 import type { FastifyPluginAsync } from 'fastify';
 import {
-  DiligenceState, DiligenceChoice, DiligencePair, DiligenceTotals, DiligenceBegin,
+  DiligenceState, DiligenceChoice, DiligencePair, DiligenceTotals, DiligenceBegin, DiligenceResume,
   DiligenceRun, DiligenceFinish, DiligenceResult, XpSpeechSlot
 } from '@vietlearning/contracts/api/verifiedXp';
 import { toneVerdict } from '@vietlearning/audio-dsp';
@@ -8,7 +8,7 @@ import type { RouteDeps } from '../app.js';
 import { GatewayError, requireUserId } from '../pipeline/RequestPipeline.js';
 import { parseOr400, respond } from '../lib/validate.js';
 import { multipartParts } from '../lib/multipartBody.js';
-import { beginRun, chooseSharing, comparePair, finishRun, shareState, recordXpVoice } from '../services/social/verifiedXp.js';
+import { beginRun, chooseSharing, comparePair, finishRun, resumeRun, shareState, recordXpVoice } from '../services/social/verifiedXp.js';
 import { gradeVerifiedTone } from '../services/social/verifiedXpTone.js';
 
 export const verifiedXpRoutes: FastifyPluginAsync<RouteDeps> = async (server, { db, config, clock, settings }) => {
@@ -35,6 +35,12 @@ export const verifiedXpRoutes: FastifyPluginAsync<RouteDeps> = async (server, { 
     const body = parseOr400(DiligenceBegin, req.body, reply);
     if (!body) return reply;
     return respond(DiligenceRun, await beginRun(await db.get(), requireUserId(req), body, clock));
+  });
+  server.post('/diligence/xp/resume', { config: limits }, async (req, reply) => {
+    if (!(await settings.enabled('diligence'))) return reply.callNotFound();
+    const body = parseOr400(DiligenceResume, req.body, reply);
+    if (!body) return reply;
+    return respond(DiligenceRun, await resumeRun(await db.get(), requireUserId(req), body, clock));
   });
   server.post('/diligence/xp/finish', { config: limits }, async (req, reply) => {
     if (!(await settings.enabled('diligence'))) return reply.callNotFound();
