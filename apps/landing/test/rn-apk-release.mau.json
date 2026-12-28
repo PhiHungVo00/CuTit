@@ -1,0 +1,27 @@
+{
+  "rn": {
+    "kind": "rn-release",
+    "version": "2.0.0",
+    "build": 2000000,
+    "url": "https://github.com/PhiHungVo00/CuTit/releases/download/rn-v2.0.0/becutit-rn-2.0.0.apk",
+    "bytes": 40000000,
+    "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "minAndroid": "7.0",
+    "applicationId": "vn.edu.uit.becutit",
+    "releaseProfile": "production",
+    "sourceCommit": "cccccccccccccccccccccccccccccccccccccccc",
+    "targetSdk": 36,
+    "abis": [
+      "arm64-v8a",
+      "x86_64"
+    ],
+    "signerSha256": "a4bb2dff036097982f9f7d83bae524c2ea457cd40c41aa45d16eb23dd4e9776d"
+  },
+  "legacy": {
+    "version": "1.0.1",
+    "url": "https://becutit.me/apk/becutit-1.0.1.apk",
+    "bytes": 5,
+    "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "minAndroid": "6.0"
+  }
+}
