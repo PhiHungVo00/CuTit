@@ -1,10 +1,36 @@
 import { fireEvent, render, screen } from '@testing-library/react';
-import { getContentSource } from '@vietlearning/content';
+import { getContentSource, HONORIFIC_PAIRS_20 } from '@vietlearning/content';
 import { mediaUrl } from '@vietlearning/exercises';
-import type { ContentEntry } from '@vietlearning/contracts/api';
+import type { AuthoringContentEntry as ContentEntry } from '@vietlearning/contracts/api';
 import type { Lesson, Unit } from '@vietlearning/contracts/course';
 import { expect, it, vi } from 'vitest';
 import { LessonPreview } from './LessonPreview';
+import type { ContentApi } from './api';
+
+it.each([
+  [{ type: 'pronoun', pair: 'hp-801' }, 'honorific_pair',
+    { ...HONORIFIC_PAIRS_20[0], id: 'hp-801', speaker: 'tiểu đệ', reviewed: true }, 'tiểu đệ'],
+  [{ type: 'dialect', entry: 'de-801', region: 'south' }, 'dialect_entry',
+    { id: 'de-801', north: 'ngô', central: 'bắp', south: 'bắp nếp', meaning: 'Ngô', reviewed: true }, 'bắp nếp'],
+] as const)('xem trước dùng mục mới đã duyệt cho %s', async (ref, kind, doc, answer) => {
+  const approved: ContentEntry = {
+    id: doc.id, kind, doc, rev: 1, status: 'approved', origin: 'manual', hash: 'a'.repeat(64),
+    editedAt: '2026-12-12T00:00:00.000Z', editedByShort: null, reviewedByShort: null,
+    reviewedAt: null, rejectReason: null, deprecated: false,
+  };
+  const current: ContentEntry = { ...approved, status: 'draft', rev: 2, doc: {} };
+  const api = {
+    detail: vi.fn(async () => ({ current, approved, revisions: [current, approved] })),
+  } as unknown as ContentApi;
+  const lesson: Lesson = { id: 'u801l1', title: 'Bài mới', titleEn: 'New lesson', exercises: [ref] };
+  const unit: Unit = { id: 'u801', title: 'Chương', titleEn: 'Unit', level: 'A1', icon: '🌱', reviewed: true, lessons: [lesson], testOut: [] };
+  const view = render(<LessonPreview api={api} lesson={lesson} unit={unit} onClose={vi.fn()} />);
+  try {
+    expect(await screen.findByRole('button', { name: answer })).toBeTruthy();
+  } finally {
+    view.unmount();
+  }
+});
 
 it('dùng từ nháp trong bài chọn đáp án và khôi phục nguồn khi đóng', async () => {
   const prevCreate = URL.createObjectURL;

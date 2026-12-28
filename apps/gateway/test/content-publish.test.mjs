@@ -477,6 +477,59 @@ test('HTTP /audio/packs và /media/packs đọc theo bản đã chốt, bỏ gó
   }
 });
 
+test('chương/bài inactive bị lọc khỏi gói phát hành, snapshot giữ nguyên, XP/chuyên cần/preview không vỡ', async () => {
+  const s = await setup();
+  try {
+    const bundle = structuredClone(BUNDLED);
+    const u1 = bundle.course.units.find(({ id }) => id === 'u1');
+    const u2 = bundle.course.units.find(({ id }) => id === 'u2');
+    const u3 = bundle.course.units.find(({ id }) => id === 'u3');
+    const inactiveLessonId = u1.lessons[0].id;
+    const activeLessonId = u1.lessons[1].id;
+    u1.lessons[0] = { ...u1.lessons[0], inactive: true };
+    u2.inactive = true;
+    u3.lessons = u3.lessons.map((l) => ({ ...l, inactive: true }));
+    await seedFromBundled(s.db, { bundle, now: NOW });
+
+    const out = await publish(s.db, s.blob, { actorUserId: null, now: NOW });
+    assert.ok(out.ok);
+    assert.equal('u2' in out.manifest.units, false);
+    assert.equal('u3' in out.manifest.units, false);
+    assert.ok('u1' in out.manifest.units);
+    assert.equal(inactiveLessonId in out.manifest.units.u1.lessons, false);
+    assert.ok(activeLessonId in out.manifest.units.u1.lessons);
+
+    const u1Pack = UnitPackSchema.parse(JSON.parse(await readBlobJson(s.blob, out.manifest.units.u1.hash)));
+    assert.equal(u1Pack.unit.lessons.some((l) => l.id === inactiveLessonId), false);
+    assert.ok(u1Pack.unit.lessons.some((l) => l.id === activeLessonId));
+    assert.equal(getCourse().units.some((u) => u.id === 'u2' || u.id === 'u3'), false);
+    assert.equal(getCourse().units.find((u) => u.id === 'u1').lessons.some((l) => l.id === inactiveLessonId), false);
+
+    // Snapshot trong DB vẫn giữ nguyên bản đã duyệt (kèm cờ inactive).
+    const [row] = await s.db.select().from(contentReleases).where(eq(contentReleases.version, 1));
+    assert.equal(row.snapshot.course.units.find((u) => u.id === 'u2').inactive, true);
+    assert.equal(row.snapshot.course.units.find((u) => u.id === 'u3').lessons.every((l) => l.inactive === true), true);
+    assert.equal(row.snapshot.course.units.find((u) => u.id === 'u1').lessons.find((l) => l.id === inactiveLessonId).inactive, true);
+
+    const { previewRelease, releasedMediaPack } = await import('../dist/services/content/publish.js');
+    assert.equal(await releasedMediaPack(s.db, 'u2', 1), null);
+    const preview = await previewRelease(s.db, { blob: s.blob });
+    assert.deepEqual(preview.changedUnits, []);
+
+    const { gradingPlan: diligencePlan } = await import('../dist/services/social/diligenceScore.js');
+    const { gradingPlan: xpPlan } = await import('../dist/services/social/verifiedXpQuestions.js');
+    assert.equal(await diligencePlan(s.db, inactiveLessonId, 'north', NOW, 1), null);
+    assert.ok(await diligencePlan(s.db, activeLessonId, 'north', NOW, 1));
+    assert.equal(await xpPlan(s.db, 'lesson', inactiveLessonId, 'north', NOW, 1), null);
+    assert.ok(await xpPlan(s.db, 'lesson', activeLessonId, 'north', NOW, 1));
+    assert.equal(await xpPlan(s.db, 'test', 'u2', 'north', NOW, 1), null);
+    assert.equal(await xpPlan(s.db, 'test', 'u3', 'north', NOW, 1), null);
+    assert.ok(await xpPlan(s.db, 'test', 'u1', 'north', NOW, 1));
+  } finally {
+    await s.close();
+  }
+});
+
 test('stableStringify: khóa sắp xếp, không khoảng trắng, bỏ undefined', () => {
   assert.equal(stableStringify({ b: 1, a: [{ d: undefined, c: 'x' }] }), '{"a":[{"c":"x"}],"b":1}');
 });
