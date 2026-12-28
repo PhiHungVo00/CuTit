@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { PASSWORD_MIN, UsernameSchema } from '@vietlearning/contracts/api';
 import { BusyLabel, card, primaryBtn, secondaryBtn } from '../common/ui';
 import { BackupCodeScreen } from './BackupCodeScreen';
@@ -9,13 +9,24 @@ import { Alert, PasswordField, TextField, authError } from './parts';
 type Method = 'backup' | 'email';
 
 /**
- * Quên mật khẩu. Đường MÃ DỰ PHÒNG luôn có. Đường EMAIL chỉ hiện khi `deps.mailReset()` (MAIL_PROVIDER khác `none`):
- * Gateway luôn trả 202 cho /password/forgot nên giao diện không tự biết mail có chạy không — với `none`, chỉ chỉ đường mã dự phòng.
+ * Quên mật khẩu. MÃ DỰ PHÒNG luôn có; EMAIL chỉ hiện khi bản build cho phép và Gateway xác nhận đã cấu hình.
+ * Gateway luôn trả 202 cho /password/forgot, không phải bằng chứng đã gửi thư.
  * Màn không bao giờ cho biết tên đăng nhập/email có tồn tại hay không.
  */
 export function ForgotPassword({ deps = defaultDeps, onBack }: { deps?: AuthDeps; onBack: () => void }) {
   const t = useT();
-  const mail = deps.mailReset();
+  const buildMail = deps.mailReset();
+  const [availableFrom, setAvailableFrom] = useState<AuthDeps | null>(null);
+  const mail = buildMail && availableFrom === deps;
+  useEffect(() => {
+    setAvailableFrom(null);
+    if (!buildMail) return;
+    const controller = new AbortController();
+    void deps.emailResetAvailable(controller.signal).then((available) => {
+      if (!controller.signal.aborted && available) setAvailableFrom(deps);
+    }).catch(() => { /* Gateway cũ/mạng lỗi: giữ đường mã dự phòng */ });
+    return () => controller.abort();
+  }, [buildMail, deps]);
   const [method, setMethod] = useState<Method>('backup');
   const [username, setUsername] = useState('');
   const [backup, setBackup] = useState('');
@@ -69,7 +80,7 @@ export function ForgotPassword({ deps = defaultDeps, onBack }: { deps?: AuthDeps
   const sendCode = () =>
     void run(async () => {
       await (await deps.session()).forgotPassword(who.trim());
-      setSent(true); // luôn báo trung tính, kể cả khi tài khoản không có
+      setSent(true); // chỉ xác nhận đã tiếp nhận (202), không khẳng định đã gửi thư
     });
 
   const submitEmail = () => {
@@ -85,7 +96,7 @@ export function ForgotPassword({ deps = defaultDeps, onBack }: { deps?: AuthDeps
       <h2 id="ct-forgot-h" className="m-0 text-xl font-extrabold text-heading">
         {t('forgotTitle')}
       </h2>
-      <p className="m-0 text-[15px] text-ink-soft">{t('forgotIntro')}</p>
+      <p className="m-0 text-[15px] text-ink-soft">{t(mail ? 'forgotIntro' : 'forgotIntroBackup')}</p>
 
       {mail && (
         <div role="group" aria-label={t('forgotMethods')} className="grid grid-cols-2 gap-2">
@@ -94,6 +105,7 @@ export function ForgotPassword({ deps = defaultDeps, onBack }: { deps?: AuthDeps
               key={m}
               type="button"
               aria-pressed={method === m}
+              disabled={busy}
               onClick={() => {
                 setMethod(m);
                 setError(null);
