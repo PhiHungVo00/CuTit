@@ -1,10 +1,7 @@
 import { randomUUID } from 'node:crypto';
-import { createReadStream, createWriteStream } from 'node:fs';
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { extname, join } from 'node:path';
-import { Transform, type Readable } from 'node:stream';
-import { pipeline } from 'node:stream/promises';
+import { createReadStream } from 'node:fs';
+import { extname } from 'node:path';
+import type { Readable } from 'node:stream';
 import { and, count, eq, gt, inArray, sql } from 'drizzle-orm';
 import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
 import {
@@ -25,13 +22,13 @@ import { CONTENT_LIMITS, contentBytesRemaining, lockContentStorage } from '../..
 import { acceptImport, ImportAcceptError } from '../../services/content/import/accept.js';
 import { exportContent } from '../../services/content/import/export.js';
 import { importTemplate } from '../../services/content/import/templates.js';
-import { ImportReadError, importBlobKey, importByteLimit, type ImportPreview } from '../../services/content/import/types.js';
+import { ImportReadError, importBlobKey, type ImportPreview } from '../../services/content/import/types.js';
+import { createImportUploadStage, discardImportRest, type ImportUploadLimiter } from '../../services/content/import/uploadStaging.js';
 import { WorkflowError } from '../../services/content/workflow.js';
 import type { Guard } from './feedback.js';
 
 const jobs = schema.contentJobs;
 const aiImportWindowMs = 24 * 60 * 60_000;
-const DISCARD_MAX_BYTES = 8 * 1024 * 1024;
 const contentTypes: Record<ContentImportFormat, string> = {
   json: 'application/json',
   csv: 'text/csv; charset=utf-8',
@@ -42,23 +39,8 @@ const contentTypes: Record<ContentImportFormat, string> = {
   txt: 'text/plain; charset=utf-8',
 };
 
-/** Đọc bỏ phần thân còn lại có giới hạn để phản hồi 429 tới client mà không bị TCP RST. */
-function discardRest(req: FastifyRequest): void {
-  const raw = req.raw;
-  if (raw.readableEnded || raw.destroyed) return;
-  raw.unpipe();
-  let n = 0;
-  raw.on('data', (c: Buffer) => {
-    n += c.length;
-    if (n > DISCARD_MAX_BYTES) raw.destroy();
-  });
-  raw.resume();
-}
-
-export const adminContentImportRoutes: FastifyPluginAsync<RouteDeps & { guard: Guard }> = async (server, { settings, db, audit, blob, guard, clock, config, contentJobs }) => {
+export const adminContentImportRoutes: FastifyPluginAsync<RouteDeps & { guard: Guard; uploads: ImportUploadLimiter }> = async (server, { settings, db, audit, blob, guard, clock, config, contentJobs, uploads }) => {
   const edit = guard(['editor', 'reviewer']);
-  const activeUploads = new Map<string, number>();
-  let activeUploadTotal = 0;
   const aiImportLimit = config.CONTENT_AI_IMPORT_PER_EDITOR_PER_DAY;
   async function aiImportQuotaReached(query: Db | Tx, userId: string, now: Date) {
     if (aiImportLimit === 0) return true;
@@ -81,22 +63,20 @@ export const adminContentImportRoutes: FastifyPluginAsync<RouteDeps & { guard: G
     if (!req.isMultipart()) return reply.status(415).send({ error: 'unsupported_media_type' });
     const id = randomUUID();
     const userId = req.admin!.userId;
-    const ownUploads = activeUploads.get(userId) ?? 0;
-    if (ownUploads >= CONTENT_LIMITS.importPendingPerEditor || activeUploadTotal >= CONTENT_LIMITS.importPendingTotal) {
-      discardRest(req);
+    const release = uploads.tryAcquire(userId);
+    if (!release) {
+      discardImportRest(req);
       return reply.header('connection', 'close').status(429).send({ error: 'import_queue_full' });
     }
-    activeUploads.set(userId, ownUploads + 1);
-    activeUploadTotal += 1;
     let input: Readable | undefined;
-    let tempDir: string | undefined;
+    const staged = createImportUploadStage();
     let sourceKey: string | undefined;
     let queued = false;
     const capBytes = config.CONTENT_BLOB_CAP_MB * 1024 ** 2;
     try {
       // Kiểm nhanh không khóa trước khi nhận nội dung tệp; vẫn kiểm lại trong khóa kho bên dưới.
-      if (await importQueueFull(await db.get() as unknown as Tx, userId)) {
-        discardRest(req);
+      if (await importQueueFull(await db.get(), userId)) {
+        discardImportRest(req);
         return reply.header('connection', 'close').status(429).send({ error: 'import_queue_full' });
       }
       const parts = multipartParts(req, reply, CONTENT_LIMITS.zipBytes + MULTIPART_OVERHEAD_BYTES, {
@@ -129,20 +109,7 @@ export const adminContentImportRoutes: FastifyPluginAsync<RouteDeps & { guard: G
           part.file.resume();
           return reply.status(507).send({ error: 'content_storage_full' });
         }
-        const fileLimit = importByteLimit(format.data);
-        // Nhận tệp vào thư mục tạm riêng ngoài mọi giao dịch và khóa để tải chậm không chặn kho nội dung.
-        tempDir = await mkdtemp(join(tmpdir(), 'cutit-import-'));
-        const tempFile = join(tempDir, `${id}.${format.data}`);
-        let bytes = 0;
-        const limiter = new Transform({
-          transform(chunk: Buffer, _enc, cb) {
-            bytes += chunk.length;
-            if (bytes > fileLimit) cb(new BlobTooLargeError(fileLimit));
-            else cb(null, chunk);
-          },
-        });
-        await pipeline(part.file, limiter, createWriteStream(tempFile, { flags: 'wx', mode: 0o600 }));
-        if (part.file.truncated) throw new BlobTooLargeError(fileLimit);
+        const { tempFile, bytes, fileLimit } = await staged.stage(part.file, id, format.data);
         // Đọc hết multipart trước khi khóa kho để phát hiện tệp hoặc trường dư.
         if (!(await parts.next()).done) throw new BlobError(400, 'invalid_request', 'Tệp nhập không hợp lệ');
 
@@ -189,17 +156,9 @@ export const adminContentImportRoutes: FastifyPluginAsync<RouteDeps & { guard: G
       }
       throw err;
     } finally {
-      activeUploadTotal -= 1;
-      const remainingUploads = (activeUploads.get(userId) ?? 1) - 1;
-      if (remainingUploads > 0) activeUploads.set(userId, remainingUploads);
-      else activeUploads.delete(userId);
+      release();
       input?.resume();
-      if (tempDir) {
-        const dir = tempDir;
-        await rm(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }).catch(() => {
-          req.log.warn({ jobId: id }, 'content import temp cleanup failed');
-        });
-      }
+      await staged.cleanup(req.log, id);
       if (sourceKey && !queued) {
         const key = sourceKey;
         try {

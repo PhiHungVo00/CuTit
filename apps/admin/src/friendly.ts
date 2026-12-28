@@ -15,7 +15,7 @@ const ACTIONS = new Set([
   'content_audio_queue', 'content_station_create', 'content_station_revoke',
   'event_create', 'event_submit', 'event_approve', 'event_publish', 'event_cancel',
   'broadcast_create', 'broadcast_update', 'broadcast_preview', 'broadcast_send_now', 'broadcast_schedule', 'broadcast_cancel',
-  'content_publish', 'content_rollback', 'content_import_queue', 'content_import_accept',
+  'content_publish', 'content_rollback', 'content_import_queue', 'content_import_retry', 'content_import_accept',
   'settings_update'
 ]);
 const TARGETS = new Set(['private_event', 'push_broadcast', 'feedback', 'user', 'admin_account', 'chat_report', 'content_release', 'content_import', 'content_audio', 'runtime_settings']);

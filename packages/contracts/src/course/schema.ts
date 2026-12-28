@@ -53,6 +53,7 @@ export const LessonSchema = z.object({
   title: z.string(),
   titleEn: z.string(),
   roleplay: z.string().optional(),
+  inactive: z.literal(true).optional(),
   exercises: z.array(ExerciseRefSchema),
 });
 
@@ -64,6 +65,7 @@ export const UnitSchema = z.object({
   titleEn: z.string(),
   icon: z.string(),
   reviewed: z.boolean(),
+  inactive: z.literal(true).optional(),
   lessons: z.array(LessonSchema),
   testOut: z.array(ExerciseRefSchema),
   dialectNotes: z.array(z.string()).optional(),
@@ -132,6 +134,8 @@ export const SentenceBankSchema = z.object({
   accepted: z.array(z.array(z.number().int().nonnegative())),
   translation: z.string(),
   reviewed: z.boolean(),
+  /** Hiện ở màn Ghép câu (M8). Vắng = mặc định theo loại mã (`s*` hiện, `cs*` ẩn) để giữ nguyên tập cũ. */
+  showInBuilder: z.boolean().optional(),
 });
 
 export const StorySchema = z.object({
