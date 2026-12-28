@@ -18,8 +18,8 @@ const ZIP_PREVIEW_MS = 24 * 60 * 60_000;
 
 const importPending = and(eq(jobs.kind, 'import'), inArray(jobs.status, ['queued', 'running']));
 
-/** Gọi khi đã giữ khóa kho để đếm và nhận việc trong cùng giao dịch. */
-export async function importQueueFull(tx: Tx, userId: string): Promise<boolean> {
+/** Kiểm nhanh trước khi tải; luôn kiểm lại khi giữ khóa kho để nhận việc trong cùng giao dịch. */
+export async function importQueueFull(tx: Db | Tx, userId: string): Promise<boolean> {
   const [pending] = await tx.select({
     total: count(),
     own: sql<number>`count(*) filter (where ${jobs.createdBy} = ${userId})`.mapWith(Number),

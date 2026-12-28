@@ -11,6 +11,8 @@ export interface SentenceBank {
   accepted: number[][];
   translation: string;
   reviewed: boolean;
+  /** Hiện ở màn Ghép câu (M8). Vắng = mặc định theo loại mã (`s*` hiện, `cs*` ẩn). */
+  showInBuilder?: boolean;
 }
 
-export { getSentenceItems } from '../source.js';
+export { getSentenceItems, isSentenceInBuilder } from '../source.js';
