@@ -94,7 +94,7 @@ jobs:
           set -euo pipefail
           VERSION=$(node --input-type=module -e 'import {readFileSync} from "node:fs"; import {nextVersion} from "./apps/host-shell/scripts/release-plan.mjs"; const old=JSON.parse(readFileSync("apps/host-shell/package.json","utf8")).version; process.stdout.write(nextVersion("1.0.0",old));')
           cd apps/mobile
-          npm ci
+          npm ci --include=dev
           npm run typecheck
           cd android
           chmod +x gradlew
