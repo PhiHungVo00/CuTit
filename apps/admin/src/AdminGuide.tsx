@@ -5,7 +5,7 @@ import { useI18n } from './i18n.js';
 import { AdminSpotlight, findAdminTarget, type AdminStep } from './AdminSpotlight.js';
 import './admin-guide.css';
 
-type Topic = 'metrics' | 'settings' | 'queue' | 'users' | 'staff' | 'broadcasts' | 'chat' | 'audit' | 'jobs' | 'content' | 'units' | 'release' | 'import' | 'events';
+type Topic = 'metrics' | 'settings' | 'queue' | 'users' | 'staff' | 'broadcasts' | 'chat' | 'audit' | 'jobs' | 'content' | 'units' | 'audio' | 'release' | 'import' | 'events';
 type Entry = { id: Topic; label: string };
 
 const copy = {
@@ -27,8 +27,9 @@ const copy = {
       staff: 'Tạo tài khoản nhân viên, đổi vai trò và quản lý quyền truy cập.',
       broadcasts: 'Soạn, xem trước, xác nhận kèm TOTP và theo dõi số liệu gộp của thông báo đẩy hàng loạt.',
       chat: 'Đọc báo cáo và phần tin nhắn được lưu kèm. Xem kỹ bằng chứng trước khi cảnh báo hoặc giới hạn chat.',
-      content: 'Tìm từ, câu, chủ đề, hình và âm thanh. Soạn bản nháp, kiểm tra rồi gửi duyệt.',
-      units: 'Xếp thứ tự chủ đề, bài học và bài tập. Dùng Xem trước để thử bài như người học.',
+      content: 'Soạn hoặc sửa nội dung trong thư viện. Muốn dùng một câu ở Ghép câu, mở câu đó, bật “Hiện ở màn Ghép câu”, lưu bản nháp rồi gửi duyệt và phát hành.',
+      units: 'Mở một chương để đưa chương vào lộ trình hoặc chọn “Ngừng dùng bài” cho bài cần ẩn. Trong bài học, chọn kịch bản nhập vai đã duyệt và kiểm tra chương có hội thoại đã duyệt khớp với kịch bản. Dùng Xem trước để thử bài rồi gửi thay đổi đi duyệt và phát hành.',
+      audio: 'Mở Độ phủ và chọn chương để tìm tiếng đọc còn thiếu theo loại nội dung và giọng vùng miền. Mở Chờ nghe duyệt để nghe bản ghi. Người có quyền duyệt có thể duyệt hoặc từ chối.',
       import: 'Dùng tệp mẫu hoặc chọn tệp của bạn. Xem trước từng dòng và chọn mục lưu vào bản nháp.',
       events: 'Đặt lịch thi từ vựng cho mọi nhóm chat có 2–20 người. Một người khác phải duyệt đề trước khi phát hành.',
       release: 'Xem mục đã duyệt và kiểm tra lỗi trước khi phát hành cho người học.',
@@ -56,8 +57,9 @@ const copy = {
       staff: 'Create staff accounts, change roles and manage access.',
       broadcasts: 'Compose, preview, confirm with TOTP and monitor aggregate stats for broadcast notifications.',
       chat: 'Read a report and its saved message excerpt. Check the evidence before issuing a warning or restricting chat.',
-      content: 'Find words, sentences, units, images and audio. Write a draft, check it and submit it for review.',
-      units: 'Reorder units, lessons and exercises. Use Preview to try a lesson as a learner.',
+      content: 'Create or edit library content. To use a sentence in Sentence Builder, open it, select “Show in Sentence Builder”, save the draft, then submit it for review and publication.',
+      units: 'Open a unit to add it to the learning path, or choose “Deactivate lesson” to hide a lesson. In the lesson, select an approved role-play scenario and check that the unit has a matching approved dialogue. Use Preview to try the lesson, then submit your changes for review and publication.',
+      audio: 'Open Coverage and select a unit to find missing speech audio by content type and dialect. Open Review queue to listen to recordings. Reviewers can approve or reject recordings.',
       import: 'Use a template or choose your own file. Preview each row and select which items to save as drafts.',
       events: 'Schedule a vocabulary quiz for every chat group with 2–20 people. Another person must review it before publication.',
       release: 'Review approved material and check for errors before publishing it to learners.',
@@ -98,6 +100,9 @@ const contextual: Record<Topic, { selector: string; vi: string; en: string; text
   units: { selector: '.content-order .item', vi: 'Chọn chủ đề', en: 'Choose a unit',
     textVi: 'Chọn thẻ để mở các bài học của chủ đề. Tại đó có thể đổi thứ tự hoặc xem thử bài.',
     textEn: 'Select a card to see the unit’s lessons. You can reorder lessons or try a preview there.' },
+  audio: { selector: '.audio-overview-unit select', vi: 'Chọn chương để kiểm tra tiếng đọc', en: 'Choose a unit to check its speech audio',
+    textVi: 'Bảng cho biết số mục có tiếng và số mục cần tiếng theo từng giọng. Xem danh sách Tiếng còn thiếu bên dưới.',
+    textEn: 'The table shows how many items have audio and how many need it for each dialect. See Missing audio below for the list.' },
   import: { selector: 'input[type="file"]', vi: 'Chọn tệp để nhập', en: 'Choose a file to import',
     textVi: 'Chọn tệp ở đây, sau đó xem trước từng dòng. Nội dung chỉ được lưu khi bạn chọn và xác nhận trong trang nhập.',
     textEn: 'Choose a file here, then preview each row. Entries are saved only when you select and confirm them on the import page.' },

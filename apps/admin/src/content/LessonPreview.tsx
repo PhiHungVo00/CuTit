@@ -3,10 +3,11 @@ import { Button } from '@vietlearning/ui';
 import { BUNDLED, getContentSource, setContentSource, type ContentBundle } from '@vietlearning/content';
 import { buildItem, ExerciseView, registerPreviewMedia, stopPlayback, type ExerciseItem } from '@vietlearning/exercises';
 import { learnerStore } from '@vietlearning/state';
-import { ContentBundleSchema, schemaFor, type ContentKind, type Lesson, type Unit } from '@vietlearning/contracts/course';
+import { ContentBundleSchema, schemaFor, type AuthoringContentKind, type Lesson, type Unit } from '@vietlearning/contracts/course';
 import { useI18n } from '../i18n';
 import { CaseDialog } from '../ops';
-import { contentError, type ContentApi } from './api';
+import type { ContentApi } from './api';
+import { unitLessonError } from './unitLessonCopy';
 import { ContentArtwork } from './ContentArtwork';
 import { linkedContent } from './ExerciseForm';
 import { useContentRequest } from './useContentRequest';
@@ -14,7 +15,8 @@ import { useContentRequest } from './useContentRequest';
 const fields = {
   word: 'words', sentence: 'sentences', letter: 'letters', rime: 'rimes', syllable: 'syllables',
   media: 'media', situation: 'situations', story: 'stories', dialogue: 'dialogues',
-} as const satisfies Partial<Record<ContentKind, keyof ContentBundle>>;
+  honorific_pair: 'honorificPairs', dialect_entry: 'dialectEntries',
+} as const satisfies Partial<Record<AuthoringContentKind, keyof ContentBundle>>;
 type LinkedKind = keyof typeof fields;
 
 async function assemblePreview(api: ContentApi, unit: Unit, lesson: Lesson): Promise<{ bundle: ContentBundle; media: Map<string, Blob> }> {
@@ -23,7 +25,8 @@ async function assemblePreview(api: ContentApi, unit: Unit, lesson: Lesson): Pro
     let request = docs.get(id);
     if (!request) {
       request = api.detail(id).then(({ current, approved }) => {
-        const entry = current.status === 'superseded' ? approved : current;
+        const approvedOnly = kind === 'honorific_pair' || kind === 'dialect_entry';
+        const entry = approvedOnly || current.status === 'superseded' ? approved : current;
         if (entry?.kind !== kind) throw new Error('Mục xem trước không đúng loại');
         return { kind, id, doc: schemaFor(kind).parse(entry.doc) as { id: string; image?: string; onset?: string | null; rime?: string } };
       });
@@ -50,7 +53,7 @@ async function assemblePreview(api: ContentApi, unit: Unit, lesson: Lesson): Pro
   const overlays: Partial<Record<(typeof fields)[LinkedKind], Map<string, unknown>>> = {};
   for (const { kind, id, doc } of entries) {
     const field = fields[kind];
-    const items = overlays[field] ??= new Map(BUNDLED[field].map((item) => [item.id, item]));
+    const items = overlays[field] ??= new Map((BUNDLED[field] ?? []).map((item) => [item.id, item]));
     items.set(id, doc);
   }
   const bundle = ContentBundleSchema.parse({
@@ -111,7 +114,7 @@ export function LessonPreview({ api, lesson, unit, onClose }: {
       <ContentArtwork scene="preview" />
     </header>
     {request.error !== undefined && <div className="error" role="alert">
-      <p>{contentError(t, request.error)}</p>
+      <p>{unitLessonError(t, lang, request.error)}</p>
       <Button type="button" variant="secondary" onClick={request.retry}>{t('retry')}</Button>
     </div>}
     {!request.error && !items && <p role="status">{t('loading')}</p>}

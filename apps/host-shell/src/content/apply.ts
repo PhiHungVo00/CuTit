@@ -1,7 +1,8 @@
 import { setContentSource, setLessonMinBuilds, setTestOutMinBuilds, type ContentBundle } from '@vietlearning/content';
 import {
-  DeprecatedLearnerIdsSchema, PublishedAppPagesSchema, PublishedCultureCardsSchema, PublishedDialectEntriesSchema,
-  PublishedHonorificPairsSchema, PublishedRoleplayScenariosSchema, PublishedToneSetsSchema, type ContentManifest,
+  DeprecatedLearnerIdsSchema, PublishedCultureCardsSchema, PublishedDialectEntriesSchema,
+  PublishedExtraAppPagesSchema, PublishedHonorificPairsSchema, PublishedLegacyAppPagesSchema,
+  PublishedRoleplayScenariosSchema, PublishedToneSetsSchema, type ContentManifest,
 } from '@vietlearning/contracts/course';
 import { EventBus } from '@vietlearning/shared';
 
@@ -11,7 +12,6 @@ const EXTRA_SCHEMAS = {
   cultureCards: PublishedCultureCardsSchema,
   honorificPairs: PublishedHonorificPairsSchema,
   dialectEntries: PublishedDialectEntriesSchema,
-  appPages: PublishedAppPagesSchema,
   toneSets: PublishedToneSetsSchema,
 };
 type Pack = { unit?: ContentBundle['course']['units'][number]; items?: Partial<Record<(typeof FIELDS)[number], { id: string }[]>> } & Partial<Record<(typeof FIELDS)[number], { id: string }[]>>;
@@ -39,6 +39,18 @@ export function assembleBundle(manifest: ContentManifest, packs: ReadonlyMap<str
     const result = schema.safeParse(extras[field]);
     if (result.success) Object.assign(bundle, { [field]: result.data });
   }
+  const appPages: unknown[] = [];
+  const seenPageIds = new Set<string>();
+  for (const [field, schema] of [['appPages', PublishedLegacyAppPagesSchema], ['extraAppPages', PublishedExtraAppPagesSchema]] as const) {
+    const result = schema.safeParse(extras[field]);
+    if (!result.success) continue;
+    for (const page of result.data) {
+      if (seenPageIds.has(page.id)) continue;
+      seenPageIds.add(page.id);
+      appPages.push(page);
+    }
+  }
+  if (appPages.length) Object.assign(bundle, { appPages });
   const deprecated = DeprecatedLearnerIdsSchema.safeParse(extras.deprecatedLearnerIds);
   if (deprecated.success) Object.assign(bundle, { deprecatedLearnerIds: deprecated.data });
   return bundle;
