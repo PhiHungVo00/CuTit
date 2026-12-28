@@ -60,6 +60,7 @@ const ERROR_BY_CODE: Record<string, { vi: string; en: string }> = {
   quota_exceeded: { vi: 'Bạn đã hết lượt sử dụng hôm nay.', en: 'You reached today’s limit.' },
   account_locked: { vi: 'Tài khoản đang bị khóa.', en: 'This account is locked.' },
   account_pending_deletion: { vi: 'Tài khoản đang chờ xóa.', en: 'This account is pending deletion.' },
+  account_deleted_local_cleanup: { vi: 'Máy chủ đã ghi nhận xóa tài khoản. Một phần dữ liệu trên máy chưa dọn được và vẫn bị khóa; không mở lại dữ liệu đó.', en: 'The server confirmed deletion. Some local data could not be removed and remains locked.' },
   account_deleted: { vi: 'Tài khoản đã bị xóa.', en: 'This account has been deleted.' },
   account_upgraded: { vi: 'Phiên khách đã được nâng cấp, hãy đăng nhập lại.', en: 'This guest session was upgraded. Please sign in again.' },
   account_merged: { vi: 'Tài khoản đã được gộp ở thiết bị khác, hãy đăng nhập lại.', en: 'This account was merged on another device. Please sign in again.' },
@@ -175,6 +176,13 @@ export function configureAuth(options?: { baseUrl?: string; storage?: KeyValue }
 }
 
 export const session = getAuthSession();
+// Lazy to avoid loading owner-scoped stores before the migration entry gate.
+// The shared hook fires only after a verified same-owner server deletion.
+session.onConfirmedOwnerDeletion(ctx => import('./ownerDeletionCleanup').then(m=>m.confirmAndClearOwnerDeletion(ctx)));
+session.onUserChange(event=>{
+  if((event.reason==='deleted'||event.reason==='remote-deleted')&&event.deletedOwnerId)
+    void import('./ownerDeletionCleanup').then(m=>m.markOwnerCredentialCleared(event.deletedOwnerId!)).catch(()=>undefined);
+});
 setGoogleIdTokenProvider(isGoogleSignInAvailable() ? requestGoogleIdToken : undefined);
 configureAuth();
 

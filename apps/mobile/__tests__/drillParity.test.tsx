@@ -7,7 +7,7 @@ const mockStorage = new Map<string, string>();
 let mockLang: 'vi' | 'en' = 'vi';
 let mockAppState: AppStateStatus = 'active';
 const mockAppListeners = new Set<(state: AppStateStatus) => void>();
-const mockUserListeners = new Set<(event: { reason: string; userId: string | null }) => void>();
+const mockUserListeners = new Set<(event: { reason: string; userId: string | null; deletedOwnerId?:string }) => void>();
 const mockBeforeEnd = new Set<() => Promise<void>>();
 const mockLocked = new Set<() => void>();
 let mockOwner: string | null = null;
@@ -53,7 +53,7 @@ jest.mock('../src/more/MoreParts', () => {
 jest.mock('../src/auth/session', () => ({
   session: {
     info: async () => mockOwner ? { userId: mockOwner } : null,
-    onUserChange: (cb: (event: { reason: string; userId: string | null }) => void) => {
+    onUserChange: (cb: (event: { reason: string; userId: string | null; deletedOwnerId?:string }) => void) => {
       mockUserListeners.add(cb);
       return () => mockUserListeners.delete(cb);
     },
@@ -351,3 +351,23 @@ test.each(['signed-out', 'merged-elsewhere', 'merged', 'pending-deletion', 'reco
     expect(studySeconds()).toBe(0);
   },
 );
+
+test('general timer stops immediately only for actual matching confirmed deletion owner',async()=>{
+ mockOwner='learner-a';await act(async()=>{tree=create(<Harness show={false}/>);});
+ await act(async()=>tree!.root.findByProps({testID:'general'}).props.onTouchStart());
+ await advance(5000);
+ await act(async()=>mockUserListeners.forEach(cb=>cb({reason:'deletion-confirmed',userId:null,deletedOwnerId:'learner-b'})));
+ await advance(10000);expect(studySeconds()).toBe(15);
+ await act(async()=>tree!.root.findByProps({testID:'general'}).props.onTouchStart());
+ await advance(5000);
+ await act(async()=>mockUserListeners.forEach(cb=>cb({reason:'deletion-confirmed',userId:null,deletedOwnerId:'learner-a'})));
+ await advance(10000);expect(studySeconds()).toBe(15);
+});
+test('actual same owner preliminary deletion invalidates old mounted Drill before final cleanup',async()=>{
+ mockOwner='learner-a';await seedState(validKeys);
+ await act(async()=>{tree=create(<Harness show/>);});
+ await advance(1000);await act(async()=>choiceButtons()[0].props.onPress());
+ const next=button('drill-next').props.onPress;
+ await act(async()=>mockUserListeners.forEach(cb=>cb({reason:'deletion-confirmed',userId:null,deletedOwnerId:'learner-a'})));
+ await act(async()=>next());expect(getLearningState().attempts).toHaveLength(0);expect(studySeconds()).toBe(0);
+});

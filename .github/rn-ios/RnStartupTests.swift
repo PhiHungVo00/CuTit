@@ -179,6 +179,30 @@ final class RnStartupTests: XCTestCase {
       ["✓ Dùng được", "✓ Looks good", "Dùng được", "Looks good"])).firstMatch.exists
   }
 
+  // Chỉ tài khoản synthetic của XCTest này: khi mask AX không khớp, dùng đúng
+  // công tắc Hiện/Ẩn của app để kiểm chứng nội dung thật trong bộ nhớ.
+  // Không nhập khi hiện mật khẩu, không in value, không chụp ảnh/attach.
+  private func provePasswordByShowHide(_ secure: XCUIElement, expected: String) -> Bool {
+    let show = app.buttons.matching(NSPredicate(format: "label IN %@",
+      ["Hiện mật khẩu", "Show password"])).firstMatch
+    guard secure.exists, show.waitForExistence(timeout: 5), show.isEnabled else { return false }
+    revealAuthSubmit(show)
+    guard show.isHittable else { return false }
+    show.tap()
+    let visible = app.textFields["login-password"]
+    let revealed = visible.waitForExistence(timeout: 5)
+    let exact = revealed && fieldText(visible, labels: ["Mật khẩu", "Password"]) == expected
+    let hide = app.buttons.matching(NSPredicate(format: "label IN %@",
+      ["Ẩn mật khẩu", "Hide password"])).firstMatch
+    let hideReady = hide.waitForExistence(timeout: 5) && hide.isHittable && hide.isEnabled
+    if hideReady { hide.tap() }
+    let restored = hideReady && secure.waitForExistence(timeout: 5) &&
+      visible.waitForNonExistence(timeout: 3)
+    if !restored { app.terminate() } // Không để mật khẩu thử hiện khi test thất bại.
+    print("RN QA auth passwordRevealDiagnostic revealed=\(revealed) exact=\(exact) secureRestored=\(restored)")
+    return exact && restored
+  }
+
   private func focusAuthField(_ field: XCUIElement, labels: [String], fieldKind: String) {
     require(field)
     XCTAssertTrue(field.isEnabled && labels.contains(field.label), "Sai ô nhập RN: \(fieldKind)")
@@ -241,6 +265,13 @@ final class RnStartupTests: XCTestCase {
       let lengthMatches = observed.map { $0.count == text.count } ?? false
       print("RN QA auth fieldCommit \(fieldKind) attempt=\(attempt + 1) committed=\(ready) valueReadable=\(observed != nil) masked=\(masked) lengthMatches=\(lengthMatches)")
       if ready { return true }
+      if secure {
+        // Nếu mask không chứng minh đủ, xác nhận chính nội dung đã gõ ở ô này.
+        // Sai nội dung phải đỏ ngay, không gõ lại khi đang hiện mật khẩu.
+        if provePasswordByShowHide(field, expected: text) { return true }
+        XCTFail("Ô mật khẩu RN chưa xác nhận nội dung thật qua Hiện/Ẩn")
+        return false
+      }
     }
     XCTFail("Ô nhập RN chưa xác nhận nội dung thật: \(fieldKind)")
     return false
@@ -316,11 +347,18 @@ final class RnStartupTests: XCTestCase {
     XCTAssertTrue(submit.isEnabled, "Nút gửi tài khoản thử chưa bật")
     guard ready, submit.isEnabled else { return }
     // Đóng bàn phím/cuộn có thể làm mất state: kiểm lại ngay trước nút gửi thật.
+    let passReady = passwordCommitted(pass, expected: password, registering: registering) ||
+      provePasswordByShowHide(pass, expected: password)
+    XCTAssertTrue(passReady, "Ô mật khẩu RN chưa commit khi chuẩn bị bấm gửi thật")
+    guard passReady else { return }
+    // Hiện/Ẩn có thể đổi layout. Chỉ bấm khi nút thật lại chạm được và ô đã che.
+    revealAuthSubmit(submit)
     let userReady = fieldText(user, labels: ["Tên đăng nhập", "Username"]) == username
-    let passReady = passwordCommitted(pass, expected: password, registering: registering)
-    print("RN QA auth beforeSubmit usernameCommitted=\(userReady) passwordCommitted=\(passReady)")
-    XCTAssertTrue(userReady && passReady, "Ô nhập RN chưa commit khi chuẩn bị bấm gửi thật")
-    guard userReady, passReady else { return }
+    let secureRestored = pass.exists && !app.textFields["login-password"].exists
+    let finalReady = submit.isHittable && submit.isEnabled
+    print("RN QA auth beforeSubmit usernameCommitted=\(userReady) passwordCommitted=\(passReady) secureRestored=\(secureRestored) submitHittable=\(finalReady)")
+    XCTAssertTrue(userReady && passReady && secureRestored && finalReady, "Ô nhập RN hoặc nút gửi thật chưa sẵn sàng")
+    guard userReady, passReady, secureRestored, finalReady else { return }
     submit.tap()
     let status = element("login-status")
     let signedIn = status.waitForExistence(timeout: 45)

@@ -1,131 +1,97 @@
-import {
-  deleteOwnAccount,
-  resumeDeleteCleanup,
-} from '../src/auth/deleteAccount';
-
-const mockStorage = new Map<string, string>();
-const mockInfo = jest.fn();
-const mockDeleteAccount = jest.fn();
-const mockResetLocalSync = jest.fn();
-const mockClearLocalAccountData = jest.fn();
-
-jest.mock('@react-native-async-storage/async-storage', () => ({
-  __esModule: true,
-  default: {
-    getItem: async (k: string) => mockStorage.get(k) ?? null,
-    setItem: async (k: string, v: string) => {
-      mockStorage.set(k, v);
-    },
-    removeItem: async (k: string) => {
-      mockStorage.delete(k);
-    },
-  },
+import { deleteOwnAccount,resumeDeleteCleanup } from '../src/auth/deleteAccount';
+const a='11111111-1111-4111-8111-111111111111',b='22222222-2222-4222-8222-222222222222';
+const owner={userId:a,kind:'account' as const,recoveryCode:null,providers:['password' as const]};
+const mockInfo=jest.fn(),mockHasStored=jest.fn(),mockDelete=jest.fn(),mockReset=jest.fn(),mockAccount=jest.fn(),mockChat=jest.fn();
+const mockPrepare=jest.fn(),mockResume=jest.fn(),mockOwners=jest.fn(),mockCredentialOwners=jest.fn(),mockMarkLearning=jest.fn(),mockMarkCredential=jest.fn(),mockPending=jest.fn(),mockMarker=jest.fn();
+jest.mock('@react-native-async-storage/async-storage',()=>({getItem:jest.fn()}));
+jest.mock('../src/auth/session',()=>({session:{info:()=>mockInfo(),hasStoredOwner:(...a:unknown[])=>mockHasStored(...a),deleteAccount:(...a:unknown[])=>mockDelete(...a)}}));
+jest.mock('../src/auth/localAccountData',()=>({clearLocalAccountData:(...a:unknown[])=>mockAccount(...a)}));
+jest.mock('../src/chat/historyStore',()=>({clearLocalChatHistory:(...a:unknown[])=>mockChat(...a)}));
+jest.mock('../src/sync/syncEngine',()=>({
+ resetLocalSync:(...a:unknown[])=>mockReset(...a),
 }));
-
-jest.mock('../src/auth/session', () => ({
-  session: {
-    info: () => mockInfo(),
-    deleteAccount: (mode: string) => mockDeleteAccount(mode),
-  },
+jest.mock('../src/auth/ownerDeletionCleanup',()=>({
+ prepareOwnerDeletion:(...a:unknown[])=>mockPrepare(...a),resumeOwnerDeletionCleanup:()=>mockResume(),
+ pendingOwnerLearningCleanup:()=>mockOwners(),pendingOwnerCredentialCleanup:()=>mockCredentialOwners(),markOwnerLearningCleanup:(...a:unknown[])=>mockMarkLearning(...a),
+ markOwnerCredentialCleared:(...a:unknown[])=>mockMarkCredential(...a),hasConfirmedOwnerDeletionPending:()=>mockPending(),
 }));
-
-jest.mock('../src/sync/syncEngine', () => ({
-  resetLocalSync: async (
-    deleteAccount?: () => Promise<unknown>,
-    clearDeviceData?: () => Promise<void>,
-  ) => {
-    mockResetLocalSync();
-    await deleteAccount?.();
-    await clearDeviceData?.();
-  },
-}));
-
-jest.mock('../src/auth/localAccountData', () => ({
-  clearLocalAccountData: (ownerId?: string) => mockClearLocalAccountData(ownerId),
-}));
-
-const owner = {
-  userId: 'u-1',
-  kind: 'account' as const,
-  recoveryCode: null,
-  providers: ['password' as const],
-};
-
-beforeEach(() => {
-  mockStorage.clear();
-  jest.resetAllMocks();
-  mockInfo.mockResolvedValue(owner);
-  mockDeleteAccount.mockResolvedValue(undefined);
-  mockClearLocalAccountData.mockResolvedValue(undefined);
+jest.mock('../src/auth/ownerDeletionMarker',()=>({readOwnerDeletionMarker:(...a:unknown[])=>mockMarker(...a)}));
+beforeEach(()=>{
+ jest.resetAllMocks();mockInfo.mockResolvedValue(owner);mockDelete.mockResolvedValue({deleteAt:null});mockPrepare.mockResolvedValue(undefined);
+ mockResume.mockResolvedValue(undefined);mockOwners.mockResolvedValue([]);mockCredentialOwners.mockResolvedValue([]);mockHasStored.mockResolvedValue(false);mockMarkLearning.mockResolvedValue(undefined);mockMarkCredential.mockResolvedValue(undefined);
+ mockPending.mockResolvedValue(false);mockMarker.mockResolvedValue(null);
+ mockReset.mockImplementation(async(task,all)=>{await task?.();await all?.();});
+});
+test('startup without actual confirmed owner markers never clears local data, even if auth absent/reset',async()=>{
+ mockInfo.mockRejectedValueOnce(Object.assign(Error('secure reset'),{code:'E_SECURE_STORAGE_RESET'}));
+ await resumeDeleteCleanup();expect(mockReset).not.toHaveBeenCalled();expect(mockChat).not.toHaveBeenCalled();
+ expect(mockInfo).not.toHaveBeenCalled();
+});
+test('prepared/old unknown markers are not confirmed cleanup authority',async()=>{
+ // The receipt scanner returns no CONFIRMED owners; old pre-request flags are
+ // intentionally not consumed. No session probe/fallback generic wipe.
+ await resumeDeleteCleanup();
+ expect(mockReset).not.toHaveBeenCalled();expect(mockAccount).not.toHaveBeenCalled();
+});
+test('resume exact confirmed owner uses scoped fallback; other current owner data stays untouched',async()=>{
+ mockOwners.mockResolvedValueOnce([a]);
+ mockReset.mockImplementationOnce(async(_task,_all,scope)=>{expect(scope.ownerId).toBe(a);await scope.clearOwnerOnly();});
+ mockInfo.mockResolvedValue({...owner,userId:b});await resumeDeleteCleanup();
+ expect(mockChat).toHaveBeenCalledWith(a);expect(mockAccount).not.toHaveBeenCalled();expect(mockMarkLearning).toHaveBeenCalledWith(a);
+ expect(mockInfo).not.toHaveBeenCalled();
+});
+test('private cleanup failure is not reported as complete, but known learner scope can safely be processed',async()=>{
+ mockResume.mockRejectedValueOnce(Error('native receipt incomplete'));mockOwners.mockResolvedValueOnce([a]);
+ await expect(resumeDeleteCleanup()).rejects.toMatchObject({code:'account_deleted_local_cleanup'});
+ expect(mockAccount).toHaveBeenCalledWith(a);expect(mockMarkLearning).toHaveBeenCalledWith(a);
+});
+test('no owner or changed selected owner cannot call delete endpoint or clear data',async()=>{
+ await expect(deleteOwnAccount(null,'now')).rejects.toThrow('owner-deletion-unconfirmed');
+ mockInfo.mockResolvedValueOnce({...owner,userId:b});
+ await expect(deleteOwnAccount(owner,'grace')).rejects.toThrow('session-changed');
+ expect(mockPrepare).not.toHaveBeenCalled();expect(mockDelete).not.toHaveBeenCalled();expect(mockAccount).not.toHaveBeenCalled();
+});
+test('network or ordinary 401 failure never marks confirmed cleanup or wipes local data',async()=>{
+ for(const code of ['offline','invalid_token']){
+  mockDelete.mockRejectedValueOnce(Object.assign(Error(code),{code}));
+  await expect(deleteOwnAccount(owner,'now')).rejects.toThrow(code);
+ }
+ expect(mockPrepare).toHaveBeenCalledTimes(2);expect(mockMarkLearning).not.toHaveBeenCalled();expect(mockMarkCredential).not.toHaveBeenCalled();
+ expect(mockAccount).not.toHaveBeenCalled();
+});
+test('real shared success uses exact selected owner and marks cleanup only afterward',async()=>{
+ const order:string[]=[];
+ mockPrepare.mockImplementationOnce(async()=>{order.push('prepared');});
+ mockDelete.mockImplementationOnce(async()=>{order.push('server-ack');return {deleteAt:null};});
+ mockAccount.mockImplementationOnce(async()=>{order.push('learning');});
+ await deleteOwnAccount(owner,'now');
+ expect(mockDelete).toHaveBeenCalledWith('now',{userId:a,kind:'account'});
+ expect(order).toEqual(['prepared','server-ack','learning']);
+ expect(mockMarkCredential).toHaveBeenCalledWith(a);expect(mockMarkLearning).toHaveBeenCalledWith(a);
+});
+test('actual remote account_deleted requires confirmed owner marker; same code without marker cannot infer cleanup',async()=>{
+ mockDelete.mockRejectedValueOnce(Object.assign(Error('remote'),{code:'account_deleted'}));
+ mockMarker.mockResolvedValueOnce({phase:'confirmed',privateCleared:true}).mockResolvedValueOnce(null);
+ await deleteOwnAccount(owner,'now');
+ expect(mockMarkLearning).toHaveBeenCalledWith(a);expect(mockMarkCredential).toHaveBeenCalledWith(a);
+ mockMarkLearning.mockClear();mockAccount.mockClear();
+ mockDelete.mockRejectedValueOnce(Object.assign(Error('not proved'),{code:'account_deleted'}));mockMarker.mockResolvedValueOnce(null);
+ await expect(deleteOwnAccount(owner,'now')).rejects.toThrow('not proved');expect(mockAccount).not.toHaveBeenCalled();
+ expect(mockMarkLearning).not.toHaveBeenCalled();
+});
+test('server-confirmed local cleanup incomplete is honest and never touches some other owner',async()=>{
+ mockDelete.mockResolvedValueOnce({deleteAt:null,localCleanupPending:true});
+ await expect(deleteOwnAccount(owner,'now')).rejects.toMatchObject({code:'account_deleted_local_cleanup'});
+ expect(mockAccount).toHaveBeenCalledWith(a);expect(mockMarkLearning).toHaveBeenCalledWith(a);
+ mockAccount.mockRejectedValueOnce(Error('local storage failed'));
+ await expect(deleteOwnAccount(owner,'now')).rejects.toMatchObject({code:'account_deleted_local_cleanup'});
 });
 
-test('resumeDeleteCleanup does nothing when no cleanup flag is saved', async () => {
-  await resumeDeleteCleanup();
-  expect(mockInfo).not.toHaveBeenCalled();
-  expect(mockResetLocalSync).not.toHaveBeenCalled();
-});
-
-test('resumeDeleteCleanup clears local data when session was reset by corrupt keystore', async () => {
-  mockStorage.set('cutit_rn_account_cleanup', 'pending');
-  mockInfo.mockRejectedValueOnce(
-    Object.assign(new Error('reset'), { code: 'E_SECURE_STORAGE_RESET' }),
-  );
-  await resumeDeleteCleanup();
-  expect(mockClearLocalAccountData).toHaveBeenCalledWith(undefined);
-  expect(mockStorage.has('cutit_rn_account_cleanup')).toBe(false);
-});
-
-test('resumeDeleteCleanup rethrows transient session errors without wiping local data', async () => {
-  mockStorage.set('cutit_rn_account_cleanup', 'pending');
-  mockInfo.mockRejectedValueOnce(new Error('keystore busy'));
-  await expect(resumeDeleteCleanup()).rejects.toThrow('keystore busy');
-  expect(mockClearLocalAccountData).not.toHaveBeenCalled();
-  expect(mockStorage.get('cutit_rn_account_cleanup')).toBe('pending');
-});
-
-test('deleteOwnAccount keeps original error and pending flag when session check fails after delete error', async () => {
-  mockInfo
-    .mockResolvedValueOnce(owner)
-    .mockRejectedValueOnce(new Error('storage check failed'));
-  mockDeleteAccount.mockRejectedValueOnce(new Error('network down'));
-  await expect(deleteOwnAccount(owner, 'now')).rejects.toThrow('network down');
-  expect(JSON.parse(mockStorage.get('cutit_rn_account_cleanup')!)).toEqual({ ownerId: owner.userId });
-  expect(mockClearLocalAccountData).not.toHaveBeenCalled();
-});
-
-test('deleteOwnAccount rejects when the active session changed before deletion', async () => {
-  mockInfo.mockResolvedValueOnce({ ...owner, userId: 'u-2' });
-  await expect(deleteOwnAccount(owner, 'grace')).rejects.toThrow('session-changed');
-  expect(mockDeleteAccount).not.toHaveBeenCalled();
-  expect(mockClearLocalAccountData).not.toHaveBeenCalled();
-});
-
-test('deleteOwnAccount completes local cleanup when server reports account_deleted and session is gone', async () => {
-  mockInfo.mockResolvedValueOnce(owner).mockResolvedValueOnce(null);
-  mockDeleteAccount.mockRejectedValueOnce(
-    Object.assign(new Error('gone'), { code: 'account_deleted' }),
-  );
-  await deleteOwnAccount(owner, 'now');
-  expect(mockClearLocalAccountData).toHaveBeenCalledWith(owner.userId);
-  expect(mockStorage.has('cutit_rn_account_cleanup')).toBe(false);
-});
-
-test('resumed cleanup uses only the deleted owner recorded in the marker', async () => {
-  mockStorage.set('cutit_rn_account_cleanup', JSON.stringify({ ownerId: 'u-deleted' }));
-  mockInfo.mockResolvedValueOnce(null);
-  await resumeDeleteCleanup();
-  expect(mockClearLocalAccountData).toHaveBeenCalledWith('u-deleted');
-  expect(mockStorage.has('cutit_rn_account_cleanup')).toBe(false);
-});
-
-test('retry after confirmed server deletion and failed local cleanup keeps original owner scope even when session is gone', async () => {
-  mockInfo.mockResolvedValueOnce(owner);
-  mockClearLocalAccountData.mockRejectedValueOnce(new Error('local disk failed'));
-  await expect(deleteOwnAccount(owner, 'now')).rejects.toThrow('local disk failed');
-  expect(JSON.parse(mockStorage.get('cutit_rn_account_cleanup')!)).toEqual({ ownerId: owner.userId });
-  mockInfo.mockResolvedValue(null);
-  await deleteOwnAccount(null, 'now');
-  expect(mockDeleteAccount).toHaveBeenCalledTimes(1);
-  expect(mockClearLocalAccountData).toHaveBeenLastCalledWith(owner.userId);
-  expect(mockStorage.has('cutit_rn_account_cleanup')).toBe(false);
+test('resume only durably confirmed exact owner absence can close credential marker after crash',async()=>{
+ mockCredentialOwners.mockResolvedValueOnce([a]);mockHasStored.mockResolvedValueOnce(false);
+ await resumeDeleteCleanup();expect(mockHasStored).toHaveBeenCalledWith(a);expect(mockMarkCredential).toHaveBeenCalledWith(a);
+ mockMarkCredential.mockClear();
+ mockCredentialOwners.mockResolvedValueOnce([a]);mockHasStored.mockResolvedValueOnce(true);
+ await expect(resumeDeleteCleanup()).rejects.toMatchObject({code:'account_deleted_local_cleanup'});
+ expect(mockMarkCredential).not.toHaveBeenCalled();
 });

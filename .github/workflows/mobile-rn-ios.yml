@@ -34,6 +34,7 @@ jobs:
           package-manager-cache: false
 
       - name: Kiểm Xcode, Swift và iPhone Simulator tương thích
+        id: ios-simulator-preflight
         run: |
           if [[ "$(uname -m)" != arm64 || ! -d "$DEVELOPER_DIR" ]]; then
             echo 'Cần runner macOS arm64 tiêu chuẩn có sẵn Xcode 26.6.' >&2
@@ -90,6 +91,7 @@ jobs:
         run: pod install
 
       - name: Chuẩn bị XCUITest cho RN
+        id: ios-test-prep
         working-directory: apps/mobile/ios
         run: |
           # Chỉ ứng dụng Debug Simulator của smoke test được cấp nhóm Keychain riêng.
@@ -111,10 +113,12 @@ jobs:
           PLIST
           /usr/bin/plutil -lint "$ENTITLEMENTS"
           if ruby -rxcodeproj -e '' 2>/dev/null; then
-            ruby "$GITHUB_WORKSPACE/.github/rn-ios/prepare-tests.rb" "$GITHUB_WORKSPACE/.github/rn-ios/RnStartupTests.swift" "$ENTITLEMENTS"
+            ruby "$GITHUB_WORKSPACE/.github/rn-ios/prepare-tests.rb" "$GITHUB_WORKSPACE/.github/rn-ios/RnStartupTests.swift" "$ENTITLEMENTS" \
+              "$GITHUB_WORKSPACE/.github/rn-ios/CuTitSocialMediaTests.m" "$GITHUB_WORKSPACE/apps/mobile/ios/BeCuTit/CuTitSocialMediaFiles.m"
           else
             GEM_HOME="$(brew --prefix cocoapods)/libexec" "$(brew --prefix ruby)/bin/ruby" \
-              "$GITHUB_WORKSPACE/.github/rn-ios/prepare-tests.rb" "$GITHUB_WORKSPACE/.github/rn-ios/RnStartupTests.swift" "$ENTITLEMENTS"
+              "$GITHUB_WORKSPACE/.github/rn-ios/prepare-tests.rb" "$GITHUB_WORKSPACE/.github/rn-ios/RnStartupTests.swift" "$ENTITLEMENTS" \
+              "$GITHUB_WORKSPACE/.github/rn-ios/CuTitSocialMediaTests.m" "$GITHUB_WORKSPACE/apps/mobile/ios/BeCuTit/CuTitSocialMediaFiles.m"
           fi
 
       - name: Khởi động Gateway thật trong RAM (localhost)
@@ -159,6 +163,28 @@ jobs:
           test "$(/usr/libexec/PlistBuddy -c 'Print :CuTitGatewayURL' "$APP/Info.plist")" = http://localhost:4030
           test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP/Info.plist")" -gt 0
           # Không upload container/xcresult vì có dữ liệu tài khoản thử trên màn đăng nhập.
+
+      - name: XCTest tệp ảnh và tin thoại thật, độc lập với XCUITest
+        if: ${{ !cancelled() && steps.ios-simulator-preflight.outcome == 'success' && steps.ios-test-prep.outcome == 'success' }}
+        working-directory: apps/mobile/ios
+        run: |
+          set -euo pipefail
+          UDID="${IOS_SIMULATOR_UDID:?Thiếu Simulator đã kiểm ở bước preflight}"
+          xcrun simctl bootstatus "$UDID" -b
+          RESULT="$RUNNER_TEMP/rn-ios-media.xcresult"
+          xcodebuild -workspace BeCuTit.xcworkspace -scheme RnSocialMediaTests -configuration Debug \
+            -destination "platform=iOS Simulator,id=$UDID" -parallel-testing-enabled NO \
+            -only-testing:RnSocialMediaTests/CuTitSocialMediaTests \
+            -derivedDataPath "$RUNNER_TEMP/rn-ios-media-dd" -resultBundlePath "$RESULT" \
+            CODE_SIGN_IDENTITY=- test
+          # Không tải xcresult. Xác nhận đủ ba XCTest thật, không skip/expected failure.
+          xcrun xcresulttool get test-results summary --path "$RESULT" | node -e '
+            const s = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
+            if (s.result !== "Passed" || s.totalTestCount !== 3 || s.passedTests !== 3 || s.failedTests !== 0 || s.skippedTests !== 0 || s.expectedFailures !== 0) {
+              throw new Error("Native social media XCTest count/result mismatch");
+            }
+            console.log("RN_NATIVE_SOCIAL_MEDIA tests=3 passed=3 failed=0 skipped=0 expectedFailures=0");
+          '
 
       - name: Chỉ in mã trạng thái auth thử khi thất bại
         if: failure()
