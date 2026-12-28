@@ -27,6 +27,7 @@ import {
   BackupCodeResponseSchema,
   DeleteMeResultSchema,
   IdentityListResponseSchema,
+  PasswordRecoveryOptionsResponseSchema,
   formatRecoveryCode,
   type AuthProvider,
   type AuthRegisterResponse,
@@ -41,6 +42,37 @@ import type { AuthSession, SessionOptions, SignInResult, StoredAuth, UserChange 
 
 export { AUTH_STORAGE_KEY };
 export type { AuthSession, SessionOptions, SignInResult, UserChange, UserChangeReason } from './session/types.js';
+
+/**
+ * Năng lực đặt lại qua email đã cấu hình (không bảo đảm thư sẽ đến). Không cần phiên:
+ * không tạo khách, không đọc/gửi token, cookie hay định danh. Gateway cũ, mạng lỗi hoặc
+ * phản hồi không đúng contract ⇒ chỉ dùng mã dự phòng. Màn được phép hủy lúc rời đi.
+ */
+export async function fetchEmailResetAvailable(signal?: AbortSignal): Promise<boolean> {
+  if (signal?.aborted) return false;
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  signal?.addEventListener('abort', abort, { once: true });
+  const timer = setTimeout(abort, 4000);
+  try {
+    const res = await fetch(`${gatewayBaseUrl()}/v1/auth/recovery-options`, {
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+      cache: 'no-store',
+      credentials: 'omit',
+      redirect: 'error',
+      signal: controller.signal
+    });
+    if (!res.ok || controller.signal.aborted) return false;
+    const parsed = PasswordRecoveryOptionsResponseSchema.safeParse(await res.json());
+    return !controller.signal.aborted && parsed.success && parsed.data.emailResetAvailable;
+  } catch {
+    return false;
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener('abort', abort);
+  }
+}
 
 let defaultGoogle: ((nonce: string) => Promise<string>) | undefined;
 /** Host đăng ký một lần lúc khởi động (api-client không phụ thuộc native) */

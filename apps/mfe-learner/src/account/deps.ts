@@ -12,8 +12,10 @@ export interface AuthDeps {
   googleAvailable(): boolean;
   /** Phải gọi ngay trong cú bấm, trả hàm đóng cửa sổ */
   beginGoogleSignIn(): () => void;
-  /** Gateway gửi được mail không. Gateway chưa có tín hiệu công khai => biến build VITE_MAIL_RESET=1 (mặc định tắt) */
+  /** Cho phép UI email theo biến build VITE_MAIL_RESET=1 (mặc định tắt), không phải bằng chứng Gateway gửi được. */
   mailReset(): boolean;
+  /** Tín hiệu cấu hình khôi phục qua email từ Gateway, không đăng nhập / gửi thư. */
+  emailResetAvailable(signal: AbortSignal): Promise<boolean>;
   /** Máy này có tiến độ học chưa đồng bộ vào tài khoản nào (để hỏi gộp/thay khi đăng nhập) */
   hasLocalProgress(): boolean;
 }
@@ -31,5 +33,6 @@ export const defaultDeps: AuthDeps = {
   googleAvailable: isGoogleSignInAvailable,
   beginGoogleSignIn,
   mailReset: () => (import.meta as unknown as { env?: Record<string, string | undefined> }).env?.VITE_MAIL_RESET === '1',
+  emailResetAvailable: (signal) => import('@vietlearning/api-client/session').then((m) => m.fetchEmailResetAvailable(signal)),
   hasLocalProgress: localProgressExists
 };
