@@ -1,4 +1,4 @@
-import { dialogueForUnit, findLesson, isIntroUnit, lessonSupported, testOutSupported, type ExerciseRef, type Lesson, type Unit } from '@vietlearning/content';
+import { dialogueForLesson as matchDialogueForLesson, findLesson, isIntroUnit, lessonSupported, testOutSupported, type ExerciseRef, type Lesson, type Unit } from '@vietlearning/content';
 
 // Như SessionRunner: thẻ dạy không có đáp án, kể cả khi nằm trong bộ kiểm tra.
 export const questionCount = (refs: readonly ExerciseRef[]): number => refs.filter((ref) => ref.type !== 'teach' && ref.type !== 'trace').length;
@@ -17,16 +17,22 @@ export function draftsEnabled(): boolean {
   }
 }
 
+export const isInactive = (item: Lesson | Unit): boolean => 'inactive' in item && item.inactive === true;
+
+export function dialogueForLesson(unitId: string, lesson: Lesson, includeUnreviewed: boolean) {
+  return matchDialogueForLesson(unitId, lesson, { includeUnreviewed });
+}
+
 /**
  * Bài có hiện trên lộ trình không. Bài tình huống cuối unit (có `roleplay`) chỉ hiện khi unit có kịch bản đã duyệt
  * (hoặc nháp khi `includeUnreviewed`); không thì bỏ hẳn bước này và KHÔNG khóa tiến độ unit (Review Focus 4).
  */
 export function lessonVisible(lesson: Lesson, includeUnreviewed: boolean): boolean {
   // bài dùng dạng bài mới hơn bản app đang chạy (`minAppBuild` > build): ẩn, không khóa tiến độ, hiện dòng "cập nhật app"
-  if (!lessonSupported(lesson.id)) return false;
+  if (isInactive(lesson) || !lessonSupported(lesson.id)) return false;
   if (!lesson.roleplay) return true;
   const unitId = findLesson(lesson.id)?.unit.id;
-  return Boolean(unitId && dialogueForUnit(unitId, { includeUnreviewed }));
+  return Boolean(unitId && dialogueForLesson(unitId, lesson, includeUnreviewed));
 }
 
 export type LessonFilter = (lesson: Lesson) => boolean;
@@ -34,14 +40,17 @@ export type LessonFilter = (lesson: Lesson) => boolean;
 /** Bộ lọc mặc định theo môi trường chạy (đọc lúc gọi để đổi được khóa nháp mà không tải lại mô-đun) */
 export const defaultVisible: LessonFilter = (l) => lessonVisible(l, draftsEnabled());
 
-/** Unit chỉ ẩn vì build khi MỌI bài của nó cần bản app mới hơn. */
-const unitSupported = (unit: Unit): boolean => unit.lessons.length === 0 || unit.lessons.some((l) => lessonSupported(l.id));
+/** Unit ẩn khi mọi bài đã ngừng hoặc mọi bài còn lại cần bản app mới hơn. */
+const unitSupported = (unit: Unit): boolean => {
+  const activeLessons = unit.lessons.filter((l) => !isInactive(l));
+  return activeLessons.length > 0 && activeLessons.some((l) => lessonSupported(l.id));
+};
 
 export function unitVisible(unit: Unit, includeUnreviewed = draftsEnabled()): boolean {
-  return (!isIntroUnit(unit) || unit.reviewed || includeUnreviewed) && unitSupported(unit);
+  return !isInactive(unit) && (!isIntroUnit(unit) || unit.reviewed || includeUnreviewed) && unitSupported(unit);
 }
 
 /** Có bài nào trong khóa học bị ẩn vì cần bản app mới hơn không (để hiện dòng `updateForLessons`). */
 export function hasUnsupportedLessons(units: readonly Unit[]): boolean {
-  return units.some((u) => u.lessons.some((l) => !lessonSupported(l.id)));
+  return units.some((u) => !isInactive(u) && u.lessons.some((l) => !isInactive(l) && !lessonSupported(l.id)));
 }

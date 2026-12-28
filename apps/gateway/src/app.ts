@@ -22,7 +22,7 @@ import { chatRoutes } from './routes/chat.js';
 import { speechRoutes } from './routes/speech.js';
 import { practiceRoutes } from './routes/practice.js';
 import { contentRoutes } from './routes/content.js';
-import { authLogoutRoutes, authRoutes } from './routes/auth.js';
+import { authLogoutRoutes, authRoutes, installDynamicAuthLimit } from './routes/auth.js';
 import { purgeExpiredAccounts } from './services/auth/lifecycle.js';
 import { announceErased } from './services/chat/accountPurge.js';
 import { startChatCleanupJob } from './jobs/chatCleanup.js';
@@ -542,6 +542,7 @@ export async function buildApp(config: GatewayConfig, opts: BuildOptions = {}): 
         // Gọi ở MỌI request vượt giới hạn => AuditLog gộp còn một dòng mỗi IP mỗi cửa sổ
         onExceeded: (req) => audit.noteRateLimited(AuditLog.context(req), req.url.split('?')[0])
       });
+      installDynamicAuthLimit(auth, deps);
       await auth.register(authRoutes, deps);
       await auth.register(identityAuthRoutes, deps);
       await auth.register(authLogoutRoutes, deps);
