@@ -8,6 +8,13 @@ const on = process.env.VITE_CHAT_ENABLED === 'true' && process.env.VITE_DILIGENC
 const region = (page: Page) => page.getByRole('region', { name: 'Chăm chỉ' });
 const button = (page: Page, name: string) => region(page).getByRole('button', { name, exact: true });
 const join = 'Tham gia cùng bạn bè';
+async function assertXpTicket(start: ReturnType<Page['waitForResponse']>) {
+  const response = await start;
+  expect(response.status()).toBe(200);
+  const ticket = await response.json();
+  // Không ghi mã lượt hay thân phản hồi; 200/null nghĩa là Gateway chưa có bản hợp lệ.
+  expect(typeof ticket?.run === 'string', 'Gateway phải mở lượt XP trên nội dung đã phát hành').toBe(true);
+}
 
 test('Chăm chỉ: bạn bè đồng ý, học thật, đối chiếu XP và rút quyền', async ({ browser, baseURL }, info) => {
   test.skip(info.project.name !== 'pixel-7', 'mở hai hồ sơ riêng ở 320 và 390');
@@ -37,8 +44,10 @@ test('Chăm chỉ: bạn bè đồng ý, học thật, đối chiếu XP và rú
       await b.goto('/ban-be');
       await button(b, join).click();
       await expect(region(b).getByText('0 XP', { exact: true })).toHaveCount(2);
-      const finish = a.waitForResponse(r => r.url().endsWith('/v1/diligence/xp/finish') && r.request().method() === 'POST');
+      const start = a.waitForResponse(r => r.url().endsWith('/v1/diligence/xp/start') && r.request().method() === 'POST');
       await a.goto('/bai-hoc/u1l1');
+      await assertXpTicket(start);
+      const finish = a.waitForResponse(r => r.url().endsWith('/v1/diligence/xp/finish') && r.request().method() === 'POST');
       await solveLesson(a, VI);
       const proof = await finish;
       expect(proof.status(), await proof.text()).toBe(200);
@@ -65,8 +74,10 @@ test('Chăm chỉ: bạn bè đồng ý, học thật, đối chiếu XP và rú
       const memory = new Map<string, string>();
       let passed = false;
       for (let n = 0; n < 4 && !passed; n++) {
-        const proof = a.waitForResponse(r => r.url().endsWith('/v1/diligence/xp/finish') && r.request().method() === 'POST');
+        const start = a.waitForResponse(r => r.url().endsWith('/v1/diligence/xp/start') && r.request().method() === 'POST');
         await a.getByRole('button', { name: n ? 'Thử lại' : 'Bắt đầu kiểm tra' }).click();
+        await assertXpTicket(start);
+        const proof = a.waitForResponse(r => r.url().endsWith('/v1/diligence/xp/finish') && r.request().method() === 'POST');
         await solveLesson(a, { ...VI, summary: /Kiểm tra vượt/ }, memory);
         const result = await proof;
         expect(result.status(), await result.text()).toBe(200);
