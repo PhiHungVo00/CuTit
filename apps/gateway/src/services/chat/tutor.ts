@@ -3,7 +3,7 @@ import { foldVietnamese, type RoleplayScenario } from '@vietlearning/content';
 import { LegacyAgentUIBlockType, type AgentUIBlockType, type ChatHistoryItem, type UiAction } from '@vietlearning/contracts';
 import { SystemPromptBuilder } from '@vietlearning/prompts';
 import type { LlmProvider, LlmTurn } from '../../providers/llm.js';
-import { mockTutorTurn, type TutorInput, type TutorResult } from './mockTutor.js';
+import type { TutorInput, TutorResult } from './mockTutor.js';
 import { buildInteractiveBlocks, uiActionContext } from './interactiveBlocks.js';
 import { filterNewWords } from './newWords.js';
 import { GatewayError } from '../../pipeline/RequestPipeline.js';
@@ -151,26 +151,30 @@ export function dropPronounSwap(turn: TutorTurn, input: Pick<LiveTutorInput, 'us
 
 export interface Tutor {
   readonly live: boolean;
+  /** Kiểm tra ĐÚNG chuỗi của lượt này, trước khi route giữ hạn mức hay mở SSE. */
+  available(hasImage: boolean): boolean;
   turn(input: LiveTutorInput): Promise<TutorTurn>;
 }
 
 export function createTutor(llm: LlmProvider | null, log?: { warn: (o: object, msg: string) => void }, vision: LlmProvider | null = llm): Tutor {
+  const sourceFor = (hasImage: boolean) => hasImage ? vision : llm;
   /** uiAction chỉ thêm ngữ cảnh ở chat tự do; nhập vai/gọi thoại thì bỏ qua ngữ cảnh */
   const actionOf = (input: LiveTutorInput): UiAction | undefined =>
     input.uiAction && !input.scenario && input.mode !== 'call' ? input.uiAction : undefined;
-  /** MỘT chỗ bọc cả AI thật lẫn giả lập: lượt có uiAction thì correction luôn undefined */
+  /** Lượt có uiAction thì correction luôn undefined. */
   const finalize = (input: LiveTutorInput, turn: TutorTurn): TutorTurn =>
     input.uiAction ? { ...turn, correction: undefined } : turn;
-  const mock = (input: LiveTutorInput): TutorTurn =>
-    finalize(input, dropTranscriptionNoise({ ...mockTutorTurn(input), mock: true, tokens: 0 }, input));
-  if (!llm) return { live: false, turn: async (input) => mock(input) };
 
   return {
-    live: true,
+    live: Boolean(llm || vision),
+    available: (hasImage) => Boolean(sourceFor(hasImage)),
     async turn(input) {
-      // Lượt có ảnh đi VISION_CHAIN; chưa cấu hình vision => bộ giả lập (mock: true), không bịa là AI thật
-      const source = input.image ? vision : llm;
-      if (!source) return mock(input);
+      // Lượt có ảnh đi VISION_CHAIN, lượt chữ đi LLM_CHAIN. Thiếu nguồn nào báo lỗi nguồn đó, không tạo kết quả giả.
+      const source = sourceFor(Boolean(input.image));
+      if (!source) {
+        // Bảo vệ cả nơi gọi trực tiếp: chưa gọi nguồn nào, không giữ trần chung nếu bên gọi đã giữ hạn mức.
+        throw Object.assign(new GatewayError(503, 'llm_busy', 'Cu Tít đang bận, thử lại sau ít giây'), { providerCalls: 0 });
+      }
       const scenario: RoleplayScenario | undefined = input.scenario;
       const freeChat = !scenario && input.mode !== 'call';
       const supported = new Set(input.supportedBlocks ?? []);
@@ -231,7 +235,7 @@ export function createTutor(llm: LlmProvider | null, log?: { warn: (o: object, m
         }, input), input));
       } catch (err) {
         // Đã cấu hình AI thật mà hết chuỗi dự phòng: báo `llm_busy` (503) để giao diện hiện "Cu Tít đang bận, thử lại"
-        // và nơi gọi hoàn lại lượt. KHÔNG trả lời mẫu trá hình làm AI (mock chỉ dùng khi chưa cấu hình AI).
+        // và nơi gọi hoàn lại lượt. KHÔNG trả lời mẫu trá hình làm AI.
         log?.warn({ err: (err as Error).message }, 'tutor LLM failed (chain exhausted)');
         if (err instanceof GatewayError) throw err;
         throw new GatewayError(503, 'llm_busy', 'Cu Tít đang bận, thử lại sau ít giây');
