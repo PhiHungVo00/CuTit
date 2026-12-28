@@ -30,6 +30,33 @@ describe('ForgotPassword', () => {
     expect(screen.queryByText('Gửi mã')).toBeNull();
     expect(screen.getByLabelText('Mã dự phòng')).toBeTruthy();
     expect(screen.getByText(/Chưa có mã dự phòng/)).toBeTruthy();
+    expect(f.emailResetAvailable).not.toHaveBeenCalled();
+  });
+
+  it('bản build cho email nhưng Gateway không có cấu hình hoặc mất mạng: chỉ mã dự phòng', async () => {
+    for (const result of [async () => false, async () => { throw new Error('offline'); }]) {
+      const f = makeDeps({ mail: true, emailResetAvailable: result });
+      const { unmount } = renderAt(<ForgotPassword deps={f.deps} onBack={() => undefined} />);
+      await act(async () => undefined);
+      expect(f.emailResetAvailable).toHaveBeenCalledTimes(1);
+      expect(screen.queryByRole('button', { name: 'Mã gửi qua email' })).toBeNull();
+      expect(screen.queryByLabelText('Tên đăng nhập hoặc email')).toBeNull();
+      expect(screen.getByText('Dùng mã dự phòng bạn đã lưu để đặt lại mật khẩu.')).toBeTruthy();
+      unmount();
+    }
+  });
+
+  it('hiện mã dự phòng ngay, chỉ mở Email sau xác nhận; rời màn thì hủy GET', async () => {
+    let resolve!: (available: boolean) => void;
+    let signal!: AbortSignal;
+    const f = makeDeps({ mail: true, emailResetAvailable: (s) => { signal = s; return new Promise((r) => { resolve = r; }); } });
+    const { unmount } = renderAt(<ForgotPassword deps={f.deps} onBack={() => undefined} />);
+    expect(screen.getByLabelText('Mã dự phòng')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Mã gửi qua email' })).toBeNull();
+    await act(async () => resolve(true));
+    expect(screen.getByRole('button', { name: 'Mã gửi qua email' })).toBeTruthy();
+    unmount();
+    expect(signal.aborted).toBe(true);
   });
 
   it('đặt lại bằng mã dự phòng => hiện mã MỚI (bắt lưu) rồi quay lại đăng nhập', async () => {
@@ -58,18 +85,48 @@ describe('ForgotPassword', () => {
     expect(await screen.findByText('Tên đăng nhập hoặc mã dự phòng không đúng.')).toBeTruthy();
   });
 
-  it('có mail: luôn báo "Nếu thông tin đúng, mã đã được gửi"; mã sai => "Mã không đúng hoặc đã hết hạn, hãy xin mã mới"', async () => {
+  it('có mail: 202 chỉ xác nhận tiếp nhận, không khẳng định gửi; mã sai báo trung tính', async () => {
     const f = makeDeps({ mail: true });
     f.session.resetPasswordWithEmail.mockRejectedValueOnce(Object.assign(new Error('x'), { kind: 'invalid-request', code: 'otp_invalid' }));
     renderAt(<ForgotPassword deps={f.deps} onBack={() => undefined} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Mã gửi qua email' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Mã gửi qua email' }));
     type('Tên đăng nhập hoặc email', 'khong-ton-tai');
     fireEvent.submit(screen.getByLabelText('Tên đăng nhập hoặc email').closest('form')!);
-    expect(await screen.findByText(/Nếu thông tin đúng, mã đã được gửi/)).toBeTruthy();
+    expect(await screen.findByText(/Đã tiếp nhận yêu cầu.*hệ thống gửi được/)).toBeTruthy();
     type('Mã 6 số', '123456');
     type('Mật khẩu mới', 'mat-khau-moi-123');
     fireEvent.submit(screen.getByLabelText('Mã 6 số').closest('form')!);
     expect(await screen.findByText('Mã không đúng hoặc đã hết hạn, hãy xin mã mới.')).toBeTruthy();
+  });
+
+  it('lỗi mạng khi xin mã: không hiện lời tiếp nhận; thành công thật khi reset mới báo xong', async () => {
+    const f = makeDeps({ mail: true });
+    f.session.forgotPassword.mockRejectedValueOnce(Object.assign(new Error('offline'), { kind: 'offline' }));
+    renderAt(<ForgotPassword deps={f.deps} onBack={() => undefined} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Mã gửi qua email' }));
+    type('Tên đăng nhập hoặc email', 'taikhoan-thu');
+    submitOf('Tên đăng nhập hoặc email');
+    await waitFor(() => expect(f.session.forgotPassword).toHaveBeenCalledTimes(1));
+    expect(screen.queryByText(/Đã tiếp nhận yêu cầu/)).toBeNull();
+    expect(screen.queryByLabelText('Mã 6 số')).toBeNull();
+    await waitFor(() => expect((screen.getByRole('button', { name: 'Gửi mã' }) as HTMLButtonElement).disabled).toBe(false));
+    submitOf('Tên đăng nhập hoặc email');
+    expect(await screen.findByText(/Đã tiếp nhận yêu cầu.*hệ thống gửi được/)).toBeTruthy();
+    type('Mã 6 số', '123456');
+    type('Mật khẩu mới', 'mat-khau-moi-123');
+    submitOf('Mã 6 số');
+    expect(await screen.findByText('Đã đặt lại mật khẩu. Hãy đăng nhập bằng mật khẩu mới.')).toBeTruthy();
+    expect(f.session.resetPasswordWithEmail).toHaveBeenCalledWith('taikhoan-thu', '123456', 'mat-khau-moi-123');
+  });
+
+  it('English: 202 is request received, not proof of delivery', async () => {
+    learnerStore.getState().setPreferences({ uiLanguage: 'en' });
+    const f = makeDeps({ mail: true });
+    renderAt(<ForgotPassword deps={f.deps} onBack={() => undefined} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Code by email' }));
+    type('Username or email', 'synthetic');
+    submitOf('Username or email');
+    expect(await screen.findByText(/Request received.*system can send mail/)).toBeTruthy();
   });
 });
 
@@ -78,10 +135,10 @@ describe('ForgotPassword: lỗi mã đặt lại không lộ trạng thái', () 
     const f = makeDeps({ mail: true });
     f.session.resetPasswordWithEmail.mockRejectedValueOnce(Object.assign(new Error('x'), { kind: 'invalid-request', code }));
     renderAt(<ForgotPassword deps={f.deps} onBack={() => undefined} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Mã gửi qua email' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Mã gửi qua email' }));
     type('Tên đăng nhập hoặc email', 'ai-do');
     fireEvent.submit(screen.getByLabelText('Tên đăng nhập hoặc email').closest('form')!);
-    await screen.findByText(/Nếu thông tin đúng, mã đã được gửi/);
+    await screen.findByText(/Đã tiếp nhận yêu cầu.*hệ thống gửi được/);
     type('Mã 6 số', '123456');
     type('Mật khẩu mới', 'mat-khau-moi-123');
     fireEvent.submit(screen.getByLabelText('Mã 6 số').closest('form')!);
