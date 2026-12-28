@@ -17,7 +17,7 @@ concurrency:
 
 jobs:
   ios-smoke:
-    # Runner macOS tiêu chuẩn miễn phí cho repo công khai. Không ký app, không Apple ID.
+    # Runner macOS tiêu chuẩn miễn phí cho repo công khai. Ký ad hoc cho Simulator, không Apple ID.
     runs-on: macos-26
     timeout-minutes: 85
     env:
@@ -92,11 +92,29 @@ jobs:
       - name: Chuẩn bị XCUITest cho RN
         working-directory: apps/mobile/ios
         run: |
+          # Chỉ ứng dụng Debug Simulator của smoke test được cấp nhóm Keychain riêng.
+          # Không dùng Team ID, chứng chỉ hoặc provisioning profile của bản phát hành.
+          ENTITLEMENTS="$RUNNER_TEMP/cutit-rn-ios-smoke.entitlements"
+          cat >"$ENTITLEMENTS" <<'PLIST'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>application-identifier</key>
+            <string>CUTITSMOKE.vn.edu.uit.becutit.rn</string>
+            <key>keychain-access-groups</key>
+            <array>
+              <string>CUTITSMOKE.vn.edu.uit.becutit.rn</string>
+            </array>
+          </dict>
+          </plist>
+          PLIST
+          /usr/bin/plutil -lint "$ENTITLEMENTS"
           if ruby -rxcodeproj -e '' 2>/dev/null; then
-            ruby "$GITHUB_WORKSPACE/.github/rn-ios/prepare-tests.rb" "$GITHUB_WORKSPACE/.github/rn-ios/RnStartupTests.swift"
+            ruby "$GITHUB_WORKSPACE/.github/rn-ios/prepare-tests.rb" "$GITHUB_WORKSPACE/.github/rn-ios/RnStartupTests.swift" "$ENTITLEMENTS"
           else
             GEM_HOME="$(brew --prefix cocoapods)/libexec" "$(brew --prefix ruby)/bin/ruby" \
-              "$GITHUB_WORKSPACE/.github/rn-ios/prepare-tests.rb" "$GITHUB_WORKSPACE/.github/rn-ios/RnStartupTests.swift"
+              "$GITHUB_WORKSPACE/.github/rn-ios/prepare-tests.rb" "$GITHUB_WORKSPACE/.github/rn-ios/RnStartupTests.swift" "$ENTITLEMENTS"
           fi
 
       - name: Khởi động Gateway thật trong RAM (localhost)
@@ -121,7 +139,7 @@ jobs:
           xcodebuild -workspace BeCuTit.xcworkspace -scheme RnStartupTests -configuration Debug \
             -destination "platform=iOS Simulator,id=$UDID" -parallel-testing-enabled NO \
             -derivedDataPath "$RUNNER_TEMP/rn-ios-dd" -resultBundlePath "$RUNNER_TEMP/rn-ios-smoke.xcresult" \
-            CODE_SIGNING_ALLOWED=NO FORCE_BUNDLING=1 GATEWAY_URL=http://localhost:4030 test
+            CODE_SIGN_IDENTITY=- FORCE_BUNDLING=1 GATEWAY_URL=http://localhost:4030 test
           APP="$RUNNER_TEMP/rn-ios-dd/Build/Products/Debug-iphonesimulator/BeCuTit.app"
           test -s "$APP/main.jsbundle"
           test -s "$APP/exercise.container.bundle"
