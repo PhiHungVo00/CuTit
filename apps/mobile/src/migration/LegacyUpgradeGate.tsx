@@ -10,7 +10,8 @@ function message(reason:string):string {
     case 'legacy-social-media-unavailable':
     case 'legacy-social-unowned': return 'Còn tin nhắn hoặc tệp chưa gửi. Dữ liệu vẫn còn trên máy; cần xử lý bản cũ trước khi chuyển.';
     case 'legacy-draft-recovery-required':
-    case 'legacy-verified-draft-recovery-required': return 'Có bài học đang làm dở chưa thể chuyển an toàn. Dữ liệu gốc vẫn còn trên máy.';
+    case 'legacy-verified-draft-recovery-required':
+    case 'legacy-draft-retained-count-changed': return 'Có bài học đang làm dở chưa thể chuyển an toàn. Dữ liệu gốc vẫn còn trên máy.';
     case 'legacy-version-unsupported': return 'Bản lưu này có phiên bản cũ chưa được xác minh để chuyển. Dữ liệu gốc vẫn còn trên máy; cần hỗ trợ chuyển đổi an toàn.';
     case 'legacy-feedback-recovery-required': return 'Có bản nháp góp ý chưa gửi. Dữ liệu gốc vẫn còn trên máy.';
     case 'legacy-owner-unconfirmed':
@@ -50,6 +51,7 @@ export function LegacyUpgradeGate({loadApp,bootstrap=ensureLegacyUpgrade,acknowl
         <Text accessibilityRole="header" style={styles.title}>Dữ liệu cũ vẫn được giữ</Text>
         {kept.chat?<Text style={styles.copy}>Lịch sử hội thoại cũ chưa xác minh được chủ nên được giữ nguyên trên máy, không nhập vào tài khoản này.</Text>:null}
         {kept.feedback?<Text style={styles.copy}>Bản nháp góp ý cũ chưa xác minh được chủ vẫn được giữ nguyên, không hiển thị hoặc tự gửi.</Text>:null}
+        {kept.draftCount?<Text style={styles.copy}>Có {kept.draftCount} bản nháp bài học hoặc bài kiểm tra cũ chưa xác minh được chủ, được giữ nguyên trên máy, không nhập vào tài khoản này.</Text>:null}
         {kept.socialCount?<Text style={styles.copy}>Có {kept.socialCount} bản ghi hàng đợi chưa xác minh được chủ đang được giữ nguyên, không nhập hoặc tự gửi.</Text>:null}
         <Text style={styles.copy}>Dữ liệu đã có trên máy chủ sẽ được đồng bộ theo đúng tài khoản. Không xóa dữ liệu ứng dụng nếu còn cần phục hồi phần cũ.</Text>
         <Pressable testID="legacy-migration-retained-dismiss" accessibilityLabel="legacy-migration-retained-dismiss" accessibilityRole="button" style={styles.button} onPress={()=>{

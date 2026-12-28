@@ -26,6 +26,7 @@ class LegacyMigrationModule(private val context: ReactApplicationContext) : Reac
     @Volatile private var proofRetainedChat = false
     @Volatile private var proofRetainedFeedback = false
     @Volatile private var proofRetainedUnownedSocial = 0
+    @Volatile private var proofRetainedUnownedDrafts = 0
 
     override fun getName() = "CuTitLegacyMigration"
 
@@ -60,6 +61,18 @@ class LegacyMigrationModule(private val context: ReactApplicationContext) : Reac
     private fun flag(value: JSONObject, key: String): Boolean {
         if (!value.has(key)) return false
         return value.get(key) as? Boolean ?: error("legacy flag")
+    }
+
+    private fun draftCount(value: JSONObject): Int {
+        // The offline reader must attest to a count, not a raw draft map/name/value.
+        val raw = value.get("retainedUnownedDraftCount")
+        val count = when (raw) {
+            is Int -> raw.toLong()
+            is Long -> raw
+            else -> error("legacy draft count")
+        }
+        require(LegacyMigrationPolicy.validRetainedDraftCount(count))
+        return count.toInt()
     }
 
     private fun result(status: String, reason: String? = null): WritableMap = Arguments.createMap().apply {
@@ -111,6 +124,7 @@ class LegacyMigrationModule(private val context: ReactApplicationContext) : Reac
         proofRetainedChat = false
         proofRetainedFeedback = false
         proofRetainedUnownedSocial = 0
+        proofRetainedUnownedDrafts = 0
         fun finish(value: WritableMap) {
             reading.set(false)
             promise.resolve(value)
@@ -129,6 +143,7 @@ class LegacyMigrationModule(private val context: ReactApplicationContext) : Reac
                     putBoolean("retainedChatHistory", journal.getBoolean(RETAINED_CHAT, false))
                     putBoolean("retainedFeedbackDraft", journal.getBoolean(RETAINED_FEEDBACK, false))
                     putInt("retainedUnownedSocialCount", journal.getInt(RETAINED_UNOWNED_SOCIAL, 0))
+                    putInt("retainedUnownedDraftCount", journal.getInt(RETAINED_UNOWNED_DRAFTS, 0))
                 })
                 return
             }
@@ -154,6 +169,7 @@ class LegacyMigrationModule(private val context: ReactApplicationContext) : Reac
                     val unowned = flag(snapshot, "retainedUnownedSocial")
                     val chats = flag(snapshot, "retainedChatHistory")
                     val feedback = flag(snapshot, "retainedFeedbackDraft")
+                    val retainedDrafts = draftCount(snapshot)
                     if (auth == null) {
                         finish(if (any || pending || unowned || chats || feedback) result("blocked", "legacy-owner-unknown") else result("none")); return@snapshotRead
                     }
@@ -186,6 +202,7 @@ class LegacyMigrationModule(private val context: ReactApplicationContext) : Reac
                                     putInt("retainedUnownedSocialCount", retainedUnowned)
                                     putBoolean("retainedChatHistory", chats)
                                     putBoolean("retainedFeedbackDraft", feedback)
+                                    putInt("retainedUnownedDraftCount", retainedDrafts)
                                 }); return
                             }
                             // Recheck source identity after all asynchronous readonly reads/staging.
@@ -197,11 +214,15 @@ class LegacyMigrationModule(private val context: ReactApplicationContext) : Reac
                             if (state == IN_PROGRESS && journal.getInt(RETAINED_UNOWNED_SOCIAL, 0) != retainedUnowned) {
                                 finish(result("blocked", "legacy-social-retained-count-changed")); return
                             }
+                            if (state == IN_PROGRESS && journal.getInt(RETAINED_UNOWNED_DRAFTS, 0) != retainedDrafts) {
+                                finish(result("blocked", "legacy-draft-retained-count-changed")); return
+                            }
                             proofDigest = digest(auth)
                             proofOwner = auth.owner
                             proofRetainedChat = chats
                             proofRetainedFeedback = feedback
                             proofRetainedUnownedSocial = retainedUnowned
+                            proofRetainedUnownedDrafts = retainedDrafts
                             finish(result(if (state == IN_PROGRESS) "inProgress" else "ready").apply {
                                 putString("ownerId", auth.owner)
                                 putString("kind", auth.kind)
@@ -209,6 +230,7 @@ class LegacyMigrationModule(private val context: ReactApplicationContext) : Reac
                                 putMap("legacy", legacy)
                                 putBoolean("retainedChatHistory", chats)
                                 putBoolean("retainedFeedbackDraft", feedback)
+                                putInt("retainedUnownedDraftCount", retainedDrafts)
                                 if (envelope != null) putMap("legacySocialOutbox", jsonMap(envelope))
                             })
                         } catch (_: Exception) { finish(result("blocked", "legacy-social-recovery-required")) }
@@ -237,7 +259,9 @@ class LegacyMigrationModule(private val context: ReactApplicationContext) : Reac
             // Across process death: journal first, then encrypted auth + receipt in one secure commit.
             // Re-entry validates the same source owner and the exact receipt, never an unrelated target.
             check(journal.edit().putString(STATUS, IN_PROGRESS).putString(OWNER, ownerId)
-                .putBoolean(RETAINED_CHAT, proofRetainedChat).putBoolean(RETAINED_FEEDBACK, proofRetainedFeedback).putInt(RETAINED_UNOWNED_SOCIAL, proofRetainedUnownedSocial).commit())
+                .putBoolean(RETAINED_CHAT, proofRetainedChat).putBoolean(RETAINED_FEEDBACK, proofRetainedFeedback)
+                .putInt(RETAINED_UNOWNED_SOCIAL, proofRetainedUnownedSocial)
+                .putInt(RETAINED_UNOWNED_DRAFTS, proofRetainedUnownedDrafts).commit())
             secure.installLegacySession(ownerId, auth.credential)
             promise.resolve(null)
         } catch (_: Exception) { promise.reject("E_LEGACY_MIGRATION", "Legacy session migration not completed") }
@@ -267,6 +291,7 @@ class LegacyMigrationModule(private val context: ReactApplicationContext) : Reac
         const val RETAINED_CHAT = "retained-chat-history"
         const val RETAINED_FEEDBACK = "retained-feedback-draft"
         const val RETAINED_UNOWNED_SOCIAL = "retained-unowned-social-count"
+        const val RETAINED_UNOWNED_DRAFTS = "retained-unowned-draft-count"
         const val RECOVERY_ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
     }
 }

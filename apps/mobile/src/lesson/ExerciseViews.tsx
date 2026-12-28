@@ -5,14 +5,14 @@
  * - `ToneExerciseView`: `packages/exercises/src/tone/ToneExercise.tsx`
  * - `BuildExerciseView` / `AssembleExerciseView`: dạng hỗ trợ cho các bài khác.
  */
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { gatewayBaseUrl, GatewayRequestError, request } from '@vietlearning/api-client';
 import { AssessResponseSchema } from '@vietlearning/contracts/api/speech';
 import { checkSentenceOrder, type SentenceItem } from '@vietlearning/contracts/a8';
 import type { ToneAnalysisResult } from '../../../../packages/audio-dsp/src/pitch/analyze';
 import { SPEAK_PASS, toneVerdict } from '../../../../packages/audio-dsp/src/pitch/passing';
 import { playSample, stopSample } from '../audio/playSample';
-import { session } from '../auth/session';
+import { session, onAccountLocked } from '../auth/session';
 import {
   Alert,
   Image,
@@ -1011,68 +1011,191 @@ export function BuildExerciseView({
   );
 }
 
-export function SpeakExerciseView({
-  item,
-  pack,
-  onDone,
-  onSkip,
-}: {
+type SpeakOwner = { userId: string; kind: 'account' | 'guest' };
+type SpeakAttempt = {
+  epoch: number;
+  owner: SpeakOwner;
+  handled: boolean;
+  advanced: boolean;
+  fallbackTimeout: boolean;
+  abort?: AbortController;
+};
+
+type SpeakExerciseProps = {
   item: Extract<ExerciseItem, { kind: 'speak' }>;
   pack?: string;
   onDone(result: ExerciseResult): void;
   onSkip(why?: 'unavailable'): void;
-}) {
+};
+
+/** A question revision is a new microphone/assessment lifetime even if
+ * the parent retains the same position/key. Never submit old audio for it. */
+export function SpeakExerciseView(props: SpeakExerciseProps) {
+  const { item, pack } = props;
+  return <SpeakQuestion key={JSON.stringify([item.key, item.text, pack ?? null])} {...props} />;
+}
+
+function SpeakQuestion({ item, pack, onDone, onSkip }: SpeakExerciseProps) {
   const t = exerciseMessages.useT();
   const lang = useUiLanguage();
-  const recorder = usePcmRecorder({ discardAfterUse: true });
+  const en = lang === 'en';
+  const recorder = usePcmRecorder({ discardAfterUse: true, speechEndpoint: true });
   const [result, setResult] = useState<ExerciseResult>();
   const [message, setMessage] = useState('');
   const [sending, setSending] = useState(false);
+  const [starting, setStarting] = useState(false);
   const [unavailable, setUnavailable] = useState(false);
   const consent = useRef(false);
+  const promptOpen = useRef(false);
+  const pendingStart = useRef(false);
+  const sendingRef = useRef(false);
+  const recorderState = useRef(recorder.state);
+  recorderState.current = recorder.state;
+  const mounted = useRef(true);
+  const epoch = useRef(0);
+  const attempt = useRef<SpeakAttempt | null>(null);
+  const activeResult = useRef<ExerciseResult | undefined>(undefined);
+  const onDoneRef = useRef(onDone);
+  onDoneRef.current = onDone;
   const recording = recorder.state === 'recording';
+  // Event handlers from a previous render must not operate a later recording.
+  const renderEpoch = epoch.current;
+  const controlsBusy = () => !mounted.current || epoch.current !== renderEpoch ||
+    pendingStart.current || sendingRef.current || recorderState.current === 'recording' ||
+    Boolean(attempt.current && !attempt.current.handled && recorderState.current !== 'error');
+  const play = (slow = false) => {
+    if (controlsBusy() || promptOpen.current || activeResult.current?.correct) return;
+    void playSample(item.text, slow ? { pack, slow: true } : { pack });
+  };
+  const noSpeech = en
+    ? 'No clear speech detected. Please read the sentence and try again.'
+    : 'Chưa nghe rõ giọng nói. Hãy đọc cả câu rồi thử lại.';
+  const current = (a: SpeakAttempt) => mounted.current && attempt.current === a && epoch.current === a.epoch;
+  const owns = async (a: SpeakAttempt) => {
+    if (!current(a)) return false;
+    const owner = await session.info();
+    return current(a) && owner?.userId === a.owner.userId && owner.kind === a.owner.kind;
+  };
+
+  // Layout cleanup fences a stale question before the replacement can paint.
+  useLayoutEffect(() => {
+    mounted.current = true;
+    const invalidate = () => {
+      epoch.current++;
+      attempt.current?.abort?.abort();
+      attempt.current = null;
+      activeResult.current = undefined;
+      consent.current = false;
+      promptOpen.current = false;
+      pendingStart.current = false;
+      sendingRef.current = false;
+      if (mounted.current) {
+        setResult(undefined); setSending(false); setStarting(false); setUnavailable(false); setMessage('');
+      }
+      void recorder.cancel();
+    };
+    const off = session.onUserChange(invalidate);
+    const before = session.onBeforeEnd(async () => { invalidate(); });
+    const locked = onAccountLocked(invalidate);
+    return () => {
+      mounted.current = false;
+      invalidate();
+      off(); before(); locked();
+    };
+  }, [recorder.cancel]);
 
   useEffect(() => {
-    if (!recording) return;
-    const timer = setTimeout(() => void recorder.stop(), 8000);
+    // A native binary without the opt-in bridge retains manual Stop and the
+    // existing 8s bound. Never claim it has local endpoint recognition.
+    if (!recording || recorder.endpointSupported) return;
+    const a = attempt.current;
+    const timer = setTimeout(() => {
+      if (!a || !current(a)) return;
+      a.fallbackTimeout = true;
+      void recorder.stop();
+    }, 8000);
     return () => clearTimeout(timer);
-  }, [recording, recorder.stop]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [recording, recorder.endpointSupported, recorder.stop]);
+
+  const advanceOnce = async (a: SpeakAttempt, verdict: ExerciseResult) => {
+    if (!current(a) || activeResult.current !== verdict || a.advanced) return;
+    a.advanced = true;
+    try {
+      // An owner-change listener can run in the microtask between owns()
+      // resolving and this continuation. Check the live question again here.
+      if (await owns(a) && current(a) && activeResult.current === verdict) onDoneRef.current(verdict);
+    } catch {
+      // No current owner proof, no result can be applied to a different session.
+    }
+  };
+
+  useEffect(() => {
+    // Only a genuine nonmock PASS auto-advances, after brief visible feedback.
+    if (!result?.correct) return;
+    const a = attempt.current;
+    if (!a || !current(a)) return;
+    const timer = setTimeout(() => void advanceOnce(a, result), 600);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [result]);
 
   useEffect(() => {
     const clip = recorder.result;
-    if (!clip || !consent.current) return;
+    const a = attempt.current;
+    if (!clip || !a || !current(a) || a.handled || !consent.current) return;
+    a.handled = true;
+    pendingStart.current = false;
+    setStarting(false);
+    // Silence/constant noise has no grade and consumes no STT request. The
+    // acoustic endpoint does not decide what language/words were spoken.
+    if (clip.endpointReason === 'no-speech' || (a.fallbackTimeout && clip.rms < 0.004)) {
+      setMessage(noSpeech);
+      void recorder.cancel();
+      return;
+    }
     if (clip.durationMs < 500) {
-      setMessage(lang === 'en' ? t('err.too-short') : 'Bản ghi quá ngắn. Hãy đọc cả câu rồi thử lại.');
+      setMessage(en ? t('err.too-short') : 'Bản ghi quá ngắn. Hãy đọc cả câu rồi thử lại.');
+      void recorder.cancel();
       return;
     }
     const abort = new AbortController();
+    a.abort = abort;
+    const live = () => current(a) && !abort.signal.aborted;
+    sendingRef.current = true;
+    setSending(true);
     const assess = async () => {
-      setSending(true);
-      const owner = (await session.info()) ?? ((await session.getToken()) && (await session.info()));
-      if (!owner || abort.signal.aborted) throw new Error('session');
+      if (!(await owns(a)) || !live()) return;
       const body = new FormData();
       body.append('audio', { uri: `file://${clip.path}`, name: 'sentence.wav', type: 'audio/wav' });
       body.append('expectedText', item.text);
       body.append('voiceConsent', '4');
+      // At most one batch assess per capture, same proven owner even on 401.
       const data = await request('/v1/speech/assess', {
         body, schema: AssessResponseSchema, signal: abort.signal,
-        getToken: rejected => session.getUserToken(owner, rejected),
+        getToken: rejected => session.getUserToken(a.owner, rejected),
       });
-      if (abort.signal.aborted) return;
+      if (!live() || !(await owns(a)) || !live()) return;
       if (data.mock) {
         setUnavailable(true);
-        setMessage(lang === 'en' ? t('speakMock') : 'Máy chủ chưa chấm được giọng nói. Bạn có thể thử lại hoặc bỏ qua.');
+        setMessage(en ? t('speakMock') : 'Máy chủ chưa chấm được giọng nói. Bạn có thể thử lại hoặc bỏ qua.');
+        return;
+      }
+      if (!data.transcript.trim()) {
+        setMessage(noSpeech);
         return;
       }
       const score = Math.round(data.score);
-      setResult({
+      const verdict: ExerciseResult = {
         key: item.key, correct: score >= SPEAK_PASS, skipped: false,
         quality: score >= 90 ? 5 : score >= 80 ? 4 : score >= SPEAK_PASS ? 3 : 1,
         answer: item.text, score,
-      });
+      };
+      activeResult.current = verdict;
+      setResult(verdict);
     };
     void assess().catch((error: unknown) => {
-      if (abort.signal.aborted) return;
+      if (!live()) return;
       if (error instanceof GatewayRequestError && error.code === 'stt_disabled') {
         setMessage(serviceMessages.t('aiPaused'));
       } else if (error instanceof GatewayRequestError && error.kind === 'quota') {
@@ -1081,30 +1204,75 @@ export function SpeakExerciseView({
         setMessage(t('speak.err.network'));
       }
     }).finally(() => {
-      if (!abort.signal.aborted) setSending(false);
+      if (!current(a)) return;
+      sendingRef.current = false;
+      setSending(false);
+      // No need to retain a sentence WAV after one assessment (or failure).
+      void recorder.cancel();
     });
     return () => abort.abort();
-  }, [recorder.result, item.key, item.text, lang, t]);
+    // Do not restart the same upload on locale/rerender changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [recorder.result]);
+
+  const start = async (expectedEpoch: number) => {
+    if (!mounted.current || epoch.current !== expectedEpoch || pendingStart.current) return;
+    pendingStart.current = true;
+    const nextEpoch = ++epoch.current;
+    attempt.current?.abort?.abort();
+    attempt.current = null;
+    activeResult.current = undefined;
+    setResult(undefined); setMessage(''); setUnavailable(false); setStarting(true);
+    stopSample();
+    try {
+      // Confirm the actual current account/guest *before* starting the mic.
+      // Never create or bind a new owner from a previously captured clip.
+      const user = await session.info();
+      if (!mounted.current || epoch.current !== nextEpoch) return;
+      if (!user) {
+        setMessage(t('speak.err.network'));
+        return;
+      }
+      const a: SpeakAttempt = {
+        epoch: nextEpoch, owner: { userId: user.userId, kind: user.kind },
+        handled: false, advanced: false, fallbackTimeout: false,
+      };
+      attempt.current = a;
+      consent.current = true;
+      await recorder.start();
+    } catch {
+      if (mounted.current && epoch.current === nextEpoch) setMessage(t('speak.err.network'));
+    } finally {
+      if (mounted.current && epoch.current === nextEpoch) {
+        pendingStart.current = false;
+        setStarting(false);
+      }
+    }
+  };
 
   const toggle = () => {
+    if (!mounted.current || epoch.current !== renderEpoch) return;
     if (recording) {
-      void recorder.stop();
+      // This is Stop from the same capture, never a queued Start for a new one.
+      if (recorderState.current === 'recording') void recorder.stop();
       return;
     }
-    const start = () => {
-      consent.current = true;
-      stopSample();
-      setResult(undefined);
-      setMessage('');
-      setUnavailable(false);
-      void recorder.start();
-    };
-    if (consent.current) start();
-    else Alert.alert(
-      lang === 'en' ? t('consentTitle') : 'Đồng ý gửi bản ghi để chấm phát âm',
-      lang === 'en' ? t('consentBody') : 'Bản ghi được gửi qua máy chủ Cu Tít đến Google Gemini hoặc Groq để chấm. Ứng dụng không lưu bản ghi trên máy chủ. Google có thể dùng bản ghi để cải thiện dịch vụ.',
-      [{ text: lang === 'en' ? t('consentNo') : 'Hủy', style: 'cancel' }, { text: lang === 'en' ? t('consentAgree') : 'Đồng ý', onPress: start }],
-    );
+    if (controlsBusy() || activeResult.current?.correct || promptOpen.current) return;
+    const expectedEpoch = epoch.current;
+    if (consent.current) void start(expectedEpoch);
+    else {
+      promptOpen.current = true;
+      const dismiss = () => { if (epoch.current === expectedEpoch) promptOpen.current = false; };
+      Alert.alert(
+        en ? t('consentTitle') : 'Đồng ý gửi bản ghi để chấm phát âm',
+        en ? t('consentBody') : 'Bản ghi được gửi qua máy chủ Cu Tít đến Google Gemini hoặc Groq để chấm. Ứng dụng không lưu bản ghi trên máy chủ. Google có thể dùng bản ghi để cải thiện dịch vụ.',
+        [
+          { text: en ? t('consentNo') : 'Hủy', style: 'cancel', onPress: dismiss },
+          { text: en ? t('consentAgree') : 'Đồng ý', onPress: () => { dismiss(); void start(expectedEpoch); } },
+        ],
+        { cancelable: true, onDismiss: dismiss },
+      );
+    }
   };
 
   return (
@@ -1113,19 +1281,24 @@ export function SpeakExerciseView({
       <View style={styles.displayBox}><Text style={styles.displayText}>{item.text}</Text></View>
       <Text style={styles.hintText}>{item.translation}</Text>
       <View style={styles.wrapRow}>
-        <QuietButton label={t('playSample')} icon onPress={() => void playSample(item.text, { pack })} disabled={recording} />
-        <QuietButton label={t('listenSlow')} icon onPress={() => void playSample(item.text, { pack, slow: true })} disabled={recording} />
+        <QuietButton label={t('playSample')} icon onPress={() => play()} disabled={recording || starting || sending || result?.correct} />
+        <QuietButton label={t('listenSlow')} icon onPress={() => play(true)} disabled={recording || starting || sending || result?.correct} />
       </View>
-      <PrimaryButton label={recording ? t('speakStop') : (lang === 'en' ? 'Record' : 'Ghi âm')} onPress={toggle} disabled={sending} />
-      <Text style={styles.micState} accessibilityLiveRegion="polite">
-        {sending ? (lang === 'en' ? t('speak.sending') : 'Đang chấm phát âm…') : recorder.error ?? message}
+      <PrimaryButton testID="lesson-speak-record" label={recording ? t('speakStop') : (en ? 'Record' : 'Ghi âm')} onPress={toggle} disabled={sending || starting || result?.correct} />
+      <Text style={styles.micState} accessibilityLiveRegion="polite" testID="lesson-speak-status">
+        {sending ? (en ? t('speak.sending') : 'Đang chấm phát âm…') : recording && recorder.endpointSupported
+          ? (en ? 'Listening… pauses stop recording automatically (or tap Stop).' : 'Đang nghe… ngừng nói để tự dừng ghi âm (hoặc bấm Dừng).')
+          : recorder.error ?? message}
       </Text>
       {result ? (
-        <FeedbackBox correct={result.correct} title={result.correct ? (lang === 'en' ? t('verdict.good') : 'Đọc tốt lắm!') : (lang === 'en' ? t('verdict.bad') : 'Mình thử lại nhé!')}
-          body={`${lang === 'en' ? 'Pronunciation score' : 'Điểm phát âm'}: ${t('speakScore', { score: result.score ?? 0 })}`} onNext={() => onDone(result)} />
+        <FeedbackBox correct={result.correct} title={result.correct ? (en ? t('verdict.good') : 'Đọc tốt lắm!') : (en ? t('verdict.bad') : 'Mình thử lại nhé!')}
+          body={`${en ? 'Pronunciation score' : 'Điểm phát âm'}: ${t('speakScore', { score: result.score ?? 0 })}`}
+          onNext={() => { const a = attempt.current; if (a) void advanceOnce(a, result); }} />
       ) : (
-        <QuietButton label={unavailable ? (lang === 'en' ? 'Skip' : 'Bỏ qua') : t('cantSpeak')} fullWidth muted
-          disabled={recording || sending} onPress={() => onSkip(unavailable ? 'unavailable' : undefined)} />
+        <QuietButton label={unavailable ? (en ? 'Skip' : 'Bỏ qua') : t('cantSpeak')} fullWidth muted
+          disabled={recording || sending || starting} onPress={() => {
+            if (!controlsBusy()) onSkip(unavailable ? 'unavailable' : undefined);
+          }} />
       )}
     </View>
   );

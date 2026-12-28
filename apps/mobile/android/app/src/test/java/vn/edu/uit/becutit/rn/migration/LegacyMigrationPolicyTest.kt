@@ -21,11 +21,29 @@ class LegacyMigrationPolicyTest {
 
     @Test fun exactAllowlistAndNoRawAuthOrOtherRecords() {
         assertTrue(LegacyMigrationPolicy.fixedKeys.all { LegacyMigrationPolicy.allowedKey(it) })
-        assertTrue(LegacyMigrationPolicy.allowedKey("cutit:phien-do:v1:bai:u0al7"))
-        assertTrue(LegacyMigrationPolicy.allowedKey("cutit:phien-do:v1:kiem-tra:u1"))
+        assertFalse(LegacyMigrationPolicy.allowedKey("cutit:phien-do:v1:bai:u0al7"))
+        assertFalse(LegacyMigrationPolicy.allowedKey("cutit:phien-do:v1:kiem-tra:u1"))
         for (key in listOf("becutit.auth", "becutit.learner.extra", "becutit.social.outbox", "becutit.feedback.draft", "cookies", "cutit:phien-do:v1:bai:../a", "cutit:phien-do:v1:other:u1", "cutit:phien-do:v1:bai:")) {
             assertFalse(LegacyMigrationPolicy.allowedKey(key))
         }
+    }
+
+    @Test fun allUnownedDraftNamespaceKeysAreCountOnlyNotRawAllowlisted() {
+        for (key in listOf("cutit:phien-do:v1:bai:u0al7", "cutit:phien-do:v1:kiem-tra:u1",
+            "cutit:phien-do:v1:bai:../a", "cutit:phien-do:v1:other:u1", "cutit:phien-do:v1:")) {
+            assertTrue(LegacyMigrationPolicy.retainedDraftKey(key))
+            assertFalse(LegacyMigrationPolicy.allowedKey(key))
+        }
+        assertFalse(LegacyMigrationPolicy.retainedDraftKey("becutit.feedback.draft"))
+        assertFalse(LegacyMigrationPolicy.retainedDraftKey("cutit:phien-do:v2:bai:u1"))
+        assertTrue(LegacyMigrationPolicy.validRetainedDraftCount(0))
+        assertTrue(LegacyMigrationPolicy.validRetainedDraftCount(2))
+        assertTrue(LegacyMigrationPolicy.validRetainedDraftCount(Int.MAX_VALUE.toLong()))
+        assertFalse(LegacyMigrationPolicy.validRetainedDraftCount(-1))
+        assertFalse(LegacyMigrationPolicy.validRetainedDraftCount(Int.MAX_VALUE.toLong() + 1))
+        // Auth-only can continue with a separate count; passing a raw draft key still fails.
+        assertTrue(LegacyMigrationPolicy.pristineAuthOnly(listOf("becutit.device"), true, false, false))
+        assertFalse(LegacyMigrationPolicy.pristineAuthOnly(listOf("cutit:phien-do:v1:bai:u1"), true, false, false))
     }
 
     @Test fun onlyConfirmedMatchingOwnerWithoutTransitions() {

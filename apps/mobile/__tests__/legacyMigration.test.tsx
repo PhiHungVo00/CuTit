@@ -63,6 +63,7 @@ function bridge(initial:Awaited<ReturnType<LegacyBridge['read']>>=source()){
  const stageAuth=jest.fn(async(id:string)=>{if((current.status==='ready'||current.status==='inProgress')&&current.ownerId===id)current={...current,status:'inProgress'};});
  const complete=jest.fn(async(id:string)=>{if('ownerId'in current&&current.ownerId===id)current={status:'complete',ownerId:id,
     retainedChatHistory:current.retainedChatHistory,retainedFeedbackDraft:current.retainedFeedbackDraft,
+    retainedUnownedDraftCount:'retainedUnownedDraftCount'in current?current.retainedUnownedDraftCount:0,
     retainedUnownedSocialCount:'legacySocialOutbox'in current?(current.legacySocialOutbox as LegacySocialOutboxEnvelope|undefined)?.retainedUnownedCount:0};});
  return {read,stageAuth,complete,change:(v:typeof current)=>{current=v;}} satisfies LegacyBridge&{change:(v:typeof current)=>void};
 }
@@ -109,7 +110,7 @@ test.each([
  ['transition',(s:Source)=>{s.legacy['becutit.sync']=JSON.stringify({...sync,mergeFrom:owner});}],
  ['unproven auth-only with retained chat',(s:Source)=>{s.authOnly=true;s.legacy={};s.retainedChatHistory=true;}],
  ['plaintext secret key not allowed',(s:Source)=>{s.legacy['becutit.auth']='not-a-real-secret';}],
- ['verified draft',(s:Source)=>{s.legacy['cutit:phien-do:v1:bai:u1l1']=JSON.stringify({fp:'x',seedKey:'u1l1',state:{queue:[{ref:{},key:'x',slot:0,attempt:1}],pos:0,firstTry:{},pending:[],skipped:[],off:[],done:false,maxRetries:2},answers:[],proof:{run:'fixture',at:1},at:Date.now()});}],
+ ['unexpected raw verified unowned draft',(s:Source)=>{s.legacy['cutit:phien-do:v1:bai:u1l1']=JSON.stringify({fp:'x',seedKey:'u1l1',state:{queue:[{ref:{},key:'x',slot:0,attempt:1}],pos:0,firstTry:{},pending:[],skipped:[],off:[],done:false,maxRetries:2},answers:[],proof:{run:'fixture',at:1},at:Date.now()});}],
  ['unexpected raw unowned feedback draft',(s:Source)=>{s.legacy['becutit.feedback.draft']=JSON.stringify({kind:'idea',body:'fixture only'});}],
 ])('blocks %s before any RN target write or auth transfer',async(_label,mutate)=>{
  const s=source();mutate(s);const b=bridge(s),m=memory();
@@ -229,7 +230,7 @@ test('unknown older learner schema blocks with original source unchanged',async(
  expect(m.setItem).not.toHaveBeenCalled();expect(b.stageAuth).not.toHaveBeenCalled();
 });
 
-test('a plain compatible legacy lesson draft with exact bundled fingerprint resumes and keeps original source',()=>{
+test('compatible A lesson draft with exact fingerprint is never assigned to B after owner switch',async()=>{
  const found=findLesson('u0al1');expect(found).toBeDefined();
  const lesson=found!.lesson,refs=withTeachCards(lesson),src=getContentSource();
  const lists=[src.words,src.sentences,src.letters,src.rimes,src.syllables,src.media,src.situations,src.stories,src.dialogues];
@@ -247,10 +248,23 @@ test('a plain compatible legacy lesson draft with exact bundled fingerprint resu
  }).join('|')+extra+'#mien:north';
  const s=source(),key='cutit:phien-do:v1:bai:'+lesson.id;
  const queue=refs.map((ref,slot)=>({ref,key:refKey(ref),slot,attempt:1}));
- s.legacy[key]=JSON.stringify({fp,seedKey:lesson.id,state:{queue,pos:1,firstTry:{},skipped:[],pending:[],off:[],done:queue.length===1,maxRetries:2},answers:[],at:Date.now()});
- const plan=mapLegacy(s),draft=parse(plan,TARGETS.learning).drafts[lesson.id];
- expect(draft).toMatchObject({queue,pos:1,contentVersion:0});
- expect(parse(plan,ARCHIVE_PREFIX+owner).archive[key]).toBe(s.legacy[key]);
+ // A's exact compatible raw draft persists in original localStorage after B gets auth/sync.
+ const originalA=JSON.stringify({fp,seedKey:lesson.id,state:{queue,pos:1,firstTry:{},skipped:[],pending:[],off:[],done:queue.length===1,maxRetries:2},answers:['synthetic-A-lesson-answer'],at:Date.now()});
+ const original=new Map([[key,originalA]]);
+ expect(other).not.toBe(owner);
+ const b=bridge({...s,retainedUnownedDraftCount:original.size}),m=memory();
+ expect(await runLegacyBootstrap(b,m)).toEqual({status:'ready',retained:{draftCount:1}});
+ expect(JSON.parse(m.values.get(TARGETS.learning)!).drafts).toEqual({});
+ const archive=JSON.parse(m.values.get(ARCHIVE_PREFIX+owner)!);
+ expect(archive.archive).not.toHaveProperty(key);
+ expect(archive.archive.unownedRetained).toEqual({draftCount:1});
+ expect(m.values.has(ARCHIVE_PREFIX+other)).toBe(false);
+ expect(JSON.stringify([...m.values.values()])).not.toContain('synthetic-A-lesson-answer');
+ expect(original.get(key)).toBe(originalA);
+ // A compromised bridge returning raw data must stop, not map even a compatible draft.
+ const bad=bridge({...s,legacy:{...s.legacy,[key]:originalA},retainedUnownedDraftCount:1}),target=memory();
+ expect(await runLegacyBootstrap(bad,target)).toEqual({status:'blocked',reason:'legacy-invalid-data'});
+ expect(target.setItem).not.toHaveBeenCalled();expect(bad.stageAuth).not.toHaveBeenCalled();
 });
 
 const localGateway=process.env.RN_CONTENT_TEST_GATEWAY;
@@ -300,7 +314,7 @@ test('native completed owner must match immutable JS migration journal rather th
  expect(b.stageAuth).toHaveBeenCalledTimes(1);expect(b.complete).toHaveBeenCalledTimes(1);
 });
 
-test('actual legacy test-out seed and completed first attempt are mapped without proof/XP changes',()=>{
+test('actual legacy test-out seed and first attempt are count-only, no XP/events or owner archive contamination',()=>{
  const unit=getCourse().units.find(u=>u.id==='u1')!,refs=unit.testOut,src=getContentSource();
  // Fingerprint algorithm copied independently from the old Web savedSession fixture source.
  const hash=(str:string)=>{let h=5381;for(let i=0;i<str.length;i++)h=((h*33)^str.charCodeAt(i))>>>0;return h.toString(36);};
@@ -316,17 +330,52 @@ test('actual legacy test-out seed and completed first attempt are mapped without
  while(isCard(state.queue[state.pos].ref))state=answerSession(state,{key:state.queue[state.pos].key,correct:true,skipped:false});
  state=answerSession(state,{key:state.queue[state.pos].key,correct:false,skipped:false});
  const key='cutit:phien-do:v1:kiem-tra:u1',s=source();
- s.legacy[key]=JSON.stringify({fp,seedKey:'u1-test-3',state,answers:[],weakTones:[],at:Date.now()});
- const plan=mapLegacy(s),mapped=parse(plan,TARGETS.learning);
- const draft=mapped.drafts['kiem-tra:u1'];
- expect(draft).toMatchObject({legacySeedKey:'u1-test-3',legacyWeakTones:[],pos:state.pos,firstTry:state.firstTry,queue:state.queue});
+ const originalA=JSON.stringify({fp,seedKey:'u1-test-3',state,answers:['synthetic-A-test-answer'],weakTones:[],at:Date.now()});
+ // Valid seed/proof/expired or malformed content are equally unowned: no raw value crosses.
+ const plan=mapLegacy({...s,retainedUnownedDraftCount:1}),mapped=parse(plan,TARGETS.learning);
+ expect(mapped.drafts).toEqual({});
  expect(mapped.xpByDay).toEqual({[day]:25});
  expect(parse(plan,TARGETS.sync).outbox).toEqual(outbox);
- // Existing RN saveKey is NOT the old question seed; forged mismatches cannot resume.
- s.legacy[key]=JSON.stringify({...JSON.parse(s.legacy[key]),seedKey:'kiem-tra:u1'});
- expect(()=>mapLegacy(s)).toThrow('legacy-draft-recovery-required');
+ expect(parse(plan,ARCHIVE_PREFIX+owner).archive).not.toHaveProperty(key);
+ expect(JSON.stringify(plan)).not.toContain('synthetic-A-test-answer');
+ for(const raw of [originalA,JSON.stringify({...JSON.parse(originalA),seedKey:'kiem-tra:u1'}),'broken raw']) {
+   expect(()=>mapLegacy({...s,legacy:{...s.legacy,[key]:raw},retainedUnownedDraftCount:1})).toThrow('legacy-invalid-data');
+ }
 });
 
+test('auth-only with unowned drafts opens via count notice, never creates active learning or private draft copies',async()=>{
+ const s:Source={status:'ready',ownerId:owner,kind:'account',authOnly:true,legacy:{'becutit.welcome':'1'},retainedUnownedDraftCount:2};
+ const b=bridge(s),m=memory();
+ expect(await runLegacyBootstrap(b,m)).toEqual({status:'ready',retained:{draftCount:2}});
+ expect(m.values.has(TARGETS.learning)).toBe(false);
+ expect(JSON.parse(m.values.get(TARGETS.sync)!)).toMatchObject({owner,outbox:[],replacePending:true});
+ expect(JSON.parse(m.values.get(ARCHIVE_PREFIX+owner)!).archive).toEqual({unownedRetained:{draftCount:2}});
+ expect(JSON.parse(m.values.get(MIGRATION_JOURNAL)!).unownedRetained).toEqual({draftCount:2});
+ await acknowledgeRetainedNotice(m);
+ expect(await runLegacyBootstrap(b,m)).toEqual({status:'ready'});
+ expect(b.stageAuth).toHaveBeenCalledTimes(1);expect(b.complete).toHaveBeenCalledTimes(1);
+ b.change({status:'complete',ownerId:owner,retainedUnownedDraftCount:3});
+ expect(await runLegacyBootstrap(b,m)).toEqual({status:'blocked',reason:'legacy-journal-native-mismatch'});
+});
+test.each([null,-1,0.5,'2',2147483648,NaN,Infinity])('invalid retained draft count %s blocks before any target/auth writes',async count=>{
+ const b=bridge({...source(),retainedUnownedDraftCount:count as unknown as number}),m=memory();
+ expect(await runLegacyBootstrap(b,m)).toEqual({status:'blocked',reason:'legacy-invalid-data'});
+ expect(m.setItem).not.toHaveBeenCalled();expect(b.stageAuth).not.toHaveBeenCalled();
+});
+test('retained draft count stable retry completes; changed count cannot overwrite journal/targets',async()=>{
+ const s={...source(),retainedUnownedDraftCount:2},b=bridge(s),m=memory();
+ b.stageAuth.mockImplementationOnce(async()=>{b.change({...s,status:'inProgress'});throw Error('interrupted');});
+ expect((await runLegacyBootstrap(b,m)).status).toBe('blocked');
+ expect(JSON.parse(m.values.get(MIGRATION_JOURNAL)!).phase).toBe('verified');
+ const before=[...m.values.entries()];m.setItem.mockClear();
+ b.change({...s,status:'inProgress',retainedUnownedDraftCount:3});
+ expect(await runLegacyBootstrap(b,m)).toEqual({status:'blocked',reason:'legacy-journal-owner-mismatch'});
+ expect([...m.values.entries()]).toEqual(before);expect(m.setItem).not.toHaveBeenCalled();
+ b.change({...s,status:'inProgress'});
+ expect(await runLegacyBootstrap(b,m)).toEqual({status:'ready',retained:{draftCount:2}});
+ expect(JSON.parse(m.values.get(TARGETS.learning)!).drafts).toEqual({});
+ expect(JSON.parse(m.values.get(MIGRATION_JOURNAL)!).phase).toBe('complete');
+});
 test('verified matched owner can open with unowned cache/feedback presence only; source not copied or sent',async()=>{
  const s=source();s.retainedChatHistory=true;s.retainedFeedbackDraft=true;
  const before=canonical(s),b=bridge(s),m=memory();
@@ -358,7 +407,7 @@ test('retained native completion metadata mismatch remains blocked',async()=>{
 });
 
 test('honest retention note has stable controls and no content; dismiss opens verified App',async()=>{
- const bootstrap=jest.fn(async():Promise<BootstrapResult>=>({status:'ready',retained:{chat:true,feedback:true}}));
+ const bootstrap=jest.fn(async():Promise<BootstrapResult>=>({status:'ready',retained:{chat:true,feedback:true,draftCount:2}}));
  const acknowledge=jest.fn(async()=>{});
  const loadApp=jest.fn(()=>()=>null);
  let renderer!:ReactTestRenderer;
@@ -368,6 +417,7 @@ test('honest retention note has stable controls and no content; dismiss opens ve
  const note=JSON.stringify(renderer.toJSON());
  expect(note).toContain('không nhập');
  expect(note).toContain('không hiển thị hoặc tự gửi');
+ expect(renderer.root.findAll(n=>String(n.type)==='Text').some(n=>n.children.join('').includes('Có 2 bản nháp bài học hoặc bài kiểm tra cũ chưa xác minh được chủ'))).toBe(true);
  await act(async()=>{renderer.root.findAllByProps({testID:'legacy-migration-retained-dismiss'})[0].props.onPress();await Promise.resolve();});
  expect(acknowledge).toHaveBeenCalledTimes(1);expect(loadApp).toHaveBeenCalledTimes(1);
  await act(async()=>renderer.unmount());

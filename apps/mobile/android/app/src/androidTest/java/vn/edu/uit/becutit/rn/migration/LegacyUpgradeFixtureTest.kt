@@ -91,7 +91,7 @@ class LegacyUpgradeFixtureTest {
     }
 
     private fun readStorage(): Map<String, String?> {
-        val keys = Arguments.createArray().apply { pushString(LEARNING); pushString(SYNC); pushString(DEVICE); pushString(CHAT); pushString(ARCHIVE); pushString(SOCIAL) }
+        val keys = Arguments.createArray().apply { pushString(LEARNING); pushString(SYNC); pushString(DEVICE); pushString(CHAT); pushString(ARCHIVE); pushString(SOCIAL); pushString(OTHER_ARCHIVE); pushString(JS_JOURNAL) }
         val rows = awaitNative { AsyncStorageModule(react).legacy_multiGet(keys, it) } as? ReadableArray ?: error("RN storage unavailable")
         val values = mutableMapOf<String, String?>()
         for (i in 0 until rows.size()) {
@@ -129,7 +129,7 @@ class LegacyUpgradeFixtureTest {
     }
 
     /** Fixture-only boolean equality of exact synthetic unowned source bytes, not a product data export. */
-    private fun retainedFixtureBytesUnchanged(social: Boolean = false) {
+    private fun retainedFixtureBytesUnchanged(social: Boolean = false, draftsOnly: Boolean = false) {
         val expected = if (social) expectedMedia() else null
         val main = Handler(Looper.getMainLooper())
         val latch = CountDownLatch(1)
@@ -159,6 +159,10 @@ class LegacyUpgradeFixtureTest {
                     override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = true
                     override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest) = WebResourceResponse("text/plain", "UTF-8", 403, "Blocked", emptyMap(), ByteArrayInputStream(ByteArray(0)))
                     override fun onPageFinished(view: WebView, url: String) {
+                        val draftEquality = """
+                            localStorage.getItem('cutit:phien-do:v1:bai:u0al1')===${JSONObject.quote(LESSON_DRAFT)} &&
+                            localStorage.getItem('cutit:phien-do:v1:kiem-tra:u1')===${JSONObject.quote(TEST_DRAFT)}
+                        """.trimIndent()
                         val verify = if (social && expected != null) """
                             (function(){
                               if(location.origin!=='https://localhost'||!document.getElementById('fixture-retained-equality')){window.__retainedFixtureEquality=false;return;}
@@ -169,10 +173,15 @@ class LegacyUpgradeFixtureTest {
                                   const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await image.blob.arrayBuffer())),b=>b.toString(16).padStart(2,'0')).join('');window.__retainedFixtureEquality=hash==='${expected.first}';
                                 }catch(_){window.__retainedFixtureEquality=false;}})();};tx.onabort=()=>{db.close();window.__retainedFixtureEquality=false;};};
                             })();true;
+                        """.trimIndent() else if (draftsOnly) """
+                            (function(){
+                              if(location.origin !== 'https://localhost'||!document.getElementById('fixture-retained-equality')){window.__retainedFixtureEquality=false;return;}
+                              window.__retainedFixtureEquality = ($draftEquality);
+                            })(); true;
                         """.trimIndent() else """
                             (function(){
                               if(location.origin !== 'https://localhost'||!document.getElementById('fixture-retained-equality')){window.__retainedFixtureEquality=false;return;}
-                              const draft = localStorage.getItem('becutit.feedback.draft') === JSON.stringify({kind:'idea',body:'synthetic retained feedback only'});
+                              const draft = ($draftEquality) && localStorage.getItem('becutit.feedback.draft') === JSON.stringify({kind:'idea',body:'synthetic retained feedback only'});
                               const open = indexedDB.open('becutit.chat',1);
                               open.onupgradeneeded=()=>open.transaction.abort();
                               open.onerror=()=>{window.__retainedFixtureEquality=false;};
@@ -189,7 +198,8 @@ class LegacyUpgradeFixtureTest {
             } catch (_: Exception) { finish(false) }
         }
         assertTrue("Retained fixture equality timed out", latch.await(20, TimeUnit.SECONDS))
-        assertTrue(if (social) "Exact source owned pending text/Blob unchanged" else "Exact source unowned cache and feedback bytes unchanged", passed.get())
+        assertTrue(if (social) "Exact source owned pending text/Blob unchanged" else
+            if (draftsOnly) "Exact original A draft bytes unchanged" else "Exact source unowned cache, feedback and A draft bytes unchanged", passed.get())
     }
 
     private fun awaitCondition(message: String, timeoutMs: Long = 90_000, predicate: () -> Boolean) {
@@ -299,10 +309,21 @@ class LegacyUpgradeFixtureTest {
                 assertMapped(matched)
                 assertSecureOwner()
                 if (scenario == "supported-pending" || scenario == "other-owner") assertSocialMapped(scenario == "supported-pending")
-                if (scenario == "retained-cache" || scenario == "other-owner") {
+                if (scenario in setOf("retained-cache", "other-owner", "auth-only")) {
                     val stored = readStorage()
                     assertTrue("No unowned legacy cache or feedback contents imported", stored.values.filterNotNull().none { value -> value.contains("synthetic retained only") || value.contains("synthetic retained feedback only") })
                     assertTrue("No unowned chat history under migrated owner", stored[CHAT] == null || stored[CHAT] == "[]")
+                    if (scenario == "retained-cache" || scenario == "auth-only") {
+                        assertTrue("No original A draft body or key under any RN mapped target", stored.values.filterNotNull().none {
+                            it.contains("synthetic-A-lesson") || it.contains("synthetic-A-test") || it.contains("cutit:phien-do:v1:")
+                        })
+                        assertTrue("No A owner archive written", stored[OTHER_ARCHIVE] == null)
+                        assertTrue("No active draft under B", (stored[LEARNING]?.let { JSONObject(it).optJSONObject("drafts")?.length() ?: 0 } ?: 0) == 0)
+                        val js = JSONObject(checkNotNull(stored[JS_JOURNAL]))
+                        assertEquals(2, js.getJSONObject("unownedRetained").getInt("draftCount"))
+                        val archive = JSONObject(checkNotNull(stored[ARCHIVE])).getJSONObject("archive")
+                        assertEquals(2, archive.getJSONObject("unownedRetained").getInt("draftCount"))
+                    }
                     awaitCondition("Honest retained-data note missing") { containsLabel(instrumentation.uiAutomation.rootInActiveWindow, "legacy-migration-retained") }
                     val button = checkNotNull(findLabel(instrumentation.uiAutomation.rootInActiveWindow, "legacy-migration-retained-dismiss"))
                     assertTrue("Could not continue from retained-data note", button.performAction(AccessibilityNodeInfo.ACTION_CLICK))
@@ -336,6 +357,12 @@ class LegacyUpgradeFixtureTest {
         if (scenario == "supported-pending") retainedFixtureBytesUnchanged(social = true)
         if (scenario == "other-owner") assertTrue("Other-owner queue retained, not read", source.optBoolean("retainedUnownedSocial"))
         if (scenario == "orphan-chat" || scenario == "retained-cache") assertTrue("Orphan legacy chat retained", source.optBoolean("retainedChatHistory"))
+        if (scenario == "retained-cache" || scenario == "auth-only") {
+            assertEquals(2, source.getInt("retainedUnownedDraftCount"))
+            assertTrue("Product offline WebView reader never returns original A draft names or body", !original.has("cutit:phien-do:v1:bai:u0al1") && !original.has("cutit:phien-do:v1:kiem-tra:u1") &&
+                !source.toString().contains("synthetic-A-lesson") && !source.toString().contains("synthetic-A-test"))
+            if (scenario == "auth-only") retainedFixtureBytesUnchanged(draftsOnly = true)
+        }
         if (scenario == "retained-cache") {
             assertTrue("Unowned feedback presence retained, no body exported", source.optBoolean("retainedFeedbackDraft") && !original.has("becutit.feedback.draft"))
             retainedFixtureBytesUnchanged()
@@ -346,6 +373,7 @@ class LegacyUpgradeFixtureTest {
             assertTrue("Repeat bootstrap cannot remigrate", repeated.getString("status") == "complete" && repeated.getString("ownerId") == OWNER)
             if (scenario == "retained-cache") assertTrue("Immutable retained categories", repeated.getBoolean("retainedChatHistory") && repeated.getBoolean("retainedFeedbackDraft"))
             if (scenario == "other-owner") assertTrue("Immutable retained unowned social count", repeated.getInt("retainedUnownedSocialCount") == 1)
+            if (scenario == "retained-cache" || scenario == "auth-only") assertEquals(2, repeated.getInt("retainedUnownedDraftCount"))
             // Fixture-only logout simulation; original source remains but encrypted copy cannot return.
             awaitNative { secure.remove("becutit.auth", it) }
             val afterLogout = awaitNative { bridge.read(it) } as ReadableMap
@@ -357,6 +385,11 @@ class LegacyUpgradeFixtureTest {
             awaitNative { secure.set("becutit.auth", another, it) }
             val afterSwitch = awaitNative { bridge.read(it) } as ReadableMap
             assertTrue("Owner switch cannot replay prior original", afterSwitch.getString("status") == "complete" && afterSwitch.getString("ownerId") == OWNER && awaitNative { secure.get("becutit.auth", it) } == another)
+            if (scenario == "retained-cache" || scenario == "auth-only") {
+                assertEquals(2, afterLogout.getInt("retainedUnownedDraftCount"))
+                assertEquals(2, afterSwitch.getInt("retainedUnownedDraftCount"))
+                retainedFixtureBytesUnchanged(draftsOnly = true)
+            }
             verifiedMediaRef?.let { ref -> assertNativeRejected { OutboxMediaModule(react).resolveOutboxMedia(OWNER, SOCIAL_CID, MEDIA_ID, ref.getString("ref"),ref.getString("sha256"),ref.getDouble("size"),ref.getString("type"),it) } }
             assertLegacyAuthRetained()
         }
@@ -373,6 +406,10 @@ class LegacyUpgradeFixtureTest {
         const val DEVICE = "cutit_rn_device_settings"
         const val CHAT = "cutit_rn_chat_history_v1:$OWNER"
         const val ARCHIVE = "cutit_rn_legacy_archive_v1:$OWNER"
+        const val OTHER_ARCHIVE = "cutit_rn_legacy_archive_v1:$OTHER"
+        const val JS_JOURNAL = "cutit_rn_legacy_migration_v1"
+        const val LESSON_DRAFT = """{"fp":"synthetic-A-lesson-fingerprint","seedKey":"u0al1","answers":["synthetic-A-lesson-answer"],"at":1}"""
+        const val TEST_DRAFT = """{"fp":"synthetic-A-test-fingerprint","seedKey":"u1-test-3","answers":["synthetic-A-test-answer"],"at":2}"""
         const val SOCIAL = "cutit_rn_social_outbox_v1:$OWNER"
         const val SOCIAL_CID = "55555555-5555-4555-8555-555555555555"
         const val MEDIA_ID = "66666666-6666-4666-8666-666666666666"
