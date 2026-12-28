@@ -3,10 +3,12 @@
  * như `packages/state/src/sync.ts`.
  *
  * Bảo đảm không mất dữ liệu cục bộ:
- * - Mọi thay đổi ghi xuống AsyncStorage ngay rồi đưa vào outbox lưu bền (`cutit_rn_sync_v1`).
+ * - Ghi dữ liệu học xuống AsyncStorage, lưu UUID vào outbox bền (`cutit_rn_sync_v1`);
+ *   khi đầy, giữ bóng chưa gửi để tiếp tục sau ACK, không loại UUID chưa xác nhận.
  * - Chỉ áp snapshot máy chủ khi outbox đã gửi xong (0 sự kiện chờ).
- * - Khi hợp nhất (`replace = false`), XP/giây học lấy max theo ngày, bài học lấy điểm cao nhất,
- *   thẻ SRS/vượt unit/huy hiệu lấy hợp, lượt làm bài gộp theo thời gian không trùng lặp.
+ * - Khi hợp nhất (`replace = false`), giữ mức XP đã biết lớn nhất và phần XP local chưa gửi,
+ *   giây học lấy max theo ngày, bài học lấy điểm cao nhất, SRS/vượt unit/huy hiệu lấy hợp,
+ *   lượt làm bài gộp theo bộ giá trị hợp đồng và số lần xuất hiện ở lịch sử được giữ.
  * - Khi dùng mã khôi phục (`pullAndReplace`), chỉ thay dữ liệu cục bộ sau khi `switchAccount()` thành công.
  */
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -151,6 +153,8 @@ interface Shadow {
   activity: Record<string, number>;
   consents: string[];
   attemptCursor: string | null;
+  /** Multiplicity of attempts already queued or known by this owner in the retained history. */
+  attemptCounts?: Record<string, number>;
 }
 
 interface ProgressShadow {
@@ -331,24 +335,8 @@ function freshPersisted(): Persisted {
   };
 }
 
-function coalesceKey(e: SyncEvent): string | null {
-  switch (e.type) {
-    case 'profile.set':
-    case 'preferences.set':
-    case 'progress.set':
-      return e.type;
-    case 'srs.upsert':
-      return `srs:${e.card.itemRef}`;
-    case 'activity.set':
-      return `activity:${e.day}`;
-    case 'lesson.progress':
-      return `lesson:${e.lessonId}`;
-    default:
-      return null;
-  }
-}
-
 let rec: Persisted = freshPersisted();
+let scanBackpressure = false;
 let started = false;
 let lifecycle = 0;
 let loading: Promise<boolean> | undefined;
@@ -558,25 +546,27 @@ function save(): Promise<boolean> {
   return saved;
 }
 
-function pushEvent(e: SyncEvent) {
-  const key = coalesceKey(e);
-  if (key) rec.outbox = rec.outbox.filter(x => coalesceKey(x) !== key);
-  rec.outbox.push(e);
-  if (rec.outbox.length > OUTBOX_MAX) {
-    rec.outbox.splice(0, rec.outbox.length - OUTBOX_MAX);
+function pushEvent(e: SyncEvent): boolean {
+  // A durable UUID is retired only by ACK or moved to the existing failed queue.
+  // If full, keep the source learning data and its old shadow for the next scan.
+  if (rec.outbox.length >= OUTBOX_MAX) {
+    scanBackpressure = true;
+    return false;
   }
+  rec.outbox.push(e);
+  return true;
 }
 
 function queueProgressScalars(learning: LearningState, dailyGoal: DailyGoal, at = new Date().toISOString()): boolean {
   const scalars = progressScalars(learning, dailyGoal);
   if (scalars === rec.progressShadow.scalars) return false;
-  rec.progressShadow.scalars = scalars;
-  pushEvent({
+  if (!pushEvent({
     type: 'progress.set', clientEventId: uuid(), at,
     lessonsDone: Math.max(0, Math.floor(learning.lessonsDone)),
     freezes: clamp(Math.floor(learning.freezes), 0, 2),
     dailyGoal,
-  });
+  })) return false;
+  rec.progressShadow.scalars = scalars;
   return true;
 }
 
@@ -587,10 +577,10 @@ function queueConsentChanges(local: ConsentState, keys = CONSENT_KEYS, at = new 
     const previous = sh.consents.includes(key);
     if (previous === local[key]) continue;
     if (local[key]) {
-      pushEvent({ type: 'consent.grant', key, version: CONSENT_VERSIONS[key], clientEventId: uuid(), at });
+      if (!pushEvent({ type: 'consent.grant', key, version: CONSENT_VERSIONS[key], clientEventId: uuid(), at })) continue;
       sh.consents.push(key);
     } else {
-      pushEvent({ type: 'consent.revoke', key, clientEventId: uuid(), at });
+      if (!pushEvent({ type: 'consent.revoke', key, clientEventId: uuid(), at })) continue;
       sh.consents = sh.consents.filter(k => k !== key);
     }
     changed = true;
@@ -663,7 +653,7 @@ function loadAll(): Promise<boolean> {
             typeof parsed.batchUnacked.count === 'number'
               ? parsed.batchUnacked
               : undefined,
-          shadow: { ...base.shadow, ...parsed.shadow },
+          shadow: { ...base.shadow, ...parsed.shadow, attemptCounts: readAttemptCounts(parsed.shadow.attemptCounts) },
           progressShadow: { ...base.progressShadow, ...parsed.progressShadow },
           lastSyncAt: parsed.lastSyncAt ?? null,
           replacePending: parsed.replacePending,
@@ -691,7 +681,99 @@ function loadAll(): Promise<boolean> {
   return loading;
 }
 
-async function scan(triggerFlush = true, selected?: SyncOwner) {
+type AttemptWire = ProgressSnapshot['attempts'][number];
+type LocalAttempt = LearningState['attempts'][number];
+type AttemptCounts = Record<string, number>;
+
+// The server snapshot carries these four fields, not a local itemRef or an
+// event UUID. Match only their normalized wire values and preserve multiplicity.
+function attemptWire(a: Pick<LocalAttempt, 'at' | 'skill' | 'correct' | 'score'>): AttemptWire | null {
+  if (!ISO_RE.test(a.at) || !Number.isFinite(Date.parse(a.at))) return null;
+  return {
+    at: new Date(a.at).toISOString(), skill: toSkill(a.skill), correct: Boolean(a.correct),
+    ...(typeof a.score === 'number' && Number.isFinite(a.score) ? { score: clamp(a.score, 0, 100) } : {}),
+  };
+}
+function attemptKey(a: Pick<LocalAttempt, 'at' | 'skill' | 'correct' | 'score'>): string | null {
+  const wire = attemptWire(a);
+  return wire && JSON.stringify([wire.at, wire.skill, wire.correct, wire.score ?? null]);
+}
+function countAttempts(attempts: readonly Pick<LocalAttempt, 'at' | 'skill' | 'correct' | 'score'>[]): AttemptCounts {
+  const counts: AttemptCounts = {};
+  for (const a of attempts) {
+    const k = attemptKey(a);
+    if (k !== null) counts[k] = (counts[k] ?? 0) + 1;
+  }
+  return counts;
+}
+// A malformed new-format shadow cannot safely fall back to a lossy old cursor.
+function readAttemptCounts(value: unknown): AttemptCounts | undefined {
+  if (value === undefined) return undefined;
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Invalid attempt shadow');
+  const entries = Object.entries(value);
+  let total = 0;
+  if (entries.length > MAX_ATTEMPTS) throw new Error('Invalid attempt shadow');
+  for (const [key, n] of entries) {
+    const tuple = JSON.parse(key);
+    if (!Array.isArray(tuple) || tuple.length !== 4 || typeof tuple[0] !== 'string' ||
+        typeof tuple[1] !== 'string' || typeof tuple[2] !== 'boolean' ||
+        (tuple[3] !== null && (typeof tuple[3] !== 'number' || !Number.isFinite(tuple[3]))) ||
+        key !== attemptKey({ at: tuple[0], skill: tuple[1], correct: tuple[2], score: tuple[3] ?? undefined }) ||
+        !Number.isInteger(n) || n < 1 || n > MAX_ATTEMPTS) throw new Error('Invalid attempt shadow');
+    total += n;
+    if (total > MAX_ATTEMPTS) throw new Error('Invalid attempt shadow');
+  }
+  return Object.fromEntries(entries);
+}
+function retainAttemptCounts(known: AttemptCounts, actual: AttemptCounts): AttemptCounts {
+  return Object.fromEntries(Object.entries(actual).flatMap(([key, n]) => {
+    const count = Math.min(n, known[key] ?? 0);
+    return count > 0 ? [[key, count]] : [];
+  }));
+}
+function knownAttemptCounts(learning: LearningState, sh: Shadow): AttemptCounts {
+  const actual = countAttempts(learning.attempts);
+  if (sh.attemptCounts !== undefined) return retainAttemptCounts(sh.attemptCounts, actual);
+  // A legacy cursor cannot distinguish old same-time occurrences: conservatively
+  // keep everything at/before it as previously seen. Never reconstruct missing
+  // history. Any durable preexisting attempt UUID counts as queued already.
+  const known = countAttempts(learning.attempts.filter(a => sh.attemptCursor !== null && a.at <= sh.attemptCursor));
+  const queued = countAttempts([...rec.outbox, ...(rec.failedEvents ?? [])].flatMap(e => e.type === 'attempt.add' ? [e.attempt] : []));
+  for (const [key, n] of Object.entries(queued)) known[key] = Math.max(known[key] ?? 0, n);
+  return retainAttemptCounts(known, actual);
+}
+function mergeSnapshotAttempts(current: readonly LocalAttempt[], server: readonly AttemptWire[], known: AttemptCounts, replace: boolean) {
+  const seen: AttemptCounts = {};
+  const entries: { attempt: LocalAttempt; known: boolean }[] = [];
+  if (!replace) for (const a of current) {
+    const key = attemptKey(a);
+    const n = key === null ? 0 : (seen[key] = (seen[key] ?? 0) + 1);
+    entries.push({ attempt: a, known: key !== null && n <= (known[key] ?? 0) });
+  }
+  const remoteSeen: AttemptCounts = {};
+  for (const a of server) {
+    const key = attemptKey(a);
+    const n = key === null ? 0 : (remoteSeen[key] = (remoteSeen[key] ?? 0) + 1);
+    // A real local occurrence not yet queued is not a server echo.
+    if (!replace && key !== null && n <= Math.min(seen[key] ?? 0, known[key] ?? 0)) continue;
+    entries.push({ attempt: { ...a, itemRef: a.skill }, known: true });
+  }
+  entries.sort((a, b) => a.attempt.at < b.attempt.at ? -1 : a.attempt.at > b.attempt.at ? 1 : 0);
+  // The retained history stays bounded, but do not crowd a real unsent local
+  // attempt out with newly pulled server rows. It becomes trim-eligible only
+  // after its UUID is durably queued. The next scan immediately sends it.
+  const unsent = entries.filter(e => !e.known);
+  const keepKnown = Math.max(0, MAX_ATTEMPTS - unsent.length);
+  const selected = new Set([...unsent.slice(-MAX_ATTEMPTS),
+    ...(keepKnown ? entries.filter(e => e.known).slice(-keepKnown) : [])]);
+  const retained = entries.filter(e => selected.has(e));
+  return {
+    attempts: retained.map(e => e.attempt),
+    known: countAttempts(retained.filter(e => e.known).map(e => e.attempt)),
+  };
+}
+
+async function scan(triggerFlush = true, selected?: SyncOwner, ackedFreezeIds = new Set<string>()) {
   if (!ready || applying || switching || settlingFreeze || rec.replacePending) return;
   let scope: SyncOwner | null;
   try {
@@ -727,6 +809,7 @@ async function scan(triggerFlush = true, selected?: SyncOwner) {
     if (selected) throw ownerError();
     return;
   }
+  scanBackpressure = false;
   const device = getDeviceSettings();
   const sh = rec.shadow;
   const psh = rec.progressShadow;
@@ -737,15 +820,13 @@ async function scan(triggerFlush = true, selected?: SyncOwner) {
   let changed = false;
 
   const profile = profileOf(learning);
-  if (!sameJson(profile, sh.profile)) {
-    pushEvent(make({ type: 'profile.set', profile }));
+  if (!sameJson(profile, sh.profile) && pushEvent(make({ type: 'profile.set', profile }))) {
     sh.profile = profile;
     changed = true;
   }
 
   const prefs = preferencesOf(device);
-  if (!sameJson(prefs, sh.preferences)) {
-    pushEvent(make({ type: 'preferences.set', preferences: prefs }));
+  if (!sameJson(prefs, sh.preferences) && pushEvent(make({ type: 'preferences.set', preferences: prefs }))) {
     sh.preferences = prefs;
     changed = true;
   }
@@ -754,7 +835,7 @@ async function scan(triggerFlush = true, selected?: SyncOwner) {
     if (!card.itemRef || card.itemRef.length > 120) continue;
     const j = cardJson(card);
     if (sh.srs[card.itemRef] === j) continue;
-    pushEvent(
+    if (!pushEvent(
       make({
         type: 'srs.upsert',
         card: {
@@ -768,90 +849,75 @@ async function scan(triggerFlush = true, selected?: SyncOwner) {
           dueAt: toIso(card.dueAt),
         },
       }),
-    );
+    )) continue;
     sh.srs[card.itemRef] = j;
     changed = true;
   }
 
   for (const [day, seconds] of Object.entries(learning.studySecondsByDay)) {
     if (!DAY_RE.test(day) || sh.activity[day] === seconds || !(seconds > 0)) continue;
-    pushEvent(make({ type: 'activity.set', day, seconds: clamp(Math.round(seconds), 0, 86400) }));
+    if (!pushEvent(make({ type: 'activity.set', day, seconds: clamp(Math.round(seconds), 0, 86400) }))) continue;
     sh.activity[day] = seconds;
     changed = true;
   }
 
   if (queueConsentChanges(consentsOf(device), CONSENT_KEYS, at)) changed = true;
 
-  const freshAttempts = learning.attempts.filter(
-    a => !sh.attemptCursor || a.at > sh.attemptCursor,
-  );
-  for (const a of freshAttempts) {
-    const attemptAt = toIso(a.at);
-    const score =
-      typeof a.score === 'number' && Number.isFinite(a.score)
-        ? clamp(a.score, 0, 100)
-        : undefined;
-    pushEvent(
-      make(
-        {
-          type: 'attempt.add',
-          attempt: {
-            skill: toSkill(a.skill),
-            correct: Boolean(a.correct),
-            ...(score === undefined ? {} : { score }),
-            at: attemptAt,
-          },
-        },
-        attemptAt,
-      ),
-    );
+  const known = knownAttemptCounts(learning, sh);
+  const seen: AttemptCounts = {};
+  let cursor = sh.attemptCursor;
+  for (const a of learning.attempts) {
+    const wire = attemptWire(a);
+    const key = attemptKey(a);
+    if (!wire || key === null) continue;
+    const n = (seen[key] = (seen[key] ?? 0) + 1);
+    if (n <= (known[key] ?? 0)) continue;
+    if (!pushEvent(make({ type: 'attempt.add', attempt: wire }, wire.at))) break;
+    known[key] = n;
+    if (!cursor || wire.at > cursor) cursor = wire.at;
     changed = true;
   }
-  if (freshAttempts.length) {
-    sh.attemptCursor = freshAttempts[freshAttempts.length - 1].at;
+  if (!sameJson(sh.attemptCounts, known) || sh.attemptCursor !== cursor) {
+    sh.attemptCounts = known;
+    sh.attemptCursor = cursor;
+    changed = true;
   }
 
   for (const [day, raw] of Object.entries(learning.xpByDay)) {
+    if (!DAY_RE.test(day) || !Number.isFinite(raw)) continue;
     const value = Math.round(raw);
-    let delta = value - Math.round(psh.xpByDay[day] ?? 0);
-    if (delta === 0) continue;
-    psh.xpByDay[day] = value;
-    changed = true;
-    if (!DAY_RE.test(day)) continue;
-    while (delta > 0) {
-      const amount = Math.min(XP_EVENT_MAX, delta);
-      pushEvent(make({ type: 'xp.add', source: 'path', amount, day }));
-      delta -= amount;
+    let queued = Math.round(psh.xpByDay[day] ?? 0);
+    // Keep the previous high-water mark on a decrease; never manufacture XP.
+    while (value > queued) {
+      const amount = Math.min(XP_EVENT_MAX, value - queued);
+      if (!pushEvent(make({ type: 'xp.add', source: 'path', amount, day }))) break;
+      queued += amount;
+      psh.xpByDay[day] = queued;
+      changed = true;
     }
   }
 
   for (const [lessonId, l] of Object.entries(learning.lessons)) {
     const score = scoreOf(l.best);
-    if ((psh.lessons[lessonId] ?? -1) >= score) continue;
+    if ((psh.lessons[lessonId] ?? -1) >= score || lessonId.length < 1 || lessonId.length > 80) continue;
+    if (!pushEvent(make({ type: 'lesson.progress', lessonId, status: 'completed', score }))) continue;
     psh.lessons[lessonId] = score;
     changed = true;
-    if (lessonId.length >= 1 && lessonId.length <= 80) {
-      pushEvent(make({ type: 'lesson.progress', lessonId, status: 'completed', score }));
-    }
   }
 
   for (const unit of Object.keys(learning.testedOut)) {
     if (psh.testedOut.includes(unit)) continue;
+    const lessonId = TESTOUT + unit;
+    if (lessonId.length > 80 || !pushEvent(make({ type: 'lesson.progress', lessonId, status: 'completed', score: 100 }))) continue;
     psh.testedOut.push(unit);
     changed = true;
-    const lessonId = TESTOUT + unit;
-    if (lessonId.length <= 80) {
-      pushEvent(make({ type: 'lesson.progress', lessonId, status: 'completed', score: 100 }));
-    }
   }
 
   for (const badge of learning.badges) {
-    if (psh.badges.includes(badge)) continue;
+    if (psh.badges.includes(badge) || !BADGE_RE.test(badge)) continue;
+    if (!pushEvent(make({ type: 'achievement.earn', key: badge }))) continue;
     psh.badges.push(badge);
     changed = true;
-    if (BADGE_RE.test(badge)) {
-      pushEvent(make({ type: 'achievement.earn', key: badge }));
-    }
   }
 
   // Only the explicitly produced, durable owner-bound spend records can create
@@ -859,11 +925,11 @@ async function scan(triggerFlush = true, selected?: SyncOwner) {
   for (const spend of spends) {
     const event: SyncEvent = { type:'day.mark', clientEventId:spend.clientEventId, at:spend.at, day:spend.day, freezeUsed:true };
     const queued = [...rec.outbox, ...(rec.failedEvents ?? [])].find(e => e.clientEventId === event.clientEventId);
-    if (queued) continue;
+    if (queued || ackedFreezeIds.has(event.clientEventId)) continue;
     // Leave the original in learning storage if a backlog is full; never evict an
     // unrelated event to create a freeze mark. The next scan uses the same UUID.
-    if (rec.outbox.length >= OUTBOX_MAX - 1) break;
-    rec.outbox.push(event);
+    if (rec.outbox.length >= OUTBOX_MAX - 1) { scanBackpressure = true; break; }
+    if (!pushEvent(event)) break;
     changed = true;
   }
   if (queueProgressScalars(learning, dailyGoalOf(device), at)) changed = true;
@@ -882,8 +948,8 @@ async function scan(triggerFlush = true, selected?: SyncOwner) {
       return;
     }
     notify();
-    if (triggerFlush && rec.outbox.length) schedule(2000);
   }
+  if (triggerFlush && rec.outbox.length && (changed || scanBackpressure)) schedule(2000);
 }
 
 async function applySnapshot(snap: ProgressSnapshot, replace: boolean, scope: SyncOwner, atRequest?: SnapshotRequestState, ackedFreezeIds = new Set<string>()) {
@@ -896,6 +962,8 @@ async function applySnapshot(snap: ProgressSnapshot, replace: boolean, scope: Sy
     let appliedFreeze = 0;
     let appliedLessonCount = 0;
     let queuedBalance = false;
+    let knownAttempts: AttemptCounts = {};
+    let knownXp: Record<string, number> = {};
     const priorScalars = rec.progressShadow.scalars;
     await applySyncedLearningState(current => {
       if (!sameOwnerNow(scope) || rec.ownerConflict) throw ownerError();
@@ -911,9 +979,16 @@ async function applySnapshot(snap: ProgressSnapshot, replace: boolean, scope: Sy
         studySecondsByDay[d] = Math.max(studySecondsByDay[d] ?? 0, sec);
       }
 
-      const xpByDay: Record<string, number> = replace ? {} : { ...current.xpByDay };
-      for (const [d, xp] of Object.entries(snap.xp.byDay)) {
-        xpByDay[d] = replace ? xp : Math.max(xpByDay[d] ?? 0, xp);
+      const xpByDay: Record<string, number> = replace ? { ...snap.xp.byDay } : { ...current.xpByDay };
+      knownXp = replace ? { ...snap.xp.byDay } : { ...rec.progressShadow.xpByDay };
+      if (!replace) for (const d of new Set([...Object.keys(current.xpByDay), ...Object.keys(snap.xp.byDay)])) {
+        const local = current.xpByDay[d] ?? 0;
+        const queued = rec.progressShadow.xpByDay[d] ?? 0;
+        const remote = snap.xp.byDay[d] ?? 0;
+        // Merge the known total as before, keeping a real unqueued local delta
+        // separate so a larger remote total cannot silently swallow it.
+        xpByDay[d] = Math.max(Math.min(local, queued), remote) + Math.max(0, local - queued);
+        knownXp[d] = Math.max(queued, remote);
       }
 
       const lessons: Record<string, LessonRecord> = replace ? {} : { ...current.lessons };
@@ -944,34 +1019,11 @@ async function applySnapshot(snap: ProgressSnapshot, replace: boolean, scope: Sy
         }
       }
 
-      let attempts: LearningState['attempts'];
-      if (replace) {
-        attempts = snap.attempts.map(a => ({
-          skill: a.skill,
-          itemRef: a.skill,
-          correct: a.correct,
-          score: a.score,
-          at: a.at,
-        })).slice(-MAX_ATTEMPTS);
-      } else {
-        const byAt = new Map<string, LearningState['attempts'][number]>();
-        for (const a of current.attempts) byAt.set(`${a.at}|${a.skill}`, a);
-        for (const a of snap.attempts) {
-          const key = `${a.at}|${a.skill}`;
-          if (!byAt.has(key)) {
-            byAt.set(key, {
-              skill: a.skill,
-              itemRef: a.skill,
-              correct: a.correct,
-              score: a.score,
-              at: a.at,
-            });
-          }
-        }
-        attempts = [...byAt.values()]
-          .sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0))
-          .slice(-MAX_ATTEMPTS);
-      }
+      const mergedAttempts = mergeSnapshotAttempts(
+        current.attempts, snap.attempts, replace ? {} : knownAttemptCounts(current, rec.shadow), replace,
+      );
+      const attempts = mergedAttempts.attempts;
+      knownAttempts = mergedAttempts.known;
 
       const ps = snap.progressState;
       const pendingFreezeSpends = replace ? [] : (current.pendingFreezeSpends ?? []).filter(spend =>
@@ -1093,9 +1145,10 @@ async function applySnapshot(snap: ProgressSnapshot, replace: boolean, scope: Sy
       activity: { ...learning.studySecondsByDay },
       // Bóng phản ánh quyền vừa áp, không nuốt thao tác local mới trong lúc ghi đĩa.
       consents: CONSENT_KEYS.filter(key => desired[key]),
-      attemptCursor: learning.attempts.length
-        ? learning.attempts[learning.attempts.length - 1].at
-        : null,
+      attemptCursor: replace
+        ? (snap.attempts[snap.attempts.length - 1]?.at ?? null)
+        : rec.shadow.attemptCursor,
+      attemptCounts: retainAttemptCounts(knownAttempts, countAttempts(learning.attempts)),
     };
     const lateFreezeDelta = !replace && (learning.freezes !== appliedFreeze || learning.lessonsDone !== appliedLessonCount);
     const balanceNeedsQueue = !replace && (freezeDelta || lateFreezeDelta) && !queuedBalance;
@@ -1106,7 +1159,7 @@ async function applySnapshot(snap: ProgressSnapshot, replace: boolean, scope: Sy
       lessonsDone: snap.progressState?.lessonsDone ?? appliedLessonCount,
     } : learning;
     rec.progressShadow = {
-      xpByDay: { ...learning.xpByDay },
+      xpByDay: knownXp,
       lessons: Object.fromEntries(
         Object.entries(learning.lessons).map(([id, l]) => [id, scoreOf(l.best)]),
       ),
@@ -1226,16 +1279,23 @@ async function doFlush(pull: boolean): Promise<boolean> {
         rec.batchUnacked = undefined;
         movedFailed = true;
         await save();
-        if (rec.outbox.length) continue;
       } else {
         rec.batchUnacked = undefined;
         rec.outbox = rec.outbox.filter(e => !done.has(e.clientEventId));
         rec.lastSyncAt = new Date().toISOString();
-        if (rec.outbox.length) continue;
       }
-
+      // Resume a full-queue scan only when ACK/quarantine has actually freed
+      // space, before applying any server snapshot that could hide unsent work.
+      if (scanBackpressure && rec.outbox.length < OUTBOX_MAX) await scan(false, scope, ackedFreezeIds);
+      if (rec.outbox.length) continue;
       if (!res.snapshot) break;
       await applySnapshot(res.snapshot, false, scope, atRequest, ackedFreezeIds);
+      const latest = await waitForLearningHydration();
+      const pendingXp = Object.entries(latest.xpByDay).some(([day, xp]) =>
+        DAY_RE.test(day) && Number.isFinite(xp) && Math.round(xp) > (rec.progressShadow.xpByDay[day] ?? 0));
+      const counts = countAttempts(latest.attempts);
+      const pendingAttempts = Object.entries(counts).some(([key, n]) => n > (rec.shadow.attemptCounts?.[key] ?? 0));
+      if (pendingXp || pendingAttempts) await scan(false, scope, ackedFreezeIds);
     } while (rec.outbox.length);
     lastError = movedFailed ? 'sync-unacked' : null;
     backoff = 0;

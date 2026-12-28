@@ -5,7 +5,13 @@ import { playSample } from '../audio/playSample';
  * (`apps/mfe-knowledge/src/components/culture/`, `packages/ui/src/cu/cu-know.css`)
  * và ảnh mẫu `_ref/04-van-hoa.png`.
  */
-import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentRef } from 'react';
+import {
+  foldVietnamese,
+  getCultureCards,
+  searchCulture,
+} from '../../../../packages/content/src/culture/culture';
+import { contentRevision, subscribeContent } from '../content/source';
 import {
   GatewayRequestError,
   describeGatewayError,
@@ -26,18 +32,11 @@ import { pathFullMessages } from '../i18n/lesson';
 import { useUiLanguage } from '../i18n';
 import { theme } from '../theme';
 import { CuIcon } from '../ui/CuIcon';
-import {
-  CAST_IMAGES,
-  CULTURE_CARDS,
-  foldVietnamese,
-  searchCulture,
-  type CultureCard,
-} from './moreData';
+import { CAST_IMAGES } from './moreData';
 import { MoreBackButton, MoreZoneHeader } from './MoreParts';
 import type { SubRouteProps } from './index';
 
 const ALL = '*';
-const CATEGORIES = Array.from(new Set(CULTURE_CARDS.map(c => c.category)));
 
 type AskState =
   | { status: 'idle' }
@@ -69,7 +68,7 @@ async function askCulture(question: string, lang: 'vi' | 'en', noMatch: string):
       err instanceof GatewayRequestError &&
       (err.kind === 'offline' || err.kind === 'timeout')
     ) {
-      const cards = searchCulture(question, 2);
+      const cards = searchCulture(question, 2, getCultureCards());
       return {
         status: 'done',
         answer: cards.length
@@ -100,17 +99,29 @@ export function CultureSubScreen({ onBack, open }: SubRouteProps) {
   const cardOffsets = useRef<Record<string, number>>({});
   const listOffsetY = useRef(0);
 
+  const revision = useSyncExternalStore(subscribeContent, contentRevision);
+  const allCards = useMemo(() => getCultureCards(), [revision]);
+  const cardsById = useMemo(() => new Map(allCards.map(card => [card.id, card])), [allCards]);
+  const categories = useMemo(() => new Map(allCards.map(card => [card.category, card.categoryEn])), [allCards]);
+  const activeCategory = categories.has(category) ? category : ALL;
+  const sourceCards = askState.status === 'done'
+    ? askState.sources.flatMap(id => {
+        const card = cardsById.get(id);
+        return card ? [card] : [];
+      })
+    : [];
+
   const cards = useMemo(() => {
     const q = foldVietnamese(query.trim());
-    return CULTURE_CARDS.filter(
+    return allCards.filter(
       c =>
-        (category === ALL || c.category === category) &&
+        (activeCategory === ALL || c.category === activeCategory) &&
         (!q ||
           foldVietnamese(
             `${c.title} ${c.content} ${c.category} ${c.titleEn} ${c.contentEn} ${c.categoryEn}`,
           ).includes(q)),
     );
-  }, [query, category]);
+  }, [query, activeCategory, allCards]);
 
   const handleAsk = async () => {
     const trimmed = question.trim();
@@ -138,13 +149,8 @@ export function CultureSubScreen({ onBack, open }: SubRouteProps) {
 
   const drawRandomCard = () => {
     const picked =
-      CULTURE_CARDS[Math.floor(Math.random() * CULTURE_CARDS.length)];
+      allCards[Math.floor(Math.random() * allCards.length)];
     if (picked) jumpTo(picked.id);
-  };
-
-  const titleOf = (id: string) => {
-    const card = CULTURE_CARDS.find(x => x.id === id);
-    return card ? (lang === 'en' ? card.titleEn || card.title : card.title) : id;
   };
 
   const canAsk =
@@ -268,17 +274,17 @@ export function CultureSubScreen({ onBack, open }: SubRouteProps) {
                 ) : null}
                 <Text style={styles.answerText}>{askState.answer}</Text>
               </View>
-              {askState.sources.length > 0 ? (
+              {sourceCards.length > 0 ? (
                 <View style={styles.sourcesRow}>
                   <Text style={styles.caption}>{t('sources')}</Text>
-                  {askState.sources.map(id => (
+                  {sourceCards.map(card => (
                     <Pressable
-                      key={id}
+                      key={card.id}
                       accessibilityRole="button"
-                      onPress={() => jumpTo(id)}
+                      onPress={() => jumpTo(card.id)}
                       style={styles.sourceBtn}
                     >
-                      <Text style={styles.sourceBtnText}>{titleOf(id)}</Text>
+                      <Text style={styles.sourceBtnText}>{lang === 'en' ? card.titleEn || card.title : card.title}</Text>
                     </Pressable>
                   ))}
                 </View>
@@ -320,12 +326,12 @@ export function CultureSubScreen({ onBack, open }: SubRouteProps) {
           showsHorizontalScrollIndicator={false}
           contentContainerStyle={styles.scroller}
         >
-          {[ALL, ...CATEGORIES].map(cat => {
-            const active = category === cat;
+          {[ALL, ...categories.keys()].map(cat => {
+            const active = activeCategory === cat;
             const catLabel = cat === ALL
               ? t('all')
               : lang === 'en'
-                ? CULTURE_CARDS.find(x => x.category === cat)?.categoryEn || cat
+                ? categories.get(cat) || cat
                 : cat;
             return (
               <Pressable
@@ -366,7 +372,7 @@ export function CultureSubScreen({ onBack, open }: SubRouteProps) {
         ) : null}
 
         <View style={styles.cardList}>
-          {cards.map((c: CultureCard) => {
+          {cards.map(c => {
             const isHit = highlight === c.id;
             return (
               <View

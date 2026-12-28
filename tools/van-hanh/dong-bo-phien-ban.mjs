@@ -22,6 +22,18 @@ function apkFileError(f, host, prefix = '') {
   return null;
 }
 
+/** Chế độ sau cutover: cặp kênh apk/rn cùng đúng RN, cài tay từ trang tải HTTPS duy nhất. */
+function pairedRn(v, host) {
+  const a = v?.apk, r = v?.rn;
+  if (!a || !r || a.apkFile !== null || r.apkFile !== null ||
+      host !== 'becutit.me' || a.downloadUrl !== 'https://becutit.me/tai-apk' || r.downloadUrl !== a.downloadUrl ||
+      a.latestBuild !== r.latestBuild || a.latestVersion !== r.latestVersion) return false;
+  const m = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.exec(a.latestVersion);
+  if (!m) return false;
+  const [x, y, z] = m.slice(1).map(Number), build = x * 1000000 + y * 1000 + z;
+  return y <= 999 && z <= 999 && int(build) && build > 0 && build <= 2100000000 && build === a.latestBuild;
+}
+
 /** Trả lý do từ chối, hoặc null nếu dùng được */
 export function rejectReason(next, current, host) {
   for (const k of ['web', 'play', 'apk']) {
@@ -40,6 +52,13 @@ export function rejectReason(next, current, host) {
       const rnErr = apkFileError(c.apkFile, host, 'rn.');
       if (rnErr) return rnErr;
     }
+  }
+  const pair = pairedRn(next, host), wasPair = pairedRn(current, host);
+  if (wasPair && !pair) return 'không được quay lại APK cũ sau cutover RN';
+  if (pair) {
+    if (current && !wasPair && next.apk.latestBuild <= Math.max(current.apk.latestBuild, current.rn?.latestBuild ?? 0))
+      return 'RN cutover cần số build mới hơn';
+    return null;
   }
   const f = next.apk.apkFile;
   if (!f) return 'thiếu apkFile';

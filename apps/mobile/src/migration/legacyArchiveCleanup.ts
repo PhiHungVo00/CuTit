@@ -7,7 +7,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { NativeModules } from 'react-native';
 import { z } from 'zod';
 import { socialOutboxKey } from '../friends/socialOutboxStore';
-import { ARCHIVE_PREFIX,MIGRATION_JOURNAL,TARGETS,digest,canonical } from './legacyMap';
+import { ARCHIVE_PREFIX,MIGRATION_JOURNAL,TARGETS,MAX_RETAINED_DRAFT_COUNT,digest,canonical } from './legacyMap';
 import { readOwnerDeletionMarker,type OwnerDeletionMarker } from '../auth/ownerDeletionMarker';
 
 const uuid=z.string().uuid();
@@ -15,7 +15,7 @@ const hash=z.string().regex(/^[0-9a-f]{64}$/);
 const journalSchema=z.object({
  version:z.literal(1),ownerId:uuid,sourceDigest:hash,mappedAt:z.number().int().nonnegative(),
  targets:z.record(z.string(),hash),phase:z.literal('complete'),
- unownedRetained:z.object({chat:z.literal(true).optional(),feedback:z.literal(true).optional(),socialCount:z.number().int().positive().optional()}).strict().optional(),
+ unownedRetained:z.object({chat:z.literal(true).optional(),feedback:z.literal(true).optional(),socialCount:z.number().int().positive().optional(),draftCount:z.number().int().positive().max(MAX_RETAINED_DRAFT_COUNT).optional()}).strict().optional(),
  noticeAcknowledged:z.boolean().optional(),
 }).strict();
 const archiveSchema=z.object({
@@ -24,6 +24,7 @@ const archiveSchema=z.object({
 const nativeSchema=z.object({
  status:z.literal('complete'),ownerId:uuid,retainedChatHistory:z.boolean().optional(),retainedFeedbackDraft:z.boolean().optional(),
  retainedUnownedSocialCount:z.number().int().nonnegative().optional(),
+ retainedUnownedDraftCount:z.number().int().nonnegative().max(MAX_RETAINED_DRAFT_COUNT).optional(),
 }).strict();
 type NativeCompleted={read():Promise<unknown>};
 function fail():never{throw new Error('owner-deletion-legacy-archive-unverified');}
@@ -64,6 +65,7 @@ export async function clearConfirmedLegacyArchive(deletion:OwnerDeletionMarker):
   ...(result.data.retainedChatHistory?{chat:true}:{}),
   ...(result.data.retainedFeedbackDraft?{feedback:true}:{}),
   ...(result.data.retainedUnownedSocialCount?{socialCount:result.data.retainedUnownedSocialCount}:{}),
+  ...(result.data.retainedUnownedDraftCount?{draftCount:result.data.retainedUnownedDraftCount}:{}),
  };
  if(canonical(nativeRetained)!==canonical(journal.unownedRetained??{}))fail();
  await confirmMarker();

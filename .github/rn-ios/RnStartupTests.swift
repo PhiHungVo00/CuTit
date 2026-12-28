@@ -203,20 +203,80 @@ final class RnStartupTests: XCTestCase {
     return exact && restored
   }
 
+  // Apple Password AutoFill supports these exact human choices (vi/en).
+  // Do not select a stored/suggested password, dismiss unknown UI or log its labels.
+  private func knownAuthButton(_ labels: [String]) -> XCUIElement? {
+    let predicate = NSPredicate(format: "label IN %@", labels)
+    let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+    for root in [app, springboard] {
+      let button = root.buttons.matching(predicate).firstMatch
+      if button.exists && button.isHittable && button.isEnabled { return button }
+    }
+    return nil
+  }
+
+  private func chooseOwnPasswordIfOffered() -> Bool {
+    let ownLabels = ["Choose My Own Password", "Chọn mật khẩu của riêng tôi"]
+    let otherLabels = ["Other Options", "Tùy chọn khác", "Tuỳ chọn khác"]
+    let strongLabels = ["Use Strong Password", "Sử dụng mật khẩu mạnh"]
+    let own = knownAuthButton(ownLabels)
+    let other = knownAuthButton(otherLabels)
+    let strong = knownAuthButton(strongLabels)
+    let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+    print("RN QA auth nativeAutoFill own=\(own != nil) options=\(other != nil) strong=\(strong != nil) appAlerts=\(app.alerts.count) appSheets=\(app.sheets.count) systemAlerts=\(springboard.alerts.count)")
+    if let own = own {
+      own.tap()
+      return true
+    }
+    // Only the actual strong-password prompt authorizes the Other Options tap.
+    if let other = other, strong != nil {
+      other.tap()
+      let deadline = Date().addingTimeInterval(5)
+      repeat {
+        if let own = knownAuthButton(ownLabels) {
+          own.tap()
+          return true
+        }
+        RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+      } while Date() < deadline
+      XCTFail("Không có lựa chọn tự nhập mật khẩu trong AutoFill thật")
+    }
+    return false
+  }
+
   private func focusAuthField(_ field: XCUIElement, labels: [String], fieldKind: String,
-                              expectSoftwareKeyboard: Bool) -> Bool {
+                              expectSoftwareKeyboard: Bool, viaNext: Bool) -> Bool {
     require(field)
     XCTAssertTrue(field.isEnabled && labels.contains(field.label), "Sai ô nhập RN: \(fieldKind)")
-    tap(field)
     let keyboard = app.keyboards.firstMatch
-    // Khi đổi ô, chỉ chạm đúng ô thật. Nếu bàn phím phần mềm đã hoạt động ở ô
-    // tên, nó phải xuất hiện lại ở ô mật khẩu; không gõ vào focus bị mất.
-    if !keyboard.waitForExistence(timeout: 2) {
+    if viaNext {
+      // Hành động thật trên bàn phím tên đăng nhập: sản phẩm đã có Next→focus.
+      // Không dùng Return để submit và không tap ô mật khẩu thay thế luồng Next.
+      let nextLabels = ["Next", "next", "Tiếp", "tiếp", "Tiếp theo", "tiếp theo"]
+      let next = keyboard.buttons.matching(NSPredicate(format: "label IN %@ OR identifier IN %@", nextLabels, nextLabels)).firstMatch
+      guard keyboard.exists, next.exists && next.isHittable && next.isEnabled else {
+        XCTFail("Thiếu phím Tiếp thật khi chuyển sang ô mật khẩu")
+        return false
+      }
+      next.tap()
+    } else {
       tap(field)
-      _ = keyboard.waitForExistence(timeout: 2)
+    }
+    // AutoFill may replace the keyboard with the strong-password prompt.
+    // Choose manual entry only through the actual known native buttons.
+    if !keyboard.waitForExistence(timeout: 2) {
+      let manual = fieldKind == "password" && chooseOwnPasswordIfOffered()
+      if manual {
+        _ = keyboard.waitForExistence(timeout: 5)
+      } else if !viaNext {
+        tap(field)
+        if !keyboard.waitForExistence(timeout: 2), fieldKind == "password", chooseOwnPasswordIfOffered() {
+          _ = keyboard.waitForExistence(timeout: 5)
+        }
+      }
     }
     let fieldReady = field.exists && field.isEnabled && field.isHittable
-    print("RN QA auth focus \(fieldKind): field=\(geometry(field)); keyboard=\(geometry(keyboard))")
+    print("RN QA auth focus \(fieldKind) route=\(viaNext ? "next" : "direct"): field=\(geometry(field)); keyboard=\(geometry(keyboard))")
     guard fieldReady else {
       XCTFail("Không thể chạm ô nhập RN: \(fieldKind)")
       return false
@@ -246,13 +306,13 @@ final class RnStartupTests: XCTestCase {
 
   private func tapAndType(_ field: XCUIElement, _ text: String, fieldKind: String,
                           labels: [String], secure: Bool, expectSoftwareKeyboard: Bool = false,
-                          committed: () -> Bool) -> Bool {
+                          viaNext: Bool = false, committed: () -> Bool) -> Bool {
     let characters = Array(text)
     // Hai lượt nhập cùng ô thật tối đa; không retry submit hoặc assertion HTTP.
     // Kiểm tra prefix tên đăng nhập sau từng nhóm để chờ state RN cập nhật.
     for attempt in 0..<2 {
       guard focusAuthField(field, labels: labels, fieldKind: fieldKind,
-                           expectSoftwareKeyboard: expectSoftwareKeyboard) else { return false }
+                           expectSoftwareKeyboard: expectSoftwareKeyboard, viaNext: viaNext) else { return false }
       guard clearAuthField(field, labels: labels, expected: text, secure: secure, firstAttempt: attempt == 0) else {
         XCTFail("Không xác nhận được ô nhập trống: \(fieldKind)")
         return false
@@ -349,7 +409,7 @@ final class RnStartupTests: XCTestCase {
     let pass = app.secureTextFields["login-password"]
     guard tapAndType(pass, password, fieldKind: "password",
                      labels: ["Mật khẩu", "Password"], secure: true,
-                     expectSoftwareKeyboard: hadSoftwareKeyboard,
+                     expectSoftwareKeyboard: hadSoftwareKeyboard, viaNext: true,
                      committed: { self.passwordCommitted(pass, expected: password, registering: registering) }) else { return }
     // Chỉ ghi boolean, không ghi nội dung AX hoặc bí mật. HTTP thật vẫn là gate cuối cùng.
     let usernameMatches = (user.value as? String) == username
@@ -408,10 +468,49 @@ final class RnStartupTests: XCTestCase {
     require(app.staticTexts["Chính xác!"])
   }
 
+  // Direct tap is a separate mandatory test, not a retry or substitute for
+  // the real registration/login session flow through the visible Next key.
+  private func assertDirectSecureInput(registering: Bool) {
+    continueAfterFailure = false
+    app.launchArguments = ["-AppleLanguages", "(vi)", "-AppleLocale", "vi_VN"]
+    app.launchEnvironment["CUTIT_RN_SMOKE_AUTH_TRACE"] = "1"
+    app.launch()
+    defer { app.terminate() }
+    openLogin()
+    let user = app.textFields["login-username"]
+    // If an earlier synthetic session test stopped after registration, use
+    // the real sign-out control before testing the separate input form.
+    if !user.waitForExistence(timeout: 5), element("login-status").waitForExistence(timeout: 5) {
+      tap(element("login-logout"))
+    }
+    require(user)
+    if registering { tap(element("tab-register")) }
+    let username = "iosqad" + String(UUID().uuidString.replacingOccurrences(of: "-", with: "").prefix(8))
+    let password = "IosQa9-" + UUID().uuidString
+    guard tapAndType(user, username, fieldKind: "username", labels: ["Tên đăng nhập", "Username"], secure: false,
+                     committed: { self.fieldText(user, labels: ["Tên đăng nhập", "Username"]) == username }) else { return }
+    XCTAssertTrue(app.keyboards.firstMatch.exists, "Thiếu bàn phím tên đăng nhập trong thử direct tap")
+    let pass = app.secureTextFields["login-password"]
+    guard tapAndType(pass, password, fieldKind: "password", labels: ["Mật khẩu", "Password"], secure: true,
+                     expectSoftwareKeyboard: true, viaNext: false,
+                     committed: { self.passwordCommitted(pass, expected: password, registering: registering) }) else { return }
+    let proof = provePasswordByShowHide(pass, expected: password)
+    print("RN QA auth directInput registering=\(registering) exactSecureRestored=\(proof)")
+    XCTAssertTrue(proof, "Direct tap phải nhập đúng nội dung ô mật khẩu thật và che lại")
+  }
+
+  func testDirectSecureRegistrationInput() {
+    assertDirectSecureInput(registering: true)
+  }
+
+  func testDirectSecureLoginInput() {
+    assertDirectSecureInput(registering: false)
+  }
+
   func testBundleAndRealSessionPersistence() {
     continueAfterFailure = false
     app.launchArguments = ["-AppleLanguages", "(vi)", "-AppleLocale", "vi_VN"]
-    // Chỉ bật mã OSStatus của Keychain, không bật log nội dung/secret.
+    // Chỉ bật OSStatus Keychain và các boolean UIKit cố định, không log nội dung/secret.
     app.launchEnvironment["CUTIT_RN_SMOKE_AUTH_TRACE"] = "1"
     app.launch()
     require(element("tab-learn"))
