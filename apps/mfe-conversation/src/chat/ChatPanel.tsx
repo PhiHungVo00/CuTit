@@ -26,10 +26,10 @@ export function ChatPanel({ session, placeholder, emptyHint, tutorName, avatar =
   const lastDoneId = useRef<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const [voiceNote, setVoiceNote] = useState('');
-  const voice = useVoiceInput(({ text, mock }) => {
+  const voice = useVoiceInput(({ text }) => {
     // Chữ nghe được vào ô nhập để người học kiểm tra, sửa rồi mới gửi
     setDraft((d) => (d.trim() ? `${d.trim()} ${text}` : text).slice(0, 500));
-    setVoiceNote(mock ? t('voiceMock') : t('voiceCheck'));
+    setVoiceNote(t('voiceCheck'));
     inputRef.current?.focus();
   });
   const recording = voice.status === 'recording';
