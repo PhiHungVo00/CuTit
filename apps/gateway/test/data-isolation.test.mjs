@@ -362,6 +362,18 @@ const CASES = [
     check: (r) => assert.deepEqual(r, { recorded: false }), owner: ['b', 200],
     proof: async () => assert.ok(toneSlot in (await xpRun()).speech) },
   deny('POST /v1/diligence/xp/start', { body: () => xpStart(w.xpB), owner: ['b', 200] }),
+  { route: 'POST /v1/diligence/xp/resume', status: 200,
+    why: 'lượt thật của b: a không biết có lượt, b kiểm được đúng lượt mà không đổi DB',
+    body: async () => ({ ...(await xpStart(w.xpB)), run: w.xpRun }),
+    check: (r) => assert.equal(r, null), owner: ['b', 200, false],
+    proof: async () => {
+      const before = await dump();
+      const payload = { ...(await xpStart(w.xpB)), run: w.xpRun };
+      const owned = await send(w.b, 'POST', '/v1/diligence/xp/resume', payload);
+      assert.equal(owned.statusCode, 200);
+      assert.deepEqual(owned.json(), { run: w.xpRun });
+      assert.deepEqual(await dump(), before, 'resume chỉ đọc, không đổi cả dữ liệu của chính chủ');
+    } },
   // b nhận 400 (thiếu câu trả lời) = tìm thấy lượt; a nhận 404 = không có lượt đó
   deny('POST /v1/diligence/xp/finish', { body: () => ({ run: w.xpRun, answers: ['x'] }), owner: ['b', 400, false] }),
   { route: 'POST /v1/diligence/xp/compare', status: 200, body: () => ({ friendshipId: w.bc }), check: (r) => assert.equal(r, null), owner: ['b', 200, false] },
