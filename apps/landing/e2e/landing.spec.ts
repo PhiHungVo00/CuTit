@@ -1,8 +1,9 @@
 import AxeBuilder from '@axe-core/playwright';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
-import { resolve } from 'node:path';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { resolve, join, sep } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { APP_ORIGIN, PORT_CO_APK, PORT_KHONG_APK } from '../playwright.config';
 
@@ -481,4 +482,42 @@ test.describe('nguyên tắc UI/UX (docs/thiet-ke/NGUYEN-TAC-UI-UX.md)', () => {
     // Thang chữ của bản thiết kế (nhãn 8–10px đến h1 clamp) rộng hơn quy tắc cũ 4 cỡ: chặn ở 14 để không phình thêm
     expect(sizes.length, sizes.join(',')).toBeLessThanOrEqual(14);
   });
+});
+
+test('build thật RN receipt mẫu: tải RN chính và Android 6 riêng, không gọi release thật', async ({ page }) => {
+  const pair = JSON.parse(await readFile(resolve('test/rn-apk-release.mau.json'),'utf8'));
+  const work = await mkdtemp(join(tmpdir(),'cutit-landing-rn-'));
+  const rn = join(work,'rn.json'), legacy = join(work,'legacy.json'), dist = join(work,'dist');
+  const origin = 'https://cutit-rn-fixture.invalid';
+  try {
+    await writeFile(rn, JSON.stringify(pair.rn));
+    await writeFile(legacy, JSON.stringify(pair.legacy));
+    execFileSync(process.execPath, ['node_modules/vite/bin/vite.js','build','--outDir',dist,'--emptyOutDir'], {
+      env:{...process.env,LANDING_RN_MODE:'1',LANDING_APK_FILE:rn,LANDING_LEGACY_APK_FILE:legacy,LANDING_SITE_ORIGIN:origin,LANDING_APP_ORIGIN:APP_ORIGIN},
+      stdio:'pipe'
+    });
+    // Chỉ đọc tệp build cục bộ; tuyệt đối không truy cập APK/website thật.
+    await page.route('**/*', async route=>{
+      const u=new URL(route.request().url());
+      if(u.origin!==origin) return route.abort();
+      const path=u.pathname==='/tai-apk'||u.pathname==='/en/tai-apk'?u.pathname+'/index.html':u.pathname;
+      const file=resolve(dist,'.'+path);
+      if(!file.startsWith(dist+sep)) return route.abort();
+      try { await readFile(file); await route.fulfill({path:file}); } catch { await route.abort(); }
+    });
+    for(const [path,lang] of [['/tai-apk','vi'],['/en/tai-apk','en']]) {
+      await page.goto(origin+path);
+      await expect(page.locator('html')).toHaveAttribute('lang',lang);
+      const main=page.locator('[data-apk=download]'), old=page.locator('[data-apk=legacy-download]');
+      await expect(main).toBeVisible();
+      await expect(main).toHaveAttribute('href',pair.rn.url);
+      await expect(old).toBeVisible();
+      await expect(old).toHaveAttribute('href',pair.legacy.url);
+      await expect(page.locator('main')).toContainText(pair.rn.sha256);
+      await expect(page.locator('main')).toContainText(pair.legacy.sha256);
+      expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+    }
+  } finally {
+    await rm(work,{recursive:true,force:true});
+  }
 });
