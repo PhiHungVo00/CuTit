@@ -25,10 +25,10 @@ export function Composer({ busy, remaining, placeholder, ensureConsent, onSend, 
   /** ngón tay còn đang giữ nút micro (hoặc bàn phím đã bật); hộp đồng ý hiện giữa chừng thì phải giữ lại lần nữa */
   const holding = useRef(false);
   const inputRef = useRef<HTMLInputElement>(null);
-  const voice = useVoiceInput(({ text, mock }) => {
+  const voice = useVoiceInput(({ text }) => {
     fromVoice.current = true;
     setDraft((d) => (d.trim() ? `${d.trim()} ${text}` : text).slice(0, 500));
-    setNote(mock ? t('voiceMock') : t('voiceCheck'));
+    setNote(t('voiceCheck'));
     inputRef.current?.focus();
   });
   const recording = voice.status === 'recording';
