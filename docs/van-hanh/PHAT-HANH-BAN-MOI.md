@@ -53,3 +53,8 @@
 
 - Play In-App Updates thật cần bản đã lên Play (internal app sharing); chưa thử khi viết tài liệu này.
 - Ký release và URL đăng APK thật thuộc phần phát hành (dự án 7).
+
+
+## Lưu ý RN chưa cutover
+
+Vẫn phát hành theo quy trình Capacitor cũ khi cả hai receipt RN/Android 6 chưa có. Các receipt mẫu trong test không phải bản phát hành và không được chép vào đường dẫn production. Việc đưa RN lên trang tải đòi hỏi cùng package/chứng chỉ ký, versionCode tăng, proof fixture cài đè giữ dữ liệu và thử thực tế bản ký; xem [TU-DONG-PHAT-HANH.md](TU-DONG-PHAT-HANH.md). Sau cutover không dùng quy trình manual Capacitor bên trên để thay APK RN hoặc cập nhật lùi. Giữ APK Android 6 riêng; Web phát hành độc lập.
