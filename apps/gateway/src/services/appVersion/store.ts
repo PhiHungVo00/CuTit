@@ -1,10 +1,11 @@
 import { readFileSync } from 'node:fs';
 import {
-  AppChannelSchema,
+  GatewayAppChannelSchema,
   GatewayAppVersionsConfigSchema,
   type AppVersionsAdmin,
   type AppVersionsConfig,
   type AppVersionsOverrides,
+  type AppVersionsUpdate,
   type GatewayAppVersionsConfig
 } from '@vietlearning/contracts/api';
 
@@ -46,10 +47,10 @@ function channelState(ch: GatewayAppVersionsConfig['web']) {
 export function applyAppVersionOverrides(file: GatewayAppVersionsConfig, overrides?: AppVersionsOverrides): GatewayAppVersionsConfig {
   if (!overrides) return file;
   const next = { ...file };
-  for (const ch of AppChannelSchema.options) {
+  for (const ch of GatewayAppChannelSchema.options) {
     const over = overrides[ch];
-    if (!over) continue;
     const base = file[ch];
+    if (!over || !base) continue;
     const minBuild = over.minBuild === undefined
       ? base.minBuild
       : Math.min(base.latestBuild, Math.max(base.minBuild, over.minBuild));
@@ -63,18 +64,38 @@ export function applyAppVersionOverrides(file: GatewayAppVersionsConfig, overrid
   return next;
 }
 
+export function findInvalidAppVersionUpdate(file: GatewayAppVersionsConfig, update: AppVersionsUpdate): string | undefined {
+  for (const ch of GatewayAppChannelSchema.options) {
+    const patch = update[ch];
+    if (!patch) continue;
+    const base = file[ch];
+    if (!base) {
+      if (typeof patch.minBuild === 'number') return `appVersions.${ch}.minBuild`;
+      if (patch.notes !== undefined && patch.notes !== null) return `appVersions.${ch}.notes`;
+      continue;
+    }
+    const minBuild = patch.minBuild;
+    if (typeof minBuild === 'number' && (minBuild < base.minBuild || minBuild > base.latestBuild)) {
+      return `appVersions.${ch}.minBuild`;
+    }
+  }
+  return undefined;
+}
+
 export function buildAppVersionsAdmin(file: GatewayAppVersionsConfig, overrides?: AppVersionsOverrides): AppVersionsAdmin {
   const effective = applyAppVersionOverrides(file, overrides);
   return {
     file: {
       web: channelState(file.web),
       play: channelState(file.play),
-      apk: channelState(file.apk)
+      apk: channelState(file.apk),
+      ...(file.rn ? { rn: channelState(file.rn) } : {})
     },
     effective: {
       web: channelState(effective.web),
       play: channelState(effective.play),
-      apk: channelState(effective.apk)
+      apk: channelState(effective.apk),
+      ...(effective.rn ? { rn: channelState(effective.rn) } : {})
     },
     overrides: overrides ?? {}
   };

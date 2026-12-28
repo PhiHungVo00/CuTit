@@ -123,6 +123,23 @@ test('restore: khởi động lại client gọi refresh bằng cookie, không h
   assert.deepEqual(s.roles, ['owner']);
 });
 
+test('restore: bỏ mọi dấu gạch chéo cuối URL mà không đổi phần đường dẫn bên trong', async () => {
+  for (const [base, root] of [
+    ['http://gw.test', 'http://gw.test'],
+    ['http://gw.test/', 'http://gw.test'],
+    ['http://gw.test///', 'http://gw.test'],
+    ['https://gw.test/inner//path////', 'https://gw.test/inner//path'],
+    ['', ''],
+    ['////', ''],
+  ]) {
+    const m = mock(json(200, SESSION));
+    const c = createAdminClient(base, { fetch: m.fn });
+    assert.equal(await c.restore(), true);
+    assert.equal(m.calls[0].url, `${root}/admin/v1/auth/refresh`);
+    assert.equal(m.calls[0].init.credentials, 'include');
+  }
+});
+
 test('tải tranh chỉ gửi tệp và hai mô tả, nhận ngay bản đã duyệt', async () => {
   const at = '2026-12-13T00:00:00.000Z';
   const alt = { altVi: 'Con bò', altEn: 'A cow' };

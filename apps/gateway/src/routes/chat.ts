@@ -32,8 +32,8 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 /**
  * GoF Facade Pattern (7)
  * Gom chuỗi gọi STT, LLM Streaming và phát TTS sớm thành một endpoint /v1/chat/turn duy nhất.
- * LLM qua năng lực trừu tượng (services/chat/tutor.ts): có GEMINI_API_KEY => AI thật (mock: false);
- * không có khóa hoặc AI lỗi => gia sư giả lập (mockTutor.ts), lượt đó gắn mock: true.
+ * LLM qua năng lực trừu tượng (services/chat/tutor.ts): lượt chữ/ảnh đi đúng chuỗi đã cấu hình;
+ * thiếu chuỗi => lỗi 503 trước khi giữ hạn mức; chuỗi đã cấu hình nhưng lỗi => hoàn hạn mức theo chính sách hiện hành.
  *
  * - Accept: text/event-stream => luồng SSE (transcript → token* → correction? → blocks? → done)
  * - Khác => JSON một lần (giữ tương thích bản cũ)
@@ -71,6 +71,11 @@ export const chatRoutes: FastifyPluginAsync<RouteDeps> = async (server, { settin
       if (!isJpeg && !isPng) return reply.status(415).send({ error: 'unsupported_image', message: 'Chỉ nhận ảnh JPEG hoặc PNG' });
       image = { mimeType: isJpeg ? 'image/jpeg' : 'image/png', base64: body.imageBase64 };
     }
+    // Sau các kiểm tra đầu vào/công tắc, nhưng TRƯỚC giữ hạn mức hay mở SSE:
+    // không sinh lời mẫu hoặc tiêu hao lượt khi chuỗi được chọn chưa có nguồn.
+    if (!tutor.available(Boolean(image))) {
+      throw new GatewayError(503, 'llm_busy', 'Cu Tít đang bận, thử lại sau ít giây');
+    }
     const freeChat = !scenario && body.mode !== 'call';
     const supportedBlocks = body.supportedBlocks?.filter((type) => blockAllowed(type, effective));
     const uiAction = body.uiAction && blockAllowed(body.uiAction.blockType, effective) ? body.uiAction : undefined;
@@ -93,7 +98,7 @@ export const chatRoutes: FastifyPluginAsync<RouteDeps> = async (server, { settin
     const userText = body.userText ?? 'Xin chào Cu Tít';
     const turnId = randomUUID();
 
-    /** Gọi gia sư (AI hoặc bộ giả lập) rồi TTS nếu có; tutor.turn không ném lỗi (lỗi AI => bộ giả lập) */
+    /** Gọi gia sư qua chuỗi AI đã cấu hình; lỗi thật trả về người học và hoàn hạn mức theo chính sách. */
     const produce = async () => {
       let turn: Awaited<ReturnType<typeof tutor.turn>>;
       try {
