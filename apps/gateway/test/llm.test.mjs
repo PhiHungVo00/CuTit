@@ -65,7 +65,7 @@ test('chat với AI thật: mock=false, prompt có kịch bản + ngôn ngữ gi
   assert.equal(req.turns.at(-1).parts[0].text, 'chao co');
 });
 
-test('chat: AI trả JSON sai hình dạng hoặc lỗi => llm_busy (KHÔNG trả lời mẫu trá hình AI); chưa cấu hình AI mới là mock', async () => {
+test('chat: AI trả JSON sai hoặc lỗi => llm_busy; chưa cấu hình AI => 503 trước SSE, không trả lời mẫu', async () => {
   for (const bad of [{ reply: 42 }, new Error('boom')]) {
     const a = await app(fakeLlm(bad).provider);
     const res = await a.inject({ method: 'POST', url: '/v1/chat/turn', headers: { accept: 'text/event-stream' }, payload: { sessionId: SID, userText: 'xin chao' } });
@@ -80,7 +80,13 @@ test('chat: AI trả JSON sai hình dạng hoặc lỗi => llm_busy (KHÔNG tr�
   }
   const noAi = await app(null);
   const res = await noAi.inject({ method: 'POST', url: '/v1/chat/turn', headers: { accept: 'text/event-stream' }, payload: { sessionId: SID, userText: 'xin chao' } });
-  assert.equal(events(res.body).find((e) => e.type === 'done').mock, true);
+  assert.equal(res.statusCode, 503);
+  assert.match(res.headers['content-type'], /application\/json/);
+  assert.equal(res.json().error, 'llm_busy');
+  const legacy = await noAi.inject({ method: 'POST', url: '/v1/chat/turn', payload: { sessionId: SID, userText: 'xin chao' } });
+  assert.equal(legacy.statusCode, 503);
+  assert.equal(legacy.json().error, 'llm_busy');
+  await noAi.close();
 });
 
 test('chat: block AI chỉ là văn bản theo trường cố định, tối đa 2, loại lạ bị bỏ', async () => {
@@ -152,7 +158,7 @@ test('GeminiProvider: khóa ở header (không ở URL), lỗi nhà cung cấp k
   await assert.rejects(slow.generateJson({ system: 's', turns: [], schema: {} }), (e) => e.statusCode === 504);
 });
 
-test('cấu hình: khóa giữ chỗ/quá ngắn trong .env cũ => chạy bộ giả lập thay vì không khởi động được', async () => {
+test('cấu hình: khóa giữ chỗ/quá ngắn trong .env cũ => không có provider thay vì không khởi động được', async () => {
   assert.equal(loadConfig({ NODE_ENV: 'development', GEMINI_API_KEY: 'AIzaSy...' }).GEMINI_API_KEY, undefined);
   assert.equal(loadConfig({ NODE_ENV: 'development', GEMINI_API_KEY: 'short' }).GEMINI_API_KEY, undefined);
   assert.equal(loadConfig({ NODE_ENV: 'development', GEMINI_API_KEY: 'x'.repeat(39) }).GEMINI_API_KEY, 'x'.repeat(39));

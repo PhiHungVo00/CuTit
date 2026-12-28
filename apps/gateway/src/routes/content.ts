@@ -11,6 +11,7 @@ import { CULTURE_CARDS, searchCulture, withPublished } from '@vietlearning/conte
 import { PublishedCultureCardsSchema } from '@vietlearning/contracts/course';
 import type { RouteDeps } from '../app.js';
 import { parseOr400, respond } from '../lib/validate.js';
+import { GatewayError } from '../pipeline/RequestPipeline.js';
 import { answerCulture, labelImage } from '../services/ai/tasks.js';
 import { readPublishedLearnerSection } from '../services/content/publishedLearnerContent.js';
 
@@ -19,7 +20,7 @@ const ItemIdParams = z.object({ id: z.string().regex(/^[\w-]{1,64}$/) });
 
 /** Các route nội dung (ảnh, cao độ mẫu, văn hóa). Dữ liệu người học nằm ở routes/me.ts (DB). */
 export const contentRoutes: FastifyPluginAsync<RouteDeps> = async (server, { settings, pipeline, config, llm, vision, db }) => {
-  // POST /v1/vision/label (ảnh base64 nên cần giới hạn body lớn hơn). Có AI => nhận diện thật; không => nhãn mẫu, mock: true
+  // POST /v1/vision/label (ảnh base64 nên cần giới hạn body lớn hơn). Thiếu nguồn => báo lỗi, không tạo nhãn giả.
   server.post('/vision/label', { bodyLimit: config.AUDIO_BODY_LIMIT_MB * MB }, async (req, reply) => {
     if (await settings.paused('vision')) {
       return reply.status(503).send({ error: 'vision_disabled', message: 'Nhận diện hình ảnh đang tạm ngưng' });
@@ -31,22 +32,12 @@ export const contentRoutes: FastifyPluginAsync<RouteDeps> = async (server, { set
     const isJpeg = head[0] === 0xff && head[1] === 0xd8 && head[2] === 0xff;
     const isPng = head.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
     if (!isJpeg && !isPng) return reply.status(415).send({ error: 'unsupported_image', message: 'Chỉ nhận ảnh JPEG hoặc PNG' });
-    if (vision) {
-      // Hết chuỗi vision / AI lỗi => hoàn lại lượt ảnh
-      const { items, provider } = await pipeline.run(req, [['vision', 1]], () => labelImage(vision, { mimeType: isJpeg ? 'image/jpeg' : 'image/png', base64: body.imageBase64 }));
-      if (provider) reply.header('x-ai-provider', provider);
-      return respond(VisionLabelResponseSchema, { items, mock: false, remaining: await pipeline.remaining(req) });
-    }
-    await pipeline.consume(req, 'vision', 1);
-    return respond(VisionLabelResponseSchema, {
-      remaining: await pipeline.remaining(req),
-      items: [
-        { vi: 'cái cốc', en: 'cup', box: [0.1, 0.2, 0.3, 0.4] },
-        { vi: 'quyển sách', en: 'book', box: [0.5, 0.5, 0.4, 0.3] },
-        { vi: 'cái bàn', en: 'table' }
-      ],
-      mock: true
-    });
+    // Không giữ hạn mức ảnh (cá nhân hoặc toàn hệ thống) nếu chưa có nguồn nhận diện.
+    if (!vision) throw new GatewayError(503, 'llm_busy', 'Chưa thể nhận diện hình ảnh, thử lại sau');
+    // Hết chuỗi vision / AI lỗi => hoàn lại lượt ảnh theo chính sách hiện hành.
+    const { items, provider } = await pipeline.run(req, [['vision', 1]], () => labelImage(vision, { mimeType: isJpeg ? 'image/jpeg' : 'image/png', base64: body.imageBase64 }));
+    if (provider) reply.header('x-ai-provider', provider);
+    return respond(VisionLabelResponseSchema, { items, mock: false, remaining: await pipeline.remaining(req) });
   });
 
   // GET /v1/pitch/reference/:id
