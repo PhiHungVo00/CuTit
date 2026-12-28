@@ -2,6 +2,10 @@
 #import <Security/Security.h>
 #import <UIKit/UIKit.h>
 #import <React/RCTBridgeModule.h>
+#import <TargetConditionals.h>
+#if DEBUG && TARGET_OS_SIMULATOR
+#import <os/log.h>
+#endif
 
 @interface CuTitPlayback : NSObject <RCTBridgeModule, AVSpeechSynthesizerDelegate>
 @end
@@ -113,6 +117,34 @@ RCT_EXPORT_METHOD(speak:(NSString *)text rate:(double)rate
 @end
 
 
+// Chẩn đoán Keychain chỉ khi XCUITest yêu cầu trên Debug Simulator.
+// Không nhận tên tài khoản, khóa, query, nội dung hay dữ liệu phiên.
+#if DEBUG && TARGET_OS_SIMULATOR
+typedef NS_ENUM(NSInteger, CuTitSmokeKeychainOperation) {
+  CuTitSmokeGet, CuTitSmokeUpdate, CuTitSmokeAdd, CuTitSmokeRemove,
+};
+
+static void CuTitTraceKeychain(CuTitSmokeKeychainOperation operation, OSStatus status) {
+  if (![[NSProcessInfo processInfo].environment[@"CUTIT_RN_SMOKE_AUTH_TRACE"] isEqualToString:@"1"]) return;
+  const char *kind = NULL;
+  switch (operation) {
+    case CuTitSmokeGet: kind = "get"; break;
+    case CuTitSmokeUpdate: kind = "update"; break;
+    case CuTitSmokeAdd: kind = "add"; break;
+    case CuTitSmokeRemove: kind = "remove"; break;
+    default: return;
+  }
+  static os_log_t channel;
+  static dispatch_once_t onceToken;
+  dispatch_once(&onceToken, ^{
+    channel = os_log_create("vn.edu.uit.becutit.rn.smoke", "keychain");
+  });
+  os_log_with_type(channel, OS_LOG_TYPE_DEFAULT, "SMOKE_KEYCHAIN %{public}s %{public}d", kind, (int)status);
+}
+#else
+#define CuTitTraceKeychain(operation, status) ((void)0)
+#endif
+
 @interface CuTitSecureStorage : NSObject <RCTBridgeModule>
 @end
 
@@ -152,6 +184,7 @@ RCT_EXPORT_METHOD(get:(NSString *)name resolve:(RCTPromiseResolveBlock)resolve
   query[(__bridge id)kSecReturnData] = @YES;
   CFTypeRef data = NULL;
   OSStatus status = SecItemCopyMatching((__bridge CFDictionaryRef)query, &data);
+  CuTitTraceKeychain(CuTitSmokeGet, status);
   if (status == errSecItemNotFound) {
     resolve(nil);
   } else if (status == errSecSuccess) {
@@ -171,10 +204,12 @@ RCT_EXPORT_METHOD(set:(NSString *)name value:(NSString *)value resolve:(RCTPromi
     (__bridge id)kSecAttrAccessible: (__bridge id)kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
   };
   OSStatus status = SecItemUpdate((__bridge CFDictionaryRef)query, (__bridge CFDictionaryRef)attributes);
+  CuTitTraceKeychain(CuTitSmokeUpdate, status);
   if (status == errSecItemNotFound) {
     NSMutableDictionary *item = [query mutableCopy];
     [item addEntriesFromDictionary:attributes];
     status = SecItemAdd((__bridge CFDictionaryRef)item, NULL);
+    CuTitTraceKeychain(CuTitSmokeAdd, status);
   }
   if (status == errSecSuccess) resolve(nil);
   else reject(@"E_SECURE_STORAGE", @"Secure session cannot be saved", nil);
@@ -183,6 +218,7 @@ RCT_EXPORT_METHOD(set:(NSString *)name value:(NSString *)value resolve:(RCTPromi
 RCT_EXPORT_METHOD(remove:(NSString *)name resolve:(RCTPromiseResolveBlock)resolve
                   reject:(RCTPromiseRejectBlock)reject) {
   OSStatus status = SecItemDelete((__bridge CFDictionaryRef)[self query:name]);
+  CuTitTraceKeychain(CuTitSmokeRemove, status);
   if (status == errSecSuccess || status == errSecItemNotFound) resolve(nil);
   else reject(@"E_SECURE_STORAGE", @"Secure session cannot be removed", nil);
 }

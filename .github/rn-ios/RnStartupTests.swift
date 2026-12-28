@@ -118,7 +118,7 @@ final class RnStartupTests: XCTestCase {
 
   // Chỉ chẩn đoán cờ kiểm tra và loại lỗi đã biết, không in nội dung ô nhập,
   // giá trị mật khẩu, mã khôi phục, label động, cây AX hay ảnh sau khi nhập.
-  private func authDiagnostics(_ submit: XCUIElement, usernameMatches: Bool, passwordLengthMatches: Bool?) -> String {
+  private func authDiagnostics(_ submit: XCUIElement, usernameMatches: Bool, usernameNormalizedMatches: Bool?, passwordLengthMatches: Bool?) -> String {
     let knownErrors: [(String, [String])] = [
       ("username-invalid", ["Tên đăng nhập chưa hợp lệ. Dùng 3–24 ký tự: chữ không dấu, số, dấu chấm, gạch dưới.", "This username is not valid. Use 3–24 characters: letters (no accents), digits, dot, underscore."]),
       ("username-taken", ["Tên đăng nhập này đã có người dùng. Hãy chọn tên khác.", "This username is already taken. Please choose another."]),
@@ -135,7 +135,7 @@ final class RnStartupTests: XCTestCase {
     }.joined(separator: ",")
     let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
     return "appState=\(app.state.rawValue); submit=\(geometry(submit)); " +
-      "usernameMatches=\(usernameMatches); passwordLengthMatches=\(passwordLengthMatches.map { String($0) } ?? "unavailable"); " +
+      "usernameMatches=\(usernameMatches); usernameNormalizedMatches=\(usernameNormalizedMatches.map { String($0) } ?? "unavailable"); passwordLengthMatches=\(passwordLengthMatches.map { String($0) } ?? "unavailable"); " +
       "keyboards=\(app.keyboards.count); appAlerts=\(app.alerts.count); sheets=\(app.sheets.count); " +
       "springboardAlerts=\(springboard.alerts.count); knownErrors=\(errors)"
   }
@@ -163,6 +163,9 @@ final class RnStartupTests: XCTestCase {
     // Chỉ giữ kết quả so sánh để chẩn đoán, không ghi hoặc assert giá trị bí mật.
     // AX secure value có thể bị che hoặc không có, không dùng nó làm điều kiện đạt.
     let usernameMatches = (user.value as? String) == username
+    let usernameNormalizedMatches = (user.value as? String).map {
+      $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == username.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+    }
     let passwordLengthMatches = (pass.value as? String).map { $0.count == password.count }
     // Giống luồng Android/người dùng: bấm nút thật, không phụ thuộc phím Return của IME.
     require(submit)
@@ -170,7 +173,7 @@ final class RnStartupTests: XCTestCase {
     tap(submit)
     let status = element("login-status")
     let signedIn = status.waitForExistence(timeout: 45)
-    XCTAssertTrue(signedIn, "Thiếu trạng thái phiên đăng nhập thật: \(authDiagnostics(submit, usernameMatches: usernameMatches, passwordLengthMatches: passwordLengthMatches))")
+    XCTAssertTrue(signedIn, "Thiếu trạng thái phiên đăng nhập thật: \(authDiagnostics(submit, usernameMatches: usernameMatches, usernameNormalizedMatches: usernameNormalizedMatches, passwordLengthMatches: passwordLengthMatches))")
   }
 
   private func checkSession() {
@@ -198,6 +201,8 @@ final class RnStartupTests: XCTestCase {
   func testBundleAndRealSessionPersistence() {
     continueAfterFailure = false
     app.launchArguments = ["-AppleLanguages", "(vi)", "-AppleLocale", "vi_VN"]
+    // Chỉ bật mã OSStatus của Keychain, không bật log nội dung/secret.
+    app.launchEnvironment["CUTIT_RN_SMOKE_AUTH_TRACE"] = "1"
     app.launch()
     require(element("tab-learn"))
     XCTAssertEqual(app.state, .runningForeground)
