@@ -8,6 +8,7 @@ import { buildApp } from '../dist/app.js';
 import { createTutor } from '../dist/services/chat/tutor.js';
 import { mockTutorTurn } from '../dist/services/chat/mockTutor.js';
 import { buildInteractiveBlocks, interactiveLog, uiActionContext } from '../dist/services/chat/interactiveBlocks.js';
+import { fixtureTutorProvider } from './fixtures/ai.mjs';
 
 const MOC = JSON.parse(await readFile(new URL('./fixtures/tutor-request-truoc-kt0.json', import.meta.url), 'utf8'));
 const CA_BLOCK = ['quick_replies', 'quiz_choice'];
@@ -432,7 +433,8 @@ test('mockTutorTurn: không supportedBlocks thì deepEqual kết quả gọi kh�
 // ---------- Route /v1/chat/turn qua buildApp + inject (SSE & JSON) ----------
 
 const SID = '7d444840-9dc0-11d1-b245-5ffdce74fad2';
-const taoApp = () => buildApp(loadConfig({ NODE_ENV: 'test', AUTH_REQUIRED: 'false' }), { logger: false, llm: null });
+const taoApp = () => buildApp(loadConfig({ NODE_ENV: 'test', AUTH_REQUIRED: 'false' }),
+  { logger: false, llm: fixtureTutorProvider().provider, vision: null, stt: null });
 
 function parseSse(body) {
   assert.ok(body.endsWith('\n\n'), 'mọi sự kiện phải kết thúc bằng \\n\\n');
