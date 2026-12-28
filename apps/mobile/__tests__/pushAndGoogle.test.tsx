@@ -211,3 +211,96 @@ describe('googleSignIn', () => {
     await expect(requestGoogleIdToken('nonce-5')).rejects.toMatchObject({ code: 'failed' });
   });
 });
+
+describe('native build metadata in actual push wiring', () => {
+  // These are local contract fixtures for both real wiring controllers. No
+  // Firebase connection, actual notification token, or provider call.
+  test.each([1001000, undefined])(
+    'both opt-ins send APK build %s (0 only when native metadata absent)',
+    async versionCode => {
+      await jest.isolateModulesAsync(async () => {
+        const rn = require('react-native') as typeof import('react-native');
+        const native = rn.NativeModules as Record<string, unknown>;
+        const original = native.CuTitSecureStorage;
+        native.CuTitSecureStorage = versionCode === undefined ? {} : { versionCode };
+        const registerPushToken = jest.fn(async () => undefined);
+        const send = jest.fn(async () => undefined);
+        const listeners = new Set<(token: string) => void>();
+        const makeConsent = (id: string) => {
+          let consentId = '';
+          return {
+            configured: async () => true,
+            read: async () => ({ consentId, hasRecord: Boolean(consentId), pending: [] }),
+            grant: async () => (consentId = id),
+            revoke: async () => { consentId = ''; },
+            confirm: async () => undefined,
+            request: async () => true,
+          };
+        };
+        jest.doMock('@vietlearning/api-client', () => ({
+          request: async () => ({ available: true, announcementsOptIn: false }),
+          send,
+        }));
+        jest.doMock('@vietlearning/api-client/social', () => ({
+          createSocialRest: () => ({
+            checkPushCapability: async () => undefined,
+            registerPushToken,
+            revokePushConsent: async () => undefined,
+          }),
+        }));
+        jest.doMock('../src/auth/session', () => ({
+          session: { info: async () => ({ kind: 'account', userId: UUID_1 }) },
+        }));
+        jest.doMock('../src/i18n', () => ({ getUiLanguage: () => 'vi' }));
+        jest.doMock('../src/push/nativePush', () => ({
+          socialPushNative: makeConsent(UUID_1),
+          announcementPushNative: makeConsent(UUID_2),
+          nativePush: {
+            permissionStatus: async () => 'granted',
+            registerPush: async () => 'granted',
+            unregisterPush: async () => undefined,
+            onPushToken: (fn: (token: string) => void) => {
+              listeners.add(fn);
+              return () => listeners.delete(fn);
+            },
+          },
+        }));
+
+        try {
+          const { socialPushController, announcementPushController } =
+            require('../src/push/pushWiring') as typeof import('../src/push/pushWiring');
+          await socialPushController.enable();
+          await announcementPushController.enable();
+          expect(socialPushController.active()).toBe(true);
+          expect(announcementPushController.active()).toBe(true);
+          const token = 'synthetic-fixture-token-1234567890';
+          listeners.forEach(fn => fn(token));
+          await new Promise<void>(resolve => setImmediate(resolve));
+
+          const expected = versionCode ?? 0;
+          expect(registerPushToken).toHaveBeenCalledWith({
+            optIn: true, consentId: UUID_1, token, platform: 'android',
+            appBuild: expected, locale: 'vi', callActions: true,
+          });
+          expect(send).toHaveBeenCalledWith('/v1/push/announcements', 'PUT', {
+            optIn: true, consentId: UUID_2, token, platform: 'android',
+            appBuild: expected, locale: 'vi', announcementCapable: true,
+          }, undefined);
+          expect(socialPushController.state()).toBe('on');
+          expect(announcementPushController.state()).toBe('on');
+          await socialPushController.disable();
+          await announcementPushController.disable();
+          expect(listeners.size).toBe(0);
+        } finally {
+          if (original === undefined) delete native.CuTitSecureStorage;
+          else native.CuTitSecureStorage = original;
+          jest.dontMock('@vietlearning/api-client');
+          jest.dontMock('@vietlearning/api-client/social');
+          jest.dontMock('../src/auth/session');
+          jest.dontMock('../src/i18n');
+          jest.dontMock('../src/push/nativePush');
+        }
+      });
+    },
+  );
+});

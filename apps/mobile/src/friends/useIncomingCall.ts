@@ -6,6 +6,7 @@ import type { WsServerFrame } from '@vietlearning/contracts/api/chat-social';
 import { session } from '../auth/session';
 import { appRealtimeDefaults } from '../update/realtime';
 import { social } from './SocialRoutes';
+import { invalidateInboxFromRealtime } from './useInboxRealtime';
 
 type Invite = Extract<WsServerFrame, { t: 'call.invite' }>;
 
@@ -40,7 +41,20 @@ export function useIncomingCall(enabled: boolean) {
             },
           },
         });
+        // Cùng socket đã xác thực chủ phiên; hộp thư nhận tín hiệu đọc lại,
+        // không sao chép payload/tăng số chưa đọc ở phía call.
+        let previous = socket.state;
+        socket.onState(state => {
+          if (state === 'online' && previous !== 'online' &&
+              !controller.signal.aborted && AppState.currentState === 'active') {
+            invalidateInboxFromRealtime(user.userId);
+          }
+          previous = state;
+        });
         socket.on(frame => {
+          if (!controller.signal.aborted && AppState.currentState === 'active') {
+            invalidateInboxFromRealtime(user.userId, frame);
+          }
           if (frame.t === 'call.invite') {
             clearTimeout(expire);
             setInvite(frame);

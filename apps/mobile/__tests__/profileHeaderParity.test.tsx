@@ -7,7 +7,9 @@ let mockLang: 'vi' | 'en' = 'vi';
 let mockWidth = 390;
 let mockDebug = false;
 let mockOwner: AuthUser | null = null;
-let mockUserChange: (() => void) | undefined;
+const mockUserListeners = new Set<() => void>();
+const mockAppListeners = new Set<(state: string) => void>();
+const mockPushListeners = new Set<(event: { type: string }) => void>();
 const mockToken = jest.fn(async () => 'test-owner-token');
 const mockRequest = jest.fn();
 const mockAvatar = jest.fn(async () => undefined);
@@ -18,6 +20,9 @@ const mockLearning = {
 jest.mock('react-native', () => {
   const { createElement } = require('react');
   return {
+    AppState: { currentState: 'active', addEventListener: (_: string, fn: (state: string) => void) => {
+      mockAppListeners.add(fn); return { remove: () => mockAppListeners.delete(fn) };
+    } },
     Image: 'Image',
     Pressable: ({ children, ...props }: { children?: React.ReactNode | ((state: { pressed: boolean }) => React.ReactNode) }) =>
       createElement('Pressable', { ...props }, typeof children === 'function' ? children({ pressed: false }) : children),
@@ -46,12 +51,17 @@ jest.mock('../src/auth/session', () => ({
   session: {
     info: async () => mockOwner,
     getUserToken: (...args: unknown[]) => mockToken(...args as []),
+    blockedReason: () => null,
+    onBeforeEnd: () => () => undefined,
     onUserChange: (listener: () => void) => {
-      mockUserChange = listener;
-      return () => { mockUserChange = undefined; };
+      mockUserListeners.add(listener);
+      return () => mockUserListeners.delete(listener);
     },
   },
 }));
+jest.mock('../src/push/nativePush', () => ({ nativePush: { onPushReceived: (fn: (event: { type: string }) => void) => {
+  mockPushListeners.add(fn); return () => mockPushListeners.delete(fn);
+} } }));
 jest.mock('../src/profile/AvatarPage', () => ({ ownAvatar: () => mockAvatar() }));
 jest.mock('@vietlearning/api-client', () => ({ request: (...args: unknown[]) => mockRequest(...args) }));
 jest.mock('../src/lesson/learningStore', () => ({
@@ -61,6 +71,7 @@ jest.mock('../src/lesson/learningStore', () => ({
 
 import { ProfileScreen } from '../src/profile/ProfileScreen';
 import { TabStudyBar } from '../src/shell/TabStudyBar';
+import { TabBar } from '../src/shell/TabBar';
 
 const qa = ['nav-login', 'nav-remote', 'nav-record', 'nav-call'];
 let tree: ReactTestRenderer;
@@ -145,7 +156,7 @@ test('feedback unread dot comes only from the current real owner-scoped request;
   expect(options.signal.aborted).toBe(false);
   await act(async () => {
     mockOwner = null;
-    mockUserChange?.();
+    mockUserListeners.forEach(fn => fn());
   });
   expect(options.signal.aborted).toBe(true);
   expect(nodes('profile-feedback-unread')).toHaveLength(0);
@@ -173,4 +184,30 @@ test.each([
   expect(nodes('streak')[0].props.children).toBe(streak);
   await act(async () => { button('tab-study-progress').props.onPress(); });
   expect(onOpenProgress).toHaveBeenCalledTimes(1);
+});
+
+test('profile row and tab share one current-owner unread request and foreground refresh', async () => {
+  mockOwner = { userId: 'user-a', kind: 'account', recoveryCode: null, providers: [] };
+  let count = 2;
+  mockRequest.mockImplementation(async path =>
+    path === '/v1/feedback/mine/unread-count' ? { count } : { displayName: 'QA' });
+  await act(async () => {
+    tree = create(<><ProfileScreen onOpen={jest.fn()} /><TabBar active="ho-so" onSelect={jest.fn()} /></>);
+  });
+  const reads = () => mockRequest.mock.calls.filter(([path]) => path === '/v1/feedback/mine/unread-count');
+  expect(reads()).toHaveLength(1);
+  expect(nodes('profile-feedback-unread')).toHaveLength(1);
+  expect(nodes('tab-profile-feedback-unread')).toHaveLength(1);
+  expect(button('tab-profile').props.accessibilityLabel).toContain('Có tin mới');
+
+  count = 0;
+  await act(async () => { mockAppListeners.forEach(fn => fn('background')); });
+  expect(nodes('tab-profile-feedback-unread')).toHaveLength(0);
+  expect(nodes('profile-feedback-unread')).toHaveLength(0);
+  await act(async () => { mockPushListeners.forEach(fn => fn({ type: 'feedback' })); });
+  expect(reads()).toHaveLength(1);
+  await act(async () => { mockAppListeners.forEach(fn => fn('active')); });
+  expect(reads()).toHaveLength(2);
+  expect(nodes('tab-profile-feedback-unread')).toHaveLength(0);
+  expect(nodes('profile-feedback-unread')).toHaveLength(0);
 });

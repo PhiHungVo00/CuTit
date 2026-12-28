@@ -43,6 +43,7 @@ import {
   type QueuedMediaPayload,
 } from './ConversationParts';
 import { GroupInfoScreen } from './GroupInfoScreen';
+import { useInboxRealtime } from './useInboxRealtime';
 import { social, useSocialAction, type SocialProps } from './SocialRoutes';
 import { ChatAttachment } from './ChatAttachment';
 import {
@@ -107,19 +108,9 @@ export function InboxPage({ onBack, open }: SocialProps) {
   const tg = socialGroupMessages.useT();
   const ts = settingsFullMessages.useT();
   const lang = useUiLanguage();
-  const [items, setItems] = useState<Conversation[]>();
-  const [cursor, setCursor] = useState<string | null>();
+  const { items, cursor, busy, notice, load } = useInboxRealtime();
   const [query, setQuery] = useState('');
-  const action = useSocialAction();
   const inputRef = useRef<ComponentRef<typeof TextInput>>(null);
-  const load = (more?: string) => void action.run(async signal => {
-    const page = await social.listConversations({ cursor: more }, signal);
-    setItems(prev => more
-      ? [...(prev ?? []), ...page.conversations.filter(item => !prev?.some(old => old.id === item.id))]
-      : page.conversations);
-    setCursor(page.nextCursor);
-  });
-  useEffect(() => { load(); }, []); // Tải khi vào danh sách.
 
   const word = fold(query.trim());
   const list = items ?? [];
@@ -145,13 +136,13 @@ export function InboxPage({ onBack, open }: SocialProps) {
         </Pressable>
       </View>
 
-      {action.notice ? (
+      {notice ? (
         <View style={inboxStyles.emptyWrap}>
           <Image source={cutitSad} style={inboxStyles.emptyMascot} resizeMode="contain" accessible={false} />
-          <Text style={inboxStyles.emptyTitle}>{action.notice}</Text>
+          <Text style={inboxStyles.emptyTitle}>{notice}</Text>
           <DetailButton label={t('retry')} onPress={() => load()} />
         </View>
-      ) : !items && action.busy ? (
+      ) : !items && busy ? (
         <View style={inboxStyles.emptyWrap}>
           <Image source={cutitThink} style={inboxStyles.emptyMascot} resizeMode="contain" accessible={false} />
           <Text style={inboxStyles.emptyTitle}>{t('loading')}</Text>
@@ -247,13 +238,13 @@ export function InboxPage({ onBack, open }: SocialProps) {
               );
             })}
           </View>
-          {cursor ? <DetailButton label={tg('group.more')} disabled={action.busy} onPress={() => load(cursor)} /> : null}
+          {cursor ? <DetailButton label={tg('group.more')} disabled={busy} onPress={() => load(cursor)} /> : null}
         </View>
       ) : null}
 
       <View style={inboxStyles.footer}>
         <DetailButton label={t('list.requests')} onPress={() => open('/ban-be/tim')} />
-        <DetailButton label={items ? (lang === 'en' ? 'Refresh' : 'Làm mới') : t('retry')} disabled={action.busy} onPress={() => load()} />
+        <DetailButton label={items ? (lang === 'en' ? 'Refresh' : 'Làm mới') : t('retry')} disabled={busy} onPress={() => load()} />
       </View>
       <SocialPushCard />
     </DetailPage>

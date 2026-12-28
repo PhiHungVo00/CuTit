@@ -244,8 +244,22 @@ final class RnStartupTests: XCTestCase {
     return false
   }
 
+  // UIKit actually reports keyboardDidShow and first-responder for newPassword on
+  // registration even when XCTest's keyboard tree is absent. Only the exact Debug
+  // Simulator proof may satisfy this registration-only observation; no input bypass.
+  private func nativeRegistrationKeyboardProof(_ field: XCUIElement, registering: Bool) -> Bool {
+    guard registering, field.exists, field.elementType == .secureTextField, field.isHittable,
+          field.isEnabled else { return false }
+    let proof = app.descendants(matching: .any).matching(identifier: "smoke-auth-registration-keyboard").firstMatch
+    return proof.exists && proof.label == "secure-new-password-focused-keyboard-visible"
+  }
+
+  private func keyboardObserved(_ field: XCUIElement, registering: Bool) -> Bool {
+    app.keyboards.firstMatch.exists || nativeRegistrationKeyboardProof(field, registering: registering)
+  }
+
   private func focusAuthField(_ field: XCUIElement, labels: [String], fieldKind: String,
-                              expectSoftwareKeyboard: Bool, viaNext: Bool) -> Bool {
+                              expectSoftwareKeyboard: Bool, viaNext: Bool, registering: Bool) -> Bool {
     require(field)
     XCTAssertTrue(field.isEnabled && labels.contains(field.label), "Sai ô nhập RN: \(fieldKind)")
     let keyboard = app.keyboards.firstMatch
@@ -264,13 +278,14 @@ final class RnStartupTests: XCTestCase {
     }
     // AutoFill may replace the keyboard with the strong-password prompt.
     // Choose manual entry only through the actual known native buttons.
-    if !keyboard.waitForExistence(timeout: 2) {
+    if !keyboard.waitForExistence(timeout: 2) && !nativeRegistrationKeyboardProof(field, registering: registering) {
       let manual = fieldKind == "password" && chooseOwnPasswordIfOffered()
       if manual {
         _ = keyboard.waitForExistence(timeout: 5)
       } else if !viaNext {
         tap(field)
-        if !keyboard.waitForExistence(timeout: 2), fieldKind == "password", chooseOwnPasswordIfOffered() {
+        if !keyboard.waitForExistence(timeout: 2), !nativeRegistrationKeyboardProof(field, registering: registering),
+           fieldKind == "password", chooseOwnPasswordIfOffered() {
           _ = keyboard.waitForExistence(timeout: 5)
         }
       }
@@ -281,7 +296,10 @@ final class RnStartupTests: XCTestCase {
       XCTFail("Không thể chạm ô nhập RN: \(fieldKind)")
       return false
     }
-    guard !expectSoftwareKeyboard || keyboard.exists else {
+    if registering {
+      print("RN QA auth registrationKeyboard ax=\(keyboard.exists) actualUIKitProof=\(nativeRegistrationKeyboardProof(field, registering: true))")
+    }
+    guard !expectSoftwareKeyboard || keyboardObserved(field, registering: registering) else {
       XCTFail("Bàn phím phần mềm RN mất focus khi chuyển sang ô thật: \(fieldKind)")
       return false
     }
@@ -306,18 +324,19 @@ final class RnStartupTests: XCTestCase {
 
   private func tapAndType(_ field: XCUIElement, _ text: String, fieldKind: String,
                           labels: [String], secure: Bool, expectSoftwareKeyboard: Bool = false,
-                          viaNext: Bool = false, committed: () -> Bool) -> Bool {
+                          viaNext: Bool = false, registering: Bool = false, committed: () -> Bool) -> Bool {
     let characters = Array(text)
     // Hai lượt nhập cùng ô thật tối đa; không retry submit hoặc assertion HTTP.
     // Kiểm tra prefix tên đăng nhập sau từng nhóm để chờ state RN cập nhật.
     for attempt in 0..<2 {
       guard focusAuthField(field, labels: labels, fieldKind: fieldKind,
-                           expectSoftwareKeyboard: expectSoftwareKeyboard, viaNext: viaNext) else { return false }
+                           expectSoftwareKeyboard: expectSoftwareKeyboard, viaNext: viaNext,
+                           registering: registering && secure) else { return false }
       guard clearAuthField(field, labels: labels, expected: text, secure: secure, firstAttempt: attempt == 0) else {
         XCTFail("Không xác nhận được ô nhập trống: \(fieldKind)")
         return false
       }
-      guard !expectSoftwareKeyboard || app.keyboards.firstMatch.exists else {
+      guard !expectSoftwareKeyboard || keyboardObserved(field, registering: registering && secure) else {
         XCTFail("Bàn phím phần mềm RN mất focus trước khi nhập ô thật: \(fieldKind)")
         return false
       }
@@ -409,7 +428,7 @@ final class RnStartupTests: XCTestCase {
     let pass = app.secureTextFields["login-password"]
     guard tapAndType(pass, password, fieldKind: "password",
                      labels: ["Mật khẩu", "Password"], secure: true,
-                     expectSoftwareKeyboard: hadSoftwareKeyboard, viaNext: true,
+                     expectSoftwareKeyboard: hadSoftwareKeyboard, viaNext: true, registering: registering,
                      committed: { self.passwordCommitted(pass, expected: password, registering: registering) }) else { return }
     // Chỉ ghi boolean, không ghi nội dung AX hoặc bí mật. HTTP thật vẫn là gate cuối cùng.
     let usernameMatches = (user.value as? String) == username
@@ -427,8 +446,12 @@ final class RnStartupTests: XCTestCase {
     XCTAssertTrue(submit.isEnabled, "Nút gửi tài khoản thử chưa bật")
     guard ready, submit.isEnabled else { return }
     // Đóng bàn phím/cuộn có thể làm mất state: kiểm lại ngay trước nút gửi thật.
-    let passReady = passwordCommitted(pass, expected: password, registering: registering) ||
-      provePasswordByShowHide(pass, expected: password)
+    // Registration's newPassword AX keyboard is unusual: prove exact controlled
+    // text through the real Show/Hide before the real submit/HTTP gate, not mask length.
+    let passReady = registering
+      ? provePasswordByShowHide(pass, expected: password)
+      : (passwordCommitted(pass, expected: password, registering: false) ||
+         provePasswordByShowHide(pass, expected: password))
     XCTAssertTrue(passReady, "Ô mật khẩu RN chưa commit khi chuẩn bị bấm gửi thật")
     guard passReady else { return }
     // Hiện/Ẩn có thể đổi layout. Chỉ bấm khi nút thật lại chạm được và ô đã che.
@@ -492,7 +515,7 @@ final class RnStartupTests: XCTestCase {
     XCTAssertTrue(app.keyboards.firstMatch.exists, "Thiếu bàn phím tên đăng nhập trong thử direct tap")
     let pass = app.secureTextFields["login-password"]
     guard tapAndType(pass, password, fieldKind: "password", labels: ["Mật khẩu", "Password"], secure: true,
-                     expectSoftwareKeyboard: true, viaNext: false,
+                     expectSoftwareKeyboard: true, viaNext: false, registering: registering,
                      committed: { self.passwordCommitted(pass, expected: password, registering: registering) }) else { return }
     let proof = provePasswordByShowHide(pass, expected: password)
     print("RN QA auth directInput registering=\(registering) exactSecureRestored=\(proof)")

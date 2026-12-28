@@ -63,7 +63,9 @@ export function SettingsSubScreen({ onBack, open }: SubRouteProps) {
     ? tu('checking')
     : checkState?.kind === 'latest'
       ? tu('latest')
-      : checkState?.kind === 'failed'
+      : checkState?.kind === 'unsupported'
+        ? tu('unsupported')
+        : checkState?.kind === 'failed'
         ? tu('failed')
         : checkState?.kind === 'available'
           ? (checkState.version ? tu('available', { version: checkState.version }) : tu('availableNoVersion'))
