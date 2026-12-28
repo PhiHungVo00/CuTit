@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { GatewayRequestError } from '@vietlearning/api-client';
 import type {
   AgentUIBlock,
   ChatCorrection,
@@ -44,7 +45,7 @@ let sequence = 0;
 
 function context(messages: Message[], limit: number): ChatHistoryItem[] {
   return messages
-    .filter(message => !message.pending && !message.failure && message.text)
+    .filter(message => !message.pending && !message.failure && !message.mock && message.text)
     .slice(-limit)
     .map(({ role, text }) => ({ role, text: text.slice(0, 500) }));
 }
@@ -127,6 +128,8 @@ export function useConversation() {
     void (async () => {
       let frame: number | undefined;
       let tokens = '';
+      let correction: ChatCorrection | undefined;
+      let blocks: AgentUIBlock[] | undefined;
       try {
         const owner = await chatOwner();
         if (controller.signal.aborted) throw new Error('Đã dừng');
@@ -151,6 +154,7 @@ export function useConversation() {
             uiAction: user.uiAction,
           },
           event => {
+            if (controller.signal.aborted) return;
             setPhase('replying');
             if (event.type === 'token') {
               tokens += event.text;
@@ -167,27 +171,20 @@ export function useConversation() {
                 );
               });
             } else if (event.type === 'correction') {
-              updateMessages(list =>
-                list.map(message =>
-                  message.id === user.id
-                    ? { ...message, correction: event.correction }
-                    : message,
-                ),
-              );
+              correction = event.correction;
             } else if (event.type === 'blocks') {
-              // Lớp phòng thủ thứ hai (Nguyên tắc 6): làm sạch block trước khi dựng giao diện
-              const blocks = sanitizeAgentBlocks(event.blocks);
-              updateMessages(list =>
-                list.map(message =>
-                  message.id === tutor.id ? { ...message, blocks } : message,
-                ),
-              );
+              // Chỉ hiển thị thẻ có thể tương tác sau khi nhận done thật.
+              blocks = sanitizeAgentBlocks(event.blocks);
             }
           },
           controller.signal,
         );
         if (controller.signal.aborted) throw new Error('Đã dừng');
         if (frame !== undefined) cancelAnimationFrame(frame);
+        // Gateway cũ vẫn có thể phát kết quả giả. Giữ tin của người học để
+        // thử lại, không đưa câu trả lời, sửa lỗi hay thẻ giả vào lịch sử.
+        if (done.mock !== false)
+          throw new GatewayRequestError('unavailable', 'Gia sư chưa sẵn sàng', 503, 'llm_busy');
         updateMessages(list =>
           list.map(message =>
             message.id === tutor.id
@@ -195,9 +192,12 @@ export function useConversation() {
                   ...message,
                   text: done.reply,
                   pending: false,
-                  mock: done.mock,
+                  mock: false,
+                  blocks,
                 }
-              : message,
+              : message.id === user.id
+                ? { ...message, correction }
+                : message,
           ),
         );
         if (done.remaining) setRemaining(done.remaining);
