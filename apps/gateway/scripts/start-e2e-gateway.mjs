@@ -14,6 +14,23 @@ if (source.BLOB_DIR || (source.MEDIA_DIR && !source.TTS_AUDIO_DIR)) {
 const port = Number(source.PORT || 4000);
 if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('Cổng E2E không hợp lệ.');
 
+// Các workflow Chăm chỉ/Chuỗi cùng bạn khai báo cờ thử trước khi mở
+// runner. Chỉ cho qua đúng giá trị đã biết; vắng thì dùng mặc định config.
+function testFlag(key) {
+  const value = source[key];
+  if (value !== undefined && value !== 'true' && value !== 'false') {
+    throw new Error(`Cờ E2E ${key} phải là true hoặc false.`);
+  }
+  return value;
+}
+function testPositiveInt(key) {
+  const value = source[key];
+  if (value !== undefined && (!/^[1-9][0-9]*$/.test(value) || !Number.isSafeInteger(Number(value)))) {
+    throw new Error(`Giới hạn E2E ${key} phải là số nguyên dương an toàn.`);
+  }
+  return value;
+}
+
 // Chỉ giữ cấu hình kiểm thử hữu hạn, không kế thừa khóa AI/DB/mail/cloud, kể cả
 // khi module phụ đọc process.env trực tiếp thay vì loadConfig(env).
 const env = {
@@ -21,6 +38,8 @@ const env = {
   CORS_ORIGIN: source.CORS_ORIGIN, AUTH_REQUIRED: 'true',
   BLOB_PROVIDER: 'fs', TTS_PROVIDER: 'none', CONTENT_TTS_PROVIDER: 'none', CONTENT_AI_IMPORT_ENABLED: 'false',
   MAIL_PROVIDER: 'none', PUSH_PROVIDER: 'log', TURN_PROVIDER: 'none', LIVE_CALL_ENABLED: 'false',
+  CHAT_ENABLED: testFlag('CHAT_ENABLED'), DILIGENCE_ENABLED: testFlag('DILIGENCE_ENABLED'),
+  FRIEND_INVITE_RATE_LIMIT_PER_MINUTE: testPositiveInt('FRIEND_INVITE_RATE_LIMIT_PER_MINUTE'),
   APP_VERSIONS_TTL_MS: source.APP_VERSIONS_TTL_MS,
   APP_VERSION_RATE_LIMIT_PER_MINUTE: source.APP_VERSION_RATE_LIMIT_PER_MINUTE,
   AUTH_RATE_LIMIT_PER_MINUTE: source.AUTH_RATE_LIMIT_PER_MINUTE,
