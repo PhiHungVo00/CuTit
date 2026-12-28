@@ -1,5 +1,5 @@
 import { readFile, readdir, realpath, stat } from 'node:fs/promises';
-import { isAbsolute, join, relative, sep } from 'node:path';
+import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { BUNDLED } from '@vietlearning/content';
 import type { BlobStore } from '../blob/BlobStore.js';
 
@@ -8,10 +8,20 @@ export const IMAGE_FILE_RE = /^[a-f0-9]{64}\.(svg|webp)$/;
 /** Đường dẫn thật của `name` nằm trong `dir` (chặn traversal và liên kết trỏ ra ngoài). */
 async function insideDir(dir: string, name: string): Promise<string | null> {
   try {
+    // Chỉ nhận đường dẫn tương đối có thành phần hợp lệ, không phân giải cú pháp đường dẫn lạ.
+    if (isAbsolute(name) || name.includes('\0') || /^[A-Za-z]:/.test(name)) return null;
+    if (name.split(/[\\/]/).some((part) => part === '' || part === '.' || part === '..')) return null;
+
     const root = await realpath(dir);
-    const file = await realpath(join(root, name));
-    const fromRoot = relative(root, file);
-    if (fromRoot === '..' || fromRoot.startsWith(`..${sep}`) || isAbsolute(fromRoot)) return null;
+    const candidate = resolve(root, name);
+    // Kiểm tra biên trên đường dẫn đã chuẩn hóa trước khi tra cứu hệ thống tệp.
+    const fromRoot = relative(root, candidate);
+    if (fromRoot === '..' || fromRoot.startsWith('..' + sep) || fromRoot === '' || isAbsolute(fromRoot)) return null;
+
+    const file = await realpath(candidate);
+    // Vẫn kiểm tra biên trên đường dẫn thật để chặn liên kết trỏ ra ngoài.
+    const realFromRoot = relative(root, file);
+    if (realFromRoot === '..' || realFromRoot.startsWith('..' + sep) || realFromRoot === '' || isAbsolute(realFromRoot)) return null;
     return file;
   } catch {
     return null;
