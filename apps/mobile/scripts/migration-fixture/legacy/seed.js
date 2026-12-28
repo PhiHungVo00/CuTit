@@ -46,6 +46,16 @@ async function seed(mode) {
   try {
     if(location.origin !== 'https://localhost'||!window.Capacitor||typeof Capacitor.nativePromise!=='function')throw Error('origin or plugin');
     const auth={userId:OWNER,refreshToken:TOKEN,recoveryCode:null,kind:'account',providers:[]};
+    if(mode==='retained-cache'||mode==='auth-only'){
+      // Old Web storage is not owner-scoped for these keys. Simulate an actual A session
+      // leaving drafts, then B replacing auth/owned sync below without touching them.
+      const oldA={...auth,userId:OTHER,refreshToken:'synthetic-prior-owner-fixture-refresh'};
+      await Capacitor.nativePromise('Preferences','set',{key:'becutit.auth',value:JSON.stringify(oldA)});
+      const prior=await Capacitor.nativePromise('Preferences','get',{key:'becutit.auth'});
+      if(prior?.value!==JSON.stringify(oldA))throw Error('fixture prior owner');
+      localStorage.setItem('cutit:phien-do:v1:bai:u0al1',JSON.stringify({fp:'synthetic-A-lesson-fingerprint',seedKey:'u0al1',answers:['synthetic-A-lesson-answer'],at:1}));
+      localStorage.setItem('cutit:phien-do:v1:kiem-tra:u1',JSON.stringify({fp:'synthetic-A-test-fingerprint',seedKey:'u1-test-3',answers:['synthetic-A-test-answer'],at:2}));
+    }
     await Capacitor.nativePromise('Preferences','set',{key:'becutit.auth',value:JSON.stringify(auth)});
     const checked=await Capacitor.nativePromise('Preferences','get',{key:'becutit.auth'});
     if(checked?.value!==JSON.stringify(auth))throw Error('real Preferences plugin');

@@ -77,7 +77,6 @@ export function FriendsPanel({
   const [busy, setBusyState] = useState<string | null>(null);
   const busyRef = useRef(false);
   const [msg, setMsg] = useState<Msg>(null);
-  const [shared, setShared] = useState(false);
   const alive = useRef(true);
   const reqIdRef = useRef(0);
 
@@ -103,7 +102,6 @@ export function FriendsPanel({
     const unsubscribe = session.onUserChange(() => {
       if (!alive.current) return;
       setMsg(null);
-      setShared(false);
       setCode('');
       setData(null);
       setLoad('loading');
@@ -192,10 +190,7 @@ export function FriendsPanel({
 
   const handleShareCode = async (inviteCode: string) => {
     try {
-      const result = await Share.share({ message: inviteCode });
-      if (alive.current && result.action === Share.sharedAction) {
-        setShared(true);
-      }
+      await Share.share({ message: inviteCode });
     } catch {
       // Người dùng huỷ hoặc thiết bị không chia sẻ được.
     }
@@ -347,7 +342,7 @@ export function FriendsPanel({
                 </Text>
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel={shared ? t('copied') : t('copy')}
+                  accessibilityLabel={t('shareInviteCode')}
                   onPress={() => void handleShareCode(data.invite!.code)}
                   style={({ pressed }) => [
                     styles.quietBlock,
@@ -355,7 +350,7 @@ export function FriendsPanel({
                   ]}
                 >
                   <Text style={styles.quietBtnText}>
-                    {shared ? t('copied') : t('copy')}
+                    {t('shareInviteCode')}
                   </Text>
                 </Pressable>
               </View>
@@ -367,7 +362,6 @@ export function FriendsPanel({
               accessibilityState={{ disabled: busy !== null }}
               onPress={() =>
                 void run('invite', async () => {
-                  setShared(false);
                   await api.invite();
                   return null;
                 })

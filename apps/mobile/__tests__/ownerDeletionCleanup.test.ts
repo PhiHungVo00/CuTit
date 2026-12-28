@@ -195,6 +195,18 @@ test('confirmed owner cleanup deletes only exact immutable verified RN compatibi
  expect(bridge.stageAuth).not.toHaveBeenCalled();expect(bridge.complete).not.toHaveBeenCalled();
  expect(mockValues.has(key)).toBe(false);expect(mockValues.get(migrationKey)).toBe(journalRaw);
 });
+test('confirmed deletion with count-only unknown draft metadata erases only compatible owner copy, not original or journal',async()=>{
+ const {key,journal}=seedArchive(a);
+ const originalKey='cutit:phien-do:v1:bai:u0al1',original='synthetic unknown A original';
+ const raw=JSON.stringify({owner:a,sourceDigest,retained:['unowned-draft-original'],archive:{unownedRetained:{chat:true,feedback:true,socialCount:2,draftCount:2}}});
+ mockValues.set(originalKey,original);mockValues.set(key,raw);
+ const journalRaw=JSON.stringify({...journal,targets:{...journal.targets,[key]:digest(raw)},unownedRetained:{...journal.unownedRetained,draftCount:2}});
+ mockValues.set(migrationKey,journalRaw);
+ mockLegacyRead.mockResolvedValueOnce({status:'complete',ownerId:a,retainedChatHistory:true,retainedFeedbackDraft:true,retainedUnownedSocialCount:2,retainedUnownedDraftCount:2});
+ await prepareOwnerDeletion(owner(a));await confirmAndClearOwnerDeletion(ctx(a));
+ expect(mockValues.has(key)).toBe(false);expect(mockValues.get(originalKey)).toBe(original);
+ expect(mockValues.get(migrationKey)).toBe(journalRaw);
+});
 test.each([
  ['stored archive owner differs',(x:ReturnType<typeof seedArchive>)=>seedArchive(a,b)],
  ['tampered raw target bytes',(x:ReturnType<typeof seedArchive>)=>mockValues.set(x.key,x.raw+' ')],
@@ -206,6 +218,7 @@ test.each([
  ['native owner differs',()=>mockLegacyRead.mockResolvedValueOnce({status:'complete',ownerId:b})],
  ['native incomplete',()=>mockLegacyRead.mockResolvedValueOnce({status:'ready',ownerId:a,legacy:{fixture:'untrusted synthetic source'}})],
  ['native retention count differs',()=>mockLegacyRead.mockResolvedValueOnce({status:'complete',ownerId:a,retainedChatHistory:true,retainedFeedbackDraft:true,retainedUnownedSocialCount:3})],
+ ['native unknown draft count differs',()=>mockLegacyRead.mockResolvedValueOnce({status:'complete',ownerId:a,retainedChatHistory:true,retainedFeedbackDraft:true,retainedUnownedSocialCount:2,retainedUnownedDraftCount:1})],
 ])('archive proof %s retains exact bytes and actual cleanup stays unresolved',async(_label,mutate)=>{
  const x=seedArchive(a);mutate(x);
  const before=mockValues.get(x.key),journalBefore=mockValues.get(migrationKey);

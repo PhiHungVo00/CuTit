@@ -144,10 +144,13 @@ jobs:
             "$BT/zipalign" -f -P 16 4 "$IN/$f.apk" "$OUT/$f-aligned.apk" >/dev/null 2>&1 || fail "$f APK zipalign failed"
             "$BT/apksigner" sign --ks "$KEY" --ks-key-alias fixture --ks-pass env:FIXTURE_PASS --key-pass env:FIXTURE_PASS \
               --out "$OUT/$f.apk" "$OUT/$f-aligned.apk" >/dev/null 2>&1 || fail "$f APK signing failed"
-            verified=$("$BT/apksigner" verify --print-certs "$OUT/$f.apk" 2>/dev/null) || fail "$f APK signature verification failed"
-            signer_count=$(printf '%s\n' "$verified" | sed -n 's/^Signer #[0-9][0-9]* certificate SHA-256 digest: //p' | wc -l) || fail "$f APK signer count unreadable"
-            [[ "$signer_count" -eq 1 ]] || fail "$f APK does not have exactly one signer"
-            actual_cert=$(printf '%s\n' "$verified" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p') || fail "$f APK signer fingerprint unreadable"
+            verified=$("$BT/apksigner" verify --verbose --print-certs "$OUT/$f.apk" 2>/dev/null) || fail "$f APK signature verification failed"
+            signer_count=$(printf '%s\n' "$verified" | sed -n 's/^Number of signers: //p') || fail "$f APK signer count unreadable"
+            [[ "$signer_count" == 1 ]] || fail "$f APK does not have exactly one signer"
+            # Build Tools 37 shows the signature scheme instead of numbering the signer.
+            cert_count=$(printf '%s\n' "$verified" | awk '/ certificate SHA-256 digest: / { n++ } END { print n+0 }') || fail "$f APK signer fingerprints unreadable"
+            [[ "$cert_count" == 1 ]] || fail "$f APK does not have exactly one signer certificate"
+            actual_cert=$(printf '%s\n' "$verified" | sed -nE 's/^(Signer #1|V2 Signer:|V3\.0 Signer:) certificate SHA-256 digest: //p') || fail "$f APK signer fingerprint unreadable"
             [[ "$actual_cert" =~ ^[a-f0-9]{64}$ ]] || fail "$f APK signer fingerprint malformed"
             test "$actual_cert" = "$expected_cert" || fail "$f APK signer fingerprint mismatch"
             echo "Fixture signing: $f APK verified with one expected ephemeral signer"

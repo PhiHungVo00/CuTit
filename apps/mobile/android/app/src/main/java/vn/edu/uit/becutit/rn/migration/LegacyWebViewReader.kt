@@ -112,7 +112,7 @@ internal class LegacyWebViewReader(private val context: Context) {
           const origin = ${JSONObject.quote(LegacyMigrationPolicy.ORIGIN)};
           const owner = ${owner?.let { JSONObject.quote(it) } ?: "null"};
           const keys = ${JSONArray(LegacyMigrationPolicy.fixedKeys)};
-          const draftPattern = new RegExp(${JSONObject.quote(LegacyMigrationPolicy.DRAFT_PATTERN)});
+          const draftPrefix = ${JSONObject.quote(LegacyMigrationPolicy.DRAFT_PREFIX)};
           const maxKeys = ${LegacyMigrationPolicy.MAX_KEYS};
           const maxValue = ${LegacyMigrationPolicy.MAX_VALUE_CHARS};
           const maxTotal = ${LegacyMigrationPolicy.MAX_TOTAL_CHARS};
@@ -154,7 +154,7 @@ internal class LegacyWebViewReader(private val context: Context) {
           (async function () {
             try {
               const values = Object.create(null);
-              let total = 0, any = false;
+              let total = 0, any = false, retainedUnownedDraftCount = 0;
               function readKey(key) {
                 const raw = localStorage.getItem(key);
                 if (raw === null) return;
@@ -167,7 +167,10 @@ internal class LegacyWebViewReader(private val context: Context) {
               keys.forEach(readKey);
               for (let i = 0; i < localStorage.length; ++i) {
                 const key = localStorage.key(i);
-                if (key && draftPattern.test(key)) readKey(key);
+                // Stored lesson/test drafts survive owner switches and have no immutable owner.
+                // Count namespace entries by name only, including malformed/expired entries;
+                // never invoke getItem for them, decode them, or send their names/values.
+                if (key && key.startsWith(draftPrefix)) ++retainedUnownedDraftCount;
               }
               const generic = localStorage.getItem('becutit.social.outbox') !== null;
               // Feedback draft has no owner field: only presence, never its contents in native or RN.
@@ -175,7 +178,8 @@ internal class LegacyWebViewReader(private val context: Context) {
               const social = await readDatabase('becutit-social',['outbox'],owner === null ? null : 'items:' + owner);
               const chats = await readDatabase('becutit.chat',['conversations','messages'],null);
               output({ok:true, values, any, retainedSocialPending:social.pending,
-                retainedUnownedSocial:generic || social.unowned, retainedChatHistory:chats.unowned, retainedFeedbackDraft});
+                retainedUnownedSocial:generic || social.unowned, retainedChatHistory:chats.unowned,
+                retainedFeedbackDraft, retainedUnownedDraftCount});
             } catch (_) { output({ok:false}); }
           })();
         })(); true;

@@ -54,6 +54,7 @@ jobs:
     outputs:
       go: ${{ steps.diff.outputs.go }}
       version: ${{ steps.diff.outputs.version }}
+      mode: ${{ steps.diff.outputs.mode }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -73,6 +74,8 @@ jobs:
           if [ "$(git rev-parse origin/main)" != "$SHA" ]; then echo "go=false" >> "$GITHUB_OUTPUT"; exit 0; fi
           curl -fsS --retry 3 "$LANDING_SITE_ORIGIN/apk/app-versions.json" -o live.json
           curl -fsS --retry 3 "$LANDING_SITE_ORIGIN/apk/ban-dang-chay.txt" -o commit.txt
+          MODE=$(node apps/host-shell/scripts/release-plan.mjs mode --live live.json)
+          echo "mode=$MODE" >> "$GITHUB_OUTPUT"
           OLD=$(tr -d '\r\n' < commit.txt)
           [[ "$OLD" =~ ^[0-9a-f]{40}$ ]]
           if git diff --quiet "$OLD" "$SHA" -- apps packages pnpm-lock.yaml .github/workflows/phat-hanh.yml ':!apps/gateway' ':!**/*.md' ':!apps/*/e2e' ':!apps/*/test'; then
@@ -100,6 +103,7 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
           cache: pnpm
       - uses: actions/setup-java@v4
+        if: needs.plan.outputs.mode == 'legacy'
         with:
           distribution: temurin
           java-version: 21
@@ -112,8 +116,11 @@ jobs:
       - name: Đặt phiên bản
         env:
           VERSION: ${{ needs.plan.outputs.version }}
+          MODE: ${{ needs.plan.outputs.mode }}
         run: |
+          set -euo pipefail
           curl -fsS --retry 3 "$LANDING_SITE_ORIGIN/apk/app-versions.json" -o live.json
+          test "$(node apps/host-shell/scripts/release-plan.mjs mode --live live.json)" = "$MODE"
           test "$(node apps/host-shell/scripts/release-plan.mjs plan --live live.json)" = "$VERSION"
       - name: Dựng web app và quản trị
         run: pnpm exec turbo run build --filter=@vietlearning/host-shell... --filter=@vietlearning/admin... --env-mode=loose
@@ -121,10 +128,12 @@ jobs:
           NODE_ENV: production
       # Thiếu cấu hình thì dừng: APK vẫn dựng được nhưng người dùng không nhận thông báo khi đóng app
       - name: Đặt cấu hình thông báo đẩy
+        if: needs.plan.outputs.mode == 'legacy'
         env:
           GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
         run: node apps/host-shell/scripts/google-services.mjs
       - name: Dựng APK chưa ký
+        if: needs.plan.outputs.mode == 'legacy'
         env:
           NODE_ENV: production
         run: |
@@ -145,6 +154,7 @@ jobs:
           if-no-files-found: error
           retention-days: 3
       - uses: actions/upload-artifact@v4
+        if: needs.plan.outputs.mode == 'legacy'
         with:
           name: apk-chua-ky
           path: apps/host-shell/android/app/build/outputs/apk/apk/release/app-apk-release-unsigned.apk
@@ -153,6 +163,7 @@ jobs:
 
   sign:
     needs: [plan, build]
+    if: needs.plan.outputs.mode == 'legacy'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment: phat-hanh
@@ -217,7 +228,12 @@ jobs:
           retention-days: 30
 
   deploy:
-    needs: [plan, sign]
+    needs: [plan, build, sign]
+    if: >-
+      always() && !cancelled() && needs.plan.result == 'success' &&
+      needs.plan.outputs.go == 'true' && needs.build.result == 'success' &&
+      ((needs.plan.outputs.mode == 'legacy' && needs.sign.result == 'success') ||
+      (needs.plan.outputs.mode == 'rn' && needs.sign.result == 'skipped'))
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: phat-hanh
@@ -238,11 +254,13 @@ jobs:
           name: web
           path: web
       - uses: actions/download-artifact@v4
+        if: needs.plan.outputs.mode == 'legacy'
         with:
           name: apk-da-ky
           path: ra
       - run: pnpm install --frozen-lockfile
       - name: Dựng trang giới thiệu kèm APK
+        if: needs.plan.outputs.mode == 'legacy'
         env:
           SHA: ${{ github.event.workflow_run.head_sha }}
         run: |
@@ -257,6 +275,53 @@ jobs:
           OLD=$(node -p "require('./live.json').apk.apkFile.url")
           case "$OLD" in "$LANDING_SITE_ORIGIN"/apk/*.apk) curl -fsS --retry 3 "$OLD" -o "$D/$(basename "$OLD")";; esac
           grep -q "$(basename "$(ls ra/*.apk)")" apps/landing/dist/tai-apk/index.html
+
+      # Hai receipt thật mới bật nhánh này; không dựng, ký hay tải bản Capacitor mới lên.
+      - name: Kiểm release RN bất biến và giữ APK Android 6
+        if: needs.plan.outputs.mode == 'rn'
+        env:
+          SHA: ${{ github.event.workflow_run.head_sha }}
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: |
+          set -euo pipefail
+          PLAN=apps/host-shell/scripts/release-plan.mjs
+          RN=apps/landing/rn-release.json
+          LEGACY=apps/landing/legacy-apk-release.json
+          mkdir -p ra
+          curl -fsS --retry 3 "$LANDING_SITE_ORIGIN/apk/app-versions.json" -o live.json
+          test "$(node "$PLAN" mode --live live.json)" = rn
+          test "$(node "$PLAN" plan --live live.json)" = "$VERSION"
+          RN_VERSION=$(node -p "require('./$RN').version")
+          RN_URL=$(node -p "require('./$RN').url")
+          LEGACY_URL=$(node -p "require('./$LEGACY').url")
+          LEGACY_NAME=$(basename "$LEGACY_URL")
+          # Sau cutover, giữ đúng receipt bản Android 6 công khai trước đó. Không cho bản cũ mới hơn thay thế.
+          if [ "$(node -p "require('./live.json').apk.apkFile === null")" = true ]; then
+            curl -fsS --retry 3 "$LANDING_SITE_ORIGIN/apk/legacy-apk-release.json" -o legacy-live.json
+            cmp "$LEGACY" legacy-live.json
+          fi
+          curl -fsS --retry 3 --proto '=https' --max-time 45 \
+            "https://api.github.com/repos/PhiHungVo00/CuTit/releases/tags/rn-v$RN_VERSION" -o rn-github.json
+          node "$PLAN" verify-release --live live.json --release rn-github.json
+          # Không đưa APK RN > giới hạn mỗi tệp Pages vào dist. Kiểm đúng bytes/hash trước khi đăng link.
+          curl -fsSL --retry 3 --proto '=https' --proto-redir '=https' --max-redirs 5 --max-filesize 2147483647 --max-time 300 "$RN_URL" -o "$RUNNER_TEMP/becutit-rn.apk"
+          curl -fsS --retry 3 --proto '=https' --max-filesize 26214400 --max-time 120 "$LEGACY_URL" -o "ra/$LEGACY_NAME"
+          verify_file() {
+            local file="$1" receipt="$2"
+            test "$(wc -c < "$file" | tr -d ' ')" = "$(node -p "require('./$receipt').bytes")"
+            echo "$(node -p "require('./$receipt').sha256")  $file" | sha256sum -c -
+          }
+          verify_file "$RUNNER_TEMP/becutit-rn.apk" "$RN"
+          verify_file "ra/$LEGACY_NAME" "$LEGACY"
+          node "$PLAN" metadata --live live.json --version "$VERSION" --out ra/app-versions.json
+          LANDING_RN_MODE=1 LANDING_APK_FILE="$PWD/$RN" LANDING_LEGACY_APK_FILE="$PWD/$LEGACY" pnpm exec turbo run build --filter=@vietlearning/landing... --env-mode=loose --force
+          D=apps/landing/dist/apk
+          mkdir -p "$D"
+          cp "ra/$LEGACY_NAME" ra/app-versions.json "$RN" "$LEGACY" "$D/"
+          echo "$SHA" > "$D/ban-dang-chay.txt"
+          grep -Fq "$RN_URL" apps/landing/dist/tai-apk/index.html
+          grep -Fq "$LEGACY_URL" apps/landing/dist/tai-apk/index.html
+
       # App trước, trang tải sau: điện thoại chỉ được báo khi mọi thứ đã lên
       - name: Đăng lên Cloudflare Pages
         env:
@@ -270,6 +335,7 @@ jobs:
           dang web/admin/dist becutit-admin
           dang apps/landing/dist becutit-landing
       - name: Kiểm bản đã đăng
+        if: needs.plan.outputs.mode == 'legacy'
         env:
           VERSION: ${{ needs.plan.outputs.version }}
         run: |
@@ -315,3 +381,40 @@ jobs:
           fi
           curl -fsS -o /dev/null "$LANDING_APP_ORIGIN/"
           echo "Đã phát hành $VERSION" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Kiểm Web và hai kênh RN đã đăng
+        if: needs.plan.outputs.mode == 'rn'
+        env:
+          SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+          KHOP=0
+          for i in $(seq 1 30); do
+            T=$(date +%s)
+            if curl -fsS -H "Cache-Control: no-cache" "$LANDING_SITE_ORIGIN/apk/app-versions.json?t=$T-$i" -o song.json &&
+               curl -fsS -H "Cache-Control: no-cache" "$LANDING_SITE_ORIGIN/apk/ban-dang-chay.txt?t=$T-$i" -o marker.txt &&
+               [ "$(tr -d '\r\n' < marker.txt)" = "$SHA" ] &&
+               node -e "require('node:assert/strict').deepEqual(require('./song.json'), require('./ra/app-versions.json'))"; then
+              KHOP=1
+              break
+            fi
+            sleep 10
+          done
+          test "$KHOP" = 1
+          LEGACY=apps/landing/legacy-apk-release.json
+          RN=apps/landing/rn-release.json
+          LEGACY_URL=$(node -p "require('./$LEGACY').url")
+          RN_URL=$(node -p "require('./$RN').url")
+          curl -fsS --retry 3 -H "Cache-Control: no-cache" "$LANDING_SITE_ORIGIN/apk/rn-release.json" -o rn-song.json
+          curl -fsS --retry 3 -H "Cache-Control: no-cache" "$LANDING_SITE_ORIGIN/apk/legacy-apk-release.json" -o legacy-song.json
+          cmp "$RN" rn-song.json
+          cmp "$LEGACY" legacy-song.json
+          curl -fsS --retry 3 --max-filesize 26214400 "$LEGACY_URL" -o legacy-song.apk
+          test "$(wc -c < legacy-song.apk | tr -d ' ')" = "$(node -p "require('./$LEGACY').bytes")"
+          echo "$(node -p "require('./$LEGACY').sha256")  legacy-song.apk" | sha256sum -c -
+          # Release bất biến đã được kiểm trước khi đăng; xác nhận link tải thật trong trang công khai.
+          curl -fsS "$LANDING_SITE_ORIGIN/tai-apk" -o trang-song.html
+          grep -Fq "$RN_URL" trang-song.html
+          grep -Fq "$LEGACY_URL" trang-song.html
+          curl -fsS -o /dev/null "$LANDING_APP_ORIGIN/"
+          echo "Đã đăng Web; giữ đúng bản RN và APK Android 6 đã kiểm" >> "$GITHUB_STEP_SUMMARY"

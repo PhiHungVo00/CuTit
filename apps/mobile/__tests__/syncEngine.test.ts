@@ -1129,3 +1129,171 @@ test('same owner with divergent unproven local fingerprint is retained on confir
  expect(mockClearLocalChatHistory).toHaveBeenCalledWith('owner-a');expect(mockResetLearningState).not.toHaveBeenCalled();
  expect(sync.getSyncStatus().pending).toBe(1);
 });
+
+type P0Attempt = { skill: string; itemRef: string; correct: boolean; at: string; score?: number };
+const attemptsFixture = (attempts: P0Attempt[]): LearningFixture =>
+  ({ ...emptyLearning(), attempts: attempts as unknown as LearningFixture['attempts'] });
+const attemptAt = '2026-12-28T11:00:00.000Z';
+const attempt = (itemRef: string, correct: boolean, score: number): P0Attempt =>
+  ({ skill: 'drill', itemRef, correct, score, at: attemptAt });
+const wireAttempt = ({ itemRef: _itemRef, ...wire }: P0Attempt) => wire;
+
+test('P0 attempt merge preserves distinct marks at the same timestamp and maximum exact multiplicity', async () => {
+  const local = [attempt('local-false', false, 25), attempt('local-a', true, 75), attempt('local-b', true, 75)];
+  mockLearning.mockResolvedValue(attemptsFixture(local));
+  const disk = savedOwner('test', []);
+  mockGet.mockResolvedValueOnce(JSON.stringify({ ...disk, shadow: { ...disk.shadow, attemptCursor: attemptAt } }));
+  const remote = [wireAttempt(local[0]), wireAttempt(local[1]), wireAttempt(local[1]), wireAttempt(local[1]), wireAttempt(attempt('remote', true, 90))];
+  const response = { ...responseFor('test', []), snapshot: { ...responseFor('test', []).snapshot, attempts: remote } };
+  mockRequest.mockResolvedValue(response);
+  const sync = loadSync();
+  await expect(sync.flush({ pull: true })).resolves.toBe(true);
+  expect(mockRequest.mock.calls[0][1].body.events).toEqual([]);
+  const merged = (await mockLearning()).attempts as P0Attempt[];
+  expect(merged.map(wireAttempt)).toEqual([wireAttempt(local[0]), wireAttempt(local[1]), wireAttempt(local[1]), wireAttempt(local[1]), wireAttempt(attempt('remote', true, 90))]);
+  expect(merged.slice(0, 3).map(x => x.itemRef)).toEqual(local.map(x => x.itemRef));
+  await expect(sync.flush({ pull: true })).resolves.toBe(true);
+  expect(mockRequest.mock.calls.map(c => c[1].body.events)).toEqual([[], []]);
+  expect((await mockLearning()).attempts).toEqual(merged);
+});
+
+test('P0 a genuine identical same-time attempt after a pull receives exactly one new UUID', async () => {
+  const one = attempt('earlier', true, 80), two = attempt('new-local-item', true, 80);
+  mockLearning.mockResolvedValue(attemptsFixture([one]));
+  const disk = savedOwner('test', []);
+  mockGet.mockResolvedValueOnce(JSON.stringify({ ...disk, shadow: { ...disk.shadow, attemptCursor: attemptAt } }));
+  const res = responseFor('test', []);
+  mockRequest.mockResolvedValueOnce({ ...res, snapshot: { ...res.snapshot, attempts: [wireAttempt(one)] } });
+  const sync = loadSync();
+  await expect(sync.flush({ pull: true })).resolves.toBe(true);
+  expect(mockRequest.mock.calls[0][1].body.events).toEqual([]);
+  mockLearning.mockResolvedValue(attemptsFixture([one, two]));
+  mockRequest.mockImplementationOnce(async (_url, opts: SyncRequest) => ({
+    ...res, accepted: (opts.body.events as { clientEventId: string }[]).map(e => e.clientEventId),
+    snapshot: { ...res.snapshot, attempts: [wireAttempt(one), wireAttempt(two)] },
+  }));
+  await expect(sync.flush({ pull: true })).resolves.toBe(true);
+  expect(mockRequest.mock.calls[1][1].body.events).toEqual([expect.objectContaining({
+    type: 'attempt.add', clientEventId: expect.any(String), attempt: wireAttempt(two),
+  })]);
+  expect((await mockLearning()).attempts).toEqual([one, two]);
+  expect(lastRecord().outbox).toEqual([]);
+});
+
+test('P0 full outbox never drops old UUIDs; partial real XP delta survives offline restart and drains after ACK', async () => {
+  const oldDay = '2026-12-25', newDay = '2026-12-26';
+  const old = Array.from({ length: 4999 }, (_, i) => ({
+    type: 'xp.add', clientEventId: '11111111-1111-4111-8111-' + String(i).padStart(12, '0'),
+    at: '2026-12-25T00:00:00.000Z', source: 'path', amount: 1, day: oldDay,
+  }));
+  const disk = savedOwner('test', old);
+  const local = { ...emptyLearning(), xpByDay: { [oldDay]: 4999, [newDay]: 1500 } };
+  mockLearning.mockResolvedValue(local);
+  mockGet.mockResolvedValueOnce(JSON.stringify({ ...disk, progressShadow: { ...disk.progressShadow, xpByDay: { [oldDay]: 4999 } } }));
+  mockRequest.mockRejectedValueOnce(Object.assign(new Error('offline'), { kind: 'offline' }));
+  let sync = loadSync();
+  await expect(sync.flush({ pull: true })).resolves.toBe(false);
+  const persisted = lastRecord();
+  expect(persisted.outbox).toHaveLength(5000);
+  expect(persisted.outbox.slice(0, 4999)).toEqual(old);
+  const firstNew = persisted.outbox.at(-1);
+  expect(firstNew).toMatchObject({ type: 'xp.add', day: newDay, amount: 1000 });
+  expect(persisted.progressShadow.xpByDay[newDay]).toBe(1000);
+  expect(mockRequest.mock.calls[0][1].body.events).toEqual(old.slice(0, 200));
+
+  mockGet.mockResolvedValueOnce(JSON.stringify(persisted));
+  type XpEvent = { clientEventId: string; type: string; day: string; amount: number };
+  const sent: XpEvent[] = [];
+  const server: Record<string, number> = {};
+  mockRequest.mockImplementation(async (_url, options: SyncRequest) => {
+    const events = options.body.events as XpEvent[];
+    expect(events.length).toBeLessThanOrEqual(200);
+    for (const e of events) {
+      expect(e.type).toBe('xp.add');
+      sent.push(e);
+      server[e.day] = (server[e.day] ?? 0) + e.amount;
+    }
+    const res = responseFor('test', events.map(e => e.clientEventId));
+    return { ...res, snapshot: { ...res.snapshot, xp: { byDay: { ...server } } } };
+  });
+  sync = loadSync();
+  await expect(sync.flush({ pull: true })).resolves.toBe(true);
+  expect(sent.slice(0, 4999)).toEqual(old);
+  expect(sent[4999]).toEqual(firstNew);
+  expect(sent[5000]).toMatchObject({ type: 'xp.add', day: newDay, amount: 500 });
+  expect(sent).toHaveLength(5001);
+  expect(new Set(sent.map(e => e.clientEventId)).size).toBe(5001);
+  expect(server).toEqual(local.xpByDay);
+  expect((await mockLearning()).xpByDay).toEqual(local.xpByDay);
+  expect(lastRecord().progressShadow.xpByDay).toEqual(local.xpByDay);
+  expect(lastRecord().outbox).toEqual([]);
+});
+
+test('P0 a local XP delta and identical attempt during a pull are not swallowed by larger remote progress', async () => {
+  const day = '2026-12-28';
+  const one = attempt('existing-local', true, 80), two = attempt('late-local', true, 80);
+  const local = { ...attemptsFixture([one]), xpByDay: { [day]: 10 } };
+  mockLearning.mockResolvedValue(local);
+  const disk = savedOwner('test', []);
+  mockGet.mockResolvedValueOnce(JSON.stringify({ ...disk, shadow: { ...disk.shadow, attemptCursor: attemptAt },
+    progressShadow: { ...disk.progressShadow, xpByDay: local.xpByDay } }));
+  const response = responseFor('test', []);
+  // The server has an extra matching attempt from another device. This new
+  // local occurrence was not part of the empty request and must remain distinct.
+  mockRequest.mockImplementationOnce(async () => {
+    mockLearning.mockResolvedValue({ ...attemptsFixture([one, two]), xpByDay: { [day]: 15 } });
+    return { ...response, snapshot: { ...response.snapshot, xp: { byDay: { [day]: 20 } },
+      attempts: [wireAttempt(one), wireAttempt(one)] } };
+  }).mockImplementationOnce(async (_url, opts: SyncRequest) => ({
+    ...response, accepted: (opts.body.events as { clientEventId: string }[]).map(e => e.clientEventId),
+    snapshot: { ...response.snapshot, xp: { byDay: { [day]: 25 } },
+      attempts: [wireAttempt(one), wireAttempt(one), wireAttempt(one)] },
+  }));
+  const sync = loadSync();
+  await expect(sync.flush({ pull: true })).resolves.toBe(true);
+  expect(mockRequest.mock.calls[0][1].body.events).toEqual([]);
+  expect(mockRequest.mock.calls[1][1].body.events).toEqual([
+    expect.objectContaining({ type: 'attempt.add', clientEventId: expect.any(String), attempt: wireAttempt(two) }),
+    expect.objectContaining({ type: 'xp.add', clientEventId: expect.any(String), amount: 5, day }),
+  ]);
+  const merged = await mockLearning();
+  expect(merged.xpByDay).toEqual({ [day]: 25 });
+  expect((merged.attempts as P0Attempt[]).map(x => x.itemRef)).toEqual(['existing-local', 'late-local', 'drill']);
+  expect(lastRecord().outbox).toEqual([]);
+  expect(lastRecord().progressShadow.xpByDay).toEqual({ [day]: 25 });
+});
+
+test('P0 a bounded full remote attempt history cannot trim a genuine unsent local attempt before it is queued', async () => {
+  const late = attempt('local-old-time', true, 95);
+  const disk = savedOwner('test', []);
+  mockGet.mockResolvedValueOnce(JSON.stringify(disk));
+  const remote = Array.from({ length: 1000 }, (_, i) => ({
+    ...wireAttempt(late), at: new Date(Date.parse(attemptAt) + (i + 1) * 1000).toISOString(),
+  }));
+  const response = responseFor('test', []);
+  mockRequest.mockImplementationOnce(async () => {
+    mockLearning.mockResolvedValue(attemptsFixture([late]));
+    return { ...response, snapshot: { ...response.snapshot, attempts: remote } };
+  }).mockImplementationOnce(async (_url, opts: SyncRequest) => ({
+    ...response, accepted: (opts.body.events as { clientEventId: string }[]).map(e => e.clientEventId),
+    snapshot: { ...response.snapshot, attempts: remote },
+  }));
+  const sync = loadSync();
+  await expect(sync.flush({ pull: true })).resolves.toBe(true);
+  expect(mockRequest.mock.calls[1][1].body.events).toEqual([
+    expect.objectContaining({ type: 'attempt.add', clientEventId: expect.any(String), attempt: wireAttempt(late) }),
+  ]);
+  expect((await mockLearning()).attempts).toHaveLength(1000);
+  expect(lastRecord().outbox).toEqual([]);
+});
+
+test('P0 malformed multiplicity shadow fails closed without replay or overwriting durable state', async () => {
+  const disk = savedOwner('test', []);
+  const malformed = JSON.stringify({ ...disk, shadow: { ...disk.shadow, attemptCounts: { invalid: 1234 } } });
+  mockGet.mockResolvedValueOnce(malformed);
+  const sync = loadSync();
+  await expect(sync.flush({ pull: true })).resolves.toBe(false);
+  expect(sync.getSyncStatus()).toMatchObject({ ready: false, error: 'storage-read' });
+  expect(mockSet).not.toHaveBeenCalled();
+  expect(mockRequest).not.toHaveBeenCalled();
+});

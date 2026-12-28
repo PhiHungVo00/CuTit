@@ -8,12 +8,7 @@ import { sha256 } from '@noble/hashes/sha256';
 import { bytesToHex } from '@noble/hashes/utils';
 import { Buffer } from 'buffer';
 import { SyncEventSchema, SyncCardSchema, SyncAttemptSchema } from '@vietlearning/contracts/api/account';
-import { getContentSource, getCourse, findLesson, lessonSupported, testOutSupported } from '../../../../packages/content/src/source';
-import type { ExerciseRef } from '../../../../packages/content/src/course/course';
-import { withTeachCards } from '../lesson/buildExercise';
-import { refKey, isCard, validLegacyTestSeed } from '../lesson/lessonSession';
 import { prepareLegacySocialOutbox } from '../friends/socialOutboxStore';
-import release from '../../../../packages/content/src/data/release.json';
 
 export const TARGETS = {
   learning: 'cutit_rn_learning_v1', sync: 'cutit_rn_sync_v1',
@@ -26,8 +21,7 @@ const FIXED_KEYS = new Set([
   'becutit.learner', 'becutit.progress', 'becutit.device', 'becutit.sync',
   'becutit.welcome', 'becutit.learner-tour', 'becutit.theme', 'becutit.toneGym',
 ]);
-const DRAFT_PREFIX = 'cutit:phien-do:v1:';
-const DRAFT_KEY = /^cutit:phien-do:v1:(bai|kiem-tra):[A-Za-z0-9_-]{1,80}$/;
+export const MAX_RETAINED_DRAFT_COUNT = 2_147_483_647; // native Int count of keys, never their values
 const OWNER = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const LIMIT = 1_900_000; // bảo toàn: không thử ghi một ô quá lớn của SQLite.
 export type Source = {
@@ -38,11 +32,12 @@ export type Source = {
   authOnly?: boolean;
   retainedChatHistory?: boolean;
   retainedFeedbackDraft?: boolean;
+  retainedUnownedDraftCount?: number;
   /** Chỉ các hàng IDB đúng owner; thông tin vô chủ là số bản ghi do native chứng minh. */
   legacySocialOutbox?: unknown;
 };
 /** Chỉ metadata có/không (và số pending được native chứng minh), tuyệt đối không nội dung vô chủ. */
-export type RetainedNotice = { chat?: true; feedback?: true; socialCount?: number };
+export type RetainedNotice = { chat?: true; feedback?: true; socialCount?: number; draftCount?: number };
 export class LegacyMapError extends Error {
   constructor(readonly reason: string) { super(reason); this.name = 'LegacyMapError'; }
 }
@@ -154,9 +149,12 @@ function assertSource(source: Source) {
       Array.isArray(source.legacy)) fail('legacy-owner-unknown');
   if ([source.retainedChatHistory,source.retainedFeedbackDraft,source.authOnly]
     .some(v=>v!==undefined&&typeof v!=='boolean')) fail('legacy-invalid-data');
+  const drafts = source.retainedUnownedDraftCount;
+  if (drafts!==undefined&&(!Number.isSafeInteger(drafts)||drafts<0||drafts>MAX_RETAINED_DRAFT_COUNT))
+    fail('legacy-invalid-data');
   if (source.authOnly && (source.retainedChatHistory || source.retainedFeedbackDraft || source.legacySocialOutbox!==undefined)) fail('legacy-owner-unconfirmed');
   const entries = Object.entries(source.legacy);
-  if (entries.length > 128 || entries.some(([k,v]) => (!FIXED_KEYS.has(k) && !DRAFT_KEY.test(k)) ||
+  if (entries.length > 128 || entries.some(([k,v]) => !FIXED_KEYS.has(k) ||
       typeof v !== 'string' || v.length > 2_000_000) ||
       entries.reduce((n,[,v]) => n + v.length, 0) > 4_000_000) fail('legacy-invalid-data');
 }
@@ -164,83 +162,10 @@ const toProfile = (p: z.infer<typeof profile>) => {
   const { skipIntro: _, ...mapped } = p;
   return mapped;
 };
-const draftEntry = z.object({ ref: z.unknown(), key, slot: count, attempt: z.number().int().min(1).max(3) }).strict();
-const storyScore = z.object({ correct: count, total: count, passed: z.boolean() }).passthrough().refine(v=>v.correct<=v.total);
-const draftState = z.object({
-  queue: z.array(draftEntry).min(1).max(1000), pos: count,
-  firstTry: z.record(z.string().regex(/^\d+$/), z.union([z.boolean(), storyScore])),
-  skipped: z.array(count), pending: z.array(count), off: z.array(z.enum(['listen','speak'])).default([]),
-  done: z.boolean(), maxRetries: z.union([z.literal(0), z.literal(2)]),
-}).strict();
-const draftSchema = z.object({
-  fp: z.string().min(1), seedKey: z.string().min(1), state: draftState,
-  answers: z.array(z.unknown()), proof: z.unknown().optional(), weakTones: z.array(z.enum(['ngang','huyen','sac','hoi','nga','nang'])).optional(),
-  at: count,
-}).strict();
-function oldDigest(text: string): string {
-  let h = 5381;
-  for (let i = 0; i < text.length; i++) h = ((h * 33) ^ text.charCodeAt(i)) >>> 0;
-  return h.toString(36);
-}
-function idsOf(value: unknown, out = new Set<string>()): Set<string> {
-  if (typeof value === 'string') out.add(value);
-  else if (value && typeof value === 'object') for (const v of Object.values(value)) idsOf(v, out);
-  return out;
-}
-function oldFingerprint(refs: readonly ExerciseRef[], region: string): string {
-  const src = getContentSource();
-  const lists: readonly (readonly { id: string }[])[] = [src.words, src.sentences, src.letters, src.rimes, src.syllables, src.media, src.situations, src.stories, src.dialogues];
-  const published = [src.honorificPairs, src.dialectEntries, src.deprecatedLearnerIds];
-  const legacyStable = (value: unknown) => JSON.stringify(value, (_, v: unknown) =>
-    v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort()) : v);
-  const extra = published.some(Boolean) ? ':' + oldDigest(legacyStable(published)) : '';
-  return refs.map(ref => {
-    const ids = idsOf(ref);
-    const body = lists.flatMap(list => list.filter(x=>ids.has(x.id))
-      .sort((a,b)=>a.id < b.id ? -1 : 1).map(x=>legacyStable(x))).join('');
-    return refKey(ref) + ':' + oldDigest(body);
-  }).join('|') + extra + '#mien:' + region;
-}
-function mapDraft(storageKey: string, raw: string, region: string, now: number) {
-  const d = check(draftSchema, parseJson(raw), 'legacy-draft-recovery-required');
-  if (now - d.at > 30 * 24 * 60 * 60 * 1000) return null; // Bản cũ cũng hết hạn; giữ nguyên nguồn.
-  if (d.proof !== undefined && d.proof !== null) fail('legacy-verified-draft-recovery-required');
-  const id = storageKey.slice(DRAFT_PREFIX.length);
-  const test = id.startsWith('kiem-tra:');
-  const target = id.slice(id.indexOf(':') + 1);
-  const found = test ? undefined : findLesson(target);
-  const unit = test ? getCourse().units.find(u=>u.id === target) : undefined;
-  const refs = test
-    ? (unit && testOutSupported(unit.id) && (unit.group !== 'intro' || unit.reviewed) ? unit.testOut : undefined)
-    : (found && lessonSupported(target) ? withTeachCards(found.lesson) : undefined);
-  const seedMatches = test ? validLegacyTestSeed(target,d.seedKey) : d.seedKey===target;
-  if (!refs?.length || !seedMatches || d.fp !== oldFingerprint(refs!,region) ||
-      d.state.maxRetries !== (test ? 0 : 2) || d.state.queue.length < refs!.length ||
-      (test && d.state.queue.length!==refs!.length) ||
-      d.state.pos > d.state.queue.length || d.state.done !== (d.state.pos >= d.state.queue.length)) fail('legacy-draft-recovery-required');
-  const seen = new Map<number,number>();
-  const queue = d.state.queue.map((q,i) => {
-    const ref = refs![q.slot];
-    if (!ref || refKey(ref) !== q.key || (i < refs!.length && (q.slot !== i || q.attempt !== 1)) ||
-        q.attempt !== (seen.get(q.slot)??0)+1 || q.attempt>d.state.maxRetries+1) fail('legacy-draft-recovery-required');
-    seen.set(q.slot,q.attempt);
-    return { ...q, ref };
-  });
-  if ([...d.state.skipped,...d.state.pending,...Object.keys(d.state.firstTry).map(Number)]
-    .some(slot=>slot>=refs!.length)) fail('legacy-draft-recovery-required');
-  // Không tin số điểm ở slot chưa đi qua, hoặc điểm tự nhận trên thẻ dạy.
-  for (const [slotText,score] of Object.entries(d.state.firstTry)) {
-    const slot=Number(slotText),ref=refs![slot];
-    if (!ref||isCard(ref)||!queue.slice(0,d.state.pos).some(q=>q.slot===slot&&q.attempt===1) ||
-        (typeof score!=='boolean'&&(test||ref.type!=='story'))) fail('legacy-draft-recovery-required');
-  }
-  return { key: test?id:target, draft: { ...d.state, queue, contentVersion: release.version,
-    ...(test?{legacySeedKey:d.seedKey}:{}), legacyWeakTones:[...new Set(d.weakTones??[])] } };
-}
 export interface MigrationPlan {
   ownerId: string; sourceDigest: string; records: Record<string,string>; retained: string[]; unownedRetained: RetainedNotice;
 }
-export function mapLegacy(source: Source, now = Date.now()): MigrationPlan {
+export function mapLegacy(source: Source, _mappedAt = Date.now()): MigrationPlan {
   assertSource(source);
   const l = source.legacy;
   const ownerId = source.ownerId;
@@ -259,6 +184,7 @@ export function mapLegacy(source: Source, now = Date.now()): MigrationPlan {
     ...(source.retainedChatHistory ? {chat:true as const}:{}),
     ...(source.retainedFeedbackDraft ? {feedback:true as const}:{}),
     ...(social?.retainedUnownedCount?{socialCount:social.retainedUnownedCount}:{}),
+    ...(source.retainedUnownedDraftCount?{draftCount:source.retainedUnownedDraftCount}:{}),
   };
   const sourceDigest = digest(canonical({ ownerId, kind: source.kind, authOnly: source.authOnly === true, legacy: l, unownedRetained, ...(social?{legacySocialOutbox:source.legacySocialOutbox}:{}) }));
   const retained: string[] = [];
@@ -269,13 +195,14 @@ export function mapLegacy(source: Source, now = Date.now()): MigrationPlan {
     if (Buffer.byteLength(encoded,'utf8') > LIMIT) fail('legacy-too-large');
     result[k] = encoded;
   };
-  // Native chỉ báo hiện diện dữ liệu vô chủ; không có body chat/feedback trong JS.
+  // Native chỉ báo hiện diện/số lượng dữ liệu vô chủ; không có body chat/feedback/draft trong JS.
   // Nguồn WebView giữ nguyên, không nhập vào tài khoản hiện tại và không gửi.
   if (keysNonempty(unownedRetained)) {
     archive.unownedRetained = unownedRetained;
     if (unownedRetained.chat) retained.push('unowned-chat-original');
     if (unownedRetained.feedback) retained.push('unowned-feedback-original');
     if (unownedRetained.socialCount) retained.push('unowned-social-source-records');
+    if (unownedRetained.draftCount) retained.push('unowned-draft-original');
   }
   if(social){
     // Write only owner-proven ledger, never original cache/unowned rows. Migrated
@@ -328,17 +255,8 @@ export function mapLegacy(source: Source, now = Date.now()): MigrationPlan {
     if ((!q.progressShadow && (keysNonempty(p.xpByDay)||keysNonempty(p.lessons)||p.lessonsDone||keysNonempty(p.testedOut)||p.freezes||p.frozenDays.length||keysNonempty(p.badges))) ||
         (q.progressShadow && q.progressShadow.badges === undefined && keysNonempty(p.badges))) fail('legacy-shadow-unsupported');
     check(z.tuple([count,z.number().int().min(0).max(2),goal]),parseJson(ps.scalars),'legacy-shadow-unsupported');
-    // Không gán kết quả đã tính dưới owner khác; fingerprint bài dở phải khớp nội dung mang sẵn.
-    const drafts: Record<string,unknown> = {};
-    for (const [k,v] of Object.entries(l)) if (DRAFT_KEY.test(k)) {
-      const draft = mapDraft(k,v,a.preferences.dialect,now);
-      if (draft) {
-        drafts[draft.key] = draft.draft;
-        // Giữ chính xác nguồn/answers/weakTones để phục hồi khi bản nội dung sau này đổi.
-        archive[k] = v;
-        retained.push('compatible-draft-source');
-      } else { archive[k] = v; retained.push('expired-draft'); }
-    }
+    // Bản cũ không có chủ bất biến cho bản nháp (kể cả fingerprint/seed khớp).
+    // Chỉ count trong notice/journal; tuyệt đối không gán nháp hoặc lưu raw dưới owner hiện tại.
     const onboarding = a.profile.onboarded ? {
       goal:a.profile.goal ?? '',nativeLang:a.profile.nativeLang,dialect:a.profile.dialect,
       level:a.profile.level,skipIntro:a.profile.skipIntro,
@@ -346,7 +264,7 @@ export function mapLegacy(source: Source, now = Date.now()): MigrationPlan {
     write(TARGETS.learning,{
       xpByDay:p.xpByDay,studySecondsByDay:a.activity,lessons:p.lessons,lessonsDone:p.lessonsDone,
       testedOut:p.testedOut,badges:Object.keys(p.badges),badgeMeta:p.badges,
-      knownAt:p.knownAt,toneWeek:p.toneWeek,onboarding,drafts,freezes:p.freezes,frozenDays:p.frozenDays,
+      knownAt:p.knownAt,toneWeek:p.toneWeek,onboarding,drafts:{},freezes:p.freezes,frozenDays:p.frozenDays,
       mistakes:p.mistakes,attempts:a.attempts.map(at=>({...at,itemRef:at.skill})),toneStats:p.toneStats,srs:a.srs,
       ...((hadDailyCounts || (!p.lessonsDone && !keysNonempty(p.lessons))) ? {lessonsByDay:p.lessonsByDay} : {}),
       ...(p.dailyQuest && p.dailyQuest.bits & 1 ? {lessonQuestDay:p.dailyQuest.day}:{}),

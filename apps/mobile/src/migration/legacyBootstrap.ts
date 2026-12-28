@@ -6,11 +6,11 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { NativeModules, Platform } from 'react-native';
 import { z } from 'zod';
 import { socialOutboxKey, type DurableOutboxItem } from '../friends/socialOutboxStore';
-import { mapLegacy, canonical, digest, MIGRATION_JOURNAL, TARGETS, ARCHIVE_PREFIX, LegacyMapError, type Source, type RetainedNotice } from './legacyMap';
+import { mapLegacy, canonical, digest, MIGRATION_JOURNAL, TARGETS, ARCHIVE_PREFIX, MAX_RETAINED_DRAFT_COUNT, LegacyMapError, type Source, type RetainedNotice } from './legacyMap';
 
 export interface LegacyBridge {
   read(): Promise<Source | { status:'none'|'blocked'; reason?:string; retainedChatHistory?:boolean; retainedFeedbackDraft?:boolean } |
-    { status:'complete'; ownerId:string; retainedChatHistory?:boolean; retainedFeedbackDraft?:boolean; retainedUnownedSocialCount?:number }>;
+    { status:'complete'; ownerId:string; retainedChatHistory?:boolean; retainedFeedbackDraft?:boolean; retainedUnownedSocialCount?:number; retainedUnownedDraftCount?:number }>;
   stageAuth(ownerId:string): Promise<void>;
   complete(ownerId:string): Promise<void>;
 }
@@ -28,7 +28,7 @@ const journalSchema = z.object({
   version:z.literal(1), ownerId:z.string().uuid(), sourceDigest:z.string().regex(/^[0-9a-f]{64}$/),
   mappedAt:z.number().int().nonnegative(),
   targets:hashes, phase:z.enum(['staged','verified','complete']),
-  unownedRetained:z.object({chat:z.literal(true).optional(),feedback:z.literal(true).optional(),socialCount:z.number().int().positive().optional()}).strict().optional(),
+  unownedRetained:z.object({chat:z.literal(true).optional(),feedback:z.literal(true).optional(),socialCount:z.number().int().positive().optional(),draftCount:z.number().int().positive().max(MAX_RETAINED_DRAFT_COUNT).optional()}).strict().optional(),
   noticeAcknowledged:z.boolean().optional(),
 }).strict();
 type Journal = z.infer<typeof journalSchema>;
@@ -99,12 +99,16 @@ export async function runLegacyBootstrap(bridge:LegacyBridge,storage:MigrationSt
       // Chủ hoàn tất bất biến của native (không phải phiên đang đăng nhập sau nâng cấp)
       // phải khớp đúng JS journal trước khi cho App mở, kể cả sau logout/đổi tài khoản.
       const retainedCount=result.retainedUnownedSocialCount;
+      const retainedDraftCount=result.retainedUnownedDraftCount;
       if(retainedCount!==undefined&&(!Number.isSafeInteger(retainedCount)||retainedCount<0))
+        return blocked('legacy-journal-native-mismatch');
+      if(retainedDraftCount!==undefined&&(!Number.isSafeInteger(retainedDraftCount)||retainedDraftCount<0||retainedDraftCount>MAX_RETAINED_DRAFT_COUNT))
         return blocked('legacy-journal-native-mismatch');
       const nativeRetained:RetainedNotice={
         ...(result.retainedChatHistory?{chat:true as const}:{}),
         ...(result.retainedFeedbackDraft?{feedback:true as const}:{}),
         ...(retainedCount?{socialCount:retainedCount}:{}),
+        ...(retainedDraftCount?{draftCount:retainedDraftCount}:{}),
       };
       if (!journal || journal.phase==='staged' || result.ownerId!==journal.ownerId ||
           canonical(journal.unownedRetained??{})!==canonical(nativeRetained))
