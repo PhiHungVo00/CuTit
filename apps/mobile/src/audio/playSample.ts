@@ -179,6 +179,8 @@ export async function playSample(input: string | readonly string[], options: Opt
   const release = acquireAudio('lesson-audio');
   releaseAudio = release;
   const live = () => !turn.signal.aborted;
+  // M6 passes both chung and a visibly selected region; never substitute a different voice.
+  const exactDialect = options.pack === 'chung' && options.dialect !== undefined;
   try {
     if (!native) throw new Error('playback-unavailable');
     const base = gatewayBaseUrl();
@@ -206,9 +208,14 @@ export async function playSample(input: string | readonly string[], options: Opt
         return native.play(`${base}/audio/${key}.wav`, speed).then(() => true, () => false);
       };
 
-      // Bài học ưu tiên bản thu trong gói unit. Nút đọc văn bản thử giọng máy trước.
+      // Bài học ưu tiên bản thu đúng miền trong unit, rồi gói chung đúng miền.
+      // M6 có nhãn miền cụ thể nên không được phát giọng máy hoặc miền khác thay thế.
       if (options.pack && await playPack(options.pack, dialect, rate)) continue;
       if (!live()) return;
+      if (options.pack && packPattern.test(options.pack) && options.pack !== 'chung' && await playPack('chung', dialect, speechRate)) continue;
+      if (!live()) return;
+      if (exactDialect) throw new Error('regional-audio-unavailable');
+      // Văn bản không có nhãn miền cụ thể vẫn có thể dùng giọng đọc chung của thiết bị.
       if (await native.speak(text, speechRate).then(() => true, () => false)) continue;
       if (!live()) return;
       if (!options.pack) {
@@ -230,7 +237,7 @@ export async function playSample(input: string | readonly string[], options: Opt
         if (playedLoaded) continue;
         if (!live()) return;
       }
-      if (await playPack('chung', dialect, speechRate)) continue;
+      if ((!options.pack || !packPattern.test(options.pack)) && await playPack('chung', dialect, speechRate)) continue;
       if (dialect !== 'north' && await playPack('chung', 'north', speechRate)) continue;
       if (!live()) return;
       if (providerUnavailable) throw providerUnavailable;
@@ -266,10 +273,17 @@ export async function playSample(input: string | readonly string[], options: Opt
   } catch {
     if (live()) {
       const en = getUiLanguage() === 'en';
-      Alert.alert(
-        en ? 'Could not play audio' : 'Chưa phát được âm thanh',
-        en ? 'Try again or check Vietnamese voices on this device.' : 'Hãy thử lại hoặc kiểm tra giọng tiếng Việt trên thiết bị.',
-      );
+      if (exactDialect) {
+        Alert.alert(
+          en ? 'Regional audio unavailable' : 'Chưa có mẫu giọng miền này',
+          en ? 'The matching regional audio is unavailable. Please try again later.' : 'Chưa phát được mẫu âm thanh đúng miền. Hãy thử lại sau.',
+        );
+      } else {
+        Alert.alert(
+          en ? 'Could not play audio' : 'Chưa phát được âm thanh',
+          en ? 'Try again or check Vietnamese voices on this device.' : 'Hãy thử lại hoặc kiểm tra giọng tiếng Việt trên thiết bị.',
+        );
+      }
     }
   } finally {
     if (active === turn) {

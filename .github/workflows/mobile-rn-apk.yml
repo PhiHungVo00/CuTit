@@ -266,10 +266,19 @@ jobs:
             mv "$RUNNER_TEMP/cutit-rn-emulator.log" "$RUNNER_TEMP/cutit-rn-emulator-preflight-first.log"
             # Cùng AVD dùng riêng trên runner, không snapshot/cấu hình thiết bị khác.
             boot_avd -wipe-data
-            node apps/mobile/scripts/emulator-smoke.mjs --preflight-mic
+            preflight_status=0
+            CUTIT_MIC_PREFLIGHT_ATTEMPT=2 node apps/mobile/scripts/emulator-smoke.mjs --preflight-mic || preflight_status=$?
+          fi
+          if [[ "$preflight_status" == 43 ]]; then
+            # App fixture đã được dọn sạch, có thể lấy bằng chứng từ smoke chính một lần.
+            # Không xem lượt preflight lỗi là đạt; bước chốt bắt buộc giữ job đỏ.
+            printf 'preflight_status=ordinary-failure\n' >> "$GITHUB_OUTPUT"
+            echo 'Mic preflight lỗi chưa rõ nguyên nhân; smoke chính chỉ để lấy bằng chứng, job vẫn đỏ.' >&2
           elif [[ "$preflight_status" != 0 ]]; then
-            echo 'Mic preflight lỗi không phải audio HAL đã xác nhận; dừng smoke.' >&2
+            echo 'Mic preflight/HAL hoặc dọn fixture lỗi; dừng smoke.' >&2
             exit "$preflight_status"
+          else
+            printf 'preflight_status=passed\n' >> "$GITHUB_OUTPUT"
           fi
 
       - name: Smoke React Native
@@ -365,6 +374,16 @@ jobs:
         if: ${{ always() && steps.avd.outcome == 'success' && hashFiles('apps/mobile/scripts/call-smoke.mjs') != '' }}
         timeout-minutes: 10
         run: node apps/mobile/scripts/call-smoke.mjs
+
+      - name: Chốt bắt buộc mic preflight
+        if: ${{ always() && steps.avd.outcome == 'success' }}
+        env:
+          PREFLIGHT_STATUS: ${{ steps.avd.outputs.preflight_status }}
+        run: |
+          if [[ "$PREFLIGHT_STATUS" != passed ]]; then
+            echo 'Mic preflight thất bại. Kết quả smoke chính chỉ là bằng chứng bổ sung; job không đạt.' >&2
+            exit 1
+          fi
 
       - name: Tải ảnh màn hình thử nghiệm
         if: ${{ !cancelled() }}

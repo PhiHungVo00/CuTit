@@ -76,7 +76,7 @@ export function DailyQuestPanel({ open }: Pick<SubRouteProps, 'open'>) {
   const reviewed = learning.reviewedQuestDay === today;
   const finished = finishedRegularPath(getCourse(), lessonSupported, learning.lessons, learning.testedOut);
   const entries = [
-    { label: 'lesson', done: Object.values(learning.lessons).some(lesson => dayKey(new Date(lesson.at)) === today), route: '/', action: 'learn' },
+    { label: 'lesson', done: learning.lessonQuestDay === today, route: '/', action: 'learn' },
     { label: reviewed ? 'reviewed' : getDueCards(learning.srs, now).length ? 'review' : 'practice', done: reviewed, route: '/on-tap/nhiem-vu', action: 'revise' },
     { label: finished ? 'reinforce' : 'path', done: learning.advancedQuestDay === today || finished && reviewed,
       route: finished ? '/on-tap/nhiem-vu' : '/', action: finished ? 'revise' : 'learn' },

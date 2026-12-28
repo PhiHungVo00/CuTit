@@ -60,6 +60,8 @@ export type QueuedChatMessage = {
   media?: QueuedMediaPayload;
   status: 'pending' | 'failed';
   error?: string;
+  unsaved?: boolean;
+  requiresConfirmation?: boolean;
   createdAt: string;
 };
 
@@ -103,7 +105,10 @@ export function PendingMessageBubble({
 }) {
   const t = socialFullMessages.useT();
   const why =
-    item.error === 'chat_rate'
+    item.requiresConfirmation ? t('chat.recoveredReview')
+      : item.error === 'outbox_storage_failed' ? t('chat.outboxStorage')
+      : item.error === 'outbox_media_unavailable' ? t('chat.recoveryMediaMissing')
+      : item.error === 'chat_rate'
       ? t('chat.rate')
       : item.error === 'not_a_member'
         ? t('chat.notMember')
@@ -129,6 +134,7 @@ export function PendingMessageBubble({
       <View style={styles.ownBubble}>
         <Text style={styles.bubbleText}>{label}</Text>
       </View>
+      {item.unsaved ? <Text style={styles.pendingStatus}>{t('chat.volatileMedia')}</Text> : null}
       {item.status === 'pending' ? (
         <Text accessibilityLiveRegion="polite" style={styles.pendingStatus}>
           {item.error === 'chat_rate' ? why : t('chat.sending')}

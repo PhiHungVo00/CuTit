@@ -1,0 +1,8 @@
+# RN góp ý: nháp đúng chủ & gửi thật (28/12/2026)
+
+- Chỉ Compose hiện có, không thêm màn, không tự gửi hay tạo khách. Nháp mới tách theo UUID chủ thực (khách hợp lệ hoặc tài khoản), lưu tuần tự, đọc lại chính xác; phiên đổi/xóa/khóa hoặc kết thúc hủy request, ẩn nháp cũ. Chưa có phiên thì giữ chữ đang gõ trong màn và báo đăng nhập khi bấm gửi, không tự liên kết nháp sang tài khoản mới.
+- Trước gửi ghi dấu lần gửi chưa xác nhận bền vững. Dùng multipart thật POST /v1/feedback qua shared request với session.getUserToken chính chủ (kể cả refresh 401), phiên mới không nhận phản hồi cũ. Phiên bản/build lấy native, không có thì chặn, không gửi số bịa. Chỉ ACK contract thật và còn đúng scope mới báo thành công/xóa đúng lần gửi; lỗi/mất ACK giữ nháp với thông báo kiểm tra Góp ý của tôi trước gửi lại. Không auto retry sau lỗi; refresh 401 hợp lệ chỉ cùng người.
+- Dữ liệu góp ý cũ vô chủ Capacitor vẫn nguyên bản nguồn, không đọc/nhập/hiện/gửi. Xóa dữ liệu đúng chủ có helper riêng nhưng chưa nối luồng xóa tài khoản; không dọn qua logout. Màn My Feedback còn cần fence phiên riêng (không sửa ở patch Compose).
+- Kiểm chủ Windows chỉ #413 đã được duyệt; 411 refs, các ref mới/đổi main90aacc7f, #413 268543ef, landing583c750a không đụng 4 đường dẫn.
+- Typecheck pass; 7 regression Compose/store + 1 HTTP real isolated Gateway multipart: guest thật trong RAM nhận 1 ACK, GET mine đúng 1 góp ý còn guest khác 0; không tạo tài khoản/DB/provider bên ngoài. Full Jest 37/37 suites, 385/385 tests, không skip, Gateway /healthz/db HTTP200.
+- Chưa push/gộp/cài thật. Patch chỉ cho Compose mới và scope owner riêng.
