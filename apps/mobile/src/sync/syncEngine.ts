@@ -29,6 +29,7 @@ import {
   type Dialect,
 } from '../audio/playSample';
 import { clearAccountExports } from '../auth/accountExport';
+import { markOwnerLearningCleanup } from '../auth/ownerDeletionCleanup';
 import { clearLocalAccountData } from '../auth/localAccountData';
 import { clearLocalChatHistory } from '../chat/historyStore';
 import { session } from '../auth/session';
@@ -38,6 +39,7 @@ import {
   subscribeLearningChanges,
   waitForLearningHydration,
   retryLearningSave,
+  settleOwnedFreezes,
   type LearningState,
   type LessonRecord,
   type SrsCard,
@@ -84,7 +86,7 @@ type ValidSkill =
 type ConsentKey = 'voice' | 'camera' | 'live' | 'liveVideo';
 type ConsentState = Record<ConsentKey, boolean>;
 type DailyGoal = DeviceSettings['dailyGoal'];
-type SnapshotRequestState = { consents: ConsentState; dailyGoal: DailyGoal };
+type SnapshotRequestState = { consents: ConsentState; dailyGoal: DailyGoal; freezeBalance: number; lessonCount: number };
 type ConsentEvent = Extract<SyncEvent, { type: 'consent.grant' | 'consent.revoke' }>;
 type ConsentAcks = Partial<Record<ConsentKey, ConsentEvent>>;
 export const CONSENT_VERSIONS: Record<ConsentKey, string> = {
@@ -394,7 +396,7 @@ function pristineLearning(learning: LearningState, device: DeviceSettings): bool
     !learning.reviewedQuestDay && !learning.advancedQuestDay && !learning.lessonQuestDay &&
     !learning.lessonsByDaySince && !learning.toneWeek &&
     !learning.badges.length && !learning.attempts.length && !learning.mistakes?.length &&
-    !learning.frozenDays?.length &&
+    !learning.frozenDays?.length && !learning.pendingFreezeSpends?.length &&
     [learning.xpByDay, learning.studySecondsByDay, learning.lessons, learning.testedOut,
       learning.srs, learning.drafts, learning.badgeMeta, learning.knownAt, learning.toneStats,
       learning.lessonsByDay]
@@ -500,6 +502,8 @@ let timer: ReturnType<typeof setTimeout> | undefined;
 let pullInterval: ReturnType<typeof setInterval> | undefined;
 let backoff = 0;
 let inflight: Promise<boolean> | null = null;
+let settlingFreeze = false;
+let freezeFlight: Promise<number> | null = null;
 let writeQueue: Promise<unknown> = Promise.resolve();
 let unsubs: (() => void)[] = [];
 let statusSnapshot: SyncStatus = {
@@ -688,7 +692,7 @@ function loadAll(): Promise<boolean> {
 }
 
 async function scan(triggerFlush = true, selected?: SyncOwner) {
-  if (!ready || applying || switching || rec.replacePending) return;
+  if (!ready || applying || switching || settlingFreeze || rec.replacePending) return;
   let scope: SyncOwner | null;
   try {
     scope = selected ?? await confirmedOwner();
@@ -701,13 +705,26 @@ async function scan(triggerFlush = true, selected?: SyncOwner) {
     return;
   }
   const learning = await waitForLearningHydration();
-  if (applying || switching || rec.replacePending) return;
+  if (applying || switching || settlingFreeze || rec.replacePending) return;
   try {
     await requireOwner(scope);
   } catch (err) {
     if (selected) throw err;
     lastError = (err as { kind?: string })?.kind ?? sessionErrorKind(err);
     notify();
+    return;
+  }
+  // A corrupt/foreign marker must stop the entire owner scan, not enqueue
+  // unrelated changes before noticing it.
+  const spends = learning.pendingFreezeSpends ?? [];
+  const badSpend = spends.some(spend => {
+    if (spend.ownerId !== scope!.userId || !learning.frozenDays.includes(spend.day)) return true;
+    const queued = [...rec.outbox, ...(rec.failedEvents ?? [])].find(e => e.clientEventId === spend.clientEventId);
+    return Boolean(queued && (queued.type !== 'day.mark' || queued.freezeUsed !== true || queued.day !== spend.day || queued.at !== spend.at));
+  });
+  if (badSpend) {
+    await markOwnerConflict(); lastError = 'sync-owner'; notify();
+    if (selected) throw ownerError();
     return;
   }
   const device = getDeviceSettings();
@@ -837,6 +854,18 @@ async function scan(triggerFlush = true, selected?: SyncOwner) {
     }
   }
 
+  // Only the explicitly produced, durable owner-bound spend records can create
+  // day.mark. Imported historical flags never produce new events by themselves.
+  for (const spend of spends) {
+    const event: SyncEvent = { type:'day.mark', clientEventId:spend.clientEventId, at:spend.at, day:spend.day, freezeUsed:true };
+    const queued = [...rec.outbox, ...(rec.failedEvents ?? [])].find(e => e.clientEventId === event.clientEventId);
+    if (queued) continue;
+    // Leave the original in learning storage if a backlog is full; never evict an
+    // unrelated event to create a freeze mark. The next scan uses the same UUID.
+    if (rec.outbox.length >= OUTBOX_MAX - 1) break;
+    rec.outbox.push(event);
+    changed = true;
+  }
   if (queueProgressScalars(learning, dailyGoalOf(device), at)) changed = true;
 
   const fingerprint = ownerFingerprint(learning, device);
@@ -857,12 +886,17 @@ async function scan(triggerFlush = true, selected?: SyncOwner) {
   }
 }
 
-async function applySnapshot(snap: ProgressSnapshot, replace: boolean, scope: SyncOwner, atRequest?: SnapshotRequestState) {
+async function applySnapshot(snap: ProgressSnapshot, replace: boolean, scope: SyncOwner, atRequest?: SnapshotRequestState, ackedFreezeIds = new Set<string>()) {
   await requireOwner(scope);
   if (snap.userId !== scope.userId) throw ownerError();
   applying = true;
   try {
     const dayFlags = snap.dayFlags ?? { frozen: [], goalMet: [] };
+    let freezeDelta = false;
+    let appliedFreeze = 0;
+    let appliedLessonCount = 0;
+    let queuedBalance = false;
+    const priorScalars = rec.progressShadow.scalars;
     await applySyncedLearningState(current => {
       if (!sameOwnerNow(scope) || rec.ownerConflict) throw ownerError();
       const srs: Record<string, SrsCard> = replace ? {} : { ...current.srs };
@@ -940,6 +974,22 @@ async function applySnapshot(snap: ProgressSnapshot, replace: boolean, scope: Sy
       }
 
       const ps = snap.progressState;
+      const pendingFreezeSpends = replace ? [] : (current.pendingFreezeSpends ?? []).filter(spend =>
+        !(spend.ownerId === scope.userId && ackedFreezeIds.has(spend.clientEventId) && dayFlags.frozen.includes(spend.day)));
+      if (pendingFreezeSpends.some(spend => spend.ownerId !== scope.userId)) throw ownerError();
+      const priorBalance = (() => { try { return JSON.parse(priorScalars)[1]; } catch { return undefined; } })();
+      freezeDelta = !replace && atRequest !== undefined &&
+        (current.freezes !== atRequest.freezeBalance || current.lessonsDone !== atRequest.lessonCount ||
+         (typeof priorBalance === 'number' && current.freezes !== priorBalance));
+      queuedBalance = !replace && [...rec.outbox, ...(rec.failedEvents ?? [])].some(e =>
+        e.type === 'progress.set' && e.freezes === current.freezes && e.lessonsDone === current.lessonsDone);
+      // Acknowledged server balance can decrease. Never use max, which resurrects
+      // a freeze already spent on this/another device. Preserve only real local
+      // newer work or an unresolved owner-bound event, never a guessed balance.
+      appliedFreeze = replace ? ps?.freezes ?? 0 : freezeDelta || queuedBalance || pendingFreezeSpends.length
+        ? current.freezes : ps?.freezes ?? current.freezes;
+      appliedLessonCount = replace ? ps?.lessonsDone ?? Object.keys(lessons).length
+        : Math.max(current.lessonsDone, ps?.lessonsDone ?? 0);
       // Server không có sổ số bài theo ngày. Không suy ra từ lần hoàn thành cuối,
       // cũng không để sổ riêng của chủ cũ trở thành lịch sử của chủ đích.
       const incomingHistory = (ps?.lessonsDone ?? 0) > 0 || snap.lessons.length > 0 ||
@@ -965,6 +1015,7 @@ async function applySnapshot(snap: ProgressSnapshot, replace: boolean, scope: Sy
         lessons,
         testedOut,
         frozenDays: unionDays(replace ? [] : (current.frozenDays ?? []), dayFlags.frozen),
+        pendingFreezeSpends: pendingFreezeSpends.length ? pendingFreezeSpends : undefined,
         badges: [...badgeSet],
         badgeMeta,
         knownAt: replace ? {} : { ...(current.knownAt ?? {}) },
@@ -979,12 +1030,8 @@ async function applySnapshot(snap: ProgressSnapshot, replace: boolean, scope: Sy
         srs,
         attempts,
         onboarding,
-        lessonsDone: replace
-          ? ps?.lessonsDone ?? Object.keys(lessons).length
-          : Math.max(current.lessonsDone, ps?.lessonsDone ?? 0),
-        freezes: replace
-          ? ps?.freezes ?? 0
-          : Math.max(current.freezes, ps?.freezes ?? 0),
+        lessonsDone: appliedLessonCount,
+        freezes: appliedFreeze,
       };
     });
 
@@ -1050,6 +1097,14 @@ async function applySnapshot(snap: ProgressSnapshot, replace: boolean, scope: Sy
         ? learning.attempts[learning.attempts.length - 1].at
         : null,
     };
+    const lateFreezeDelta = !replace && (learning.freezes !== appliedFreeze || learning.lessonsDone !== appliedLessonCount);
+    const balanceNeedsQueue = !replace && (freezeDelta || lateFreezeDelta) && !queuedBalance;
+    // Keep the prior/server shadow for genuinely newer local balance changes,
+    // rather than silently treating the new balance as already sent.
+    const shadowLearning = balanceNeedsQueue ? { ...learning,
+      freezes: snap.progressState?.freezes ?? appliedFreeze,
+      lessonsDone: snap.progressState?.lessonsDone ?? appliedLessonCount,
+    } : learning;
     rec.progressShadow = {
       xpByDay: { ...learning.xpByDay },
       lessons: Object.fromEntries(
@@ -1060,12 +1115,12 @@ async function applySnapshot(snap: ProgressSnapshot, replace: boolean, scope: Sy
       frozenDays: unionDays(replace ? [] : rec.progressShadow.frozenDays, dayFlags.frozen),
       goalDays: unionDays(replace ? [] : rec.progressShadow.goalDays, dayFlags.goalMet),
       // Không đưa lựa chọn mục tiêu mới đang chờ gửi vào bóng như thể đã đồng bộ.
-      scalars: progressScalars(learning, actualGoalDelta ? (serverGoal ?? previousGoal) : desiredGoal),
+      scalars: progressScalars(shadowLearning, actualGoalDelta ? (serverGoal ?? previousGoal) : desiredGoal),
     };
     if (!replace) {
       queueConsentChanges(consentsOf(device), CONSENT_KEYS);
       const actualGoal = dailyGoalOf(device);
-      if (actualGoalDelta || actualGoal !== desiredGoal) queueProgressScalars(learning, actualGoal);
+      if (actualGoalDelta || actualGoal !== desiredGoal || balanceNeedsQueue) queueProgressScalars(learning, actualGoal);
     }
     rec.ownerStateFingerprint = ownerFingerprint(learning, device);
     if (!(await save())) throw Object.assign(new Error('Cannot save snapshot shadow'), { kind: 'storage-write' });
@@ -1091,6 +1146,7 @@ async function doFlush(pull: boolean): Promise<boolean> {
     return false;
   }
   if (switching || pausedReason) return false;
+  if (settlingFreeze) { schedule(2_000); return false; }
   try {
     await retryLearningSave();
   } catch {
@@ -1123,6 +1179,7 @@ async function doFlush(pull: boolean): Promise<boolean> {
     return false;
   }
   if (switching || pausedReason) return false;
+  if (settlingFreeze) { schedule(2_000); return false; }
   if (!rec.outbox.length && !pull && !rec.replacePending) {
     if (lastError === 'session-read' || lastError === 'session-reset' || lastError === 'sync-owner') {
       lastError = null;
@@ -1141,16 +1198,20 @@ async function doFlush(pull: boolean): Promise<boolean> {
       return true;
     }
     let movedFailed = false;
+    const ackedFreezeIds = new Set<string>();
     do {
       const batch = rec.outbox.slice(0, BATCH);
       const deviceAtRequest = getDeviceSettings();
+      const learningAtRequest = await waitForLearningHydration();
       const atRequest: SnapshotRequestState = {
         consents: consentsOf(deviceAtRequest), dailyGoal: dailyGoalOf(deviceAtRequest),
+        freezeBalance: learningAtRequest.freezes, lessonCount: learningAtRequest.lessonsDone,
       };
       const res = await requestForOwner(scope, batch);
       await requireOwner(scope);
       const done = new Set([...res.accepted, ...res.duplicates]);
       rememberConsentAcks(batch, done);
+      for (const event of batch) if (event.type === 'day.mark' && event.freezeUsed === true && done.has(event.clientEventId)) ackedFreezeIds.add(event.clientEventId);
       if (batch.length && !batch.some(e => done.has(e.clientEventId))) {
         const batchKey = batch.map(e => e.clientEventId).join(',');
         const count = rec.batchUnacked?.key === batchKey ? rec.batchUnacked.count + 1 : 1;
@@ -1174,7 +1235,7 @@ async function doFlush(pull: boolean): Promise<boolean> {
       }
 
       if (!res.snapshot) break;
-      await applySnapshot(res.snapshot, false, scope, atRequest);
+      await applySnapshot(res.snapshot, false, scope, atRequest, ackedFreezeIds);
     } while (rec.outbox.length);
     lastError = movedFailed ? 'sync-unacked' : null;
     backoff = 0;
@@ -1196,6 +1257,46 @@ async function doFlush(pull: boolean): Promise<boolean> {
     if (!(await save())) schedule(5_000);
     notify();
   }
+}
+
+/** Web PathHome entry: spend only after hydrated, verified local owner and no
+ * unresolved balance. Works offline for an existing locally confirmed account;
+ * exact spend UUIDs are stored with the actual calendar/balance before sync.
+ */
+export function settleHomeFreezes(now = new Date()): Promise<number> {
+  if (freezeFlight) return freezeFlight;
+  const previous = inflight;
+  const task = (async () => {
+    if (previous) await previous;
+    if (!(await loadAll()) || inflight || applying || switching || rec.replacePending || rec.signOut || pausedReason) return 0;
+    settlingFreeze = true;
+    let scope: SyncOwner | null = null;
+    let used = 0;
+    try {
+      scope = await confirmedOwner();
+      if (!scope || rec.replacePending || rec.signOut || rec.failedEvents?.some(e => e.type === 'progress.set' || e.type === 'day.mark' && e.freezeUsed)) return 0;
+      await retryLearningSave();
+      const current = await waitForLearningHydration();
+      await requireOwner(scope);
+      // An older pending mark without corresponding local calendar cannot prove
+      // balance; keep the imported queue intact and wait for a real snapshot.
+      if (rec.outbox.some(e => e.type === 'day.mark' && e.freezeUsed && !current.frozenDays.includes(e.day))) return 0;
+      const captured = scope;
+      used = await settleOwnedFreezes(captured.userId, () => sameOwnerNow(captured) && !rec.ownerConflict && !switching && !applying && !rec.replacePending && !rec.signOut, uuid, now);
+      await requireOwner(captured);
+    } catch (err) {
+      lastError = (err as { kind?: string })?.kind ?? 'freeze-local';
+      notify();
+      return 0;
+    } finally { settlingFreeze = false; }
+    if (!scope || !sameOwnerNow(scope)) return 0;
+    // Even on a restart, scanning the durable marker creates the original event,
+    // not one reconstructed from dates. Existing owner-bound sync retries it.
+    try { await scan(true, scope); } catch { schedule(5_000); }
+    return sameOwnerNow(scope) && !rec.ownerConflict ? used : 0;
+  })().finally(() => { if (freezeFlight === task) freezeFlight = null; });
+  freezeFlight = task;
+  return task;
 }
 
 export function flush(opts: { pull?: boolean } = {}): Promise<boolean> {
@@ -1408,14 +1509,16 @@ export async function pullAndReplace(
 }
 
 let resetting: Promise<void> | undefined;
+type DeletionScope={ownerId:string;clearOwnerOnly:()=>Promise<void>};
 
 export function resetLocalSync(
   deleteAccount?: () => Promise<unknown>,
   clearDeviceData?: () => Promise<void>,
+  deletionScope?: DeletionScope,
 ): Promise<void> {
   if (resetting) {
-    return deleteAccount
-      ? resetting.then(() => resetLocalSync(deleteAccount, clearDeviceData))
+    return deleteAccount || deletionScope
+      ? resetting.then(() => resetLocalSync(deleteAccount, clearDeviceData,deletionScope))
       : resetting;
   }
   if (switching && deleteAccount) return Promise.reject(new Error('Cannot switch the local sync account'));
@@ -1425,8 +1528,26 @@ export function resetLocalSync(
     try {
       await inflight?.catch(() => undefined);
       await loading;
+      if(deletionScope&&!(await loadAll()))throw new Error('owner-deletion-local-unverified');
       await deleteAccount?.();
 
+      if(deletionScope){
+        const learning=await waitForLearningHydration();
+        if(rec.owner!==deletionScope.ownerId){
+          await deletionScope.clearOwnerOnly();
+          // No other owner's queue, shadow, device preferences or learning is
+          // cleared. Unknown non-pristine local bytes remain blocked/unresolved.
+          if((!rec.owner&&(!rec.freshUnowned||rec.ownerConflict||!pristineLearning(learning,getDeviceSettings())))||
+            (rec.ownerConflict&&(!rec.ownerStateFingerprint||ownerFingerprint(learning,getDeviceSettings())!==rec.ownerStateFingerprint)))
+            throw new Error('owner-deletion-unowned-retained');
+          return;
+        }
+        if(rec.ownerConflict&&(!rec.ownerStateFingerprint||
+          ownerFingerprint(learning,getDeviceSettings())!==rec.ownerStateFingerprint)){
+          await deletionScope.clearOwnerOnly();
+          throw new Error('owner-deletion-unowned-retained');
+        }
+      }
       rec = freshPersisted();
       ready = true;
       storageError = null;
@@ -1467,8 +1588,6 @@ export function startAccountSync(): () => void {
   started = true;
   const run = ++lifecycle;
   const current = () => started && run === lifecycle;
-  let lastConfirmedOwner: string | undefined;
-  let ownerEventRevision = 0;
 
   unsubs.push(subscribeLearningChanges(() => void scan(true)));
   unsubs.push(
@@ -1498,29 +1617,26 @@ export function startAccountSync(): () => void {
   unsubs.push(() => appStateSub.remove());
 
   const offUser = session.onUserChange(event => {
-    const previousOwner = lastConfirmedOwner;
-    ownerEventRevision++;
     ownerRevision++;
-    lastConfirmedOwner = event.userId ?? undefined;
     if (event.reason === 'guest' && event.userId) createdGuestId = event.userId;
     else if (event.reason !== 'password-changed') createdGuestId = undefined;
-    if (ready && !switching && rec.owner && event.userId !== rec.owner) {
+    if (ready && !switching && rec.owner && event.userId !== rec.owner && event.deletedOwnerId!==rec.owner) {
       void markOwnerConflict().catch(() => undefined);
     }
     if (event.reason === 'remote-deleted') {
-      // Phiên bị xóa có thể khác chủ kho học (vd. trước đó đổi phiên lỗi).
-      // Không xóa tiến độ/hàng đợi chủ khác; chỉ xóa đúng lịch sử của chủ bị xóa.
-      const deletionRevision = ownerRevision;
-      if (previousOwner) void (async () => {
-        if (!(await loadAll())) return;
-        const pristine = !rec.owner && rec.freshUnowned &&
-          pristineLearning(await waitForLearningHydration(), getDeviceSettings());
-        if (ownerRevision === deletionRevision && !switching && (rec.owner === previousOwner || pristine)) {
-          await resetLocalSync(undefined, () => clearLocalAccountData(previousOwner));
-        } else {
-          await clearLocalChatHistory(previousOwner);
+      // Exact ID from verified SERVER account_deleted, not last UI identity,
+      // owner inferred from current storage, or a generic null-session event.
+      const deletedOwner=event.deletedOwnerId;
+      const deletionRevision=ownerRevision;
+      if(deletedOwner)void(async()=>{
+        if(!(await loadAll()))return;
+        if(ownerRevision!==deletionRevision||switching){
+          await clearLocalChatHistory(deletedOwner);return;
         }
-      })().catch(() => undefined);
+        await resetLocalSync(undefined,()=>clearLocalAccountData(deletedOwner),
+          {ownerId:deletedOwner,clearOwnerOnly:()=>clearLocalChatHistory(deletedOwner)});
+        await markOwnerLearningCleanup(deletedOwner);
+      })().catch(()=>undefined);
     } else if (event.userId && !switching) {
       schedule(0);
     }
@@ -1549,11 +1665,9 @@ export function startAccountSync(): () => void {
     }
     if (!current()) return;
     let has = false;
-    const revision = ownerEventRevision;
     try {
       const info = await session.info();
       has = Boolean(info);
-      if (current() && ownerEventRevision === revision) lastConfirmedOwner = info?.userId;
     } catch (err) {
       if (!current()) return;
       lastError = sessionErrorKind(err);

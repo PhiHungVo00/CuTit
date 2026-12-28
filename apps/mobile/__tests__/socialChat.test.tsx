@@ -11,7 +11,7 @@ const mockListGroupMembers = jest.fn();
 const mockListGroupReaders = jest.fn();
 const mockAlert = jest.fn();
 const mockRealtimeListeners = new Set<(frame: unknown) => void>();
-const mockSessionListeners = new Set<(event: { reason: string; userId: string | null }) => void>();
+const mockSessionListeners = new Set<(event: { reason: string; userId: string | null; deletedOwnerId?:string }) => void>();
 type TokenGetter = (rejected?: string) => Promise<string>;
 type MockOwner = { userId: string; kind: 'account' | 'guest' } | null;
 let mockSessionOwner: MockOwner = { userId: 'u1', kind: 'account' };
@@ -123,7 +123,7 @@ jest.mock('../src/auth/session', () => ({
   session: {
     info: () => mockSessionInfo(),
     getAccountToken: (owner: string, rejected?: string) => mockGetAccountToken(owner, rejected),
-    onUserChange: (cb: (event: { reason: string; userId: string | null }) => void) => {
+    onUserChange: (cb: (event: { reason: string; userId: string | null; deletedOwnerId?:string }) => void) => {
       mockSessionListeners.add(cb);
       return () => mockSessionListeners.delete(cb);
     },
@@ -410,10 +410,10 @@ async function changeRoute(cid: string) {
   await act(async () => { renderer!.update(route(cid)); });
   await flush();
 }
-async function changeOwner(id: string | null, reason = 'signed-in') {
+async function changeOwner(id: string | null, reason = 'signed-in',deletedOwnerId?:string) {
   await act(async () => {
     mockSessionOwner = id ? { userId: id, kind: 'account' } : null;
-    for (const cb of [...mockSessionListeners]) cb({ reason, userId: id });
+    for (const cb of [...mockSessionListeners]) cb({ reason, userId: id,deletedOwnerId });
   });
   await flush();
 }
@@ -439,7 +439,12 @@ test('drafts belong to owner and cid, survive same owner returning and clear on 
   await typeDraft('other cid');
   await changeRoute('owner-draft');
   expect(composer().props.value).toBe('only A');
-  await changeOwner(null, 'deleted');
+  // A generic null event is not deletion authority; explicit owner ACK is.
+  await changeOwner(null,'deleted');
+  await changeOwner('u1');expect(composer().props.value).toBe('only A');
+  await changeOwner(null,'deletion-confirmed','u1');
+  expect(renderer!.root.findAllByProps({ accessibilityLabel: 'chat.compose' })).toHaveLength(0);
+  await changeOwner(null,'deleted','u1');
   expect(renderer!.root.findAllByProps({ accessibilityLabel: 'chat.compose' })).toHaveLength(0);
   await changeOwner('u1');
   expect(composer().props.value).toBe('');

@@ -62,13 +62,12 @@ const NEAR_BOTTOM = 80;
 // Bản nháp chỉ ở RAM và thuộc đúng tài khoản + cuộc trò chuyện. Không
 // trộn bản nháp giữa tài khoản, kể cả cùng cid; xóa khi tài khoản bị xóa.
 const chatDrafts = new Map<string, Map<string, string>>();
-let lastDraftOwner: string | undefined;
-session.onUserChange(({ reason, userId }) => {
-  if ((reason === 'deleted' || reason === 'remote-deleted') && lastDraftOwner)
-    chatDrafts.delete(lastDraftOwner);
-  lastDraftOwner = reason === 'signed-in' || reason === 'merged' ||
-    reason === 'pending-deletion' || reason === 'password-changed'
-    ? userId ?? undefined : undefined;
+session.onUserChange(({reason,deletedOwnerId})=>{
+  // Proven server-confirmed owner only, not whichever conversation was mounted
+  // before a null-session event. Preliminary event fences and clears RAM so
+  // grace restore of the same account cannot resurrect a deleted draft.
+  if((reason==='deletion-confirmed'||reason==='deleted'||reason==='remote-deleted')&&deletedOwnerId)
+    chatDrafts.delete(deletedOwnerId);
 });
 function saveChatDraft(owner: string, cid: string, body: string) {
   if (!body) {
@@ -453,7 +452,6 @@ export function ConversationPage(props: ChatProps) {
       const version = ++epoch.current;
       void session.info().then(user => {
         if (!mounted || version !== epoch.current || user?.kind !== 'account') return;
-        lastDraftOwner = user.userId;
         const next = { id: user.userId, epoch: version, controller: new AbortController() };
         currentOwner.current = next;
         setOwner(next);

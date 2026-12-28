@@ -992,3 +992,40 @@ test('preserves saved progress and replays queued changes after a transient read
     warn.mockRestore();
   }
 });
+
+
+describe('genuine local freeze provenance', () => {
+  const day = new Date(2026, 11, 26, 12);
+  const id = '99999999-9999-4999-8999-999999999999';
+  const actual = { xpByDay: { '2026-12-24': 75 }, freezes:1, frozenDays:['2026-12-20'] };
+  it('atomic calendar/balance + same original UUID, exact local owner after reload, no XP', async () => {
+    const store = await loadHydratedStore(actual);
+    const makeId = jest.fn(() => id);
+    expect(await store.settleOwnedFreezes('owner-a', () => true, makeId, day)).toBe(1);
+    const row = { ownerId:'owner-a', clientEventId:id, at:day.toISOString(), day:'2026-12-25' };
+    expect(JSON.parse(mockStorageData.get(STORAGE_KEY)!)).toMatchObject({ freezes:0, frozenDays:['2026-12-20','2026-12-25'], xpByDay:actual.xpByDay, pendingFreezeSpends:[row] });
+    const restored = await loadHydratedStore();
+    expect(await restored.settleOwnedFreezes('owner-a', () => true, makeId, day)).toBe(0);
+    expect(restored.getLearningState().pendingFreezeSpends).toEqual([row]);
+    await expect(restored.settleOwnedFreezes('owner-b', () => true, makeId, day)).rejects.toThrow('freeze-owner-changed');
+    expect(makeId).toHaveBeenCalledTimes(1);
+    expect(restored.getLearningState().xpByDay).toEqual(actual.xpByDay);
+    await restored.resetLearningState();
+    expect(restored.getLearningState().pendingFreezeSpends).toBeUndefined();
+  });
+  it('study minutes alone and revoked owner never spend; failed disk write is retried with same event', async () => {
+    const noXp=await loadHydratedStore({ studySecondsByDay:{'2026-12-24':900},freezes:1 });
+    const makeId=jest.fn(()=>id);
+    expect(await noXp.settleOwnedFreezes('owner-a',()=>true,makeId,day)).toBe(0);
+    expect(makeId).not.toHaveBeenCalled();
+    const store=await loadHydratedStore(actual);
+    await expect(store.settleOwnedFreezes('owner-a',()=>false,makeId,day)).rejects.toThrow('freeze-owner-changed');
+    expect(makeId).not.toHaveBeenCalled();
+    mockSetItemImpl=async()=>{throw Error('disk');};
+    await expect(store.settleOwnedFreezes('owner-a',()=>true,makeId,day)).rejects.toThrow('disk');
+    mockSetItemImpl=async(k,v)=>{mockStorageData.set(k,v);};
+    await store.retryLearningSave();
+    expect(JSON.parse(mockStorageData.get(STORAGE_KEY)!).pendingFreezeSpends[0].clientEventId).toBe(id);
+    expect(makeId).toHaveBeenCalledTimes(1);
+  });
+});

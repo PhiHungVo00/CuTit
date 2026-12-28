@@ -170,6 +170,20 @@ jobs:
             echo 'hw.audioInput=yes' >> "$avd_config"
           fi
           emulator -accel-check
+          # R09 + emulator 37.3.10 mặc định VirtioSndCard=on; trên runner đã
+          # có lỗi PCM đọc lặp lại dù host PulseAudio có tín hiệu và boot lại.
+          # Dùng card Intel HDA thật của QEMU (không đổi nguồn thu/vạch RMS).
+          feature_help="$(emulator -help-feature 2>&1)"
+          if ! grep -Fq -- '-feature -HVF' <<< "$feature_help"; then
+            echo 'Emulator không xác nhận cú pháp tắt feature theo tên.' >&2
+            exit 1
+          fi
+          for config in "$ANDROID_HOME/emulator/lib/advancedFeatures.ini" "$ANDROID_HOME/system-images/android-35/google_apis/x86_64/advancedFeatures.ini"; do
+            if ! grep -Eq '^[[:space:]]*VirtioSndCard[[:space:]]*=[[:space:]]*(on|off)[[:space:]]*$' "$config"; then
+              echo 'Không xác nhận được feature VirtioSndCard trên emulator/system image.' >&2
+              exit 1
+            fi
+          done
           echo '--- emulator audio help ---'
           emulator -version | head -n 3 || true
           emulator -help-all | grep -iE 'audio|sound|mic|pulse|qemu' | head -n 60 || true
@@ -189,7 +203,7 @@ jobs:
             PULSE_SINK=cutit PULSE_SOURCE=cutit.monitor QT_QPA_PLATFORM=xcb \
             xvfb-run -a -s '-screen 0 1600x2600x24 -nolisten tcp' \
             emulator -avd cutit-rn-smoke -port 5554 -accel on -gpu software \
-              -no-snapshot -no-boot-anim -audio pa -allow-host-audio -camera-back none -camera-front none -no-metrics "$@" \
+              -no-snapshot -no-boot-anim -feature -VirtioSndCard -verbose -audio pa -allow-host-audio -camera-back none -camera-front none -no-metrics "$@" \
               >"$RUNNER_TEMP/cutit-rn-emulator.log" 2>&1 &
             emulator_pid=$!
             printf '%s\n' "$emulator_pid" > "$RUNNER_TEMP/cutit-rn-xvfb.pid"
@@ -224,6 +238,42 @@ jobs:
                   echo 'Không xác nhận được tên AVD CI sau boot.' >&2
                   return 1
                 fi
+                # Xác nhận tham số QEMU đã sinh, không chỉ tin tùy chọn launcher.
+                # QEMU có thể truyền argv nội bộ thay vì ghi vào /proc/cmdline.
+                if ! python3 - "$qemu_pid" "$RUNNER_TEMP/cutit-rn-emulator.log" <<'PY'
+          import re, sys
+          from pathlib import Path
+          proc = Path('/proc') / sys.argv[1] / 'cmdline'
+          direct = proc.read_bytes().decode('utf-8', 'replace').split('\0')
+          direct_sound = [direct[i + 1] for i, arg in enumerate(direct[:-1]) if arg == '-soundhw']
+          log = Path(sys.argv[2]).read_text(errors='replace')
+          # -verbose ghi đúng argv[] QEMU trong AOSP; chỉ đọc cặp tham số soundhw.
+          block = log.rsplit('QEMU options list:', 1)[-1] if 'QEMU options list:' in log else ''
+          args = dict((int(index), arg) for index, arg in re.findall(r'argv\[(\d+)\]\s*=\s*"([^"]*)"', block))
+          logged_sound = [args.get(index + 1) for index, arg in args.items() if arg == '-soundhw']
+          if (direct_sound and direct_sound != ['hda']) or (logged_sound and logged_sound != ['hda']):
+              sys.exit(1)
+          if direct_sound != ['hda'] and logged_sound != ['hda']:
+              sys.exit(1)
+          print('SMOKE_AUDIO_DEVICE qemuSoundhwHda=true')
+          PY
+                then
+                  echo 'Không xác nhận được QEMU soundhw=hda (thu + phát thật); dừng trước smoke.' >&2
+                  return 1
+                fi
+                if ! guest_cards="$(timeout 5s adb -s emulator-5554 shell cat /proc/asound/cards | tr -d '\r')" ||
+                   ! guest_pcm="$(timeout 5s adb -s emulator-5554 shell cat /proc/asound/pcm | tr -d '\r')"; then
+                  echo 'Không đọc được card/PCM thật của guest API35; dừng trước smoke.' >&2
+                  return 1
+                fi
+                if ! grep -Eiq 'HDA[- ]Intel|Intel[- ]HDA' <<< "$guest_cards" ||
+                   grep -Eiq 'virtio' <<< "$guest_cards" ||
+                   ! grep -Eq 'capture[[:space:]]+[1-9][0-9]*' <<< "$guest_pcm" ||
+                   ! grep -Eq 'playback[[:space:]]+[1-9][0-9]*' <<< "$guest_pcm"; then
+                  echo 'Guest API35 không có card HDA thật với cả thu và phát; dừng trước smoke.' >&2
+                  return 1
+                fi
+                echo 'SMOKE_AUDIO_DEVICE guestHda=true capture=true playback=true'
                 # Bật đường âm thanh host -> micro máy ảo (mặc định emulator trả số 0
                 # cho micro dù đã có -allow-host-audio và PulseAudio monitor).
                 hostmic="$(adb -s emulator-5554 emu avd hostmicon | tr -d '\r')"

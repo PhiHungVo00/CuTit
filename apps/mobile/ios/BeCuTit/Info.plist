@@ -12,7 +12,7 @@
       </dict>
     </array>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Bé Cu Tít dùng micro khi bạn luyện nói tiếng Việt.</string>
+	<string>Bé Cu Tít dùng micro khi bạn luyện nói tiếng Việt hoặc khi bạn chọn ghi âm tin nhắn thoại.</string>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
 	<key>CFBundleDevelopmentRegion</key>
