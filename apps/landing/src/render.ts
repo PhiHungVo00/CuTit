@@ -7,7 +7,7 @@ import { SCENES, SPRITE } from './canh';
 import { messages, type Lang } from './messages';
 
 export type PageId = 'home' | 'apk';
-export type RenderContext = { appOrigin: string; apk: ApkRelease | null; siteOrigin: string };
+export type RenderContext = { appOrigin: string; apk: ApkRelease | null; legacyApk?: ApkRelease; siteOrigin: string };
 
 /** Đường dẫn từng trang theo ngôn ngữ (đúng với 4 tệp HTML đầu vào) */
 export const PATHS: Record<PageId, Record<Lang, string>> = {
@@ -170,11 +170,20 @@ ${homeFooter(lang, ctx)}
 function apkPage(lang: Lang, ctx: RenderContext): string {
   const m = messages[lang].apk;
   const a = ctx.apk;
+  const legacy = ctx.legacyApk;
+  const fallback = legacy ? `<h2>${esc(m.legacyTitle)}</h2>
+    <p>${esc(m.legacyNote)}</p>
+    <dl class="facts">
+      <div><dt>${esc(m.version)}</dt><dd>${esc(legacy.version)}</dd></div>
+      <div><dt>${esc(m.size)}</dt><dd>${esc(formatMb(legacy.bytes))}</dd></div>
+      <div><dt>${esc(m.sha)}</dt><dd class="sha"><code>${esc(legacy.sha256)}</code></dd></div>
+    </dl>
+    <p><a class="text-btn" data-apk="legacy-download" href="${esc(legacy.url)}" download>${esc(m.legacyDownload)}</a></p>` : '';
   const web = `<a class="btn btn--main" data-cta="web" href="${appLink(ctx, lang, '/')}">${esc(m.openWeb)}</a>`;
   const steps = `<ol class="steps">${m.steps.map((s) => `<li>${esc(s)}</li>`).join('\n')}</ol>`;
   // Khi chưa có tệp, kể cả Android cũng cần đường học ngay. Không đợi JS đoán thiết bị.
   const content = a
-    ? `<p>${esc(m.intro)}</p>
+    ? `<p>${esc(legacy ? m.rnIntro : m.intro)}</p>
     <div class="apk__not-android" data-apk="not-android" hidden><p>${esc(m.notAndroid)}</p>${web}</div>
     <dl class="facts">
       <div><dt>${esc(m.version)}</dt><dd>${esc(a.version)}</dd></div>
@@ -182,7 +191,7 @@ function apkPage(lang: Lang, ctx: RenderContext): string {
       <div><dt>${esc(m.minAndroid)}</dt><dd>${esc(a.minAndroid)}+</dd></div>
       <div><dt>${esc(m.sha)}</dt><dd class="sha"><code>${esc(a.sha256)}</code></dd></div>
     </dl>
-    <p><a class="btn btn--main" data-apk="download" href="${esc(a.url)}" download>${esc(m.download)}</a></p>
+    <p><a class="btn btn--main" data-apk="download" href="${esc(a.url)}" download>${esc(legacy ? m.rnDownload : m.download)}</a></p>${fallback ? "\n    "+fallback : ""}
     <h2>${esc(m.stepsTitle)}</h2>
     ${steps}`
     : `<div class="apk__web">
