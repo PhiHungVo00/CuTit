@@ -19,7 +19,7 @@ const clock = { now: new Date('2026-12-12T08:00:00Z') };
 const env = { JWT_SECRET: randomBytes(32).toString('hex'), CHAT_ENABLED: 'true', DILIGENCE_ENABLED: 'true',
   AUTH_RATE_LIMIT_PER_MINUTE: '1000', FRIEND_INVITE_RATE_LIMIT_PER_MINUTE: '1000', RATE_LIMIT_PER_MINUTE: '3000' };
 const root = mkdtempSync(join(tmpdir(), 'ct-verified-xp-'));
-let app, db, other, disabled, mockApp, fakeTranscript = '', sttCount = 0;
+let app, db, other, disabled, noSttApp, fakeTranscript = '', sttCount = 0;
 const opts = { db: dbp, clock: () => clock.now, stt: { name: 'synthetic-test-stt', async transcribe() {
   sttCount++;
   return { text: fakeTranscript, confidence: 1 };
@@ -32,13 +32,13 @@ const make = name => member({ app, db: () => dbp.get(), clock, call: request }, 
 before(async () => {
   app = await makeApp({ ...env, BLOB_DIR: root }, opts);
   disabled = await makeApp({ ...env, DILIGENCE_ENABLED: 'false', BLOB_DIR: root }, opts);
-  mockApp = await makeApp({ ...env, BLOB_DIR: root }, { ...opts, stt: null });
+  noSttApp = await makeApp({ ...env, BLOB_DIR: root }, { ...opts, stt: null, sttConsent4: null });
   db = await dbp.get();
   await seedAndPublish(db, new FsBlobStore(root), { now: clock.now });
   other = await make('Other');
 });
 after(async () => {
-  await Promise.all([app?.close(), disabled?.close(), mockApp?.close()]);
+  await Promise.all([app?.close(), disabled?.close(), noSttApp?.close()]);
   await dbp.close();
   rmSync(root, { recursive: true, force: true });
 });
@@ -176,7 +176,9 @@ test('tone flag OFF absent; no consent, wrong owner, wrong slot, duplicates, pos
   fakeTranscript = 'đây là câu khác';
   assert.equal(json(await upload(u, '/v1/speech/assess', tone(), { expectedText: fakeTranscript, run, slot: spokenSlot })).mock, false);
   assert.equal(Object.hasOwn((await lastRun(run)).speech, spokenSlot), false);
-  assert.equal(json(await upload(u, '/v1/speech/assess', tone(), { expectedText, run, slot: spokenSlot }, mockApp)).mock, true);
+  const unavailable = json(await upload(u, '/v1/speech/assess', tone(), { expectedText, run, slot: spokenSlot }, noSttApp), 503);
+  assert.equal(unavailable.error, 'llm_busy');
+  for (const field of ['mock', 'score', 'transcript', 'words']) assert.ok(!(field in unavailable), field);
   assert.equal(Object.hasOwn((await lastRun(run)).speech, spokenSlot), false);
   const answers = refsOnly.map((_, i) => i === spokenSlot ? 'forged' : null);
   json(await post(u, 'finish', { run, answers }), 400);
