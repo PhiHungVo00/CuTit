@@ -183,58 +183,94 @@ jobs:
           test -x "$headful"
           headful="$(readlink -f "$headful")"
           pactl -s "$PULSE_SERVER" info >/dev/null
-          echo 'Khởi động emulator đầy đủ qua Xvfb, nguồn thu cutit.monitor'
-          QEMU_AUDIO_DRV=pa QEMU_PA_SINK=cutit QEMU_PA_SOURCE=cutit.monitor \
-          PULSE_SINK=cutit PULSE_SOURCE=cutit.monitor QT_QPA_PLATFORM=xcb \
-          xvfb-run -a -s '-screen 0 1600x2600x24 -nolisten tcp' \
-          emulator -avd cutit-rn-smoke -port 5554 -accel on -gpu software \
-            -no-snapshot -no-boot-anim -audio pa -allow-host-audio -camera-back none -camera-front none -no-metrics \
-            >"$RUNNER_TEMP/cutit-rn-emulator.log" 2>&1 &
-          emulator_pid=$!
-          printf '%s\n' "$emulator_pid" > "$RUNNER_TEMP/cutit-rn-xvfb.pid"
-          boot_deadline=$((SECONDS + 300))
-          while ((SECONDS < boot_deadline)); do
-            if ! kill -0 "$emulator_pid" 2>/dev/null; then
-              break
-            fi
-            if grep -Eq 'Could not init .*pa.*audio driver' "$RUNNER_TEMP/cutit-rn-emulator.log"; then
-              echo 'Emulator không khởi tạo được backend PulseAudio; dừng trước smoke.' >&2
-              grep -E 'Could not init .*pa.*audio driver' "$RUNNER_TEMP/cutit-rn-emulator.log" >&2
+          boot_avd() {
+            echo 'Khởi động emulator đầy đủ qua Xvfb, nguồn thu cutit.monitor'
+            QEMU_AUDIO_DRV=pa QEMU_PA_SINK=cutit QEMU_PA_SOURCE=cutit.monitor \
+            PULSE_SINK=cutit PULSE_SOURCE=cutit.monitor QT_QPA_PLATFORM=xcb \
+            xvfb-run -a -s '-screen 0 1600x2600x24 -nolisten tcp' \
+            emulator -avd cutit-rn-smoke -port 5554 -accel on -gpu software \
+              -no-snapshot -no-boot-anim -audio pa -allow-host-audio -camera-back none -camera-front none -no-metrics "$@" \
+              >"$RUNNER_TEMP/cutit-rn-emulator.log" 2>&1 &
+            emulator_pid=$!
+            printf '%s\n' "$emulator_pid" > "$RUNNER_TEMP/cutit-rn-xvfb.pid"
+            boot_deadline=$((SECONDS + 300))
+            while ((SECONDS < boot_deadline)); do
+              if ! kill -0 "$emulator_pid" 2>/dev/null; then
+                break
+              fi
+              if grep -Eq 'Could not init .*pa.*audio driver' "$RUNNER_TEMP/cutit-rn-emulator.log"; then
+                echo 'Emulator không khởi tạo được backend PulseAudio; dừng trước smoke.' >&2
+                grep -E 'Could not init .*pa.*audio driver' "$RUNNER_TEMP/cutit-rn-emulator.log" >&2
+                return 1
+              fi
+              if [[ "$(timeout 5s adb -s emulator-5554 shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)" == 1 ]] &&
+                 timeout 5s adb -s emulator-5554 shell pm path android >/dev/null 2>&1; then
+                # Kiểm tra chính executable của tiến trình AVD này, không suy đoán từ tên launcher.
+                qemu_pid=""
+                while IFS= read -r candidate; do
+                  if [[ "$(readlink -f "/proc/$candidate/exe" 2>/dev/null || true)" == "$headful" ]] &&
+                     grep -azFxq "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" "/proc/$candidate/environ" 2>/dev/null; then
+                    qemu_pid="$candidate"
+                    break
+                  fi
+                done < <(pgrep -f 'qemu-system-x86_64' || true)
+                if [[ -z "$qemu_pid" ]]; then
+                  echo 'Không xác nhận được tiến trình QEMU đầy đủ của cutit-rn-smoke.' >&2
+                  return 1
+                fi
+                echo "QEMU executable đã kiểm: $headful"
+                printf '%s\n' "$qemu_pid" > "$RUNNER_TEMP/cutit-rn-qemu.pid"
+                if ! timeout 5s adb -s emulator-5554 emu avd name | tr -d '\r' | grep -Fxq 'cutit-rn-smoke'; then
+                  echo 'Không xác nhận được tên AVD CI sau boot.' >&2
+                  return 1
+                fi
+                # Bật đường âm thanh host -> micro máy ảo (mặc định emulator trả số 0
+                # cho micro dù đã có -allow-host-audio và PulseAudio monitor).
+                hostmic="$(adb -s emulator-5554 emu avd hostmicon | tr -d '\r')"
+                echo "hostmicon: $hostmic"
+                if [[ "$hostmic" != OK* ]]; then
+                  echo "Không bật được host microphone: $hostmic" >&2
+                  return 1
+                fi
+                printf '%s\n' "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+                return 0
+              fi
+              sleep 2
+            done
+            echo 'Android 35 chưa khởi động xong.' >&2
+            tail -n 50 "$RUNNER_TEMP/cutit-rn-emulator.log"
+            return 1
+          }
+
+          boot_avd
+          # Preflight độc lập trước smoke chính: vẫn ghi PCM thật qua giao diện QA.
+          # Chỉ boot lại một lần khi có cả PCM im lặng và lỗi đọc ranchu HAL mới.
+          preflight_status=0
+          node apps/mobile/scripts/emulator-smoke.mjs --preflight-mic || preflight_status=$?
+          if [[ "$preflight_status" == 42 ]]; then
+            echo 'Audio HAL máy ảo lỗi; khởi động lại đúng AVD CI một lần trước smoke.'
+            if ! timeout 5s adb -s emulator-5554 emu avd name | tr -d '\r' | grep -Fxq 'cutit-rn-smoke'; then
+              echo 'Không xác nhận được tên AVD CI để khởi động lại.' >&2
               exit 1
             fi
-            if [[ "$(timeout 5s adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)" == 1 ]] &&
-               timeout 5s adb shell pm path android >/dev/null 2>&1; then
-              # Kiểm tra chính executable của tiến trình AVD này, không suy đoán từ tên launcher.
-              qemu_pid=""
-              while IFS= read -r candidate; do
-                if [[ "$(readlink -f "/proc/$candidate/exe" 2>/dev/null || true)" == "$headful" ]] &&
-                   grep -azFxq "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" "/proc/$candidate/environ" 2>/dev/null; then
-                  qemu_pid="$candidate"
-                  break
-                fi
-              done < <(pgrep -f 'qemu-system-x86_64' || true)
-              if [[ -z "$qemu_pid" ]]; then
-                echo 'Không xác nhận được tiến trình QEMU đầy đủ của cutit-rn-smoke.' >&2
-                exit 1
-              fi
-              echo "QEMU executable đã kiểm: $headful"
-              printf '%s\n' "$qemu_pid" > "$RUNNER_TEMP/cutit-rn-qemu.pid"
-              # Bật đường âm thanh host -> micro máy ảo (mặc định emulator trả số 0
-              # cho micro dù đã có -allow-host-audio và PulseAudio monitor).
-              hostmic="$(adb -s emulator-5554 emu avd hostmicon | tr -d '\r')"
-              echo "hostmicon: $hostmic"
-              if [[ "$hostmic" != OK* ]]; then
-                echo "Không bật được host microphone: $hostmic" >&2
-                exit 1
-              fi
-              printf '%s\n' "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
-              exit 0
+            timeout 15s adb -s emulator-5554 emu kill
+            stop_deadline=$((SECONDS + 30))
+            while ((SECONDS < stop_deadline)) && { kill -0 "$qemu_pid" 2>/dev/null || kill -0 "$emulator_pid" 2>/dev/null; }; do
+              sleep 1
+            done
+            if kill -0 "$qemu_pid" 2>/dev/null || kill -0 "$emulator_pid" 2>/dev/null; then
+              echo 'AVD CI chưa dừng hẳn, không khởi động máy ảo thứ hai.' >&2
+              exit 1
             fi
-            sleep 2
-          done
-          echo 'Android 35 chưa khởi động xong.' >&2
-          tail -n 50 "$RUNNER_TEMP/cutit-rn-emulator.log"
-          exit 1
+            wait "$emulator_pid" 2>/dev/null || true
+            mv "$RUNNER_TEMP/cutit-rn-emulator.log" "$RUNNER_TEMP/cutit-rn-emulator-preflight-first.log"
+            # Cùng AVD dùng riêng trên runner, không snapshot/cấu hình thiết bị khác.
+            boot_avd -wipe-data
+            node apps/mobile/scripts/emulator-smoke.mjs --preflight-mic
+          elif [[ "$preflight_status" != 0 ]]; then
+            echo 'Mic preflight lỗi không phải audio HAL đã xác nhận; dừng smoke.' >&2
+            exit "$preflight_status"
+          fi
 
       - name: Smoke React Native
         timeout-minutes: 40

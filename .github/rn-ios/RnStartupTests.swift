@@ -135,10 +135,14 @@ final class RnStartupTests: XCTestCase {
       return app.staticTexts.matching(NSPredicate(format: "label IN %@", labels)).firstMatch.exists ? kind : nil
     }.joined(separator: ",")
     let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-    return "appState=\(app.state.rawValue); submit=\(geometry(submit)); " +
+    let autofillChoices = ["Use Strong Password", "Choose My Own Password", "Sử dụng mật khẩu mạnh", "Chọn mật khẩu riêng"]
+    let autofillLabel = NSPredicate(format: "label IN %@", autofillChoices)
+    let autofillChoicePresent = app.buttons.matching(autofillLabel).firstMatch.exists ||
+      springboard.buttons.matching(autofillLabel).firstMatch.exists
+    return "appState=\(app.state.rawValue); submit=\(geometry(submit)); form=\(geometry(element("login-scroll"))); " +
       "usernameMatches=\(usernameMatches); usernameNormalizedMatches=\(usernameNormalizedMatches.map { String($0) } ?? "unavailable"); passwordLengthMatches=\(passwordLengthMatches.map { String($0) } ?? "unavailable"); " +
-      "keyboards=\(app.keyboards.count); appAlerts=\(app.alerts.count); sheets=\(app.sheets.count); " +
-      "springboardAlerts=\(springboard.alerts.count); knownErrors=\(errors)"
+      "keyboards=\(app.keyboards.count); keyboard=\(geometry(app.keyboards.firstMatch)); appAlerts=\(app.alerts.count); sheets=\(app.sheets.count); " +
+      "springboardAlerts=\(springboard.alerts.count); springboardSheets=\(springboard.sheets.count); autofillChoicePresent=\(autofillChoicePresent); knownErrors=\(errors)"
   }
 
   // Ghi trạng thái giao diện an toàn ngay trước typeText; keyboard phần cứng
@@ -150,6 +154,47 @@ final class RnStartupTests: XCTestCase {
     let keyboard = app.keyboards.firstMatch
     print("RN QA trước typeText \(fieldKind): field=\(geometry(field)); keyboard=\(geometry(keyboard))")
     field.typeText(text)
+  }
+
+  // Người dùng có thể chạm nhãn để đóng bàn phím hoặc kéo nội dung form.
+  // Kéo trong phần nhìn thấy của chính ScrollView, không kéo tùy tiện trên app
+  // (có thể bắt đầu trong bàn phím) và không bao giờ bấm tọa độ nút gửi.
+  private func revealAuthSubmit(_ submit: XCUIElement) {
+    guard !submit.isHittable else { return }
+    let namedForm = element("login-scroll")
+    require(namedForm)
+    guard namedForm.exists else { return }
+    let scroll = namedForm.elementType == .scrollView ? namedForm : namedForm.scrollViews.firstMatch
+    require(scroll)
+    guard scroll.exists else { return }
+    print("RN QA auth scroll=\(geometry(scroll))")
+
+    // Chỉ các nhãn tĩnh, không tương tác, đã biết trong chính form.
+    let labels = ["Tên đăng nhập", "Username", "Mật khẩu", "Password"]
+    let label = scroll.staticTexts.matching(NSPredicate(format: "label IN %@", labels))
+      .allElementsBoundByIndex.first { $0.isHittable }
+    if let label = label {
+      label.tap()
+      print("RN QA auth labelDismissAttempt=true")
+    } else {
+      print("RN QA auth labelDismissAttempt=false")
+    }
+
+    for _ in 0..<12 where !submit.isHittable {
+      let frame = scroll.frame
+      let visible = frame.intersection(app.frame)
+      guard !visible.isNull, frame.width > 0, frame.height > 0 else { return }
+      let keyboard = app.keyboards.firstMatch
+      let bottom = keyboard.exists ? min(visible.maxY, keyboard.frame.minY) : visible.maxY
+      // Kể cả AX không báo keyboard, chỉ bắt đầu kéo ở nửa trên của form.
+      let startY = min(bottom - 24, visible.minY + visible.height * 0.45)
+      let endY = max(visible.minY + 24, startY - 150)
+      guard startY - endY >= 56, visible.width >= 48 else { return }
+      let x = (visible.midX - frame.minX) / frame.width
+      let from = scroll.coordinate(withNormalizedOffset: CGVector(dx: x, dy: (startY - frame.minY) / frame.height))
+      let to = scroll.coordinate(withNormalizedOffset: CGVector(dx: x, dy: (endY - frame.minY) / frame.height))
+      from.press(forDuration: 0.05, thenDragTo: to)
+    }
   }
 
   private func enterCredentials(_ username: String, _ password: String, registering: Bool) {
@@ -171,7 +216,13 @@ final class RnStartupTests: XCTestCase {
     // Giống luồng Android/người dùng: bấm nút thật, không phụ thuộc phím Return của IME.
     require(submit)
     XCTAssertTrue(submit.isEnabled, "Nút gửi tài khoản thử chưa bật")
-    tap(submit)
+    print("RN QA auth pre-submit: \(authDiagnostics(submit, usernameMatches: usernameMatches, usernameNormalizedMatches: usernameNormalizedMatches, passwordLengthMatches: passwordLengthMatches))")
+    revealAuthSubmit(submit)
+    let ready = submit.isHittable
+    XCTAssertTrue(ready, "Không chạm được nút gửi tài khoản thử: \(authDiagnostics(submit, usernameMatches: usernameMatches, usernameNormalizedMatches: usernameNormalizedMatches, passwordLengthMatches: passwordLengthMatches))")
+    XCTAssertTrue(submit.isEnabled, "Nút gửi tài khoản thử chưa bật")
+    guard ready, submit.isEnabled else { return }
+    submit.tap()
     let status = element("login-status")
     let signedIn = status.waitForExistence(timeout: 45)
     XCTAssertTrue(signedIn, "Thiếu trạng thái phiên đăng nhập thật: \(authDiagnostics(submit, usernameMatches: usernameMatches, usernameNormalizedMatches: usernameNormalizedMatches, passwordLengthMatches: passwordLengthMatches))")
