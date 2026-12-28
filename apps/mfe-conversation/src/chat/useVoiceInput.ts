@@ -12,18 +12,17 @@ const MIN_VOICE_MS = 500;
 
 export interface Transcript {
   text: string;
-  /** true = Gateway chưa nối dịch vụ nhận dạng giọng nói, chữ trả về là câu mẫu */
-  mock: boolean;
 }
 
 /** Gửi WAV (PCM16 16 kHz mono) lên Gateway dạng multipart; tải api-client/contracts lúc cần */
-async function transcribeWav(wav: ArrayBuffer, signal: AbortSignal): Promise<Transcript> {
+async function transcribeWav(wav: ArrayBuffer, signal: AbortSignal): Promise<string | null> {
   const [{ request }, { TranscribeResponseSchema }] = await Promise.all([import('@vietlearning/api-client'), import('@vietlearning/contracts/api/endpoints')]);
   const form = new FormData();
   form.append('audio', new Blob([wav], { type: 'audio/wav' }), 'speech.wav');
   if (learnerStore.getState().consents.voice === true) form.append('voiceConsent', String(VOICE_CONSENT_VERSION));
   const r = await request('/v1/speech/transcribe', { body: form, schema: TranscribeResponseSchema, signal });
-  return { text: r.text.trim(), mock: r.mock };
+  // Gateway cũ trả chữ mẫu: null là lỗi nguồn; chuỗi rỗng thật vẫn là không nghe thấy lời.
+  return r.mock ? null : r.text.trim();
 }
 
 /**
@@ -69,10 +68,10 @@ export function useVoiceInput(onText: (t: Transcript) => void, createBridge?: ()
     abortRef.current = ac;
     try {
       const [rec, { encodeWav }] = await Promise.all([bridge.finish(), import('@vietlearning/audio-dsp')]);
-      const t = await transcribeWav(encodeWav(rec.pcm, rec.sampleRate), ac.signal);
+      const text = await transcribeWav(encodeWav(rec.pcm, rec.sampleRate), ac.signal);
       if (ac.signal.aborted) return;
-      if (!t.text) setError('no-speech');
-      else onTextRef.current(t);
+      if (text) onTextRef.current({ text });
+      else setError(text === null ? 'failed' : 'no-speech');
     } catch (err) {
       if (ac.signal.aborted) return;
       const { kind, code } = err as { kind?: string; code?: string };
