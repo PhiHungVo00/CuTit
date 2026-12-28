@@ -337,7 +337,7 @@ const CASES = [
   own('GET /v1/private-events/sharing-v3', 200, { check: (r) => assert.deepEqual(r.events, []) }),
 
   // ===== AI và nội dung chung: không đọc dữ liệu người học nào, chỉ trừ hạn mức của người gọi =====
-  own('POST /v1/chat/turn', 200, { body: () => ({ sessionId: w.placement, userText: 'Xin chào' }) }),
+  own('POST /v1/chat/turn', 503, { body: () => ({ sessionId: w.placement, userText: 'Xin chào' }), why: 'test không cấu hình AI, không trả lời mẫu' }),
   own('POST /v1/chat/summarize', 503, { body: () => ({ sessionId: w.placement, history: [{ role: 'user', text: 'Xin chào' }] }), why: 'test không cấu hình AI' }),
   own('POST /v1/speech/transcribe', 200, { form: () => audio({}) }),
   own('POST /v1/speech/synthesize', [200, 503], { body: () => ({ text: 'xin chào' }) }),
@@ -348,7 +348,7 @@ const CASES = [
   own('POST /v1/sentence/check', [200, 404], { body: () => ({ tokens: ['Tôi', 'ăn'] }) }),
   own('GET /v1/pitch/reference/:id', 200, { p: () => ({ id: 'ma' }) }),
   own('POST /v1/culture/ask', 200, { body: () => ({ question: 'Ngày Tết' }) }),
-  own('POST /v1/vision/label', 200, { body: () => ({ imageBase64: PNG.toString('base64') }) }),
+  own('POST /v1/vision/label', 503, { body: () => ({ imageBase64: PNG.toString('base64') }), why: 'test không cấu hình Vision, không tạo nhãn mẫu' }),
 
   // ===== học tập: id của b =====
   deny('POST /v1/placement/next', { body: () => ({ sessionId: w.placement }), owner: ['b', 200] }),
