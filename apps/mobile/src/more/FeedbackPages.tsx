@@ -1,18 +1,21 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { request } from '@vietlearning/api-client';
-import { markFeedbackRead, submitFeedback } from '@vietlearning/api-client/feedback';
+import { markFeedbackRead } from '@vietlearning/api-client/feedback';
 import {
   FEEDBACK_LIMITS,
   FeedbackCreateMetaSchema,
+  FeedbackCreateResponseSchema,
   MyFeedbackListSchema,
   type FeedbackKind,
   type MyFeedback,
 } from '@vietlearning/contracts/api';
-import { session, authErrorMessage } from '../auth/session';
+import { session, authErrorMessage, onAccountLocked } from '../auth/session';
 import { learnerFullMessages, settingsFullMessages } from '../i18n/learner';
 import { useUiLanguage } from '../i18n';
 import { theme } from '../theme';
+import { getAppVersion, getNativeAppBuild } from '../update/appInfo';
+import { readFeedbackDraft, saveFeedbackDraft, beginFeedbackSend, acknowledgeFeedbackSend, type FeedbackInput } from './feedbackDraftStore';
 import { DetailPage } from './DetailParts';
 import {
   MockHeroArt,
@@ -32,23 +35,88 @@ export function FeedbackPage({ onBack, open, previousRoute }: SubRouteProps) {
   const [body, setBody] = useState('');
   const [status, setStatus] = useState<'idle' | 'sending' | 'done'>('idle');
   const [error, setError] = useState('');
+  const [ready, setReady] = useState(false);
+  const [uncertain, setUncertain] = useState(false);
+  const scope = useRef<{ userId:string;kind:'guest'|'account' }|null>(null);
+  const generation=useRef(0);
+  const active=useRef<AbortController|null>(null);
+  const value=useRef<FeedbackInput>({kind:'bug',body:''});
+  const readyRef=useRef(false);
   const route = previousRoute === '/tro-giup' ? '/tro-giup' : '/ho-so';
+  const version=getAppVersion();
+  const build=getNativeAppBuild();
   const length = [...body.trim()].length;
   const charCount = [...body].length;
   const canSend =
-    Platform.OS === 'android' &&
+    Platform.OS === 'android' && ready &&
     length >= FEEDBACK_LIMITS.bodyMin &&
-    length <= FEEDBACK_LIMITS.bodyMax &&
+    length <= FEEDBACK_LIMITS.bodyMax && body.length<=FEEDBACK_LIMITS.bodyMax &&
     status !== 'sending';
+  const sessionError=lang==='en'?'Your session expired. Please sign in again.':'Phiên đăng nhập đã hết hạn, hãy đăng nhập lại.';
+  const ambiguous=lang==='en'?'The previous submission was not confirmed. Check My feedback before sending again.':'Chưa xác nhận lần gửi trước. Kiểm tra Góp ý của tôi trước khi gửi lại.';
+
+  useEffect(()=>{
+    let mounted=true;
+    const invalidate=()=>{
+      generation.current++;
+      active.current?.abort();active.current=null;
+      scope.current=null;readyRef.current=false;
+      value.current={kind:'bug',body:''};
+      setKind('bug');setBody('');setStatus('idle');setError('');setUncertain(false);setReady(false);
+      return generation.current;
+    };
+    const load=async()=>{
+      const revision=invalidate();
+      const current=()=>mounted&&generation.current===revision;
+      try{
+        const owner=await session.info();
+        if(!current())return;
+        if(owner){
+          const draft=await readFeedbackDraft(owner.userId);
+          const confirmed=await session.info();
+          if(!current()||confirmed?.userId!==owner.userId||confirmed?.kind!==owner.kind)return;
+          scope.current={userId:owner.userId,kind:owner.kind};
+          if(draft){
+            value.current={kind:draft.kind,body:draft.body};
+            setKind(draft.kind);setBody(draft.body);setUncertain(Boolean(draft.attempt));
+          }
+        }
+        if(current()){readyRef.current=true;setReady(true);}
+      }catch{
+        if(current())setError(authErrorMessage(new Error('feedback-draft-unavailable')));
+      }
+    };
+    const off=session.onUserChange(()=>void load());
+    const before=session.onBeforeEnd(async()=>{if(mounted)invalidate();});
+    const locked=onAccountLocked(()=>{if(mounted)invalidate();});
+    void load();
+    return()=>{mounted=false;generation.current++;scope.current=null;readyRef.current=false;active.current?.abort();active.current=null;off();before();locked();};
+  // The selected owner, not a locale rerender, defines the whole draft lifecycle.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  },[]);
+
+  const update=(next:FeedbackInput)=>{
+    if(!readyRef.current||active.current)return;
+    const previous=value.current;
+    value.current=next;setKind(next.kind);setBody(next.body);
+    if(previous.body!==next.body||previous.kind!==next.kind)setUncertain(false);
+    const owner=scope.current, revision=generation.current;
+    if(owner)void saveFeedbackDraft(owner.userId,next).catch(()=>{
+      if(generation.current===revision)setError(authErrorMessage(new Error('feedback-draft-unavailable')));
+    });
+    // No session: input remains volatile. Never acquire/attach a new guest implicitly.
+  };
 
   const send = async () => {
-    if (status === 'sending') return;
+    if (!readyRef.current||active.current||Platform.OS!=='android') return;
+    const owner=scope.current, revision=generation.current, input={...value.current};
+    if(!owner){setError(sessionError);return;}
+    if(!build||version==='0.0.0'){setError(t('fbErrOther'));return;}
     const meta = FeedbackCreateMetaSchema.safeParse({
-      kind,
-      body,
+      ...input,
       context: {
-        appVersion: '1.0',
-        build: '1',
+        appVersion: version,
+        build: String(build),
         platform: Platform.OS,
         osVersion: String(Platform.Version),
         locale: lang,
@@ -57,21 +125,45 @@ export function FeedbackPage({ onBack, open, previousRoute }: SubRouteProps) {
       },
     });
     if (!meta.success) return;
-    setError('');
-    setStatus('sending');
+    const controller=new AbortController();
+    active.current=controller;setError('');setStatus('sending');
+    const current=()=>generation.current===revision&&scope.current===owner&&active.current===controller&&!controller.signal.aborted;
+    const confirm=async()=>{
+      if(!current())throw new Error('session-changed');
+      const actual=await session.info();
+      if(!current()||actual?.userId!==owner.userId||actual.kind!==owner.kind)throw new Error('session-changed');
+    };
     try {
-      await submitFeedback(meta.data, [], () => {});
-      setStatus('done');
-      setBody('');
+      await confirm();
+      const pending=await beginFeedbackSend(owner.userId,input);
+      await confirm();
+      setUncertain(true);
+      const form=new FormData();
+      form.append('meta',JSON.stringify(meta.data));
+      await request('/v1/feedback',{
+        method:'POST',body:form,schema:FeedbackCreateResponseSchema,signal:controller.signal,
+        getToken:async rejected=>{
+          await confirm();
+          const token=await session.getUserToken(owner,rejected);
+          await confirm();return token;
+        },
+      });
+      await confirm();
+      // A server ACK is genuine even if local removal fails. Keep the unresolved
+      // durable attempt in that case; reopening warns, never auto-resends.
+      try{await acknowledgeFeedbackSend(pending);}catch{/* no fabricated clear */}
+      if(!current())return;
+      setStatus('done');setUncertain(false);value.current={kind:input.kind,body:''};setBody('');
     } catch (err) {
-      setError(authErrorMessage(err));
-      setStatus('idle');
+      if(current()){setError(authErrorMessage(err));setStatus('idle');}
+    } finally {
+      if(active.current===controller)active.current=null;
     }
   };
 
   const attached = t('fbAttached', {
-    version: '1.0',
-    build: '1',
+    version: version==='0.0.0'?'—':version,
+    build: build?String(build):'—',
     os: `${Platform.OS} ${String(Platform.Version)}`,
     lang: t(lang === 'en' ? 'fbLang.en' : 'fbLang.vi'),
     route,
@@ -108,12 +200,12 @@ export function FeedbackPage({ onBack, open, previousRoute }: SubRouteProps) {
             <PrefRadioGroup<FeedbackKind>
               legend={t('fbKindLegend')}
               value={kind}
-              disabled={status === 'sending'}
+              disabled={!ready || status === 'sending'}
               options={(['bug', 'idea', 'other'] as FeedbackKind[]).map(value => ({
                 value,
                 label: t(`fbKind.${value}`),
               }))}
-              onChange={setKind}
+              onChange={kind => update({...value.current,kind})}
             />
 
             <View style={styles.fieldGroup}>
@@ -125,9 +217,9 @@ export function FeedbackPage({ onBack, open, previousRoute }: SubRouteProps) {
                 multiline
                 numberOfLines={5}
                 value={body}
-                editable={status !== 'sending'}
+                editable={ready && status !== 'sending'}
                 maxLength={FEEDBACK_LIMITS.bodyMax}
-                onChangeText={setBody}
+                onChangeText={body => update({...value.current,body})}
               />
               <Text style={styles.countText}>
                 {t('fbCount', { n: charCount, max: FEEDBACK_LIMITS.bodyMax })}
@@ -144,6 +236,7 @@ export function FeedbackPage({ onBack, open, previousRoute }: SubRouteProps) {
             </View>
             <Text style={styles.privacyText}>{t('fbPrivacy')}</Text>
 
+            {uncertain ? <Text style={styles.note}>{ambiguous}</Text> : null}
             {error ? <Text style={styles.errorBox}>{error}</Text> : null}
 
             <PrimaryButton

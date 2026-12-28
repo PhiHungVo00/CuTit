@@ -46,7 +46,7 @@ import { accountMessages } from '../i18n/account';
 import { learnerFullMessages } from '../i18n/learner';
 import { spotlightMessages } from '../i18n/shell';
 import { useUiLanguage } from '../i18n';
-import { flush, pullAndReplace, requestSignOut } from '../sync/syncEngine';
+import { flush, getSyncStatus, pullAndReplace, requestSignOut } from '../sync/syncEngine';
 import { theme } from '../theme';
 
 type Tab = 'login' | 'register';
@@ -110,6 +110,7 @@ export function LoginScreen({ initialTab = 'login', open, onBack }: {
   const [suggested, setSuggested] = useState(false);
   const [backupCode, setBackupCode] = useState<string>();
   const [mergeTicket, setMergeTicket] = useState<string>();
+  const mergeGuest = useRef<string | undefined>(undefined);
   const [restoreAt, setRestoreAt] = useState<string>();
   const [usernameError, setUsernameError] = useState<string>();
   const [passwordError, setPasswordError] = useState<string>();
@@ -217,8 +218,14 @@ export function LoginScreen({ initialTab = 'login', open, onBack }: {
 
   const handleGoogleSignIn = () =>
     run('google', async () => {
+      const source = await currentUser();
       const result = await signInWithGoogle();
       if (result.status === 'needs_merge') {
+        const active = await currentUser();
+        if (source?.kind !== 'guest' || active?.kind !== 'guest' || active.userId !== source.userId) {
+          throw new AuthError(t('errTicket'), { code: 'merge_ticket_invalid' });
+        }
+        mergeGuest.current = source.userId;
         setMergeTicket(result.mergeTicket);
         scroll.current?.scrollTo({ y: 0, animated: false });
         return;
@@ -233,18 +240,40 @@ export function LoginScreen({ initialTab = 'login', open, onBack }: {
     });
 
   const handleMergeChoice = (strategy: 'merge' | 'discard_device') => {
-    if (!mergeTicket) return;
+    if (!mergeTicket || !mergeGuest.current) return;
     const ticket = mergeTicket;
+    const guestId = mergeGuest.current;
     return run(strategy === 'merge' ? 'merge' : 'discard', async () => {
       let signedInRestorable: string | undefined;
-      if (strategy === 'merge') {
-        // Đẩy hàng đợi cục bộ lên khách TRƯỚC khi gọi /v1/me/merge (khớp Gateway).
-        await flush({ pull: true }).catch(() => undefined);
+      const source = await currentUser();
+      if (source?.kind !== 'guest' || source.userId !== guestId) {
+        setError(t('errTicket'));
+        return;
       }
+      if (strategy === 'merge') {
+        // Chỉ gộp sau khi mọi sự kiện của đúng khách đã thật sự được xác nhận;
+        // cả hàng lỗi bị cách ly cũng là dữ liệu chưa gửi.
+        const ok = await flush({ pull: true }).catch(() => false);
+        const status = getSyncStatus();
+        if (!ok || !status.ready || status.pending || status.failed || status.signOutPending || status.error) {
+          setError(status.pending + status.failed > 0
+            ? t('syncPending', { n: status.pending + status.failed })
+            : t('errGeneric'));
+          return;
+        }
+        const active = await currentUser();
+        if (active?.kind !== 'guest' || active.userId !== guestId) {
+          setError(t('errTicket'));
+          return;
+        }
+      }
+      // Kiểm lần nữa trong khóa đổi chủ của syncEngine, không có khoảng trống
+      // giữa kiểm tra, merge và dọn queue do timer/đổi phiên.
       await pullAndReplace(async () => {
         const res = await mergeAccount(ticket, strategy);
         signedInRestorable = res.restorable?.deleteAt;
-      });
+      }, { expectedGuestId: guestId, requireFlushed: strategy === 'merge' });
+      mergeGuest.current = undefined;
       setMergeTicket(undefined);
       if (signedInRestorable) {
         setRestoreAt(signedInRestorable);
@@ -373,6 +402,7 @@ export function LoginScreen({ initialTab = 'login', open, onBack }: {
               label={t('mergeCancel')}
               disabled={isBusy}
               onPress={() => {
+                mergeGuest.current = undefined;
                 setMergeTicket(undefined);
                 setError(undefined);
               }}

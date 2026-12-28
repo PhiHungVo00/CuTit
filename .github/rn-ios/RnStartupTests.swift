@@ -145,15 +145,105 @@ final class RnStartupTests: XCTestCase {
       "springboardAlerts=\(springboard.alerts.count); springboardSheets=\(springboard.sheets.count); autofillChoicePresent=\(autofillChoicePresent); knownErrors=\(errors)"
   }
 
-  // Ghi trạng thái giao diện an toàn ngay trước typeText; keyboard phần cứng
-  // có thể không hiện bàn phím ảo, vì vậy chỉ quan sát, không dùng làm gate.
-  private func tapAndType(_ field: XCUIElement, _ text: String, fieldKind: String) {
+  private func waitForFieldCommit(timeout: TimeInterval = 6, _ ready: () -> Bool) -> Bool {
+    let deadline = Date().addingTimeInterval(timeout)
+    repeat {
+      if ready() { return true }
+      RunLoop.current.run(until: Date().addingTimeInterval(0.25))
+    } while Date() < deadline
+    return false
+  }
+
+  // Không in AX value/placeholder hoặc nội dung tài khoản; chỉ so sánh trong bộ nhớ.
+  private func fieldText(_ field: XCUIElement, labels: [String]) -> String? {
+    guard let value = field.value as? String else { return nil }
+    if labels.contains(value) { return "" }
+    if let placeholder = field.placeholderValue, value == placeholder { return "" }
+    return value
+  }
+
+  private func isSecureMask(_ value: String) -> Bool {
+    !value.isEmpty && value.allSatisfy { "•●*∙·".contains($0) }
+  }
+
+  private func passwordCommitted(_ field: XCUIElement, expected: String, registering: Bool) -> Bool {
+    if let value = fieldText(field, labels: ["Mật khẩu", "Password"]) {
+      if value == expected { return true }
+      // Nếu AX cung cấp mask/tiền tố thật nhưng chưa đủ, hint không được che lỗi nhập thiếu.
+      if isSecureMask(value) { return value.count == expected.count }
+      if !value.isEmpty && expected.hasPrefix(value) { return false }
+    }
+    // Trên đăng ký RN, thông báo có thật này chỉ xuất hiện sau onChangeText
+    // và kiểm tra mật khẩu hợp lệ trong state. Không bật hiện mật khẩu để đọc.
+    return registering && app.staticTexts.matching(NSPredicate(format: "label IN %@",
+      ["✓ Dùng được", "✓ Looks good", "Dùng được", "Looks good"])).firstMatch.exists
+  }
+
+  private func focusAuthField(_ field: XCUIElement, labels: [String], fieldKind: String) {
     require(field)
-    XCTAssertTrue(field.isEnabled, "Ô nhập tài khoản thử chưa bật")
+    XCTAssertTrue(field.isEnabled && labels.contains(field.label), "Sai ô nhập RN: \(fieldKind)")
     tap(field)
     let keyboard = app.keyboards.firstMatch
-    print("RN QA trước typeText \(fieldKind): field=\(geometry(field)); keyboard=\(geometry(keyboard))")
-    field.typeText(text)
+    // Khi đổi ô, lần chạm đầu có thể chỉ đóng bàn phím cũ. Chạm lại đúng ô
+    // nếu bàn phím chưa xuất hiện; bàn phím phần cứng không phải lỗi/gate.
+    if !keyboard.waitForExistence(timeout: 2) {
+      tap(field)
+      _ = keyboard.waitForExistence(timeout: 2)
+    }
+    XCTAssertTrue(field.exists && field.isEnabled && field.isHittable, "Không thể chạm ô nhập RN: \(fieldKind)")
+    print("RN QA auth focus \(fieldKind): field=\(geometry(field)); keyboard=\(geometry(keyboard))")
+  }
+
+  private func clearAuthField(_ field: XCUIElement, labels: [String], expected: String,
+                              secure: Bool, firstAttempt: Bool) -> Bool {
+    guard let current = fieldText(field, labels: labels) else {
+      // Ô đầu tiên trên form mới có thể không cung cấp AX value; tuyệt đối
+      // không gõ nối lần hai khi không biết nội dung cũ đã được xóa.
+      return firstAttempt
+    }
+    if current.isEmpty { return true }
+    let canClear = secure
+      ? (isSecureMask(current) || expected.hasPrefix(current))
+      : current.count <= 64
+    guard canClear, current.count <= 128 else { return false }
+    field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: current.count))
+    return waitForFieldCommit { self.fieldText(field, labels: labels) == "" }
+  }
+
+  private func tapAndType(_ field: XCUIElement, _ text: String, fieldKind: String,
+                          labels: [String], secure: Bool, committed: () -> Bool) -> Bool {
+    let characters = Array(text)
+    // Hai lượt nhập cùng ô thật tối đa; không retry submit hoặc assertion HTTP.
+    // Kiểm tra prefix tên đăng nhập sau từng nhóm để chờ state RN cập nhật.
+    for attempt in 0..<2 {
+      focusAuthField(field, labels: labels, fieldKind: fieldKind)
+      guard clearAuthField(field, labels: labels, expected: text, secure: secure, firstAttempt: attempt == 0) else {
+        XCTFail("Không xác nhận được ô nhập trống: \(fieldKind)")
+        return false
+      }
+      var prefixCommitted = true
+      for offset in stride(from: 0, to: characters.count, by: 8) {
+        let end = min(offset + 8, characters.count)
+        field.typeText(String(characters[offset..<end]))
+        if !secure {
+          let prefix = String(characters[..<end])
+          if !waitForFieldCommit(timeout: 4, { self.fieldText(field, labels: labels) == prefix }) {
+            prefixCommitted = false
+            break
+          }
+        } else {
+          RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+        }
+      }
+      let ready = prefixCommitted && waitForFieldCommit(timeout: 6, committed)
+      let observed = fieldText(field, labels: labels)
+      let masked = observed.map { self.isSecureMask($0) } ?? false
+      let lengthMatches = observed.map { $0.count == text.count } ?? false
+      print("RN QA auth fieldCommit \(fieldKind) attempt=\(attempt + 1) committed=\(ready) valueReadable=\(observed != nil) masked=\(masked) lengthMatches=\(lengthMatches)")
+      if ready { return true }
+    }
+    XCTFail("Ô nhập RN chưa xác nhận nội dung thật: \(fieldKind)")
+    return false
   }
 
   // Người dùng có thể chạm nhãn để đóng bàn phím hoặc kéo nội dung form.
@@ -203,11 +293,14 @@ final class RnStartupTests: XCTestCase {
     require(submit)
     XCTAssertTrue(submit.isEnabled, "Nút gửi tài khoản thử chưa bật đúng chế độ")
     let user = app.textFields["login-username"]
-    tapAndType(user, username, fieldKind: "username")
+    guard tapAndType(user, username, fieldKind: "username",
+                     labels: ["Tên đăng nhập", "Username"], secure: false,
+                     committed: { self.fieldText(user, labels: ["Tên đăng nhập", "Username"]) == username }) else { return }
     let pass = app.secureTextFields["login-password"]
-    tapAndType(pass, password, fieldKind: "password")
-    // Chỉ giữ kết quả so sánh để chẩn đoán, không ghi hoặc assert giá trị bí mật.
-    // AX secure value có thể bị che hoặc không có, không dùng nó làm điều kiện đạt.
+    guard tapAndType(pass, password, fieldKind: "password",
+                     labels: ["Mật khẩu", "Password"], secure: true,
+                     committed: { self.passwordCommitted(pass, expected: password, registering: registering) }) else { return }
+    // Chỉ ghi boolean, không ghi nội dung AX hoặc bí mật. HTTP thật vẫn là gate cuối cùng.
     let usernameMatches = (user.value as? String) == username
     let usernameNormalizedMatches = (user.value as? String).map {
       $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == username.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
@@ -222,6 +315,12 @@ final class RnStartupTests: XCTestCase {
     XCTAssertTrue(ready, "Không chạm được nút gửi tài khoản thử: \(authDiagnostics(submit, usernameMatches: usernameMatches, usernameNormalizedMatches: usernameNormalizedMatches, passwordLengthMatches: passwordLengthMatches))")
     XCTAssertTrue(submit.isEnabled, "Nút gửi tài khoản thử chưa bật")
     guard ready, submit.isEnabled else { return }
+    // Đóng bàn phím/cuộn có thể làm mất state: kiểm lại ngay trước nút gửi thật.
+    let userReady = fieldText(user, labels: ["Tên đăng nhập", "Username"]) == username
+    let passReady = passwordCommitted(pass, expected: password, registering: registering)
+    print("RN QA auth beforeSubmit usernameCommitted=\(userReady) passwordCommitted=\(passReady)")
+    XCTAssertTrue(userReady && passReady, "Ô nhập RN chưa commit khi chuẩn bị bấm gửi thật")
+    guard userReady, passReady else { return }
     submit.tap()
     let status = element("login-status")
     let signedIn = status.waitForExistence(timeout: 45)

@@ -10,6 +10,9 @@
  * - Khi dùng mã khôi phục (`pullAndReplace`), chỉ thay dữ liệu cục bộ sau khi `switchAccount()` thành công.
  */
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { sha256 } from '@noble/hashes/sha256';
+import { bytesToHex } from '@noble/hashes/utils';
+import { Buffer } from 'buffer';
 import { request } from '@vietlearning/api-client';
 import {
   SyncResponseSchema,
@@ -27,6 +30,7 @@ import {
 } from '../audio/playSample';
 import { clearAccountExports } from '../auth/accountExport';
 import { clearLocalAccountData } from '../auth/localAccountData';
+import { clearLocalChatHistory } from '../chat/historyStore';
 import { session } from '../auth/session';
 import {
   applySyncedLearningState,
@@ -77,12 +81,49 @@ type ValidSkill =
   | 'conversation';
 
 /** Phiên bản nội dung hộp đồng ý khớp `packages/state/src/index.ts`. */
-export const CONSENT_VERSIONS: Record<string, string> = {
+type ConsentKey = 'voice' | 'camera' | 'live' | 'liveVideo';
+type ConsentState = Record<ConsentKey, boolean>;
+type DailyGoal = DeviceSettings['dailyGoal'];
+type SnapshotRequestState = { consents: ConsentState; dailyGoal: DailyGoal };
+type ConsentEvent = Extract<SyncEvent, { type: 'consent.grant' | 'consent.revoke' }>;
+type ConsentAcks = Partial<Record<ConsentKey, ConsentEvent>>;
+export const CONSENT_VERSIONS: Record<ConsentKey, string> = {
   voice: '4',
   camera: '2',
   live: '1',
   liveVideo: '1',
 };
+const CONSENT_KEYS = Object.keys(CONSENT_VERSIONS) as ConsentKey[];
+
+// Chỉ dùng bằng chứng sự kiện thật do máy chủ xác nhận, không tạo lại UUID từ snapshot.
+function knownConsentEvent(event: unknown, key: ConsentKey): event is ConsentEvent {
+  const e = event as Partial<ConsentEvent> | null;
+  return Boolean(e && e.key === key && typeof e.at === 'string' && typeof e.clientEventId === 'string' &&
+    (e.type === 'consent.revoke' || (e.type === 'consent.grant' && typeof e.version === 'string')));
+}
+function consentLater(a: ConsentEvent, b: ConsentEvent): boolean {
+  const x = Date.parse(a.at), y = Date.parse(b.at);
+  // Không thể chứng minh thứ tự => thu hồi thắng, không dùng grant để tự bật quyền.
+  if (!Number.isFinite(x) || !Number.isFinite(y) || x === y) {
+    return a.type === 'consent.revoke' && b.type !== 'consent.revoke';
+  }
+  return x > y;
+}
+function validConsentAck(event: unknown, key: ConsentKey): event is ConsentEvent {
+  return knownConsentEvent(event, key) && Number.isFinite(Date.parse(event.at)) &&
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(event.clientEventId) &&
+    (event.type === 'consent.revoke' || event.version === CONSENT_VERSIONS[key]);
+}
+function readConsentAcks(value: unknown): ConsentAcks {
+  const result: ConsentAcks = {};
+  if (value && typeof value === 'object' && !Array.isArray(value)) {
+    for (const key of CONSENT_KEYS) {
+      const e = (value as Record<string, unknown>)[key];
+      if (validConsentAck(e, key)) result[key] = e;
+    }
+  }
+  return result;
+}
 
 interface ProfilePayload {
   onboarded: boolean;
@@ -115,13 +156,24 @@ interface ProgressShadow {
   lessons: Record<string, number>;
   testedOut: string[];
   badges: string[];
+  /** Cờ ngày đã đồng bộ; không đánh dấu thêm từ tiến độ chỉ có trên máy. */
+  frozenDays: string[];
+  goalDays: string[];
   scalars: string;
 }
 
 interface Persisted {
   owner: string | null;
+  /** Cài mới đã xác nhận kho học trống; không suy đoán dữ liệu cũ vô chủ. */
+  freshUnowned?: boolean;
+  /** Hash dữ liệu cuối đã thấy dưới chủ xác nhận; không lưu bản sao dữ liệu cá nhân. */
+  ownerStateFingerprint?: string;
+  /** Đã thấy phiên khác hoặc không xác nhận được chủ. Không tự nhận các chỉnh sửa sau đó. */
+  ownerConflict?: boolean;
   outbox: SyncEvent[];
   failedEvents?: SyncEvent[];
+  /** Sự kiện đồng ý gần nhất được xác nhận của chính chủ: phân biệt hàng lỗi cũ với thao tác thật mới. */
+  consentAcks?: ConsentAcks;
   batchUnacked?: {
     key: string;
     count: number;
@@ -202,12 +254,33 @@ function preferencesOf(device: DeviceSettings): PreferencesPayload {
   };
 }
 
-function consentsOf(device: DeviceSettings): Record<string, boolean> {
+function validDailyGoal(value: unknown): value is DailyGoal {
+  return value === 5 || value === 10 || value === 15 || value === 20;
+}
+function dailyGoalOf(device: DeviceSettings): DailyGoal {
+  return validDailyGoal(device.dailyGoal) ? device.dailyGoal : 10;
+}
+function shadowDailyGoal(): DailyGoal {
+  try {
+    const goal = (JSON.parse(rec.progressShadow.scalars) as unknown[])?.[2];
+    return validDailyGoal(goal) ? goal : 10;
+  } catch {
+    return 10;
+  }
+}
+function progressScalars(learning: LearningState, dailyGoal: DailyGoal): string {
+  return JSON.stringify([learning.lessonsDone, learning.freezes, dailyGoal]);
+}
+function unionDays(local: string[], remote: string[]): string[] {
+  return [...new Set([...local, ...remote])].sort();
+}
+
+function consentsOf(device: DeviceSettings): ConsentState {
   return {
-    voice: device.voiceConsent,
-    camera: device.cameraConsent,
-    live: device.liveConsent,
-    liveVideo: device.liveVideoConsent,
+    voice: device.voiceConsent === true,
+    camera: device.cameraConsent === true,
+    live: device.liveConsent === true,
+    liveVideo: device.liveVideoConsent === true,
   };
 }
 
@@ -248,6 +321,8 @@ function freshPersisted(): Persisted {
       lessons: {},
       testedOut: [],
       badges: [],
+      frozenDays: [],
+      goalDays: [],
       scalars: JSON.stringify([0, 0, 10]),
     },
     lastSyncAt: null,
@@ -277,6 +352,145 @@ let lifecycle = 0;
 let loading: Promise<boolean> | undefined;
 let storageError: string | null = null;
 let ready = false;
+let ownerRevision = 0;
+let createdGuestId: string | undefined;
+type SyncOwner = { userId: string; kind: 'guest' | 'account'; revision: number };
+
+function ownerError(): Error {
+  return Object.assign(new Error('Sync owner changed or is unconfirmed'), { kind: 'sync-owner' });
+}
+
+function sameOwnerNow(scope: SyncOwner): boolean {
+  return rec.owner === scope.userId && ownerRevision === scope.revision;
+}
+
+async function markOwnerConflict(): Promise<void> {
+  if (rec.ownerConflict && storageError !== 'storage-write') return;
+  rec.ownerConflict = true;
+  if (!(await save())) throw Object.assign(new Error('Cannot save owner conflict'), { kind: 'storage-write' });
+}
+
+async function requireOwner(scope: SyncOwner, checkingConflict = false): Promise<void> {
+  const user = await session.info();
+  if (!sameOwnerNow(scope) || user?.userId !== scope.userId || user.kind !== scope.kind ||
+      (rec.ownerConflict && !checkingConflict)) {
+    if (rec.owner === scope.userId) await markOwnerConflict();
+    throw ownerError();
+  }
+}
+
+// Băm canonical (không log và không gửi mạng) gồm cả dữ liệu CHỈ-CỤC-BỘ.
+// Dùng cùng SHA-256 + Buffer đã dùng trong content/sync để chạy RN/Hermes.
+function ownerFingerprint(learning: LearningState, device: DeviceSettings): string {
+  const json = JSON.stringify([learning, device, getCachedSpeechPreferences()], (_, value: unknown) =>
+    value && typeof value === 'object' && !Array.isArray(value)
+      ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0))
+      : value);
+  return bytesToHex(sha256(Buffer.from(json, 'utf8')));
+}
+
+function pristineLearning(learning: LearningState, device: DeviceSettings): boolean {
+  return !learning.onboarding && !learning.lessonsDone && !learning.freezes &&
+    !learning.reviewedQuestDay && !learning.advancedQuestDay && !learning.lessonQuestDay &&
+    !learning.lessonsByDaySince && !learning.toneWeek &&
+    !learning.badges.length && !learning.attempts.length && !learning.mistakes?.length &&
+    !learning.frozenDays?.length &&
+    [learning.xpByDay, learning.studySecondsByDay, learning.lessons, learning.testedOut,
+      learning.srs, learning.drafts, learning.badgeMeta, learning.knownAt, learning.toneStats,
+      learning.lessonsByDay]
+      .every(value => !value || Object.keys(value).length === 0) &&
+    !Object.values(consentsOf(device)).some(Boolean);
+}
+
+async function confirmedOwner(): Promise<SyncOwner | null> {
+  const revision = ownerRevision;
+  const user = await session.info();
+  if (revision !== ownerRevision) throw ownerError();
+  if (!user) {
+    if (rec.owner) {
+      await markOwnerConflict();
+      throw ownerError();
+    }
+    if (!rec.freshUnowned || rec.ownerConflict) throw ownerError();
+    return null;
+  }
+  if (rec.owner && rec.owner !== user.userId) {
+    await markOwnerConflict();
+    throw ownerError();
+  }
+  if (!rec.owner) {
+    const fresh = rec.freshUnowned === true && !rec.ownerConflict && !rec.outbox.length && !rec.failedEvents?.length &&
+      !rec.replacePending && !rec.signOut;
+    if (!fresh) throw ownerError();
+    const learning = await waitForLearningHydration();
+    const now = await session.info();
+    if (revision !== ownerRevision || now?.userId !== user.userId || now.kind !== user.kind) throw ownerError();
+    const pristine = pristineLearning(learning, getDeviceSettings());
+    const newlyCreatedGuest = user.kind === 'guest' && createdGuestId === user.userId;
+    if (!pristine && !newlyCreatedGuest) {
+      // Một phiên sẵn có trên máy đã gặp dữ liệu học chưa có chủ: không còn chứng cứ cài mới vô chủ.
+      rec.freshUnowned = undefined;
+      await markOwnerConflict();
+      throw ownerError();
+    }
+    // Máy trắng đăng nhập tài khoản đã có: kéo trước, đừng gửi mặc định đè hồ sơ.
+    rec.owner = user.userId;
+    rec.freshUnowned = undefined;
+    if (user.kind === 'account' && pristine) rec.replacePending = true;
+    if (!(await save())) throw Object.assign(new Error('Cannot save sync owner'), { kind: 'storage-write' });
+  }
+  const scope = { userId: user.userId, kind: user.kind, revision };
+  await requireOwner(scope, true);
+  if (rec.ownerConflict) {
+    const learning = await waitForLearningHydration();
+    await requireOwner(scope, true);
+    const device = getDeviceSettings();
+    const fingerprint = ownerFingerprint(learning, device);
+    // Bản cũ chưa có hash: chỉ tự mở lại nếu cả kho học vẫn thật sự trống và bóng đúng mặc định.
+    // Nếu có dữ liệu cục bộ không chứng minh được, giữ nguyên cho chủ xử lý rõ ràng.
+    const unchanged = rec.ownerStateFingerprint
+      ? fingerprint === rec.ownerStateFingerprint
+      : pristineLearning(learning, device) &&
+        sameJson(profileOf(learning), rec.shadow.profile) &&
+        sameJson(preferencesOf(device), rec.shadow.preferences) &&
+        Object.keys(rec.shadow.srs).length === 0 && Object.keys(rec.shadow.activity).length === 0 &&
+        rec.shadow.consents.length === 0 && rec.shadow.attemptCursor === null &&
+        Object.keys(rec.progressShadow.xpByDay).length === 0 && Object.keys(rec.progressShadow.lessons).length === 0 &&
+        rec.progressShadow.testedOut.length === 0 && rec.progressShadow.badges.length === 0 &&
+        rec.progressShadow.frozenDays.length === 0 && rec.progressShadow.goalDays.length === 0 &&
+        rec.progressShadow.scalars === JSON.stringify([0, 0, 10]);
+    if (!unchanged) throw ownerError();
+    rec.ownerConflict = undefined;
+    rec.ownerStateFingerprint = fingerprint;
+    if (!(await save())) {
+      rec.ownerConflict = true;
+      throw Object.assign(new Error('Cannot save owner confirmation'), { kind: 'storage-write' });
+    }
+  }
+  await requireOwner(scope);
+  return scope;
+}
+
+async function requestForOwner(scope: SyncOwner, events: SyncEvent[]) {
+  await requireOwner(scope);
+  const res = await request('/v1/sync', {
+    method: 'POST',
+    body: { events },
+    schema: SyncResponseSchema,
+    getToken: async rejected => {
+      await requireOwner(scope);
+      const token = await session.getUserToken({ userId: scope.userId, kind: scope.kind }, rejected);
+      await requireOwner(scope);
+      return token;
+    },
+  });
+  await requireOwner(scope);
+  if (res.snapshot && res.snapshot.userId !== scope.userId) {
+    await markOwnerConflict();
+    throw ownerError();
+  }
+  return res;
+}
 let syncing = false;
 let applying = false;
 let switching = false;
@@ -349,6 +563,66 @@ function pushEvent(e: SyncEvent) {
   }
 }
 
+function queueProgressScalars(learning: LearningState, dailyGoal: DailyGoal, at = new Date().toISOString()): boolean {
+  const scalars = progressScalars(learning, dailyGoal);
+  if (scalars === rec.progressShadow.scalars) return false;
+  rec.progressShadow.scalars = scalars;
+  pushEvent({
+    type: 'progress.set', clientEventId: uuid(), at,
+    lessonsDone: Math.max(0, Math.floor(learning.lessonsDone)),
+    freezes: clamp(Math.floor(learning.freezes), 0, 2),
+    dailyGoal,
+  });
+  return true;
+}
+
+function queueConsentChanges(local: ConsentState, keys = CONSENT_KEYS, at = new Date().toISOString()): boolean {
+  let changed = false;
+  const sh = rec.shadow;
+  for (const key of keys) {
+    const previous = sh.consents.includes(key);
+    if (previous === local[key]) continue;
+    if (local[key]) {
+      pushEvent({ type: 'consent.grant', key, version: CONSENT_VERSIONS[key], clientEventId: uuid(), at });
+      sh.consents.push(key);
+    } else {
+      pushEvent({ type: 'consent.revoke', key, clientEventId: uuid(), at });
+      sh.consents = sh.consents.filter(k => k !== key);
+    }
+    changed = true;
+  }
+  return changed;
+}
+
+function rememberConsentAcks(events: SyncEvent[], done: Set<string>) {
+  for (const event of events) {
+    if (!done.has(event.clientEventId)) continue;
+    for (const key of CONSENT_KEYS) {
+      if (!validConsentAck(event, key)) continue;
+      const previous = rec.consentAcks?.[key];
+      if (!previous || consentLater(event, previous)) {
+        (rec.consentAcks ??= {})[key] = event;
+      }
+    }
+  }
+}
+
+function serverConsentAllowed(key: ConsentKey, snap: ProgressSnapshot, local: ConsentState): boolean {
+  if (!snap.consents.some(c => c.key === key && c.version === CONSENT_VERSIONS[key])) return false;
+  const ack = rec.consentAcks?.[key];
+  // Giữ hàng lỗi nguyên trạng, chỉ bỏ qua sự kiện cũ khi có bằng chứng xác nhận thao tác mới hơn.
+  const unresolved = [...(rec.failedEvents ?? []), ...rec.outbox].filter(
+    (e): e is ConsentEvent => knownConsentEvent(e, key) &&
+      (!ack || (e.clientEventId !== ack.clientEventId && !consentLater(ack, e))),
+  );
+  if (ack?.type === 'consent.revoke' || unresolved.some(e => e.type === 'consent.revoke')) return false;
+  if (unresolved.some(e => e.type === 'consent.grant')) {
+    // Grant đang chờ không thể tự bật quyền đã tắt, kể cả server có grant cũ.
+    return local[key] && unresolved.every(e => e.type === 'consent.grant' && e.version === CONSENT_VERSIONS[key]);
+  }
+  return true;
+}
+
 function schedule(ms: number) {
   if (!started || pausedReason || switching) return;
   clearTimeout(timer);
@@ -361,7 +635,7 @@ function loadAll(): Promise<boolean> {
   if (ready) return Promise.resolve(true);
   loading ??= (async () => {
     try {
-      await Promise.all([waitForLearningHydration(), readDeviceSettings(), getSpeechPreferences()]);
+      const [learning, device] = await Promise.all([waitForLearningHydration(), readDeviceSettings(), getSpeechPreferences()]);
       const raw = await AsyncStorage.getItem(SYNC_STORAGE_KEY);
       if (raw !== null) {
         const parsed = JSON.parse(raw) as Partial<Persisted>;
@@ -372,8 +646,13 @@ function loadAll(): Promise<boolean> {
         const base = freshPersisted();
         rec = {
           owner: parsed.owner ?? null,
+          freshUnowned: parsed.owner == null && parsed.freshUnowned === true && !parsed.ownerConflict ? true : undefined,
+          ownerConflict: parsed.ownerConflict === true ? true : undefined,
+          ownerStateFingerprint: typeof parsed.ownerStateFingerprint === 'string' && /^[a-f0-9]{64}$/.test(parsed.ownerStateFingerprint)
+            ? parsed.ownerStateFingerprint : undefined,
           outbox: parsed.outbox,
           failedEvents: Array.isArray(parsed.failedEvents) ? parsed.failedEvents : [],
+          consentAcks: readConsentAcks(parsed.consentAcks),
           batchUnacked:
             parsed.batchUnacked &&
             typeof parsed.batchUnacked.key === 'string' &&
@@ -387,9 +666,15 @@ function loadAll(): Promise<boolean> {
           signOut: typeof parsed.signOut?.userId === 'string' && typeof parsed.signOut.everywhere === 'boolean'
             ? parsed.signOut : undefined,
         };
+      } else {
+        rec.freshUnowned = pristineLearning(learning, device) ? true : undefined;
       }
       ready = true;
       storageError = null;
+      if (raw === null && rec.freshUnowned && !(await save())) {
+        ready = false;
+        return false;
+      }
       return true;
     } catch {
       storageError = 'storage-read';
@@ -402,10 +687,29 @@ function loadAll(): Promise<boolean> {
   return loading;
 }
 
-async function scan(triggerFlush = true) {
+async function scan(triggerFlush = true, selected?: SyncOwner) {
   if (!ready || applying || switching || rec.replacePending) return;
+  let scope: SyncOwner | null;
+  try {
+    scope = selected ?? await confirmedOwner();
+    if (!scope) return;
+    await requireOwner(scope);
+  } catch (err) {
+    if (selected) throw err;
+    lastError = (err as { kind?: string })?.kind ?? sessionErrorKind(err);
+    notify();
+    return;
+  }
   const learning = await waitForLearningHydration();
   if (applying || switching || rec.replacePending) return;
+  try {
+    await requireOwner(scope);
+  } catch (err) {
+    if (selected) throw err;
+    lastError = (err as { kind?: string })?.kind ?? sessionErrorKind(err);
+    notify();
+    return;
+  }
   const device = getDeviceSettings();
   const sh = rec.shadow;
   const psh = rec.progressShadow;
@@ -459,18 +763,7 @@ async function scan(triggerFlush = true) {
     changed = true;
   }
 
-  const consents = consentsOf(device);
-  for (const key of Object.keys(CONSENT_VERSIONS)) {
-    if (consents[key] && !sh.consents.includes(key)) {
-      pushEvent(make({ type: 'consent.grant', key, version: CONSENT_VERSIONS[key] }));
-      sh.consents.push(key);
-      changed = true;
-    } else if (!consents[key] && sh.consents.includes(key)) {
-      pushEvent(make({ type: 'consent.revoke', key }));
-      sh.consents = sh.consents.filter(k => k !== key);
-      changed = true;
-    }
-  }
+  if (queueConsentChanges(consentsOf(device), CONSENT_KEYS, at)) changed = true;
 
   const freshAttempts = learning.attempts.filter(
     a => !sh.attemptCursor || a.at > sh.attemptCursor,
@@ -544,31 +837,34 @@ async function scan(triggerFlush = true) {
     }
   }
 
-  const scalars = JSON.stringify([learning.lessonsDone, learning.freezes, 10]);
-  if (scalars !== psh.scalars) {
-    psh.scalars = scalars;
-    changed = true;
-    pushEvent(
-      make({
-        type: 'progress.set',
-        lessonsDone: Math.max(0, Math.floor(learning.lessonsDone)),
-        freezes: clamp(Math.floor(learning.freezes), 0, 2),
-        dailyGoal: 10,
-      }),
-    );
-  }
+  if (queueProgressScalars(learning, dailyGoalOf(device), at)) changed = true;
 
+  const fingerprint = ownerFingerprint(learning, device);
+  if (rec.ownerStateFingerprint !== fingerprint) {
+    rec.ownerStateFingerprint = fingerprint;
+    changed = true;
+  }
   if (changed) {
-    save();
+    if (!(await save())) {
+      lastError = 'storage-write';
+      notify();
+      if (selected) throw Object.assign(new Error('Cannot save event IDs'), { kind: 'storage-write' });
+      schedule(5_000);
+      return;
+    }
     notify();
     if (triggerFlush && rec.outbox.length) schedule(2000);
   }
 }
 
-async function applySnapshot(snap: ProgressSnapshot, replace: boolean) {
+async function applySnapshot(snap: ProgressSnapshot, replace: boolean, scope: SyncOwner, atRequest?: SnapshotRequestState) {
+  await requireOwner(scope);
+  if (snap.userId !== scope.userId) throw ownerError();
   applying = true;
   try {
+    const dayFlags = snap.dayFlags ?? { frozen: [], goalMet: [] };
     await applySyncedLearningState(current => {
+      if (!sameOwnerNow(scope) || rec.ownerConflict) throw ownerError();
       const srs: Record<string, SrsCard> = replace ? {} : { ...current.srs };
       for (const c of snap.srs) {
         srs[c.itemRef] = { ...c };
@@ -644,6 +940,12 @@ async function applySnapshot(snap: ProgressSnapshot, replace: boolean) {
       }
 
       const ps = snap.progressState;
+      // Server không có sổ số bài theo ngày. Không suy ra từ lần hoàn thành cuối,
+      // cũng không để sổ riêng của chủ cũ trở thành lịch sử của chủ đích.
+      const incomingHistory = (ps?.lessonsDone ?? 0) > 0 || snap.lessons.length > 0 ||
+        Object.values(snap.xp.byDay).some(x => x > 0) || Object.values(snap.activity).some(x => x > 0) ||
+        snap.attempts.length > 0 || snap.achievements.length > 0 || snap.srs.length > 0 ||
+        dayFlags.frozen.length > 0 || dayFlags.goalMet.length > 0;
       const onboarding = snap.profile?.onboarded
         ? {
             goal: snap.profile.goal ?? current.onboarding?.goal ?? 'daily',
@@ -662,10 +964,18 @@ async function applySnapshot(snap: ProgressSnapshot, replace: boolean) {
         studySecondsByDay,
         lessons,
         testedOut,
+        frozenDays: unionDays(replace ? [] : (current.frozenDays ?? []), dayFlags.frozen),
         badges: [...badgeSet],
         badgeMeta,
         knownAt: replace ? {} : { ...(current.knownAt ?? {}) },
         toneWeek: replace ? null : (current.toneWeek ?? null),
+        ...(replace ? {
+          lessonsByDay: incomingHistory ? undefined : {},
+          lessonsByDaySince: undefined,
+          lessonQuestDay: undefined,
+          reviewedQuestDay: undefined,
+          advancedQuestDay: undefined,
+        } : {}),
         srs,
         attempts,
         onboarding,
@@ -678,8 +988,28 @@ async function applySnapshot(snap: ProgressSnapshot, replace: boolean) {
       };
     });
 
-    const serverConsentKeys = new Set(snap.consents.map(c => c.key));
-    const devicePatch: Partial<DeviceSettings> = {};
+    await requireOwner(scope);
+    const localDevice = getDeviceSettings();
+    const local = consentsOf(localDevice);
+    const localGoal = dailyGoalOf(localDevice);
+    const previousGoal = shadowDailyGoal();
+    const serverGoal = validDailyGoal(snap.progressState?.dailyGoal) ? snap.progressState.dailyGoal : undefined;
+    const actualGoalDelta = !replace && atRequest !== undefined &&
+      (localGoal !== atRequest.dailyGoal || localGoal !== previousGoal);
+    // Cài đặt thật còn trong hàng lỗi: không tự ghi đè hay tạo lại sự kiện đã có ID.
+    const pendingGoal = !replace && [...(rec.failedEvents ?? []), ...rec.outbox]
+      .some(e => e.type === 'progress.set' && e.dailyGoal === localGoal);
+    const desiredGoal = actualGoalDelta || pendingGoal ? localGoal : serverGoal ?? (replace ? 10 : localGoal);
+    // Cùng chủ: nếu người dùng đổi quyền trong lúc pull, ghi đúng thao tác đã thấy
+    // trước khi áp snapshot. Nếu scan đã ghi thì bóng khớp, không tạo UUID mới.
+    if (!replace && atRequest) {
+      const actualDelta = CONSENT_KEYS.filter(key => local[key] !== atRequest.consents[key] ||
+        local[key] !== rec.shadow.consents.includes(key));
+      queueConsentChanges(local, actualDelta);
+    }
+    const desired = Object.fromEntries(CONSENT_KEYS.map(key =>
+      [key, serverConsentAllowed(key, snap, local)])) as ConsentState;
+    const devicePatch: Partial<DeviceSettings> = { dailyGoal: desiredGoal };
     if (snap.preferences) {
       const p = snap.preferences;
       setSpeechPreferences(
@@ -696,17 +1026,17 @@ async function applySnapshot(snap: ProgressSnapshot, replace: boolean) {
       devicePatch.correctionLevel = p.correctionLevel;
       devicePatch.uiLanguage = p.uiLanguage === 'en' ? 'en' : 'vi';
     }
-    if (replace || snap.consents.length > 0) {
-      devicePatch.voiceConsent = serverConsentKeys.has('voice');
-      devicePatch.cameraConsent = serverConsentKeys.has('camera');
-      devicePatch.liveConsent = serverConsentKeys.has('live');
-      devicePatch.liveVideoConsent = serverConsentKeys.has('liveVideo');
-    }
+    // Snapshot rỗng/phiên bản cũ cũng có nghĩa chưa đồng ý nội dung hiện tại.
+    devicePatch.voiceConsent = desired.voice;
+    devicePatch.cameraConsent = desired.camera;
+    devicePatch.liveConsent = desired.live;
+    devicePatch.liveVideoConsent = desired.liveVideo;
     if (Object.keys(devicePatch).length) {
       await applySyncedDeviceSettings(devicePatch);
     }
 
     const learning = await waitForLearningHydration();
+    await requireOwner(scope);
     const device = getDeviceSettings();
     rec.owner = snap.userId;
     rec.shadow = {
@@ -714,7 +1044,8 @@ async function applySnapshot(snap: ProgressSnapshot, replace: boolean) {
       preferences: preferencesOf(device),
       srs: Object.fromEntries(Object.values(learning.srs).map(c => [c.itemRef, cardJson(c)])),
       activity: { ...learning.studySecondsByDay },
-      consents: Object.keys(CONSENT_VERSIONS).filter(k => consentsOf(device)[k]),
+      // Bóng phản ánh quyền vừa áp, không nuốt thao tác local mới trong lúc ghi đĩa.
+      consents: CONSENT_KEYS.filter(key => desired[key]),
       attemptCursor: learning.attempts.length
         ? learning.attempts[learning.attempts.length - 1].at
         : null,
@@ -726,24 +1057,32 @@ async function applySnapshot(snap: ProgressSnapshot, replace: boolean) {
       ),
       testedOut: Object.keys(learning.testedOut),
       badges: [...learning.badges],
-      scalars: JSON.stringify([learning.lessonsDone, learning.freezes, 10]),
+      frozenDays: unionDays(replace ? [] : rec.progressShadow.frozenDays, dayFlags.frozen),
+      goalDays: unionDays(replace ? [] : rec.progressShadow.goalDays, dayFlags.goalMet),
+      // Không đưa lựa chọn mục tiêu mới đang chờ gửi vào bóng như thể đã đồng bộ.
+      scalars: progressScalars(learning, actualGoalDelta ? (serverGoal ?? previousGoal) : desiredGoal),
     };
-    save();
+    if (!replace) {
+      queueConsentChanges(consentsOf(device), CONSENT_KEYS);
+      const actualGoal = dailyGoalOf(device);
+      if (actualGoalDelta || actualGoal !== desiredGoal) queueProgressScalars(learning, actualGoal);
+    }
+    rec.ownerStateFingerprint = ownerFingerprint(learning, device);
+    if (!(await save())) throw Object.assign(new Error('Cannot save snapshot shadow'), { kind: 'storage-write' });
   } finally {
     applying = false;
   }
 }
 
-async function replaceFromServer() {
-  const res = await request('/v1/sync', {
-    method: 'POST',
-    body: { events: [] },
-    schema: SyncResponseSchema,
-  });
-  await applySnapshot(res.snapshot, true);
+async function replaceFromServer(scope: SyncOwner) {
+  const res = await requestForOwner(scope, []);
+  await applySnapshot(res.snapshot, true, scope);
   rec.replacePending = false;
   rec.lastSyncAt = new Date().toISOString();
-  save();
+  if (!(await save())) {
+    rec.replacePending = true;
+    throw Object.assign(new Error('Cannot save replacement completion'), { kind: 'storage-write' });
+  }
 }
 
 async function doFlush(pull: boolean): Promise<boolean> {
@@ -764,33 +1103,28 @@ async function doFlush(pull: boolean): Promise<boolean> {
     lastError = null;
     notify();
   }
-  await scan(false);
-  if (storageError === 'storage-write' && !(await save())) {
-    schedule(5_000);
-    return false;
-  }
-  let user: Awaited<ReturnType<typeof session.info>>;
+  let scope: SyncOwner | null;
   try {
-    user = await session.info();
+    scope = await confirmedOwner();
+    if (!scope) return true;
+    if (switching || pausedReason) return false;
+    await scan(false, scope);
   } catch (err) {
-    lastError = sessionErrorKind(err);
+    lastError = (err as { kind?: string })?.kind ?? sessionErrorKind(err);
     notify();
-    if (lastError !== 'session-reset') {
+    if (lastError !== 'session-reset' && lastError !== 'sync-owner') {
       backoff = Math.min(60_000, backoff ? backoff * 3 : 5_000);
       schedule(backoff);
     }
     return false;
   }
-  if (switching || pausedReason) return false;
-  if (!user && (!pull || (!rec.outbox.length && !rec.replacePending))) {
-    if (lastError === 'session-read' || lastError === 'session-reset') {
-      lastError = null;
-      notify();
-    }
-    return true;
+  if (storageError === 'storage-write' && !(await save())) {
+    schedule(5_000);
+    return false;
   }
+  if (switching || pausedReason) return false;
   if (!rec.outbox.length && !pull && !rec.replacePending) {
-    if (lastError === 'session-read' || lastError === 'session-reset') {
+    if (lastError === 'session-read' || lastError === 'session-reset' || lastError === 'sync-owner') {
       lastError = null;
       notify();
     }
@@ -801,7 +1135,7 @@ async function doFlush(pull: boolean): Promise<boolean> {
   notify();
   try {
     if (rec.replacePending) {
-      await replaceFromServer();
+      await replaceFromServer(scope);
       lastError = null;
       backoff = 0;
       return true;
@@ -809,12 +1143,14 @@ async function doFlush(pull: boolean): Promise<boolean> {
     let movedFailed = false;
     do {
       const batch = rec.outbox.slice(0, BATCH);
-      const res = await request('/v1/sync', {
-        method: 'POST',
-        body: { events: batch },
-        schema: SyncResponseSchema,
-      });
+      const deviceAtRequest = getDeviceSettings();
+      const atRequest: SnapshotRequestState = {
+        consents: consentsOf(deviceAtRequest), dailyGoal: dailyGoalOf(deviceAtRequest),
+      };
+      const res = await requestForOwner(scope, batch);
+      await requireOwner(scope);
       const done = new Set([...res.accepted, ...res.duplicates]);
+      rememberConsentAcks(batch, done);
       if (batch.length && !batch.some(e => done.has(e.clientEventId))) {
         const batchKey = batch.map(e => e.clientEventId).join(',');
         const count = rec.batchUnacked?.key === batchKey ? rec.batchUnacked.count + 1 : 1;
@@ -838,17 +1174,7 @@ async function doFlush(pull: boolean): Promise<boolean> {
       }
 
       if (!res.snapshot) break;
-      if (rec.owner && rec.owner !== res.snapshot.userId) {
-        // Phiên chuyển sang tài khoản mới (vd. tài khoản cũ bị xóa): tải lại toàn bộ dữ liệu máy
-        rec.owner = res.snapshot.userId;
-        const fresh = freshPersisted();
-        rec.shadow = fresh.shadow;
-        rec.progressShadow = fresh.progressShadow;
-        save();
-        await scan(false);
-        if (rec.outbox.length) continue;
-      }
-      await applySnapshot(res.snapshot, false);
+      await applySnapshot(res.snapshot, false, scope, atRequest);
     } while (rec.outbox.length);
     lastError = movedFailed ? 'sync-unacked' : null;
     backoff = 0;
@@ -860,8 +1186,10 @@ async function doFlush(pull: boolean): Promise<boolean> {
       pausedReason = 'update-required';
       return false;
     }
-    backoff = Math.min(60_000, backoff ? backoff * 3 : 5_000);
-    schedule(backoff);
+    if (kind !== 'sync-owner') {
+      backoff = Math.min(60_000, backoff ? backoff * 3 : 5_000);
+      schedule(backoff);
+    }
     return false;
   } finally {
     syncing = false;
@@ -890,12 +1218,16 @@ async function finishSignOut(): Promise<boolean> {
   if (signOutAttempt || !rec.signOut || switching) return false;
   signOutAttempt = true;
   const intent = rec.signOut;
+  let retryIntent = false;
   try {
     const user = await session.info();
-    if (user?.userId !== intent.userId) {
-      if (rec.signOut === intent) await cancelSignOut();
+    if (user?.userId !== intent.userId || rec.owner !== intent.userId) {
+      if (rec.owner) await markOwnerConflict();
+      lastError = 'sync-owner';
+      notify();
       return false;
     }
+    retryIntent = true;
     if (!(await flush()) || rec.signOut !== intent || switching) return false;
     revokingSession = true;
     await resetLocalSync(async () => {
@@ -910,14 +1242,24 @@ async function finishSignOut(): Promise<boolean> {
   } finally {
     revokingSession = false;
     signOutAttempt = false;
-    if (rec.signOut) schedule(5_000);
+    if (retryIntent && rec.signOut) schedule(5_000);
   }
 }
 
 export async function requestSignOut(everywhere: boolean): Promise<boolean> {
   if (!(await loadAll()) || switching) throw new Error('Cannot read local sync data');
   const user = await session.info();
-  if (!user) return true;
+  if (!user) {
+    if (rec.owner) await markOwnerConflict();
+    return true;
+  }
+  if (!rec.owner && rec.freshUnowned) await confirmedOwner();
+  if (rec.owner !== user.userId || (rec.signOut && rec.signOut.userId !== user.userId)) {
+    if (rec.owner) await markOwnerConflict();
+    lastError = 'sync-owner';
+    notify();
+    return false;
+  }
   rec.signOut ??= { userId: user.userId, everywhere };
   if (!(await save())) throw new Error('Cannot save sign-out request');
   notify();
@@ -937,9 +1279,17 @@ export async function signOutKeepLocal(): Promise<void> {
   clearTimeout(timer);
   try {
     await inflight?.catch(() => undefined);
-    await cancelSignOut();
+    const selected = await session.info();
+    if (!selected) return;
+    if (rec.owner && rec.owner !== selected.userId) {
+      await markOwnerConflict();
+    } else if (rec.signOut?.userId === selected.userId) {
+      await cancelSignOut();
+    }
+    const current = await session.info();
+    if (current?.userId !== selected.userId || current.kind !== selected.kind) throw ownerError();
     await session.logout();
-    rec = freshPersisted();
+    // Giữ chủ, outbox và bóng để đăng nhập lại đúng tài khoản bị khóa.
     lastError = null;
     await clearAccountExports(false);
   } finally {
@@ -959,24 +1309,89 @@ export async function syncNow(): Promise<boolean> {
     notify();
     throw err;
   }
-  if (!user) await session.getToken();
+  if (!user) {
+    if (!(await loadAll()) || !rec.freshUnowned || rec.ownerConflict || rec.owner || rec.outbox.length || rec.failedEvents?.length) {
+      lastError = 'sync-owner';
+      notify();
+      return false;
+    }
+    // Chỉ thao tác đồng bộ rõ ràng của cài mới mới được mở khách, có sự kiện guest thật.
+    const stop = session.onUserChange(e => {
+      if (e.reason === 'guest' && e.userId) createdGuestId = e.userId;
+    });
+    try {
+      await session.getToken();
+    } finally {
+      stop();
+    }
+  }
   return flush({ pull: true });
 }
 
-export async function pullAndReplace(switchAccount?: () => Promise<unknown>): Promise<void> {
+/** Google merge phải giữ đúng khách của vé và hết hàng đợi; discard là lựa chọn riêng. */
+interface GuestSwitchGuard {
+  expectedGuestId: string;
+  requireFlushed: boolean;
+}
+
+export async function pullAndReplace(
+  switchAccount?: () => Promise<unknown>,
+  guard?: GuestSwitchGuard,
+): Promise<void> {
   if (pausedReason) throw Object.assign(new Error('sync paused'), { kind: pausedReason });
   if (!(await loadAll()) || switching) throw new Error('Cannot switch the local sync account');
   switching = true;
   clearTimeout(timer);
   try {
     await inflight?.catch(() => undefined);
+    let guardedFingerprint: string | undefined;
+    if (guard) {
+      const revision = ownerRevision;
+      const user = await session.info();
+      const learning = await waitForLearningHydration();
+      const current = await session.info();
+      const guestOwnsData = rec.owner === user?.userId || (!guard.requireFlushed && !rec.owner &&
+        rec.freshUnowned && !rec.outbox.length && !rec.failedEvents?.length &&
+        pristineLearning(learning, getDeviceSettings()));
+      if (ownerRevision !== revision || user?.kind !== 'guest' || user.userId !== guard.expectedGuestId ||
+          current?.kind !== 'guest' || current.userId !== user.userId || !guestOwnsData ||
+          rec.ownerConflict || rec.replacePending || storageError || rec.signOut) throw ownerError();
+      if (guard.requireFlushed) {
+        guardedFingerprint = ownerFingerprint(learning, getDeviceSettings());
+        if (lastError || rec.outbox.length || rec.failedEvents?.length ||
+            guardedFingerprint !== rec.ownerStateFingerprint) {
+          throw Object.assign(new Error('Local events are not fully synced'), { kind: 'sync-pending' });
+        }
+      }
+    }
     await switchAccount?.();
+    const revision = ownerRevision;
+    const user = await session.info();
+    const learning = await waitForLearningHydration();
+    const current = await session.info();
+    if (!user || ownerRevision !== revision || current?.userId !== user.userId || current.kind !== user.kind) throw ownerError();
+    if (guardedFingerprint !== undefined && ownerFingerprint(learning, getDeviceSettings()) !== guardedFingerprint) {
+      // Nếu dữ liệu thay đổi trong lúc request merge đang bay, server có thể đã gộp.
+      // Giữ nguyên dữ liệu cũ/bóng/ID; không tự thay hay gửi phần chưa chứng minh.
+      await markOwnerConflict();
+      throw ownerError();
+    }
+    // Chỉ đường đổi chủ có chủ đích mới được thay chủ. Lưu đích trước khi kéo.
+    rec.owner = user.userId;
+    rec.freshUnowned = undefined;
+    rec.ownerConflict = undefined;
+    // Chốt ảnh trên máy trước đường thay rõ ràng: khi mất mạng phải tiếp tục đúng đích.
+    rec.ownerStateFingerprint = ownerFingerprint(learning, getDeviceSettings());
     rec.signOut = undefined;
     rec.outbox = [];
+    rec.failedEvents = [];
+    rec.consentAcks = undefined;
+    rec.batchUnacked = undefined;
     rec.replacePending = true;
-    save();
+    if (!(await save())) throw new Error('Cannot save replacement owner');
+    const scope = { userId: user.userId, kind: user.kind, revision };
     try {
-      await replaceFromServer();
+      await replaceFromServer(scope);
     } catch (err) {
       lastError = (err as { kind?: string } | null)?.kind ?? 'error';
       backoff = 5_000;
@@ -1021,6 +1436,8 @@ export function resetLocalSync(
       const failed = results.find(result => result.status === 'rejected');
       if (failed) throw failed.reason;
       if (storageError) throw new Error('Cannot clear local sync data');
+      rec.freshUnowned = pristineLearning(await waitForLearningHydration(), getDeviceSettings()) ? true : undefined;
+      if (!(await save())) throw new Error('Cannot save fresh sync state');
     } finally {
       switching = false;
       resetting = undefined;
@@ -1083,11 +1500,29 @@ export function startAccountSync(): () => void {
   const offUser = session.onUserChange(event => {
     const previousOwner = lastConfirmedOwner;
     ownerEventRevision++;
+    ownerRevision++;
     lastConfirmedOwner = event.userId ?? undefined;
+    if (event.reason === 'guest' && event.userId) createdGuestId = event.userId;
+    else if (event.reason !== 'password-changed') createdGuestId = undefined;
+    if (ready && !switching && rec.owner && event.userId !== rec.owner) {
+      void markOwnerConflict().catch(() => undefined);
+    }
     if (event.reason === 'remote-deleted') {
-      // Sự kiện đã bỏ phiên, chỉ dùng chủ đã xác nhận ngay trước đó; nếu
-      // chưa biết chủ thì không dò/xóa lịch sử của tài khoản khác.
-      void resetLocalSync(undefined, () => clearLocalAccountData(previousOwner)).catch(() => undefined);
+      // Phiên bị xóa có thể khác chủ kho học (vd. trước đó đổi phiên lỗi).
+      // Không xóa tiến độ/hàng đợi chủ khác; chỉ xóa đúng lịch sử của chủ bị xóa.
+      const deletionRevision = ownerRevision;
+      if (previousOwner) void (async () => {
+        if (!(await loadAll())) return;
+        const pristine = !rec.owner && rec.freshUnowned &&
+          pristineLearning(await waitForLearningHydration(), getDeviceSettings());
+        if (ownerRevision === deletionRevision && !switching && (rec.owner === previousOwner || pristine)) {
+          await resetLocalSync(undefined, () => clearLocalAccountData(previousOwner));
+        } else {
+          await clearLocalChatHistory(previousOwner);
+        }
+      })().catch(() => undefined);
+    } else if (event.userId && !switching) {
+      schedule(0);
     }
   });
   unsubs.push(offUser);
@@ -1112,7 +1547,6 @@ export function startAccountSync(): () => void {
       schedule(5_000);
       return;
     }
-    await scan(false);
     if (!current()) return;
     let has = false;
     const revision = ownerEventRevision;
