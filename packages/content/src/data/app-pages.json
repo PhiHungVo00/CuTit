@@ -1,4 +1,24 @@
 {
+  "page-account-locked": {
+    "vi": {
+      "lockedTitle": "Tài khoản đang bị khóa"
+    },
+    "en": {
+      "lockedTitle": "Your account is locked"
+    }
+  },
+  "page-delete-account": {
+    "vi": {
+      "title": "Xóa tài khoản và dữ liệu",
+      "heroTitle": "Xóa tài khoản",
+      "heroCopy": "Đọc kỹ các bước và dữ liệu nào bị xóa trước khi quyết định."
+    },
+    "en": {
+      "title": "Delete your account and data",
+      "heroTitle": "Delete account",
+      "heroCopy": "Read the steps and what gets deleted before you decide."
+    }
+  },
   "page-terms": {
     "vi": {
       "termsTitle": "Điều khoản sử dụng",

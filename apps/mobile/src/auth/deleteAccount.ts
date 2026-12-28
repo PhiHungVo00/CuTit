@@ -14,7 +14,16 @@ export function isDeletingAccount(): boolean {
 }
 
 export async function resumeDeleteCleanup(): Promise<void> {
-  if (!(await AsyncStorage.getItem(CLEANUP_KEY))) return;
+  const cleanup = await AsyncStorage.getItem(CLEANUP_KEY);
+  if (!cleanup) return;
+  let cleanupOwner: string | undefined;
+  try {
+    const marker: unknown = JSON.parse(cleanup);
+    if (marker && typeof marker === 'object' && 'ownerId' in marker && typeof marker.ownerId === 'string' && marker.ownerId)
+      cleanupOwner = marker.ownerId;
+  } catch {
+    // Marker "pending" từ bản cũ không có chủ: chỉ dọn dữ liệu cũ như trước.
+  }
   let info: AuthUser | null;
   try {
     info = await session.info();
@@ -23,18 +32,19 @@ export async function resumeDeleteCleanup(): Promise<void> {
     info = null;
   }
   if (info) return;
-  await resetLocalSync(undefined, clearLocalAccountData);
+  await resetLocalSync(undefined, () => clearLocalAccountData(cleanupOwner));
   await AsyncStorage.removeItem(CLEANUP_KEY);
 }
 
 export function deleteOwnAccount(owner: AuthUser | null, mode: DeleteMode): Promise<void> {
   if (pending) return pending;
+  const cleanupOwner = owner?.userId ?? serverDeletedOwner;
   pending = resetLocalSync(async () => {
     const current = await session.info();
     if (current?.userId !== owner?.userId || current?.kind !== owner?.kind) {
       if (current || owner?.userId !== serverDeletedOwner) throw new Error('session-changed');
     }
-    await AsyncStorage.setItem(CLEANUP_KEY, 'pending');
+    await AsyncStorage.setItem(CLEANUP_KEY, JSON.stringify({ ownerId: cleanupOwner ?? null }));
     if (current) {
       try {
         await session.deleteAccount(mode);
@@ -47,7 +57,7 @@ export function deleteOwnAccount(owner: AuthUser | null, mode: DeleteMode): Prom
       }
       serverDeletedOwner = current.userId;
     }
-  }, clearLocalAccountData).then(async () => {
+  }, () => clearLocalAccountData(cleanupOwner)).then(async () => {
     await AsyncStorage.removeItem(CLEANUP_KEY);
     serverDeletedOwner = undefined;
   }).finally(() => {

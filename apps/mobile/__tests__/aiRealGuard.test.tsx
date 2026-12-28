@@ -2,6 +2,9 @@ import React from 'react';
 import { Buffer } from 'buffer';
 import { act, create, type ReactTestRenderer, type ReactTestInstance } from 'react-test-renderer';
 
+const mockArchive = new Map<string, string>();
+jest.mock('@react-native-async-storage/async-storage', () => ({ __esModule: true, default: { getItem: async (key: string) => mockArchive.get(key) ?? null, setItem: async (key: string, value: string) => void mockArchive.set(key, value), removeItem: async (key: string) => void mockArchive.delete(key) } }));
+
 const mockRequest = jest.fn();
 const mockPhoto = jest.fn(async () => ({ base64: Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(200, 7)]).toString('base64'), uri: 'file:///fixture.jpg' }));
 const mockCompleteLesson = jest.fn(() => ({ xp: 10 }));
@@ -30,7 +33,7 @@ jest.mock('../src/more/deviceSettings', () => ({
   updateDeviceSettings: async () => undefined,
 }));
 jest.mock('../src/auth/session', () => ({
-  session: { getUserToken: (...args: []) => mockGetUserToken(...args) },
+  session: { getUserToken: (...args: []) => mockGetUserToken(...args), info: async () => ({ userId: 'test-owner', kind: 'guest' }), blockedReason: () => null, onUserChange: () => () => undefined },
 }));
 jest.mock('../src/chat/chatGateway', () => ({
   chatOwner: async () => ({ userId: 'test-owner', kind: 'guest' }),
@@ -60,6 +63,7 @@ jest.mock('../src/shell/serviceStatus', () => ({ serviceMessages: { t: (key: str
 
 import { getRoleplayScenarios } from '../../../packages/content/src/scenarios/scenarios';
 import { RoleplaySubScreen } from '../src/more/RoleplaySubScreen';
+import { appendRealChatTurn, listChatHistory } from '../src/chat/historyStore';
 import { CameraStudyPage } from '../src/more/CameraStudyPage';
 import { studyPhotoMessages } from '../src/chat/studyPhoto';
 import { conversationMessages } from '../src/i18n/tools';
@@ -88,6 +92,7 @@ class MockXHR {
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockArchive.clear();
   MockXHR.events = [];
   MockXHR.lastBody = {};
   env.IS_REACT_ACT_ENVIRONMENT = true;
@@ -192,4 +197,45 @@ test('real empty recognition remains genuine empty result, not fabricated labels
   expect(renderedTexts()).toContain(studyPhotoMessages.t('none'));
   expect(renderedTexts()).toContain(studyPhotoMessages.t('emptyHint'));
   expect(buttonWithText(studyPhotoMessages.t('save'))).toHaveLength(0);
+});
+
+test('roleplay archive restores the actual saved transcript and resumes without re-crediting a lesson', async () => {
+  const id = '00000000-0000-4000-8000-000000000077';
+  await appendRealChatTurn('test-owner', {
+    id, scenarioId: scenario.id, turnsSince: 1, mock: false,
+    user: { id: 1, role: 'user', text: 'Câu đã nhập vai thật' },
+    tutor: { id: 2, role: 'tutor', text: 'Đáp lời đã lưu thật' },
+  }, () => true);
+  await act(async () => {
+    renderer = create(<RoleplaySubScreen route={'/nhap-vai?cuoc=' + id} open={jest.fn()} onBack={jest.fn()} />);
+    await new Promise(resolve => setTimeout(resolve, 0));
+  });
+  expect(renderedTexts()).toContain('Câu đã nhập vai thật');
+  expect(renderedTexts()).toContain('Đáp lời đã lưu thật');
+  await sendRoleplay('Lượt mới thật', false);
+  expect(MockXHR.lastBody.history).toEqual([
+    { role: 'user', text: 'Câu đã nhập vai thật' },
+    { role: 'tutor', text: 'Đáp lời đã lưu thật' },
+  ]);
+  const rows = await listChatHistory('test-owner', () => true);
+  expect(rows[0].messages).toHaveLength(4);
+  expect(rows[0].scenarioId).toBe(scenario.id);
+  await act(async () => { byId('roleplay-finish').props.onPress(); });
+  expect(mockCompleteLesson).not.toHaveBeenCalled();
+});
+
+test('roleplay archive route cannot reveal another owner transcript', async () => {
+  const id = '00000000-0000-4000-8000-000000000078';
+  await appendRealChatTurn('other-owner', {
+    id, scenarioId: scenario.id, turnsSince: 1, mock: false,
+    user: { id: 1, role: 'user', text: 'Riêng của người khác' },
+    tutor: { id: 2, role: 'tutor', text: 'Không được hiện' },
+  }, () => true);
+  await act(async () => {
+    renderer = create(<RoleplaySubScreen route={'/nhap-vai?cuoc=' + id} open={jest.fn()} onBack={jest.fn()} />);
+    await new Promise(resolve => setTimeout(resolve, 0));
+  });
+  expect(renderedTexts()).not.toContain('Riêng của người khác');
+  expect(renderedTexts()).toContain('Không mở được cuộc trò chuyện đã lưu.');
+  expect(mockCompleteLesson).not.toHaveBeenCalled();
 });

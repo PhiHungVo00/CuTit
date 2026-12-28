@@ -1,0 +1,62 @@
+.audio-overview {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.audio-overview-actions {
+  flex-wrap: wrap;
+}
+
+.audio-overview-actions button[aria-pressed='true'] {
+  background: var(--ops-done-bg);
+  border-color: var(--ops-mint);
+}
+
+.audio-overview-unit {
+  display: grid;
+  gap: 0.5rem;
+  max-width: 24rem;
+}
+
+.audio-overview-table {
+  overflow-x: auto;
+  margin-block: 1rem;
+}
+
+.audio-overview-table table {
+  border-collapse: collapse;
+  text-align: start;
+  width: 100%;
+}
+
+.audio-overview-table caption,
+.audio-overview-table th,
+.audio-overview-table td {
+  padding: 0.5rem;
+  text-align: start;
+}
+
+.audio-overview-table tbody tr,
+.audio-overview details,
+.audio-overview .audio-row {
+  border-top: 1px solid var(--ct-line);
+}
+
+.audio-overview summary {
+  cursor: pointer;
+  min-height: 44px;
+  padding-block: 0.65rem;
+}
+
+.audio-overview .audio-row {
+  display: grid;
+  justify-items: start;
+  gap: 0.5rem;
+  padding-block: 0.75rem;
+  min-width: 0;
+}
+
+.audio-overview audio {
+  width: min(100%, 24rem);
+  min-height: 44px;
+}

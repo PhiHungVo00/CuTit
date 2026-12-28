@@ -113,6 +113,7 @@ final class RnStartupTests: XCTestCase {
 
   private func openLogin(captureStartupFailure: Bool = false) {
     openProfile(captureStartupFailure: captureStartupFailure)
+    tap(element("debug-qa-open"))
     tap(element("nav-login"))
   }
 
@@ -189,6 +190,7 @@ final class RnStartupTests: XCTestCase {
     app.launchArguments = ["-AppleLanguages", "(vi)", "-AppleLocale", "vi_VN"]
     app.launch()
     openProfile()
+    tap(element("debug-qa-open"))
     tap(element("nav-remote"))
     require(element("remote-title"))
     tap(element("remote-option-0")) // QUESTIONS[0]: "Cháu" là đáp án đúng.

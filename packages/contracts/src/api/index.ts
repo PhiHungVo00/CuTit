@@ -19,3 +19,4 @@ export * from './adminStats.js';
 export * from './chat-social.js';
 export * from './calls.js';
 export * from './content.js';
+export * from './adminAudio.js';

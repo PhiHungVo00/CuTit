@@ -36,6 +36,8 @@ jest.mock('../src/auth/session', () => ({
     info: async () => ({ userId: 'u-1', kind: 'guest' as const }),
     getToken: async () => 'token-123',
     getUserToken: () => mockGetUserToken(),
+    blockedReason: () => null,
+    onUserChange: () => () => undefined,
   },
 }));
 
@@ -448,7 +450,7 @@ describe('chatGateway & useConversation block parity', () => {
     expect(user.correction).toBeUndefined();
     expect(user.blocks).toBeUndefined();
     expect(api.conversation.turnsSince).toBe(0);
-    expect(api.list()[0].messages).toEqual([user]);
+    expect(api.rows).toEqual([]); // Retry remains on screen, never archived as a successful turn.
 
     MockXHR.nextEvents = [
       { type: 'correction', correction: { original: 'Câu gõ', corrected: 'Sửa thật', explanation: 'Thật' } },

@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 import { CuFrame, CuMockCard } from '@vietlearning/ui/cu';
 import '@vietlearning/ui/cu-settings.css';
+import { useAppPageText } from '../../content/useAppPageText';
 import { useT } from './deleteAccountI18n';
 
 type Key = Parameters<ReturnType<typeof useT>>[0];
@@ -20,12 +21,13 @@ const SECTIONS: { title: Key; items: Key[]; ordered?: boolean }[] = [
  */
 export default function DeleteAccountInfoRoute() {
   const t = useT();
+  const page = useAppPageText('page-delete-account');
   return (
-    <CuFrame zone="passport" eyebrow={t('eyebrow')} title={t('title')}>
+    <CuFrame zone="passport" eyebrow={t('eyebrow')} title={page('title')}>
       <CuMockCard
         eyebrow={t('eyebrow')}
-        title={t('heroTitle')}
-        copy={t('heroCopy')}
+        title={page('heroTitle')}
+        copy={page('heroCopy')}
         prop="card-book"
         actions={
           <>

@@ -59,11 +59,14 @@ function CardReview({
   onClose,
   onGoHome,
   onReviewed,
+  canReview,
 }: {
   cards: SrsCard[];
   onClose(): void;
   onGoHome(): void;
   onReviewed?(): void;
+  /** Thẻ ôn do màn Tiến độ giữ snapshot phải kiểm lại chủ phiên khi thao tác. */
+  canReview?(): boolean;
 }) {
   const t = pathFullMessages.useT();
   const [index, setIndex] = useState(0);
@@ -72,9 +75,10 @@ function CardReview({
   const [xp, setXp] = useState(0);
 
   const cur = cards[index];
+  const allowed = () => !canReview || canReview();
 
   const handleGrade = (q: number) => {
-    if (!cur) return;
+    if (!cur || !allowed()) return;
     reviewCard(cur.itemRef, q);
     const nextRemembered = remembered + (q >= 3 ? 1 : 0);
     setRemembered(nextRemembered);
@@ -89,6 +93,7 @@ function CardReview({
     setIndex(index + 1);
   };
 
+  if (!allowed()) return null;
   if (!cur) {
     return (
       <View style={styles.reviewCardBox}>
@@ -147,7 +152,7 @@ function CardReview({
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={t('listenCard')}
-        onPress={() => void playSample(cur.front)}
+        onPress={() => { if (allowed()) void playSample(cur.front); }}
         style={styles.quietFull}
       >
         <SpeakerIcon size={20} color={theme.colors.ink} />
@@ -157,7 +162,7 @@ function CardReview({
       {!flipped ? (
         <Pressable
           accessibilityRole="button"
-          onPress={() => setFlipped(true)}
+          onPress={() => { if (allowed()) setFlipped(true); }}
           style={styles.ctaFull}
         >
           <View style={styles.ctaEdge}>

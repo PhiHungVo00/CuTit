@@ -291,7 +291,7 @@ async function ensureScreen(scrollId, openFn) {
 
 async function openHelp() {
   await openExperiments();
-  const helpRow = await scrollToLabel('Trợ giúp & góp ý');
+  const helpRow = await scrollToId('profile-help');
   await tapNode('Trợ giúp & góp ý', helpRow);
   await element('help-scroll');
 }
@@ -355,6 +355,7 @@ async function openExperiments(targetId) {
   await tap('tab-profile');
   await element('profile-scroll');
   if (targetId) {
+    await tapNode('Debug QA', await scrollToId('debug-qa-open'));
     await scrollToId(targetId);
   }
 }
@@ -741,10 +742,14 @@ const checks = [
     // Hồ sơ: hướng dẫn/xếp lớp, ảnh đại diện, tên hiển thị, tiến độ (35-38)
     const startOk = await captureStep('35-bat-dau', async () => {
       await ensureScreen('profile-scroll', openExperiments);
-      const node = await scrollToLabel('Làm quen & xếp lớp');
-      await tapNode('Làm quen & xếp lớp', node);
+      await tap('tab-study-progress');
+      await element('progress-scroll');
+      await tapNode('Làm quen & xếp lớp', await scrollToId('progress-placement'));
     });
-    if (startOk) await backIfNotOn('profile-scroll');
+    if (startOk) {
+      await backIfNotOn('progress-scroll');
+      await backIfNotOn('profile-scroll');
+    }
 
     const avatarOk = await captureStep('36-nhan-vat', async () => {
       await ensureScreen('profile-scroll', openExperiments);

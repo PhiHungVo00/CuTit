@@ -15,7 +15,8 @@ import {
 import { QUEST_GOAL_OPTIONS, type FriendQuest } from '@vietlearning/contracts/api';
 import { theme } from '../theme';
 import { CuIcon } from '../ui/CuIcon';
-import { AvatarCircle, BusyLabel } from './FriendParts';
+import { BusyLabel } from './FriendParts';
+import { FriendAvatar } from './FriendAvatar';
 import { friendsMessages } from '../i18n/social';
 
 interface QuestMember {
@@ -65,7 +66,7 @@ export function QuestCard({
 
       <View style={styles.row}>
         <View style={styles.profileMeta}>
-          <AvatarCircle name={friend.displayName} />
+          <FriendAvatar kind="friend" id={friend.id} name={friend.displayName} />
           <View style={styles.metaText}>
             <Text style={styles.questHeading}>
               {t('questTitle', { name: friend.displayName })}

@@ -16,13 +16,17 @@ import {
 } from 'react-native';
 import Svg, { Circle, Line, Path } from 'react-native-svg';
 import { BadgeNotice } from '../lesson/BadgeNotice';
-import { dayKey, getDueCards, useLearningState } from '../lesson/learningStore';
+import { dayKey, getDueCards, useLearningState, type LearningState } from '../lesson/learningStore';
+import { getContentVersion } from '../content/source';
+import { withTeachCards } from '../lesson/buildExercise';
+import { isCard, refKey } from '../lesson/lessonSession';
 import { pathFullMessages } from '../i18n/lesson';
 import { pathMessages, shellMessages } from '../i18n/messages';
 import { useUiLanguage } from '../i18n';
 import { BubbleIntro } from '../shell/BubbleIntro';
 import { getCourseUnits, type CourseLesson, type CourseUnit } from '../shell/courseData';
-import { lessonSupported } from '../lesson/contentData';
+import { findLesson, lessonSupported } from '../lesson/contentData';
+import { MoreIcon } from '../more/MoreParts';
 import { theme } from '../theme';
 import { useDeviceSettings, useReduceMotion } from '../more/deviceSettings';
 import { CuIcon } from '../ui/CuIcon';
@@ -44,6 +48,34 @@ const STOP_POSITIONS = [18, 65, 24, 67] as const;
 
 function pad2(n: number): string {
   return String(n).padStart(2, '0');
+}
+
+export type HomeLessonState = 'done' | 'skipped' | 'next' | 'open';
+
+/** A passed chapter skips its not-yet-done lessons; it never marks them completed. */
+export function homeLessonState(learning: Pick<LearningState, 'lessons' | 'testedOut'>,
+  unitId: string, lessonId: string, nextId?: string): HomeLessonState {
+  return learning.lessons[lessonId] ? 'done' : learning.testedOut[unitId] ? 'skipped'
+    : lessonId === nextId ? 'next' : 'open';
+}
+
+/** Use exactly the same content/version and queue check as LessonScreen, without writing any draft. */
+export function homeResume(learning: Pick<LearningState, 'drafts'>, lessonId: string) {
+  const draft = learning.drafts?.[lessonId];
+  const lesson = findLesson(lessonId)?.lesson;
+  if (!draft || !lesson || (draft.contentVersion ?? 0) !== getContentVersion() ||
+      !Array.isArray(draft.queue) || !Array.isArray(draft.pending) || !Array.isArray(draft.skipped) ||
+      !draft.firstTry || !Number.isInteger(draft.pos) || draft.pos < 0 ||
+      draft.pending.some(slot => !Number.isInteger(slot) || slot < 0 || !draft.queue[slot]) ||
+      !withTeachCards(lesson).every((ref, slot) => refKey(ref) === draft.queue[slot]?.key) ||
+      (draft.done ? draft.pending.length === 0 : !draft.queue[draft.pos])) return undefined;
+  const tracing = lesson.exercises.length > 0 && lesson.exercises.every(ref => ref.type === 'trace');
+  const total = tracing ? lesson.exercises.length : lesson.exercises.filter(ref => !isCard(ref)).length;
+  const answered = new Set([...Object.keys(draft.firstTry).map(Number), ...draft.skipped]);
+  const done = tracing ? Math.min(draft.pos, total)
+    : Math.min(total, [...answered].filter(slot => Number.isInteger(slot) && slot >= 0 &&
+        draft.queue[slot] && !isCard(draft.queue[slot].ref)).length);
+  return { done, total, pending: draft.pending.length, tracing };
 }
 
 function GoalRing({ ratio = 0, met = false, label }: { ratio?: number; met?: boolean; label: string }) {
@@ -94,6 +126,7 @@ interface TrailSegmentProps {
   xPct: number;
   toPct?: number;
   end?: boolean;
+  visited?: boolean;
   width: number;
   height: number;
 }
@@ -103,6 +136,7 @@ function TrailSegment({
   xPct,
   toPct = xPct,
   end = false,
+  visited = false,
   width,
   height,
 }: TrailSegmentProps) {
@@ -134,7 +168,7 @@ function TrailSegment({
       <Path
         d={d}
         fill="none"
-        stroke={theme.colors.mapPath}
+        stroke={visited ? theme.colors.mapVisited : theme.colors.mapPath}
         strokeWidth={20}
         strokeLinecap="round"
       />
@@ -155,6 +189,7 @@ interface MeasuredTrailRowProps {
   xPct: number;
   toPct?: number;
   end?: boolean;
+  visited?: boolean;
   minHeight?: number;
   paddingTop?: number;
   paddingBottom?: number;
@@ -167,6 +202,7 @@ function MeasuredTrailRow({
   xPct,
   toPct,
   end,
+  visited,
   minHeight = 52,
   paddingTop = 4,
   paddingBottom = 4,
@@ -198,12 +234,19 @@ function MeasuredTrailRow({
         xPct={xPct}
         toPct={toPct}
         end={end}
+        visited={visited}
         width={size.width}
         height={size.height}
       />
       {children}
     </View>
   );
+}
+
+// The reminder module is initialized only when the learner opens this sheet.
+function HomeGoalSheet(props: import('../more').SubRouteProps) {
+  const { DailyGoalPage } = require('../more/DailyGoalPage') as typeof import('../more/DailyGoalPage');
+  return <DailyGoalPage {...props} />;
 }
 
 function MissionKicker({ text }: { text: string }) {
@@ -245,6 +288,7 @@ export function HomeScreen({ onAskCuTit, onOpenRoute, showBubble = true, onDismi
   const learning = useLearningState();
   const [pickedChapter, setChapterIndex] = useState<number>();
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [more, setMore] = useState<'menu' | 'goal' | null>(null);
   const [bubbleVisible, setBubbleVisible] = useState(true);
   const [mapWidth, setMapWidth] = useState(380);
 
@@ -257,9 +301,12 @@ export function HomeScreen({ onAskCuTit, onOpenRoute, showBubble = true, onDismi
   );
   const skipIntro = learning.onboarding?.skipIntro || visibleUnits.some(unit => !unit.group &&
     (learning.testedOut[unit.id] || unit.lessons.some(lesson => lessonSupported(lesson.id) && learning.lessons[lesson.id])));
-  const nextChapter = visibleUnits.findIndex(unit => !(skipIntro && unit.group === 'intro') && !learning.testedOut[unit.id] &&
-    unit.lessons.some(lesson => lessonSupported(lesson.id) && !learning.lessons[lesson.id]));
-  const currentChapter = nextChapter < 0 ? Math.max(0, visibleUnits.length - 1) : nextChapter;
+  const eligible = visibleUnits.flatMap((unit, index) => (skipIntro && unit.group === 'intro')
+    ? [] : unit.lessons.filter(lesson => lessonSupported(lesson.id)).map(lesson => ({ unit, index, lesson })));
+  const next = eligible.find(({ unit, lesson }) => !learning.testedOut[unit.id] && !learning.lessons[lesson.id])
+    ?? eligible[eligible.length - 1] ?? visibleUnits.flatMap((unit, index) =>
+      unit.lessons.filter(lesson => lessonSupported(lesson.id)).map(lesson => ({ unit, index, lesson }))).at(-1);
+  const currentChapter = next?.index ?? 0;
   const chapterIndex = Math.min(pickedChapter ?? currentChapter, Math.max(0, visibleUnits.length - 1));
   const chapter: CourseUnit = visibleUnits[chapterIndex] ?? courseUnits[0] ?? {
     id: '', level: 'A1', title: '', titleEn: '', hasTestOut: false, lessons: [],
@@ -269,9 +316,11 @@ export function HomeScreen({ onAskCuTit, onOpenRoute, showBubble = true, onDismi
   const chapterNo = chapterIndex + 1;
   const stops = chapter.lessons.filter(lesson => lessonSupported(lesson.id));
   const doneCount = stops.filter(lesson => Boolean(learning.lessons[lesson.id])).length;
-  const firstOpenIdx = stops.findIndex(lesson => !learning.lessons[lesson.id]);
   const isCurrentChapter = chapterIndex === currentChapter;
-  const activeIdx = firstOpenIdx >= 0 ? firstOpenIdx : 0;
+  const activeIdx = isCurrentChapter ? stops.findIndex(lesson => lesson.id === next?.lesson.id) : -1;
+  const chapterPassed = Boolean(learning.testedOut[chapter.id]);
+  const chapterCompleted = chapterPassed || (stops.length > 0 && doneCount === stops.length);
+  const statusOf = (lesson: CourseLesson) => homeLessonState(learning, chapter.id, lesson.id, next?.lesson.id);
   const isElder = chapterNo % 2 === 1;
   const castName = isElder ? 'Bà Năm' : 'Mai';
   const castSource = isElder ? baNamImage : maiImage;
@@ -296,7 +345,15 @@ export function HomeScreen({ onAskCuTit, onOpenRoute, showBubble = true, onDismi
   const goalLabel = tpf('goalToday', { m: goalMinutes, goal: dailyGoal });
   const dueCount = getDueCards(learning.srs).length;
   const levelLabel = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'][(learning.onboarding?.level ?? 0) - 1];
-  const activeLesson: CourseLesson = stops[activeIdx];
+  const activeLesson = stops[activeIdx];
+  const activeStatus = activeLesson ? statusOf(activeLesson) : undefined;
+  const activeSource = activeLesson ? findLesson(activeLesson.id)?.lesson : undefined;
+  const tracing = Boolean(activeSource?.exercises.length && activeSource.exercises.every(ref => ref.type === 'trace'));
+  const questionCount = tracing ? activeSource!.exercises.length : activeLesson?.questionCount ?? 0;
+  const resume = activeLesson ? homeResume(learning, activeLesson.id) : undefined;
+  const isNew = !Object.keys(learning.lessons).length && !Object.keys(learning.testedOut).length;
+  const missionLabel = resume ? tpf('resumeLesson') : isNew ? tp('startFirst')
+    : activeStatus === 'next' ? tp('continue') : tpf('enterStop');
   const dotWidth = stops.length >= 10 ? 7 : stops.length >= 7 ? 10 : 15;
   const dotGap = stops.length >= 10 ? 2 : 4;
 
@@ -327,10 +384,9 @@ export function HomeScreen({ onAskCuTit, onOpenRoute, showBubble = true, onDismi
               </View>
               <Text style={styles.heroTitle}>{ts('homeTitle')}</Text>
             </View>
-            <Pressable accessibilityRole="button" accessibilityLabel={goalLabel}
-              onPress={() => onOpenRoute?.('/muc-tieu')} style={styles.goalButton}>
+            <View style={styles.goalButton}>
               <GoalRing ratio={goalPercent} met={goalMet} label={goalLabel} />
-            </Pressable>
+            </View>
           </View>
         </View>
 
@@ -386,9 +442,9 @@ export function HomeScreen({ onAskCuTit, onOpenRoute, showBubble = true, onDismi
                   <View style={styles.metaBoxShadow}>
                     <View style={styles.metaBox}>
                       <Text style={styles.metaCount}>
-                        {tp('stepsCount', { done: doneCount, total: stops.length })}
+                        {chapterPassed ? tpf('unitPassed') : tp('stepsCount', { done: doneCount, total: stops.length })}
                       </Text>
-                      <View style={[styles.dotsRow, { gap: dotGap }]}>
+                      {!chapterPassed && <View style={[styles.dotsRow, { gap: dotGap }]}>
                         {stops.map(lesson => (
                           <View
                             key={lesson.id}
@@ -399,11 +455,11 @@ export function HomeScreen({ onAskCuTit, onOpenRoute, showBubble = true, onDismi
                             ]}
                           />
                         ))}
-                      </View>
+                      </View>}
                     </View>
                   </View>
 
-                  {chapter.hasTestOut && (
+                  {chapter.hasTestOut && !chapterCompleted && (
                     <View style={styles.metaBoxShadow}>
                       <Pressable
                         accessibilityRole="button"
@@ -473,6 +529,7 @@ export function HomeScreen({ onAskCuTit, onOpenRoute, showBubble = true, onDismi
                           xPct={x}
                           toPct={to}
                           minHeight={132}
+                          visited={activeStatus === 'done'}
                           paddingTop={4}
                           paddingBottom={10}
                           onRowWidth={setMapWidth}
@@ -480,26 +537,29 @@ export function HomeScreen({ onAskCuTit, onOpenRoute, showBubble = true, onDismi
                           <View style={styles.missionShadow}>
                             <View style={styles.mission}>
                               <MissionKicker
-                                text={tp('stopEyebrow', { n: pad2(i + 1), q: Math.max(activeLesson.questionCount, 1) })}
+                                text={tracing ? (lang === 'en'
+                                  ? `STOP ${pad2(i + 1)} · ${Math.max(questionCount, 1)} LETTERS/MARKS`
+                                  : `CHẶNG ${pad2(i + 1)} · ${Math.max(questionCount, 1)} CHỮ/DẤU`)
+                                  : tp('stopEyebrow', { n: pad2(i + 1), q: Math.max(questionCount, 1) })}
                               />
                               <Text style={styles.missionTitle}>
-                                {lessonName(activeLesson)}
+                                {lessonName(lesson)}
                               </Text>
                               <Text style={styles.missionSub}>
-                                {unitName(chapter)}
+                                {activeStatus === 'skipped' ? tpf('lessonSkipped') : unitName(chapter)}
                               </Text>
+                              {resume && <Text testID="home-mission-resume" style={styles.resumeNote}>
+                                {resume.pending ? tpf('resumePending', { n: resume.pending }) : resume.tracing
+                                  ? (lang === 'en' ? `In progress: ${resume.done}/${resume.total} letters/marks`
+                                    : `Đang làm dở: xong ${resume.done}/${resume.total} chữ/dấu`)
+                                  : tpf('resumeAt', { done: resume.done, total: resume.total })}
+                              </Text>}
 
                               <Pressable
                                 testID="start-first-lesson"
                                 accessibilityRole="button"
-                                accessibilityLabel={
-                                  learning.lessonsDone > 0
-                                    ? tp('continue')
-                                    : tp('startFirst')
-                                }
-                                onPress={() => {
-                                  onOpenRoute?.(`/bai-hoc/${activeLesson.id}`);
-                                }}
+                                accessibilityLabel={missionLabel}
+                                onPress={() => onOpenRoute?.(`/bai-hoc/${lesson.id}`)}
                                 style={styles.ctaWrap}
                               >
                                 {({ pressed }) => (
@@ -512,9 +572,7 @@ export function HomeScreen({ onAskCuTit, onOpenRoute, showBubble = true, onDismi
                                     >
                                       <CuIcon id="play" size={18} />
                                       <Text style={styles.ctaText}>
-                                        {learning.lessonsDone > 0
-                                          ? tp('continue')
-                                          : tp('startFirst')}
+                                        {missionLabel}
                                       </Text>
                                       <View style={styles.ctaArrow}>
                                         <CuIcon
@@ -533,6 +591,7 @@ export function HomeScreen({ onAskCuTit, onOpenRoute, showBubble = true, onDismi
                       );
                     }
 
+                    const state = statusOf(lesson);
                     const isRight = x > 50;
                     const xPx = (x / 100) * mapWidth;
                     const stopPositionStyle = isRight
@@ -546,11 +605,14 @@ export function HomeScreen({ onAskCuTit, onOpenRoute, showBubble = true, onDismi
                         xPct={x}
                         toPct={to}
                         minHeight={i === 0 ? 84 : 58}
+                        visited={state === 'done'}
                         onRowWidth={setMapWidth}
                       >
                         <Pressable
                           accessibilityRole="button"
                           accessibilityLabel={lessonName(lesson)}
+                          accessibilityHint={tpf(state === 'done' ? 'lessonDone' : state === 'skipped' ? 'lessonSkipped' : 'lessonOpen')}
+                          testID={`home-stop-${lesson.id}-${state}`}
                           onPress={() => {
                             if (!onOpenRoute) {
                               notifyUnavailable(
@@ -559,7 +621,7 @@ export function HomeScreen({ onAskCuTit, onOpenRoute, showBubble = true, onDismi
                               );
                               return;
                             }
-                            if (learning.lessons[lesson.id] || i === activeIdx) {
+                            if (state !== 'open') {
                               onOpenRoute(`/bai-hoc/${lesson.id}`);
                               return;
                             }
@@ -582,8 +644,11 @@ export function HomeScreen({ onAskCuTit, onOpenRoute, showBubble = true, onDismi
                           ]}
                         >
                           <View style={styles.pinShadow}>
-                            <View style={styles.pin}>
-                              <Text style={styles.pinNumber}>{i + 1}</Text>
+                            <View style={[styles.pin, state === 'done' && styles.pinDone,
+                              state === 'skipped' && styles.pinSkipped]}>
+                              {state === 'done' ? <CuIcon id="checkmark" size={20} color={theme.colors.accentInk} />
+                                : state === 'skipped' ? <CuIcon id="train-flag" size={20} />
+                                  : <Text style={styles.pinNumber}>{i + 1}</Text>}
                             </View>
                           </View>
                           <View style={styles.pinCopy}>
@@ -596,6 +661,9 @@ export function HomeScreen({ onAskCuTit, onOpenRoute, showBubble = true, onDismi
                             >
                               {lessonName(lesson)}
                             </Text>
+                            {state === 'skipped' && <Text style={[styles.rewardSub, isRight && styles.textRight]}>
+                              {tpf('lessonSkipped')}
+                            </Text>}
                           </View>
                         </Pressable>
                       </MeasuredTrailRow>
@@ -619,6 +687,7 @@ export function HomeScreen({ onAskCuTit, onOpenRoute, showBubble = true, onDismi
                         fromPct={from}
                         xPct={x}
                         end
+                        visited={chapterCompleted}
                         minHeight={72}
                         paddingTop={14}
                         paddingBottom={16}
@@ -651,7 +720,7 @@ export function HomeScreen({ onAskCuTit, onOpenRoute, showBubble = true, onDismi
                                 isRight && styles.textRight,
                               ]}
                             >
-                              {tp('rewardLocked')}
+                              {chapterCompleted ? tpf('rewardReady') : tp('rewardLocked')}
                             </Text>
                           </View>
                         </View>
@@ -694,7 +763,8 @@ export function HomeScreen({ onAskCuTit, onOpenRoute, showBubble = true, onDismi
                     <Pressable
                       accessibilityRole="button"
                       accessibilityLabel={tp('more')}
-                      onPress={() => onOpenRoute?.('/hoc/them')}
+                      testID="home-more-open"
+                      onPress={() => setMore('menu')}
                       style={({ pressed }) => [
                         styles.shortcutBtn,
                         pressed && styles.pressedSoft,
@@ -746,6 +816,54 @@ export function HomeScreen({ onAskCuTit, onOpenRoute, showBubble = true, onDismi
         />
       )}
 
+      {/* Bảng Thêm phủ trên lộ trình như Web; nút quay lại mục tiêu mở lại bảng. */}
+      {more && <Modal visible transparent animationType={reduceMotion ? 'none' : 'fade'}
+        onRequestClose={() => setMore(more === 'goal' ? 'menu' : null)}>
+        <View style={[styles.modalBackdrop, styles.moreBackdrop]}>
+          <Pressable style={StyleSheet.absoluteFill} onPress={() => setMore(null)}
+            accessibilityLabel={tpf('closeInfo')} />
+          {more === 'goal' ? (
+            <View style={[styles.sheet, styles.goalSheet]} accessibilityViewIsModal>
+              <HomeGoalSheet onBack={() => setMore('menu')} open={route => {
+                setMore(null);
+                onOpenRoute?.(route);
+              }} />
+            </View>
+          ) : (
+            <View testID="home-more-sheet" style={[styles.sheet, styles.moreSheet]} accessibilityViewIsModal>
+              <View style={styles.sheetHeader}>
+                <Text accessibilityRole="header" style={styles.sheetTitle}>{tp('more')}</Text>
+                <Pressable accessibilityRole="button" accessibilityLabel={tpf('closeInfo')}
+                  onPress={() => setMore(null)} style={styles.sheetClose}>
+                  <Text style={styles.sheetCloseText}>{tpf('closeInfo')}</Text>
+                </Pressable>
+              </View>
+              <View style={styles.moreList}>
+                <Pressable accessibilityRole="button" accessibilityLabel={tpf('progressShortcut')}
+                  onPress={() => { setMore(null); onOpenRoute?.('/tien-do'); }} style={styles.moreRow}>
+                  <CuIcon id="train-flag" size={20} />
+                  <Text style={styles.moreRowText}>{tpf('progressShortcut')}</Text>
+                  <View style={styles.moreArrow}><CuIcon id="back" size={16} color={theme.colors.accentText} /></View>
+                </Pressable>
+                {!learning.onboarding && <Pressable accessibilityRole="button" accessibilityLabel={tpf('pathPlacement')}
+                  onPress={() => { setMore(null); onOpenRoute?.('/bat-dau'); }} style={styles.moreRow}>
+                  <CuIcon id="book" size={20} />
+                  <Text style={styles.moreRowText}>{tpf('pathPlacement')}</Text>
+                  <View style={styles.moreArrow}><CuIcon id="back" size={16} color={theme.colors.accentText} /></View>
+                </Pressable>}
+                <Pressable accessibilityRole="button" accessibilityLabel={tpf('badgesShortcut')}
+                  onPress={() => setMore('goal')} style={styles.moreRow}>
+                  <MoreIcon id="sparkle" size={20} />
+                  <Text style={styles.moreRowText}>{tpf('badgesShortcut')}</Text>
+                  <View style={styles.moreArrow}><CuIcon id="back" size={16} color={theme.colors.accentText} /></View>
+                </Pressable>
+                <Text style={styles.moreNote}>{tpf('pathNote')}</Text>
+              </View>
+            </View>
+          )}
+        </View>
+      </Modal>}
+
       {/* Bảng chọn chương */}
       <Modal
         visible={pickerOpen}
@@ -773,11 +891,16 @@ export function HomeScreen({ onAskCuTit, onOpenRoute, showBubble = true, onDismi
             <ScrollView style={styles.sheetList}>
               {visibleUnits.map((unit, idx) => {
                 const selected = idx === chapterIndex;
-                const supportedCount = unit.lessons.filter(l => lessonSupported(l.id)).length;
+                const supported = unit.lessons.filter(l => lessonSupported(l.id));
+                const supportedCount = supported.length;
+                const finished = supported.filter(l => Boolean(learning.lessons[l.id])).length;
+                const passed = Boolean(learning.testedOut[unit.id]);
+                const cleared = passed || (supportedCount > 0 && finished === supportedCount);
                 return (
                   <Pressable
                     key={unit.id}
                     accessibilityRole="button"
+                    testID={`home-chapter-${unit.id}`}
                     onPress={() => {
                       setChapterIndex(idx);
                       setPickerOpen(false);
@@ -787,15 +910,15 @@ export function HomeScreen({ onAskCuTit, onOpenRoute, showBubble = true, onDismi
                       selected && styles.sheetRowSelected,
                     ]}
                   >
-                    <View style={styles.sheetRowBadge}>
-                      <Text style={styles.sheetRowBadgeText}>
+                    <View style={[styles.sheetRowBadge, cleared && styles.pinDone]}>
+                      <Text style={[styles.sheetRowBadgeText, cleared && styles.chapterBadgeDoneText]}>
                         {pad2(idx + 1)}
                       </Text>
                     </View>
                     <View style={styles.sheetRowBody}>
                       <Text style={styles.sheetRowTitle}>{unitName(unit)}</Text>
                       <Text style={styles.sheetRowMeta}>
-                        {tp('stopsCount', { n: supportedCount })}
+                        {passed ? tpf('unitPassed') : tp('stepsCount', { done: finished, total: supportedCount })}
                         {idx === currentChapter ? ` · ${tp('currentChapter')}` : ''}
                       </Text>
                     </View>
@@ -1264,6 +1387,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  pinDone: { backgroundColor: theme.colors.accent, borderColor: theme.colors.accent },
+  pinSkipped: { backgroundColor: theme.colors.surface2, borderColor: theme.colors.lineStrong },
+  resumeNote: {
+    fontFamily: theme.fonts.body, fontSize: 12, lineHeight: 18,
+    color: theme.colors.accentText, marginTop: 4,
+  },
   pinNumber: {
     fontFamily: theme.fonts.bodyExtraBold,
     fontSize: 15,
@@ -1373,6 +1502,17 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     padding: 16,
   },
+  moreBackdrop: { justifyContent: 'flex-end', paddingBottom: 8 },
+  moreSheet: { maxWidth: 560, maxHeight: '85%' },
+  goalSheet: { maxWidth: 560, maxHeight: '92%', height: '92%' },
+  moreList: { paddingHorizontal: 16, paddingBottom: 20 },
+  moreRow: {
+    minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 10,
+    borderBottomWidth: 1, borderBottomColor: theme.colors.line,
+  },
+  moreArrow: { transform: [{ rotate: '180deg' }] },
+  moreRowText: { flex: 1, fontFamily: theme.fonts.body, fontSize: 14, lineHeight: 20, color: theme.colors.ink },
+  moreNote: { fontFamily: theme.fonts.body, color: theme.colors.inkMuted, fontSize: 12, lineHeight: 18, marginTop: 10 },
   sheet: {
     width: '100%',
     maxWidth: 360,
@@ -1439,6 +1579,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  chapterBadgeDoneText: { color: theme.colors.accentInk },
   sheetRowBadgeText: {
     fontFamily: theme.fonts.display,
     fontSize: 12,

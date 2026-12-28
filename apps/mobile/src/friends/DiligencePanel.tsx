@@ -27,7 +27,7 @@ import { useReduceMotion } from '../more/deviceSettings';
 import { diligenceMessages } from '../i18n/social';
 import { theme } from '../theme';
 import { CuIcon } from '../ui/CuIcon';
-import { AvatarCircle } from './FriendParts';
+import { FriendAvatar } from './FriendAvatar';
 
 type Friend = Pick<FriendQuest, 'id' | 'displayName'>;
 type Action = ShareChoice['action'];
@@ -604,7 +604,7 @@ export function DiligenceRow({
       <View style={styles.rowTop}>
         {active ? (
           <View style={styles.avatarRank}>
-            <AvatarCircle name={name} />
+            <FriendAvatar kind="diligence" id={friend.id} side="peer" name={name} size="rank" />
           </View>
         ) : null}
         <Text style={styles.friendName}>{name}</Text>

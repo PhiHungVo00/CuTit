@@ -5,7 +5,6 @@ import {
   Image,
   Keyboard,
   KeyboardAvoidingView,
-  Modal,
   Platform,
   Pressable,
   ScrollView,
@@ -31,6 +30,7 @@ import {
   type Message,
 } from './useConversation';
 import { useChatVoice } from './useChatVoice';
+import { ChatHistoryScreen } from './ChatHistoryScreen';
 
 const wave = require('../assets/cutit/cutit-chao.webp');
 
@@ -48,14 +48,12 @@ function IconButton({
   icon,
   label,
   onPress,
-  narrow,
   disabled,
   selected,
 }: {
   icon: ChatIconName;
   label: string;
   onPress?: () => void;
-  narrow: boolean;
   disabled?: boolean;
   selected?: boolean;
 }) {
@@ -68,7 +66,6 @@ function IconButton({
       onPress={onPress}
       style={({ pressed }) => [
         styles.button,
-        narrow && { width: 40 },
         icon === 'send' && (disabled ? styles.goDisabled : styles.go),
         icon !== 'send' && disabled && styles.iconDisabled,
         selected && styles.recording,
@@ -91,7 +88,7 @@ function Chip({
   onPress?: () => void;
   disabled?: boolean;
   shortcut?: boolean;
-  style?: typeof styles.sheetRow;
+  style?: typeof styles.shortcut;
 }) {
   return (
     <Pressable
@@ -449,14 +446,20 @@ function Bubble({
   );
 }
 
-export function ChatScreen({
+export function ChatScreen(props: ChatScreenProps = {}) {
+  const chat = useConversation();
+  return <ChatSessionScreen key={chat.scopeVersion + ":" + chat.conversation.id} {...props} chat={chat} />;
+}
+
+function ChatSessionScreen({
+  chat,
   onRoleplay,
   onOpenRoute,
   onCall,
   capturePhoto,
   onPhotoStudy,
   onListen = (text, slow) => void playSample(text, { slow, baseRate: 1 }),
-}: ChatScreenProps = {}) {
+}: ChatScreenProps & { chat: ReturnType<typeof useConversation> }) {
   const t = conversationMessages.useT();
   const lang = useUiLanguage();
   const reduceMotion = useReduceMotion();
@@ -482,7 +485,6 @@ export function ChatScreen({
     });
     return () => sub.remove();
   }, []);
-  const chat = useConversation();
   const voice = useChatVoice(text => {
     setDraft(value =>
       [value.trim(), text.trim()].filter(Boolean).join(' ').slice(0, 500),
@@ -570,16 +572,10 @@ export function ChatScreen({
             {t('mockBanner')}
           </Text>
         )}
-        <View style={styles.strip}>
-          {!narrow && (
-            <Image
-              source={wave}
-              style={{ width: 44, height: 44 }}
-              resizeMode="contain"
-            />
-          )}
+        <View style={[styles.strip, narrow && { gap: 6, paddingHorizontal: 8 }]}>
+          <Image source={wave} style={{ width: narrow ? 36 : 44, height: 44 }} resizeMode="contain" />
           <View style={styles.stripName}>
-            <Text numberOfLines={1} style={styles.name}>
+            <Text numberOfLines={1} style={[styles.name, narrow && { fontSize: 18 }]}>
               Bé Cu Tít
             </Text>
             {chat.remaining !== undefined && (
@@ -598,19 +594,16 @@ export function ChatScreen({
             <IconButton
               icon="history"
               label={t('openHistory')}
-              narrow={narrow}
-              onPress={() => setHistory(true)}
+              onPress={() => { setHistory(true); void chat.refreshHistory(); }}
             />
             <IconButton
               icon="phone"
               label={t('voiceCall')}
-              narrow={narrow}
               onPress={onCall && (() => onCall(false))}
             />
             <IconButton
               icon="video"
               label={t('videoCall')}
-              narrow={narrow}
               disabled={noPhoto}
               onPress={onCall && (() => onCall(true))}
             />
@@ -755,7 +748,6 @@ export function ChatScreen({
             <IconButton
               icon="camera"
               label={t('takePhoto')}
-              narrow={narrow}
               disabled={busy || noPhoto}
               onPress={capturePhoto && takePhoto}
             />
@@ -775,7 +767,6 @@ export function ChatScreen({
             <IconButton
               icon="mic"
               label={t(voice.recording ? 'stopRec' : 'speak')}
-              narrow={narrow}
               disabled={busy || noSpeech || voice.uploading}
               selected={voice.recording}
               onPress={voice.toggle}
@@ -788,8 +779,7 @@ export function ChatScreen({
               <IconButton
                 icon="send"
                 label={t('send')}
-                narrow={narrow}
-                disabled={!draft.trim()}
+                  disabled={!draft.trim()}
                 onPress={submit}
               />
             )}
@@ -830,57 +820,31 @@ export function ChatScreen({
         </View>
       </View>
 
-      {history && (
-        <Modal
-          transparent
-          animationType={reduceMotion ? 'none' : 'slide'}
-          onRequestClose={() => setHistory(false)}
-        >
-          <View style={styles.sheetBackground}>
-            <View style={styles.sheet} accessibilityViewIsModal>
-              <View style={styles.sheetHeader}>
-                <Text accessibilityRole="header" style={styles.name}>
-                  {t('historyTitle')}
-                </Text>
-                <Chip shortcut onPress={() => setHistory(false)}>
-                  <Text style={styles.shortcutText}>{t('historyClose')}</Text>
-                </Chip>
-              </View>
-              <Chip
-                shortcut
-                disabled={busy}
-                onPress={() => {
-                  chat.newChat();
-                  setHistory(false);
-                }}
-              >
-                <Text style={styles.shortcutText}>{t('newChat')}</Text>
-              </Chip>
-              <ScrollView contentContainerStyle={styles.sheetRows}>
-                {chat.list().length === 0 && (
-                  <Text style={styles.copy}>{t('historyEmpty')}</Text>
-                )}
-                {chat.list().map(thread => (
-                  <Chip
-                    key={thread.id}
-                    disabled={busy}
-                    style={styles.sheetRow}
-                    onPress={() => {
-                      chat.open(thread);
-                      follow.current = true;
-                      setHistory(false);
-                    }}
-                  >
-                    <Text style={styles.question} numberOfLines={1}>
-                      {thread.messages[0]?.text || t('untitledChat')}
-                    </Text>
-                  </Chip>
-                ))}
-              </ScrollView>
-            </View>
-          </View>
-        </Modal>
-      )}
+      {history && <ChatHistoryScreen
+        rows={chat.rows}
+        status={chat.historyStatus}
+        disabled={busy}
+        reduceMotion={reduceMotion}
+        onClose={() => setHistory(false)}
+        onNew={() => {
+          chat.newChat();
+          setDraft('');
+          setHistory(false);
+        }}
+        onOpen={thread => {
+          if (thread.scenarioId) {
+            if (!onOpenRoute) return;
+            onOpenRoute('/nhap-vai?cuoc=' + encodeURIComponent(thread.id));
+          } else {
+            chat.open(thread);
+            setDraft('');
+            follow.current = true;
+          }
+          setHistory(false);
+        }}
+        onDelete={chat.removeHistory}
+        onRetry={() => void chat.refreshHistory()}
+      />}
     </KeyboardAvoidingView>
   );
 }
