@@ -2,6 +2,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { FEEDBACK_LIMITS, FeedbackKindSchema, type FeedbackKind } from '@vietlearning/contracts/api';
 import { z } from 'zod';
+import { assertOwnerNotDeleted } from '../auth/ownerDeletionMarker';
 
 const ownerSchema=z.string().uuid();
 const schema=z.object({
@@ -35,10 +36,11 @@ async function write(key:string,draft:FeedbackDraft) {
   if(await AsyncStorage.getItem(key)!==raw)throw new Error('feedback-draft-not-persisted');
 }
 export function readFeedbackDraft(ownerId:string):Promise<FeedbackDraft|null>{
-  return queued(ownerId,async key=>parse(await AsyncStorage.getItem(key),ownerId));
+  return queued(ownerId,async key=>{await assertOwnerNotDeleted(AsyncStorage,ownerId);return parse(await AsyncStorage.getItem(key),ownerId);});
 }
 export function saveFeedbackDraft(ownerId:string,input:FeedbackInput):Promise<void>{
   return queued(ownerId,async key=>{
+    await assertOwnerNotDeleted(AsyncStorage,ownerId);
     const old=parse(await AsyncStorage.getItem(key),ownerId);
     // Editing does not hide an unresolved identical submission. A genuinely different
     // draft is saved as a new unsent message; no request is triggered by a write.
@@ -50,6 +52,7 @@ export function saveFeedbackDraft(ownerId:string,input:FeedbackInput):Promise<vo
 /** Persist ambiguity before the first network byte. A retry still needs a user tap. */
 export function beginFeedbackSend(ownerId:string,input:FeedbackInput):Promise<FeedbackDraft>{
   return queued(ownerId,async key=>{
+    await assertOwnerNotDeleted(AsyncStorage,ownerId);
     const old=parse(await AsyncStorage.getItem(key),ownerId);
     if(old && (old.kind!==input.kind||old.body!==input.body))throw new Error('feedback-draft-changed');
     const draft:FeedbackDraft={version:1,ownerId,...input,attempt:`${Date.now()}-${++sequence}`};
@@ -60,6 +63,7 @@ export function beginFeedbackSend(ownerId:string,input:FeedbackInput):Promise<Fe
 export function acknowledgeFeedbackSend(draft:FeedbackDraft):Promise<void>{
   return queued(draft.ownerId,async key=>{
     if(!draft.attempt)return;
+    await assertOwnerNotDeleted(AsyncStorage,draft.ownerId);
     const now=parse(await AsyncStorage.getItem(key),draft.ownerId);
     if(now&&now.attempt===draft.attempt&&now.body===draft.body&&now.kind===draft.kind){
       await AsyncStorage.removeItem(key);
@@ -72,5 +76,6 @@ export function clearLocalFeedbackDraft(ownerId:string):Promise<void>{
   return queued(ownerId,async key=>{
     const old=parse(await AsyncStorage.getItem(key),ownerId);
     if(old)await AsyncStorage.removeItem(key);
+    if(await AsyncStorage.getItem(key)!==null)throw new Error('feedback-draft-not-cleared');
   });
 }

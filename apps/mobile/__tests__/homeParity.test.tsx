@@ -8,6 +8,9 @@ import type { LearningState } from '../src/lesson/learningStore';
 
 let mockLearning: LearningState;
 const mockAlert = jest.fn();
+let mockReady = true;
+const mockSettleHomeFreezes = jest.fn<Promise<number>, []>(async () => 0);
+let mockOwnerChange: (() => void) | undefined;
 
 jest.mock('@react-native-async-storage/async-storage', () => ({
   __esModule: true,
@@ -35,10 +38,12 @@ jest.mock('../src/i18n/lesson', () => {
   const format = (key: string, params?: object) => params ? `${key}:${JSON.stringify(params)}` : key;
   return { pathFullMessages: { useT: () => format } };
 });
+jest.mock('../src/sync/syncEngine', () => ({ settleHomeFreezes: () => mockSettleHomeFreezes() }));
+jest.mock('../src/auth/session', () => ({ session: { onUserChange: (fn: () => void) => { mockOwnerChange = fn; return () => { if (mockOwnerChange === fn) mockOwnerChange = undefined; }; } } }));
 jest.mock('../src/lesson/BadgeNotice', () => ({ BadgeNotice: () => null }));
 jest.mock('../src/shell/BubbleIntro', () => ({ BubbleIntro: () => null }));
 jest.mock('../src/lesson/learningStore', () => ({
-  dayKey: () => '2026-12-28', getDueCards: () => [], useLearningState: () => mockLearning,
+  dayKey: () => '2026-12-28', getDueCards: () => [], useLearningState: () => mockLearning, useLearningReady: () => mockReady,
 }));
 jest.mock('../src/more/deviceSettings', () => ({
   useDeviceSettings: () => ({ dailyGoal: 10 }), useReduceMotion: () => true,
@@ -79,6 +84,7 @@ function render(open = jest.fn()) {
 beforeEach(() => {
   mockLearning = { lessons: {}, testedOut: {}, drafts: {}, studySecondsByDay: {}, srs: {} } as LearningState;
   mockAlert.mockClear();
+  mockReady = true; mockSettleHomeFreezes.mockReset().mockResolvedValue(0); mockOwnerChange = undefined;
 });
 
 test('real completion outranks a chapter pass; pass never invents completed lessons', () => {
@@ -153,4 +159,19 @@ test('More is an overlay; goal back reopens menu; progress and placement keep re
   press('home-more-open');
   pressLabel('pathPlacement');
   expect(open).toHaveBeenLastCalledWith('/bat-dau');
+});
+
+
+test('valid hydration triggers genuine freeze notice once and revokes it on owner change', async () => {
+  mockReady = false;
+  const { tree } = render();
+  expect(mockSettleHomeFreezes).not.toHaveBeenCalled();
+  mockReady = true;
+  mockSettleHomeFreezes.mockResolvedValueOnce(1);
+  await act(async () => { tree.update(<HomeScreen onOpenRoute={jest.fn()} showBubble={false} />); });
+  expect(mockSettleHomeFreezes).toHaveBeenCalledTimes(1);
+  expect(tree.root.findByProps({testID:'home-freeze-used'}).children.join('')).toContain('freezeUsed:{"n":1}');
+  act(() => mockOwnerChange?.());
+  expect(tree.root.findAllByProps({testID:'home-freeze-used'})).toHaveLength(0);
+  act(() => tree.unmount());
 });

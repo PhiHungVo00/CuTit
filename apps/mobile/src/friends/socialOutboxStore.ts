@@ -1,3 +1,4 @@
+import { assertOwnerNotDeleted } from '../auth/ownerDeletionMarker';
 import { CHAT_LIMITS } from '@vietlearning/contracts/api/chat-social';
 
 // One private ledger per authenticated account. Never read the legacy unowned key.
@@ -178,7 +179,8 @@ export function createSocialOutboxStore(kv: KV = defaultKV) {
     chain = task.catch(() => undefined);
     return task;
   };
-  const load = async (owner: string) => parse(await kv.getItem(socialOutboxKey(owner)), owner);
+  const exactLoad = async (owner: string) => parse(await kv.getItem(socialOutboxKey(owner)), owner);
+  const load = async (owner:string) => {await assertOwnerNotDeleted(kv,owner);return exactLoad(owner);};
   const save = (owner: string, snapshot: Snapshot) => kv.setItem(socialOutboxKey(owner), JSON.stringify(snapshot));
   return {
     list: (owner: string, cid?: string) => run(async () => {
@@ -202,7 +204,13 @@ export function createSocialOutboxStore(kv: KV = defaultKV) {
       await save(owner, { ...snapshot, items: snapshot.items.filter(r => itemKey(r) !== k), tombstones });
     }),
     /** Explicit account cleanup only, never invoked just by leaving a conversation. */
-    clearOwner: (owner: string) => run(async () => kv.removeItem(socialOutboxKey(owner))),
+    hasManagedMedia: (owner:string) => run(async()=> (await exactLoad(owner)).items.some(row=>Boolean(row.mediaRef))),
+    clearOwner: (owner:string) => run(async()=>{
+      // Do not delete a corrupt/foreign ledger that merely occupies this key.
+      await exactLoad(owner);
+      const key=socialOutboxKey(owner);await kv.removeItem(key);
+      if(await kv.getItem(key)!==null)throw new Error('outbox_cleanup_incomplete');
+    }),
   };
 }
 export const socialOutboxStore = createSocialOutboxStore();

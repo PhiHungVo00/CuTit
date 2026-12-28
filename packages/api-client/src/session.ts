@@ -38,10 +38,10 @@ import { GatewayRequestError, gatewayBaseUrl, gatewayStorage, type KeyValue } fr
 import { gatewayConfig } from './config.js';
 
 import { AUTH_STORAGE_KEY, localStorageKV } from './session/storage.js';
-import type { AuthSession, SessionOptions, SignInResult, StoredAuth, UserChange } from './session/types.js';
+import type { AuthSession, SessionOptions, SignInResult, StoredAuth, UserChange, ConfirmedOwnerDeletion } from './session/types.js';
 
 export { AUTH_STORAGE_KEY };
-export type { AuthSession, SessionOptions, SignInResult, UserChange, UserChangeReason } from './session/types.js';
+export type { AuthSession, SessionOptions, SignInResult, UserChange, UserChangeReason, ConfirmedOwnerDeletion, DeleteAccountResult } from './session/types.js';
 
 /**
  * Năng lực đặt lại qua email đã cấu hình (không bảo đảm thư sẽ đến). Không cần phiên:
@@ -116,6 +116,10 @@ export function createAuthSession(opts: SessionOptions = {}): AuthSession {
   }
   const listeners = new Set<(e: UserChange) => void>();
   const beforeEnd = new Set<() => Promise<void>>();
+  const confirmedDeletionListeners = new Set<(deletion: ConfirmedOwnerDeletion) => Promise<void>>();
+  // Credential still exists only during native exactly-owned cleanup; info/getToken
+  // must never expose it as an active authenticated session during that window.
+  let deletingOwner: SessionOwner | null = null;
   const runBeforeEnd = async (): Promise<void> => {
     if (beforeEnd.size === 0) return;
     const all = Promise.all([...beforeEnd].map((cb) => cb().catch(() => undefined)));
@@ -201,13 +205,64 @@ export function createAuthSession(opts: SessionOptions = {}): AuthSession {
     if (res.restorable) emit({ reason: 'pending-deletion', userId: res.userId });
   }
 
-  /** Tài khoản đã bị xóa ở máy khác: bỏ phiên trên máy, báo app, ném lỗi riêng */
-  async function remoteDeleted(): Promise<never> {
+  /** Finalize ONLY an actual verified owner deletion. Retain other-owner credentials.
+   * For RN hook failure, remove the revoked credential anyway, report local incomplete.
+   * The durable host receipt, not a generic 401 or logout, authorizes any later cleanup.
+   */
+  async function finishDeleted(owner: SessionOwner, expectedEpoch: number, reason: ConfirmedOwnerDeletion['reason'], deleteAt: string | null): Promise<boolean> {
+    const current = await load();
+    if (epoch !== expectedEpoch || !matchesOwner(current, owner)) throw staleErr();
     newEpoch();
+    const deletionEpoch = epoch;
     access = null;
-    await storage().remove(AUTH_STORAGE_KEY);
-    emit({ reason: 'remote-deleted', userId: null });
-    throw new GatewayRequestError('unauthorized', 'Tài khoản đã bị xóa trên thiết bị khác', 401, 'account_deleted');
+    deletingOwner = owner;
+    blocked = { code:'account_deleted', message:'Tài khoản đã được máy chủ xác nhận xóa' };
+    let incomplete = false;
+    // A synchronous event fences all existing owner callbacks before private
+    // teardown, while info() hides the revoked owner despite the secure bytes.
+    const hasCleanupHook=confirmedDeletionListeners.size>0;
+    if (hasCleanupHook) {
+      // One throwing subscriber must not leave another owner scope live.
+      for(const listener of listeners){
+        try{listener({reason:'deletion-confirmed',userId:null,deletedOwnerId:owner.userId});}
+        catch{incomplete=true;}
+      }
+      for (const cb of confirmedDeletionListeners) {
+        try { await cb({ ...owner, reason, deleteAt }); } catch { incomplete=true; }
+      }
+    }
+    // A newer login must never be erased by an old deletion response/cleanup.
+    let latest:StoredAuth|null;
+    try{latest=await load();}catch{
+      throw new GatewayRequestError('server','Không xác minh được phiên đã bị xóa',undefined,'account_deleted_local_cleanup');
+    }
+    if (epoch !== deletionEpoch || !matchesOwner(latest, owner)) {
+      if (deletingOwner === owner) deletingOwner=null;
+      throw staleErr();
+    }
+    try { await storage().remove(AUTH_STORAGE_KEY); } catch {
+      // Keep logically revoked if secure removal itself failed, and surface failure.
+      throw new GatewayRequestError('server','Không dọn được phiên đã bị xóa',undefined,'account_deleted_local_cleanup');
+    }
+    if (deletingOwner === owner) deletingOwner=null;
+    if (epoch === deletionEpoch) {
+      blocked=null;
+      if(hasCleanupHook){
+        for(const listener of listeners){
+          try{listener({reason,userId:null,deletedOwnerId:owner.userId});}
+          catch{incomplete=true;}
+        }
+      }else emit({reason,userId:null});
+    }
+    return incomplete;
+  }
+
+  /** Máy khác xóa: chỉ mã account_deleted đã xác nhận từ phiên hiện hành. */
+  async function remoteDeleted(stored: StoredAuth, expectedEpoch: number): Promise<never> {
+    const owner = { userId:stored.userId, kind:stored.kind??'guest' };
+    const incomplete = await finishDeleted(owner,expectedEpoch,'remote-deleted',null);
+    throw new GatewayRequestError('unauthorized', 'Tài khoản đã bị xóa trên thiết bị khác', 401, 'account_deleted',
+      incomplete ? { localCleanupPending:true } : undefined);
   }
 
   async function createGuest(): Promise<string> {
@@ -240,7 +295,7 @@ export function createAuthSession(opts: SessionOptions = {}): AuthSession {
       return adopt(r.data);
     }
     if (r.status !== 401) fail(r.status, '/v1/auth/refresh');
-    if (r.error === 'account_deleted') return remoteDeleted();
+    if (r.error === 'account_deleted') return remoteDeleted(stored,e);
     if (r.error === 'account_merged' || r.error === 'account_upgraded') return mergedElsewhere();
     // Tài khoản thật: KHÔNG tự tạo khách (sẽ rơi vào tài khoản trống); báo đăng xuất, giữ dữ liệu trên máy
     if (stored.kind === 'account') return endSession('signed-out', 'signed_out', 'Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại.');
@@ -254,7 +309,7 @@ export function createAuthSession(opts: SessionOptions = {}): AuthSession {
         return adopt(rec.data);
       }
       if (rec.status !== 401) fail(rec.status, '/v1/auth/recover');
-      if (rec.error === 'account_deleted') return remoteDeleted();
+      if (rec.error === 'account_deleted') return remoteDeleted(stored,e);
       if (rec.error === 'account_merged' || rec.error === 'account_upgraded') return mergedElsewhere();
     }
     // Tài khoản không còn (đã xóa ở máy khác): bắt đầu tài khoản khách mới
@@ -388,7 +443,20 @@ export function createAuthSession(opts: SessionOptions = {}): AuthSession {
 
     async info() {
       const s = await load();
-      return s ? { userId: s.userId, recoveryCode: s.recoveryCode, kind: s.kind ?? 'guest', providers: s.providers ?? [] } : null;
+      return s && !(deletingOwner && matchesOwner(s,deletingOwner)) ? { userId: s.userId, recoveryCode: s.recoveryCode, kind: s.kind ?? 'guest', providers: s.providers ?? [] } : null;
+    },
+
+    async hasStoredOwner(ownerId) {
+      const raw=await storage().get(AUTH_STORAGE_KEY);
+      if(raw===null)return false;
+      let stored:unknown;
+      try{stored=JSON.parse(raw);}catch{throw new GatewayRequestError('contract','Phiên lưu chưa xác minh được');}
+      const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+      if(!stored||typeof stored!=='object'||Array.isArray(stored)||
+        typeof (stored as StoredAuth).userId!=='string'||!uuid.test((stored as StoredAuth).userId)||
+        typeof (stored as StoredAuth).refreshToken!=='string'||!(stored as StoredAuth).refreshToken)
+        throw new GatewayRequestError('contract','Phiên lưu chưa xác minh được');
+      return (stored as StoredAuth).userId===ownerId;
     },
 
     async recover(code) {
@@ -405,39 +473,48 @@ export function createAuthSession(opts: SessionOptions = {}): AuthSession {
       return r.data.userId;
     },
 
-    async deleteAccount(mode) {
-      if (!(await load())) {
-        // máy này chưa từng có tài khoản: không có gì trên server để xóa
-        emit({ reason: 'deleted', userId: null });
-        return { deleteAt: null };
+    async deleteAccount(mode, expectedOwner) {
+      const e = epoch;
+      const stored = await load();
+      if (!stored) {
+        if (expectedOwner || epoch !== e) throw staleErr();
+        // Chưa từng có phiên: không gửi request hoặc cleanup bất kỳ owner nào.
+        emit({ reason:'deleted',userId:null });
+        return { deleteAt:null };
       }
+      const owner = { userId:stored.userId, kind:stored.kind??'guest' };
+      if (epoch!==e || expectedOwner && !matchesOwner(stored,expectedOwner)) throw staleErr();
       await runBeforeEnd();
-      const token = await getToken();
-      let res: Response;
+      const selected=await load();
+      if (epoch!==e || !matchesOwner(selected,owner)) throw staleErr();
+      const token = await getUserToken(owner);
+      const beforeSend=await load();
+      if(epoch!==e || !matchesOwner(beforeSend,owner))throw staleErr();
+      let res:Response;
       try {
         res = await fetch(`${baseUrl()}/v1/me`, {
-          method: 'DELETE',
-          headers: { Accept: 'application/json', Authorization: `Bearer ${token}`, ...(mode ? { 'Content-Type': 'application/json' } : {}) },
-          // Không có thân = 'now' (hành vi trước dự án 3)
-          ...(mode ? { body: JSON.stringify({ mode }) } : {})
+          method:'DELETE',
+          headers:{ Accept:'application/json',Authorization:`Bearer ${token}`,...(mode?{'Content-Type':'application/json'}:{}) },
+          ...(mode?{body:JSON.stringify({mode})}:{}),
         });
-      } catch (err) {
-        throw new GatewayRequestError('offline', err instanceof Error ? err.message : 'Lỗi mạng');
+      }catch{
+        throw new GatewayRequestError('offline','Lỗi mạng');
       }
-      // 401 account_deleted = đã xóa trước đó (máy khác) => coi như xong
-      if (!res.ok && res.status !== 401) fail(res.status, '/v1/me');
-      let deleteAt: string | null = null;
-      if (res.ok) {
-        // Chấp nhận cả thân cũ { deleted: true } (không có deleteAt) lẫn thân mới { deleteAt }
-        const parsed = DeleteMeResultSchema.partial().safeParse(await res.json());
-        if (!parsed.success) throw new GatewayRequestError('contract', 'DELETE /v1/me lệch contract');
-        deleteAt = parsed.data.deleteAt ?? null;
+      // An arbitrary 401 is NOT proof of deletion. Only explicit account_deleted
+      // or a genuine contract-valid success authorizes cleanup.
+      let deleteAt:string|null=null;
+      if(!res.ok){
+        const error=await readError(res);
+        if(res.status!==401||error!=='account_deleted')failCoded({status:res.status,error},'/v1/me');
+      }else{
+        const raw:unknown=await res.json().catch(()=>undefined);
+        const parsed=DeleteMeResultSchema.safeParse(raw);
+        const old=raw&&typeof raw==='object'&&!Array.isArray(raw)&&(raw as {deleted?:unknown}).deleted===true;
+        if(parsed.success)deleteAt=parsed.data.deleteAt;
+        else if(!old)throw new GatewayRequestError('contract','DELETE /v1/me lệch contract');
       }
-      newEpoch();
-      access = null;
-      await storage().remove(AUTH_STORAGE_KEY);
-      emit({ reason: 'deleted', userId: null });
-      return { deleteAt };
+      const incomplete=await finishDeleted(owner,e,'deleted',deleteAt);
+      return incomplete?{deleteAt,localCleanupPending:true}:{deleteAt};
     },
 
     async register(username, password) {
@@ -576,6 +653,11 @@ export function createAuthSession(opts: SessionOptions = {}): AuthSession {
     onUserChange(cb) {
       listeners.add(cb);
       return () => listeners.delete(cb);
+    },
+
+    onConfirmedOwnerDeletion(cb) {
+      confirmedDeletionListeners.add(cb);
+      return () => confirmedDeletionListeners.delete(cb);
     },
 
     onBeforeEnd(cb) {

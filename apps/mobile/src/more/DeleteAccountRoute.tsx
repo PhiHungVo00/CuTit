@@ -7,7 +7,7 @@ import { ACCOUNT_DELETE_GRACE_DAYS } from '@vietlearning/contracts/api';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { deleteOwnAccount, type DeleteMode } from '../auth/deleteAccount';
-import { session, type AuthUser } from '../auth/session';
+import { session, authErrorMessage, type AuthUser } from '../auth/session';
 import { accountMessages, dataMessages } from '../i18n/account';
 import { deleteAccountMessages } from '../i18n/help';
 import { learnerFullMessages } from '../i18n/learner';
@@ -67,7 +67,8 @@ function DeleteAccountActions({ onBack, open, previousRoute }: SubRouteProps) {
       await action();
     } catch (failure) {
       const kind = (failure as { kind?: string } | null)?.kind;
-      setError(t(kind === 'offline' || kind === 'timeout' ? 'errNetwork' : 'errGeneric'));
+      if((failure as {code?:string}|null)?.code==='account_deleted_local_cleanup')setError(authErrorMessage(failure));
+      else setError(t(kind === 'offline' || kind === 'timeout' ? 'errNetwork' : 'errGeneric'));
     } finally {
       running.current = false;
       setBusy(false);

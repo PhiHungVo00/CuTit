@@ -1,4 +1,5 @@
 import type * as Sync from '../src/sync/syncEngine';
+import type { PendingFreezeSpend } from '../src/lesson/learningStore';
 
 const key = 'cutit_rn_sync_v1';
 const mockGet = jest.fn();
@@ -13,16 +14,22 @@ const mockGetUserToken = jest.fn(async (owner: { userId: string; kind: 'guest' |
 const emptyLearning = () => ({
   srs: {}, studySecondsByDay: {}, xpByDay: {}, attempts: [], lessons: {},
   testedOut: {}, badges: [], lessonsDone: 0, freezes: 0, frozenDays: [] as string[],
+  pendingFreezeSpends: undefined as PendingFreezeSpend[] | undefined,
   lessonsByDay: {} as Record<string, number> | undefined, lessonsByDaySince: undefined as string | undefined,
   lessonQuestDay: undefined as string | undefined, reviewedQuestDay: undefined as string | undefined,
   advancedQuestDay: undefined as string | undefined,
 });
 const mockLearning = jest.fn<Promise<ReturnType<typeof emptyLearning>>, []>(async () => emptyLearning());
 const mockResetLearningState = jest.fn(async () => undefined);
-const mockApplySyncedLearningState = jest.fn(async (updater: (s: object) => object) => updater({
-  srs: {}, studySecondsByDay: {}, xpByDay: {}, attempts: [],
-  lessons: {}, testedOut: {}, badges: [], lessonsDone: 0, freezes: 0,
-}));
+// Reflect the actual store semantics: subsequent hydrated reads see the applied
+// snapshot. Otherwise a mock that returns old state appears to be a new local mutation.
+const applyMockLearning = async (updater: (s: object) => object) => {
+  const next = updater(await mockLearning()) as ReturnType<typeof emptyLearning>;
+  mockLearning.mockResolvedValue(next);
+  return next;
+};
+const mockApplySyncedLearningState = jest.fn<Promise<object>, [(s: object) => object]>(applyMockLearning);
+const mockSettleOwnedFreezes = jest.fn<Promise<number>, [string, () => boolean, () => string, Date]>(async () => 0);
 const mockRequest = jest.fn();
 const freshConsentDevice = () => ({ persona: 'tutor', correctionLevel: 'gentle', uiLanguage: 'vi',
   voiceConsent: false, cameraConsent: false, liveConsent: false, liveVideoConsent: false, dailyGoal: 10 });
@@ -33,7 +40,7 @@ const mockConsentApply = jest.fn(async (patch: Partial<ReturnType<typeof freshCo
 const mockLogout = jest.fn();
 const mockClearLocalAccountData = jest.fn(async (_ownerId?: string) => undefined);
 const mockClearLocalChatHistory = jest.fn(async (_ownerId?: string) => undefined);
-let mockUserChange: ((event: { reason: string; userId: string | null }) => void) | undefined;
+let mockUserChange: ((event: { reason: string; userId: string | null; deletedOwnerId?:string }) => void) | undefined;
 
 jest.mock('@react-native-async-storage/async-storage', () => ({
   getItem: (...args: unknown[]) => mockGet(...args),
@@ -45,6 +52,7 @@ jest.mock('react-native', () => ({
 jest.mock('@vietlearning/api-client', () => ({ request: (...args: unknown[]) => mockRequest(...args) }));
 jest.mock('@vietlearning/contracts/api', () => ({ SyncResponseSchema: {} }));
 jest.mock('../src/auth/accountExport', () => ({ clearAccountExports: jest.fn() }));
+jest.mock('../src/auth/ownerDeletionCleanup',()=>({markOwnerLearningCleanup:async()=>{}}));
 jest.mock('../src/auth/localAccountData', () => ({ clearLocalAccountData: (ownerId?: string) => mockClearLocalAccountData(ownerId) }));
 jest.mock('../src/chat/historyStore', () => ({ clearLocalChatHistory: (ownerId?: string) => mockClearLocalChatHistory(ownerId) }));
 jest.mock('../src/auth/session', () => ({
@@ -77,6 +85,7 @@ jest.mock('../src/lesson/learningStore', () => ({
   resetLearningState: () => mockResetLearningState(),
   applySyncedLearningState: (updater: (s: object) => object) => mockApplySyncedLearningState(updater),
   waitForLearningHydration: () => mockLearning(),
+  settleOwnedFreezes: (owner:string, guard:()=>boolean, id:()=>string, now:Date) => mockSettleOwnedFreezes(owner,guard,id,now),
 }));
 
 function loadSync(): typeof Sync {
@@ -92,6 +101,8 @@ beforeEach(() => {
   mockSet.mockResolvedValue(undefined);
   mockTokenInfo.mockResolvedValue({ userId: 'test', kind: 'guest' });
   mockLearning.mockResolvedValue(emptyLearning());
+  mockApplySyncedLearningState.mockImplementation(applyMockLearning);
+  mockSettleOwnedFreezes.mockReset().mockResolvedValue(0);
   mockGetUserToken.mockImplementation(async (owner) => {
     const current = await mockTokenInfo();
     if (current?.userId !== owner.userId || current.kind !== owner.kind) throw new Error('wrong owner');
@@ -344,9 +355,10 @@ test('remote account deletion clears only last confirmed owner, not an old cache
   const stop = sync.startAccountSync();
   try {
     mockUserChange?.({ reason: 'signed-in', userId: 'new-owner' });
-    mockUserChange?.({ reason: 'remote-deleted', userId: null });
-    for (let i = 0; i < 20 && !mockClearLocalAccountData.mock.calls.length; i++) await new Promise<void>(r => setTimeout(r, 0));
-    expect(mockClearLocalAccountData).toHaveBeenCalledWith('new-owner');
+    mockUserChange?.({ reason: 'remote-deleted', userId: null, deletedOwnerId:'new-owner' });
+    for (let i = 0; i < 20 && !mockClearLocalChatHistory.mock.calls.length; i++) await new Promise<void>(r => setTimeout(r, 0));
+    expect(mockClearLocalChatHistory).toHaveBeenCalledWith('new-owner');
+    expect(mockClearLocalAccountData).not.toHaveBeenCalled();
   } finally { stop(); }
 });
 
@@ -520,7 +532,7 @@ test('remote deletion of B preserves A learning/outbox/shadow and cleans only B 
     for (let i = 0; i < 20 && sync.getSyncStatus().error !== 'sync-owner'; i++) await new Promise<void>(r => setTimeout(r, 0));
     mockUserChange?.({ reason: 'signed-in', userId: 'owner-b' });
     mockTokenInfo.mockResolvedValue(null);
-    mockUserChange?.({ reason: 'remote-deleted', userId: null });
+    mockUserChange?.({ reason: 'remote-deleted', userId: null, deletedOwnerId:'owner-b' });
     for (let i = 0; i < 20 && !mockClearLocalChatHistory.mock.calls.length; i++) await new Promise<void>(r => setTimeout(r, 0));
     expect(mockClearLocalChatHistory).toHaveBeenCalledWith('owner-b');
     expect(mockClearLocalAccountData).not.toHaveBeenCalled();
@@ -542,7 +554,7 @@ test('remote deletion of the actual learning owner still clears owned learning a
     for (let i = 0; i < 20 && !sync.getSyncStatus().ready; i++) await new Promise<void>(r => setTimeout(r, 0));
     mockUserChange?.({ reason: 'signed-in', userId: 'owner-a' });
     mockTokenInfo.mockResolvedValue(null);
-    mockUserChange?.({ reason: 'remote-deleted', userId: null });
+    mockUserChange?.({ reason: 'remote-deleted', userId: null, deletedOwnerId:'owner-a' });
     for (let i = 0; i < 20 && !mockClearLocalAccountData.mock.calls.length; i++) await new Promise<void>(r => setTimeout(r, 0));
     expect(mockClearLocalAccountData).toHaveBeenCalledWith('owner-a');
     expect(mockResetLearningState).toHaveBeenCalled();
@@ -891,7 +903,10 @@ test('progress actual local goal change during pull is retained and sent once, n
   expect(mockConsentDevice.dailyGoal).toBe(20);
   expect(mockRequest.mock.calls.flatMap(c=>c[1].body.events)).toEqual([expect.objectContaining({type:'progress.set',dailyGoal:20})]);
   expect(lastRecord().outbox).toEqual([]);
-  expect(lastRecord().progressShadow.scalars).toBe('[0,0,20]');
+  // The supplied server snapshot itself has one held freeze. Preserve that
+  // actual server balance while retaining the local goal, not a mock's old zero.
+  expect((await mockLearning()).freezes).toBe(1);
+  expect(lastRecord().progressShadow.scalars).toBe('[0,1,20]');
 });
 test('progress imported pending day.mark keeps its UUID and no inferred freeze event is created', async () => {
   const pending={type:'day.mark',clientEventId:'44444444-4444-4444-8444-444444444444',at:'2026-12-28T00:00:00.000Z',day:'2026-12-25',freezeUsed:true};
@@ -1023,4 +1038,94 @@ test('provenance destination with real study activity but no per-day ledger is u
   expect(observed()?.lessonsByDay).toBeUndefined();
   expect(observed()?.xpByDay).toEqual({'2026-12-26':7});
   expect(mockRequest.mock.calls[0][1].body.events).toEqual([]);
+});
+
+
+const freezeDay = '2026-12-25';
+const freezeOwner = 'test';
+const freezeMarker: PendingFreezeSpend = { ownerId: freezeOwner, day:freezeDay, clientEventId:'88888888-8888-4888-8888-888888888888',at:'2026-12-26T12:00:00.000Z' };
+const spentEvent = { type:'day.mark',day:freezeDay,freezeUsed:true,clientEventId:freezeMarker.clientEventId,at:freezeMarker.at };
+const beforeFreeze = { ...emptyLearning(), xpByDay:{'2026-12-24':75}, lessonsDone:5, freezes:1 };
+const afterFreeze = { ...beforeFreeze, freezes:0, frozenDays:[freezeDay], pendingFreezeSpends:[freezeMarker] };
+const freezeRec = (balance=1, owner=freezeOwner) => {
+  const rec=savedOwner(owner,[]);
+  return {...rec,progressShadow:{...rec.progressShadow,xpByDay:beforeFreeze.xpByDay,scalars:JSON.stringify([5,balance,10]),frozenDays:[],goalDays:[]}};
+};
+const freezeResponse = (balance:number, dates:string[], accepted:string[]=[], duplicates:string[]=[]) => {
+  const res=progressResponse(10,dates,[],accepted);
+  return {...res,duplicates,snapshot:{...res.snapshot,xp:{byDay:beforeFreeze.xpByDay},progressState:{lessonsDone:5,freezes:balance,dailyGoal:10}}};
+};
+test('Home owner-confirmed genuine marker is queued before network; offline restart retries same day.mark UUID, no XP/duplicates', async () => {
+  mockGet.mockResolvedValueOnce(JSON.stringify(freezeRec()));
+  mockLearning.mockResolvedValue(beforeFreeze);
+  mockSettleOwnedFreezes.mockImplementationOnce(async (owner,guard,_id,now) => {
+    expect(owner).toBe(freezeOwner); expect(guard()).toBe(true); expect(now.toISOString()).toBe(freezeMarker.at);
+    mockLearning.mockResolvedValue(afterFreeze); return 1;
+  });
+  const sync=loadSync();
+  await expect(sync.settleHomeFreezes(new Date(freezeMarker.at))).resolves.toBe(1);
+  expect(mockRequest).not.toHaveBeenCalled();
+  const saved=lastRecord();
+  expect(saved.outbox).toEqual([spentEvent,expect.objectContaining({type:'progress.set',lessonsDone:5,freezes:0,dailyGoal:10})]);
+  mockRequest.mockRejectedValueOnce(Object.assign(Error('offline'),{kind:'offline'}));
+  await expect(sync.flush({pull:true})).resolves.toBe(false);
+  expect(lastRecord().outbox).toEqual(saved.outbox);
+  const disk=lastRecord();
+  mockGet.mockResolvedValueOnce(JSON.stringify(disk));
+  const restored=loadSync();
+  mockRequest.mockImplementationOnce(async (_url,options:SyncRequest)=>freezeResponse(0,[freezeDay],[],(options.body.events as {clientEventId:string}[]).map(e=>e.clientEventId)));
+  await expect(restored.flush({pull:true})).resolves.toBe(true);
+  expect(mockRequest.mock.calls[1][1].body.events).toEqual(saved.outbox);
+  expect(await mockLearning()).toMatchObject({freezes:0,frozenDays:[freezeDay],xpByDay:beforeFreeze.xpByDay});
+  expect((await mockLearning()).pendingFreezeSpends).toBeUndefined();
+  expect(lastRecord().outbox).toEqual([]);
+  mockRequest.mockResolvedValueOnce(freezeResponse(0,[freezeDay]));
+  await expect(restored.flush({pull:true})).resolves.toBe(true);
+  expect(mockRequest.mock.calls[2][1].body.events).toEqual([]);
+});
+test('real server decrease reconciles same-owner held balance; imported raw calendar never creates day.mark', async () => {
+  mockGet.mockResolvedValueOnce(JSON.stringify(freezeRec(1)));
+  mockLearning.mockResolvedValue({...beforeFreeze,frozenDays:['2026-12-20']});
+  mockRequest.mockResolvedValueOnce(freezeResponse(0,[freezeDay]));
+  const sync=loadSync();
+  await expect(sync.flush({pull:true})).resolves.toBe(true);
+  expect(mockRequest.mock.calls[0][1].body.events).toEqual([]);
+  expect(await mockLearning()).toMatchObject({freezes:0,frozenDays:['2026-12-20',freezeDay]});
+  expect(lastRecord().progressShadow.scalars).toBe('[5,0,10]');
+});
+test('wrong current owner blocks local spend and replay, retaining original old owner provenance', async () => {
+  mockGet.mockResolvedValueOnce(JSON.stringify(freezeRec()));
+  mockLearning.mockResolvedValue(afterFreeze);
+  mockTokenInfo.mockResolvedValue({userId:'other-owner',kind:'account'});
+  const sync=loadSync();
+  await expect(sync.settleHomeFreezes(new Date(freezeMarker.at))).resolves.toBe(0);
+  await expect(sync.flush({pull:true})).resolves.toBe(false);
+  expect(mockSettleOwnedFreezes).not.toHaveBeenCalled(); expect(mockRequest).not.toHaveBeenCalled();
+  expect((await mockLearning()).pendingFreezeSpends).toEqual([freezeMarker]);
+});
+
+test('explicit deleted B scope cannot erase A queue; unknown events never infer owner',async()=>{
+ const original=savedOwner('owner-a');
+ mockGet.mockResolvedValue(JSON.stringify(original));
+ const sync=loadSync();
+ const scope={ownerId:'owner-b',clearOwnerOnly:()=>mockClearLocalChatHistory('owner-b')};
+ await sync.resetLocalSync(async()=>{},()=>mockClearLocalAccountData('owner-b'),scope);
+ expect(mockClearLocalChatHistory).toHaveBeenCalledWith('owner-b');expect(mockClearLocalAccountData).not.toHaveBeenCalled();
+ expect(mockResetLearningState).not.toHaveBeenCalled();expect(sync.getSyncStatus().pending).toBe(1);
+ const stop=sync.startAccountSync();
+ try{
+  mockUserChange?.({reason:'remote-deleted',userId:null});
+  await new Promise<void>(r=>setTimeout(r,0));
+  expect(mockClearLocalChatHistory).toHaveBeenCalledTimes(1);
+  expect(mockResetLearningState).not.toHaveBeenCalled();
+ }finally{stop();}
+});
+test('same owner with divergent unproven local fingerprint is retained on confirmed deletion',async()=>{
+ const original={...savedOwner('owner-a'),ownerConflict:true,ownerStateFingerprint:'a'.repeat(64)};
+ mockGet.mockResolvedValue(JSON.stringify(original));
+ const sync=loadSync();
+ await expect(sync.resetLocalSync(async()=>{},()=>mockClearLocalAccountData('owner-a'),
+  {ownerId:'owner-a',clearOwnerOnly:()=>mockClearLocalChatHistory('owner-a')})).rejects.toThrow('owner-deletion-unowned-retained');
+ expect(mockClearLocalChatHistory).toHaveBeenCalledWith('owner-a');expect(mockResetLearningState).not.toHaveBeenCalled();
+ expect(sync.getSyncStatus().pending).toBe(1);
 });

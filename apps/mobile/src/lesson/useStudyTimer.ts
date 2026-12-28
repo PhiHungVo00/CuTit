@@ -47,7 +47,16 @@ export function useStudyTimer() {
     value.held = dedicatedTimers > 0;
     holdListeners.add(onHold);
     const timer = setInterval(flush, 15_000);
+    let owner:string|null|undefined;
+    let boundarySeen=false,listening=true;
+    void session.info().then(info=>{if(listening&&!boundarySeen)owner=info?.userId??null;}).catch(()=>undefined);
     const off = session.onUserChange(event => {
+      boundarySeen=true;
+      if(event.reason==='deletion-confirmed'){
+        if(event.deletedOwnerId&&event.deletedOwnerId===owner){value.since=0;value.lastInput=0;owner=null;}
+        return;
+      }
+      owner=event.userId??null;
       if (event.reason === 'deleted' || event.reason === 'remote-deleted') {
         value.since = 0;
         value.lastInput = 0;
@@ -59,6 +68,7 @@ export function useStudyTimer() {
       value.lastInput = 0;
     });
     return () => {
+      listening=false;
       flush();
       clearInterval(timer);
       holdListeners.delete(onHold);
@@ -157,6 +167,10 @@ export function useCompletedSessionStudyTimer(ready: boolean) {
     };
     const off = session.onUserChange(event => {
       boundarySeen = true;
+      if(event.reason==='deletion-confirmed'){
+        if(event.deletedOwnerId&&event.deletedOwnerId===owner)invalidate();
+        return;
+      }
       const alwaysEnd = event.reason === 'deleted' || event.reason === 'remote-deleted' ||
         event.reason === 'signed-out' || event.reason === 'merged-elsewhere' ||
         event.reason === 'pending-deletion' || event.reason === 'merged';
