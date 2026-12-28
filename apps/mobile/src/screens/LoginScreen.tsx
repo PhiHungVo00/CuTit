@@ -371,7 +371,9 @@ export function LoginScreen({ initialTab = 'login', open, onBack }: {
       ref={scroll}
       style={styles.screen}
       contentContainerStyle={styles.content}
-      keyboardShouldPersistTaps="handled"
+      // iOS ScrollView không được nhận tap chuyển ô rồi blur TextInput đang focus.
+      // Vẫn đóng bàn phím bằng kéo hoặc khi bấm nút gửi thật; giữ AutoFill mật khẩu.
+      keyboardShouldPersistTaps={Platform.OS === 'ios' ? 'always' : 'handled'}
       // Trên iOS, bàn phím có thể che nút gửi; vẫn cuộn và kéo để đóng bàn phím như màn web.
       automaticallyAdjustKeyboardInsets={Platform.OS === 'ios'}
       keyboardDismissMode={Platform.OS === 'ios' ? 'on-drag' : 'none'}

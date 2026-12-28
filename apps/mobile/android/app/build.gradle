@@ -112,6 +112,21 @@ if (rnTestKeystore && !rnTestKeystorePassword) {
     throw new GradleException("The RN test keystore requires rnTestKeystorePassword or BECUTIT_RN_TEST_KEYSTORE_PASSWORD.")
 }
 
+// Physical QA is an explicit debug-only artifact, never the release or regular debug package.
+def physicalQaArg = providers.gradleProperty("rnPhysicalQa").getOrElse("false")
+if (!(physicalQaArg in ["true", "false"])) throw new GradleException("rnPhysicalQa must be true or false.")
+def physicalQa = physicalQaArg == "true"
+if (physicalQa) {
+    if (migrationFixture || rnReleaseVersion || rnTestKeystore || rnTestKeystorePassword ||
+            configuredGoogleWebClientId || file("google-services.json").exists()) {
+        throw new GradleException("Physical QA cannot use migration/release version, custom signing or Google services.")
+    }
+    if (configuredGateway != "http://127.0.0.1:42413" ||
+            providers.gradleProperty("reactNativeArchitectures").getOrElse("").trim() != "arm64-v8a") {
+        throw new GradleException("Physical QA requires its isolated loopback Gateway and arm64-v8a only.")
+    }
+}
+
 android {
     buildFeatures { buildConfig true }
     if (migrationFixture) testBuildType "release"
@@ -122,6 +137,7 @@ android {
     namespace "vn.edu.uit.becutit.rn"
     defaultConfig {
         applicationId "vn.edu.uit.becutit"
+        manifestPlaceholders["cutitLinkScheme"] = "becutit"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode rnVersionCode
@@ -152,7 +168,11 @@ android {
     }
     buildTypes {
         debug {
-            applicationIdSuffix ".rn"
+            applicationIdSuffix (physicalQa ? ".rn.physicalqa" : ".rn")
+            if (physicalQa) {
+                resValue("string", "app_name", "Bé Cu Tít QA")
+                manifestPlaceholders["cutitLinkScheme"] = "becutit-physicalqa"
+            }
             buildConfigField "String", "GATEWAY_URL", buildConfigString(debugGateway)
             signingConfig(rnTestKeystore ? signingConfigs.rnTest : signingConfigs.debug)
         }
@@ -170,6 +190,7 @@ android {
 
 def validateReleaseGateway = tasks.register("validateReleaseGateway") {
     doLast {
+        if (physicalQa) throw new GradleException("Physical QA is debug-only; release builds are forbidden.")
         if (!rnReleaseVersion) throw new GradleException("Release requires explicit rnReleaseVersion=x.y.z.")
         if (!configuredGateway || configuredGateway =~ /[\u0000-\u001f\u007f\s\\]/) {
             throw new GradleException("Release requires an HTTPS GATEWAY_URL with a host.")
