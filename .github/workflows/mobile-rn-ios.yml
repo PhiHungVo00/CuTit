@@ -139,6 +139,59 @@ jobs:
           test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP/Info.plist")" -gt 0
           # Không upload container/xcresult vì có dữ liệu tài khoản thử trên màn đăng nhập.
 
+      - name: Chỉ in mã trạng thái auth thử khi thất bại
+        if: failure()
+        run: |
+          # Gateway thử chỉ in các sự kiện method/path đã allowlist và status.
+          GATEWAY_LOG="$RUNNER_TEMP/cutit-rn-ios-gateway.log"
+          if [[ -f "$GATEWAY_LOG" ]]; then
+            grep -Ex 'SMOKE_AUTH (guest|register|login|refresh|recover|logout|identities) (received|result [1-5][0-9]{2})' "$GATEWAY_LOG" || true
+          fi
+          # Đọc thông tin ký hiện có; chỉ in cờ tồn tại, không in giá trị entitlement.
+          APP="$RUNNER_TEMP/rn-ios-dd/Build/Products/Debug-iphonesimulator/BeCuTit.app"
+          if [[ -d "$APP" ]] && codesign -d "$APP" >/dev/null 2>&1; then
+            echo 'SMOKE_IOS_SIGNING signaturePresent=true'
+            if ! codesign -d --entitlements :- "$APP" 2>/dev/null | /usr/bin/plutil -convert json -o - -- - 2>/dev/null | node -e '
+              try {
+                const entitlements = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
+                if (!entitlements || typeof entitlements !== "object" || Array.isArray(entitlements)) process.exit(1);
+                const has = key => Object.prototype.hasOwnProperty.call(entitlements, key);
+                console.log("SMOKE_IOS_SIGNING entitlementsReadable=true applicationIdentifierPresent=" +
+                  (has("application-identifier") || has("com.apple.application-identifier")) +
+                  " keychainAccessGroupsPresent=" + has("keychain-access-groups") +
+                  " teamIdentifierPresent=" + has("com.apple.developer.team-identifier"));
+              } catch { process.exit(1); }
+            '; then
+              echo 'SMOKE_IOS_SIGNING entitlementsReadable=false'
+            fi
+          else
+            echo 'SMOKE_IOS_SIGNING signatureInspectionSucceeded=false'
+          fi
+          # Chỉ lọc đúng subsystem/category chẩn đoán của Debug Simulator.
+          # Không ghi/upload unified log, chỉ xuất operation cố định và OSStatus số.
+          if [[ -n "${IOS_SIMULATOR_UDID:-}" ]]; then
+            if ! xcrun simctl spawn "$IOS_SIMULATOR_UDID" log show --last 90m --style json \
+              --predicate 'subsystem == "vn.edu.uit.becutit.rn.smoke" AND category == "keychain" AND eventMessage BEGINSWITH "SMOKE_KEYCHAIN "' 2>/dev/null | node -e '
+              try {
+                const rows = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
+                if (!Array.isArray(rows)) process.exit(1);
+                const lines = [];
+                for (const row of rows) {
+                  if (typeof row?.eventMessage !== "string") continue;
+                  const match = /^(SMOKE_KEYCHAIN (?:get|update|add|remove)) (-?\d{1,10})$/.exec(row.eventMessage);
+                  if (!match) continue;
+                  const status = Number(match[2]);
+                  if (!Number.isInteger(status) || status < -2147483648 || status > 2147483647) continue;
+                  lines.push(match[1] + " " + status);
+                }
+                console.log("SMOKE_KEYCHAIN tracePresent=" + (lines.length > 0));
+                for (const line of lines.slice(-100)) console.log(line);
+              } catch { process.exit(1); }
+            '; then
+              echo 'SMOKE_KEYCHAIN traceReadable=false'
+            fi
+          fi
+
       - name: Trích duy nhất ảnh khởi động thử an toàn khi tab thất bại
         if: failure()
         run: |
