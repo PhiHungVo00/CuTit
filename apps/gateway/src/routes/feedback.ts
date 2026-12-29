@@ -18,6 +18,7 @@ import { parseOr400, respond } from '../lib/validate.js';
 import { requireUserId } from '../pipeline/RequestPipeline.js';
 import { BlobTooLargeError } from '../services/blob/BlobStore.js';
 import { SNIFF_BYTES, extOf, sniffMedia } from '../services/feedback/fileSniff.js';
+import { appClientOf } from '../services/appVersion/updateGate.js';
 import { countRecent, createFeedback, listMine, markRead, unreadCount, type NewFile } from '../services/feedback/repo.js';
 import { deleteKeysOrQueue } from '../services/feedback/purge.js';
 
@@ -194,7 +195,7 @@ export const feedbackRoutes: FastifyPluginAsync<RouteDeps> = async (server, { db
         }
         if (written.some((w) => w.bytes <= 0)) throw badType(); // tệp rỗng
 
-        await createFeedback(d, { id, userId, meta: meta.data, files: written, now, perDay: FEEDBACK_LIMITS.perDay });
+        await createFeedback(d, { id, userId, meta: meta.data, files: written, now, perDay: FEEDBACK_LIMITS.perDay, client: appClientOf(req) });
         return respond(FeedbackCreateResponseSchema, { id });
       } catch (err) {
         if (reply.getHeader('connection') !== 'close') discardRest(req);
