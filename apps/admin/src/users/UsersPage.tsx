@@ -20,7 +20,7 @@ const appsOf = (t: T, apps: NonNullable<AdminUserDetail['apps']>) =>
     .map((a) => {
       const app = appChannelLabel(t, a.channel);
       const version = versionOfBuild(a.build) ?? (a.build === null ? null : `build ${a.build}`);
-      const at = when(a.lastUsedAt);
+      const at = new Date(a.lastUsedAt).toLocaleDateString();
       return version ? t('userAppLine', { app, version, at }) : t('userAppLineNoVersion', { app, at });
     })
     .join('; ') || t('userNoApps');

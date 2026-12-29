@@ -284,7 +284,7 @@ test('ảnh đại diện: chỉ owner xem và gỡ, có nhật ký; người h�
     assert.equal(img.statusCode, 200);
     assert.equal(img.headers['content-type'], 'image/webp');
     assert.equal(img.headers['x-content-type-options'], 'nosniff');
-    assert.equal(img.headers['cache-control'], 'private, no-store');
+    assert.equal(img.headers['cache-control'], 'no-store');
     assert.deepEqual(img.rawPayload, WEBP);
 
     const removed = await send(ctx, `${base}/avatar/remove`, owner);
