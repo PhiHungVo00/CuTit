@@ -5,6 +5,7 @@ const mockRecord=jest.fn();
 jest.mock('../src/lesson/learningStore',()=>({
   loadLessonDraft:(key:string)=>mockLoad(key),saveLessonDraft:(...args:unknown[])=>mockSave(...args),
   finishTestOut:(...args:unknown[])=>mockFinishTest(...args),recordLearningAttempt:(...args:unknown[])=>mockRecord(...args),
+  useLearningState:()=>({xpByDay:{}}),
 }));
 jest.mock('../src/audio/playSample',()=>({
   getSpeechPreferences:async()=>({dialect:'north'}),stopSample:jest.fn(),
@@ -21,6 +22,11 @@ jest.mock('../src/lesson/ExerciseViews',()=>({
   SpeakExerciseView:'SpeakExerciseView',StoryExerciseView:'StoryExerciseView',
 }));
 jest.mock('../src/lesson/TraceExerciseView',()=>({TraceExerciseView:'TraceExerciseView'}));
+const mockProof={speak:jest.fn(),tone:jest.fn(),finish:jest.fn(async()=>undefined)};
+const mockOpenProof=jest.fn((_options:{saved?:unknown;onRun(run:unknown):void})=>mockProof);
+jest.mock('../src/lesson/verifiedProof',()=>({openLessonProof:(options:{onRun(run:unknown):void})=>mockOpenProof(options)}));
+jest.mock('../src/lesson/EarnedMoment',()=>({EarnedMoment:'EarnedMoment',isFirstXpOfDay:()=>false}));
+jest.mock('../src/lesson/BadgeNotice',()=>({BadgeNotice:'BadgeNotice'}));
 jest.mock('../src/ui/CuIcon',()=>({CuIcon:'CuIcon'}));
 jest.mock('react-native-svg',()=>({__esModule:true,default:'Svg',Defs:'Defs',LinearGradient:'LinearGradient',Rect:'Rect',Stop:'Stop'}));
 
@@ -83,4 +89,53 @@ test('actual SessionRunner preserves old weak-tone evidence and new wrong tone i
  expect(changed).toHaveBeenCalledWith(expect.objectContaining({legacyWeakTones:['sac','huyen']}));
  expect(finished).toHaveBeenCalledWith(expect.objectContaining({weakTones:['sac','huyen']}),expect.objectContaining({legacyWeakTones:['sac','huyen']}));
  expect(mockRecord).toHaveBeenCalledTimes(1);
+});
+const firstChoice=()=>{
+ const ref=getCourse().units.flatMap(u=>u.lessons).flatMap(l=>l.exercises).find(r=>r.type==='meaning')!;
+ return {ref,refs:[ref] as ExerciseRef[]};
+};
+const proofRun={run:'33333333-3333-4333-8333-333333333333',at:1,revision:'r',owner:'o'};
+test('a ranked lesson submits the FIRST answer once, after the retry is done, and keeps it in the draft',async()=>{
+ const {refs}=firstChoice();
+ const changed=jest.fn(),finished=jest.fn();
+ const tree=await render(<SessionRunner refs={refs} seedKey="fixture" title="Fixture" ranked={{kind:'lesson',target:'l'}}
+  onClose={()=>{}} onStateChange={changed} onFinish={finished}/>);
+ expect(mockOpenProof).toHaveBeenCalledTimes(1);
+ act(()=>mockOpenProof.mock.calls[0][0].onRun(proofRun));
+ const answer=async(selected:string,correct:boolean)=>{
+  const choice=tree.root.findAll(n=>String(n.type)==='ChoiceExerciseView')[0];
+  await act(async()=>{choice.props.onDone({key:choice.props.item.key,selected,correct,skipped:false,quality:correct?5:1,answer:'dung'});});
+ };
+ await answer('sai',false);
+ expect(changed).toHaveBeenLastCalledWith(expect.objectContaining({proofAnswers:['sai'],proofRun}));
+ expect(mockProof.finish).not.toHaveBeenCalled();
+ await answer('dung',true);
+ expect(finished).toHaveBeenCalledTimes(1);
+ expect(mockProof.finish).toHaveBeenCalledTimes(1);
+ expect(mockProof.finish).toHaveBeenCalledWith(['sai']);
+});
+test('a resumed ranked lesson reopens the saved run with the saved first answers; review and pending never submit',async()=>{
+ const {ref}=firstChoice();
+ const refs=[ref,ref];
+ let draft=startSession(refs);
+ draft=answerSession(draft,{key:draft.queue[0].key,correct:true,skipped:false});
+ const finished=jest.fn();
+ const tree=await render(<SessionRunner refs={refs} seedKey="fixture" title="Fixture" ranked={{kind:'lesson',target:'l'}}
+  initialState={{...draft,proofAnswers:['mot'],proofRun}} onClose={()=>{}} onFinish={finished}/>);
+ expect(mockOpenProof).toHaveBeenCalledWith(expect.objectContaining({saved:proofRun}));
+ const choice=tree.root.findAll(n=>String(n.type)==='ChoiceExerciseView')[0];
+ await act(async()=>{choice.props.onDone({key:choice.props.item.key,selected:'hai',correct:true,skipped:false,quality:5,answer:'hai'});});
+ expect(mockProof.finish).toHaveBeenCalledWith(['mot','hai']);
+ await act(async()=>{renderer?.unmount();});
+ jest.clearAllMocks();
+ await render(<SessionRunner review refs={refs} seedKey="fixture" title="Fixture" ranked={{kind:'lesson',target:'l'}} onClose={()=>{}} onFinish={finished}/>);
+ expect(mockOpenProof).not.toHaveBeenCalled();
+ await act(async()=>{renderer?.unmount();});
+ // Tắt bài nói giữa chừng: câu để dành chưa làm nên chưa nộp.
+ const speak:ExerciseRef[]=[{type:'tone',tone:'huyen',word:'ma'}];
+ const held=await render(<SessionRunner refs={speak} seedKey="fixture" title="Fixture" ranked={{kind:'lesson',target:'l'}} onClose={()=>{}} onFinish={finished}/>);
+ const tone=held.root.findAll(n=>String(n.type)==='ToneExerciseView')[0];
+ await act(async()=>{tone.props.onSkip();});
+ expect(finished).toHaveBeenCalledTimes(1);
+ expect(mockProof.finish).not.toHaveBeenCalled();
 });

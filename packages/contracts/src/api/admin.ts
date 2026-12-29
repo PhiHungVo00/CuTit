@@ -11,7 +11,7 @@ import {
   MyFeedbackSchema
 } from './feedback.js';
 import { CHAT_LIMITS, ReportActionSchema, ReportReasonSchema, ReportStatusSchema } from './chat-social.js';
-import { AppVersionNotesSchema, MAINTENANCE_MESSAGE_MAX } from './appVersion.js';
+import { AppVersionNotesSchema, GatewayAppChannelSchema, MAINTENANCE_MESSAGE_MAX } from './appVersion.js';
 
 /**
  * Dự án 5a — Trang quản trị `/admin/v1` (spec §5.4–5.6). KHÔNG dùng Bearer của app: access JWT `typ:'admin'`
@@ -423,10 +423,25 @@ export const AdminSettingsSchema = z.object({
   effective: RuntimeValuesSchema,
   overrides: OverridesSchema,
   appVersions: AppVersionsAdminSchema,
-  providers: z.object({ mailConfigured: z.boolean(), googleConfigured: z.boolean() }).optional()
+  // Read-only startup configuration, not a live health check or feature permission.
+  // Extra booleans are optional so an older Gateway remains honestly unreported.
+  providers: z.object({
+    mailConfigured: z.boolean(), googleConfigured: z.boolean(),
+    tutorConfigured: z.boolean().optional(), visionConfigured: z.boolean().optional(),
+    sttConfigured: z.boolean().optional(), sttConsent4Configured: z.boolean().optional(),
+    learnerTtsConfigured: z.boolean().optional(), contentTtsConfigured: z.boolean().optional(),
+    liveConfigured: z.boolean().optional(), pushConfigured: z.boolean().optional(),
+    turnConfigured: z.boolean().optional(), aiImportConfigured: z.boolean().optional()
+  }).optional()
 });
 export type AdminSettings = z.infer<typeof AdminSettingsSchema>;
 export type AdminSettingsUpdate = z.infer<typeof AdminSettingsUpdateSchema>;
+/** App mà máy người học đang dùng, theo header lúc cấp phiên. `unknown` = bản app cũ không gửi hoặc phiên có từ trước khi đo */
+export const AdminAppClientSchema = z.object({
+  channel: z.enum([...GatewayAppChannelSchema.options, 'unknown']),
+  build: Count.nullable()
+});
+export type AdminAppClient = z.infer<typeof AdminAppClientSchema>;
 const ContentStatusCountsSchema = z.object({
   draft: Count,
   in_review: Count,
@@ -459,6 +474,8 @@ export const AdminMetricsSchema = z.object({
     highestGuestUse: Count
   }).optional(),
   pushDevices: Count,
+  /** Số phiên còn sống có hoạt động trong 30 ngày, theo kênh và bản dựng. Gateway cũ không gửi */
+  appClients30d: z.array(AdminAppClientSchema.extend({ sessions: Count })).optional(),
   storage: z.object({
     feedbackFiles: Count,
     feedbackBytes: Count,
@@ -488,6 +505,8 @@ export type AdminMetrics = z.infer<typeof AdminMetricsSchema>;
 /** Chi tiết (quản trị): như MyFeedback nhưng thêm ngữ cảnh, tệp có id để xin URL ký; KHÔNG email, chỉ mã người dùng rút gọn */
 export const AdminFeedbackDetailSchema = MyFeedbackSchema.omit({ files: true, unread: true }).extend({
   context: FeedbackContextSchema,
+  /** App đã gửi góp ý, máy chủ ghi theo header; null = app cũ không gửi. Gateway cũ không có trường này */
+  appChannel: GatewayAppChannelSchema.nullable().optional(),
   userIdShort: z.string().min(1).max(16),
   accountPendingDeletion: z.boolean(),
   doneAt: IsoDate.nullable(),
@@ -571,7 +590,11 @@ export const AdminUserDetailSchema = AdminUserItemSchema.extend({
   feedbackCount: z.number().int().min(0),
   reportsAgainst: z.number().int().min(0),
   chatRestricted: z.boolean(),
-  chatRestriction: AdminChatRestrictionSchema.nullable().optional()
+  chatRestriction: AdminChatRestrictionSchema.nullable().optional(),
+  /** Các app còn phiên sống của người này, dùng gần nhất trước. Gateway cũ không gửi */
+  apps: z.array(AdminAppClientSchema.extend({ lastUsedAt: IsoDate })).max(8).optional(),
+  /** Có ảnh đại diện hay không; xem ảnh qua `GET /admin/v1/users/:id/avatar/url` */
+  hasAvatar: z.boolean().optional()
 });
 export type AdminUserDetail = z.infer<typeof AdminUserDetailSchema>;
 
@@ -603,6 +626,9 @@ export const AUDIT_ACTIONS = [
   'user.view',
   'user.lock',
   'user.unlock',
+  'user.avatar_view',
+  'user.avatar_remove',
+  'user.name_reset',
   'content.create',
   'content.update',
   'content.submit',

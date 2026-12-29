@@ -4,6 +4,7 @@
  * và ảnh mẫu `_ref/08-tro-giup.png`.
  */
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useAppPageText } from '../content/useAppPageText';
 import { helpMessages } from '../i18n/help';
 import { theme } from '../theme';
 import { CuIcon, type CuIconId } from '../ui/CuIcon';
@@ -25,7 +26,7 @@ const HELP_ROWS: readonly HelpRowItem[] = [
 ];
 
 export function HelpSubScreen({ onBack, open }: SubRouteProps) {
-  const t = helpMessages.useT();
+  const t = useAppPageText('page-help', helpMessages.useT());
   return (
     <ScrollView
       testID="help-scroll"

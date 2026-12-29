@@ -1,87 +1,279 @@
+/**
+ * Màn gọi Cu Tít. Khớp `apps/mfe-conversation/src/call/CallScreen.tsx`: màn chờ có giới thiệu và số lượt còn lại,
+ * gọi trực tiếp (Gemini Live) trước, rồi tự chuyển sang gọi theo lượt khi quản trị tắt, hết giờ, từ chối hoặc lỗi nối.
+ */
 import { useEffect, useRef, useState } from 'react';
-import { Image, StyleSheet, Text, View } from 'react-native';
-import { playSample, stopSample } from '../audio/playSample';
+import { Image, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import { CallPage } from '../call/CallPage';
+import { CallView, callViewStyles, menuItem } from '../call/CallView';
 import { LiveTutorCall } from '../call/LiveTutorCall';
-import { useChatVoice } from '../chat/useChatVoice';
-import { useConversation } from '../chat/useConversation';
-import { liveCallMessages } from '../i18n/messages';
+import { useTurnCall } from '../call/useTurnCall';
+import { ChatIcon } from '../chat/ChatIcon';
+import { SessionSummary } from '../chat/SessionSummary';
+import { buildSummary } from '../chat/summaryItems';
 import { convCallMessages, conversationMessages } from '../i18n/tools';
-import { useUiLanguage } from '../i18n';
-import { DetailButton, DetailField } from '../more/DetailParts';
+import { DetailButton } from '../more/DetailParts';
+import { getDeviceSettings, updateDeviceSettings, useDeviceSettings } from '../more/deviceSettings';
+import { serviceMessages } from '../shell/serviceStatus';
 import { theme } from '../theme';
+import { appAlert } from '../ui/appAlert';
 
-const mascot = require('../assets/cutit/cutit-noi.webp');
+const mascotWave = require('../assets/cutit/cutit-chao.webp');
 
-/** Gọi trực tiếp (Gemini Live) mặc định như web; tự chuyển sang gọi theo lượt nếu từ chối/không hỗ trợ/hết lượt. */
-export function TutorCallScreen({ video, onBack }: { video: boolean; onBack(): void }) {
-  const [live, setLive] = useState(true);
-  if (live) {
-    return <LiveTutorCall video={video} onBack={onBack} onFallback={() => setLive(false)} />;
-  }
-  return <TurnBasedTutorCall video={video} onBack={onBack} />;
+/** Đã chọn "Gọi cách cũ" thì cả lần mở app này không hỏi lại gọi trực tiếp, như web. */
+let regularCallThisSession = false;
+
+export function TutorCallScreen({ video: initialVideo, onBack, onHome }: { video: boolean; onBack(): void; onHome(): void }) {
+  const [video, setVideo] = useState(initialVideo);
+  const [round, setRound] = useState(0);
+  return (
+    <Call
+      key={`${round}:${video}`}
+      video={video}
+      onBack={onBack}
+      onHome={onHome}
+      onAgain={() => setRound(n => n + 1)}
+      onSwitchToVideo={() => setVideo(true)}
+    />
+  );
 }
 
-/** Chế độ gọi theo lượt: một bản ghi gửi STT, một lượt hội thoại, rồi đọc câu trả lời. */
-function TurnBasedTutorCall({ video, onBack }: { video: boolean; onBack(): void }) {
-  const t = liveCallMessages.useT();
-  const tcc = convCallMessages.useT();
-  const tcv = conversationMessages.useT();
-  const lang = useUiLanguage();
-  const chat = useConversation();
-  const [text, setText] = useState('');
-  const [typing, setTyping] = useState(false);
-  const [speaking, setSpeaking] = useState(false);
-  const spoken = useRef<number>(0);
-  const voice = useChatVoice(message => { chat.send(message); });
-  const messages = chat.conversation.messages;
-  const reply = [...messages].reverse().find(message => message.role === 'tutor' && !message.pending);
-  const failed = messages.at(-1)?.failure;
-  const busy = Boolean(chat.phase || voice.uploading);
+type Fallback = 'quota' | 'failed' | 'silent';
 
+function Call({ video, onBack, onHome, onAgain, onSwitchToVideo }: {
+  video: boolean; onBack(): void; onHome(): void; onAgain(): void; onSwitchToVideo(): void;
+}) {
+  const t = conversationMessages.useT();
+  const tc = convCallMessages.useT();
+  const call = useTurnCall();
+  const { state, dispatch, voice, voiceError, words, turnsLeft, slow, setSlow, replaySlow, messages } = call;
+  const { voiceConsent } = useDeviceSettings();
+  const [live, setLive] = useState(false);
+  const [fallback, setFallback] = useState<Fallback>();
+  const [subtitles, setSubtitles] = useState(true);
+  const [notice, setNotice] = useState('');
+  const mounted = useRef(true);
   useEffect(() => {
-    if (!reply?.text || reply.mock || spoken.current === reply.id) return;
-    spoken.current = reply.id;
-    let active = true;
-    setSpeaking(true);
-    void playSample(reply.text).finally(() => { if (active) setSpeaking(false); });
-    return () => { active = false; stopSample(); };
-  }, [reply?.id]);
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
 
-  const status = voice.recording ? t('listening') : busy ? t('thinking')
-    : speaking ? t('speaking') : t('turnBasedHint');
+  const askConsent = (onAgree: () => void) => {
+    appAlert(t('voicePrivacyTitle'), t('voicePrivacyShort'), [
+      { text: t('notNow'), style: 'cancel' },
+      {
+        text: t('agreeRecord'),
+        onPress: () => {
+          void updateDeviceSettings({ voiceConsent: true }).then(
+            () => { if (mounted.current) onAgree(); },
+            () => { if (mounted.current) setNotice(t('voice.failed')); },
+          );
+        },
+      },
+    ], {
+      cancelable: true,
+      lockIcon: true,
+      details: { label: t('consentDetails'), text: t('voicePrivacyCall') },
+      link: { label: t('privacyPolicy'), route: '/quyen-rieng-tu' },
+    });
+  };
+  const startRegular = (input: 'voice' | 'text', withVideo: boolean) => {
+    const go = () => {
+      dispatch({ type: 'START', video: input === 'voice' && withVideo });
+      if (input === 'text') dispatch({ type: 'USE_TEXT' });
+    };
+    if (input === 'voice' && !getDeviceSettings().voiceConsent) askConsent(go);
+    else go();
+  };
+  const startVoice = () => {
+    if (fallback || regularCallThisSession) startRegular('voice', video);
+    else setLive(true);
+  };
+  const leaveLive = (reason: string) => {
+    setLive(false);
+    if (reason === 'declined') regularCallThisSession = true;
+    setFallback(reason === 'quota_exceeded' ? 'quota'
+      : reason === 'declined' || reason === 'live_disabled' || reason === 'mic' ? 'silent' : 'failed');
+    if (reason === 'mic') {
+      dispatch({ type: 'START' });
+      dispatch({ type: 'MIC_FAILED', error: 'permission-denied' });
+    } else {
+      startRegular('voice', video);
+    }
+  };
 
-  return <View style={styles.screen}>
-    <View style={styles.header}>
-      <DetailButton label={t('backToChat')} onPress={onBack} />
-      {chat.remaining && <Text style={styles.caption}>{tcc('turnsRemaining', { n: chat.remaining.turns })}</Text>}
-    </View>
-    <View style={styles.stage}>
-      <Image source={mascot} style={styles.mascot} />
-      <Text style={styles.title}>{t('turnBasedTitle')}</Text>
-      <Text accessibilityLiveRegion="polite" style={styles.caption}>{status}</Text>
-      {video && <Text style={styles.caption}>{lang === 'en' ? 'The call continues with voice.' : 'Cuộc gọi tiếp tục bằng giọng nói.'}</Text>}
-      {(failed?.text || reply?.text || (typing ? '' : voice.note)) ? <Text style={styles.reply} numberOfLines={6}>
-        {failed?.text || reply?.text || voice.note}
-      </Text> : null}
-    </View>
-    {typing && <DetailField accessibilityLabel={t('typeToTutor')} placeholder={t('typeToTutor')} value={text}
-      onChangeText={setText} maxLength={500} editable={!busy} returnKeyType="send"
-      onSubmitEditing={() => { if (chat.send(text)) setText(''); }} />}
-    <View style={styles.controls}>
-      <DetailButton label={typing ? t('hideKeyboard') : t('typeToTutor')} onPress={() => setTyping(!typing)} />
-      <DetailButton primary label={voice.recording ? tcv('stop') : lang === 'en' ? 'Mic' : 'Micro'} disabled={busy} onPress={voice.toggle} />
-      <DetailButton label={t('hangUp')} onPress={onBack} />
-    </View>
-  </View>;
+  const fallbackNote = fallback === 'quota' || fallback === 'failed'
+    ? tc(fallback === 'quota' ? 'liveQuota' : 'liveFailed') : null;
+
+  if (live) {
+    return <LiveTutorCall video={video} onBack={onBack} onHome={onHome} onFallback={leaveLive} />;
+  }
+
+  if (state.phase === 'idle') {
+    return (
+      <CallPage onBack={onBack}>
+        <View style={[styles.card, styles.center]}>
+          <Image source={mascotWave} style={styles.mascot} accessible={false} />
+          {fallbackNote ? <Text testID="live-fallback" accessibilityLiveRegion="polite" style={styles.small}>{fallbackNote}</Text> : null}
+          <Text style={styles.intro}>{video ? tc('videoIntro') : t('callIntro')}</Text>
+          {notice ? <Text accessibilityLiveRegion="polite" style={styles.small}>{notice}</Text> : null}
+          <Pressable testID="call-start-btn" accessibilityRole="button" onPress={startVoice} style={styles.primary}>
+            <ChatIcon name={video ? 'camera' : 'phone'} size={22} color={theme.colors.accentInk} />
+            <Text style={styles.primaryText}>{video ? tc('videoStart') : t('callStart')}</Text>
+          </Pressable>
+          <Pressable testID="call-type-instead-btn" accessibilityRole="button" onPress={() => startRegular('text', false)} style={styles.secondary}>
+            <Text style={styles.secondaryText}>{t('typeInstead')}</Text>
+          </Pressable>
+          <Text testID="call-turn-rule" style={styles.rule}>{tc(video ? 'turnRuleVideo' : 'turnRule')}</Text>
+          {turnsLeft !== null ? <Text testID="call-turns-left" style={styles.left}>{t('turnsLeft', { n: turnsLeft })}</Text> : null}
+        </View>
+      </CallPage>
+    );
+  }
+
+  if (state.phase === 'ended') {
+    const corrections = messages.flatMap(m => (m.correction ? [m.correction] : []));
+    const items = buildSummary(corrections, words, text => t('youSaid', { text }));
+    return (
+      <CallPage onBack={onBack}>
+        <View style={styles.card}>
+          <Text testID="call-summary" accessibilityRole="header" accessibilityLiveRegion="polite" style={styles.summaryTitle}>
+            {t('callSummary', { n: state.turns })}
+          </Text>
+          {state.reason === 'quota' ? (
+            <View accessibilityRole="alert" style={styles.alert}>
+              <Text style={[styles.alertText, styles.bold]}>{state.error}</Text>
+              <Text style={styles.alertText}>{t('quotaStillFree')}</Text>
+            </View>
+          ) : null}
+          {state.reason === 'max-turns' ? <Text style={styles.small}>{t('callMaxTurns')}</Text> : null}
+          <SessionSummary items={items} />
+          {state.reason !== 'quota' ? (
+            <Pressable testID="call-again-btn" accessibilityRole="button" onPress={onAgain} style={styles.primary}>
+              <ChatIcon name="phone" size={20} color={theme.colors.accentInk} />
+              <Text style={styles.primaryText}>{t('callAgain')}</Text>
+            </Pressable>
+          ) : null}
+          <Pressable accessibilityRole="button" onPress={onHome} style={styles.secondary}>
+            <Text style={styles.secondaryText}>{t('backHome')}</Text>
+          </Pressable>
+        </View>
+      </CallPage>
+    );
+  }
+
+  const { phase } = state;
+  const status =
+    phase === 'listening' ? (voice.transcribing ? t('callHearing') : tc('statusListening'))
+      : phase === 'thinking' ? tc(state.video ? 'statusWatching' : 'statusThinking')
+        : phase === 'speaking' ? tc('statusSpeaking')
+          : phase === 'typing' ? t('callTyping')
+            : state.error ?? (voiceError && voiceError !== 'paused' ? t(`voice.${voiceError}`) : t('callPaused'));
+  const byText = state.input === 'text';
+  const busy = phase === 'thinking' || phase === 'speaking';
+  const toText = () => {
+    voice.cancel();
+    dispatch({ type: 'USE_TEXT' });
+  };
+  const toVoice = () => {
+    if (voiceConsent) dispatch({ type: 'USE_VOICE' });
+    else askConsent(() => dispatch({ type: 'USE_VOICE' }));
+  };
+
+  return (
+    <CallView
+      testPrefix="call"
+      mood={phase === 'speaking' ? 'noi' : phase === 'thinking' ? 'suy-nghi' : phase === 'listening' ? 'nghe' : 'chao'}
+      status={status}
+      time={turnsLeft === null ? null : {
+        text: tc('turnsShort', { n: turnsLeft }), label: t('turnsLeft', { n: turnsLeft }), testID: 'call-turns-left',
+      }}
+      level={voice.recording ? 0.4 : 0}
+      messages={messages}
+      subtitles={subtitles}
+      onSubtitles={() => setSubtitles(on => !on)}
+      camera={{
+        on: state.video,
+        onToggle: () => {
+          if (state.video) call.cameraOff('user');
+          else if (video) dispatch({ type: 'CAMERA_ON' });
+          else onSwitchToVideo();
+        },
+        onFlip: call.flipCamera,
+        switches: !video,
+        note: state.cameraNote,
+      }}
+      mic={{ on: !byText, onToggle: byText ? toVoice : toText, disabled: busy }}
+      typing={byText}
+      onTyping={open => { if (open) toText(); }}
+      onSend={text => {
+        voice.cancel();
+        dispatch({ type: 'SEND_TYPED', text });
+      }}
+      sendDisabled={busy}
+      onHangup={() => dispatch({ type: 'HANG_UP' })}
+      onBack={onBack}
+      menu={close => (
+        <>
+          {menuItem(t(slow ? 'slowOn' : 'slowDown'), () => {
+            if (slow) setSlow(false);
+            else replaySlow();
+            close();
+          }, { testID: 'call-slow-btn', disabled: phase === 'thinking', selected: slow })}
+          <Text style={callViewStyles.menuNote}>{tc(state.video ? 'turnRuleVideo' : 'turnRule')}</Text>
+        </>
+      )}
+    >
+      {fallbackNote ? <Text testID="live-fallback" style={callViewStyles.note}>{fallbackNote}</Text> : null}
+      {state.micError ? (
+        <View accessibilityRole="alert" style={[styles.alert, callViewStyles.extra]}>
+          <Text testID="call-mic-error" style={styles.alertText}>
+            {state.micError === 'paused' ? serviceMessages.t('aiPaused') : t(`voice.${state.micError as 'failed'}`)} {t('micToText')}
+          </Text>
+          {state.micError === 'permission-denied' ? (
+            <DetailButton label={t('openSettings')} onPress={() => { void Linking.openSettings(); }} />
+          ) : null}
+        </View>
+      ) : null}
+      {phase === 'paused' ? (
+        <View style={callViewStyles.extra}>
+          <Pressable
+            testID={state.error && state.pendingText ? 'call-retry-btn' : 'call-resume-btn'}
+            accessibilityRole="button"
+            onPress={() => dispatch({ type: state.error && state.pendingText ? 'RETRY' : 'RESUME' })}
+            style={styles.primary}
+          >
+            <Text style={styles.primaryText}>{t(state.error && state.pendingText ? 'retry' : 'callResume')}</Text>
+          </Pressable>
+        </View>
+      ) : null}
+    </CallView>
+  );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: theme.colors.canvas, padding: 16, gap: 12 },
-  header: { gap: 8, alignItems: 'flex-start' },
-  stage: { flex: 1, justifyContent: 'center', alignItems: 'center', gap: 8 },
-  mascot: { width: 148, height: 148, resizeMode: 'contain' },
-  title: { fontFamily: theme.fonts.display, fontSize: 32, color: theme.colors.heading },
-  caption: { fontFamily: theme.fonts.body, fontSize: 14, color: theme.colors.inkMuted, textAlign: 'center' },
-  reply: { fontFamily: theme.fonts.display, fontSize: 20, color: theme.colors.ink, textAlign: 'center' },
-  controls: { flexDirection: 'row', justifyContent: 'center', flexWrap: 'wrap', gap: 8 },
+  card: {
+    gap: 12, borderRadius: 16, borderWidth: 1, borderColor: theme.colors.lineStrong, padding: 18,
+    backgroundColor: theme.colors.surface,
+  },
+  center: { alignItems: 'center' },
+  mascot: { width: 112, height: 112, resizeMode: 'contain' },
+  intro: { fontFamily: theme.fonts.body, fontSize: 15, lineHeight: 23, textAlign: 'center', color: theme.colors.inkSoft },
+  small: { fontFamily: theme.fonts.body, fontSize: 14, lineHeight: 20, color: theme.colors.inkSoft },
+  primary: {
+    alignSelf: 'stretch', minHeight: 50, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
+    borderRadius: 14, paddingHorizontal: 16, backgroundColor: theme.colors.accent, boxShadow: `0 3px 0 ${theme.colors.btnEdge}`,
+  },
+  primaryText: { fontFamily: theme.fonts.display, fontSize: 17, color: theme.colors.accentInk },
+  secondary: {
+    alignSelf: 'stretch', minHeight: 48, alignItems: 'center', justifyContent: 'center', borderRadius: 14, borderWidth: 1,
+    borderColor: theme.colors.lineStrong, paddingHorizontal: 16, backgroundColor: theme.colors.surface2,
+  },
+  secondaryText: { fontFamily: theme.fonts.display, fontSize: 16, color: theme.colors.ink },
+  rule: { fontFamily: theme.fonts.bodyBold, fontSize: 14, textAlign: 'center', color: theme.colors.inkMuted },
+  left: { marginTop: -8, fontFamily: theme.fonts.body, fontSize: 14, textAlign: 'center', color: theme.colors.inkMuted },
+  summaryTitle: { fontFamily: theme.fonts.display, fontSize: 20, lineHeight: 27, color: theme.colors.ink },
+  alert: { gap: 8, borderRadius: 12, padding: 12, backgroundColor: theme.colors.dangerSoft },
+  alertText: { fontFamily: theme.fonts.body, fontSize: 14, lineHeight: 20, color: theme.colors.dangerInk },
+  bold: { fontFamily: theme.fonts.bodyBold, fontSize: 15 },
 });

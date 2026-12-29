@@ -5,16 +5,15 @@
  * - `ToneExerciseView`: `packages/exercises/src/tone/ToneExercise.tsx`
  * - `BuildExerciseView` / `AssembleExerciseView`: dạng hỗ trợ cho các bài khác.
  */
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { gatewayBaseUrl, GatewayRequestError, request } from '@vietlearning/api-client';
-import { AssessResponseSchema } from '@vietlearning/contracts/api/speech';
+import { AssessResponseSchema, type AssessResponse } from '@vietlearning/contracts/api/speech';
 import { checkSentenceOrder, type SentenceItem } from '@vietlearning/contracts/a8';
 import type { ToneAnalysisResult } from '../../../../packages/audio-dsp/src/pitch/analyze';
 import { SPEAK_PASS, toneVerdict } from '../../../../packages/audio-dsp/src/pitch/passing';
 import { playSample, stopSample } from '../audio/playSample';
 import { session, onAccountLocked } from '../auth/session';
 import {
-  Alert,
   Image,
   Platform,
   Pressable,
@@ -22,7 +21,7 @@ import {
   Text,
   View,
 } from 'react-native';
-import { usePcmRecorder } from '../record/usePcmRecorder';
+import { usePcmRecorder, type PcmResult } from '../record/usePcmRecorder';
 import { analyzeRecording } from '../record/analyzeRecording';
 import { exerciseMessages } from '../i18n/lesson';
 import { useUiLanguage } from '../i18n';
@@ -35,25 +34,33 @@ import {
   type ExerciseItem,
   type ExerciseResult,
 } from './buildExercise';
+import { answerFeedback } from './answerFeedback';
 import { ContourChart } from './ContourChart';
-import { findLetter, findMedia, findSyllable, getTone, sentenceText, type ToneId } from './contentData';
+import { ExplainButton, type ExplainQuestion } from './ExplainButton';
+import { TONE_SETS } from '../../../../packages/content/src/pitch/toneSets';
+import { findLetter, findMedia, findSyllable, getCourse, getTone, rimeText, sentenceText, type ToneId } from './contentData';
 import { SpeakerIcon } from './LessonIcons';
+import { SpeakResult } from './SpeakResult';
+import { updateDeviceSettings, useDeviceSettings } from '../more/deviceSettings';
 import { composeSyllable } from './composeSyllable';
 import { ToneGlyph } from './ToneGlyph';
 
-const cutitPraise = require('../assets/cutit/cutit-khen.webp');
-const cutitCoach = require('../assets/cutit/cutit-dong-vien.webp');
+// Cùng hai hình với `FeedbackMascot` của web: đúng thì động viên, sai thì suy nghĩ.
+const cutitPraise = require('../assets/cutit/cutit-dong-vien.webp');
+const cutitCoach = require('../assets/cutit/cutit-suy-nghi.webp');
 
 function LessonImage({ id, onError }: { id: string; onError?(): void }) {
   const image = findMedia(id);
-  if (!image?.file) return null;
+  // Ảnh không tải được thì bỏ hẳn chỗ trống, như web.
+  const [failed, setFailed] = useState(false);
+  if (!image?.file || failed) return null;
   return (
     <Image
       accessibilityLabel={image.altVi}
       source={{ uri: `${gatewayBaseUrl()}/media/${encodeURIComponent(image.file)}` }}
       resizeMode="contain"
       style={styles.lessonImage}
-      onError={onError}
+      onError={() => { setFailed(true); onError?.(); }}
     />
   );
 }
@@ -99,6 +106,23 @@ function PrimaryButton({
           </View>
         </View>
       )}
+    </Pressable>
+  );
+}
+
+/** Nút 🐢 đọc chậm, khớp `SlowButton.tsx` của web. */
+function SlowButton({ onPress, disabled = false }: { onPress(): void; disabled?: boolean }) {
+  const t = exerciseMessages.useT();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={t('listenSlow')}
+      accessibilityState={{ disabled }}
+      disabled={disabled}
+      onPress={onPress}
+      style={[styles.quietBtn, styles.quietBtnSoft, styles.slowBtn, disabled && styles.disabledBtn]}
+    >
+      <Text style={styles.slowText}>🐢</Text>
     </Pressable>
   );
 }
@@ -158,9 +182,14 @@ function FeedbackBox({
   title,
   body,
   extra,
+  explain,
   nextLabel,
   onNext,
+  children,
 }: {
+  children?: ReactNode;
+  /** Câu sai có thể hỏi thêm lời giải thích. */
+  explain?: ExplainQuestion;
   correct: boolean;
   title: string;
   body?: string;
@@ -215,6 +244,8 @@ function FeedbackBox({
           ) : null}
         </View>
       </View>
+      {children}
+      {explain && !correct ? <ExplainButton question={explain} /> : null}
       <View style={styles.feedbackBtnWrap}>
         <PrimaryButton
           testID="lesson-next"
@@ -222,6 +253,26 @@ function FeedbackBox({
           onPress={onNext}
         />
       </View>
+    </View>
+  );
+}
+
+/** Mô tả và biểu đồ mẫu ở các tiếng dạy thanh của Nhập môn (ma, la, ca), khớp `SyllableDetails` của web. */
+function TeachTone({ syllableId }: { syllableId: string }) {
+  const t = exerciseMessages.useT();
+  const lang = useUiLanguage();
+  const syllable = findSyllable(syllableId);
+  const tone = syllable && getTone(syllable.tone);
+  const taught = syllable && tone && /^[mlc]a$/.test(`${syllable.onset ? findLetter(syllable.onset)?.glyph : ''}${syllable.rime ? rimeText(syllable.rime) : ''}`) &&
+    TONE_SETS.some(set => set.forms[syllable.tone]?.vi === syllable.text) &&
+    getCourse().units.find(unit => unit.id === 'u0b')?.lessons.some(lesson =>
+      lesson.exercises.some(ref => ref.type === 'teach' && ref.target.kind === 'syllable' && ref.target.id === syllable.id));
+  if (!tone || !taught) return null;
+  return (
+    <View testID="lesson-teach-tone" style={styles.teachTone}>
+      <Text style={styles.teachNote}>{lang === 'en' ? tone.descriptionEn : tone.description}</Text>
+      {tone.id === 'nga' ? <Text style={styles.teachNote}>{t('teachSouthernNga')}</Text> : null}
+      <ContourChart reference={tone.contour} label={t('teachPitchChart')} referenceOnly />
     </View>
   );
 }
@@ -257,6 +308,7 @@ export function TeachCardView({
         </View>
       </View>
 
+      {item.key.startsWith('teach:syllable:') ? <TeachTone syllableId={item.key.slice('teach:syllable:'.length)} /> : null}
       {item.image ? <LessonImage id={item.image} /> : null}
       {item.note ? <Text style={styles.teachNote}>{item.note}</Text> : null}
 
@@ -313,6 +365,11 @@ export function ChoiceExerciseView({
   useEffect(() => {
     if (item.variant === 'pickImage') onListenFallback?.(!hasImage);
   }, [item.variant, hasImage, onListenFallback]);
+  // Câu nghe chọn tự đọc một lần khi mở, như web.
+  useEffect(() => {
+    if (item.variant === 'listen' && item.speak) void playSample(item.speak, { pack });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [item.key]);
 
   return (
     <View style={styles.exBody}>
@@ -329,6 +386,17 @@ export function ChoiceExerciseView({
 
       {item.hint ? <Text style={styles.hintText}>{item.hint}</Text> : null}
 
+      {hasImage && item.speak && (item.hearPicture || chosen !== null) ? (
+        <View style={styles.wrapRow}>
+          <QuietButton
+            testID="lesson-hear-picture"
+            label={t('hearPicture')}
+            icon
+            soft
+            onPress={() => void playSample(item.speak!, { pack })}
+          />
+        </View>
+      ) : null}
       {item.speak && !hasImage ? (
         <View style={styles.wrapRow}>
           <QuietButton
@@ -337,11 +405,7 @@ export function ChoiceExerciseView({
             soft
             onPress={() => void playSample(item.speak!, { pack })}
           />
-          <QuietButton
-            label={t('listenSlow')}
-            icon
-            onPress={() => void playSample(item.speak!, { pack, slow: true })}
-          />
+          <SlowButton onPress={() => void playSample(item.speak!, { pack, slow: true })} />
           {listen && onSkip && chosen === null ? (
             <QuietButton
               label={t('cantListen')}
@@ -370,7 +434,10 @@ export function ChoiceExerciseView({
                 selected: isPicked,
               }}
               disabled={chosen !== null}
-              onPress={() => setChosen(opt)}
+              onPress={() => {
+                setChosen(opt);
+                answerFeedback(opt === item.answer);
+              }}
               style={[
                 styles.choice,
                 isRight && styles.choiceRight,
@@ -412,10 +479,17 @@ export function ChoiceExerciseView({
           }
           body={item.explanation}
           extra={
-            !correct && retryAtEnd
-              ? t('retryAtEnd')
-              : undefined
+            [
+              !correct && retryAtEnd !== undefined ? item.glosses?.[chosen] : undefined,
+              !correct && retryAtEnd ? t('retryAtEnd') : undefined,
+            ].filter(Boolean).join('\n') || undefined
           }
+          explain={{
+            kind: 'choice',
+            question: [item.prompt, item.display].filter(Boolean).join(' — '),
+            answer: item.answer,
+            userAnswer: chosen,
+          }}
           onNext={() =>
             onDone({
               key: item.key,
@@ -437,8 +511,13 @@ export function ToneExerciseView({
   pack,
   onDone,
   onSkip,
+  xpTone,
+  retryAtEnd,
 }: {
   pack?: string;
+  retryAtEnd?: boolean;
+  /** Bản ghi đầu tiên của câu, để máy chủ tự chấm cho XP xác thực. */
+  xpTone?: (clip: PcmResult) => void;
   item: Extract<ExerciseItem, { kind: 'tone' }>;
   onDone(r: ExerciseResult): void;
   onSkip?(): void;
@@ -454,14 +533,19 @@ export function ToneExerciseView({
   const [busy, setBusy] = useState(false);
   const result = analysis?.ok ? analysis : null;
   const verdict = result ? toneVerdict(result.targetScore.score, result.bestMatch === item.tone) : null;
+  const xpToneRef = useRef(xpTone);
+  xpToneRef.current = xpTone;
 
   useEffect(() => {
     if (!recorder.result) return;
     let current = true;
+    xpToneRef.current?.(recorder.result);
     setBusy(true);
     setAnalysisError(false);
     void analyzeRecording(recorder.result, item.tone).then(value => {
-      if (current) setAnalysis(value);
+      if (!current) return;
+      setAnalysis(value);
+      if (value.ok) answerFeedback(toneVerdict(value.targetScore.score, value.bestMatch === item.tone) !== 'bad');
     }).catch(() => {
       if (current) setAnalysisError(true);
     }).finally(() => {
@@ -470,11 +554,19 @@ export function ToneExerciseView({
     return () => { current = false; };
   }, [recorder.result, item.tone]);
 
-  const statusText = recording ? (lang === 'en' ? 'Listening… (tap to stop)' : 'Đang nghe… (bấm để dừng)')
+  // Web tự dừng sau 2,5 giây: đủ cho một tiếng, khỏi phải bấm lần nữa.
+  const stopRecording = recorder.stop;
+  useEffect(() => {
+    if (!recording) return;
+    const timer = setTimeout(() => void stopRecording(), MAX_TONE_MS);
+    return () => clearTimeout(timer);
+  }, [recording, stopRecording]);
+
+  const errorText = recorder.error ?? (analysisError ? t('err.failed') : analysis?.ok === false ? t('err.no-voice') : undefined);
+  const statusText = recording ? t('status.recording', { s: MAX_TONE_MS / 1000 })
     : busy ? t('status.analyzing')
-    : recorder.error ?? (analysisError || analysis?.ok === false
-      ? (lang === 'en' ? 'Could not analyse your voice. Please try speaking again.' : 'Chưa phân tích được giọng. Hãy thử nói lại.')
-      : t('status.idle'));
+    : errorText ? t('status.again')
+    : result ? '' : t('status.idle');
 
   return (
     <View style={styles.exBody}>
@@ -491,66 +583,49 @@ export function ToneExerciseView({
             onPress={() => void playSample(item.word, { pack })}
             disabled={recording}
           />
-          <QuietButton
-            label={t('listenSlow')}
-            icon
-            onPress={() => void playSample(item.word, { pack, slow: true })}
-            disabled={recording}
-          />
+          <SlowButton onPress={() => void playSample(item.word, { pack, slow: true })} disabled={recording} />
         </View>
       </View>
 
       {tone ? (
         <>
-          <Text style={styles.caption}>{tone.description}</Text>
+          <Text style={styles.caption}>{lang === 'en' ? tone.descriptionEn : tone.description}</Text>
           <ContourChart
             reference={tone.contour}
             learner={result?.contour ?? null}
-            label={t('chartLabel', { tone: tone.name.toLowerCase() })}
+            label={t('chartLabel', { tone: toneName(item.tone, lang) })}
           />
         </>
       ) : null}
 
-      <View style={styles.micBox}>
-        <Pressable
-          testID="lesson-tone-mic"
-          accessibilityRole="button"
-          accessibilityLabel={t(recording ? 'stopRec' : 'startRec')}
-          accessibilityState={{ selected: recording, disabled: busy }}
-          disabled={busy}
-          onPress={() => {
-            if (recording) {
-              void recorder.stop();
-            } else {
-              stopSample();
-              setAnalysis(null);
-              setAnalysisError(false);
-              void recorder.start();
-            }
-          }}
-          style={({ pressed }) => [
-            styles.micEdge,
-            recording && styles.micEdgeRecording,
-            pressed && styles.micPressed,
-          ]}
-        >
-          <View
-            style={[
-              styles.micBtn,
-              recording && styles.micBtnRecording,
-            ]}
-          >
-            <Text style={styles.micIcon}>{recording ? '⏹️' : '🎙️'}</Text>
-          </View>
-        </Pressable>
-        <Text style={styles.micState}>{statusText}</Text>
-      </View>
+      <MicBox
+        testID="lesson-tone-mic"
+        label={t(recording ? 'stopRec' : 'startRec')}
+        recording={recording}
+        disabled={busy || Boolean(result)}
+        status={statusText}
+        onPress={() => {
+          if (recording) {
+            void recorder.stop();
+          } else {
+            stopSample();
+            setAnalysis(null);
+            setAnalysisError(false);
+            void recorder.start();
+          }
+        }}
+      />
+      {errorText && !recording && !busy ? <MicError>{errorText}</MicError> : null}
 
       {result && verdict ? (
         <FeedbackBox
           correct={verdict !== 'bad'}
-          title={verdict === 'good' ? (lang === 'en' ? t('verdict.good') : 'Đọc tốt lắm!') : verdict === 'ok' ? (lang === 'en' ? t('verdict.ok') : 'Gần đúng rồi!') : (lang === 'en' ? t('verdict.bad') : 'Mình thử lại nhé!')}
-          body={`${lang === 'en' ? 'Tone score' : 'Điểm thanh điệu'}: ${t('toneScore', { score: result.targetScore.score })}`}
+          title={t(`verdict.${verdict}`)}
+          body={[
+            t('toneScore', { score: result.targetScore.score }),
+            result.bestMatch !== item.tone ? t('soundsLike', { tone: toneName(result.bestMatch, lang) }) : '',
+          ].filter(Boolean).join('\n')}
+          extra={verdict === 'bad' && retryAtEnd ? t('retryAtEnd') : undefined}
           onNext={() => onDone({
             key: item.key, correct: verdict !== 'bad', skipped: false,
             quality: verdict === 'good' ? 5 : verdict === 'ok' ? 3 : 1,
@@ -561,6 +636,44 @@ export function ToneExerciseView({
         <QuietButton label={t('cantSpeak')} fullWidth muted disabled={recording || busy} onPress={onSkip} />
       ) : null}
 
+    </View>
+  );
+}
+
+/** Nút micro tròn và dòng trạng thái, khớp `.mic-box` của web. */
+function MicBox({ testID, statusID, label, recording, disabled, status, onPress }: {
+  testID: string; statusID?: string; label: string; recording: boolean; disabled: boolean; status: string; onPress(): void;
+}) {
+  return (
+    <View style={styles.micBox}>
+      <Pressable
+        testID={testID}
+        accessibilityRole="button"
+        accessibilityLabel={label}
+        accessibilityState={{ selected: recording, disabled }}
+        disabled={disabled}
+        onPress={onPress}
+        style={({ pressed }) => [
+          styles.micEdge,
+          recording && styles.micEdgeRecording,
+          disabled && styles.disabledBtn,
+          pressed && styles.micPressed,
+        ]}
+      >
+        <View style={[styles.micBtn, recording && styles.micBtnRecording]}>
+          <Text style={styles.micIcon}>{recording ? '⏹️' : '🎙️'}</Text>
+        </View>
+      </Pressable>
+      <Text style={styles.micState} accessibilityLiveRegion="polite" testID={statusID}>{status}</Text>
+    </View>
+  );
+}
+
+/** Lời báo lỗi khi thu hoặc chấm, khớp `.feedback.wrong` của web. */
+function MicError({ children, testID }: { children: string; testID?: string }) {
+  return (
+    <View style={[styles.feedback, styles.feedbackWrong]} accessibilityRole="alert">
+      <Text testID={testID} style={[styles.feedbackText, styles.feedbackWrongText]}>{children}</Text>
     </View>
   );
 }
@@ -696,11 +809,11 @@ export function AssembleExerciseView({
   const [checked, setChecked] = useState(false);
 
   const ready = onset !== null && rime !== null && tone !== null;
-  const correct =
-    checked &&
+  const matches =
     onset === (item.onset ?? '') &&
     rime === item.rime &&
     tone === item.tone;
+  const correct = checked && matches;
   // Chỉ ghép những mảnh người học đã chọn; không lấy item.text làm gợi ý trước khi kiểm tra.
   const composed = composeSyllable(
     onset === null ? undefined : onset === '' ? '' : displayPiece('onset', onset),
@@ -844,7 +957,11 @@ export function AssembleExerciseView({
             label={t('assembleCheck')}
             testID="assemble-check"
             disabled={!ready}
-            onPress={() => { if (ready) setChecked(true); }}
+            onPress={() => {
+              if (!ready) return;
+              setChecked(true);
+              answerFeedback(matches);
+            }}
           />
           {onSkip ? (
             <QuietButton
@@ -898,6 +1015,7 @@ export function BuildExerciseView({
   onDone(r: ExerciseResult): void;
 }) {
   const t = exerciseMessages.useT();
+  const lang = useUiLanguage();
   const [orderIndices] = useState<number[]>(() => {
     const r = rng(seed);
     const arr = item.sentence.tokens.map((_, i) => i);
@@ -911,13 +1029,13 @@ export function BuildExerciseView({
   const [checked, setChecked] = useState(false);
 
   const expected = sentenceText(item.sentence);
-  const correct =
-    checked &&
-    checkSentenceOrder(
-      item.sentence as unknown as SentenceItem,
-      picked.map(i => item.sentence.tokens[i].text),
-      'vi',
-    ).valid;
+  const judge = () => checkSentenceOrder(
+    item.sentence as unknown as SentenceItem,
+    picked.map(i => item.sentence.tokens[i].text),
+    lang,
+  );
+  const verdict = checked ? judge() : undefined;
+  const correct = Boolean(verdict?.valid);
 
   return (
     <View style={styles.exBody}>
@@ -977,8 +1095,11 @@ export function BuildExerciseView({
           <View style={styles.flex1}>
             <PrimaryButton
               label={t('check')}
-              disabled={picked.length === 0}
-              onPress={() => setChecked(true)}
+              disabled={picked.length < item.sentence.tokens.length}
+              onPress={() => {
+                setChecked(true);
+                answerFeedback(judge().valid);
+              }}
             />
           </View>
         </View>
@@ -990,18 +1111,25 @@ export function BuildExerciseView({
               ? t('correct', { sentence: expected })
               : t('correctOrder', { sentence: expected })
           }
-          body={item.sentence.grammar}
+          body={verdict?.errors.join('\n') || undefined}
           extra={
             !correct && retryAtEnd
               ? t('retryAtEnd')
               : undefined
           }
+          explain={{
+            kind: 'build',
+            question: item.prompt,
+            answer: expected,
+            userAnswer: picked.map(i => item.sentence.tokens[i].text).join(' '),
+          }}
           onNext={() =>
             onDone({
               key: item.key,
+              selected: [...picked],
               correct,
               skipped: false,
-              quality: correct ? 5 : 1,
+              quality: correct ? 4 : 1,
               answer: expected,
             })
           }
@@ -1010,6 +1138,8 @@ export function BuildExerciseView({
     </View>
   );
 }
+
+const MAX_TONE_MS = 2500;
 
 type SpeakOwner = { userId: string; kind: 'account' | 'guest' };
 type SpeakAttempt = {
@@ -1026,6 +1156,9 @@ type SpeakExerciseProps = {
   pack?: string;
   onDone(result: ExerciseResult): void;
   onSkip(why?: 'unavailable'): void;
+  retryAtEnd?: boolean;
+  /** Lượt XP xác thực và số câu, chỉ có khi đã đồng ý ghi âm. */
+  xpSpeak?: () => { run: string; slot: number } | undefined;
 };
 
 /** A question revision is a new microphone/assessment lifetime even if
@@ -1035,12 +1168,13 @@ export function SpeakExerciseView(props: SpeakExerciseProps) {
   return <SpeakQuestion key={JSON.stringify([item.key, item.text, pack ?? null])} {...props} />;
 }
 
-function SpeakQuestion({ item, pack, onDone, onSkip }: SpeakExerciseProps) {
+function SpeakQuestion({ item, pack, retryAtEnd, onDone, onSkip, xpSpeak }: SpeakExerciseProps) {
   const t = exerciseMessages.useT();
-  const lang = useUiLanguage();
-  const en = lang === 'en';
+  const { voiceConsent } = useDeviceSettings();
   const recorder = usePcmRecorder({ discardAfterUse: true, speechEndpoint: true });
   const [result, setResult] = useState<ExerciseResult>();
+  const [detail, setDetail] = useState<AssessResponse>();
+  const [askConsent, setAskConsent] = useState(false);
   const [message, setMessage] = useState('');
   const [sending, setSending] = useState(false);
   const [starting, setStarting] = useState(false);
@@ -1067,9 +1201,7 @@ function SpeakQuestion({ item, pack, onDone, onSkip }: SpeakExerciseProps) {
     if (controlsBusy() || promptOpen.current || activeResult.current?.correct) return;
     void playSample(item.text, slow ? { pack, slow: true } : { pack });
   };
-  const noSpeech = en
-    ? 'No clear speech detected. Please read the sentence and try again.'
-    : 'Chưa nghe rõ giọng nói. Hãy đọc cả câu rồi thử lại.';
+  const noSpeech = t('err.no-voice');
   const current = (a: SpeakAttempt) => mounted.current && attempt.current === a && epoch.current === a.epoch;
   const owns = async (a: SpeakAttempt) => {
     if (!current(a)) return false;
@@ -1090,7 +1222,8 @@ function SpeakQuestion({ item, pack, onDone, onSkip }: SpeakExerciseProps) {
       pendingStart.current = false;
       sendingRef.current = false;
       if (mounted.current) {
-        setResult(undefined); setSending(false); setStarting(false); setUnavailable(false); setMessage('');
+        setResult(undefined); setDetail(undefined); setAskConsent(false);
+        setSending(false); setStarting(false); setUnavailable(false); setMessage('');
       }
       void recorder.cancel();
     };
@@ -1155,7 +1288,7 @@ function SpeakQuestion({ item, pack, onDone, onSkip }: SpeakExerciseProps) {
       return;
     }
     if (clip.durationMs < 500) {
-      setMessage(en ? t('err.too-short') : 'Bản ghi quá ngắn. Hãy đọc cả câu rồi thử lại.');
+      setMessage(t('err.too-short'));
       void recorder.cancel();
       return;
     }
@@ -1170,6 +1303,11 @@ function SpeakQuestion({ item, pack, onDone, onSkip }: SpeakExerciseProps) {
       body.append('audio', { uri: `file://${clip.path}`, name: 'sentence.wav', type: 'audio/wav' });
       body.append('expectedText', item.text);
       body.append('voiceConsent', '4');
+      const xp = xpSpeak?.();
+      if (xp) {
+        body.append('run', xp.run);
+        body.append('slot', String(xp.slot));
+      }
       // At most one batch assess per capture, same proven owner even on 401.
       const data = await request('/v1/speech/assess', {
         body, schema: AssessResponseSchema, signal: abort.signal,
@@ -1178,7 +1316,7 @@ function SpeakQuestion({ item, pack, onDone, onSkip }: SpeakExerciseProps) {
       if (!live() || !(await owns(a)) || !live()) return;
       if (data.mock) {
         setUnavailable(true);
-        setMessage(en ? t('speakMock') : 'Máy chủ chưa chấm được giọng nói. Bạn có thể thử lại hoặc bỏ qua.');
+        setMessage(t('speakMock'));
         return;
       }
       if (!data.transcript.trim()) {
@@ -1192,7 +1330,9 @@ function SpeakQuestion({ item, pack, onDone, onSkip }: SpeakExerciseProps) {
         answer: item.text, score,
       };
       activeResult.current = verdict;
+      setDetail(data);
       setResult(verdict);
+      answerFeedback(verdict.correct);
     };
     void assess().catch((error: unknown) => {
       if (!live()) return;
@@ -1222,7 +1362,7 @@ function SpeakQuestion({ item, pack, onDone, onSkip }: SpeakExerciseProps) {
     attempt.current?.abort?.abort();
     attempt.current = null;
     activeResult.current = undefined;
-    setResult(undefined); setMessage(''); setUnavailable(false); setStarting(true);
+    setResult(undefined); setDetail(undefined); setMessage(''); setUnavailable(false); setStarting(true);
     stopSample();
     try {
       // Confirm the actual current account/guest *before* starting the mic.
@@ -1258,45 +1398,75 @@ function SpeakQuestion({ item, pack, onDone, onSkip }: SpeakExerciseProps) {
       return;
     }
     if (controlsBusy() || activeResult.current?.correct || promptOpen.current) return;
-    const expectedEpoch = epoch.current;
-    if (consent.current) void start(expectedEpoch);
-    else {
-      promptOpen.current = true;
-      const dismiss = () => { if (epoch.current === expectedEpoch) promptOpen.current = false; };
-      Alert.alert(
-        en ? t('consentTitle') : 'Đồng ý gửi bản ghi để chấm phát âm',
-        en ? t('consentBody') : 'Bản ghi được gửi qua máy chủ Cu Tít đến Google Gemini hoặc Groq để chấm. Ứng dụng không lưu bản ghi trên máy chủ. Google có thể dùng bản ghi để cải thiện dịch vụ.',
-        [
-          { text: en ? t('consentNo') : 'Hủy', style: 'cancel', onPress: dismiss },
-          { text: en ? t('consentAgree') : 'Đồng ý', onPress: () => { dismiss(); void start(expectedEpoch); } },
-        ],
-        { cancelable: true, onDismiss: dismiss },
-      );
+    if (consent.current || voiceConsent) {
+      void start(epoch.current);
+      return;
     }
+    promptOpen.current = true;
+    setAskConsent(true);
   };
+  const closeConsent = () => {
+    promptOpen.current = false;
+    setAskConsent(false);
+  };
+  const agree = () => {
+    // Bấm trễ sau khi đổi tài khoản thì câu hỏi này không còn hiệu lực.
+    if (!mounted.current || epoch.current !== renderEpoch || !promptOpen.current) return;
+    closeConsent();
+    void start(renderEpoch);
+    const started = epoch.current;
+    void updateDeviceSettings({ voiceConsent: true }, () => mounted.current && epoch.current === started);
+  };
+  const locked = recording || starting || sending;
+  const errorText = recorder.error ?? message;
 
   return (
     <View style={styles.exBody}>
       <Text style={styles.question} accessibilityRole="header">{item.prompt}</Text>
-      <View style={styles.displayBox}><Text style={styles.displayText}>{item.text}</Text></View>
-      <Text style={styles.hintText}>{item.translation}</Text>
-      <View style={styles.wrapRow}>
-        <QuietButton label={t('playSample')} icon onPress={() => play()} disabled={recording || starting || sending || result?.correct} />
-        <QuietButton label={t('listenSlow')} icon onPress={() => play(true)} disabled={recording || starting || sending || result?.correct} />
+      <View>
+        <Text style={styles.toneWord}>{item.text}</Text>
+        <Text style={styles.caption}>{item.translation}</Text>
       </View>
-      <PrimaryButton testID="lesson-speak-record" label={recording ? t('speakStop') : (en ? 'Record' : 'Ghi âm')} onPress={toggle} disabled={sending || starting || result?.correct} />
-      <Text style={styles.micState} accessibilityLiveRegion="polite" testID="lesson-speak-status">
-        {sending ? (en ? t('speak.sending') : 'Đang chấm phát âm…') : recording && recorder.endpointSupported
-          ? (en ? 'Listening… pauses stop recording automatically (or tap Stop).' : 'Đang nghe… ngừng nói để tự dừng ghi âm (hoặc bấm Dừng).')
-          : recorder.error ?? message}
-      </Text>
+      <View style={styles.wrapRow}>
+        <QuietButton label={t('playSample')} icon onPress={() => play()} disabled={locked || result?.correct} />
+        <SlowButton onPress={() => play(true)} disabled={locked || result?.correct} />
+      </View>
+      {askConsent ? (
+        <View style={styles.feedback} testID="lesson-speak-consent">
+          <Text accessibilityRole="header" style={styles.feedbackTitle}>{t('consentTitle')}</Text>
+          <Text style={styles.feedbackText}>{t('consentBody')}</Text>
+          <View style={styles.consentRow}>
+            <QuietButton testID="lesson-speak-consent-no" label={t('consentNo')} onPress={closeConsent} />
+            <View style={styles.consentAgree}>
+              <PrimaryButton testID="lesson-speak-consent-yes" label={t('consentAgree')} onPress={agree} />
+            </View>
+          </View>
+        </View>
+      ) : null}
+      {!result && !askConsent ? (
+        <MicBox
+          testID="lesson-speak-record"
+          statusID="lesson-speak-status"
+          label={t(recording ? 'speakStop' : 'speakRecord')}
+          recording={recording}
+          disabled={sending || starting}
+          status={sending ? t('speak.sending') : starting ? t('status.starting')
+            : recording ? t('speak.recording', { s: 8 }) : t('speak.idle')}
+          onPress={toggle}
+        />
+      ) : null}
+      {!result && !locked && errorText ? <MicError testID="lesson-speak-error">{errorText}</MicError> : null}
       {result ? (
-        <FeedbackBox correct={result.correct} title={result.correct ? (en ? t('verdict.good') : 'Đọc tốt lắm!') : (en ? t('verdict.bad') : 'Mình thử lại nhé!')}
-          body={`${en ? 'Pronunciation score' : 'Điểm phát âm'}: ${t('speakScore', { score: result.score ?? 0 })}`}
-          onNext={() => { const a = attempt.current; if (a) void advanceOnce(a, result); }} />
+        <FeedbackBox correct={result.correct}
+          title={t(result.correct ? ((result.score ?? 0) >= 90 ? 'verdict.good' : 'verdict.ok') : 'verdict.bad')}
+          body={t('speakScore', { score: result.score ?? 0 })}
+          extra={!result.correct && retryAtEnd ? t('retryAtEnd') : undefined}
+          onNext={() => { const a = attempt.current; if (a) void advanceOnce(a, result); }}>
+          {detail ? <SpeakResult result={detail} /> : null}
+        </FeedbackBox>
       ) : (
-        <QuietButton label={unavailable ? (en ? 'Skip' : 'Bỏ qua') : t('cantSpeak')} fullWidth muted
-          disabled={recording || sending || starting} onPress={() => {
+        <QuietButton label={unavailable ? t('next') : t('cantSpeak')} fullWidth muted
+          disabled={locked} onPress={() => {
             if (!controlsBusy()) onSkip(unavailable ? 'unavailable' : undefined);
           }} />
       )}
@@ -1357,6 +1527,7 @@ export function StoryExerciseView({
 
   const choose = (option: string) => {
     firstAnswers.current[index] ??= option;
+    answerFeedback(option === q.answer);
     setAnswers(previous => (previous.length === index ? [...previous, option] : previous));
   };
 
@@ -1517,6 +1688,7 @@ const styles = StyleSheet.create({
     lineHeight: 24,
     color: theme.colors.ink,
   },
+  teachTone: { gap: 8 },
   teachNote: {
     fontFamily: theme.fonts.body,
     fontSize: 14,
@@ -1694,6 +1866,8 @@ const styles = StyleSheet.create({
     lineHeight: 38,
     color: theme.colors.ink,
   },
+  consentRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 10 },
+  consentAgree: { flex: 1 },
   micBox: {
     alignItems: 'center',
     gap: 8,
@@ -1922,6 +2096,15 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   // Nút chung (.cta / .quiet)
+  slowBtn: {
+    minWidth: 48,
+    alignItems: 'center',
+    paddingHorizontal: 12,
+  },
+  slowText: {
+    fontSize: 18,
+    lineHeight: 24,
+  },
   ctaOuter: {
     width: '100%',
   },
@@ -1931,7 +2114,8 @@ const styles = StyleSheet.create({
     paddingBottom: 3,
   },
   ctaEdgeDisabled: {
-    backgroundColor: 'transparent',
+    // Đổi từ trong suốt sang màu làm Android vẽ nền vuông góc: giữ màu của nút tắt.
+    backgroundColor: theme.colors.line,
     paddingBottom: 0,
   },
   ctaInner: {

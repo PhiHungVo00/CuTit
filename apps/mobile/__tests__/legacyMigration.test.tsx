@@ -20,6 +20,10 @@ jest.mock('react-native',()=>({
 jest.mock('@react-native-async-storage/async-storage',()=>({
   getItem:jest.fn(),setItem:jest.fn(),getAllKeys:jest.fn(),
 }));
+// Bài này nói về dữ liệu cũ; cài đặt máy tự đọc bộ nhớ lúc nạp nên thay bằng giá trị cố định.
+jest.mock('../src/more/deviceSettings',()=>({
+  getDeviceSettings:()=>({uiLanguage:'vi'}),useDeviceSettings:()=>({uiLanguage:'vi'}),
+}));
 const owner='11111111-1111-4111-8111-111111111111';
 const other='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const day='2026-12-28';
