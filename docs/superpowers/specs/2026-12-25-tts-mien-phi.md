@@ -1,5 +1,7 @@
 # TTS tiếng Việt miễn phí cho nút "Tạo âm thanh" — khảo sát & chọn phương án
 
+> **Cập nhật 29/12/2026:** `CONTENT_TTS_PROVIDER` để trống thì **vẫn tắt** khi không có khóa Gemini. Muốn dùng VieNeu phải đặt `local`. Lý do: tiến trình VieNeu không chạy cùng Gateway, tự bật sẽ khiến trang quản trị báo có dịch vụ đọc trong khi không có. Chỗ nào bên dưới ghi "mặc định `local`" là ý định ban đầu.
+
 > Ngày tra: **2026-12-25**. Người thực hiện: OpenCode (`deepseek-v4.1-flash-free`) trên worktree `tts-mien-phi`.
 > Phạm vi: chỉ đọc tài liệu công khai (GitHub/trang chính thức); không gửi mã/dữ liệu dự án, không tạo tài khoản, không nạp tiền.
 > Ghi chú công cụ: `websearch` của phiên trả HTTP 402 (cần thanh toán) nên nguồn dưới đây lấy bằng `webfetch` trực tiếp từ tài liệu công khai; các chỗ chưa đọc được nguyên văn được đánh dấu **[chưa xác minh]**.

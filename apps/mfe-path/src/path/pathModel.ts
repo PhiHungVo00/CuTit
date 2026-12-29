@@ -3,7 +3,7 @@
  * mọi bài đều mở; “Học tiếp” bỏ qua chủ đề đã vượt, nhưng bỏ qua khác với đã làm bài.
  */
 import { isIntroUnit, type Course, type Lesson, type ToneId, type Unit } from '@vietlearning/content';
-import { defaultVisible, type LessonFilter } from './visibility';
+import { defaultVisible, isInactive, type LessonFilter } from './visibility';
 
 export type LessonStatus = 'done' | 'skipped' | 'next' | 'open';
 type Done = Record<string, unknown>;
@@ -12,7 +12,8 @@ const isCleared = (unit: Unit, lessonId: string, done: Done, testedOut: Record<s
 
 export function introSkipped(course: Course, done: Done, testedOut: Record<string, string>, skipIntro: boolean): boolean {
   return skipIntro || course.units.some((unit) =>
-    !isIntroUnit(unit) && (Boolean(testedOut[unit.id]) || unit.lessons.some((lesson) => Boolean(done[lesson.id]))),
+    !isIntroUnit(unit) && !isInactive(unit)
+      && (Boolean(testedOut[unit.id]) || unit.lessons.some((lesson) => !isInactive(lesson) && Boolean(done[lesson.id]))),
   );
 }
 

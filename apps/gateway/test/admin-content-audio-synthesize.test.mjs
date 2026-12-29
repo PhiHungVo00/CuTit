@@ -158,14 +158,14 @@ test('Tạo âm thanh: chưa bật TTS => 503 tts_disabled; âm thanh quá dài 
   assert.equal(tooLong.statusCode, 422, tooLong.body);
 });
 
-test('mặc định máy chủ: không khóa Gemini thì Tạo âm thanh dùng VieNeu trên máy; có khóa thì Gemini; TTS người học vẫn tắt; tắt được bằng cấu hình', async () => {
+test('mặc định máy chủ: không khóa Gemini thì Tạo âm thanh tắt; có khóa thì Gemini; TTS người học vẫn tắt; tắt được bằng cấu hình', async () => {
   const { loadConfig } = await import('../dist/config.js');
   const { createContentTtsProvider, createTtsProvider } = await import('../dist/providers/tts.js');
   const key = 'AIza' + 'x'.repeat(35);
   const none = loadConfig({ NODE_ENV: 'test' });
-  assert.equal(none.CONTENT_TTS_PROVIDER, 'local');
+  assert.equal(none.CONTENT_TTS_PROVIDER, 'none');
   assert.equal(none.CONTENT_AI_IMPORT_ENABLED, false);
-  assert.equal(createContentTtsProvider(none)?.name, 'vieneu-local', 'không cần khóa: dùng VieNeu-TTS chạy trên máy');
+  assert.equal(createContentTtsProvider(none), null);
   assert.equal(createTtsProvider(none), null, 'TTS của người học vẫn tắt mặc định');
 
   const on = loadConfig({ NODE_ENV: 'test', GEMINI_API_KEY: key });
@@ -180,8 +180,8 @@ test('mặc định máy chủ: không khóa Gemini thì Tạo âm thanh dùng V
   assert.equal(loadConfig({ NODE_ENV: 'test', LLM_CHAIN: 'groq' }).CONTENT_AI_IMPORT_ENABLED, true);
 });
 
-test('Tạo âm thanh mặc định không khóa gọi VieNeu trên máy; máy chủ đọc chưa chạy => 502 tts_unavailable kèm chỉ dẫn', async (t) => {
-  const ctx = await makeAdminApp({ TTS_BASE_URL: 'http://127.0.0.1:9/v1' });
+test('Tạo âm thanh với CONTENT_TTS_PROVIDER=local gọi VieNeu trên máy; máy chủ đọc chưa chạy => 502 tts_unavailable kèm chỉ dẫn', async (t) => {
+  const ctx = await makeAdminApp({ CONTENT_TTS_PROVIDER: 'local', TTS_BASE_URL: 'http://127.0.0.1:9/v1' });
   t.after(() => ctx.close());
   await seedFromBundled(await ctx.db());
   await registerUser(ctx, 'soan.local');

@@ -1,0 +1,33 @@
+name: Tổng hợp CuTit
+
+on:
+  schedule:
+    # 08:07 giờ Việt Nam (UTC+7).
+    - cron: '7 1 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+  issues: read
+  pull-requests: read
+
+jobs:
+  tong-hop:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Kiểm thử bản tổng hợp
+        run: node --test tools/tong-hop/main.test.mjs
+
+      - name: In hai bản tổng hợp
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: node tools/tong-hop/main.mjs

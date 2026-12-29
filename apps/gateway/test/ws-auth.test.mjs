@@ -155,6 +155,8 @@ test('bản app quá cũ → 4426 (theo kênh); còn ân hạn thì cho qua', as
   // không nói kênh: chỉ chặn khi nhỏ hơn mọi kênh (dữ liệu hello không có kênh)
   assert.equal(await closeOf(s.connect(u.id, { build: 5 })), 4426);
   assert.equal((await s.ready(u.id, { build: 25 })).helloOk.t, 'hello_ok');
+  // tệp không có kênh rn ⇒ không chặn ?channel=rn
+  assert.equal((await s.ready(u.id, { build: 1, query: '?channel=rn' })).helloOk.t, 'hello_ok');
 });
 
 test('auth_expiring ≈60 giây trước hạn; gửi auth mới thì tiếp tục, không gia hạn → 4401', async () => {
@@ -172,7 +174,8 @@ test('auth_expiring ≈60 giây trước hạn; gửi auth mới thì tiếp t�
   assert.equal(c.frames.filter((x) => x.t === 'auth_expiring').length, 1, 'chỉ báo một lần');
 
   const newExp = t0 + 842_000 + 900_000; // token mới sống 900 giây tính từ lúc gia hạn (đồng hồ giả)
-  c.send({ t: 'auth', token: s.app.jwt.sign({ sub: u.id, typ: 'access', exp: Math.floor(newExp / 1000) }) });
+  const { fam } = s.app.jwt.decode(s.token(u.id));
+  c.send({ t: 'auth', token: s.app.jwt.sign({ sub: u.id, typ: 'access', fam, exp: Math.floor(newExp / 1000) }) });
   await new Promise((r) => setTimeout(r, 150));
   s.clock.t = t0 + 910_000; // qua hạn token cũ
   s.app.realtime.sweep();

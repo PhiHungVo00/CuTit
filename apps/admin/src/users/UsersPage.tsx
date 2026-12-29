@@ -23,6 +23,7 @@ export function UsersPage({ client, roles }: { client: AdminClient; roles: reado
   const [tooShort, setTooShort] = useState(false);
   const [status, setStatus] = useState<UserStatus | ''>('');
   const [kind, setKind] = useState<Kind | ''>('');
+  const [chatRestricted, setChatRestricted] = useState<'' | 'true' | 'false'>('');
   const [items, setItems] = useState<AdminUserItem[]>([]);
   const [cursor, setCursor] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -40,7 +41,13 @@ export function UsersPage({ client, roles }: { client: AdminClient; roles: reado
       setLoading(true);
       setFailed(null);
       try {
-        const r = await client.users({ q: q || undefined, status: status || undefined, kind: kind || undefined, cursor: after ?? undefined });
+        const r = await client.users({
+          q: q || undefined,
+          status: status || undefined,
+          kind: kind || undefined,
+          chatRestricted: chatRestricted || undefined,
+          cursor: after ?? undefined
+        });
         if (mine !== seq.current) return;
         setItems((prev) => {
           if (!after) return r.items;
@@ -54,7 +61,7 @@ export function UsersPage({ client, roles }: { client: AdminClient; roles: reado
         if (mine === seq.current) setLoading(false);
       }
     },
-    [client, q, status, kind]
+    [client, q, status, kind, chatRestricted]
   );
 
   useEffect(() => {
@@ -73,7 +80,11 @@ export function UsersPage({ client, roles }: { client: AdminClient; roles: reado
     else setQ(next);
   };
 
-  const onUpdated = useCallback((d: AdminUserDetail) => setItems((prev) => prev.map((i) => (i.id === d.id ? { ...i, status: d.status } : i))), []);
+  const onUpdated = useCallback(
+    (d: AdminUserDetail) =>
+      setItems((prev) => prev.map((i) => (i.id === d.id ? { ...i, status: d.status, chatRestricted: d.chatRestricted } : i))),
+    []
+  );
 
   return (
     <div className="split">
@@ -110,6 +121,14 @@ export function UsersPage({ client, roles }: { client: AdminClient; roles: reado
               <option value="guest">{t('userKind_guest')}</option>
             </select>
           </label>
+          <label>
+            {t('userFilterChatRestricted')}
+            <select value={chatRestricted} onChange={(e) => setChatRestricted(e.target.value as '' | 'true' | 'false')}>
+              <option value="">{t('all')}</option>
+              <option value="true">{t('userChatFilterYes')}</option>
+              <option value="false">{t('userChatFilterNo')}</option>
+            </select>
+          </label>
         </div>
         <ul className="items">
           {items.map((u) => (
@@ -117,7 +136,10 @@ export function UsersPage({ client, roles }: { client: AdminClient; roles: reado
               <button type="button" className="item" aria-current={selected === u.id ? 'true' : undefined} onClick={() => setSelected(u.id)}>
                 <span className="row between">
                   <span className="excerpt">{nameOf(t, u)}</span>
-                  <span className={statusChip(u.status)}>{t(`userStatus_${u.status}`)}</span>
+                  <span className="row gap">
+                    {u.chatRestricted ? <span className="chip st-warn">{t('chatRestrictedNow')}</span> : null}
+                    <span className={statusChip(u.status)}>{t(`userStatus_${u.status}`)}</span>
+                  </span>
                 </span>
                 <span className="muted small">
                   {t(`userKind_${u.kind}`)} · {t('userCreatedAt')}: {when(u.createdAt)} · {t('userLastActive')}: {u.lastActiveAt ? when(u.lastActiveAt) : t('userNeverActive')}
@@ -142,7 +164,7 @@ export function UsersPage({ client, roles }: { client: AdminClient; roles: reado
   );
 }
 
-type Step = 'view' | 'reason' | 'confirmLock' | 'confirmUnlock';
+type Step = 'view' | 'reason' | 'confirmLock' | 'confirmUnlock' | 'confirmLiftChat';
 
 /** Chi tiết một tài khoản. Mỗi lần GET ghi một dòng nhật ký `user.view`: chỉ tải khi mở, đổi ngôn ngữ không tải lại. */
 function UserDetail({ client, id, roles, onUpdated }: { client: AdminClient; id: string; roles: readonly StaffRoleValue[]; onUpdated: (d: AdminUserDetail) => void }) {
@@ -154,7 +176,7 @@ function UserDetail({ client, id, roles, onUpdated }: { client: AdminClient; id:
   const [reasonBad, setReasonBad] = useState(false);
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
-  const [done, setDone] = useState<'userLockedDone' | 'userUnlockedDone' | null>(null);
+  const [done, setDone] = useState<'userLockedDone' | 'userUnlockedDone' | 'userChatLiftedDone' | 'userChatLiftNone' | null>(null);
   const sending = useRef(false);
   const tRef = useRef(t);
   tRef.current = t;
@@ -204,6 +226,25 @@ function UserDetail({ client, id, roles, onUpdated }: { client: AdminClient; id:
       setDone(ok);
     } catch (e) {
       // Giữ nguyên bước và lý do đã nhập để thử lại
+      setActionError(errorText(tRef.current, e));
+    } finally {
+      sending.current = false;
+      setBusy(false);
+    }
+  };
+  const liftChat = async () => {
+    if (sending.current) return;
+    sending.current = true;
+    setBusy(true);
+    setActionError(null);
+    try {
+      const r = await client.chatLift(id);
+      const next = await client.user(id);
+      setDetail(next);
+      onUpdated(next);
+      setStep('view');
+      setDone(r.lifted > 0 ? 'userChatLiftedDone' : 'userChatLiftNone');
+    } catch (e) {
       setActionError(errorText(tRef.current, e));
     } finally {
       sending.current = false;
@@ -262,6 +303,8 @@ function UserDetail({ client, id, roles, onUpdated }: { client: AdminClient; id:
           {row(t('userFieldFeedback'), d.feedbackCount)}
           {row(t('userFieldReports'), d.reportsAgainst)}
           {row(t('userFieldChatRestricted'), t(d.chatRestricted ? 'userChatRestrictedYes' : 'userChatRestrictedNo'))}
+          {d.chatRestriction ? row(t('userFieldChatRestrictedUntil'), d.chatRestriction.until ? when(d.chatRestriction.until) : t('chatForever')) : null}
+          {d.chatRestriction ? row(t('userFieldChatRestrictedReason'), d.chatRestriction.reason) : null}
         </dl>
       </section>
 
@@ -270,9 +313,14 @@ function UserDetail({ client, id, roles, onUpdated }: { client: AdminClient; id:
       {!can.lockUsers(roles) ? <p className="muted">{t('userOwnerOnly')}</p> : (
         <div ref={stepRef}>
           {step === 'view' ? (
-            d.lock
-              ? <Button variant="secondary" onClick={() => go('confirmUnlock')}>{t('userUnlockBtn')}</Button>
-              : <Button variant="secondary" onClick={() => go('reason')}>{t('userLockBtn')}</Button>
+            <div className="row gap">
+              {d.lock
+                ? <Button variant="secondary" onClick={() => go('confirmUnlock')}>{t('userUnlockBtn')}</Button>
+                : <Button variant="secondary" onClick={() => go('reason')}>{t('userLockBtn')}</Button>}
+              {d.chatRestricted
+                ? <Button variant="secondary" onClick={() => go('confirmLiftChat')}>{t('userLiftChatBtn')}</Button>
+                : null}
+            </div>
           ) : step === 'reason' ? (
             <form className="users-confirm" onSubmit={toConfirm} noValidate>
               <label htmlFor="user-reason">{t('userLockReasonLabel')}</label>
@@ -285,6 +333,16 @@ function UserDetail({ client, id, roles, onUpdated }: { client: AdminClient; id:
                 <Button type="button" variant="secondary" onClick={() => go('view')}>{t('userCancelBtn')}</Button>
               </p>
             </form>
+          ) : step === 'confirmLiftChat' ? (
+            <div className="users-confirm" role="group" aria-labelledby="user-confirm-h">
+              <h3 id="user-confirm-h">{t('userLiftChatConfirmTitle')}</h3>
+              <p>{t('userLiftChatConfirmBody', { name })}</p>
+              {actionError ? <p role="alert" className="error">{actionError}</p> : null}
+              <p className="row gap">
+                <Button variant="primary" disabled={busy} onClick={() => void liftChat()}>{t('userLiftChatConfirmBtn')}</Button>
+                <Button variant="secondary" disabled={busy} onClick={() => go('view')}>{t('userCancelBtn')}</Button>
+              </p>
+            </div>
           ) : (
             <div className="users-confirm" role="group" aria-labelledby="user-confirm-h">
               <h3 id="user-confirm-h">{step === 'confirmLock' ? t('userLockConfirmTitle') : t('userUnlockBtn')}</h3>

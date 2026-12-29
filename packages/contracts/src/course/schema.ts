@@ -2,6 +2,13 @@ import { z } from 'zod';
 
 export const ToneIdSchema = z.enum(['ngang', 'huyen', 'sac', 'hoi', 'nga', 'nang']);
 
+/** Nét mẫu có sẵn để tô: 29 chữ cái thường theo thứ tự bảng chữ cái, rồi 5 dấu thanh. */
+export const TRACE_GLYPHS = [
+  'a', 'ă', 'â', 'b', 'c', 'd', 'đ', 'e', 'ê', 'g', 'h', 'i', 'k', 'l', 'm', 'n', 'o', 'ô', 'ơ', 'p', 'q', 'r', 's',
+  't', 'u', 'ư', 'v', 'x', 'y', 'huyen', 'sac', 'hoi', 'nga', 'nang',
+] as const;
+export type TraceGlyph = (typeof TRACE_GLYPHS)[number];
+
 export const TeachTargetSchema = z.object({
   kind: z.enum(['word', 'syllable', 'letter', 'rime']),
   id: z.string(),
@@ -28,6 +35,7 @@ export const ExerciseRefSchema = z.discriminatedUnion('type', [
     target: TeachTargetSchema.extend({ kind: z.enum(['syllable', 'letter', 'rime']) }),
   }),
   z.object({ type: z.literal('assemble'), syllable: z.string() }),
+  z.object({ type: z.literal('trace'), glyph: z.enum(TRACE_GLYPHS) }),
 ]);
 
 export const CourseWordSchema = z.object({
@@ -45,6 +53,7 @@ export const LessonSchema = z.object({
   title: z.string(),
   titleEn: z.string(),
   roleplay: z.string().optional(),
+  inactive: z.literal(true).optional(),
   exercises: z.array(ExerciseRefSchema),
 });
 
@@ -56,6 +65,7 @@ export const UnitSchema = z.object({
   titleEn: z.string(),
   icon: z.string(),
   reviewed: z.boolean(),
+  inactive: z.literal(true).optional(),
   lessons: z.array(LessonSchema),
   testOut: z.array(ExerciseRefSchema),
   dialectNotes: z.array(z.string()).optional(),
@@ -124,6 +134,8 @@ export const SentenceBankSchema = z.object({
   accepted: z.array(z.array(z.number().int().nonnegative())),
   translation: z.string(),
   reviewed: z.boolean(),
+  /** Hiện ở màn Ghép câu (M8). Vắng = mặc định theo loại mã (`s*` hiện, `cs*` ẩn) để giữ nguyên tập cũ. */
+  showInBuilder: z.boolean().optional(),
 });
 
 export const StorySchema = z.object({

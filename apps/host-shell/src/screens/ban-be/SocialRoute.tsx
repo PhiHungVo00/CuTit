@@ -4,11 +4,11 @@ import { installAvatarLoader } from '../../social/avatarLoader';
 import { ChatListScreen, CreateGroupScreen, FindFriendScreen, InviteScreen, OpenDirectMessageScreen } from '@vietlearning/mfe-social';
 import { getSocialSnapshot, subscribeSocialClient } from '../../social/client';
 import { useChatEnabled } from '../../social/chatAvailability';
-import SocialSoonRoute from './SocialSoonRoute';
 // Màn gọi (WebRTC, CallTransport) nạp lười RIÊNG: chunk chat không chứa mã gọi, và gói đầu không thêm mục tải trước nào.
 const FriendCallRoute = lazy(() => import('./FriendCallRoute'));
 // Mở danh sách tin nhắn không cần bộ soạn, đính kèm hay lịch sử của từng cuộc trò chuyện.
 const ChatScreen = lazy(() => import('./ConversationRoute'));
+const SocialSoonRoute = lazy(() => import('./SocialSoonRoute'));
 
 /**
  * Cổng chung cho các màn chat của mfe-social (Dự án 4): `/tin-nhan` (danh sách), `/tin-nhan/:id` (cuộc trò chuyện),
@@ -39,7 +39,7 @@ function SocialScreen({ path }: { path: string }) {
   if (path === '/ban-be/tim') return <FindFriendScreen client={client} />;
   if (path === '/moi' || path.startsWith('/moi/')) return <InviteScreen client={client} code={path.slice(5) || undefined} />;
   if (path === '/tin-nhan/moi') return <CreateGroupScreen client={client} />;
-  if (path.startsWith('/tin-nhan/moi/')) return <SocialSoonRoute />; // đường dẫn con chưa có: giữ "sắp có" (cũng giữ hình dạng chunk, gói đầu host không đổi)
+  if (path.startsWith('/tin-nhan/moi/')) return <SocialSoonRoute />; // đường dẫn con chưa có: giữ màn "Sắp có"
   const friendshipId = /^\/tin-nhan\/ban-be\/([0-9a-f-]+)$/i.exec(path)?.[1];
   if (friendshipId) return <OpenDirectMessageScreen client={client} friendshipId={friendshipId} />;
   const id = params['*'];

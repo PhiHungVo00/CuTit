@@ -61,6 +61,26 @@ describe('ProgressScreen (M9, mở từ tab Hồ sơ)', () => {
     expect(screen.queryByText(/Open study buddies/)).toBeNull();
   });
 
+  it('cộng 7 ngày × 29 giây rồi làm tròn tổng thành 3 phút', () => {
+    vi.setSystemTime(new Date(2026, 11, 17, 12));
+    lang('en');
+    const activity = Object.fromEntries(
+      Array.from({ length: 7 }, (_, i) => [dayKey(new Date(2026, 11, 17 - i)), 29])
+    );
+    learnerStore.setState({ activity: { ...activity, '2026-12-10': 600 } });
+    show();
+    expect(screen.getByText('3 min')).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'Start now' })).toBeNull();
+  });
+
+  it('có học chưa tới nửa phút thì tổng vẫn là 0 nhưng không hiện lời mời học', () => {
+    vi.setSystemTime(new Date(2026, 11, 17, 12));
+    learnerStore.setState({ activity: { '2026-12-17': 29 } });
+    show();
+    expect(screen.queryByRole('heading', { name: 'Chưa có phút học nào' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Học ngay' })).toBeNull();
+  });
+
   it('tuần này chưa học phút nào => Cu Tít + lời mời thay cho biểu đồ trống; có phút học thì vẽ biểu đồ', () => {
     const { container } = show();
     expect(screen.getByRole('heading', { name: 'Chưa có phút học nào' })).toBeTruthy();

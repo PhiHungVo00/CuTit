@@ -10,10 +10,12 @@
  *
  * Phiên lưu ở DB (bảng placement_sessions, lọc theo user) qua `advance()`; `next()` giữ bản RAM cho test thuật toán.
  */
-import { PLACEMENT_QUESTIONS, type PlacementQuestion } from '@vietlearning/content';
+import { PLACEMENT_QUESTIONS, type PlacementQuestion } from '@vietlearning/content/placement-server';
 
 export const MIN_QUESTIONS = 8;
 export const MAX_QUESTIONS = 12;
+/** Preserve the four items per level used to calibrate A5. */
+export const MIN_QUESTIONS_PER_LEVEL = 4;
 const SLOPE = 1.4;
 const SESSION_TTL_MS = 30 * 60 * 1000;
 const MAX_SESSIONS = 10_000;
@@ -25,6 +27,8 @@ interface Pending {
 }
 
 export interface PlacementSession {
+  /** Absent in sessions started before the authoring workflow. */
+  bankVersion?: number;
   theta: number;
   history: { questionId: string; level: number; correct: boolean; theta: number }[];
   pending: Pending | null;

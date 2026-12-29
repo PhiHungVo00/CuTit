@@ -28,8 +28,13 @@ public class MainActivity extends BridgeActivity {
     }
 
     private void discardOldMessage(Intent intent) {
-        if (intent != null && intent.hasExtra("pushConsentId") &&
+        if (intent == null) return;
+        if (intent.hasExtra("pushConsentId") &&
                 !PushConsent.accepts(this, intent.getStringExtra("pushConsentId"))) {
+            intent.setData(null).setAction(Intent.ACTION_MAIN);
+        }
+        if (intent.hasExtra(AnnouncementRules.EXTRA_CONSENT) &&
+                !PushConsent.acceptsAnnouncement(this, intent.getStringExtra(AnnouncementRules.EXTRA_CONSENT))) {
             intent.setData(null).setAction(Intent.ACTION_MAIN);
         }
     }
