@@ -26,6 +26,7 @@ import type { SubScreen } from '../screens/HomeScreen';
 import { theme } from '../theme';
 import { CuIcon, type CuIconId } from '../ui/CuIcon';
 import { ProfileInsights } from './ProfileInsights';
+import { ProfileNotices } from './ProfileNotices';
 import { ownAvatar } from './AvatarPage';
 import { useUnreadBadge } from '../push/useUnreadBadge';
 
@@ -102,6 +103,7 @@ export function ProfileScreen({ onOpen, onOpenRoute }: ProfileScreenProps) {
   const [editOpen, setEditOpen] = useState(false);
   const [qaOpen, setQaOpen] = useState(false);
   const feedbackUnread = useUnreadBadge('feedback');
+  const hasNotices = useUnreadBadge('notices');
   const [bannerSize, setBannerSize] = useState({ width: 0, height: 0 });
 
   const streak = getCurrentStreak(learning.xpByDay, new Date(), learning.frozenDays);
@@ -184,6 +186,9 @@ export function ProfileScreen({ onOpen, onOpenRoute }: ProfileScreenProps) {
           </Pressable>
         </View>
       </View>
+
+      {/* Lời nhắc về ảnh, tên (.profile-notice), chỉ tải khi Gateway báo có */}
+      {hasNotices && user && <ProfileNotices key={user.userId} user={user} onOpenRoute={openRoute} />}
 
       {/* Thẻ danh tính (.card.profile-identity) */}
       <View style={styles.identityCard}>

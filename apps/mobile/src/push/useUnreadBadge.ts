@@ -6,14 +6,18 @@ import { UnreadCountSchema } from '@vietlearning/contracts/api';
 import { session } from '../auth/session';
 import { nativePush } from './nativePush';
 
-type BadgeKind = 'messages' | 'feedback';
+type StoreKind = 'messages' | 'feedback';
+/** feedback = phản hồi góp ý mới; notices = lời nhắc về ảnh, tên; profile = có một trong hai (chấm ở tab Hồ sơ) */
+type BadgeKind = StoreKind | 'notices' | 'profile';
+const REPLY = 1;
+const NOTICE = 2;
 
 // Chỉ đọc chỉ dấu thật của phiên đang mở. Không tự tạo khách, lưu nội dung
 // tin nhắn, dùng dữ liệu của phiên khác hoặc coi payload push là số chưa đọc.
-async function readUnread(kind: BadgeKind, signal: AbortSignal): Promise<boolean> {
-  if (signal.aborted || session.blockedReason()) return false;
+async function readUnread(kind: StoreKind, signal: AbortSignal): Promise<number> {
+  if (signal.aborted || session.blockedReason()) return 0;
   const owner = await session.info();
-  if (!owner || (kind === 'messages' && owner.kind !== 'account')) return false;
+  if (!owner || (kind === 'messages' && owner.kind !== 'account')) return 0;
   const current = async () => {
     if (signal.aborted || session.blockedReason()) return false;
     const now = await session.info();
@@ -26,27 +30,27 @@ async function readUnread(kind: BadgeKind, signal: AbortSignal): Promise<boolean
     if (!await current()) throw new Error('Unread badge owner changed');
     return token;
   };
-  if (!await current()) return false;
+  if (!await current()) return 0;
   if (kind === 'feedback') {
-    const { count } = await request('/v1/feedback/mine/unread-count', {
+    const { count, profile = 0 } = await request('/v1/feedback/mine/unread-count', {
       schema: UnreadCountSchema, signal, getToken,
     });
-    return await current() && count > 0;
+    return await current() ? (count > 0 ? REPLY : 0) | (profile > 0 ? NOTICE : 0) : 0;
   }
   const me = await request('/v1/chat/settings', { schema: SocialMeSchema, signal, getToken });
-  if (me.chatAvailable === false || me.ineligible || !await current()) return false;
+  if (me.chatAvailable === false || me.ineligible || !await current()) return 0;
   // Cùng phạm vi truy vấn với ChatUnreadProbe của Web, chỉ khi đang ở Bạn bè.
   const { conversations } = await request('/v1/chat/conversations', {
     schema: ConversationListSchema, signal, getToken,
   });
-  return await current() && conversations.some(item => item.unread > 0);
+  return await current() && conversations.some(item => item.unread > 0) ? 1 : 0;
 }
 
 const PUSH_REFRESH_MS = 3000;
 
-function createBadgeStore(kind: BadgeKind) {
+function createBadgeStore(kind: StoreKind) {
   const listeners = new Set<() => void>();
-  let value = false;
+  let value = 0;
   let foreground = false;
   let controller: AbortController | undefined;
   let lastOperation: AbortController | undefined;
@@ -54,7 +58,7 @@ function createBadgeStore(kind: BadgeKind) {
   let queued = false;
   let dispose: (() => void) | undefined;
 
-  const publish = (next: boolean) => {
+  const publish = (next: number) => {
     if (next === value) return;
     value = next;
     listeners.forEach(fn => fn());
@@ -66,7 +70,7 @@ function createBadgeStore(kind: BadgeKind) {
     if (pushTimer !== undefined) clearTimeout(pushTimer);
     pushTimer = undefined;
     queued = false;
-    publish(false);
+    publish(0);
   };
   const refresh = (afterPush = false) => {
     if (!foreground || listeners.size === 0) return;
@@ -78,10 +82,10 @@ function createBadgeStore(kind: BadgeKind) {
     const operation = new AbortController();
     controller = lastOperation = operation;
     void readUnread(kind, operation.signal)
-      .then(positive => {
-        if (controller === operation && !operation.signal.aborted) publish(positive);
+      .then(next => {
+        if (controller === operation && !operation.signal.aborted) publish(next);
       }, () => {
-        if (controller === operation && !operation.signal.aborted) publish(false);
+        if (controller === operation && !operation.signal.aborted) publish(0);
       })
       .finally(() => {
         if (controller !== operation) return;
@@ -137,18 +141,26 @@ function createBadgeStore(kind: BadgeKind) {
 }
 
 // Hồ sơ và thanh tab chia sẻ cùng một lần đọc; không còn UI thì xóa dấu
-// và hủy truy vấn. Store chỉ chứa boolean, không chứa nội dung/ID tài khoản.
+// và hủy truy vấn. Store chỉ chứa cờ có/không, không chứa nội dung/ID tài khoản.
 const stores = {
   messages: createBadgeStore('messages'),
   feedback: createBadgeStore('feedback'),
 };
+const views = {
+  messages: { store: stores.messages, mask: 1 },
+  feedback: { store: stores.feedback, mask: REPLY },
+  notices: { store: stores.feedback, mask: NOTICE },
+  profile: { store: stores.feedback, mask: REPLY | NOTICE },
+};
+/** Đọc lại sau khi người học đóng lời nhắc hoặc đã đổi ảnh, tên */
+export const refreshProfileBadge = () => stores.feedback.refresh();
 const subscribeNothing = () => () => undefined;
-const empty = () => false;
+const empty = () => 0;
 
 export function useUnreadBadge(kind: BadgeKind, enabled = true, refreshKey?: string): boolean {
-  const store = stores[kind];
+  const { store, mask } = views[kind];
   const previous = useRef(refreshKey);
-  const positive = useSyncExternalStore(
+  const flags = useSyncExternalStore(
     enabled ? store.subscribe : subscribeNothing,
     enabled ? store.snapshot : empty,
   );
@@ -158,5 +170,5 @@ export function useUnreadBadge(kind: BadgeKind, enabled = true, refreshKey?: str
       if (enabled && refreshKey !== undefined) store.refresh();
     }
   }, [enabled, refreshKey, store]);
-  return enabled && positive;
+  return enabled && (flags & mask) !== 0;
 }

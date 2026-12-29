@@ -12,6 +12,7 @@ const mockAppListeners = new Set<(state: string) => void>();
 const mockPushListeners = new Set<(event: { type: string }) => void>();
 const mockToken = jest.fn(async () => 'test-owner-token');
 const mockRequest = jest.fn();
+const mockSend = jest.fn();
 const mockAvatar = jest.fn(async () => undefined);
 const mockLearning = {
   xpByDay: {}, frozenDays: [], studySecondsByDay: {}, srs: {}, badges: [],
@@ -63,7 +64,10 @@ jest.mock('../src/push/nativePush', () => ({ nativePush: { onPushReceived: (fn: 
   mockPushListeners.add(fn); return () => mockPushListeners.delete(fn);
 } } }));
 jest.mock('../src/profile/AvatarPage', () => ({ ownAvatar: () => mockAvatar() }));
-jest.mock('@vietlearning/api-client', () => ({ request: (...args: unknown[]) => mockRequest(...args) }));
+jest.mock('@vietlearning/api-client', () => ({
+  request: (...args: unknown[]) => mockRequest(...args),
+  send: (...args: unknown[]) => mockSend(...args),
+}));
 jest.mock('../src/lesson/learningStore', () => ({
   getCurrentStreak: () => 0,
   useLearningState: () => mockLearning,
@@ -210,4 +214,39 @@ test('profile row and tab share one current-owner unread request and foreground 
   expect(reads()).toHaveLength(2);
   expect(nodes('tab-profile-feedback-unread')).toHaveLength(0);
   expect(nodes('profile-feedback-unread')).toHaveLength(0);
+});
+
+test('profile notices: same words as web, own badge, open the change screens, dismiss clears the tab dot', async () => {
+  mockOwner = { userId: 'user-a', kind: 'account', recoveryCode: null, providers: [] };
+  const at = '2026-12-29T01:00:00.000Z';
+  let items = [
+    { id: 'n1', target: 'avatar', kind: 'change', reason: 'offensive', createdAt: at },
+    { id: 'n2', target: 'name', kind: 'removed', reason: 'impersonation', createdAt: at },
+  ];
+  mockRequest.mockImplementation(async (path: string) => {
+    if (path === '/v1/feedback/mine/unread-count') return { count: 0, profile: items.length };
+    if (path === '/v1/me/profile-notices') return { items: [...items] };
+    return { displayName: 'QA' };
+  });
+  mockSend.mockImplementation(async (path: string) => { items = items.filter(item => !path.includes(item.id)); });
+  const onOpenRoute = jest.fn();
+  await act(async () => {
+    tree = create(<><ProfileScreen onOpen={jest.fn()} onOpenRoute={onOpenRoute} /><TabBar active="ho-so" onSelect={jest.fn()} /></>);
+  });
+  expect(text()).toContain('Bạn đổi ảnh đại diện khác nhé?');
+  expect(text()).toContain('Tên hiển thị của bạn đã được đặt lại');
+  expect(nodes('tab-profile-feedback-unread')).toHaveLength(1);
+  expect(nodes('profile-feedback-unread')).toHaveLength(0);
+  await act(async () => { button('profile-notice-go-avatar').props.onPress(); });
+  await act(async () => { button('profile-notice-go-name').props.onPress(); });
+  expect(onOpenRoute.mock.calls).toEqual([['/ho-so/nhan-vat'], ['/ho-so/ten-hien-thi']]);
+  await act(async () => { button('profile-notice-close-avatar').props.onPress(); });
+  expect(text()).not.toContain('Bạn đổi ảnh đại diện khác nhé?');
+  expect(nodes('tab-profile-feedback-unread')).toHaveLength(1);
+  await act(async () => { button('profile-notice-close-name').props.onPress(); });
+  expect(nodes('profile-notices')).toHaveLength(0);
+  expect(nodes('tab-profile-feedback-unread')).toHaveLength(0);
+  expect(mockSend.mock.calls.map(([path, method]) => `${method} ${path}`)).toEqual([
+    'POST /v1/me/profile-notices/n1/dismiss', 'POST /v1/me/profile-notices/n2/dismiss',
+  ]);
 });
