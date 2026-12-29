@@ -77,7 +77,7 @@ for m in sorted(x for x in ma if re.fullmatch(r'/[\w:/.-]*', x)):
         continue
     if m.startswith('/v1/'):
         dat('API', m, m[3:] in api or m in api)
-    elif m in ('/healthz', '/ws'):
+    elif m in ('/healthz', '/healthz/db', '/ws'):
         dat('API', m, m in api)
     else:
         dat('tuyến đường', m, m in tuyen)
@@ -110,8 +110,8 @@ for cau, dung in {
     'Bảng 30 mục': du_lieu('dialects') == 30,
     'trên 60 câu': du_lieu('sentences') == 60,
     '7 tình huống': du_lieu('scenarios') == 7,
-    'Lộ trình bài học': len(list((GOC / 'packages/content/src/data/course').glob('unit-*.json'))) == 5,
-    '67,5 kB': "limit: '67.5 kB'" in size,
+    '10 chương': len(list((GOC / 'packages/content/src/data/course').glob('unit-*.json'))) == 10,
+    '73,4 kB': "limit: '73.4 kB'" in size,
     '12,2 kB': "limit: '12.2 kB'" in size,
     'tám phần': so_mfe == 8,
     '60, khách được một nửa': mac_dinh('MAX_CHAT_TURNS_PER_DAY') == 60 and '.default(0.5)' in cfg,
