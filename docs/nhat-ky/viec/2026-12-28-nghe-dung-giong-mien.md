@@ -1,0 +1,7 @@
+# 28/12/2026 — Nghe đúng giọng miền ở M6 và bài học web
+
+- Phiên Dot — sửa phát âm thanh dựng sẵn trên Web. Nhánh dự kiến `dot/nghe-dung-giong-mien-20261228`.
+- Phạm vi: `packages/exercises/src/audio/coursePlayer.ts` và test tương ứng; `apps/mfe-speech-lab/src/components/DialectScreen.tsx`, `DialectCard.tsx`, `DialectScreen.test.tsx`, `apps/mfe-speech-lab/src/i18n.ts`. Không đổi API, provider, dữ liệu phát hành, RN hoặc ngân sách bundle.
+- Bài học thường: thử bản thu trong gói đã nạp đúng miền, rồi bản thu gói chung đúng miền trước khi thử giọng máy không gắn nhãn miền. M6 có nút nghe gắn nhãn Bắc/Trung/Nam: cả danh sách và thẻ so sánh chỉ phát bản thu đúng miền; thiếu hoặc lỗi thì báo chưa sẵn sàng bằng VI/EN, không thay bằng giọng máy hoặc miền khác. Hủy lượt nghe cũ khi đổi lựa chọn/rời màn. Giữ kiểm SHA-256, hủy và điều phối âm thanh của bài nghe thay tranh.
+- Kiểm trên đúng cây nguồn main `45df4ef2` + sáu tệp đã rà soát (trước khi thêm nhật ký): 25 bộ/237 ca exercises và 4 bộ/21 ca speech-lab đều đạt; TypeScript hai package đạt. Các manifest/URL/WAV trong ca hồi quy là fixture cục bộ để kiểm thứ tự, nhãn miền sai, dữ liệu thiếu/hỏng và hủy; không gọi provider thật. Build host với DSN giả `https://0@sentry.invalid/1` như CI đạt; `size-limit` nguyên trạng exit 0, chunk coursePlayer 1,74/1,75 kB gzip. Không nới ngưỡng hay bỏ/sửa yếu ca kiểm.
+- Chưa kiểm nghe đầu ra trên trình duyệt/thiết bị thật trong PR này; chờ CI GitHub đầy đủ. Không gộp PR hoặc triển khai. Bản React Native là việc riêng.
