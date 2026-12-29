@@ -26,3 +26,4 @@ Không đổi hợp đồng API, cơ sở dữ liệu hay điều kiện nhắn 
 ## Đã kiểm / chưa kiểm
 - Xem CI của PR. Ảnh trước và sau lấy từ `e2e/ban-be-chua-dat-ten.spec.ts`.
 - Chưa kiểm: trên becutit.me, trên APK, và app React Native (`apps/mobile`, PR #413) có cùng câu báo này.
+- Lượt `Chuỗi cùng bạn ON` đỏ sẵn trên main từ 28/12: `288cbe47` cho Gateway thử tự phát hành nội dung nhưng chỉ khai báo ở `verified-xp-smoke.yml`, còn `diligence-smoke.yml` chỉ chạy khi có PR sửa `FriendsPanel.tsx` nên chưa ai thấy. Đã thêm đúng cờ đó.
