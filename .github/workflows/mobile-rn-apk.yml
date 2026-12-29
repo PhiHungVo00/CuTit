@@ -6,7 +6,6 @@ on:
     paths:
       - 'apps/mobile/**'
       - '.github/workflows/mobile-rn-apk.yml'
-      - '.github/rn-android/virtual-mic.py'
 
 permissions:
   contents: read
@@ -97,7 +96,7 @@ jobs:
       - name: Thiết bị âm thanh ảo cho máy ảo
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq pulseaudio pulseaudio-utils libpulse0 xvfb xauth libxcb-cursor0 libxkbcommon-x11-0 python3-venv >/dev/null
+          sudo apt-get install -y -qq pulseaudio pulseaudio-utils libpulse0 xvfb xauth libxcb-cursor0 libxkbcommon-x11-0 >/dev/null
           pulseaudio --start --exit-idle-time=-1
           # Chỉ dùng socket PulseAudio của user runner, không nghe TCP hay dùng micro vật lý của máy khác.
           pulse_reported="$(LC_ALL=C pactl info | sed -n 's/^Server String: //p')"
@@ -151,10 +150,6 @@ jobs:
               }
           " "$host_pcm"
           rm -f "$host_pcm"
-          # Chỉ tooling CI, tạo binding từ proto chính thức đi cùng Emulator SDK.
-          python3 -m venv "$RUNNER_TEMP/cutit-rn-grpc-venv"
-          "$RUNNER_TEMP/cutit-rn-grpc-venv/bin/python" -m pip install --disable-pip-version-check --no-input --only-binary=:all: \
-            grpcio==1.86.1 grpcio-tools==1.86.1 protobuf==7.37.1 typing-extensions==4.16.0 >/dev/null
 
       - name: Khởi động AVD Android 35
         id: avd
@@ -179,7 +174,7 @@ jobs:
           fi
           emulator -accel-check
           # R09 có module virtio_snd; kernel không cung cấp HDA Intel.
-          # Giữ Virtio, cấp PCM thật từ nguồn host qua gRPC mic chính thức của VM.
+          # Giữ Virtio, cấp PCM thật từ nguồn PulseAudio của host.
           feature_help="$(emulator -help-feature 2>&1)"
           if ! grep -Fq -- '-feature -HVF' <<< "$feature_help"; then
             echo 'Emulator không xác nhận cú pháp feature theo tên.' >&2
@@ -191,32 +186,6 @@ jobs:
               exit 1
             fi
           done
-          # Không có -grpc thì bản emulator này không mở cổng 8554 (run 52295966272: listener-missing).
-          # Có -grpc thì có thể nghe mọi địa chỉ, nên chặn trước mọi gói không đến từ loopback;
-          # vẫn bắt buộc token và kiểm đúng tiến trình đang nghe.
-          for tool in iptables ip6tables; do
-            sudo -n "$tool" -I INPUT ! -i lo -p tcp --dport 8554 -j REJECT
-            sudo -n "$tool" -C INPUT ! -i lo -p tcp --dport 8554 -j REJECT
-          done
-          export CUTIT_GRPC_LOOPBACK_ONLY=1
-          printf 'CUTIT_GRPC_LOOPBACK_ONLY=1\n' >> "$GITHUB_ENV"
-          token_help="$(emulator -help-grpc-use-token 2>&1)"
-          if ! grep -Fq 'authorization: Bearer' <<< "$token_help"; then
-            echo 'Emulator chưa xác nhận hỗ trợ gRPC token; dừng trước smoke.' >&2
-            exit 1
-          fi
-          install -d -m 700 "$RUNNER_TEMP/cutit-rn-grpc-runtime" "$RUNNER_TEMP/cutit-rn-grpc-proto"
-          if [[ -n "$(ss -H -ltn 'sport = :8554')" ]]; then
-            echo 'Cổng gRPC CI không trống; dừng trước smoke.' >&2
-            exit 1
-          fi
-          sdk_proto="$ANDROID_HOME/emulator/lib/emulator_controller.proto"
-          printf '%s  %s\n' '9a4b0f704b0d4cdda652f89fbd50bb3d54da3d46ec8efe6e8b2a2a135ef10e69' "$sdk_proto" | sha256sum -c --status
-          grpc_python="$RUNNER_TEMP/cutit-rn-grpc-venv/bin/python"
-          grpc_include="$($grpc_python -c 'import grpc_tools, pathlib; print(pathlib.Path(grpc_tools.__file__).parent / "_proto")')"
-          "$grpc_python" -m grpc_tools.protoc -I "$ANDROID_HOME/emulator/lib" -I "$grpc_include" \
-            --python_out="$RUNNER_TEMP/cutit-rn-grpc-proto" --grpc_python_out="$RUNNER_TEMP/cutit-rn-grpc-proto" "$sdk_proto"
-          echo 'SMOKE_VIRTUAL_MIC exactSdkProto=true'
           echo '--- emulator audio help ---'
           emulator -version | head -n 3 || true
           emulator -help-all | grep -iE 'audio|sound|mic|pulse|qemu' | head -n 60 || true
@@ -357,13 +326,13 @@ jobs:
             named_ci_guest && guest_uid_is 2000
           }
           boot_avd() {
-            echo 'Khởi động emulator đầy đủ qua Xvfb, mic VM Virtio gRPC riêng'
-            QEMU_AUDIO_DRV=pa QEMU_PA_SINK=cutit-playback QEMU_PA_SOURCE=cutit.monitor \
+            echo 'Khởi động emulator đầy đủ qua Xvfb, micro Virtio nối nguồn cutit.monitor'
+            # Không đặt QEMU_AUDIO_DRV/QEMU_PA_* và không bơm mic qua gRPC: hai kiểu đó làm audio HAL
+            # của máy ảo lỗi đọc PCM liên tục, còn -audio pa cùng PULSE_* thì ghi được tiếng.
             PULSE_SINK=cutit-playback PULSE_SOURCE=cutit.monitor QT_QPA_PLATFORM=xcb \
-            XDG_RUNTIME_DIR="$RUNNER_TEMP/cutit-rn-grpc-runtime" ANDROID_EMULATOR_DISCOVERY_DIR="$RUNNER_TEMP/cutit-rn-grpc-runtime" \
             xvfb-run -a -s '-screen 0 1600x2600x24 -nolisten tcp' \
             emulator -avd cutit-rn-smoke -port 5554 -accel on -gpu software \
-              -no-snapshot -no-boot-anim -feature VirtioSndCard -verbose -audio pa -grpc 8554 -grpc-use-token -camera-back none -camera-front none -no-metrics "$@" \
+              -no-snapshot -no-boot-anim -feature VirtioSndCard -verbose -audio pa -allow-host-audio -camera-back none -camera-front none -no-metrics "$@" \
               >"$RUNNER_TEMP/cutit-rn-emulator.log" 2>&1 &
             emulator_pid=$!
             printf '%s\n' "$emulator_pid" > "$RUNNER_TEMP/cutit-rn-xvfb.pid"
@@ -374,7 +343,6 @@ jobs:
               fi
               if grep -Eq 'Could not init .*pa.*audio driver' "$RUNNER_TEMP/cutit-rn-emulator.log"; then
                 echo 'Emulator không khởi tạo được backend PulseAudio; dừng trước smoke.' >&2
-                # Log emulator có thể chứa thông tin phiên gRPC; không in thô.
                 return 1
               fi
               if [[ "$(timeout 5s adb -s emulator-5554 shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)" == 1 ]] &&
@@ -425,21 +393,19 @@ jobs:
                   echo 'Không xác nhận được card Virtio thật của guest API35 với cả thu và phát dưới ADB shell bình thường; dừng trước smoke.' >&2
                   return 1
                 fi
-                # Chỉ nguồn host monitor qua gRPC mic VM; không dùng đường mic
-                # host trực tiếp thứ hai hay ghi đè dữ liệu trong app.
-                hostmic="$(adb -s emulator-5554 emu avd hostmicoff | tr -d '\r')"
+                # Nguồn thu là cutit.monitor của PulseAudio riêng trên runner, không ghi đè dữ liệu trong app.
+                hostmic="$(adb -s emulator-5554 emu avd hostmicon | tr -d '\r')"
                 if [[ "$hostmic" != OK* ]]; then
-                  echo 'Không tắt được đường host microphone trực tiếp; dừng trước smoke.' >&2
+                  echo 'Không bật được nguồn micro của máy ảo; dừng trước smoke.' >&2
                   return 1
                 fi
-                echo 'SMOKE_AUDIO_DEVICE directHostMicDisabled=true'
+                echo 'SMOKE_AUDIO_DEVICE hostMicEnabled=true'
                 printf '%s\n' "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
                 return 0
               fi
               sleep 2
             done
             echo 'Android 35 chưa khởi động xong.' >&2
-            echo 'Không in log emulator thô có thể chứa metadata gRPC.' >&2
             return 1
           }
 
@@ -447,7 +413,7 @@ jobs:
           # Preflight độc lập trước smoke chính: vẫn ghi PCM thật qua giao diện QA.
           # Chỉ boot lại một lần khi có cả PCM im lặng và lỗi đọc ranchu HAL mới.
           preflight_status=0
-          PYTHONPATH="$RUNNER_TEMP/cutit-rn-grpc-proto" "$grpc_python" .github/rn-android/virtual-mic.py preflight || preflight_status=$?
+          timeout 7m node apps/mobile/scripts/emulator-smoke.mjs --preflight-mic || preflight_status=$?
           if [[ "$preflight_status" == 42 ]]; then
             echo 'Audio HAL máy ảo lỗi; khởi động lại đúng AVD CI một lần trước smoke.'
             if ! timeout 5s adb -s emulator-5554 emu avd name | tr -d '\r' | grep -Fxq 'cutit-rn-smoke'; then
@@ -468,7 +434,7 @@ jobs:
             # Cùng AVD dùng riêng trên runner, không snapshot/cấu hình thiết bị khác.
             boot_avd -wipe-data
             preflight_status=0
-            CUTIT_MIC_PREFLIGHT_ATTEMPT=2 PYTHONPATH="$RUNNER_TEMP/cutit-rn-grpc-proto" "$grpc_python" .github/rn-android/virtual-mic.py preflight || preflight_status=$?
+            CUTIT_MIC_PREFLIGHT_ATTEMPT=2 timeout 7m node apps/mobile/scripts/emulator-smoke.mjs --preflight-mic || preflight_status=$?
           fi
           if [[ "$preflight_status" == 43 ]]; then
             # App fixture đã được dọn sạch, có thể lấy bằng chứng từ smoke chính một lần.
@@ -509,7 +475,7 @@ jobs:
           ) &
           probe_pid=$!
           set +e
-          PYTHONPATH="$RUNNER_TEMP/cutit-rn-grpc-proto" "$RUNNER_TEMP/cutit-rn-grpc-venv/bin/python" .github/rn-android/virtual-mic.py smoke
+          timeout 39m node apps/mobile/scripts/emulator-smoke.mjs
           smoke_exit=$?
           set -e
           kill "$probe_pid" 2>/dev/null || true
@@ -544,7 +510,7 @@ jobs:
           else
             echo 'Không có file probe.'
           fi
-          echo '--- Chỉ số log emulator (không in token/metadata gRPC) ---'
+          echo '--- Chỉ số log emulator ---'
           if [[ -f "$RUNNER_TEMP/cutit-rn-emulator.log" ]]; then
             printf 'pulseInitErrors=%s\n' "$(grep -Ec 'Could not init .*pa.*audio driver' "$RUNNER_TEMP/cutit-rn-emulator.log" || true)"
           fi
@@ -572,7 +538,7 @@ jobs:
       - name: Smoke gọi thoại
         if: ${{ always() && steps.avd.outcome == 'success' }}
         timeout-minutes: 10
-        run: PYTHONPATH="$RUNNER_TEMP/cutit-rn-grpc-proto" "$RUNNER_TEMP/cutit-rn-grpc-venv/bin/python" .github/rn-android/virtual-mic.py call
+        run: timeout 9m node apps/mobile/scripts/call-smoke.mjs
 
       - name: Chốt bắt buộc mic preflight
         if: ${{ always() && steps.avd.outcome == 'success' }}
