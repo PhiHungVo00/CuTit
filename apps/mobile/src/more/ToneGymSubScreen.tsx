@@ -1,4 +1,5 @@
 import { playSample } from '../audio/playSample';
+import { playSfx } from '../audio/appAudio';
 /**
  * Màn Phòng thanh điệu (`/phong-thanh`) — dựng theo web `ToneGymScreen.tsx`
  * (`apps/mfe-speech-lab/src/gym/`, `packages/ui/src/cu/cu-start.css`)
@@ -64,6 +65,7 @@ function MinimalPairs({ seed, sets, revision }: { seed: number; sets: readonly T
   const choose = (tone: ToneId) => {
     if (chosen !== null || contentRevision() !== revision) return;
     setChosen(tone);
+    playSfx(tone === q.answer ? 'dung' : 'sai');
     recordGymListen(q.answer, tone === q.answer);
   };
 
@@ -198,6 +200,7 @@ function CatchTone({ seed, sets, revision }: { seed: number; sets: readonly Tone
     answeredItem.current = i;
     const ok = tone === item.tone;
     setAnswer({ tone, ok });
+    playSfx(ok ? 'dung' : 'sai');
     if (ok) setCorrect(c => c + 1);
     recordGymListen(item.tone, ok);
     setLimit(l => nextTimeLimit(l, ok));
