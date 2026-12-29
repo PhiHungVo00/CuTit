@@ -47,9 +47,11 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
 
   #if DEBUG && targetEnvironment(simulator)
   // Chỉ quan sát UIKit thật của tài khoản thử được XCUITest bật trên Simulator.
-  // Không đọc nội dung text, độ dài, selection, AX tree, token hay tên tài khoản.
+  // Không ghi nội dung text, độ dài, selection, AX tree, token hay tên tài khoản. Bước đổi
+  // chỉ có ba mã: nối thêm một ký tự, bớt chữ, hoặc chữ bị thay bằng nội dung khác.
   private let authLog = Logger(subsystem: "vn.edu.uit.becutit.rn.smoke", category: "auth-input")
   private weak var lastAuthField: UITextField?
+  private var lastAuthText: [ObjectIdentifier: String] = [:]
   private var registrationKeyboardProof: SmokeRegistrationKeyboardProof?
 
   private func installAuthInputDiagnostics() {
@@ -76,7 +78,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     return nil
   }
 
-  private func traceAuthField(_ field: UITextField, event: String) {
+  private func traceAuthField(_ field: UITextField, event: String, step: String = "none") {
     guard let kind = authFieldKind(field) else { return }
     let content: String
     if field.textContentType == .username {
@@ -88,7 +90,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     } else {
       content = "other"
     }
-    authLog.log("SMOKE_IOS_INPUT \(kind, privacy: .public) \(event, privacy: .public) first=\(String(field.isFirstResponder), privacy: .public) secure=\(String(field.isSecureTextEntry), privacy: .public) nonempty=\(String(field.hasText), privacy: .public) content=\(content, privacy: .public)")
+    authLog.log("SMOKE_IOS_INPUT \(kind, privacy: .public) \(event, privacy: .public) first=\(String(field.isFirstResponder), privacy: .public) secure=\(String(field.isSecureTextEntry), privacy: .public) nonempty=\(String(field.hasText), privacy: .public) content=\(content, privacy: .public) step=\(step, privacy: .public)")
   }
 
   private func clearRegistrationKeyboardProof() {
@@ -110,8 +112,14 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
   }
 
   @objc private func authInputChange(_ notification: Notification) {
-    guard let field = notification.object as? UITextField else { return }
-    traceAuthField(field, event: "change")
+    guard let field = notification.object as? UITextField, authFieldKind(field) != nil else { return }
+    // So với lần đổi trước, chỉ trong bộ nhớ của app Debug Simulator dùng tài khoản thử.
+    let before = lastAuthText[ObjectIdentifier(field)] ?? ""
+    let now = field.text ?? ""
+    lastAuthText[ObjectIdentifier(field)] = now
+    let step = now.hasPrefix(before) && now.count == before.count + 1 ? "append"
+      : before.hasPrefix(now) && now.count < before.count ? "shrink" : "replaced"
+    traceAuthField(field, event: "change", step: step)
   }
 
   @objc private func authKeyboardShow(_ notification: Notification) {
