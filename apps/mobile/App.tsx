@@ -8,8 +8,7 @@ import { startAccountSync } from './src/sync/syncEngine';
  * @format
  */
 
-import { useCallback, useEffect, useRef, useState } from 'react';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   AppState,
   BackHandler,
@@ -44,13 +43,13 @@ import { TestOutScreen } from './src/lesson/TestOutScreen';
 import { startStudyReminders } from './src/lesson/studyReminders';
 import { useStudyTimer } from './src/lesson/useStudyTimer';
 import { useLearningReady } from './src/lesson/learningStore';
+import { useHomeIntro } from './src/shell/useHomeIntro';
 import { PracticeScreen } from './src/practice/PracticeScreen';
 import { ProfileScreen } from './src/profile/ProfileScreen';
 import { CallScreen } from './src/screens/CallScreen';
 import { TutorCallScreen } from './src/screens/TutorCallScreen';
 import { CameraStudyPage } from './src/more/CameraStudyPage';
 import { isDeletingAccount, resumeDeleteCleanup } from './src/auth/deleteAccount';
-import { onAccountLocked } from './src/auth/session';
 import { HomeScreen, type SubScreen } from './src/screens/HomeScreen';
 import { LoginScreen } from './src/screens/LoginScreen';
 import { RecordScreen } from './src/screens/RecordScreen';
@@ -58,18 +57,20 @@ import { RemoteScreen } from './src/screens/RemoteScreen';
 import { deepLinkRoute } from './src/shell/deepLink';
 import { PushBanner } from './src/push/PushPromptCard';
 import { openAnnouncementFromDeepLink, startPushWiring } from './src/push/pushWiring';
+import { AccountNotice, useAccountNotice } from './src/shell/AccountNotice';
+import { ScreenErrorBoundary } from './src/shell/ScreenErrorBoundary';
 import { ServiceNotice } from './src/shell/ServiceNotice';
 import { setUpdatePath, startUpdates } from './src/update/start';
 import { UpdateLayer } from './src/update/UpdateLayer';
 import { TabBar, type TabId } from './src/shell/TabBar';
 import { TabStudyBar } from './src/shell/TabStudyBar';
-import { introSteps, TourOverlay, WelcomeSheet } from './src/shell/WelcomeIntro';
+import { TourOverlay, WelcomeSheet } from './src/shell/WelcomeIntro';
 import { socialCallMessages } from './src/i18n/social';
 import { spotlightMessages } from './src/i18n/shell';
 import { useUiLanguage } from './src/i18n';
 import { theme } from './src/theme';
+import { AppAlertHost } from './src/ui/AppAlertHost';
 
-const WELCOME_KEY = 'cutit_rn_welcome_seen';
 const LEGACY_ROUTES: Record<string, string> = {
   '/tuy-chinh': '/cai-dat',
   '/kham-pha': '/luyen-tap-chung',
@@ -110,6 +111,11 @@ const MORE_ROUTE_TABS: Record<string, TabId> = {
   '/on-tap/nhiem-vu': 'luyen-tap',
 };
 
+/** Bọc riêng để lỗi khi dựng màn rơi vào ScreenErrorBoundary, không làm tắt app. */
+function ScreenView({ render }: { render: () => ReactNode }) {
+  return render();
+}
+
 function applyDarkStatusBar() {
   if (Platform.OS === 'android') {
     StatusBar.setBarStyle('dark-content', false);
@@ -131,7 +137,9 @@ function App() {
 }
 
 function AppContent() {
-  const safeAreaInsets = useSafeAreaInsets();
+  const screenInsets = useSafeAreaInsets();
+  const { notice, clear: clearNotice, banner } = useAccountNotice();
+  const safeAreaInsets = banner ? { ...screenInsets, top: 0 } : screenInsets;
   const tsp = spotlightMessages.useT();
   const tc = socialCallMessages.useT();
   const lang = useUiLanguage();
@@ -141,10 +149,6 @@ function AppContent() {
   const [activeTab, setActiveTab] = useState<TabId>('hoc');
   const [subScreen, setSubScreen] = useState<SubScreen | null>(null);
   const [routeStack, setRouteStack] = useState<string[]>([]);
-  const [tour, setTour] = useState<number>();
-  const [welcome, setWelcome] = useState(false);
-  const [welcomeSeen, setWelcomeSeen] = useState<boolean>();
-  const [bubbleDismissed, setBubbleDismissed] = useState(false);
 
   const activeRoute = routeStack.length > 0 ? routeStack[routeStack.length - 1] : null;
   const currentRoutePath = activeRoute ?? (activeTab === 'hoc' ? '/' : activeTab === 'luyen-tap' ? '/luyen-tap-chung' : activeTab === 'cu-tit' ? '/hoi-thoai' : activeTab === 'ban-be' ? '/ban-be' : '/ho-so');
@@ -159,27 +163,11 @@ function AppContent() {
   const totalXp = getTotalXp(learning.xpByDay);
   const streak = getCurrentStreak(learning.xpByDay, new Date(), learning.frozenDays);
 
-  useEffect(() => {
-    let active = true;
-    void AsyncStorage.getItem(WELCOME_KEY).then(value => {
-      if (active) setWelcomeSeen(Boolean(value));
-    }).catch(() => { if (active) setWelcomeSeen(true); });
-    return () => { active = false; };
-  }, []);
-
-  useEffect(() => {
-    if (learningReady && welcomeSeen === false && bubbleDismissed && !learning.lessonsDone && !learning.attempts.length &&
-        !totalXp && activeTab === 'hoc' && !activeRoute && !subScreen) {
-      setWelcome(true);
-    }
-  }, [learningReady, welcomeSeen, bubbleDismissed, learning.lessonsDone, learning.attempts.length, totalXp, activeTab, activeRoute, subScreen]);
-
-  const markWelcome = useCallback(() => {
-    setWelcome(false);
-    setWelcomeSeen(true);
-    setBubbleDismissed(true);
-    void AsyncStorage.setItem(WELCOME_KEY, '1').catch(() => undefined);
-  }, []);
+  const { welcome, tour, bubble, setTour, startTour, replayTour, leaveWelcome, finishTour, closeBubble } = useHomeIntro({
+    ready: learningReady,
+    hasProgress: Boolean(learning.lessonsDone || learning.attempts.length || totalXp),
+    onHome: activeTab === 'hoc' && !activeRoute && !subScreen,
+  });
 
   const popRoute = useCallback(() => {
     if (isDeletingAccount()) return;
@@ -194,10 +182,7 @@ function AppContent() {
     route = query ? `${path}?${query}` : path;
     const tabTarget = TAB_ROUTES[path];
     if (tabTarget) {
-      if (route === '/?learnerTour=1') {
-        markWelcome();
-        setTour(0);
-      }
+      if (route === '/?learnerTour=1') replayTour();
       setRouteStack([]);
       setSubScreen(null);
       setActiveTab(tabTarget);
@@ -221,7 +206,7 @@ function AppContent() {
       setSubScreen(null);
       setRouteStack(previous => previous.at(-1) === '/cai-dat' ? previous : [...previous, '/cai-dat']);
     }
-  }, [markWelcome]);
+  }, [replayTour]);
 
   useEffect(() => {
     let active = true;
@@ -246,8 +231,6 @@ function AppContent() {
   const replaceRoute = useCallback((route: string) => {
     setRouteStack(previous => [...previous.slice(0, -1), route]);
   }, []);
-
-  useEffect(() => onAccountLocked(() => openRoute('/tai-khoan-bi-khoa')), [openRoute]);
 
   useEffect(() => {
     let alive = true;
@@ -311,7 +294,7 @@ function AppContent() {
       () => {
         if (isDeletingAccount()) return true;
         if (tour !== undefined) {
-          setTour(undefined);
+          finishTour();
           return true;
         }
         if (routeStack.length > 0) {
@@ -331,7 +314,7 @@ function AppContent() {
     );
 
     return () => subscription.remove();
-  }, [activeTab, subScreen, routeStack.length, tour]);
+  }, [activeTab, finishTour, subScreen, routeStack.length, tour]);
 
   const renderSubScreen = (current: SubScreen) => {
     switch (current) {
@@ -351,8 +334,8 @@ function AppContent() {
       case 'hoc':
         return (
           <HomeScreen
-            showBubble={!bubbleDismissed && welcomeSeen !== true}
-            onDismissBubble={() => setBubbleDismissed(true)}
+            bubble={bubble}
+            onDismissBubble={closeBubble}
             onOpenRoute={openRoute}
             onAskCuTit={() => setActiveTab('cu-tit')}
           />
@@ -482,7 +465,7 @@ function AppContent() {
           <View style={styles.tabContent}>
             {MoreComponent ? <MoreComponent key={activeRoute} {...routeProps} /> :
               socialRoute ? <SocialRoutes key={path} {...routeProps} route={path} /> :
-                <LoginScreen key={activeRoute} open={openRoute} onBack={popRoute}
+                <LoginScreen key={activeRoute} open={openRoute} onBack={popRoute} onDone={() => openRoute('/ho-so')}
                   initialTab={activeRoute.endsWith('tab=dang-ky') ? 'register' : 'login'} />}
           </View>
           {!focused && <TabBar
@@ -581,18 +564,20 @@ function AppContent() {
         active={activeTab}
         onSelect={selectTab}
         bottomInset={safeAreaInsets.bottom}
-        highlightedTab={tour === undefined ? undefined : introSteps[tour].tab}
       />
-      {welcome && <WelcomeSheet bottomInset={safeAreaInsets.bottom} start={() => { markWelcome(); setTour(0); }}
-        open={path => { markWelcome(); openRoute(path); }} />}
-      {tour !== undefined && <TourOverlay step={tour} bottomInset={safeAreaInsets.bottom} change={setTour}
-        finish={() => setTour(undefined)} open={path => { setTour(undefined); openRoute(path); }} />}
+      {welcome && <WelcomeSheet bottomInset={safeAreaInsets.bottom} start={startTour}
+        open={path => { leaveWelcome(); openRoute(path); }} />}
+      {tour !== undefined && <TourOverlay step={tour} topInset={safeAreaInsets.top} bottomInset={safeAreaInsets.bottom} change={setTour}
+        finish={finishTour} open={path => { finishTour(); openRoute(path); }} />}
     </View>
   );
   };
 
   return <>
-    {renderScreen()}
+    <AccountNotice notice={notice} clear={clearNotice} path={currentRoutePath} open={openRoute} topInset={screenInsets.top} />
+    <ScreenErrorBoundary resetKey={currentRoutePath} onReport={() => openRoute('/gop-y')}>
+      <ScreenView render={renderScreen} />
+    </ScreenErrorBoundary>
     <PushBanner topInset={safeAreaInsets.top} onOpen={openRoute} />
     {photoStudy && <Modal visible animationType="none" onRequestClose={() => setPhotoStudy(false)}>
       <View style={[styles.container, { paddingTop: safeAreaInsets.top, paddingBottom: safeAreaInsets.bottom }]}>
@@ -650,6 +635,7 @@ function AppContent() {
         }
       />
     </Modal>}
+    <AppAlertHost open={route => { setPhotoStudy(false); openRoute(route); }} />
   </>;
 }
 
