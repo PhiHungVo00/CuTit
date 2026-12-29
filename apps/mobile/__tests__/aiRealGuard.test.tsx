@@ -9,6 +9,7 @@ const mockRequest = jest.fn();
 const mockPhoto = jest.fn(async () => ({ base64: Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(200, 7)]).toString('base64'), uri: 'file:///fixture.jpg' }));
 const mockCompleteLesson = jest.fn(() => ({ xp: 10 }));
 const mockAddCard = jest.fn();
+const mockCelebrate = jest.fn();
 const mockGetUserToken = jest.fn(async () => 'test-only-owner-token');
 
 jest.mock('react-native', () => ({
@@ -49,6 +50,10 @@ jest.mock('../src/lesson/learningStore', () => ({
   useLearningState: () => ({ srs: {} }),
   completeLesson: (...args: []) => mockCompleteLesson(...args),
   addCard: (...args: []) => mockAddCard(...args),
+}));
+jest.mock('../src/lesson/answerFeedback', () => ({
+  currentStreak: () => 3,
+  celebrateFinish: (...args: unknown[]) => mockCelebrate(...args),
 }));
 jest.mock('../src/ui/CuIcon', () => ({ CuIcon: 'CuIcon' }));
 jest.mock('../src/chat/ChatIcon', () => ({ ChatIcon: 'ChatIcon' }));
@@ -153,12 +158,13 @@ test('roleplay excludes failed/mock history and counts only a subsequent true pr
   expect(renderedTexts()).toContain('Sửa thật');
   await act(async () => { byId('roleplay-finish').props.onPress(); });
   expect(mockCompleteLesson).toHaveBeenCalledWith('test-lesson', { total: scenario.tasks.length, firstTryCorrect: 1 });
-  expect(renderedTexts()).toContain('Nhãn thật');
-  expect(renderedTexts()).not.toContain('Nhãn giả');
+  expect(mockCelebrate).toHaveBeenCalledWith(3);
+  expect(renderedTexts()).toContain('nhãn thật');
+  expect(renderedTexts()).not.toContain('nhãn giả');
   const review = buttonWithText(conversationMessages.t('addToReview'));
   expect(review).toHaveLength(2);
   await act(async () => { review[1].props.onPress(); });
-  expect(mockAddCard).toHaveBeenCalledWith({ itemRef: 'word:Nhãn thật', front: 'Nhãn thật', back: 'real', source: 'roleplay' });
+  expect(mockAddCard).toHaveBeenCalledWith({ itemRef: 'conv:word:nhãn thật', front: 'nhãn thật', back: 'real', source: 'conversation' });
 });
 
 async function camera() {

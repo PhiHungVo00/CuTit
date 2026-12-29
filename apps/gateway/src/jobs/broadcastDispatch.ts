@@ -5,7 +5,9 @@ import { nextBroadcastDueAt, processDueBroadcasts } from '../services/push/broad
 
 // Nhỏ hơn giới hạn 32-bit signed int của setTimeout (~24,8 ngày) để không bị tràn về 1ms với lịch hẹn tối đa 30 ngày.
 const MAX_TIMEOUT_MS = 24 * 24 * 3600_000;
-const DISABLED_BACKOFF_MS = 30_000;
+// Công tắc tắt: bật lại ở trang quản trị sẽ `wake()` ngay, mốc này chỉ là lưới đỡ. Neon ngủ sau 5 phút rảnh nên
+// thử lại mỗi 30 giây sẽ giữ cơ sở dữ liệu thức suốt lúc tắt.
+const DISABLED_BACKOFF_MS = 30 * 60_000;
 const ERROR_BACKOFF_MS = 30_000;
 const MORE_DUE_DELAY_MS = 50;
 
@@ -30,7 +32,7 @@ export interface BroadcastDispatchJob {
  * Job gửi thông báo đẩy hàng loạt theo mẫu ngủ khi rảnh của `contentJobs`:
  * - Khi khởi động nạp mốc đến hạn kế tiếp một lần (đồng thời phục hồi lô `sending` bị gián đoạn sau restart).
  * - Chỉ đặt một `setTimeout` tới mốc đến hạn kế tiếp; không còn việc thì không hẹn giờ và không truy vấn DB.
- * - Được đánh thức qua `wake()` / `kick()` khi xác nhận gửi ngay hoặc hẹn giờ gửi.
+ * - Được đánh thức qua `wake()` / `kick()` khi xác nhận gửi ngay, hẹn giờ gửi hoặc chủ app bật lại công tắc thông báo.
  * - Dọn sổ giao hàng cũ (`purgeOldBroadcastDeliveries`) chạy ké lượt `hourlyPurge` trong `app.ts`, không tự đánh thức DB.
  */
 export function createBroadcastDispatchJob(o: BroadcastDispatchJobOptions): BroadcastDispatchJob {
@@ -111,7 +113,7 @@ export function createBroadcastDispatchJob(o: BroadcastDispatchJobOptions): Broa
               // Còn chiến dịch đến hạn (vd. vượt limit(5) hoặc cờ vừa tắt giữa chừng)
               mayHaveWork = true;
               nextDueMs = nextDue.getTime();
-              nextDelayMs = processed > 0 ? MORE_DUE_DELAY_MS : DISABLED_BACKOFF_MS;
+              nextDelayMs = processed > 0 ? MORE_DUE_DELAY_MS : ERROR_BACKOFF_MS;
             } else {
               mayHaveWork = false;
               nextDueMs = nextDue ? nextDue.getTime() : null;
