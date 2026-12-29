@@ -1,4 +1,5 @@
 import { useReduceMotion } from '../more/deviceSettings';
+import { playSfx } from '../audio/appAudio';
 import { playSample } from '../audio/playSample';
 import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import {
@@ -458,7 +459,10 @@ function ChatSessionScreen({
   onCall,
   capturePhoto,
   onPhotoStudy,
-  onListen = (text, slow) => void playSample(text, { slow, baseRate: 1 }),
+  onListen = (text, slow) => {
+    playSfx('cutit_noi');
+    void playSample(text, { slow, baseRate: 1 });
+  },
 }: ChatScreenProps & { chat: ReturnType<typeof useConversation> }) {
   const t = conversationMessages.useT();
   const lang = useUiLanguage();

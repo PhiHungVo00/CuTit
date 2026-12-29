@@ -16,6 +16,7 @@ import { pathFullMessages } from '../i18n/lesson';
 import { useUiLanguage } from '../i18n';
 import { theme } from '../theme';
 import { CuIcon } from '../ui/CuIcon';
+import { celebrateFinish, currentStreak } from './answerFeedback';
 import {
   nextLessonAfter,
   toneName,
@@ -246,7 +247,9 @@ export function LessonScreen({
     }
     const quest = DAILY_QUEST_PREVIEW && unit.reviewed && !isIntroUnit(unit) && !lesson.roleplay
       ? { unitId: unit.id } : undefined;
+    const streakBefore = currentStreak();
     const saved = completeLesson(lessonId, outcome, undefined, quest);
+    celebrateFinish(streakBefore);
     setResult({ ...outcome, ...saved });
   };
 

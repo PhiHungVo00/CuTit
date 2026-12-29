@@ -4,7 +4,7 @@
  * câu sai quay lại cuối phiên và lưu lỗi/thẻ SM-2 vào `learningStore`.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, Vibration, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useDeviceSettings, useDeviceSettingsReady } from '../more/deviceSettings';
 import { getSpeechPreferences, stopSample, type Dialect } from '../audio/playSample';
 import { useUiLanguage } from '../i18n';
@@ -192,7 +192,6 @@ export function SessionRunner({
       return;
     }
     if (!r.correct && r.tone) weakTones.current.add(r.tone);
-    if (settings.haptics) Vibration.vibrate(r.correct ? 25 : 45);
     recordLearningAttempt({
       skill: entry.ref.type,
       itemRef: `path:${r.key}`,
