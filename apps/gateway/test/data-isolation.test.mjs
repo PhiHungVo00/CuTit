@@ -201,6 +201,8 @@ async function seed() {
     reporterId: w.c.userId, reportedUserId: w.b.userId, conversationId: w.dm, reason: 'spam', snapshot: [], status: 'actioned', action: 'warn', resolvedAt: new Date()
   });
 
+  [{ id: w.notice }] = await db.insert(schema.profileNotices).values({ userId: w.b.userId, target: 'name', kind: 'change', reason: 'other' }).returning({ id: schema.profileNotices.id });
+
   // chat của a và e
   w.dmAE = ok(await send(w.a, 'POST', '/v1/chat/conversations', { peerFriendshipId: w.ae })).id;
   await say(w.e, w.dmAE, 'chao An');
@@ -311,6 +313,8 @@ const CASES = [
   own('DELETE /v1/me/avatar', 204),
   own('GET /v1/me/identities', 200),
   own('GET /v1/me/export', 200, { check: (r) => assert.equal(r.account.id, w.a.userId), why: 'gom mọi bảng của người gọi (account-export.test.mjs kiểm từng bảng)' }),
+  own('GET /v1/me/profile-notices', 200, { check: (r) => assert.deepEqual(r.items, []) }),
+  deny('POST /v1/me/profile-notices/:id/dismiss', { p: () => ({ id: w.notice }), owner: ['b', 204, true] }),
   own('GET /v1/feedback/mine', 200, { check: (r) => assert.deepEqual(r.items, []) }),
   own('GET /v1/feedback/mine/unread-count', 200, { check: (r) => assert.equal(r.count, 0) }),
   own('POST /v1/feedback', 200, { form: () => form({ meta: JSON.stringify(feedbackMeta('gop y cua nguoi la')) }) }),
