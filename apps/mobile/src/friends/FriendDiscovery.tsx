@@ -25,10 +25,13 @@ const without = <T,>(all: Record<string, T>, id: string) => {
   return rest;
 };
 
-/** `quiet` (tab Bạn bè): hỏi điều kiện trước, lỗi thì ẩn vì tab còn nội dung khác. */
-export function FriendDiscovery({ quiet = false, onFriendsChanged }: { quiet?: boolean; onFriendsChanged?: () => void }) {
+/**
+ * Màn Thêm bạn hiện cả hai mục. Tab Bạn bè hiện riêng từng mục (`only`): hỏi điều kiện trước, lỗi thì ẩn vì tab còn nội
+ * dung khác. `revision` đổi thì tải lại (vừa có bạn mới ở chỗ khác trên màn).
+ */
+export function FriendDiscovery({ only, revision = 0, onFriendsChanged }: { only?: 'requests' | 'suggestions'; revision?: number; onFriendsChanged?: () => void }) {
   const t = friendDiscoveryMessages.useT();
-  const [requests, setRequests] = useState<FriendRequest[]>([]);
+  const [requests, setRequests] = useState<FriendRequest[] | null>(null);
   const [people, setPeople] = useState<FriendSuggestion[]>([]);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -44,25 +47,29 @@ export function FriendDiscovery({ quiet = false, onFriendsChanged }: { quiet?: b
     lifetime.current = controller;
     running.current.clear();
     setFailed(false);
-    setRequests([]);
+    setRequests(null);
     setPeople([]);
     setMarks({});
     setError('');
     const load = async () => {
-      if (quiet) {
+      if (only) {
         const me = await social.getSocialMe(signal);
         if (me.ineligible && me.ineligible !== 'minor' && me.ineligible !== 'age_unknown') return;
       }
       if (signal.aborted) return;
-      social.listFriendRequests(signal).then(
-        result => { if (!signal.aborted) setRequests(result.requests); },
-        () => { if (!signal.aborted) setFailed(true); },
-      );
+      if (only !== 'suggestions') {
+        social.listFriendRequests(signal).then(
+          result => { if (!signal.aborted) setRequests(result.requests); },
+          () => { if (!signal.aborted) setFailed(true); },
+        );
+      }
       // Gateway cũ chưa có, hoặc chủ app tắt: im lặng, màn vẫn dùng được
-      social.listFriendSuggestions(signal).then(
-        result => { if (!signal.aborted) setPeople(result.suggestions); },
-        () => {},
-      );
+      if (only !== 'requests') {
+        social.listFriendSuggestions(signal).then(
+          result => { if (!signal.aborted) setPeople(result.suggestions); },
+          () => {},
+        );
+      }
     };
     load().catch(() => {});
     const off = session.onUserChange(() => {
@@ -73,7 +80,7 @@ export function FriendDiscovery({ quiet = false, onFriendsChanged }: { quiet?: b
       controller.abort();
       off();
     };
-  }, [attempt, quiet]);
+  }, [attempt, only, revision]);
 
   /** Khóa riêng từng hàng: chạm hai lần chỉ gửi một, còn hàng khác vẫn bấm được */
   const act = async (id: string, work: (signal: AbortSignal) => Promise<Mark | 'remove'>) => {
@@ -84,7 +91,7 @@ export function FriendDiscovery({ quiet = false, onFriendsChanged }: { quiet?: b
     setError('');
     const remove = () => {
       setPeople(list => list.filter(p => p.id !== id));
-      setRequests(list => list.filter(r => r.id !== id));
+      setRequests(list => list && list.filter(r => r.id !== id));
     };
     try {
       const result = await work(signal);
@@ -117,7 +124,7 @@ export function FriendDiscovery({ quiet = false, onFriendsChanged }: { quiet?: b
 
   return (
     <>
-      {failed && !quiet ? (
+      {failed && !only ? (
         <SettingPaper>
           <Text accessibilityRole="alert" style={styles.error}>{t('failed')}</Text>
           <QuietButton fullWidth label={t('retry')} onPress={() => setAttempt(n => n + 1)} />
@@ -126,7 +133,8 @@ export function FriendDiscovery({ quiet = false, onFriendsChanged }: { quiet?: b
       {error ? (
         <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.error}>{error}</Text>
       ) : null}
-      {requests.length > 0 ? (
+      {!only && !failed && requests?.length === 0 ? <Text style={styles.note}>{t('none')}</Text> : null}
+      {requests?.length ? (
         <SettingPaper>
           <Text testID="friend-requests-title" accessibilityRole="header" style={styles.title}>{t('requests')}</Text>
           {requests.map(r => (
