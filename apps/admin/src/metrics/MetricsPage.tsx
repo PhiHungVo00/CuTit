@@ -226,8 +226,6 @@ export function MetricsPage({ client }: { client: AdminClient }) {
               </dl>
             </section>
 
-            {data.appClients30d ? <AppClientsSection rows={data.appClients30d} /> : null}
-
             <section className="ops-block" aria-labelledby="metrics-storage-h">
               <h3 id="metrics-storage-h"><OpsGlyph name="book" />{t('metricsSectionStorage')}</h3>
               <dl className="ctx">
@@ -243,6 +241,8 @@ export function MetricsPage({ client }: { client: AdminClient }) {
                 {row(t('metricsStoragePendingDeletes'), fmt(data.storage.pendingBlobDeletions))}
               </dl>
             </section>
+
+            {data.appClients30d ? <AppClientsSection rows={data.appClients30d} /> : null}
 
             <section className="ops-block metrics-wide" aria-labelledby="metrics-ai-h">
               <h3 id="metrics-ai-h"><OpsGlyph name="chart" />{t('metricsSectionAi')}</h3>

@@ -181,7 +181,7 @@ describe('UsersPage', () => {
     api.user.mockResolvedValueOnce(full as never);
     view(api);
     await open();
-    const apps = (await screen.findByText('Đang dùng')).nextElementSibling!.textContent!;
+    const apps = (await screen.findByText('App đang dùng')).nextElementSibling!.textContent!;
     expect(apps).toContain('App React Native, 2.0.1');
     expect(apps).toContain('build 7');
     expect(apps).toContain('Chưa rõ (lần cuối');
@@ -189,7 +189,7 @@ describe('UsersPage', () => {
     view();
     await open();
     await screen.findByText('Mã người dùng');
-    expect(screen.queryByText('Đang dùng')).toBeNull();
+    expect(screen.queryByText('App đang dùng')).toBeNull();
     expect(screen.queryByText('Ảnh đại diện')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Gỡ ảnh đại diện' })).toBeNull();
   });
