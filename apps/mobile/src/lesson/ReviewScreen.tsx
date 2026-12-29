@@ -16,6 +16,7 @@ import { pathFullMessages } from '../i18n/lesson';
 import { useUiLanguage } from '../i18n';
 import { theme } from '../theme';
 import { CuIcon } from '../ui/CuIcon';
+import { answerFeedback, celebrateFinish, currentStreak } from './answerFeedback';
 import { mistakeRefs, toneDrill } from './buildExercise';
 import { getTone, type ExerciseRef } from './contentData';
 import {
@@ -86,9 +87,14 @@ function CardReview({
     stopSample();
     if (index + 1 >= cards.length) {
       const gained = onReviewed ? 0 : reviewXp(nextRemembered);
+      const streakBefore = currentStreak();
       if (onReviewed) onReviewed();
       else addXp(gained);
+      celebrateFinish(streakBefore);
       setXp(gained);
+    } else {
+      // Câu cuối nhường tiếng hoàn thành ở trên.
+      answerFeedback(q >= 3);
     }
     setIndex(index + 1);
   };
@@ -260,7 +266,11 @@ export function ReviewScreen({
           onFinish={outcome => {
             // xp = 0: mọi câu đều bị bỏ qua (loại bài đang tắt) => không cộng, không ăn mừng.
             const xp = lessonXp(outcome);
-            if (xp) addXp(xp);
+            if (xp) {
+              const streakBefore = currentStreak();
+              addXp(xp);
+              celebrateFinish(streakBefore);
+            }
             setMode({ kind: 'practiceDone', xp });
           }}
         />

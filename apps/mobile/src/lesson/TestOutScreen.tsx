@@ -6,6 +6,7 @@ import { settingsFullMessages } from '../i18n/learner';
 import { useUiLanguage } from '../i18n';
 import { theme } from '../theme';
 import { CuIcon } from '../ui/CuIcon';
+import { answerFeedback, celebrateFinish, currentStreak } from './answerFeedback';
 import { getCourse, testOutSupported } from './contentData';
 import { finishTestOut, loadLessonDraft, saveLessonDraft } from './learningStore';
 import { refKey, resumePending, summarizeSession, validLegacyTestSeed, type SessionState } from './lessonSession';
@@ -77,7 +78,11 @@ export function TestOutScreen({ unitId, onBack, onOpen }: {
         const complete = expected > 0 && outcome.total === expected;
         const accuracy = expected > 0 ? outcome.firstTryCorrect / expected : 0;
         const passed = complete && accuracy >= PASS;
+        const streakBefore = currentStreak();
         const xp = finishTestOut(unitId, passed);
+        // Vượt lại unit đã vượt không cộng XP nên cũng không ăn mừng lần nữa.
+        if (!passed) answerFeedback(false);
+        else if (xp > 0) celebrateFinish(streakBefore);
         setPhase({ kind: 'result', complete, passed, xp, pct: Math.round(accuracy * 100) });
       }} />;
   }
