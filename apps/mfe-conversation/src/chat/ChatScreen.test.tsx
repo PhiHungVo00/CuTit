@@ -1,3 +1,4 @@
+import './chatOwner.fixture';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
@@ -16,8 +17,8 @@ const hist = vi.hoisted(() => ({
 }));
 vi.mock('@vietlearning/shared/audio', () => ({ playSfx: vi.fn() }));
 vi.mock('@vietlearning/native', () => ({ canOpenAppSettings: () => false, openAppSettings: vi.fn(), capturePhoto: vi.fn(), getDeviceSpeech: () => ({ speak: vi.fn().mockResolvedValue(undefined), stop: vi.fn().mockResolvedValue(undefined) }) }));
-vi.mock('@vietlearning/state/chat-history', () => hist);
-vi.mock('./chatClient', async (orig) => ({ ...(await orig<typeof import('./chatClient')>()), sendTurn, summarizeConversation: vi.fn() }));
+vi.mock('@vietlearning/state/chat-history', () => ({ forOwner: () => hist }));
+vi.mock('./chatClient', async (orig) => ({ ...(await orig<typeof import('./chatClient')>()), sendTurn }));
 
 import { ChatScreen } from './ChatScreen';
 import { CallScreen } from '../call/CallScreen';
