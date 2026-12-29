@@ -23,3 +23,5 @@ Quản trị đã đủ: 27 công tắc tính năng, hạn mức, trần AI, b�
 - Công tắc cho gợi ý kết bạn do nhánh `claude/goi-y-ket-ban-20261229` tự thêm.
 
 **Cách kiểm:** test Gateway `admin-users`, `feedback`; test trang `UsersPage`, `MetricsPage`; e2e "chủ app thấy người học dùng app nào". Kết quả xem CI của PR.
+
+**Khi gộp:** nhánh `claude/goi-y-ket-ban-20261229` cũng có migration số 0033 (`when` nhỏ hơn). Nhánh kia vào trước thì đổi của nhánh này thành 0034. Nhánh này vào trước thì nhánh kia phải đổi thành 0034 với `when` lớn hơn, nếu không drizzle bỏ qua.
