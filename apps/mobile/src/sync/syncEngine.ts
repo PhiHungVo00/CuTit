@@ -189,6 +189,24 @@ interface Persisted {
   lastSyncAt: string | null;
   replacePending?: boolean;
   signOut?: { userId: string; everywhere: boolean };
+  /** Loại của chủ lần xác nhận gần nhất: dữ liệu của KHÁCH mới được mang sang tài khoản. */
+  ownerKind?: 'guest' | 'account';
+  /** Máy chủ đã gộp khách này vào một tài khoản ở máy khác: dữ liệu đã nằm trên tài khoản, đừng cộng lần hai. */
+  guestMerged?: boolean;
+  /** Người học đã chọn mang dữ liệu của khách sang phiên kế tiếp. Lưu TRƯỚC khi đăng nhập để tắt app giữa chừng vẫn làm nốt. */
+  handover?: Handover;
+  /** Đang mang dữ liệu khách sang: số bài đã học lấy số lớn hơn, không ghi đè số của tài khoản. */
+  mergeCounts?: boolean;
+}
+
+/**
+ * upload: tải lại toàn bộ dữ liệu máy lên chủ mới; replace: bỏ, dùng dữ liệu của tài khoản;
+ * synced: dữ liệu đã được gộp trên máy chủ, chỉ gửi nốt hàng đợi với đúng mã cũ.
+ */
+interface Handover {
+  how: 'upload' | 'replace' | 'synced';
+  /** Tài khoản đã đăng nhập cho lựa chọn này. Phiên khác thì luôn 'upload' để không mất dữ liệu trên máy. */
+  to?: string;
 }
 
 export interface SyncStatus {
@@ -392,10 +410,64 @@ function pristineLearning(learning: LearningState, device: DeviceSettings): bool
     !Object.values(consentsOf(device)).some(Boolean);
 }
 
+/** Tài khoản đang chờ người học trả lời "Khôi phục tài khoản?": chưa gửi hay kéo gì. */
+let heldUser: string | undefined;
+let takeover: Promise<void> | undefined;
+
+async function takeOverLocal(user: { userId: string; kind: 'guest' | 'account' }, revision: number): Promise<void> {
+  applying = true;
+  try {
+    const handover = rec.handover!;
+    const how = handover.to === user.userId ? handover.how : 'upload';
+    // Dấu dùng băng giữ chuỗi mang mã chủ cũ. Đổi trước khi đổi chủ: tắt app ở giữa thì lần sau làm lại được.
+    if (how !== 'replace') {
+      await applySyncedLearningState(current => current.pendingFreezeSpends?.length ? {
+        ...current,
+        pendingFreezeSpends: how === 'synced'
+          ? current.pendingFreezeSpends.map(spend => ({ ...spend, ownerId: user.userId }))
+          : undefined,
+      } : current);
+    }
+    const learning = await waitForLearningHydration();
+    const now = await session.info();
+    if (revision !== ownerRevision || now?.userId !== user.userId || now.kind !== user.kind) throw ownerError();
+    const previous = rec;
+    const device = getDeviceSettings();
+    rec = how === 'synced' ? { ...rec } : freshPersisted();
+    rec.owner = user.userId;
+    rec.ownerKind = user.kind;
+    rec.ownerConflict = rec.signOut = rec.handover = rec.guestMerged = rec.freshUnowned = undefined;
+    rec.ownerStateFingerprint = ownerFingerprint(learning, device);
+    if (how === 'replace') rec.replacePending = true;
+    if (how === 'upload') {
+      rec.mergeCounts = true;
+      const at = new Date().toISOString();
+      for (const day of learning.frozenDays ?? []) {
+        if (DAY_RE.test(day)) pushEvent({ type: 'day.mark', clientEventId: uuid(), at, day, freezeUsed: true });
+      }
+    }
+    if (!(await save())) {
+      rec = previous;
+      throw Object.assign(new Error('Cannot save new owner'), { kind: 'storage-write' });
+    }
+  } finally {
+    applying = false;
+  }
+}
+
 async function confirmedOwner(): Promise<SyncOwner | null> {
   const revision = ownerRevision;
   const user = await session.info();
   if (revision !== ownerRevision) throw ownerError();
+  if (rec.handover) {
+    // Dữ liệu trên máy đang chờ chủ mới: chưa có phiên hoặc chưa trả lời khôi phục thì giữ yên, không báo lỗi.
+    if (!user || user.userId === heldUser) return null;
+    if (user.userId === rec.owner) rec.handover = undefined;
+    else {
+      takeover ??= takeOverLocal(user, revision).finally(() => { takeover = undefined; });
+      await takeover;
+    }
+  }
   if (!user) {
     if (rec.owner) {
       await markOwnerConflict();
@@ -429,6 +501,7 @@ async function confirmedOwner(): Promise<SyncOwner | null> {
     if (user.kind === 'account' && pristine) rec.replacePending = true;
     if (!(await save())) throw Object.assign(new Error('Cannot save sync owner'), { kind: 'storage-write' });
   }
+  rec.ownerKind = user.kind;
   const scope = { userId: user.userId, kind: user.kind, revision };
   await requireOwner(scope, true);
   if (rec.ownerConflict) {
@@ -625,6 +698,12 @@ function schedule(ms: number) {
   }, ms);
 }
 
+function readHandover(value: unknown): Handover | undefined {
+  const h = value as Partial<Handover> | null | undefined;
+  if (h?.how !== 'upload' && h?.how !== 'replace' && h?.how !== 'synced') return undefined;
+  return { how: h.how, to: typeof h.to === 'string' ? h.to : undefined };
+}
+
 function loadAll(): Promise<boolean> {
   if (ready) return Promise.resolve(true);
   loading ??= (async () => {
@@ -659,6 +738,10 @@ function loadAll(): Promise<boolean> {
           replacePending: parsed.replacePending,
           signOut: typeof parsed.signOut?.userId === 'string' && typeof parsed.signOut.everywhere === 'boolean'
             ? parsed.signOut : undefined,
+          ownerKind: parsed.ownerKind === 'guest' || parsed.ownerKind === 'account' ? parsed.ownerKind : undefined,
+          guestMerged: parsed.guestMerged === true ? true : undefined,
+          mergeCounts: parsed.mergeCounts === true ? true : undefined,
+          handover: readHandover(parsed.handover),
         };
       } else {
         rec.freshUnowned = pristineLearning(learning, device) ? true : undefined;
@@ -932,7 +1015,8 @@ async function scan(triggerFlush = true, selected?: SyncOwner, ackedFreezeIds = 
     if (!pushEvent(event)) break;
     changed = true;
   }
-  if (queueProgressScalars(learning, dailyGoalOf(device), at)) changed = true;
+  // Đang gộp thì chờ biết số của tài khoản rồi mới gửi (applySnapshot), nếu không máy ít bài sẽ ghi đè tài khoản nhiều bài.
+  if (!rec.mergeCounts && queueProgressScalars(learning, dailyGoalOf(device), at)) changed = true;
 
   const fingerprint = ownerFingerprint(learning, device);
   if (rec.ownerStateFingerprint !== fingerprint) {
@@ -962,6 +1046,7 @@ async function applySnapshot(snap: ProgressSnapshot, replace: boolean, scope: Sy
     let appliedFreeze = 0;
     let appliedLessonCount = 0;
     let queuedBalance = false;
+    const mergeCounts = !replace && rec.mergeCounts === true;
     let knownAttempts: AttemptCounts = {};
     let knownXp: Record<string, number> = {};
     const priorScalars = rec.progressShadow.scalars;
@@ -1040,6 +1125,8 @@ async function applySnapshot(snap: ProgressSnapshot, replace: boolean, scope: Sy
       // newer work or an unresolved owner-bound event, never a guessed balance.
       appliedFreeze = replace ? ps?.freezes ?? 0 : freezeDelta || queuedBalance || pendingFreezeSpends.length
         ? current.freezes : ps?.freezes ?? current.freezes;
+      // Hai lịch sử khác nhau (khách và tài khoản), nên giữ số băng lớn hơn không làm sống lại băng đã dùng.
+      if (mergeCounts) appliedFreeze = Math.max(current.freezes, ps?.freezes ?? 0);
       appliedLessonCount = replace ? ps?.lessonsDone ?? Object.keys(lessons).length
         : Math.max(current.lessonsDone, ps?.lessonsDone ?? 0);
       // Server không có sổ số bài theo ngày. Không suy ra từ lần hoàn thành cuối,
@@ -1170,10 +1257,17 @@ async function applySnapshot(snap: ProgressSnapshot, replace: boolean, scope: Sy
       // Không đưa lựa chọn mục tiêu mới đang chờ gửi vào bóng như thể đã đồng bộ.
       scalars: progressScalars(shadowLearning, actualGoalDelta ? (serverGoal ?? previousGoal) : desiredGoal),
     };
+    if (mergeCounts) {
+      // Bóng = số thật của tài khoản, để số đã gộp được gửi lên đúng một lần.
+      rec.progressShadow.scalars = JSON.stringify([
+        snap.progressState?.lessonsDone ?? 0, snap.progressState?.freezes ?? 0, serverGoal ?? 10,
+      ]);
+      rec.mergeCounts = undefined;
+    }
     if (!replace) {
       queueConsentChanges(consentsOf(device), CONSENT_KEYS);
       const actualGoal = dailyGoalOf(device);
-      if (actualGoalDelta || actualGoal !== desiredGoal || balanceNeedsQueue) queueProgressScalars(learning, actualGoal);
+      if (mergeCounts || actualGoalDelta || actualGoal !== desiredGoal || balanceNeedsQueue) queueProgressScalars(learning, actualGoal);
     }
     rec.ownerStateFingerprint = ownerFingerprint(learning, device);
     if (!(await save())) throw Object.assign(new Error('Cannot save snapshot shadow'), { kind: 'storage-write' });
@@ -1411,10 +1505,10 @@ export async function requestSignOut(everywhere: boolean): Promise<boolean> {
   if (!(await loadAll()) || switching) throw new Error('Cannot read local sync data');
   const user = await session.info();
   if (!user) {
-    if (rec.owner) await markOwnerConflict();
+    if (rec.owner && !rec.handover) await markOwnerConflict();
     return true;
   }
-  if (!rec.owner && rec.freshUnowned) await confirmedOwner();
+  if (rec.handover || (!rec.owner && rec.freshUnowned)) await confirmedOwner();
   if (rec.owner !== user.userId || (rec.signOut && rec.signOut.userId !== user.userId)) {
     if (rec.owner) await markOwnerConflict();
     lastError = 'sync-owner';
@@ -1471,7 +1565,8 @@ export async function syncNow(): Promise<boolean> {
     throw err;
   }
   if (!user) {
-    if (!(await loadAll()) || !rec.freshUnowned || rec.ownerConflict || rec.owner || rec.outbox.length || rec.failedEvents?.length) {
+    if (!(await loadAll()) || (!rec.handover &&
+        (!rec.freshUnowned || rec.ownerConflict || rec.owner || rec.outbox.length || rec.failedEvents?.length))) {
       lastError = 'sync-owner';
       notify();
       return false;
@@ -1539,6 +1634,8 @@ export async function pullAndReplace(
     }
     // Chỉ đường đổi chủ có chủ đích mới được thay chủ. Lưu đích trước khi kéo.
     rec.owner = user.userId;
+    rec.ownerKind = user.kind;
+    rec.handover = rec.guestMerged = rec.mergeCounts = undefined;
     rec.freshUnowned = undefined;
     rec.ownerConflict = undefined;
     // Chốt ảnh trên máy trước đường thay rõ ràng: khi mất mạng phải tiếp tục đúng đích.
@@ -1566,6 +1663,85 @@ export async function pullAndReplace(
     notify();
     if (rec.outbox.length) schedule(2000);
   }
+}
+
+/** Cách xử lý tiến độ trên máy khi vào một tài khoản có sẵn (cùng nghĩa với web). */
+export type LocalChoice = 'merge' | 'replace';
+
+/** Không tính giây học: bộ đếm chạy cả khi chỉ mở màn, nên máy nào cũng "có tiến độ" sau ít phút (như web). */
+function hasProgress(learning: LearningState): boolean {
+  return Object.keys(learning.srs).length > 0 || learning.attempts.length > 0 || learning.lessonsDone > 0 ||
+    Object.values(learning.xpByDay).some(xp => xp > 0);
+}
+
+type SessionUser = Awaited<ReturnType<typeof session.info>>;
+const mergedElsewhere = () => rec.guestMerged === true || session.blockedReason() === 'merged_elsewhere';
+/** Dữ liệu trên máy là của khách đang dùng, hoặc của khách mà phiên đã mất. */
+const guestOwnsLocal = (user: SessionUser) => rec.owner !== null &&
+  (user ? user.kind === 'guest' && user.userId === rec.owner : rec.ownerKind === 'guest' || mergedElsewhere());
+
+/** Có cần hỏi "gộp hay chỉ dùng tiến độ của tài khoản" trước khi đăng nhập bằng mật khẩu không. */
+export async function needsLocalChoice(): Promise<boolean> {
+  if (!(await loadAll()) || mergedElsewhere()) return false;
+  const user = await session.info();
+  return guestOwnsLocal(user) && hasProgress(await waitForLearningHydration());
+}
+
+/**
+ * Đăng nhập (hoặc đăng ký) khi trên máy có dữ liệu của khách. Phiên đổi sang người khác thì dữ liệu máy đi theo `choice`;
+ * không truyền thì tự chọn: khách đã gộp ở máy khác chỉ gửi nốt, có tiến độ thì mang theo, máy trắng thì lấy của tài khoản.
+ * Lỗi mạng SAU khi đã đăng nhập không ném ra: lựa chọn đã lưu, engine tự làm nốt.
+ */
+export async function signInKeepingLocal<T extends object>(signIn: () => Promise<T>, choice?: LocalChoice): Promise<T> {
+  const holdFor = async (result: T): Promise<SessionUser> => {
+    const user = await session.info();
+    heldUser = user && (result as { restorable?: unknown }).restorable ? user.userId : undefined;
+    return user;
+  };
+  if (!(await loadAll()) || switching || pausedReason || !guestOwnsLocal(await session.info())) {
+    const result = await signIn();
+    await holdFor(result);
+    return result;
+  }
+  let result: T;
+  let moved = false;
+  switching = true;
+  clearTimeout(timer);
+  try {
+    await inflight?.catch(() => undefined);
+    await freezeFlight?.catch(() => undefined);
+    const how = choice === 'merge' ? 'upload' : choice ??
+      (mergedElsewhere() ? 'synced' : hasProgress(await waitForLearningHydration()) ? 'upload' : 'replace');
+    const before = rec.handover;
+    rec.handover = { how };
+    if (!(await save())) {
+      rec.handover = before;
+      throw Object.assign(new Error('Cannot save sign-in choice'), { kind: 'storage-write' });
+    }
+    try {
+      result = await signIn();
+    } catch (err) {
+      rec.handover = before;
+      await save();
+      throw err;
+    }
+    const user = await holdFor(result);
+    moved = Boolean(user && user.userId !== rec.owner);
+    rec.handover = moved ? { how, to: user!.userId } : before;
+    await save();
+  } finally {
+    switching = false;
+    notify();
+  }
+  if (!moved) schedule(0); // khách được nâng cấp giữ nguyên mã, hoặc Google cần hỏi gộp
+  else if (!heldUser) await flush({ pull: true }).catch(() => false);
+  return result;
+}
+
+/** Người học đã đồng ý khôi phục tài khoản: giờ mới gửi/kéo dữ liệu. */
+export async function finishRestoredSignIn(): Promise<void> {
+  heldUser = undefined;
+  await flush({ pull: true }).catch(() => false);
 }
 
 let resetting: Promise<void> | undefined;
@@ -1680,7 +1856,11 @@ export function startAccountSync(): () => void {
     ownerRevision++;
     if (event.reason === 'guest' && event.userId) createdGuestId = event.userId;
     else if (event.reason !== 'password-changed') createdGuestId = undefined;
-    if (ready && !switching && rec.owner && event.userId !== rec.owner && event.deletedOwnerId!==rec.owner) {
+    if (event.reason === 'merged-elsewhere' && ready && rec.owner) {
+      rec.guestMerged = true;
+      void save();
+    }
+    if (ready && !switching && !rec.handover && rec.owner && event.userId !== rec.owner && event.deletedOwnerId!==rec.owner) {
       void markOwnerConflict().catch(() => undefined);
     }
     if (event.reason === 'remote-deleted') {
