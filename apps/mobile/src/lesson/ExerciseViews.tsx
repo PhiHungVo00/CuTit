@@ -36,7 +36,9 @@ import {
   type ExerciseResult,
 } from './buildExercise';
 import { ContourChart } from './ContourChart';
-import { findLetter, findMedia, findSyllable, getTone, sentenceText, type ToneId } from './contentData';
+import { ExplainButton, type ExplainQuestion } from './ExplainButton';
+import { TONE_SETS } from '../../../../packages/content/src/pitch/toneSets';
+import { findLetter, findMedia, findSyllable, getCourse, getTone, rimeText, sentenceText, type ToneId } from './contentData';
 import { SpeakerIcon } from './LessonIcons';
 import { composeSyllable } from './composeSyllable';
 import { ToneGlyph } from './ToneGlyph';
@@ -158,9 +160,12 @@ function FeedbackBox({
   title,
   body,
   extra,
+  explain,
   nextLabel,
   onNext,
 }: {
+  /** Câu sai có thể hỏi thêm lời giải thích. */
+  explain?: ExplainQuestion;
   correct: boolean;
   title: string;
   body?: string;
@@ -215,6 +220,7 @@ function FeedbackBox({
           ) : null}
         </View>
       </View>
+      {explain && !correct ? <ExplainButton question={explain} /> : null}
       <View style={styles.feedbackBtnWrap}>
         <PrimaryButton
           testID="lesson-next"
@@ -222,6 +228,26 @@ function FeedbackBox({
           onPress={onNext}
         />
       </View>
+    </View>
+  );
+}
+
+/** Mô tả và biểu đồ mẫu ở các tiếng dạy thanh của Nhập môn (ma, la, ca), khớp `SyllableDetails` của web. */
+function TeachTone({ syllableId }: { syllableId: string }) {
+  const t = exerciseMessages.useT();
+  const lang = useUiLanguage();
+  const syllable = findSyllable(syllableId);
+  const tone = syllable && getTone(syllable.tone);
+  const taught = syllable && tone && /^[mlc]a$/.test(`${syllable.onset ? findLetter(syllable.onset)?.glyph : ''}${syllable.rime ? rimeText(syllable.rime) : ''}`) &&
+    TONE_SETS.some(set => set.forms[syllable.tone]?.vi === syllable.text) &&
+    getCourse().units.find(unit => unit.id === 'u0b')?.lessons.some(lesson =>
+      lesson.exercises.some(ref => ref.type === 'teach' && ref.target.kind === 'syllable' && ref.target.id === syllable.id));
+  if (!tone || !taught) return null;
+  return (
+    <View testID="lesson-teach-tone" style={styles.teachTone}>
+      <Text style={styles.teachNote}>{lang === 'en' ? tone.descriptionEn : tone.description}</Text>
+      {tone.id === 'nga' ? <Text style={styles.teachNote}>{t('teachSouthernNga')}</Text> : null}
+      <ContourChart reference={tone.contour} label={t('teachPitchChart')} referenceOnly />
     </View>
   );
 }
@@ -257,6 +283,7 @@ export function TeachCardView({
         </View>
       </View>
 
+      {item.key.startsWith('teach:syllable:') ? <TeachTone syllableId={item.key.slice('teach:syllable:'.length)} /> : null}
       {item.image ? <LessonImage id={item.image} /> : null}
       {item.note ? <Text style={styles.teachNote}>{item.note}</Text> : null}
 
@@ -313,6 +340,11 @@ export function ChoiceExerciseView({
   useEffect(() => {
     if (item.variant === 'pickImage') onListenFallback?.(!hasImage);
   }, [item.variant, hasImage, onListenFallback]);
+  // Câu nghe chọn tự đọc một lần khi mở, như web.
+  useEffect(() => {
+    if (item.variant === 'listen' && item.speak) void playSample(item.speak, { pack });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [item.key]);
 
   return (
     <View style={styles.exBody}>
@@ -329,6 +361,17 @@ export function ChoiceExerciseView({
 
       {item.hint ? <Text style={styles.hintText}>{item.hint}</Text> : null}
 
+      {hasImage && item.speak && (item.hearPicture || chosen !== null) ? (
+        <View style={styles.wrapRow}>
+          <QuietButton
+            testID="lesson-hear-picture"
+            label={t('hearPicture')}
+            icon
+            soft
+            onPress={() => void playSample(item.speak!, { pack })}
+          />
+        </View>
+      ) : null}
       {item.speak && !hasImage ? (
         <View style={styles.wrapRow}>
           <QuietButton
@@ -412,10 +455,17 @@ export function ChoiceExerciseView({
           }
           body={item.explanation}
           extra={
-            !correct && retryAtEnd
-              ? t('retryAtEnd')
-              : undefined
+            [
+              !correct && retryAtEnd !== undefined ? item.glosses?.[chosen] : undefined,
+              !correct && retryAtEnd ? t('retryAtEnd') : undefined,
+            ].filter(Boolean).join('\n') || undefined
           }
+          explain={{
+            kind: 'choice',
+            question: [item.prompt, item.display].filter(Boolean).join(' — '),
+            answer: item.answer,
+            userAnswer: chosen,
+          }}
           onNext={() =>
             onDone({
               key: item.key,
@@ -508,11 +558,11 @@ export function ToneExerciseView({
 
       {tone ? (
         <>
-          <Text style={styles.caption}>{tone.description}</Text>
+          <Text style={styles.caption}>{lang === 'en' ? tone.descriptionEn : tone.description}</Text>
           <ContourChart
             reference={tone.contour}
             learner={result?.contour ?? null}
-            label={t('chartLabel', { tone: tone.name.toLowerCase() })}
+            label={t('chartLabel', { tone: toneName(item.tone, lang) })}
           />
         </>
       ) : null}
@@ -904,6 +954,7 @@ export function BuildExerciseView({
   onDone(r: ExerciseResult): void;
 }) {
   const t = exerciseMessages.useT();
+  const lang = useUiLanguage();
   const [orderIndices] = useState<number[]>(() => {
     const r = rng(seed);
     const arr = item.sentence.tokens.map((_, i) => i);
@@ -917,13 +968,14 @@ export function BuildExerciseView({
   const [checked, setChecked] = useState(false);
 
   const expected = sentenceText(item.sentence);
-  const correct =
-    checked &&
-    checkSentenceOrder(
+  const verdict = checked
+    ? checkSentenceOrder(
       item.sentence as unknown as SentenceItem,
       picked.map(i => item.sentence.tokens[i].text),
-      'vi',
-    ).valid;
+      lang,
+    )
+    : undefined;
+  const correct = Boolean(verdict?.valid);
 
   return (
     <View style={styles.exBody}>
@@ -996,19 +1048,25 @@ export function BuildExerciseView({
               ? t('correct', { sentence: expected })
               : t('correctOrder', { sentence: expected })
           }
-          body={item.sentence.grammar}
+          body={verdict?.errors.join('\n') || undefined}
           extra={
             !correct && retryAtEnd
               ? t('retryAtEnd')
               : undefined
           }
+          explain={{
+            kind: 'build',
+            question: item.prompt,
+            answer: expected,
+            userAnswer: picked.map(i => item.sentence.tokens[i].text).join(' '),
+          }}
           onNext={() =>
             onDone({
               key: item.key,
               selected: [...picked],
               correct,
               skipped: false,
-              quality: correct ? 5 : 1,
+              quality: correct ? 4 : 1,
               answer: expected,
             })
           }
@@ -1531,6 +1589,7 @@ const styles = StyleSheet.create({
     lineHeight: 24,
     color: theme.colors.ink,
   },
+  teachTone: { gap: 8 },
   teachNote: {
     fontFamily: theme.fonts.body,
     fontSize: 14,

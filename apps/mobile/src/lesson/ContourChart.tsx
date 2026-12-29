@@ -16,6 +16,8 @@ export interface ContourChartProps {
   reference: readonly number[];
   learner?: readonly number[] | null;
   label: string;
+  /** Chỉ có mẫu, chưa có giọng người học: bỏ chú giải giọng và trục. */
+  referenceOnly?: boolean;
 }
 
 function mean(data: readonly number[]): number {
@@ -26,6 +28,7 @@ export function ContourChart({
   reference,
   learner = null,
   label,
+  referenceOnly = false,
 }: ContourChartProps) {
   const t = exerciseMessages.useT();
   const [width, setWidth] = useState(300);
@@ -120,13 +123,17 @@ export function ContourChart({
           <View style={styles.dashSwatch} />
           <Text style={styles.legendText}>{t('legendSample')}</Text>
         </View>
-        <View style={styles.legendItem}>
-          <View style={styles.solidSwatch} />
-          <Text style={styles.legendText}>{t('legendYou')}</Text>
-        </View>
-        <Text style={styles.axisText}>
-          {t('yAxis')}
-        </Text>
+        {referenceOnly ? null : (
+          <>
+            <View style={styles.legendItem}>
+              <View style={styles.solidSwatch} />
+              <Text style={styles.legendText}>{t('legendYou')}</Text>
+            </View>
+            <Text style={styles.axisText}>
+              {t('yAxis')}
+            </Text>
+          </>
+        )}
       </View>
     </View>
   );

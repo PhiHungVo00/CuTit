@@ -21,6 +21,8 @@ function format(template: string, vars?: MessageVars): string {
 export interface Messages<K extends string> {
   useT(): (key: K, vars?: MessageVars) => string;
   t(key: K, vars?: MessageVars): string;
+  /** Dịch theo ngôn ngữ đã biết, cho mã thuần không đọc cài đặt. */
+  in(lang: UiLanguage, key: K, vars?: MessageVars): string;
 }
 
 export function defineMessages<const V extends Record<string, string>>(
@@ -37,6 +39,7 @@ export function defineMessages<const V extends Record<string, string>>(
       return useCallback((key: K, vars?: MessageVars) => lookup(uiLanguage, key, vars), [uiLanguage]);
     },
     t: (key, vars) => lookup(getDeviceSettings().uiLanguage, key, vars),
+    in: lookup,
   };
 }
 
