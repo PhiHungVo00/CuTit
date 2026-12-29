@@ -40,7 +40,7 @@ function AppAlertDialog({ request, close, open }: { request: AppAlertRequest; cl
       <View testID="app-alert" accessibilityViewIsModal style={styles.dialog}>
         <ScrollView style={styles.scroll} contentContainerStyle={styles.content}>
           <View style={styles.head}>
-            {options?.lockIcon && <CuIcon name="lock" size={18} color={theme.colors.ink} />}
+            {options?.lockIcon && <CuIcon id="lock" size={18} color={theme.colors.ink} />}
             <Text accessibilityRole="header" style={styles.title}>{title}</Text>
           </View>
           {message ? <Text style={styles.text}>{message}</Text> : null}
