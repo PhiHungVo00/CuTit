@@ -30,6 +30,9 @@ export interface PushNotifierDeps {
   db: DbProvider;
   bus: RealtimeBus;
   provider: PushProvider | null;
+  enabled?: () => Promise<boolean>;
+  messageEnabled?: () => Promise<boolean>;
+  callEnabled?: () => Promise<boolean>;
   eligibility: ChatEligibilityFn;
   log: PushLog;
   now?: () => Date;
@@ -105,6 +108,10 @@ export function startPushNotifier(deps: PushNotifierDeps): PushNotifier {
       todo = todo.filter((t) => current.has(t));
       if (!todo.length || stopped) return;
       if (call && (!(await call.stillRinging()) || call.foreground() || stopped)) return;
+      if (deps.enabled && !(await deps.enabled())) return;
+      // call_end chỉ thu chuông đã gửi. Vẫn thu nếu công tắc chuông riêng vừa tắt.
+      const enabled = msg.data.type === 'msg' ? deps.messageEnabled : msg.data.type === 'call' ? deps.callEnabled : undefined;
+      if (enabled && !(await enabled())) return;
       call?.onSend();
       let retry: string[] = [];
       try {

@@ -1,0 +1,101 @@
+name: Thử nhanh trên giả lập Android
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/thu-emulator.yml'
+      - 'tools/may-ao/thu-emulator.mjs'
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: thu-emulator-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android-smoke:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      TURBO_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Dựng Gateway và APK Play Debug
+        env:
+          VITE_GATEWAY_URL: http://10.0.2.2:4020
+          COREPACK_ENABLE_AUTO_PIN: '0'
+        run: |
+          corepack enable pnpm
+          test "$(pnpm --version)" = '12.9.1'
+          pnpm install --frozen-lockfile
+          pnpm exec turbo run build --filter=@vietlearning/host-shell... --filter=@vietlearning/gateway... --env-mode=loose
+          NODE_ENV=development pnpm --filter @vietlearning/host-shell exec cap sync android
+          cd apps/host-shell/android
+          ./gradlew assemblePlayDebug --no-daemon
+
+      - name: Khởi động AVD Android 35 và kiểm tra WebView
+        timeout-minutes: 15
+        run: |
+          test -c /dev/kvm
+          # KVM chỉ được cấp cho người dùng hiện tại trên VM dùng một lần.
+          if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then
+            sudo chown "$(id -u)" /dev/kvm
+            sudo chmod u+rw /dev/kvm
+          fi
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/cutit-avd"
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          mkdir -p "$ANDROID_AVD_HOME"
+          image='system-images;android-35;google_apis;x86_64'
+          sdkmanager --install emulator "$image"
+          avdmanager create avd --name cutit-smoke --package "$image" <<< no
+          emulator -accel-check
+          adb start-server
+          emulator -avd cutit-smoke -port 5554 -accel on -gpu software -no-window -no-audio \
+            -no-snapshot -no-boot-anim -camera-back none -camera-front none -no-metrics \
+            >"$RUNNER_TEMP/cutit-emulator.log" 2>&1 &
+          emulator_pid=$!
+          boot_deadline=$((SECONDS + 300))
+          while ((SECONDS < boot_deadline)); do
+            if ! kill -0 "$emulator_pid" 2>/dev/null; then
+              tail -n 50 "$RUNNER_TEMP/cutit-emulator.log"
+              exit 1
+            fi
+            if [[ "$(timeout 5s adb -s emulator-5554 shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)" == 1 ]] &&
+               timeout 5s adb -s emulator-5554 shell pm path android >/dev/null 2>&1; then
+              booted=true
+              break
+            fi
+            sleep 2
+          done
+          if [[ "${booted:-false}" != true ]]; then
+            echo 'Android chưa khởi động xong.' >&2
+            tail -n 50 "$RUNNER_TEMP/cutit-emulator.log"
+            exit 1
+          fi
+          node tools/may-ao/thu-emulator.mjs
+
+      - name: Tải ảnh màn hình thử nghiệm
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v6
+        with:
+          name: thu-emulator-android35
+          path: ${{ runner.temp }}/cutit-smoke-screenshots/*.png
+          if-no-files-found: ignore
+          retention-days: 7

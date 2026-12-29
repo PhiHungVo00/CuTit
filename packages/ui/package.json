@@ -70,7 +70,8 @@
     "jsdom": "^25.0.1",
     "react-dom": "^18.3.1",
     "typescript": "^5.7.3",
-    "vitest": "^3.2.7"
+    "vite": "^6.4.6",
+    "vitest": "^4.1.12"
   },
   "peerDependencies": {
     "react": "^18.3.1"

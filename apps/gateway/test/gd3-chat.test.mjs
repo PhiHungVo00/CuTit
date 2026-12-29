@@ -6,9 +6,11 @@ import { loadConfig } from '../dist/config.js';
 import { buildApp } from '../dist/app.js';
 import { TTSCacheProxy } from '../dist/cache/TTSCacheProxy.js';
 import { MOCK_TASK_KEYWORDS, MOCK_NPC_NUDGE } from '../dist/services/chat/mockTutor.js';
+import { fixtureTutorProvider } from './fixtures/ai.mjs';
 
 const SID = '7d444840-9dc0-11d1-b245-5ffdce74fad2';
-const app = (opts = {}) => buildApp(loadConfig({ NODE_ENV: 'test', AUTH_REQUIRED: 'false' }), { logger: false, ...opts });
+const app = (opts = {}) => buildApp(loadConfig({ NODE_ENV: 'test', AUTH_REQUIRED: 'false' }),
+  { logger: false, llm: fixtureTutorProvider().provider, vision: null, stt: null, ...opts });
 const events = (body) => body.split('\n\n').filter(Boolean).map((c) => ChatEventSchema.parse(JSON.parse(c.replace(/^data: /, ''))));
 const turn = (a, payload) => a.inject({ method: 'POST', url: '/v1/chat/turn', headers: { accept: 'text/event-stream' }, payload: { sessionId: SID, ...payload } });
 const doneOf = (res) => events(res.body).find((e) => e.type === 'done');

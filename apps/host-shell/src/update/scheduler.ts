@@ -50,6 +50,8 @@ export interface UpdateView {
   soft: AppVersionResponse | null;
   /** Đang tải 0–100 (kênh báo) */
   progress: number | null;
+  /** Web: đang tải/kích hoạt bản mới (không biết %) */
+  applying: boolean;
   /** Tải xong, chờ người dùng bấm (Play: khởi động lại) */
   ready: (() => Promise<void>) | null;
   /** Chỉ kênh apk: thẻ hỏi dữ liệu di động / xin quyền cài / sẵn sàng cài / lỗi */
@@ -82,6 +84,8 @@ export function createEngine(deps: EngineDeps): Engine {
   let path = deps.getPath();
   let forcedBy426: number | null = null; // minBuild báo trong lỗi 426 (null = chưa nhận)
   let progress: number | null = null;
+  let applying = false;
+  let starting = false;
   let ready: (() => Promise<void>) | null = null;
   let webReload = false;
   let card: ApkCard | null = null;
@@ -119,6 +123,7 @@ export function createEngine(deps: EngineDeps): Engine {
       soft: softOk && idle ? r : null,
       // Bản bắt buộc cũng hiện % tải (màn chặn); thẻ "sẵn sàng cài" tôn trọng "Để sau" như nhắc mềm
       progress: idle ? progress : null,
+      applying: idle && applying,
       ready: idle && !req ? ready : null,
       card: idle && card && (req || card.kind !== 'ready' || !snoozed) ? card : null,
       webReload: webReload && idle && !req,
@@ -237,6 +242,15 @@ export function createEngine(deps: EngineDeps): Engine {
       progress = p;
       evaluate();
     },
+    setBusy(b) {
+      applying = b;
+      evaluate();
+    },
+    deferIfBusy() {
+      if (!busy()) return false;
+      webReload = true;
+      return true;
+    },
     setReady(action) {
       ready = action;
       evaluate();
@@ -275,13 +289,17 @@ export function createEngine(deps: EngineDeps): Engine {
   }
 
   async function run(kind: 'softUpdate' | 'forcedUpdate'): Promise<void> {
+    if (applying || starting) return;
     const r = readState().lastResponse ?? fallbackResponse();
     error = null;
+    starting = true;
     evaluate();
     try {
       const updater = await deps.loadUpdater();
+      starting = false;
       await updater[kind](r, hooks);
     } catch {
+      starting = false;
       /* mỗi kênh tự báo lỗi hiển thị qua hooks.setError; ở đây không để lỗi làm sập giao diện */
     }
   }
@@ -342,6 +360,7 @@ export function createEngine(deps: EngineDeps): Engine {
     },
     dismissError() {
       error = null;
+      webReload = false;
       evaluate();
     },
     dismissCard() {

@@ -1,11 +1,50 @@
 import { describe, expect, it } from 'vitest';
 import type { ExerciseRef } from '@vietlearning/content';
+import { progressStore } from '@vietlearning/state/progress';
 import { answer, current, isComplete, MAX_RETRIES, resumePending, startSession, summarize } from './lessonSession';
 
 const r = (word: string): ExerciseRef => ({ type: 'meaning', word, dir: 'vi-en' });
 const key = (word: string) => `meaning:${word}:vi-en`;
 
 describe('lessonSession', () => {
+  it('truyện đạt 2/3 không quay lại, điểm và XP tính theo từng câu', () => {
+    const s = startSession([{ type: 'story', story: 'st9' }]);
+    const result = { key: current(s)!.key, correct: false, skipped: false, storyScore: { correct: 2, total: 3, passed: true } };
+    const next = answer(s, result);
+    const outcome = summarize(next);
+    expect(next.done).toBe(true);
+    expect(outcome).toMatchObject({ total: 3, firstTryCorrect: 2, accuracy: 2 / 3, mistakes: [result.key] });
+    const progress = progressStore.getState();
+    progress.resetProgress();
+    expect(progress.completeLesson('story-test', outcome).xp).toBe(17);
+    progress.resetProgress();
+  });
+
+  it.each([
+    { traces: [true, true], teach: false, skipped: 2 },
+    { traces: [true, true], teach: true, skipped: 2 },
+    { traces: [false, false], teach: false, skipped: 0 },
+    { traces: [false, true], teach: false, skipped: 0 },
+    { traces: [], teach: true, skipped: 0 },
+  ])('thẻ tô $traces và thẻ dạy $teach cho kết quả bỏ qua $skipped', ({ traces, teach, skipped }) => {
+    const refs: ExerciseRef[] = traces.map(() => ({ type: 'trace', glyph: 'a' }));
+    if (teach) refs.unshift({ type: 'teach', target: { kind: 'word', id: 'w1' } });
+    let s = startSession(refs);
+    if (teach) s = answer(s, { key: current(s)!.key, correct: true, skipped: false });
+    for (const skip of traces) s = answer(s, { key: current(s)!.key, correct: !skip, skipped: skip });
+    expect(s.done).toBe(true);
+    expect(summarize(s)).toMatchObject({ total: 0, skipped, pending: 0 });
+  });
+
+  it('bài vượt vẫn đếm truyện thành một mục và bỏ thẻ tô khỏi số câu', () => {
+    let s = startSession([{ type: 'trace', glyph: 'a' }, { type: 'story', story: 'st9' }], 0);
+    s = answer(s, { key: current(s)!.key, correct: false, skipped: true });
+    s = answer(s, {
+      key: current(s)!.key, correct: false, skipped: false, storyScore: { correct: 2, total: 3, passed: true }
+    });
+    expect(summarize(s)).toMatchObject({ total: 1, firstTryCorrect: 1, skipped: 0 });
+  });
+
   it.each([false, true])('thẻ dạy chỉ qua bước (skipped=%s), không tính điểm hoặc thử lại', (skipped) => {
     const teach: ExerciseRef = { type: 'teach', target: { kind: 'word', id: 'w1' } };
     let s = startSession([teach, r('w1')]);

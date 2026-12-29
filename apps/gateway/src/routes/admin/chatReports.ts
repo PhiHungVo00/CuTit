@@ -6,14 +6,14 @@ import { parseOr400, respond } from '../../lib/validate.js';
 import { GatewayError } from '../../pipeline/RequestPipeline.js';
 import { AuditLog } from '../../services/audit/audit.js';
 import { withAdminAudit } from '../../services/admin/audit.js';
-import type { BlobUrlSigner } from '../../services/admin/signedUrl.js';
+import { signedBlobBaseUrl, type BlobUrlSigner } from '../../services/admin/signedUrl.js';
 import { evidenceFile, loadChatReportDetail, markReviewing, resolveReport } from '../../services/chat/reports.js';
 import { enforceRestrictionNow, invalidateAfterLift, liftRestrictions } from '../../services/chat/restrictions.js';
 import type { Guard } from './feedback.js';
 
-const IdParams = z.object({ id: z.string().uuid() });
-const FileParams = z.object({ id: z.string().uuid(), fileId: z.string().uuid() });
-const UserParams = z.object({ userId: z.string().uuid() });
+const IdParams = z.object({ id: z.guid() });
+const FileParams = z.object({ id: z.guid(), fileId: z.guid() });
+const UserParams = z.object({ userId: z.guid() });
 class NoChange extends Error {}
 const notFound = () => new GatewayError(404, 'not_found', 'Không có báo cáo này');
 
@@ -58,7 +58,7 @@ export const adminChatReportRoutes: FastifyPluginAsync<RouteDeps & { guard: Guar
       entry.meta.media = r.file.media;
       return signer.signBlobUrl(r.file.blobKey);
     });
-    const base = (config.PUBLIC_BASE_URL ?? `${req.protocol}://${req.headers.host ?? 'localhost'}`).replace(/\/+$/, '');
+    const base = signedBlobBaseUrl(config.PUBLIC_BASE_URL, req.protocol, req.headers.host);
     return respond(SignedUrlSchema, { url: base + signed.url, expiresAt: signed.expiresAt });
   });
 

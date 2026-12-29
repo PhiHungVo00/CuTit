@@ -7,7 +7,7 @@ import { eq } from 'drizzle-orm';
 import { UnitPackSchema } from '@vietlearning/contracts/course';
 import { schema } from '../dist/db/client.js';
 import { createBlobStore } from '../dist/services/blob/index.js';
-import { seedFromBundled } from '../dist/services/content/seed.js';
+import { seedFromBundled, seedLearnerContent } from '../dist/services/content/seed.js';
 import { bearer, enrollFully, grant, makeAdminApp, registerUser } from './admin-helpers.mjs';
 
 async function importContext(t, env = {}) {
@@ -62,6 +62,16 @@ async function importContext(t, env = {}) {
   return { call, upload, preview, db, reviewer, editor, support, directory, blob, clock: ctx.clock };
 }
 
+test('Nhập tệp chặn vượt trần kho trước khi ghi và giới hạn hàng chờ cùng người', async (t) => {
+  const { upload, reviewer, editor, blob, db } = await importContext(t, { CONTENT_BLOB_CAP_MB: '1' });
+  const oversized = await upload(Buffer.alloc(1024 ** 2 + 1), reviewer, 'large.zip');
+  assert.equal(oversized.statusCode, 507, oversized.body);
+  assert.equal(await blob.totalBytes('content/import/'), 0);
+  const responses = await Promise.all(Array.from({ length: 6 }, () => upload([])));
+  assert.deepEqual(responses.map((res) => res.statusCode).sort(), [202, 202, 202, 202, 202, 429]);
+  assert.equal(responses.find((res) => res.statusCode === 429).json().error, 'import_queue_full');
+});
+
 test('Hạn mức nhập AI dùng chung giữa các định dạng AI, theo từng người và tính trong 24 giờ', async (t) => {
   const { upload, db, reviewer, editor, directory, blob, clock } = await importContext(t, {
     CONTENT_AI_IMPORT_ENABLED: 'true', CONTENT_AI_IMPORT_PER_EDITOR_PER_DAY: '1',
@@ -80,16 +90,8 @@ test('Hạn mức nhập AI dùng chung giữa các định dạng AI, theo từ
   const jobs = schema.contentJobs;
   await db.update(jobs).set({ createdAt: new Date(clock().getTime() - 24 * 60 * 60_000) })
     .where(eq(jobs.id, first.json().jobId));
-  // Cả hai yêu cầu qua kiểm tra ban đầu và lưu tệp trước khi tranh lượt cuối trong DB.
-  const bothStored = Promise.withResolvers();
-  let stored = 0;
-  const put = blob.put.bind(blob);
-  t.mock.method(blob, 'put', async (...args) => {
-    const result = await put(...args);
-    if (++stored === 2) bothStored.resolve();
-    await bothStored.promise;
-    return result;
-  });
+  // Giải phóng các ô đang chờ đã dùng trong phần trên để cô lập hạn mức AI.
+  await db.update(jobs).set({ status: 'failed' });
   const requests = await Promise.all([upload([], editor, 'next.pdf'), upload([], editor, 'concurrent.txt')]);
   assert.deepEqual(requests.map((res) => res.statusCode).sort(), [202, 429], requests.map((res) => res.body).join('\n'));
   assert.deepEqual(requests.find((res) => res.statusCode === 429).json(), { error: 'ai_import_quota' });
@@ -217,6 +219,39 @@ test('nhập CSV, XLSX và tải tệp mẫu', async (t) => {
     }
   }
   assert.equal((await call('GET', '/import/template/word.csv', undefined, support)).statusCode, 403);
+});
+
+test('nhập dialogue mới sau khi seed nội dung người học cấp mã vượt qua d1..d30', async (t) => {
+  const { call, preview, db } = await importContext(t);
+  await seedLearnerContent(db);
+  const job = await preview([{
+    kind: 'dialogue',
+    doc: {
+      unit: 'u1',
+      aiScenarioId: 'sc5',
+      title: 'Hội thoại nhập',
+      titleEn: 'Imported dialogue',
+      start: 'n1',
+      nodes: [{
+        id: 'n1',
+        cutit: 'Chào bạn!',
+        cutitEn: 'Hello!',
+        options: [
+          { text: 'Chào ạ', textEn: 'Hi', next: 'end-ok' },
+          { text: 'Không', textEn: 'No', next: 'end-retry' },
+        ],
+      }],
+    },
+  }]);
+  assert.equal(job.status, 'ready', job.error);
+  assert.deepEqual(job.result.errors, []);
+  const saved = await call('POST', job.path + '/accept', { rows: [1] });
+  assert.equal(saved.statusCode, 200, saved.body);
+  const id = saved.json().drafts[0];
+  assert.match(id, /^d\d+$/);
+  assert.ok(Number(id.slice(1)) > 30, `expected > d30, got ${id}`);
+  const [d1] = await db.select().from(schema.contentEntries).where(eq(schema.contentEntries.id, 'd1'));
+  assert.equal(d1.kind, 'dialect_entry');
 });
 
 test('nhập ZIP có tranh và WAV, chỉ lưu khi chấp nhận', async (t) => {

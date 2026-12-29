@@ -4,7 +4,7 @@ import { randomBytes } from 'node:crypto';
 import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { encodeWav, toneVerdict } from '@vietlearning/audio-dsp';
 import { DILIGENCE_POLICY } from '@vietlearning/contracts/api/verifiedXp';
 import { BUNDLED, PitchReferenceFlyweight, DIALECT_DICTIONARY, HONORIFIC_PAIRS_20, localizeText, sentenceText, verifiedXpDigest } from '@vietlearning/content';
@@ -19,7 +19,7 @@ const clock = { now: new Date('2026-12-12T08:00:00Z') };
 const env = { JWT_SECRET: randomBytes(32).toString('hex'), CHAT_ENABLED: 'true', DILIGENCE_ENABLED: 'true',
   AUTH_RATE_LIMIT_PER_MINUTE: '1000', FRIEND_INVITE_RATE_LIMIT_PER_MINUTE: '1000', RATE_LIMIT_PER_MINUTE: '3000' };
 const root = mkdtempSync(join(tmpdir(), 'ct-verified-xp-'));
-let app, db, other, disabled, mockApp, fakeTranscript = '', sttCount = 0;
+let app, db, other, disabled, noSttApp, fakeTranscript = '', sttCount = 0;
 const opts = { db: dbp, clock: () => clock.now, stt: { name: 'synthetic-test-stt', async transcribe() {
   sttCount++;
   return { text: fakeTranscript, confidence: 1 };
@@ -32,13 +32,13 @@ const make = name => member({ app, db: () => dbp.get(), clock, call: request }, 
 before(async () => {
   app = await makeApp({ ...env, BLOB_DIR: root }, opts);
   disabled = await makeApp({ ...env, DILIGENCE_ENABLED: 'false', BLOB_DIR: root }, opts);
-  mockApp = await makeApp({ ...env, BLOB_DIR: root }, { ...opts, stt: null });
+  noSttApp = await makeApp({ ...env, BLOB_DIR: root }, { ...opts, stt: null, sttConsent4: null });
   db = await dbp.get();
   await seedAndPublish(db, new FsBlobStore(root), { now: clock.now });
   other = await make('Other');
 });
 after(async () => {
-  await Promise.all([app?.close(), disabled?.close(), mockApp?.close()]);
+  await Promise.all([app?.close(), disabled?.close(), noSttApp?.close()]);
   await dbp.close();
   rmSync(root, { recursive: true, force: true });
 });
@@ -110,7 +110,7 @@ test('12 ordinary and 3 test-outs in each dialect through real Gateway routes, f
   const baseline = readdirSync(root, { recursive: true });
   for (const dialect of ['north','central','south']) {
     const u = await make(dialect);
-    await db.insert(schema.consents).values({ userId: u.userId, key: 'voice', version: 'fixture', grantedAt: clock.now });
+    await db.insert(schema.consents).values({ userId: u.userId, key: 'voice', version: '4', grantedAt: clock.now });
     const rev = await choose(u);
     let lessons = 0, tests = 0;
     for (const unit of BUNDLED.course.units.filter(x => ['u1','u2','u3'].includes(x.id))) {
@@ -133,6 +133,24 @@ test('12 ordinary and 3 test-outs in each dialect through real Gateway routes, f
   }
   assert.deepEqual(readdirSync(root, { recursive: true }), baseline);
 });
+test('verified lesson XP counts each story question even when the story passes', async () => {
+  const dialect = 'north';
+  const u = await make('StoryXp');
+  await db.insert(schema.consents).values({ userId: u.userId, key: 'voice', version: '4', grantedAt: clock.now });
+  const rev = await choose(u);
+  const lesson = BUNDLED.course.units.filter(unit => ['u1', 'u2', 'u3'].includes(unit.id))
+    .flatMap(unit => unit.lessons).find(l => l.exercises.some(ref => ref.type === 'story'));
+  const refs = lesson.exercises.filter(ref => ref.type !== 'teach' && ref.type !== 'trace');
+  const run = await start(u, rev, 'lesson', lesson.id, dialect, lesson.exercises);
+  const answers = await solve(u, dialect, run, refs);
+  const slot = refs.findIndex(ref => ref.type === 'story');
+  const story = BUNDLED.stories.find(s => s.id === refs[slot].story);
+  answers[slot].story[0] = localizeText(story.questions[0].distractors[0], dialect);
+  const total = answers.reduce((n, a) => n + (a?.story?.length ?? 1), 0);
+  const tonesWrong = Object.values((await lastRun(run.run)).speech).filter(score => !score).length;
+  assert.deepEqual(json(await post(u, 'finish', { ...run, answers })), { xp: 10 + Math.round(10 * (total - 1 - tonesWrong) / total) });
+});
+
 test('tone flag OFF absent; no consent, wrong owner, wrong slot, duplicates, post-finish cannot write', async () => {
   const u = await make('Consent');
   const rev = await choose(u);
@@ -142,7 +160,7 @@ test('tone flag OFF absent; no consent, wrong owner, wrong slot, duplicates, pos
   const tone = () => sample('huyen');
   assert.equal((await upload(u, '/v1/diligence/tone', tone(), { run, slot }, disabled)).statusCode, 404);
   assert.deepEqual(json(await upload(u, '/v1/diligence/tone', tone(), { run, slot })), { recorded: false });
-  await db.insert(schema.consents).values({ userId: u.userId, key: 'voice', version: 'fixture', grantedAt: clock.now });
+  await db.insert(schema.consents).values({ userId: u.userId, key: 'voice', version: '4', grantedAt: clock.now });
   assert.equal((await upload(u, '/v1/diligence/tone', tone(), { run, slot }, disabled)).statusCode, 404);
   assert.deepEqual(json(await upload(other, '/v1/diligence/tone', tone(), { run, slot })), { recorded: false });
   assert.deepEqual(json(await upload(u, '/v1/diligence/tone', tone(), { run, slot: 0 })), { recorded: false });
@@ -150,7 +168,7 @@ test('tone flag OFF absent; no consent, wrong owner, wrong slot, duplicates, pos
   assert.deepEqual(entries.map(r => json(r).recorded).sort(), [false,true]);
   await db.delete(schema.consents).where(eq(schema.consents.userId, u.userId));
   assert.deepEqual(json(await upload(u, '/v1/diligence/tone', tone(), { run, slot })), { recorded: false });
-  await db.insert(schema.consents).values({ userId: u.userId, key: 'voice', version: 'fixture', grantedAt: clock.now });
+  await db.insert(schema.consents).values({ userId: u.userId, key: 'voice', version: '4', grantedAt: clock.now });
   const refsOnly = refs.filter(x => x.type !== 'teach');
   const spokenSlot = refsOnly.findIndex(x => x.type === 'speak');
   const speech = refsOnly[spokenSlot];
@@ -158,7 +176,9 @@ test('tone flag OFF absent; no consent, wrong owner, wrong slot, duplicates, pos
   fakeTranscript = 'đây là câu khác';
   assert.equal(json(await upload(u, '/v1/speech/assess', tone(), { expectedText: fakeTranscript, run, slot: spokenSlot })).mock, false);
   assert.equal(Object.hasOwn((await lastRun(run)).speech, spokenSlot), false);
-  assert.equal(json(await upload(u, '/v1/speech/assess', tone(), { expectedText, run, slot: spokenSlot }, mockApp)).mock, true);
+  const unavailable = json(await upload(u, '/v1/speech/assess', tone(), { expectedText, run, slot: spokenSlot }, noSttApp), 503);
+  assert.equal(unavailable.error, 'llm_busy');
+  for (const field of ['mock', 'score', 'transcript', 'words']) assert.ok(!(field in unavailable), field);
   assert.equal(Object.hasOwn((await lastRun(run)).speech, spokenSlot), false);
   const answers = refsOnly.map((_, i) => i === spokenSlot ? 'forged' : null);
   json(await post(u, 'finish', { run, answers }), 400);
@@ -166,4 +186,47 @@ test('tone flag OFF absent; no consent, wrong owner, wrong slot, duplicates, pos
   json(await post(u, 'finish', { run, answers }));
   assert.deepEqual((await lastRun(run)).speech, {});
   assert.deepEqual(json(await upload(u, '/v1/diligence/tone', tone(), { run, slot })), { recorded: false });
+});
+
+test('new verified tone and speak evidence require exact voice v4; previous valid evidence and idempotent results survive withdrawal', async () => {
+  const u = await make('VoiceConsentV4');
+  const rev = await choose(u);
+  const refs = BUNDLED.course.units.find(x => x.id === 'u1').lessons.find(x => x.id === 'u1l2').exercises;
+  const ranked = refs.filter(x => x.type !== 'teach' && x.type !== 'trace');
+  const toneSlot = ranked.findIndex(x => x.type === 'tone');
+  const spokenSlot = ranked.findIndex(x => x.type === 'speak');
+  assert.ok(toneSlot >= 0 && spokenSlot >= 0);
+  const expectedText = sentenceText(BUNDLED.sentences.find(x => x.id === ranked[spokenSlot].sentence));
+  const first = await start(u, rev, 'lesson', 'u1l2', 'north', refs);
+  const recordTone = async run => json(await upload(u, '/v1/diligence/tone', sample(ranked[toneSlot].tone), { run, slot: toneSlot }));
+  const assess = async run => {
+    fakeTranscript = expectedText;
+    const assessed = json(await upload(u, '/v1/speech/assess', sample('ngang'), { expectedText, run, slot: spokenSlot, voiceConsent: '4' }));
+    assert.equal(assessed.mock, false, 'ordinary assessment still uses isolated real route/fixture');
+  };
+  for (const version of [null, '3', '5']) {
+    if (version) await db.insert(schema.consents).values({ userId: u.userId, key: 'voice', version, grantedAt: clock.now });
+    assert.deepEqual(await recordTone(first.run), { recorded: false });
+    await assess(first.run);
+    assert.deepEqual((await lastRun(first.run)).speech, {}, 'stale/unknown or absent consent must not mark proof');
+  }
+  await db.insert(schema.consents).values({ userId: u.userId, key: 'voice', version: '4', grantedAt: clock.now });
+  assert.deepEqual(await recordTone(first.run), { recorded: true });
+  await assess(first.run);
+  const valid = (await lastRun(first.run)).speech;
+  assert.equal(typeof valid[toneSlot], 'boolean');
+  assert.equal(typeof valid[spokenSlot], 'boolean');
+  // Retain previous evidence correctly captured while v4 was active.
+  await db.delete(schema.consents).where(and(eq(schema.consents.userId, u.userId), eq(schema.consents.key,'voice'), eq(schema.consents.version,'4')));
+  assert.deepEqual((await lastRun(first.run)).speech, valid);
+  const second = await start(u, rev, 'lesson', 'u1l2', 'north', refs);
+  assert.deepEqual(await recordTone(second.run), { recorded: false });
+  await assess(second.run);
+  assert.deepEqual((await lastRun(second.run)).speech, {});
+  const answered = { run: first.run, answers: ranked.map(() => null) };
+  const previous = json(await post(u,'finish',answered));
+  assert.ok(previous.xp > 0);
+  assert.deepEqual(json(await post(u,'finish',answered)),previous);
+  const unproved = json(await post(u,'finish',{ run:second.run,answers:ranked.map(()=>null) }));
+  assert.deepEqual(unproved,{xp:0});
 });

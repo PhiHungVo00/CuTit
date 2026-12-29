@@ -213,6 +213,37 @@
         { "type": "assemble", "syllable": "y28" },
         { "type": "tone", "tone": "huyen", "word": "quà" }
       ]
+    },
+    {
+      "id": "u0cl11",
+      "title": "Tập tô b đến h",
+      "titleEn": "Trace b to h",
+      "exercises": [
+        { "type": "trace", "glyph": "b" },
+        { "type": "trace", "glyph": "c" },
+        { "type": "trace", "glyph": "k" },
+        { "type": "trace", "glyph": "d" },
+        { "type": "trace", "glyph": "đ" },
+        { "type": "trace", "glyph": "l" },
+        { "type": "trace", "glyph": "g" },
+        { "type": "trace", "glyph": "h" }
+      ]
+    },
+    {
+      "id": "u0cl12",
+      "title": "Tập tô m đến q",
+      "titleEn": "Trace m to q",
+      "exercises": [
+        { "type": "trace", "glyph": "m" },
+        { "type": "trace", "glyph": "n" },
+        { "type": "trace", "glyph": "p" },
+        { "type": "trace", "glyph": "t" },
+        { "type": "trace", "glyph": "r" },
+        { "type": "trace", "glyph": "s" },
+        { "type": "trace", "glyph": "x" },
+        { "type": "trace", "glyph": "v" },
+        { "type": "trace", "glyph": "q" }
+      ]
     }
   ],
   "testOut": [
