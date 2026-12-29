@@ -112,7 +112,8 @@ internal class LegacyOwnedOutboxReader(private val context: Context) {
                 view.webViewClient = object : WebViewClient() {
                     override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = true
                     @Suppress("DEPRECATION") override fun shouldOverrideUrlLoading(view: WebView, url: String) = true
-                    override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest) = blocked()
+                    override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
+                        if (LegacyMigrationPolicy.ownDocument(request.isForMainFrame, request.url.scheme)) null else blocked()
                     override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) { if (request.isForMainFrame) finish(null) }
                     override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean { finish(null); return true }
                     override fun onPageFinished(view: WebView, url: String) {
