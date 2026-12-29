@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 
@@ -152,7 +152,39 @@ async function home() {
   shell('am', 'force-stop', appId);
   const result = shell('am', 'start', '-W', '-n', appId + '/.MainActivity');
   assert(result.includes('Status: ok'), 'Không mở được MainActivity');
+  await finishIntro();
   await element('tab-profile');
+  // Lần mở sau có lời nhắc mỗi ngày một lần, nằm đè lên góc dưới của lộ trình.
+  const reminder = findId(ui({ fresh: true }), 'bubble-dismiss');
+  if (reminder) await tapNode('Đã hiểu', reminder);
+}
+
+// Máy mới hiện màn chào, rồi hướng dẫn, rồi bong bóng như web. Màn chào có thể lên sau thanh tab
+// một nhịp (chờ đọc cờ và dữ liệu học), nên chỉ coi là xong khi đã qua bong bóng hoặc thanh tab đứng yên.
+let introDone = false;
+async function finishIntro() {
+  if (introDone) return;
+  let quiet = 0;
+  await waitFor('qua phần giới thiệu lần đầu', async () => {
+    const nodes = ui();
+    const welcome = findLabel(nodes, 'Học thử, chưa cần tài khoản');
+    const skip = findId(nodes, 'learner-tour') && findLabel(nodes, 'Bỏ qua');
+    const bubble = findId(nodes, 'bubble-dismiss');
+    if (welcome || skip) {
+      quiet = 0;
+      if (SHOTS_ONLY) await capturePng(welcome ? '00-man-chao' : '00-huong-dan-1');
+      await tapNode(welcome ? 'học thử' : 'bỏ qua hướng dẫn', welcome || skip);
+      return undefined;
+    }
+    if (bubble) {
+      if (SHOTS_ONLY) await capturePng('00-bong-bong');
+      await tapNode('Đã hiểu', bubble);
+      return true;
+    }
+    quiet = findId(nodes, 'tab-profile') ? quiet + 1 : 0;
+    return quiet >= 4;
+  }, 60_000);
+  introDone = true;
 }
 
 function parseBounds(node) {
@@ -384,21 +416,6 @@ async function openExperiments(targetId, stage = () => {}) {
 
 async function openPathMore() {
   await home();
-  const bubble = findId(ui(), 'bubble-dismiss');
-  if (bubble) {
-    await tapNode('Đã hiểu', bubble);
-    // Trên máy mới, đóng bong bóng sẽ mở màn chào và phần giới thiệu.
-    const next = await waitFor('sau khi đóng bong bóng', () => {
-      const nodes = ui();
-      const welcome = findLabel(nodes, 'Học thử, chưa cần tài khoản');
-      if (welcome) return { welcome };
-      if (!findId(nodes, 'bubble-dismiss') && findId(nodes, 'tab-learn')) return {};
-    });
-    if (next.welcome) {
-      await tapNode('bắt đầu hướng dẫn', next.welcome);
-      await tapLabel('Bỏ qua');
-    }
-  }
   await tapNode('Thêm', await scrollToLabel('Thêm'));
   return waitFor('menu Thêm', () => {
     const nodes = ui();
@@ -464,6 +481,8 @@ async function openFriendsTab() {
 }
 
 function findStudyAnyway(nodes) {
+  const inApp = findId(nodes, 'early-lesson-start');
+  if (inApp) return inApp;
   // Android AlertDialog có thể hiển thị/đọc nhãn nút theo chữ in hoa.
   return nodes.find(node => {
     const bounds = parseBounds(node);
@@ -508,12 +527,44 @@ async function openInbox() {
   await waitFor('hộp thư đã tải', () => findLabel(ui(), 'Làm mới'), 12_000);
 }
 
-async function screenshot(name) {
+async function capturePng(name) {
   const directory = join(process.env.RUNNER_TEMP, 'cutit-rn-screenshots');
   const png = adb('exec-out', 'screencap', '-p');
   assert(png.subarray(0, 8).equals(Buffer.from('89504e470d0a1a0a', 'hex')), 'Ảnh PNG không hợp lệ');
   await mkdir(directory, { recursive: true });
   await writeFile(join(directory, name + '.png'), png);
+  return png;
+}
+
+// Chỉ dùng ở workflow so màn hình với web (CUTIT_SHOTS=1): bỏ các bài kiểm micro và
+// nạp động, chụp thêm phần dưới của màn dài. Smoke chính không đặt biến này.
+const SHOTS_ONLY = process.env.CUTIT_SHOTS === '1';
+const NO_SCROLL_SHOTS = /^(?:loi-|02-|03-|37-|44-|60-|65-)/;
+
+async function screenshot(name) {
+  let previous = await capturePng(name);
+  if (!SHOTS_ONLY || NO_SCROLL_SHOTS.test(name)) return;
+  const { width, height } = viewportSize();
+  const x = String(Math.floor(width / 2));
+  const y = fraction => String(Math.floor(height * fraction));
+  let pages = 0;
+  while (pages < 4) {
+    shell('input', 'swipe', x, y(0.74), x, y(0.3), '500');
+    await delay(900);
+    const next = await capturePng(name + '-c' + (pages + 1));
+    if (next.equals(previous)) {
+      await rm(join(process.env.RUNNER_TEMP, 'cutit-rn-screenshots', name + '-c' + (pages + 1) + '.png'), { force: true });
+      break;
+    }
+    previous = next;
+    pages += 1;
+  }
+  // Trả màn về đầu để bước sau tìm phần tử như khi không cuộn.
+  for (let index = 0; index < pages + 1 && pages > 0; index += 1) {
+    shell('input', 'swipe', x, y(0.32), x, y(0.76), '200');
+    await delay(250);
+  }
+  if (pages > 0) await delay(500);
 }
 
 function logcat(...filters) {
@@ -683,6 +734,7 @@ async function microphonePreflight() {
       try {
         shell('am', 'force-stop', appId);
         assert(shell('pm', 'clear', appId).trim() === 'Success');
+        introDone = false;
         assert(adb('uninstall', appId).toString().trim() === 'Success');
         shell('rm', '-f', dumpPath);
         // Đã ghi số liệu preflight ra stdout; xóa log thiết bị trước smoke chính.
@@ -997,12 +1049,69 @@ const checks = [
       await home();
       await tap('tab-cutit');
       await tapLabel('Gọi thường');
+      await element('ai-consent-ok');
+    });
+    await captureStep('44b-goi-man-cho', async () => {
+      await tap('ai-consent-ok');
+      await element('call-start-btn');
+    });
+    await captureStep('44c-dang-goi-go-chu', async () => {
+      await tap('call-type-instead-btn');
+      await element('call-hangup-btn');
+      await hideKeyboard();
+    });
+    await captureStep('44d-goi-tong-ket', async () => {
+      await tap('call-hangup-btn');
+      await element('call-summary');
     });
   }],
+  ...(SHOTS_ONLY ? [['Đi hết một bài học', async () => {
+    // Bài đầu tiên, từ thẻ dạy tới màn tổng kết, chọn đáp án đầu mỗi câu để thấy cả đúng lẫn sai.
+    await openChapterLesson('Nguyên âm · Bản phát hành thử');
+    for (let step = 1; step <= 40; step += 1) {
+      const label = '7' + String(step).padStart(2, '0') + '-bai-buoc';
+      const nodes = await waitFor('bước bài học ' + step, () => {
+        const current = ui();
+        return (findId(current, 'lesson-summary') || findId(current, 'lesson-close') ||
+          findLabel(current, 'Để sau')) && current;
+      }, 12_000);
+      await capturePng(label);
+      if (findId(nodes, 'lesson-summary')) { await screenshot('780-bai-tong-ket'); return; }
+      const later = findLabel(nodes, 'Làm nốt ngay');
+      if (later) {
+        // Máy ảo không đọc được câu nói: tắt Bài nói như web-shots để đi tới màn tổng kết.
+        await screenshot('779-bai-con-cau');
+        await openSettings();
+        await tapNode('Cài đặt học', await scrollToId('settings-row-hoc'));
+        await tapNode('Bài nói', await scrollToId('setting-speaking'));
+        await delay(500);
+        await openChapterLesson('Nguyên âm · Bản phát hành thử');
+        continue;
+      }
+      const teach = findId(nodes, 'lesson-teach-continue');
+      if (teach) { await tapNode('Tiếp tục', await scrollToId('lesson-teach-continue')); await delay(500); continue; }
+      const choice = findId(nodes, 'lesson-choice-0');
+      if (choice) {
+        await tapNode('đáp án đầu', await scrollToId('lesson-choice-0'));
+        await delay(900);
+        await capturePng(label + '-tra-loi');
+        await tapNode('Tiếp', await scrollToId('lesson-next'));
+        await delay(600);
+        continue;
+      }
+      const skip = nodes.find(node => /Không (?:nghe|nói) được lúc này/.test(node.text + node['content-desc']));
+      if (skip) { await tapNode('bỏ qua', skip); await delay(600); continue; }
+      const { width, height } = viewportSize();
+      shell('input', 'swipe', String(width / 2), String(Math.floor(height * 0.75)), String(width / 2), String(Math.floor(height * 0.35)), '300');
+      await delay(500);
+    }
+    throw new Error('Bài học chưa kết thúc sau 40 bước');
+  }]] : []),
   ['Ảnh so sánh bổ sung', async () => {
     await captureStep('45-hoc-them', openPathMore);
     await captureStep('46-muc-tieu-nhac-hoc', async () => {
       await tapNode('Huy hiệu & nhắc học', await openPathMore());
+      await tapNode('Mục tiêu & nhắc học', await scrollToLabel('Mục tiêu & nhắc học'));
       await scrollToMatch('mục nhắc học', nodes =>
         findLabel(nodes, 'Nhắc học mỗi ngày') || findLabel(nodes, 'Nhắc học'));
     });
@@ -1019,7 +1128,8 @@ const checks = [
       await tapNode('Cách xóa trong ứng dụng', await scrollToLabel('Cách xóa trong ứng dụng'));
       await waitFor('trang hướng dẫn xóa tài khoản', () => findLabel(ui(), 'Xóa tài khoản'), 10_000);
     });
-    await captureStep('49-bai-hoc-cau-dau', async () => {
+    // Lượt chụp đã đi hết bài đầu ở bước trên (ảnh 701 đến 717).
+    if (!SHOTS_ONLY) await captureStep('49-bai-hoc-cau-dau', async () => {
       await home();
       await tap('start-first-lesson');
       await element('lesson-close');
@@ -1302,6 +1412,7 @@ const checks = [
 ];
 
 for (const [name, check] of checks) {
+  if (SHOTS_ONLY && (name === 'Bài tập nạp động' || name === 'Ghi âm')) continue;
   try {
     adb('logcat', '-c');
     await check();
@@ -1325,6 +1436,7 @@ for (const [name, check] of checks) {
 try {
   shell('rm', '-f', dumpPath);
   assert(shell('pm', 'clear', appId).trim() === 'Success', 'Không xóa được phiên thử');
+  introDone = false;
   await home();
 } catch {
   console.error('Không đưa được app về màn chính sau smoke.');

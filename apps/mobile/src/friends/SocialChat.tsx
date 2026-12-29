@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentRef } from 'react';
 import {
-  Alert,
   AppState,
   Image,
   Keyboard,
@@ -29,6 +28,7 @@ import { useUiLanguage } from '../i18n';
 import { DetailButton, DetailCard, DetailField, DetailPage, DetailText } from '../more/DetailParts';
 import { SocialPushCard } from '../push/PushPromptCard';
 import { theme } from '../theme';
+import { appAlert } from '../ui/appAlert';
 import { CuIcon } from '../ui/CuIcon';
 import { AvatarCircle } from './FriendParts';
 import {
@@ -1062,7 +1062,7 @@ function ConversationSession({ cid, onBack, open, owner, ownerError, retryOwner 
   };
 
   const confirmBlock = (target: Target, targetName?: string) =>
-    Alert.alert(
+    appAlert(
       t('safety.block'),
       targetName
         ? t('safety.blockConfirm', { name: targetName })
@@ -1153,7 +1153,7 @@ function ConversationSession({ cid, onBack, open, owner, ownerError, retryOwner 
           voice.current = null;
           setPreparingVoice(false);
           const denied = err instanceof Error && err.message === 'mic-permission-denied';
-          Alert.alert(tSocial('media.hold'), denied ? tl('micPermissionDenied') : tSocial('media.badFile'));
+          appAlert(tSocial('media.hold'), denied ? tl('micPermissionDenied') : tSocial('media.badFile'));
         });
     } else if (!current.started) {
       voice.current = null;
