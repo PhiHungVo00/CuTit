@@ -53,6 +53,7 @@ export function PrefRadioGroup<T extends string>({
   showDot = true,
   pressedEdge = false,
   centered = false,
+  tint = false,
   onChange,
 }: {
   legend: string;
@@ -63,6 +64,8 @@ export function PrefRadioGroup<T extends string>({
   showDot?: boolean;
   pressedEdge?: boolean;
   centered?: boolean;
+  /** Nền xanh nhạt, viền dày như `ChoiceGroup` ở màn Góp ý của web. */
+  tint?: boolean;
   onChange(value: T): void;
 }) {
   return (
@@ -88,7 +91,9 @@ export function PrefRadioGroup<T extends string>({
                 styles.radioItem,
                 columns === 2 && styles.radioItemHalf,
                 centered && styles.radioItemCentered,
+                tint && styles.radioItemTint,
                 selected && styles.radioItemOn,
+                selected && tint && styles.radioItemTintOn,
                 selected && pressedEdge && styles.radioItemEdge,
                 disabled && styles.dimmed,
                 pressed && !disabled && !selected && styles.pressedSoft,
@@ -165,7 +170,6 @@ export function SettingSwitchRow({
       style={({ pressed }) => [
         styles.switchRow,
         last && styles.switchRowLast,
-        disabled && styles.dimmed,
         pressed && !disabled && styles.pressedSoft,
       ]}
     >
@@ -569,9 +573,9 @@ const styles = StyleSheet.create({
     borderColor: theme.colors.accentText,
   },
   radioDotFill: {
-    width: 10,
-    height: 10,
-    borderRadius: 5,
+    width: 12,
+    height: 12,
+    borderRadius: 6,
     backgroundColor: theme.colors.accentText,
   },
   radioDotFillSmall: {
@@ -588,8 +592,17 @@ const styles = StyleSheet.create({
     flex: 0,
     alignItems: 'center',
   },
+  radioItemTint: {
+    gap: 21,
+    borderWidth: 2,
+    backgroundColor: theme.colors.surface2,
+  },
+  radioItemTintOn: {
+    borderColor: theme.colors.accent,
+    backgroundColor: '#e4ebe5',
+  },
   radioLabel: {
-    fontFamily: theme.fonts.bodyBold,
+    fontFamily: theme.fonts.bodyExtraBold,
     fontSize: 15,
     lineHeight: 20,
     color: theme.colors.ink,
@@ -793,7 +806,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 10,
     borderWidth: 1,
-    borderColor: theme.colors.inkMuted,
+    borderColor: theme.colors.line,
     borderRadius: theme.radius.md,
     backgroundColor: theme.colors.surface,
     fontFamily: theme.fonts.body,
