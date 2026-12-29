@@ -19,6 +19,7 @@ import { useT } from './i18n';
 
 const DiligencePanel = lazy(() => import('./DiligencePanel'));
 const VerifiedXpPanel = lazy(() => import('./VerifiedXpPanel'));
+const ChatSetup = lazy(() => import('./ChatSetup'));
 const Portrait = lazy(() => import('./FriendAvatar'));
 const diligenceEnabled = (import.meta as ImportMeta & { env: { VITE_CHAT_ENABLED?: string; VITE_DILIGENCE_ENABLED?: string } }).env.VITE_CHAT_ENABLED === 'true'
   && (import.meta as ImportMeta & { env: { VITE_DILIGENCE_ENABLED?: string } }).env.VITE_DILIGENCE_ENABLED === 'true';
@@ -254,6 +255,11 @@ export function FriendsPanel({ api = gatewayApi, messagingEnabled = false }: { a
         </div>
       </section>
 
+      {messagingEnabled && data.friends.length > 0 && (
+        <Suspense fallback={null}>
+          <ChatSetup />
+        </Suspense>
+      )}
       {messagingEnabled && FriendActivities && (
         <Suspense fallback={null}>
           <FriendActivities friends={data.friends} />
