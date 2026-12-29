@@ -1,9 +1,8 @@
 import type { ReactNode } from 'react';
-import { lazy, Suspense, useMemo, useState, useSyncExternalStore } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { contentRevision, getDialectEntries, foldVietnamese, getCourse, type Dialect, type DialectEntry } from '@vietlearning/content';
 import { EventBus } from '@vietlearning/shared';
-import { getDeviceSpeech } from '@vietlearning/native';
-import { speechRate, useLearner } from '@vietlearning/state';
+import { useLearner } from '@vietlearning/state';
 import { CuPage, CuProp } from '@vietlearning/ui/cu';
 import '@vietlearning/ui/cu-learn.css';
 import '@vietlearning/ui/cu-lookup.css';
@@ -16,7 +15,7 @@ const subscribe = (notify: () => void) => EventBus.getInstance().subscribe('cont
 /**
  * Màn hình M6: đối chiếu từ vựng Bắc / Trung / Nam (A7), nghe từng từ, lưu vào thẻ ôn tập (A4).
  * Giao diện theo prototype (đầu mục + nút chọn miền + thẻ ví dụ). `back` do host truyền (nút quay lại).
- * Lưu ý trung thực: giọng đọc của máy là MỘT giọng chung; giọng theo từng miền cần TTS phía máy chủ.
+ * Các nút nghe có nhãn miền chỉ phát mẫu dựng sẵn đúng miền; nếu thiếu báo chưa sẵn sàng.
  */
 export function DialectScreen({ back }: { back?: ReactNode } = {}) {
   const t = useT();
@@ -27,6 +26,9 @@ export function DialectScreen({ back }: { back?: ReactNode } = {}) {
   const [query, setQuery] = useState('');
   const [onlyDifferent, setOnlyDifferent] = useState(false);
   const [speaking, setSpeaking] = useState<string | null>(null);
+  const [audioFailed, setAudioFailed] = useState<string | null>(null);
+  const audioTurn = useRef<AbortController>();
+  useEffect(() => () => audioTurn.current?.abort(), []);
   const [region, setRegion] = useState<Dialect>(myDialect);
   const [compareOpen, setCompareOpen] = useState(false);
   const [chapterId, setChapterId] = useState('');
@@ -46,12 +48,22 @@ export function DialectScreen({ back }: { back?: ReactNode } = {}) {
     );
   }, [dictionary, query, onlyDifferent]);
 
-  const speak = (key: string, word: string) => {
+  const speak = async (key: string, word: string, dialect: Dialect) => {
+    audioTurn.current?.abort();
+    const turn = new AbortController();
+    audioTurn.current = turn;
     setSpeaking(key);
-    getDeviceSpeech()
-      .speak(word, { rate: speechRate(0.85) })
-      .catch(() => undefined)
-      .finally(() => setSpeaking((k) => (k === key ? null : k)));
+    setAudioFailed(null);
+    let played = false;
+    try {
+      const { playText } = await import('@vietlearning/exercises');
+      if (turn.signal.aborted) return;
+      played = await playText(word, dialect, { exact: true, signal: turn.signal });
+    } catch { /* Show an honest unavailable state below. */ }
+    if (!turn.signal.aborted) {
+      setSpeaking(null);
+      if (!played) setAudioFailed(key);
+    }
   };
 
   const save = (e: DialectEntry) =>
@@ -100,8 +112,9 @@ export function DialectScreen({ back }: { back?: ReactNode } = {}) {
               </select>
             </div>
             <Suspense fallback={<div aria-busy="true" className="h-24" />}>
-              <DialectCard ids={chapter.dialectNotes!} dictionary={dictionary} />
+              <DialectCard ids={chapter.dialectNotes!} dictionary={dictionary} onPlay={speak} />
             </Suspense>
+            {audioFailed?.startsWith('compare:') && <p role="status" className="lookup-note">{t('regionalAudioUnavailable')}</p>}
           </>}
         </details>}
 
@@ -146,7 +159,7 @@ export function DialectScreen({ back }: { back?: ReactNode } = {}) {
                         type="button"
                         className="quiet"
                         aria-pressed={r === region}
-                        onClick={() => speak(key, e[r])}
+                        onClick={() => void speak(key, e[r], r)}
                         style={speaking === key ? { outline: '2px solid var(--green)' } : undefined}
                       >
                         {t(`region.${r}`)} <span aria-hidden="true">·</span> <span lang="vi">{e[r]}</span>
@@ -158,6 +171,7 @@ export function DialectScreen({ back }: { back?: ReactNode } = {}) {
                     {saved ? t('saved') : t('save')}
                   </button>
                 </div>
+                {audioFailed?.startsWith(`${e.id}:`) && <p role="status" className="lookup-note">{t('regionalAudioUnavailable')}</p>}
               </li>
             );
           })}
