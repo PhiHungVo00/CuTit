@@ -36,9 +36,11 @@ import { ChatIcon } from '../chat/ChatIcon';
 import { chatFailure } from '../chat/chatFailure';
 import { chatOwner } from '../chat/chatGateway';
 import { appendRealChatTurn, listChatHistory, type HistoryThread } from '../chat/historyStore';
+import { SessionSummary } from '../chat/SessionSummary';
+import { buildSummary } from '../chat/summaryItems';
 import { useChatVoice } from '../chat/useChatVoice';
 import { findLesson } from '../lesson/contentData';
-import { addCard, completeLesson, useLearningState } from '../lesson/learningStore';
+import { completeLesson } from '../lesson/learningStore';
 import { conversationMessages } from '../i18n/tools';
 import { useUiLanguage } from '../i18n';
 import { theme } from '../theme';
@@ -257,7 +259,6 @@ function RoleplaySession({
 }) {
   const t = conversationMessages.useT();
   const lang = useUiLanguage();
-  const { srs } = useLearningState();
   const reduceMotion = useReduceMotion();
   const [sessionId] = useState(() => archived?.thread.id ?? makeUuid());
   const [messages, setMessages] = useState<RoleplayMessage[]>(() => archived?.thread.messages ?? []);
@@ -440,7 +441,6 @@ function RoleplaySession({
   const lessonTitle = (lang === 'en' ? lesson?.titleEn : lesson?.title) ?? scenarioTitle;
 
   if (ended) {
-    const nothingToReview = corrections.length === 0 && words.length === 0;
     return (
       <View accessibilityLiveRegion="polite" style={styles.card}>
         <Text style={styles.summaryTitle}>
@@ -460,85 +460,7 @@ function RoleplaySession({
           ))}
         </View>
 
-        {nothingToReview ? (
-          <Text style={styles.caption}>
-            {t('nothingToReview')}
-          </Text>
-        ) : (
-          <View style={styles.summarySections}>
-            {corrections.length > 0 ? (
-              <View style={styles.summaryGroup}>
-                <Text style={styles.summaryHeading}>
-                  {t('mistakes', { n: corrections.length })}
-                </Text>
-                {corrections.map((c, idx) => {
-                  const key = `corr:${c.original}`;
-                  const saved = Boolean(srs[key]);
-                  return (
-                    <View key={`${key}-${idx}`} style={styles.reviewItem}>
-                      <Text style={styles.reviewWrong}>{c.original}</Text>
-                      <Text style={styles.reviewRight}>→ {c.corrected}</Text>
-                      <Text style={styles.caption}>{c.explanation}</Text>
-                      <Pressable
-                        accessibilityRole="button"
-                        disabled={saved}
-                        onPress={() =>
-                          addCard({
-                            itemRef: key,
-                            front: c.original,
-                            back: `${c.corrected} — ${c.explanation}`,
-                            source: 'roleplay',
-                          })
-                        }
-                        style={[styles.quietBtn, saved && styles.disabledBtn]}
-                      >
-                        <Text style={styles.quietText}>
-                          {t(saved ? 'added' : 'addToReview')}
-                        </Text>
-                      </Pressable>
-                    </View>
-                  );
-                })}
-              </View>
-            ) : null}
-
-            {words.length > 0 ? (
-              <View style={styles.summaryGroup}>
-                <Text style={styles.summaryHeading}>
-                  {t('newWordsTitle', { n: words.length })}
-                </Text>
-                {words.map((w, idx) => {
-                  const key = `word:${w.vi}`;
-                  const saved = Boolean(srs[key]);
-                  return (
-                    <View key={`${key}-${idx}`} style={styles.reviewItem}>
-                      <Text style={styles.reviewRight}>
-                        {w.vi} — {w.en}
-                      </Text>
-                      <Pressable
-                        accessibilityRole="button"
-                        disabled={saved}
-                        onPress={() =>
-                          addCard({
-                            itemRef: key,
-                            front: w.vi,
-                            back: w.en,
-                            source: 'roleplay',
-                          })
-                        }
-                        style={[styles.quietBtn, saved && styles.disabledBtn]}
-                      >
-                        <Text style={styles.quietText}>
-                          {t(saved ? 'added' : 'addToReview')}
-                        </Text>
-                      </Pressable>
-                    </View>
-                  );
-                })}
-              </View>
-            ) : null}
-          </View>
-        )}
+        <SessionSummary items={buildSummary(corrections, words, text => t('youWrote', { text }))} />
 
         <Pressable
           testID="roleplay-other-scenario"
@@ -1288,9 +1210,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 6,
   },
-  disabledBtn: {
-    opacity: 0.5,
-  },
   quietText: {
     fontFamily: theme.fonts.display,
     fontSize: 14,
@@ -1310,33 +1229,5 @@ const styles = StyleSheet.create({
     fontSize: 13,
     lineHeight: 18,
     color: theme.colors.inkMuted,
-  },
-  summarySections: {
-    gap: 12,
-  },
-  summaryGroup: {
-    gap: 8,
-  },
-  summaryHeading: {
-    fontFamily: theme.fonts.display,
-    fontSize: 16,
-    color: theme.colors.heading,
-  },
-  reviewItem: {
-    gap: 4,
-    padding: 10,
-    borderRadius: 12,
-    backgroundColor: theme.colors.sunken,
-  },
-  reviewWrong: {
-    fontFamily: theme.fonts.body,
-    fontSize: 14,
-    color: theme.colors.dangerInk,
-    textDecorationLine: 'line-through',
-  },
-  reviewRight: {
-    fontFamily: theme.fonts.bodyBold,
-    fontSize: 14,
-    color: theme.colors.accentText,
   },
 });
