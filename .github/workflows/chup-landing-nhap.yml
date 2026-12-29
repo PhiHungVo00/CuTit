@@ -1,0 +1,24 @@
+name: NHÁP chụp trang giới thiệu
+on:
+  push:
+    branches: [claude/anh-truoc-su-kien-20261229]
+permissions:
+  contents: read
+jobs:
+  chup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with: { version: 12.9.1 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec turbo run build --filter=@vietlearning/landing...
+      - run: pnpm --filter @vietlearning/landing exec playwright test chup-nhap
+      - if: always()
+        run: |
+          find apps/landing/shots -name '*.png' | sort | while read -r f; do
+            echo "ANH-BAT-DAU $f"; base64 -w 0 "$f"; echo; echo "ANH-KET-THUC $f"
+          done
