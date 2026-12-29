@@ -428,13 +428,14 @@ function ChoiceView({
           </Pressable>
           <Pressable
             accessibilityRole="button"
+            accessibilityLabel={t('listenSlow')}
             onPress={() => void playSample(drill.speak!, { slow: true })}
             style={({ pressed }) => [
               styles.quietBtn,
               pressed && styles.pressedSoft,
             ]}
           >
-            <Text style={styles.quietBtnText}>{t('listenSlow')}</Text>
+            <Text style={styles.quietBtnText}>🐢</Text>
           </Pressable>
         </View>
       ) : null}
@@ -680,13 +681,14 @@ function RepeatView({
         </Pressable>
         <Pressable
           accessibilityRole="button"
+          accessibilityLabel={t('listenSlow')}
           onPress={() => void playSample(drill.text, { slow: true })}
           style={({ pressed }) => [
             styles.quietBtn,
             pressed && styles.pressedSoft,
           ]}
         >
-          <Text style={styles.quietBtnText}>{t('listenSlow')}</Text>
+          <Text style={styles.quietBtnText}>🐢</Text>
         </Pressable>
       </View>
       <Text style={styles.caption}>
