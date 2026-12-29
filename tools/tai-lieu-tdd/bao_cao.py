@@ -57,7 +57,7 @@ def bia(b):
     dong('Micro frontend và giao diện thân thiện với AI agent', 13, '475569', False, 0, 80)
     dong('Môn học: Chuyên đề Mobile and Pervasive Computing (SE405.R11)', 11, '334155')
     dong('Phiên bản 3.1, ngày 29/12/2026', 11, '334155')
-    dong('Đối chiếu với mã nguồn nhánh main, commit 71f08a29', 11, '334155', False, 0, 70)
+    dong('Đối chiếu với mã nguồn nhánh main, commit c7cffa6b', 11, '334155', False, 0, 70)
     b.ghi_chu('Bản này khác gì bản 2.0?',
               'Bản 2.0 viết từ đầu dự án nên mô tả nhiều thứ dự định làm. Bản 3.0 viết lại theo những gì mã nguồn đang có, bản 3.1 cập nhật tới ngày 29/12/2026. '
               'Phần nào chưa làm hoặc mới làm một phần đều được ghi rõ, và gom lại ở Mục 16.')
@@ -84,7 +84,7 @@ def m2(b):
     b.h1(MUC[1])
     b.doan('Bảy yêu cầu dưới đây lấy từ đề bài gốc của đồ án. Cột cuối ghi thẳng phần còn thiếu.')
     b.bang(['Mã', 'Đề bài yêu cầu', 'Ứng dụng hiện có', 'Mức đáp ứng'], [
-        ['R1', 'Đủ 12 màn hình', 'Đủ 12 màn, thêm lộ trình bài học và bạn bè (Mục 9)', '**Đạt.** Một vài API phụ còn trả dữ liệu mẫu (Mục 16)'],
+        ['R1', 'Đủ 12 màn hình', 'Đủ 12 màn, thêm lộ trình bài học và bạn bè (Mục 9)', '**Đạt**'],
         ['R2a', 'Micro frontend bằng React', '1 khung và 8 phần giao diện React, ráp lúc build, ranh giới do công cụ kiểm (Mục 5.1)', '**Đạt theo phương án dự phòng** của đề bài. Chưa phát hành riêng từng phần'],
         ['R2b', 'Giao diện tương tác cho AI agent', 'AI trả thẻ có cấu trúc, app dựng thẻ bằng thành phần của mình (Mục 5.5)', '**Đạt.** Có thẻ dẫn tới màn luyện tập và thẻ trả lời ngay trong trò chuyện'],
         ['R3', 'Quy mô 5 thành viên', 'Phân vai ban đầu 5 vai, nhóm hiện có 4 người (Mục 14)', '**Đạt**'],
@@ -584,7 +584,6 @@ def m16(b):
         ['App React Native', 'Đang viết lại ở pull request #413, chưa có trên main', 'Xong thì thay bản Capacitor'],
         ['Phát hành riêng từng phần giao diện', 'Không có', 'Chấp nhận, xem Mục 5.2'],
         ['Phản hồi AI hiện từng chữ', 'Phát lại sau khi có đủ câu', 'Chưa có kế hoạch đổi'],
-        ['API còn trả dữ liệu mẫu', '`/v1/practice/generate`, `/v1/practice/grade`, `/v1/pitch/reference/:id`. App không dùng ba địa chỉ này', 'Bản dùng dữ liệu thật ở pull request #529, chờ gộp'],
         ['Kiểu dữ liệu của thẻ và sự kiện', 'Hai thẻ bấm được đã có kiểu chặt. Năm thẻ dẫn đường và `EventBus` còn lỏng', 'Siết dần'],
         ['Route truy vấn thẳng cơ sở dữ liệu', '15 tệp', 'Sau 20/01/2027'],
         ['Phụ thuộc vòng ở Gateway', '7 mô-đun', 'Sau 20/01/2027'],
