@@ -50,7 +50,8 @@ export function ProfileInsights({ xpByDay = {}, badges = [] }: ProfileInsightsPr
   // Giống Web: 3 thẻ trọn vẹn dưới 360px; 96–120px trên màn rộng.
   const stripWidth = Math.min(width, 640) - 26 - 28;
   const badgeWidth = width <= 359 ? Math.max(1, (stripWidth - 16) / 3) : Math.max(96, Math.min(120, stripWidth * .26));
-  const locale = useUiLanguage() === 'vi' ? 'vi-VN' : 'en';
+  const vietnamese = useUiLanguage() === 'vi';
+  const locale = vietnamese ? 'vi-VN' : 'en';
   const weekdayFormat = new Intl.DateTimeFormat(locale, { weekday: 'short' });
   const dateFormat = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'long' });
   const days = buildWeekDays(xpByDay);
@@ -110,7 +111,9 @@ export function ProfileInsights({ xpByDay = {}, badges = [] }: ProfileInsightsPr
         <View style={styles.xpRow}>
           {days.map(day => {
             const barPct = (day.xp / max) * 100;
-            const wdLabel = weekdayFormat.format(day.date);
+            // Bảng tên thứ của mỗi đời Android một khác ("Th 4", "Thứ 4"), nên ghi sẵn theo web.
+            const weekday = day.date.getDay();
+            const wdLabel = !vietnamese ? weekdayFormat.format(day.date) : weekday === 0 ? 'CN' : `Thứ ${weekday + 1}`;
             return (
               <View
                 key={day.key}

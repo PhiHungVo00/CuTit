@@ -11,7 +11,7 @@ export function DetailPage({ title, eyebrow, subtitle, headerRight, back, onBack
   const tp = pagesMessages.useT();
   const ts = spotlightMessages.useT();
   return <ScrollView style={styles.screen} contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled">
-    <MoreZoneHeader zone={zone} eyebrow={eyebrow ?? tp('eyebrow')} title={title} subtitle={subtitle} right={headerRight} marginBottom={hideBack ? 12 : 10} />
+    <MoreZoneHeader zone={zone} eyebrow={eyebrow ?? tp('eyebrow')} title={title} subtitle={subtitle} right={headerRight} marginBottom={hideBack ? 12 : 2} />
     {!hideBack ? <MoreBackButton testID={backTestID} label={back ?? ts('back')} onPress={onBack} withArrowIcon={withArrowIcon} /> : null}
     {children}
   </ScrollView>;
