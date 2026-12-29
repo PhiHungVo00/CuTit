@@ -9,7 +9,7 @@ import { syllables } from '../assessment/text.js';
 import { schema, type Db } from '../../db/client.js';
 import { insertAdminAudit, withAdminAudit, type AdminAuditEntry, type Tx } from '../admin/audit.js';
 import { BlobError, type BlobStore } from '../blob/BlobStore.js';
-import { CONTENT_LIMITS } from './limits.js';
+import { CONTENT_LIMITS, contentBytesRemaining, lockContentStorage } from './limits.js';
 import { WorkflowError } from './workflow.js';
 
 const { contentAudio, adminAuditLog } = schema;
@@ -80,10 +80,9 @@ async function storeAudio(tx: Tx, blob: BlobStore, data: Buffer, capBytes: numbe
   validateAudioWav(data);
   const sha256 = createHash('sha256').update(data).digest('hex');
   const blobKey = `content/audio/${sha256}.wav`;
-  // Serialize the quota check across uploads, including uploads handled by another Gateway.
-  await tx.execute(sql`lock table ${contentAudio} in share row exclusive mode`);
+  await lockContentStorage(tx);
   if (!(await blob.exists(blobKey))) {
-    if (await blob.totalBytes('content/') + data.length > capBytes) {
+    if (data.length > await contentBytesRemaining(blob, capBytes)) {
       throw new BlobError(507, 'content_storage_full', 'Kho tệp nội dung đã đầy');
     }
     await blob.put(blobKey, Readable.from([data]), { contentType: 'audio/wav', maxBytes: CONTENT_LIMITS.audioBytes });

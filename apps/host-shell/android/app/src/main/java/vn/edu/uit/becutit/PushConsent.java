@@ -28,16 +28,28 @@ public final class PushConsent {
         return new AtomicFile(new File(ctx.getNoBackupFilesDir(), "social-push-v1"));
     }
 
+    private static AtomicFile announcementFile(Context ctx) {
+        return new AtomicFile(new File(ctx.getNoBackupFilesDir(), "announcement-push-v1"));
+    }
+
     private static SharedPreferences queue(Context ctx) {
         return ctx.getSharedPreferences("becutit.pendingPushRevocations", Context.MODE_PRIVATE);
     }
 
-    private static JSONObject current(Context ctx) {
+    private static SharedPreferences announcementQueue(Context ctx) {
+        return ctx.getSharedPreferences("becutit.pendingAnnouncementRevocations", Context.MODE_PRIVATE);
+    }
+
+    private static JSONObject readJson(AtomicFile target) {
         try {
-            return new JSONObject(new String(file(ctx).readFully(), StandardCharsets.UTF_8));
+            return new JSONObject(new String(target.readFully(), StandardCharsets.UTF_8));
         } catch (Exception ignored) {
             return new JSONObject();
         }
+    }
+
+    private static JSONObject current(Context ctx) {
+        return readJson(file(ctx));
     }
 
     public static synchronized boolean accepts(Context ctx, String id) {
@@ -102,5 +114,70 @@ public final class PushConsent {
 
     static synchronized void cleared(Context ctx, String owner, String id) {
         if (owner.equals(queue(ctx).getString(id, null))) queue(ctx).edit().remove(id).apply();
+    }
+
+    // ---------- Thông báo đẩy hàng loạt (tách riêng khỏi chat/gọi) ----------
+
+    public static synchronized boolean acceptsAnnouncement(Context ctx, String id) {
+        return id != null && !id.isEmpty() && NotificationManagerCompat.from(ctx).areNotificationsEnabled()
+                && id.equals(readJson(announcementFile(ctx)).optString("consentId"))
+                && !announcementQueue(ctx).contains(id);
+    }
+
+    static synchronized boolean hasAnnouncementRecord(Context ctx) {
+        return !readJson(announcementFile(ctx)).optString("consentId").isEmpty();
+    }
+
+    static synchronized String readAnnouncement(Context ctx, String owner) {
+        JSONObject item = readJson(announcementFile(ctx));
+        if (!owner.equals(item.optString("owner"))) return "";
+        String id = item.optString("consentId");
+        return acceptsAnnouncement(ctx, id) ? id : "";
+    }
+
+    static synchronized String grantAnnouncement(Context ctx, String owner) throws Exception {
+        if (!NotificationManagerCompat.from(ctx).areNotificationsEnabled()) return "";
+        String previous = readAnnouncement(ctx, owner);
+        if (!previous.isEmpty()) return previous;
+        revokeAnnouncement(ctx);
+        String id = UUID.randomUUID().toString();
+        byte[] data = new JSONObject().put("owner", owner).put("consentId", id).toString().getBytes(StandardCharsets.UTF_8);
+        AtomicFile target = announcementFile(ctx);
+        FileOutputStream out = target.startWrite();
+        try {
+            out.write(data);
+            target.finishWrite(out);
+        } catch (Exception error) {
+            target.failWrite(out);
+            throw error;
+        }
+        return readAnnouncement(ctx, owner);
+    }
+
+    static synchronized void revokeAnnouncement(Context ctx) {
+        JSONObject old = readJson(announcementFile(ctx));
+        String id = old.optString("consentId");
+        if (!id.isEmpty()) announcementQueue(ctx).edit().putString(id, old.optString("owner")).commit();
+        announcementFile(ctx).delete();
+        NotificationManager nm = ctx.getSystemService(NotificationManager.class);
+        if (nm == null) return;
+        for (StatusBarNotification n : nm.getActiveNotifications()) {
+            String tag = n.getTag();
+            if (tag != null && tag.startsWith(AnnouncementRules.TAG_PREFIX)) {
+                nm.cancel(tag, n.getId());
+            }
+        }
+    }
+
+    static synchronized JSONArray pendingAnnouncements(Context ctx, String owner) {
+        JSONArray ids = new JSONArray();
+        for (Map.Entry<String, ?> e : announcementQueue(ctx).getAll().entrySet()) {
+            if (owner.equals(e.getValue())) ids.put(e.getKey());
+        }
+        return ids;
+    }
+
+    static synchronized void clearedAnnouncement(Context ctx, String owner, String id) {
+        if (owner.equals(announcementQueue(ctx).getString(id, null))) announcementQueue(ctx).edit().remove(id).apply();
     }
 }

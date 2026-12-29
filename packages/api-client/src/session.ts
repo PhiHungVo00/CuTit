@@ -16,7 +16,7 @@
  *   (không tạo khách mới trong cùng lần gọi — request đang chờ gửi lại sẽ không rơi vào tài khoản mới).
  *   App xóa dữ liệu trên máy; lần gọi sau mới tạo khách mới như người dùng mới.
  */
-import { z, type ZodTypeAny } from 'zod';
+import { z, type ZodType } from 'zod';
 import {
   AuthGuestResponseSchema,
   AuthNonceResponseSchema,
@@ -27,6 +27,7 @@ import {
   BackupCodeResponseSchema,
   DeleteMeResultSchema,
   IdentityListResponseSchema,
+  PasswordRecoveryOptionsResponseSchema,
   formatRecoveryCode,
   type AuthProvider,
   type AuthRegisterResponse,
@@ -41,6 +42,37 @@ import type { AuthSession, SessionOptions, SignInResult, StoredAuth, UserChange 
 
 export { AUTH_STORAGE_KEY };
 export type { AuthSession, SessionOptions, SignInResult, UserChange, UserChangeReason } from './session/types.js';
+
+/**
+ * Năng lực đặt lại qua email đã cấu hình (không bảo đảm thư sẽ đến). Không cần phiên:
+ * không tạo khách, không đọc/gửi token, cookie hay định danh. Gateway cũ, mạng lỗi hoặc
+ * phản hồi không đúng contract ⇒ chỉ dùng mã dự phòng. Màn được phép hủy lúc rời đi.
+ */
+export async function fetchEmailResetAvailable(signal?: AbortSignal): Promise<boolean> {
+  if (signal?.aborted) return false;
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  signal?.addEventListener('abort', abort, { once: true });
+  const timer = setTimeout(abort, 4000);
+  try {
+    const res = await fetch(`${gatewayBaseUrl()}/v1/auth/recovery-options`, {
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+      cache: 'no-store',
+      credentials: 'omit',
+      redirect: 'error',
+      signal: controller.signal
+    });
+    if (!res.ok || controller.signal.aborted) return false;
+    const parsed = PasswordRecoveryOptionsResponseSchema.safeParse(await res.json());
+    return !controller.signal.aborted && parsed.success && parsed.data.emailResetAvailable;
+  } catch {
+    return false;
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener('abort', abort);
+  }
+}
 
 let defaultGoogle: ((nonce: string) => Promise<string>) | undefined;
 /** Host đăng ký một lần lúc khởi động (api-client không phụ thuộc native) */
@@ -116,7 +148,7 @@ export function createAuthSession(opts: SessionOptions = {}): AuthSession {
   const save = (v: StoredAuth) => storage().set(AUTH_STORAGE_KEY, JSON.stringify(v));
 
   /** POST tới /v1/*: lỗi mạng => 'offline' ngay (không treo các request phía sau) */
-  async function post<S extends ZodTypeAny>(path: string, body: unknown, schema: S, bearer?: string): Promise<{ status: number; data?: z.infer<S>; error?: string }> {
+  async function post<S extends ZodType>(path: string, body: unknown, schema: S, bearer?: string): Promise<{ status: number; data?: z.infer<S>; error?: string }> {
     let res: Response;
     try {
       res = await fetch(`${baseUrl()}${path}`, {
@@ -331,7 +363,7 @@ export function createAuthSession(opts: SessionOptions = {}): AuthSession {
    * Gọi /v1/me/* và kiểm thân trả về theo contract.
    * 401 `invalid_credentials` (sai mật khẩu hiện tại) KHÔNG gửi lại: gửi lại là tự đốt thêm một lần thử sai.
    */
-  async function authed<S extends ZodTypeAny>(method: 'GET' | 'POST' | 'DELETE', path: string, body: unknown, schema: S): Promise<z.infer<S>> {
+  async function authed<S extends ZodType>(method: 'GET' | 'POST' | 'DELETE', path: string, body: unknown, schema: S): Promise<z.infer<S>> {
     const res = await authedFetch(method, path, body);
     const parsed = schema.safeParse(res.status === 204 ? undefined : await res.json());
     if (!parsed.success) throw new GatewayRequestError('contract', `Phản hồi ${path} lệch contract`);

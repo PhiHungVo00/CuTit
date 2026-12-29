@@ -33,6 +33,20 @@ import type { SentenceBank } from './sentences/sentences.js';
 import type { Situation } from './course/situations.js';
 import type { Story } from './course/stories.js';
 import type { Dialogue } from './course/dialogues.js';
+import type { RoleplayScenario } from './scenarios/scenarios.js';
+import type { CultureCard } from './culture/culture.js';
+import type { HonorificPairItem } from './honorifics/HonorificInterpreter.js';
+import type { DialectEntry } from './dialects/dialectMap.js';
+import type { ToneSet } from './pitch/toneSets.js';
+import type { AppPage } from './pages/appPages.js';
+
+export interface DeprecatedLearnerIds {
+  roleplayScenarios?: string[];
+  cultureCards?: string[];
+  honorificPairs?: string[];
+  dialectEntries?: string[];
+  toneSets?: string[];
+}
 
 /** Cùng hình với `ContentBundleSchema` của `@vietlearning/contracts/course`. */
 export interface ContentBundle {
@@ -47,6 +61,14 @@ export interface ContentBundle {
   situations: Situation[];
   stories: Story[];
   dialogues: Dialogue[];
+  roleplayScenarios?: RoleplayScenario[];
+  cultureCards?: CultureCard[];
+  honorificPairs?: HonorificPairItem[];
+  dialectEntries?: DialectEntry[];
+  toneSets?: ToneSet[];
+  appPages?: AppPage[];
+  /** Mã mục gốc/đã phát hành bị ngừng dùng để `withPublished` không hiện lại bản đóng gói. */
+  deprecatedLearnerIds?: DeprecatedLearnerIds;
 }
 
 export const BUNDLED: ContentBundle = {
@@ -75,8 +97,12 @@ interface Index {
 }
 
 const byId = <T extends { id: string }>(list: readonly T[]) => new Map(list.map((x) => [x.id, x] as const));
+
 /** Câu của khóa học mang mã `cs*`; mã còn lại là kho cũ `s*` (câu cũ giữ mã cũ, câu mới luôn `cs*`). */
 const isCourseSentence = (s: SentenceBank) => s.id[0] === 'c';
+
+/** Câu hiện ở màn Ghép câu (M8): theo cờ tường minh; vắng thì giữ mặc định cũ (chỉ kho `s*`, ẩn `cs*`). */
+export const isSentenceInBuilder = (s: SentenceBank): boolean => s.showInBuilder ?? !isCourseSentence(s);
 
 let source: ContentBundle = BUNDLED;
 let revision = 0;
@@ -124,7 +150,7 @@ export const getCourse = (): Course => source.course;
 export const getCourseWords = (): readonly CourseWord[] => source.words;
 export const getAllSentences = (): readonly SentenceBank[] => source.sentences;
 export const getCourseSentences = (): readonly SentenceBank[] => source.sentences.filter(isCourseSentence);
-export const getSentenceItems = (): readonly SentenceBank[] => source.sentences.filter((s) => !isCourseSentence(s));
+export const getSentenceItems = (): readonly SentenceBank[] => source.sentences.filter(isSentenceInBuilder);
 export const getStories = (): readonly Story[] => source.stories;
 export const getSituations = (): readonly Situation[] => source.situations;
 export const getDialogues = (): readonly Dialogue[] => source.dialogues;

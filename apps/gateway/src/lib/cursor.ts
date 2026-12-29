@@ -23,7 +23,7 @@ export function decodeCursor(raw: string): { t: string; i: string } | null {
   try {
     const v = JSON.parse(Buffer.from(raw, 'base64url').toString('utf8')) as { t?: unknown; i?: unknown };
     if (typeof v.t !== 'string' || typeof v.i !== 'string') return null;
-    if (!CURSOR_TS.test(v.t) || !validCalendar(v.t) || !z.string().uuid().safeParse(v.i).success) return null;
+    if (!CURSOR_TS.test(v.t) || !validCalendar(v.t) || !z.guid().safeParse(v.i).success) return null;
     return { t: v.t, i: v.i };
   } catch {
     return null;

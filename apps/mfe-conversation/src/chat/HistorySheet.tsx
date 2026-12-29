@@ -1,9 +1,9 @@
 import { useState } from 'react';
-import { ROLEPLAY_SCENARIOS } from '@vietlearning/content';
 import { Button, Icon } from '@vietlearning/ui';
 import { useLearner } from '@vietlearning/state';
 import { useT } from '../i18n';
 import { CloseIcon } from './icons';
+import { useRoleplayScenarios } from '../roleplay/useRoleplayScenarios';
 
 /** Phần của ChatConversation mà màn này dùng (kho thật ở `@vietlearning/state/chat-history`, import lười) */
 export interface ConversationRow {
@@ -18,8 +18,9 @@ export function HistorySheet({ conversations, onOpen, onNew, onDelete, onDeleteA
   const t = useT();
   const en = useLearner((s) => s.preferences.uiLanguage) === 'en';
   const [confirming, setConfirming] = useState(false);
+  const scenarios = useRoleplayScenarios();
   const scenarioName = (id: string) => {
-    const s = ROLEPLAY_SCENARIOS.find((x) => x.id === id);
+    const s = scenarios.find((x) => x.id === id);
     return s ? (en ? s.titleEn : s.title) : id;
   };
   const label = (c: ConversationRow) => (c.scenarioId ? t('practiceScenario', { name: scenarioName(c.scenarioId) }) : c.title || t('untitledChat'));

@@ -63,6 +63,11 @@ describe('coursePlayer', () => {
     expect(rate).toBeCloseTo(0.85 * SLOW_RATE);
   });
 
+  it('báo khi không có tệp dựng sẵn và giọng máy không phát được', async () => {
+    speak.mockRejectedValueOnce(new Error('no-vietnamese-voice'));
+    expect(await playText('cân', 'north')).toBe(false);
+  });
+
   it('đọc chậm (🐢): tệp dựng sẵn phát playbackRate 0.75, giữ cao độ', async () => {
     fakeCaches();
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ items: { 'Xin chào': KEY } }))));
@@ -119,6 +124,22 @@ describe('coursePlayer báo điều phối âm thanh (nhạc nền phải dừng
     vi.stubGlobal('Audio', A);
     return seenBusy;
   };
+
+  it('hủy khi tệp truyện còn tải thì không phát tệp hoặc TTS', async () => {
+    await ready();
+    let finishCache!: (response: Response) => void;
+    const match = vi.fn(() => new Promise<Response>((resolve) => { finishCache = resolve; }));
+    vi.stubGlobal('caches', { open: async () => ({ match }) });
+    const seen = fakeAudio('ended');
+    const controller = new AbortController();
+    const playback = playText('Xin chào', 'north', { signal: controller.signal });
+    await vi.waitFor(() => expect(match).toHaveBeenCalled());
+    controller.abort();
+    finishCache(new Response('test bytes'));
+    await playback;
+    expect(seen).toEqual([]);
+    expect(speak).not.toHaveBeenCalled();
+  });
 
   it('nghe thay tranh: không mượn tệp cùng từ ở gói khác, không lùi về TTS', async () => {
     await ready();

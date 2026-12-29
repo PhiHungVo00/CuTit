@@ -9,6 +9,7 @@ import { readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import postgres from 'postgres';
+import { redactDbErrorText } from '../src/lib/dbErrorRedact.js';
 import { assertSafeRestoreTarget, pgConnectionEnv, pgRestoreArgs, redactUrl, run } from '../src/services/backup/backup.js';
 import 'dotenv/config';
 
@@ -54,6 +55,6 @@ async function main() {
 }
 
 main().catch((err) => {
-  console.error(err instanceof Error ? err.message : err);
+  console.error(redactDbErrorText(err));
   process.exit(1);
 });

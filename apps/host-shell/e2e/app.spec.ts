@@ -427,7 +427,7 @@ test.describe('M1 Trò chuyện & M7 Nhập vai', () => {
           { type: 'token', text: 'bạn!' },
           { type: 'correction', correction: { original: 'xin chao', corrected: 'xin chào', explanation: 'Tiếng Việt cần đủ dấu thanh.' } },
           { type: 'blocks', blocks: [{ id: 'b1', type: 'culture_pill', title: 'Văn hóa chào hỏi', payload: { tip: 'Thêm "ạ" khi chào người lớn.', onClick: 'alert(1)' } }] },
-          { type: 'done', turnId: TURN, reply: 'Chào bạn!', completedTasks: [], mock: true }
+          { type: 'done', turnId: TURN, reply: 'Chào bạn!', completedTasks: [], mock: false }
         ])
       });
     });
@@ -438,7 +438,7 @@ test.describe('M1 Trò chuyện & M7 Nhập vai', () => {
     await page.getByRole('button', { name: 'Gửi', exact: true }).click();
     const log = page.getByRole('log', { name: 'Hội thoại' });
     await expect(log.getByText('Chào bạn!')).toBeVisible();
-    await expect(log.getByText('trả lời mẫu (chưa nối AI)')).toBeVisible();
+    await expect(log.getByText('trả lời mẫu (chưa nối AI)')).toHaveCount(0);
     await expect(log.getByText('xin chào', { exact: true })).toBeVisible();
     expect(bodies[0]).toMatchObject({ userText: 'xin chao', correctionLevel: 'gentle', persona: 'be_cu_tit', history: [] });
     await assertMobileLayout(page);
@@ -458,6 +458,40 @@ test.describe('M1 Trò chuyện & M7 Nhập vai', () => {
     await expect(page).toHaveURL(/\/van-hoa$/);
   });
 
+  test('Gateway cũ trả mẫu: báo lỗi, giữ chữ và gửi lại thật không chấm mẫu', async ({ page }) => {
+    const bodies: Record<string, unknown>[] = [];
+    await page.route('**/v1/chat/turn', async (route) => {
+      bodies.push(route.request().postDataJSON());
+      const mock = bodies.length === 1;
+      const reply = mock ? 'Đây là câu mẫu.' : 'Cu Tít đã trả lời thật.';
+      const events: object[] = [{ type: 'token', text: reply }];
+      if (mock) events.push(
+        { type: 'correction', correction: { original: 'xin chao', corrected: 'xin chào', explanation: 'Mẫu' } },
+        { type: 'blocks', blocks: [{ id: 'mock-b1', type: 'culture_pill', title: 'Văn hóa chào hỏi', payload: { tip: 'Thêm ạ.' } }] }
+      );
+      events.push({ type: 'done', turnId: TURN, reply, completedTasks: [], mock });
+      await route.fulfill({ headers: { 'content-type': 'text/event-stream' }, body: sse(events) });
+    });
+    await page.goto('/hoi-thoai');
+    const count = () => page.evaluate(() => (JSON.parse(localStorage.getItem('becutit.learner') ?? '{"state":{}}').state.attempts ?? []).length);
+    const n = await count();
+    await page.getByLabel('Tin nhắn').fill('xin chao');
+    await page.getByRole('button', { name: 'Gửi', exact: true }).click();
+    const log = page.getByRole('log', { name: 'Hội thoại' });
+    await expect(log.getByRole('alert')).toContainText('Có lỗi xảy ra. Vui lòng thử lại.');
+    await expect(log.getByText('xin chao', { exact: true })).toBeVisible();
+    await expect(log.getByText('Đây là câu mẫu.')).toHaveCount(0);
+    await expect(log.getByText('xin chào', { exact: true })).toHaveCount(0);
+    await expect(log.getByRole('link', { name: /Xem cẩm nang văn hóa/ })).toHaveCount(0);
+    await expect.poll(count).toBe(n);
+    await log.getByRole('button', { name: 'Gửi lại' }).click();
+    await expect(log.getByText('Cu Tít đã trả lời thật.')).toBeVisible();
+    await expect(log.getByText('xin chao', { exact: true })).toHaveCount(1);
+    await expect(log.getByRole('alert')).toHaveCount(0);
+    expect(bodies[1]).toMatchObject({ userText: 'xin chao', history: [] });
+    await expect.poll(count).toBe(n + 1);
+  });
+
   test('nhập vai quán phở: nhiệm vụ do Gateway chấm, tổng kết + lưu lỗi vào thẻ ôn', async ({ page }) => {
     let n = 0;
     await page.route('**/v1/chat/turn', async (route) => {
@@ -466,7 +500,7 @@ test.describe('M1 Trò chuyện & M7 Nhập vai', () => {
       expect(body.scenarioId).toBe('sc3');
       const events: object[] = [{ type: 'transcript', text: body.userText }, { type: 'token', text: n === 1 ? 'Chào em, em ăn gì?' : 'Bát phở năm mươi nghìn em ạ.' }];
       if (n === 1) events.push({ type: 'correction', correction: { original: 'chao anh', corrected: 'chào anh', explanation: 'Thiếu dấu thanh.' } });
-      events.push({ type: 'done', turnId: TURN, reply: n === 1 ? 'Chào em, em ăn gì?' : 'Bát phở năm mươi nghìn em ạ.', completedTasks: n === 1 ? [0] : [0, 1, 2, 3], mock: true });
+      events.push({ type: 'done', turnId: TURN, reply: n === 1 ? 'Chào em, em ăn gì?' : 'Bát phở năm mươi nghìn em ạ.', completedTasks: n === 1 ? [0] : [0, 1, 2, 3], mock: false });
       await route.fulfill({ headers: { 'content-type': 'text/event-stream' }, body: sse(events) });
     });
     await page.goto('/nhap-vai');
@@ -490,10 +524,43 @@ test.describe('M1 Trò chuyện & M7 Nhập vai', () => {
     await expect(page.getByRole('button', { name: 'chào anh: ✓ Đã có trong ôn tập' })).toBeDisabled();
     expect((await srsOf())['roleplay:chào anh']).toMatchObject({ front: 'chào anh', source: 'conversation' });
   });
+
+  test('nhập vai mẫu không hoàn thành nhiệm vụ, bài lộ trình hay XP/thẻ ôn', async ({ page }) => {
+    await page.route('**/v1/chat/turn', async (route) => {
+      expect(route.request().postDataJSON().scenarioId).toBe('sc5');
+      await route.fulfill({ headers: { 'content-type': 'text/event-stream' }, body: sse([
+        { type: 'token', text: 'Lời đáp mẫu.' },
+        { type: 'correction', correction: { original: 'chao bac', corrected: 'chào bác', explanation: 'Mẫu' } },
+        { type: 'done', turnId: TURN, reply: 'Lời đáp mẫu.', completedTasks: [0, 1, 2, 3], newWords: [{ vi: 'mẫu', en: 'sample' }], mock: true }
+      ]) });
+    });
+    await page.goto('/nhap-vai?kb=sc5&bai=u1l5');
+    const tasks = page.getByRole('list', { name: 'Nhiệm vụ' });
+    await expect(tasks.getByText('(chưa xong)')).toHaveCount(4);
+    const progress = () => page.evaluate(() => {
+      const p = JSON.parse(localStorage.getItem('becutit.progress') ?? '{"state":{}}').state;
+      const s = JSON.parse(localStorage.getItem('becutit.learner') ?? '{"state":{}}').state;
+      return { lesson: p.lessons?.u1l5 ?? null, xp: p.xpByDay ?? {}, card: s.srs?.['roleplay:chào bác'] ?? null };
+    });
+    const before = await progress();
+    await page.getByLabel('Tin nhắn').fill('chao bac');
+    await page.getByRole('button', { name: 'Gửi', exact: true }).click();
+    await expect(page.getByRole('alert')).toContainText('Có lỗi xảy ra. Vui lòng thử lại.');
+    await expect(page.getByText('chao bac', { exact: true })).toBeVisible();
+    await expect(page.getByText('Lời đáp mẫu.')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Thử lại' })).toBeVisible();
+    await expect(tasks.getByText('(chưa xong)')).toHaveCount(4);
+    await expect(tasks.getByText('(đã xong)')).toHaveCount(0);
+    await page.getByRole('button', { name: 'Kết thúc và xem tổng kết' }).click();
+    await expect(page.getByRole('heading', { name: 'Tổng kết: 0/4 nhiệm vụ' })).toBeVisible();
+    await expect(page.getByText(/Đã xong bài/)).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /Thêm vào ôn tập/ })).toHaveCount(0);
+    expect(await progress()).toEqual(before);
+  });
 });
 
 test.describe('M4 Camera từ vựng', () => {
-  test('camera giả lập => chụp, ảnh thu nhỏ gửi Gateway, nhãn mẫu được ghi rõ, lưu thẻ ôn, tắt camera', async ({ page }) => {
+  test('camera fixture: ảnh thu nhỏ, kết quả thật lưu được, nhãn mẫu không lưu, tắt camera', async ({ page }) => {
     await page.addInitScript(() => {
       // Camera giả: luồng video thật từ canvas 1280×720 (đi qua đúng đường chụp → canvas → JPEG)
       navigator.mediaDevices.getUserMedia = async () => {
@@ -515,9 +582,10 @@ test.describe('M4 Camera từ vựng', () => {
       };
     });
     let sent: { imageBase64: string } | null = null;
+    let sample = false;
     await page.route('**/v1/vision/label', async (route) => {
       sent = route.request().postDataJSON();
-      await route.fulfill({ json: { items: [{ vi: 'cái cốc', en: 'cup' }, { vi: 'quyển sách', en: 'book' }], mock: true } });
+      await route.fulfill({ json: { items: sample ? [{ vi: 'quả táo', en: 'apple' }] : [{ vi: 'cái cốc', en: 'cup' }, { vi: 'quyển sách', en: 'book' }], mock: sample } });
     });
     await page.goto('/camera');
     await expect(page).toHaveURL(/\/hoi-thoai$/);
@@ -538,17 +606,32 @@ test.describe('M4 Camera từ vựng', () => {
     await expect.poll(() => page.getByLabel('Hình ảnh từ camera').evaluate((v: HTMLVideoElement) => v.videoWidth)).toBeGreaterThan(0);
     await camera.getByRole('button', { name: 'Chụp', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Đồ vật trong ảnh' })).toBeVisible();
-    await expect(page.getByText('Nhãn mẫu: dịch vụ nhận diện ảnh chưa được nối')).toBeVisible();
+    await expect(page.getByText('Nhãn mẫu: dịch vụ nhận diện ảnh chưa được nối')).toHaveCount(0);
     // ảnh đã thu nhỏ: JPEG, ≤ 640px nên nhỏ hơn nhiều so với khung 1280×720 gốc
     expect(sent!.imageBase64.startsWith('/9j/')).toBe(true);
     expect(sent!.imageBase64.length).toBeLessThan(200_000);
     const trackLive = await page.evaluate(() => (window as unknown as { __camStream: MediaStream }).__camStream.getVideoTracks()[0].readyState);
     expect(trackLive).toBe('ended');
+    await expect(page.getByRole('button', { name: '+ Lưu ôn' }).first()).toBeEnabled();
     await page.getByRole('button', { name: '+ Lưu ôn' }).first().click();
     await expect(page.getByRole('button', { name: '✓ Đã lưu' })).toHaveCount(1);
     await assertMobileLayout(page);
     const srs = await page.evaluate(() => JSON.parse(localStorage.getItem('becutit.learner')!).state.srs);
     expect(srs['vision:cái cốc']).toMatchObject({ front: 'cái cốc', back: 'cup', source: 'vision' });
+
+    // Gateway cũ chỉ trả nhãn mẫu: lỗi trung thực, giữ ảnh để có thể chụp/chọn lại, không hiện nhãn/nút lưu.
+    sample = true;
+    await camera.getByRole('button', { name: 'Chụp ảnh khác' }).click();
+    await expect.poll(() => page.getByLabel('Hình ảnh từ camera').evaluate((v: HTMLVideoElement) => v.videoWidth)).toBeGreaterThan(0);
+    await camera.getByRole('button', { name: 'Chụp', exact: true }).click();
+    await expect(camera.getByRole('alert')).toContainText('Tính năng AI đang tạm ngưng. Vui lòng thử lại sau.');
+    await expect(camera.getByText('quả táo', { exact: true })).toHaveCount(0);
+    await expect(camera.getByRole('button', { name: '+ Lưu ôn' })).toHaveCount(0);
+    await expect(camera.getByRole('button', { name: 'Chụp ảnh khác' })).toBeVisible();
+    await expect(camera.getByRole('img', { name: 'Ảnh vừa chụp' })).toBeVisible();
+    const after = await page.evaluate(() => JSON.parse(localStorage.getItem('becutit.learner')!).state.srs);
+    expect(after['vision:quả táo']).toBeUndefined();
+    expect(after['vision:cái cốc']).toMatchObject({ front: 'cái cốc', back: 'cup', source: 'vision' });
   });
 
   test('từ chối quyền camera => báo rõ, vẫn chọn được ảnh có sẵn', async ({ page }) => {

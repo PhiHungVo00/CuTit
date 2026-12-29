@@ -61,7 +61,7 @@ test.describe('Nối tiến độ GĐ0 ↔ GĐ1', () => {
     await expect(p2.getByTestId('xp')).toHaveText(String(xp));
     await expect(p2.getByTestId('streak')).toHaveText("1");
     const chapters = await openChapters(p2);
-    await expect(chapters.getByRole('button', { name: /^Nguyên âm/ }).getByText('1 / 6 chặng')).toBeVisible();
+    await expect(chapters.getByRole('button', { name: /^Nguyên âm/ }).getByText('1 / 7 chặng')).toBeVisible();
     // tải lại + đồng bộ lần nữa không cộng XP lần hai
     await p2.reload();
     await expect(p2.getByTestId('xp')).toHaveText(String(xp));
@@ -82,7 +82,7 @@ test.describe('Nối tiến độ GĐ0 ↔ GĐ1', () => {
     await restore(b, code);
     await b.goto('/');
     const chapters = await openChapters(b);
-    await expect(chapters.getByRole('button', { name: /^Nguyên âm/ }).getByText('1 / 6 chặng')).toBeVisible();
+    await expect(chapters.getByRole('button', { name: /^Nguyên âm/ }).getByText('1 / 7 chặng')).toBeVisible();
     expect(await readXp(b)).toBeGreaterThan(0);
 
     // Máy A xóa tài khoản

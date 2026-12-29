@@ -3,16 +3,19 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { learnerStore } from '@vietlearning/state';
 import StoryExercise, { gradeStory } from './StoryExercise';
 import type { ExerciseItem } from '../types';
+import { playText, stopPlayback } from '../audio/coursePlayer';
 
 const played: string[] = [];
 vi.mock('../audio/coursePlayer', () => ({
   playText: vi.fn(async (text: string) => {
     played.push(text);
+    return true;
   }),
   stopPlayback: vi.fn()
 }));
 
 beforeEach(() => {
+  vi.clearAllMocks();
   played.length = 0;
   learnerStore.getState().setPreferences({ uiLanguage: 'vi' });
 });
@@ -44,6 +47,19 @@ describe('gradeStory', () => {
 });
 
 describe('StoryExercise', () => {
+  it.each(['bắt đầu trả lời', 'rời bài'])('dừng cả lượt đọc khi %s', async (action) => {
+    let finishLine!: () => void;
+    vi.mocked(playText).mockImplementationOnce(() => new Promise<boolean>((resolve) => { finishLine = () => resolve(true); }));
+    const { unmount } = render(<StoryExercise item={item} onDone={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: /Nghe cả truyện/ }));
+    if (action === 'rời bài') unmount();
+    else fireEvent.click(screen.getByRole('button', { name: /Trả lời câu hỏi/ }));
+
+    await act(async () => finishLine());
+    expect(stopPlayback).toHaveBeenCalledOnce();
+    expect(playText).toHaveBeenCalledOnce();
+  });
+
   it('đọc cả truyện theo thứ tự từng câu; nghe lại một câu', async () => {
     render(<StoryExercise item={item} onDone={vi.fn()} />);
     await act(async () => fireEvent.click(screen.getByRole('button', { name: /Nghe cả truyện/ })));
@@ -84,9 +100,10 @@ describe('StoryExercise', () => {
     expect(onDone).toHaveBeenCalledWith({
       key: 'story:st9',
       selectedStory: ['Lan', 'em', 'Nam'],
-      correct: true,
+      correct: false,
       skipped: false,
       quality: 3,
+      storyScore: { correct: 2, total: 3, passed: true },
       answer: 'chị',
       front: 'Gặp bạn mới — Nam gọi Lan là gì?'
     });
@@ -100,5 +117,22 @@ describe('StoryExercise', () => {
     expect(screen.getByText('Question 1/3')).toBeTruthy();
     expect(screen.getByText('Chị ấy tên là gì?')).toBeTruthy();
     expect(screen.getByText('What is her name?')).toBeTruthy();
+  });
+
+  it('ẩn tên speaker khi mọi câu cùng một người; hiện khi có từ hai người trở lên', () => {
+    const single: Extract<ExerciseItem, { kind: 'story' }> = {
+      ...item,
+      lines: [
+        { speaker: 'Lan', text: 'Hôm nay trời đẹp.', en: 'The weather is nice today.' },
+        { speaker: 'Lan', text: 'Tôi đi công viên.', en: 'I go to the park.' }
+      ]
+    };
+    const { unmount } = render(<StoryExercise item={single} onDone={vi.fn()} />);
+    expect(screen.queryByText('Lan')).toBeNull();
+    unmount();
+
+    render(<StoryExercise item={item} onDone={vi.fn()} />);
+    expect(screen.getByText('Lan')).toBeTruthy();
+    expect(screen.getByText('Nam')).toBeTruthy();
   });
 });
