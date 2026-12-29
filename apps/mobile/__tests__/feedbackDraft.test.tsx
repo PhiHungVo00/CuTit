@@ -6,7 +6,8 @@ import { AuthGuestResponseSchema, FeedbackCreateResponseSchema, MyFeedbackListSc
 const a='11111111-1111-4111-8111-111111111111', b='22222222-2222-4222-8222-222222222222';
 type Owner={userId:string;kind:'guest'|'account'};
 let mockOwner:Owner|null={userId:a,kind:'guest'};
-const mockChange=new Set<()=>void>();
+const mockChange=new Set<(event?:{reason:string})=>void>();
+const mockCreateGuest=jest.fn(async():Promise<string>=>{throw Error('signed-out');});
 const mockBefore=new Set<()=>Promise<void>>();
 const mockLocked=new Set<()=>void>();
 const mockValues=new Map<string,string>();
@@ -15,11 +16,19 @@ const mockGetToken=jest.fn(async(owner:Owner,rejected?:string):Promise<string>=>
   return rejected?'fixture-refresh':'fixture-bearer';
 });
 const mockRequest=jest.fn();
+const mockUpload=jest.fn();
+const mockVideo={pick:jest.fn(),drop:jest.fn()};
 const mockSessionInfo=jest.fn(async()=>mockOwner);
 let mockVersion='1.0.71',mockBuild=117;
+const mockPicker={pickImage:jest.fn(),cleanup:jest.fn()};
 jest.mock('react-native',()=>({
- Platform:{OS:'android',Version:35},NativeModules:{},
- View:'View',Text:'Text',Pressable:'Pressable',StyleSheet:{create:(s:object)=>s},
+ Platform:{OS:'android',Version:35},NativeModules:{get CuTitMediaPicker(){return mockPicker;}},
+ Image:'Image',View:'View',Text:'Text',Pressable:'Pressable',StyleSheet:{create:(s:object)=>s},
+}));
+jest.mock('../src/more/uploadFeedback',()=>({uploadFeedback:(...args:unknown[])=>mockUpload(...args)}));
+jest.mock('../src/more/feedbackVideo',()=>({
+ ...jest.requireActual('../src/more/feedbackVideo'),canPickFeedbackVideo:true,
+ pickFeedbackVideo:()=>mockVideo.pick(),dropFeedbackVideo:(video:unknown)=>mockVideo.drop(video),
 }));
 jest.mock('../src/more/DetailParts',()=>({DetailPage:'DetailPage'}));
 jest.mock('../src/more/WebControls',()=>({
@@ -42,16 +51,16 @@ jest.mock('../src/auth/session',()=>({
  authErrorMessage:()=> 'Chưa xác nhận gửi.',
  onAccountLocked:(cb:()=>void)=>{mockLocked.add(cb);return()=>mockLocked.delete(cb);},
  session:{
-  info:()=>mockSessionInfo(),getUserToken:(owner:Owner,rejected?:string)=>mockGetToken(owner,rejected),
-  onUserChange:(cb:()=>void)=>{mockChange.add(cb);return()=>mockChange.delete(cb);},
+  info:()=>mockSessionInfo(),getToken:()=>mockCreateGuest(),getUserToken:(owner:Owner,rejected?:string)=>mockGetToken(owner,rejected),
+  onUserChange:(cb:(event?:{reason:string})=>void)=>{mockChange.add(cb);return()=>mockChange.delete(cb);},
   onBeforeEnd:(cb:()=>Promise<void>)=>{mockBefore.add(cb);return()=>mockBefore.delete(cb);},
  },
 }));
 import {FeedbackPage} from '../src/more/FeedbackPages';
 import {feedbackDraftKey,readFeedbackDraft,saveFeedbackDraft,beginFeedbackSend,acknowledgeFeedbackSend,clearLocalFeedbackDraft} from '../src/more/feedbackDraftStore';
 class FixtureFormData{
- parts:Array<[string,string]>=[];
- append(name:string,value:string){this.parts.push([name,value]);}
+ parts:Array<[string,unknown]>=[];
+ append(name:string,value:unknown){this.parts.push([name,value]);}
 }
 const original=globalThis.FormData;
 let renderer:ReactTestRenderer|undefined;
@@ -73,6 +82,7 @@ async function switchTo(owner:Owner|null){
 beforeEach(()=>{
  jest.clearAllMocks();mockValues.clear();mockOwner={userId:a,kind:'guest'};mockVersion='1.0.71';mockBuild=117;
  mockGetToken.mockImplementation(async(owner,rejected)=>{if(mockOwner?.userId!==owner.userId||mockOwner.kind!==owner.kind)throw Error('session-changed');return rejected?'fixture-refresh':'fixture-bearer';});
+ mockUpload.mockResolvedValue(undefined);
  mockRequest.mockImplementation(async(_path,opts)=>{await opts.getToken();return opts.schema.parse(ack);});
  (globalThis as unknown as {FormData:typeof FixtureFormData}).FormData=FixtureFormData;
 });
@@ -87,11 +97,25 @@ test('actual Compose saves and reloads only its owner; new owner cannot see old 
  expect(mockRequest).not.toHaveBeenCalled();
 });
 
-test('no session preserves volatile input on attempted send; no token creation or owner attribution',async()=>{
+test('no session and no way to get one: typed input stays, nothing is sent or attributed',async()=>{
  mockOwner=null;await mount();await edit(bodyA);await send();
  expect(field().props.value).toBe(bodyA);expect(mockRequest).not.toHaveBeenCalled();expect(mockGetToken).not.toHaveBeenCalled();
  expect(mockValues.size).toBe(0);
  await switchTo({userId:b,kind:'guest'});expect(field().props.value).toBe('');expect(mockValues.size).toBe(0);
+});
+
+test('chưa có phiên: bấm Gửi thì tạo khách như web, bài đang viết và ảnh đi theo khách đó, gửi đúng một lần',async()=>{
+ mockOwner=null;
+ mockCreateGuest.mockImplementationOnce(async()=>{mockOwner={userId:b,kind:'guest'};for(const cb of mockChange)cb({reason:'guest'});return 'fixture-bearer';});
+ await mount();await edit(bodyA);
+ mockPicker.pickImage.mockResolvedValueOnce({uri:'file:///cache/g.jpg',name:'g.jpg',type:'image/jpeg',width:10,height:10,size:1000});
+ await act(async()=>{renderer!.root.findByProps({testID:'feedback-photo-add'}).props.onPress();await tick();});
+ await send();await act(async()=>{await tick();await tick();});
+ expect(mockCreateGuest).toHaveBeenCalledTimes(1);expect(mockUpload).toHaveBeenCalledTimes(1);
+ const parts=mockUpload.mock.calls[0][0].parts;
+ expect(JSON.parse(parts[0][1]).body).toBe(bodyA);expect(parts).toHaveLength(2);
+ expect(await readFeedbackDraft(b)).toBeNull();
+ expect(JSON.stringify(renderer!.toJSON())).toContain('Cảm ơn bạn!');
 });
 
 test('real version/build, durable attempt before request, 401 owner callback and exact ACK',async()=>{
@@ -125,6 +149,56 @@ test('owner change during in-flight send aborts response and rejects refresh, ne
  await edit(bodyB);await act(async()=>{release(ack);await tick();});
  expect(field().props.value).toBe(bodyB);expect(await readFeedbackDraft(a)).toMatchObject({body:bodyA,attempt:expect.any(String)});
  expect(await readFeedbackDraft(b)).toMatchObject({body:bodyB});expect(mockGetToken).toHaveBeenCalledTimes(1);
+});
+
+test('ảnh đính kèm đi sau phần chữ, tối đa 3 ảnh, gửi xong thì xóa bản tạm',async()=>{
+ await mount();await edit(bodyA);
+ const add=()=>renderer!.root.findByProps({testID:'feedback-photo-add'});
+ for(let i=0;i<3;i++){
+  mockPicker.pickImage.mockResolvedValueOnce({uri:`file:///cache/p${i}.jpg`,name:`p${i}.jpg`,type:'image/jpeg',width:10,height:10,size:1000});
+  await act(async()=>{add().props.onPress();await tick();});
+ }
+ expect(mockPicker.pickImage).toHaveBeenCalledWith(1920);expect(add().props.disabled).toBe(true);
+ await act(async()=>{renderer!.root.findByProps({testID:'feedback-photo-remove-1'}).props.onPress();await tick();});
+ expect(mockPicker.cleanup).toHaveBeenCalledWith('file:///cache/p1.jpg');
+ await send();
+ expect(mockRequest).not.toHaveBeenCalled();
+ expect(mockUpload.mock.calls[0][0].parts.slice(1)).toEqual([0,2].map(i=>['files',{uri:`file:///cache/p${i}.jpg`,name:`p${i}.jpg`,type:'image/jpeg'}]));
+ expect(mockPicker.cleanup).toHaveBeenCalledTimes(3);
+});
+
+test('một video gửi kèm, báo phần trăm tải lên, gửi lỗi thì giữ video để gửi lại',async()=>{
+ await mount();await edit(bodyA);
+ const add=()=>renderer!.root.findByProps({testID:'feedback-video-add'});
+ mockVideo.pick.mockRejectedValueOnce(Object.assign(Error('x'),{code:'E_VIDEO_LONG'}));
+ await act(async()=>{add().props.onPress();await tick();});
+ expect(JSON.stringify(renderer!.toJSON())).toContain('Video dài hơn 60 giây');
+ const video={uri:'file:///cache/v.mp4',name:'v.mp4',type:'video/mp4',size:10,durationMs:24_500};
+ mockVideo.pick.mockResolvedValueOnce(video);
+ await act(async()=>{add().props.onPress();await tick();});
+ expect(JSON.stringify(renderer!.toJSON())).toContain('Video 0:24');expect(add().props.disabled).toBe(true);
+ let fail!:(err:Error)=>void;
+ mockUpload.mockImplementationOnce((_form,opts)=>{opts.onProgress(.4);return new Promise((_ok,no)=>{fail=no;});});
+ await send();
+ expect(mockUpload.mock.calls[0][0].parts[1]).toEqual(['files',{uri:video.uri,name:'v.mp4',type:'video/mp4'}]);
+ expect(renderer!.root.findByProps({accessibilityRole:'progressbar'}).props.accessibilityLabel).toBe('Đã tải lên 40%');
+ await act(async()=>{fail(Object.assign(Error('x'),{kind:'offline'}));await tick();});
+ expect(mockVideo.drop).not.toHaveBeenCalled();
+ await send();expect(mockUpload).toHaveBeenCalledTimes(2);expect(mockVideo.drop).toHaveBeenCalledWith(video);
+});
+
+test('ảnh quá nặng thì báo và không giữ lại; đổi tài khoản xóa ảnh của người trước',async()=>{
+ await mount();
+ const add=()=>renderer!.root.findByProps({testID:'feedback-photo-add'});
+ mockPicker.pickImage.mockResolvedValueOnce({uri:'file:///cache/big.jpg',name:'big.jpg',type:'image/jpeg',width:10,height:10,size:6*2**20});
+ await act(async()=>{add().props.onPress();await tick();});
+ expect(mockPicker.cleanup).toHaveBeenCalledWith('file:///cache/big.jpg');
+ expect(JSON.stringify(renderer!.toJSON())).toContain('Ảnh này vẫn quá nặng');
+ mockPicker.pickImage.mockResolvedValueOnce({uri:'file:///cache/a.jpg',name:'a.jpg',type:'image/jpeg',width:10,height:10,size:1000});
+ await act(async()=>{add().props.onPress();await tick();});
+ await switchTo({userId:b,kind:'guest'});
+ expect(mockPicker.cleanup).toHaveBeenCalledWith('file:///cache/a.jpg');
+ expect(renderer!.root.findAllByProps({testID:'feedback-photo-remove-0'})).toHaveLength(0);
 });
 
 test('missing actual native build does not make up metadata or send',async()=>{

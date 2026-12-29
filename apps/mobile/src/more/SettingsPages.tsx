@@ -95,6 +95,7 @@ export function ExerciseSettings() {
         />
         <SettingSwitchRow
           icon="mic"
+          testID="setting-speaking"
           label={ts('speakingExercises')}
           hint={ts('speakingExercisesHint')}
           checked={settings.speaking}
@@ -308,6 +309,10 @@ export function PrivacySettingsPage(props: SubRouteProps) {
   const [error, setError] = useState('');
   const [downloadBusy, setDownloadBusy] = useState(false);
   const [downloadMsg, setDownloadMsg] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
+  // Vừa rút lại thì mục đó vẫn đứng yên tại chỗ, đổi sang "Chưa đồng ý".
+  const [revoked, setRevoked] = useState<Partial<typeof settings>>({});
+  const liveAsked = settings.liveConsent || revoked.liveConsent === false;
+  const liveVideoAsked = settings.liveVideoConsent || revoked.liveVideoConsent === false;
 
   if (route && /[?&]muc=bang-diem(?:&|$)/.test(route)) {
     return <EventPrivacyPage {...props} />;
@@ -315,6 +320,7 @@ export function PrivacySettingsPage(props: SubRouteProps) {
 
   const revoke = (patch: Partial<typeof settings>) => {
     setError('');
+    setRevoked(current => ({ ...current, ...patch }));
     void updateDeviceSettings(patch).catch(() =>
       setError(lang === 'en' ? 'Could not save settings.' : 'Chưa lưu được cài đặt.'),
     );
@@ -356,6 +362,9 @@ export function PrivacySettingsPage(props: SubRouteProps) {
         />
         <Text style={styles.note}>{tl('privacyAi')}</Text>
         <Text style={styles.note}>{tl('privacyLocal')}</Text>
+        <Text style={styles.note}>{lang === 'en'
+          ? 'When you turn on sharing in Study habits and have agreed to send your voice, tone practice recordings go to the Bé Cu Tít server for scoring. They are deleted right after scoring and never sent to AI; the server only keeps whether each answer was right.'
+          : 'Khi bạn bật chia sẻ ở Chăm chỉ và đã đồng ý gửi giọng nói, bản ghi luyện thanh được gửi lên máy chủ Bé Cu Tít để chấm. Bản ghi bị xóa ngay sau khi chấm, không gửi cho AI; máy chủ chỉ lưu đúng hay sai.'}</Text>
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>{tl('consentHeading')}</Text>
           <View style={styles.switchList}>
@@ -373,17 +382,20 @@ export function PrivacySettingsPage(props: SubRouteProps) {
               hint={settings.cameraConsent ? tl('consentOn') : tl('consentOff')}
               checked={settings.cameraConsent}
               disabled={!settings.cameraConsent}
+              last={!liveAsked && !liveVideoAsked}
               onChange={() => revoke({ cameraConsent: false })}
             />
-            <SettingSwitchRow
+            {/* Web chỉ hiện hai mục gọi trực tiếp khi đã từng hỏi. */}
+            {liveAsked && <SettingSwitchRow
               icon="mic"
               label={tl('consent.live')}
               hint={settings.liveConsent ? tl('consentOn') : tl('consentOff')}
               checked={settings.liveConsent}
               disabled={!settings.liveConsent}
+              last={!liveVideoAsked}
               onChange={() => revoke({ liveConsent: false })}
-            />
-            <SettingSwitchRow
+            />}
+            {liveVideoAsked && <SettingSwitchRow
               icon="camera"
               label={tl('consent.liveVideo')}
               hint={settings.liveVideoConsent ? tl('consentOn') : tl('consentOff')}
@@ -391,7 +403,7 @@ export function PrivacySettingsPage(props: SubRouteProps) {
               disabled={!settings.liveVideoConsent}
               last
               onChange={() => revoke({ liveVideoConsent: false })}
-            />
+            />}
           </View>
         </View>
         <Text style={styles.note}>{tl('consentRevokeHint')}</Text>

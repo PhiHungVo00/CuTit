@@ -27,6 +27,8 @@ export interface DeviceSettings {
   cameraConsent: boolean;
   liveConsent: boolean;
   liveVideoConsent: boolean;
+  /** Bản danh sách dịch vụ AI đã xác nhận trên máy này; danh sách đổi thì hỏi lại. */
+  aiProvidersAck: number;
   persona: 'be_cu_tit' | 'co_giao';
   correctionLevel: 'gentle' | 'strict' | 'off';
   uiLanguage: UiLanguage;
@@ -48,6 +50,7 @@ const defaults: DeviceSettings = {
   cameraConsent: false,
   liveConsent: false,
   liveVideoConsent: false,
+  aiProvidersAck: 0,
   persona: 'be_cu_tit',
   correctionLevel: 'gentle',
   uiLanguage: 'vi',

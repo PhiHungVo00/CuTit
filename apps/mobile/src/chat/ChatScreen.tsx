@@ -23,12 +23,14 @@ import { CuIcon } from '../ui/CuIcon';
 import { conversationMessages } from '../i18n/tools';
 import { useUiLanguage } from '../i18n';
 import { ChatIcon, type ChatIconName } from './ChatIcon';
+import { ListenControls } from './ListenControls';
 import { styles } from './styles';
 import {
   useConversation,
   type ChatImage,
   type Message,
 } from './useConversation';
+import { useAiConsent } from './AiConsentDialog';
 import { useChatVoice } from './useChatVoice';
 import { ChatHistoryScreen } from './ChatHistoryScreen';
 
@@ -414,14 +416,7 @@ function Bubble({
           </Text>
         </View>
         {!message.pending && !!message.text && onListen && (
-          <View style={styles.listen}>
-            <Chip shortcut onPress={() => onListen(message.text, false)}>
-              <Text style={styles.shortcutText}>{t('listen')}</Text>
-            </Chip>
-            <Chip shortcut onPress={() => onListen(message.text, true)}>
-              <Text style={styles.shortcutText}>{t('listenSlow')}</Text>
-            </Chip>
-          </View>
+          <ListenControls label={t('listen')} slowLabel={t('listenSlow')} onListen={slow => onListen(message.text, slow)} />
         )}
         {message.blocks?.map(block =>
           block.type !== 'quick_replies' && block.type !== 'quiz_choice' ? (
@@ -491,6 +486,14 @@ function ChatSessionScreen({
     );
     input.current?.focus();
   });
+  const consent = useAiConsent(onOpenRoute);
+  const startCall = onCall && ((video: boolean) => {
+    void consent.ensure(video ? 'camera' : 'voice').then(ok => { if (ok) onCall(video); });
+  });
+  const toggleVoice = () => {
+    if (voice.recording) return voice.toggle();
+    void consent.ensure('voice').then(ok => { if (ok) voice.toggle(); });
+  };
   const { messages } = chat.conversation;
   const busy = !!chat.phase;
   const noPhoto = chat.remaining?.visionImages === 0;
@@ -524,6 +527,7 @@ function ChatSessionScreen({
     photoPending.current = task;
     setPhotoError('');
     try {
+      if (!(await consent.ensure('camera')) || task.signal.aborted) return;
       const image = await capturePhoto(task.signal);
       if (
         !task.signal.aborted && image &&
@@ -599,13 +603,13 @@ function ChatSessionScreen({
             <IconButton
               icon="phone"
               label={t('voiceCall')}
-              onPress={onCall && (() => onCall(false))}
+              onPress={startCall && (() => startCall(false))}
             />
             <IconButton
               icon="video"
               label={t('videoCall')}
               disabled={noPhoto}
-              onPress={onCall && (() => onCall(true))}
+              onPress={startCall && (() => startCall(true))}
             />
           </View>
         </View>
@@ -648,7 +652,7 @@ function ChatSessionScreen({
             <Chip shortcut onPress={onRoleplay}>
               <Text style={styles.shortcutText}>{t('roleplayLink')}</Text>
             </Chip>
-            <Chip shortcut onPress={onCall && (() => onCall(false))}>
+            <Chip shortcut onPress={startCall && (() => startCall(false))}>
               <Text style={styles.shortcutText}>{lang === 'en' ? 'Voice call' : 'Gọi thoại'}</Text>
             </Chip>
             <Chip
@@ -656,7 +660,7 @@ function ChatSessionScreen({
               disabled={busy || noPhoto}
               onPress={capturePhoto && takePhoto}
             >
-              <Text style={styles.shortcutText}>{lang === 'en' ? 'Send photo' : 'Gửi ảnh'}</Text>
+              <Text style={styles.shortcutText}>{lang === 'en' ? 'Send a photo' : 'Gửi ảnh'}</Text>
             </Chip>
           </View>
 
@@ -769,7 +773,7 @@ function ChatSessionScreen({
               label={t(voice.recording ? 'stopRec' : 'speak')}
               disabled={busy || noSpeech || voice.uploading}
               selected={voice.recording}
-              onPress={voice.toggle}
+              onPress={toggleVoice}
             />
             {busy ? (
               <Chip shortcut onPress={chat.cancel}>
@@ -820,6 +824,7 @@ function ChatSessionScreen({
         </View>
       </View>
 
+      {consent.dialog}
       {history && <ChatHistoryScreen
         rows={chat.rows}
         status={chat.historyStatus}
