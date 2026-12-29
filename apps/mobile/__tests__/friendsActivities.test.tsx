@@ -582,7 +582,7 @@ describe('FriendsPanel gating', () => {
     jest.useRealTimers();
   });
 
-  it('chia sẻ mã mời mà không báo đã chép vào bộ nhớ tạm', async () => {
+  it('gửi link mời mà không báo đã chép vào bộ nhớ tạm', async () => {
     const { Share } = require('react-native');
     Share.share.mockClear();
     const api = {
@@ -604,13 +604,13 @@ describe('FriendsPanel gating', () => {
     });
     try {
       await flush();
-      const share = renderer.root.findAllByProps({ accessibilityLabel: 'Chia sẻ mã mời' })[0];
+      const share = renderer.root.findAllByProps({ accessibilityLabel: 'Gửi link mời' })[0];
       expect(share).toBeDefined();
       await act(async () => share.props.onPress());
-      expect(Share.share).toHaveBeenCalledWith({ message: 'ABCD-EFGH' });
+      expect(Share.share).toHaveBeenCalledWith({ message: expect.stringContaining('https://app.becutit.me/moi/ABCD-EFGH') });
       const text = collectText(renderer);
       expect(text).not.toContain('Đã chép');
-      expect(text).toContain('Chia sẻ mã mời');
+      expect(text).toContain('Gửi link mời');
     } finally {
       await act(async () => renderer.unmount());
     }
