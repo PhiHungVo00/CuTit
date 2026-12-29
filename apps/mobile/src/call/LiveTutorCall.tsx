@@ -20,6 +20,7 @@ import { acquireAudio } from '@vietlearning/shared/audio/focus';
 import { onAccountLocked, session } from '../auth/session';
 import { getSpeechPreferences } from '../audio/playSample';
 import { liveCallMessages } from '../i18n/messages';
+import { conversationMessages } from '../i18n/tools';
 import { useLearningState } from '../lesson/learningStore';
 import { DetailButton, DetailCard, DetailText } from '../more/DetailParts';
 import {
@@ -115,13 +116,16 @@ const SETUP_TIMEOUT_MS = 4000;
 export function LiveTutorCall({
   video: initialVideo,
   onBack,
+  onHome,
   onFallback,
 }: {
   video: boolean;
   onBack(): void;
+  onHome(): void;
   onFallback(reason: string): void;
 }) {
   const t = liveCallMessages.useT();
+  const chat = conversationMessages.useT();
   const device = useDeviceSettings();
   const learning = useLearningState();
 
@@ -900,7 +904,7 @@ export function LiveTutorCall({
               setPhase('connecting');
             }}
           />
-          <DetailButton label={t('backToChat')} onPress={onBack} />
+          <DetailButton label={chat('backHome')} onPress={onHome} />
         </View>
       </CallPage>
     );

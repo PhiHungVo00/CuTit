@@ -57,7 +57,7 @@ App đọc cùng cấu hình qua Gateway như web: tắt tính năng, hạn mứ
 
 ## Còn lại
 
-- Bài học (nói, luyện thanh, thẻ kết quả nói, nút 🐢, "Giải thích thêm", màn huy hiệu) đã viết xong ở máy, chờ #513, #519, #525 vào nhánh nền để khỏi đụng cùng tệp.
+- Phần bài học (nói, luyện thanh, thẻ kết quả nói, nút 🐢, màn huy hiệu, thẻ cuối bài cao hết màn, vào lại bài làm nốt ngay) nằm ở nhánh `claude/rn-giong-web-bai-hoc-20261229`, xếp trên #525 vì cùng sửa các tệp bài học.
 - Góp ý trên iOS chưa gửi được (đã khóa từ trước), nên chưa có ảnh và video ở đó.
 - Mất mạng giữa cuộc gọi trực tiếp thì cuộc gọi theo lượt mở mới, không mang theo lời thoại cũ.
 - Vạch mức tiếng khi gọi theo lượt là hiệu ứng, chưa theo độ to thật.

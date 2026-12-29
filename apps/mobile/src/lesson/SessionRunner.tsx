@@ -294,6 +294,7 @@ export function SessionRunner({
           {item.kind === 'tone' && (
             <ToneExerciseView
               pack={pack}
+              retryAtEnd={!review && state.maxRetries ? entry.attempt <= state.maxRetries : undefined}
               key={state.pos}
               item={item}
               xpTone={retry ? undefined : clip => proof.current?.tone(questionSlot, clip)}
@@ -336,6 +337,7 @@ export function SessionRunner({
           )}
           {item.kind === 'speak' && (
             <SpeakExerciseView key={state.pos} item={item} pack={pack} onDone={onDone}
+              retryAtEnd={!review && state.maxRetries ? entry.attempt <= state.maxRetries : undefined}
               xpSpeak={retry ? undefined : () => proof.current?.speak(questionSlot)}
               onSkip={why => advance({ key: entry.key, correct: false, skipped: true,
                 hold: why === 'unavailable' ? undefined : 'speak' })} />
