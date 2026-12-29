@@ -197,7 +197,7 @@ export function DialectSubScreen({ onBack }: SubRouteProps) {
               style={styles.compareSummary}
             >
               <Text style={styles.compareSummaryText}>
-                {compareOpen ? '▾' : '▸'} {t('dialectCard')}
+                {compareOpen ? '▼' : '▶'} {t('dialectCard')}
               </Text>
             </Pressable>
 

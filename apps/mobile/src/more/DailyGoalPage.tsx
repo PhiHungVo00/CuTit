@@ -24,6 +24,7 @@ import {
   requestStudyReminderPermission,
   syncStudyReminders,
 } from '../lesson/studyReminders';
+import { ChatIcon } from '../chat/ChatIcon';
 import { theme } from '../theme';
 import { CuIcon } from '../ui/CuIcon';
 import { DetailPage } from './DetailParts';
@@ -539,7 +540,7 @@ function GoalPanel({ expanded = false }: { expanded?: boolean }) {
         onPress={() => setOpen(v => !v)}
         style={styles.goalSummary}
       >
-        <CuIcon id="gear" size={20} color={theme.colors.ink} />
+        <ChatIcon name="cai-dat" size={20} color={theme.colors.ink} />
         <Text style={styles.goalSummaryText}>{tp('goalSettings')}</Text>
       </Pressable>
       {open ? (
