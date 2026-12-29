@@ -4,6 +4,11 @@ import { getUiLanguage } from '../i18n';
 import { stopSample } from '../audio/playSample';
 import { NativeModules, PermissionsAndroid, Platform } from 'react-native';
 
+const micDenied = {
+  vi: 'App chưa được phép dùng micro. Bật quyền Micro cho Bé Cu Tít trong Cài đặt › Ứng dụng › Bé Cu Tít › Quyền.',
+  en: 'The app isn’t allowed to use the microphone. Turn on Microphone for Bé Cu Tít in Settings › Apps › Bé Cu Tít › Permissions.',
+};
+
 export type PcmResult = {
   path: string;
   sampleRate: number;
@@ -16,6 +21,9 @@ export type PcmResult = {
   /** Only opt-in native acoustic endpoint, never a pronunciation score. */
   endpointReason?: 'manual' | 'speech-end' | 'no-speech' | 'limit';
 };
+
+/** Lý do dừng, để màn gọi biết khi nào phải chuyển sang gõ chữ. */
+export type PcmErrorCode = 'permission-denied' | 'unsupported' | 'too-short' | 'failed';
 
 type RecorderState = 'idle' | 'recording' | 'done' | 'error';
 
@@ -48,6 +56,7 @@ export function usePcmRecorder({ discardAfterUse = false, speechEndpoint = false
   state: RecorderState;
   result: PcmResult | null;
   error: string | null;
+  errorCode: PcmErrorCode | null;
   start(): Promise<void>;
   stop(): Promise<void>;
   /** Abandon this capture, including a late native result. Never submit it. */
@@ -57,6 +66,7 @@ export function usePcmRecorder({ discardAfterUse = false, speechEndpoint = false
   const [state, setState] = useState<RecorderState>('idle');
   const [result, setResult] = useState<PcmResult | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [errorCode, setErrorCode] = useState<PcmErrorCode | null>(null);
   const active = useRef<Session | null>(null);
   const closing = useRef<Promise<void> | null>(null);
   const startRevision = useRef(0);
@@ -96,11 +106,13 @@ export function usePcmRecorder({ discardAfterUse = false, speechEndpoint = false
     setState('idle');
     setResult(null);
     setError(null);
+    setErrorCode(null);
 
     const en = getUiLanguage() === 'en';
     const native = NativeModules.CuTitRecord as NativeRecorder | undefined;
     if (!native) {
-      setError(en ? 'This device does not support recording.' : 'Thiết bị chưa hỗ trợ ghi âm.');
+      setError(en ? 'This device can’t record audio in the app.' : 'Thiết bị này không hỗ trợ thu âm trong app.');
+      setErrorCode('unsupported');
       setState('error');
       return;
     }
@@ -111,10 +123,11 @@ export function usePcmRecorder({ discardAfterUse = false, speechEndpoint = false
       native,
     };
     active.current = session;
-    const fail = (message: string) => {
+    const fail = (message: string, reason: PcmErrorCode) => {
       if (active.current === session) {
         active.current = null;
         setError(message);
+        setErrorCode(reason);
         setState('error');
       }
     };
@@ -125,14 +138,14 @@ export function usePcmRecorder({ discardAfterUse = false, speechEndpoint = false
         ? await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.RECORD_AUDIO)
         : PermissionsAndroid.RESULTS.GRANTED;
     } catch {
-      fail(en ? 'Could not request microphone permission.' : 'Không thể xin quyền micro.');
+      fail(en ? micDenied.en : micDenied.vi, 'permission-denied');
       return;
     }
     if (active.current !== session) {
       return;
     }
     if (permission !== PermissionsAndroid.RESULTS.GRANTED) {
-      fail(en ? 'Microphone permission is required.' : 'Cần cấp quyền micro.');
+      fail(en ? micDenied.en : micDenied.vi, 'permission-denied');
       return;
     }
 
@@ -161,10 +174,12 @@ export function usePcmRecorder({ discardAfterUse = false, speechEndpoint = false
             code === 'E_RECORD_BUSY'
               ? (en ? 'The microphone is in use.' : 'Micro đang được sử dụng.')
               : code === 'E_RECORD_EMPTY'
-              ? (en ? 'The recording is too short.' : 'Bản ghi quá ngắn.')
+              ? (en ? 'The recording was too short. Hold on a little longer while you speak.' : 'Bản ghi quá ngắn. Giữ nút lâu hơn một chút khi nói.')
               : code === 'E_RECORD_PERMISSION'
-              ? (en ? 'Microphone permission is required.' : 'Cần cấp quyền micro.')
-              : (en ? 'Could not record audio.' : 'Không thể ghi âm.'),
+              ? (en ? micDenied.en : micDenied.vi)
+              : (en ? 'Couldn’t record. Please try again.' : 'Không thu âm được. Vui lòng thử lại.'),
+            code === 'E_RECORD_EMPTY' ? 'too-short'
+              : code === 'E_RECORD_PERMISSION' ? 'permission-denied' : 'failed',
           );
         } finally {
           session.releaseAudio?.();
@@ -196,6 +211,7 @@ export function usePcmRecorder({ discardAfterUse = false, speechEndpoint = false
       setState('idle');
       setResult(null);
       setError(null);
+      setErrorCode(null);
     }
     if (!capture?.completion) return;
     capture.discardOnResolve = true;
@@ -209,5 +225,5 @@ export function usePcmRecorder({ discardAfterUse = false, speechEndpoint = false
 
   const endpointSupported = speechEndpoint &&
     typeof (NativeModules.CuTitRecord as NativeRecorder | undefined)?.startWithSpeechEnd === 'function';
-  return { state, result, error, start, stop, cancel, endpointSupported };
+  return { state, result, error, errorCode, start, stop, cancel, endpointSupported };
 }

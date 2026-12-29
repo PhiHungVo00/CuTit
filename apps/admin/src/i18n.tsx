@@ -1,3 +1,4 @@
+import { appClientsEn, appClientsVi } from './appClients.js';
 import { appVersionRnEn, appVersionRnVi } from './settings/appVersionMessages.js';
 import { runtimeSettingsEn, runtimeSettingsVi } from './settings/runtimeMessages.js';
 /**
@@ -9,6 +10,7 @@ import { createContext, useContext, useMemo, useState, type ReactNode } from 're
 const vi = {
   ...runtimeSettingsVi,
   ...appVersionRnVi,
+  ...appClientsVi,
   navGroupLearning: "Nội dung học",
   navGroupEvents: "Sự kiện",
   navGroupOperations: "Vận hành",
@@ -357,7 +359,7 @@ const vi = {
   audioSynthesizing: "Đang tạo âm thanh…",
   audioSynthesized: "Đã tạo âm thanh. Hãy nghe thử; bản này cần người khác duyệt trước khi phát hành.",
   audioTtsDisabled: "Máy chủ chưa bật tính năng tạo âm thanh. Bạn vẫn có thể thu âm hoặc tải tệp lên.",
-  audioTtsUnavailable: "Dịch vụ đọc đang không trả lời. Thử lại sau ít phút, hoặc thu âm và tải tệp lên.",
+  audioTtsUnavailable: "Dịch vụ đọc đang không trả lời. Thử lại sau ít phút, hoặc thu âm và tải tệp lên. Nếu dùng giọng đọc miễn phí VieNeu, hãy kiểm tra máy chạy VieNeu đã bật chưa.",
   audioTtsQuota: "Dịch vụ đọc đã hết lượt dùng hôm nay. Bạn vẫn có thể thu âm hoặc tải tệp lên.",
   audioTtsBadOutput: "Dịch vụ đọc trả về âm thanh hỏng. Thử bấm lại, hoặc thu âm và tải tệp lên.",
   audioUploaded: "Đã gửi bản ghi mới. Hãy nhờ người khác nghe và duyệt.",
@@ -946,6 +948,7 @@ type Key = keyof typeof vi;
 const en: Record<Key, string> = {
   ...runtimeSettingsEn,
   ...appVersionRnEn,
+  ...appClientsEn,
   navGroupLearning: "Learning content",
   navGroupEvents: "Events",
   navGroupOperations: "Operations",
@@ -1294,7 +1297,7 @@ const en: Record<Key, string> = {
   audioSynthesizing: "Generating audio…",
   audioSynthesized: "Audio generated. Listen to it; another person must approve it before publishing.",
   audioTtsDisabled: "Audio generation is not turned on for this server. You can still record or upload a file.",
-  audioTtsUnavailable: "The voice service is not responding. Try again in a few minutes, or record and upload a file.",
+  audioTtsUnavailable: "The voice service is not responding. Try again in a few minutes, or record and upload a file. If you use the free VieNeu voice, check that the machine running VieNeu is on.",
   audioTtsQuota: "The voice service has used up today's limit. You can still record or upload a file.",
   audioTtsBadOutput: "The voice service returned broken audio. Try again, or record and upload a file.",
   audioUploaded: "New recording sent. Ask someone else to listen and approve it.",

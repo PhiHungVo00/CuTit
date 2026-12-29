@@ -176,7 +176,11 @@ test('owner settings affect each learner feature and quota at runtime', { timeou
     assert.deepEqual(Object.keys(ceilings).sort(), [
       ...AdminFeatureKeySchema.options, ...AdminRuntimeLimitKeySchema.options
     ].sort());
-    assert.deepEqual((await check(get(owner), 200)).json().providers, { mailConfigured: false, googleConfigured: true });
+    assert.deepEqual((await check(get(owner), 200)).json().providers, {
+      mailConfigured: false, googleConfigured: true, tutorConfigured: true, visionConfigured: true,
+      sttConfigured: true, sttConsent4Configured: false, learnerTtsConfigured: true, contentTtsConfigured: true,
+      liveConfigured: true, pushConfigured: true, turnConfigured: false, aiImportConfigured: true
+    });
     assert.equal('mail' in ceilings, false);
     assert.equal('otp' in ceilings, false);
     for (const patch of [{ unknown: false }, { mail: false }, { otp: false }, { chat: true }, { tutor: true },

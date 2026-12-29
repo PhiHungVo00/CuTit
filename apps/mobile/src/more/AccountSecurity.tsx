@@ -25,6 +25,18 @@ export function AccountSecurity({ hasPassword }: { hasPassword: boolean }) {
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
   const running = useRef(false);
+  // Ở đây sai thông tin nghĩa là sai mật khẩu hiện tại, như `authError` của web.
+  const errorText = (error: unknown) => {
+    switch ((error as { code?: string } | null)?.code) {
+      case 'invalid_credentials': return t('errCurrentPassword');
+      case 'identity_in_use': return t(mode === 'email' ? 'errEmailInUse' : 'errInUse');
+      case 'otp_invalid':
+      case 'otp_expired': return t('errOtp');
+      case 'otp_locked': return t('errOtpLocked');
+      case 'provider_unavailable': return t('errProviderUnavailable');
+      default: return authErrorMessage(error);
+    }
+  };
   useEffect(() => {
     let active = true;
     void session
@@ -56,7 +68,7 @@ export function AccountSecurity({ hasPassword }: { hasPassword: boolean }) {
     try {
       await operation();
     } catch (error) {
-      setNotice(authErrorMessage(error));
+      setNotice(errorText(error));
     } finally {
       running.current = false;
       setBusy(false);
