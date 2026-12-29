@@ -6,7 +6,7 @@ import { useT } from '../i18n';
 import { useT as useFriendT } from './i18n';
 import { Gate } from '../privacy/Gate';
 import { isValidHandle, normalizeHandle } from '../privacy/HandleSetup';
-import { ScreenFrame, card, input, Notice, primaryBtn } from '../ui';
+import { ScreenFrame, card, input, linkBtn, Notice, primaryBtn } from '../ui';
 import { FriendDiscovery, friendsChanged, SuggestMeSwitch } from './Discovery';
 
 /** 'https://…/moi/ABCD2345' | 'abcd-2345' => mã mời; còn lại là tên bạn bè (tên không bao giờ có gạch ngang hay '/') */
