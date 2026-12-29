@@ -390,6 +390,7 @@ async function captureStep(name, action, { waitMs = 1_500, skipIf } = {}) {
     process.exitCode = 1;
     console.error('FAIL ảnh ' + name + ' — ' + error.message);
     printFailureLogs();
+    printVisibleText();
     try {
       await screenshot('loi-' + name);
     } catch {
@@ -569,6 +570,20 @@ async function screenshot(name) {
 
 function logcat(...filters) {
   return adb('logcat', '-d', '-t', '1500', '-v', 'brief', ...filters).toString();
+}
+
+// Ghi chữ đang hiện khi một màn hỏng, để đọc log là biết app kẹt ở đâu mà không cần tải ảnh.
+function printVisibleText() {
+  try {
+    const labels = ui({ fresh: true })
+      .map(node => (node['content-desc'] || node.text || '').replace(/\s+/g, ' ').trim().slice(0, 60))
+      .filter(Boolean);
+    console.error('Đang hiện: ' + [...new Set(labels)].slice(0, 40).join(' | ')
+      .replaceAll(password, '[REDACTED]')
+      .replaceAll(username, '[REDACTED]'));
+  } catch (error) {
+    console.error('Không đọc được chữ đang hiện: ' + error.message);
+  }
 }
 
 function printFailureLogs(loginFailure = false) {
