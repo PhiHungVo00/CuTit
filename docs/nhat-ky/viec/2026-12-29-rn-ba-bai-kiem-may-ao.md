@@ -35,3 +35,4 @@
   tải xong trong 12 giây; `51` và `52` mở cùng hộp thư đó ngay trước thì đạt, các lượt trước `53` cũng đạt.
 - Log không cho biết app đang hiện gì lúc đó, nên **chưa rõ nguyên nhân** (chưa kết luận là chập chờn).
   Kịch bản máy ảo nay in chữ đang hiện khi một màn hỏng, để lần sau đọc log là biết.
+- iPhone giả lập trên `1d6b08b0` đạt. Bản `c4e481fd` (#545, cùng phần hộp thư) đạt cả Android, cả `53-chat-nhom`, lẫn iPhone.
