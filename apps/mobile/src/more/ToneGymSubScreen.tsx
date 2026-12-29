@@ -58,7 +58,7 @@ function MinimalPairs({ seed, sets, revision }: { seed: number; sets: readonly T
   const [i, setI] = useState(0);
   const q = useMemo(() => minimalPairQuestion(seed + i, sets), [seed, i, sets]);
   const [chosen, setChosen] = useState<ToneId | null>(null);
-  if (!q) return <Text style={styles.caption}>{lang === 'en' ? 'No published practice content is available.' : 'Chưa có nội dung luyện tập đã phát hành.'}</Text>;
+  if (!q) return <Text style={styles.caption}>{lang === 'en' ? 'No tone sets are available to practise yet.' : 'Hiện chưa có bộ thanh điệu để tập.'}</Text>;
   const isRight = chosen !== null && chosen === q.answer;
 
   const choose = (tone: ToneId) => {
@@ -219,7 +219,7 @@ function CatchTone({ seed, sets, revision }: { seed: number; sets: readonly Tone
     return () => clearInterval(id);
   }, [started, i, done, answer, limit, item]);
 
-  if (!round.length) return <Text style={styles.caption}>{lang === 'en' ? 'No published practice content is available.' : 'Chưa có nội dung luyện tập đã phát hành.'}</Text>;
+  if (!round.length) return <Text style={styles.caption}>{lang === 'en' ? 'No tone sets are available to practise yet.' : 'Hiện chưa có bộ thanh điệu để tập.'}</Text>;
 
   if (!started || done) {
     return (

@@ -150,7 +150,7 @@ test('Tone Gym shows and plays actual published form; deprecated sets and empty 
   expect(catchToneRound(3)).toEqual([]);
   await press('gym-tab-catch');
   expect(node('gym-catch-start')).toBeUndefined();
-  expect(output()).toContain('Chưa có nội dung luyện tập đã phát hành.');
+  expect(output()).toContain('Hiện chưa có bộ thanh điệu để tập.');
 });
 
 test('Sentence screen uses current published eligible queue and exact due SRS; no hidden/retired sentence or fake completion',async()=>{

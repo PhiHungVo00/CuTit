@@ -464,6 +464,8 @@ async function openFriendsTab() {
 }
 
 function findStudyAnyway(nodes) {
+  const inApp = findId(nodes, 'early-lesson-start');
+  if (inApp) return inApp;
   // Android AlertDialog có thể hiển thị/đọc nhãn nút theo chữ in hoa.
   return nodes.find(node => {
     const bounds = parseBounds(node);
