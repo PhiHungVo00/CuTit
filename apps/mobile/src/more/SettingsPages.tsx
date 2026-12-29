@@ -95,6 +95,7 @@ export function ExerciseSettings() {
         />
         <SettingSwitchRow
           icon="mic"
+          testID="setting-speaking"
           label={ts('speakingExercises')}
           hint={ts('speakingExercisesHint')}
           checked={settings.speaking}

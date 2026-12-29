@@ -165,6 +165,15 @@ await step('44-goi-cu-tit', page, async () => {
   await page.goto('/hoi-thoai');
   await page.getByRole('button', { name: 'Gọi thoại', exact: true }).first().click({ timeout: 6_000 });
 }, { scroll: false });
+await step('44b-goi-man-cho', page, async () => {
+  await page.getByRole('button', { name: 'Đã hiểu, tiếp tục' }).click();
+  await page.getByRole('button', { name: 'Gõ thay nói' }).waitFor();
+}, { scroll: false });
+await step('44c-dang-goi-go-chu', page, async () => {
+  await page.getByRole('button', { name: 'Gõ thay nói' }).click();
+  await page.getByRole('button', { name: 'Gác máy' }).waitFor();
+}, { scroll: false });
+await step('44d-goi-tong-ket', page, async () => { await page.getByRole('button', { name: 'Gác máy' }).click(); }, { scroll: false });
 await step('45-hoc-them', page, async () => { await page.goto('/'); await page.getByRole('button', { name: 'Thêm', exact: true }).click(); });
 await step('46-muc-tieu-nhac-hoc', page, async () => { await page.getByRole('button', { name: 'Huy hiệu & nhắc học' }).click(); });
 await step('47-camera-tu-vung', page, async () => { await page.goto('/hoi-thoai'); await page.getByRole('button', { name: 'Học từ trong ảnh' }).click(); });
