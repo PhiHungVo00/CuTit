@@ -111,7 +111,7 @@ test('không gợi ý: chặn (cả hai chiều), tắt tìm thấy, tắt gợi
     'tắt gợi ý': ({ far }) => ctx.call(far, 'PUT', '/v1/chat/settings', { suggestible: false }),
     'cầu nối tắt gợi ý': ({ mid }) => ctx.call(mid, 'PUT', '/v1/chat/settings', { suggestible: false }),
     'khóa chat': ({ far }) => d.insert(schema.chatRestrictions).values({ userId: far.userId, reason: 'x' }),
-    'khóa tài khoản': ({ far }) => d.update(schema.users).set({ lockedAt: new Date() }).where(eq(schema.users.id, far.userId)),
+    'khóa tài khoản': ({ far }) => d.update(schema.users).set({ lockedAt: new Date(), lockedReason: 'thử khóa' }).where(eq(schema.users.id, far.userId)),
     'chờ xóa': ({ far }) => d.update(schema.users).set({ deleteAt: new Date('2026-12-20T00:00:00Z') }).where(eq(schema.users.id, far.userId)),
     khách: ({ far }) => d.update(schema.users).set({ isGuest: true }).where(eq(schema.users.id, far.userId))
   };
@@ -173,8 +173,8 @@ test('chính mình chưa đủ điều kiện: khách và người chưa đặt 
 });
 
 test('gợi ý dùng chung hạn mức 20 lời mời/ngày với lối nhập tên', async () => {
-  const { me } = await chain('H');
-  for (let i = 0; i < 20; i++) {
+  const { me } = await chain('H'); // kết bạn với cầu nối đã dùng một lời mời
+  for (let i = 0; i < 19; i++) {
     const u = await member(ctx, `HNan${i}`);
     assert.equal((await ctx.call(me, 'POST', '/v1/friends/requests', { handle: u.handle })).statusCode, 200);
   }

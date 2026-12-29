@@ -46,6 +46,15 @@ test('kết bạn: lời mời đến và người có thể quen', async ({ bro
     await suggestions.scrollIntoViewIfNeeded();
     await shot(page, '1b-goi-y-sau-danh-sach-ban');
 
+    // Hoa thấy cả Lan và Nam trong màn Thêm bạn, máy hẹp không tràn
+    const forHoa = hoa.page.getByRole('region', { name: 'Gợi ý cho bạn' }).getByRole('listitem');
+    await hoa.page.goto('/ban-be/tim');
+    await expect(forHoa).toHaveCount(2, { timeout: 15_000 });
+    await shot(hoa.page, '2-them-ban');
+    await hoa.page.setViewportSize({ width: 320, height: 640 });
+    expect(await hoa.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'không tràn ngang ở 320 px').toBe(true);
+    await shot(hoa.page, '3-them-ban-320');
+
     // một lần bấm là mời; bên kia thấy ngay ở tab Bạn bè, chấp nhận xong danh sách bạn tự cập nhật
     const namRow = suggestions.getByRole('listitem').filter({ hasText: 'Nam' });
     await namRow.getByRole('button', { name: 'Mời', exact: true }).click();
@@ -62,13 +71,10 @@ test('kết bạn: lời mời đến và người có thể quen', async ({ bro
     await expect(page.getByRole('region', { name: 'Lời mời kết bạn' }).getByRole('listitem')).toHaveCount(1);
     await expect(page.getByRole('region', { name: 'Gợi ý cho bạn' }), 'đã mời và đã bỏ thì không gợi ý lại').toHaveCount(0);
 
-    // Hoa vẫn thấy Lan và Nam: chụp màn Thêm bạn có đủ gợi ý, và công tắc riêng tư
-    await hoa.page.goto('/ban-be/tim');
-    await expect(hoa.page.getByRole('region', { name: 'Gợi ý cho bạn' }).getByRole('listitem')).toHaveCount(2);
-    await shot(hoa.page, '2-them-ban');
-    await hoa.page.setViewportSize({ width: 320, height: 640 });
-    expect(await hoa.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'không tràn ngang ở 320 px').toBe(true);
-    await shot(hoa.page, '3-them-ban-320');
+    // Lan đã bỏ Hoa thì Hoa cũng không còn thấy Lan; công tắc riêng tư nằm cùng màn
+    await hoa.page.reload();
+    await expect(forHoa).toHaveCount(1);
+    await expect(forHoa).toContainText('Nam');
     const allow = hoa.page.getByRole('switch', { name: 'Gợi ý mình cho người khác' });
     await expect(allow).toBeChecked();
     const saved = hoa.page.waitForResponse((r) => r.url().endsWith('/v1/chat/settings') && r.request().method() === 'PUT');
