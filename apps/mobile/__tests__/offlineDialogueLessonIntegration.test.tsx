@@ -55,7 +55,7 @@ import { OfflineDialogueRunner } from '../src/lesson/OfflineDialogueRunner';
 import { getCourse, findLesson, getContentSource, setContentSource } from '../../../packages/content/src/source';
 import { getCourseUnits } from '../src/shell/courseData';
 import { nextLessonAfter } from '../src/lesson/buildExercise';
-import { getLearningState, waitForLearningHydration, resetLearningState, retryLearningSave } from '../src/lesson/learningStore';
+import { getLearningState, waitForLearningHydration, resetLearningState, retryLearningSave, saveOnboarding, finishTestOut } from '../src/lesson/learningStore';
 
 const STORE = 'cutit_rn_learning_v1';
 const originalFetch = globalThis.fetch;
@@ -98,6 +98,27 @@ async function mount(lessonId: string, expectRunner = true) {
   }
   return { onBack, onOpen };
 }
+async function finishObjectiveLesson(lessonId: string, onOpen: (route: string) => void, onBack = jest.fn()) {
+  await act(async () => {
+    const screen = <LessonScreen key={lessonId} lessonId={lessonId} onBack={onBack} onOpen={onOpen} />;
+    if (tree) tree.update(screen);
+    else tree = create(screen);
+  });
+  const objectiveRunners = () => tree!.root.findAll(n => String(n.type) === 'UnrelatedObjectiveSessionRunner');
+  for (let i = 0; i < 30 && !objectiveRunners().length; i++) {
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)); });
+  }
+  expect(objectiveRunners()).toHaveLength(1);
+  // Drive a local completion; the ordinary exercise engine has its own coverage.
+  await act(async () => {
+    objectiveRunners()[0]!.props.onFinish({
+      total: 1, firstTryCorrect: 1, accuracy: 1, skipped: 0, pending: 0,
+      pendingSpeak: 0, mistakes: [], weakTones: [],
+    });
+  });
+  expect(tree!.root.findAllByProps({ testID: 'lesson-summary' }).length).toBeGreaterThan(0);
+}
+
 function noNetwork() {
   expect(mockRequest).not.toHaveBeenCalled();
   expect(mockFetch).not.toHaveBeenCalled();
@@ -176,4 +197,36 @@ test('unreviewed dialogue hidden in path/next/direct route while completed histo
     expect(getLearningState().lessons.u1l5?.times).toBe(1);
     noNetwork();
   } finally { setContentSource(original); }
+});
+
+test.each([
+  { situation: 'placement skipped the intro', current: 'u0al1', next: 'u1l1', skipIntro: true },
+  { situation: 'completed a non-intro lesson', current: 'u1l1', next: 'u1l2' },
+  { situation: 'passed chapter 1', current: 'u2l1', next: 'u2l2', passed: 'u1' },
+])('lesson summary continues at the correct lesson after $situation', async ({ current, next, skipIntro, passed }) => {
+  if (skipIntro) await saveOnboarding({ goal: 'fixture', nativeLang: 'en', dialect: 'north', level: 1, skipIntro: true });
+  if (passed) finishTestOut(passed, true);
+  const onOpen = jest.fn();
+
+  await finishObjectiveLesson(current, onOpen);
+  await press('lesson-summary-next');
+
+  expect(onOpen).toHaveBeenCalledWith('/bai-hoc/' + next);
+  noNetwork();
+});
+
+test('two ordinary lessons in sequence return directly to the study tab from the summary', async () => {
+  const onOpen = jest.fn();
+  const onBack = jest.fn();
+
+  await finishObjectiveLesson('u0al1', onOpen, onBack);
+  await press('lesson-summary-next');
+  expect(onOpen).toHaveBeenLastCalledWith('/bai-hoc/u0al2');
+
+  await finishObjectiveLesson('u0al2', onOpen, onBack);
+  await press('lesson-summary-path');
+
+  expect(onOpen.mock.calls).toEqual([['/bai-hoc/u0al2'], ['/']]);
+  expect(onBack).not.toHaveBeenCalled();
+  noNetwork();
 });
