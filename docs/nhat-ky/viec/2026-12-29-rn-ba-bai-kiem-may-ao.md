@@ -28,3 +28,10 @@
 - `1502a210`, Android (run 52458846808): mọi màn đạt, kể cả hai màn đỏ ở lượt trước. Lượt này bị hủy sau phần đó vì có bản mới đẩy lên.
 - `5ee2918e`, iOS (run 52463356644): **đạt lần đầu**, gồm đăng ký, tắt mở app vẫn còn phiên, đăng xuất, đăng nhập lại, nhập mật khẩu trực tiếp, ảnh và tin thoại. Xác nhận nút Đăng xuất kẹt là do lỗi chủ dữ liệu đã sửa.
 - `1d6b08b0` (#525, bản ghép đủ mọi phần): bài thử mã, kiểm kiểu và cài đè đạt.
+
+### Lượt ghép đủ mọi phần (`1d6b08b0`, #525)
+
+- Jest 710/710, kiểm kiểu, cài đè, gọi thoại đều đạt. Màn máy ảo: chỉ `53-chat-nhom` hỏng vì hộp thư không
+  tải xong trong 12 giây; `51` và `52` mở cùng hộp thư đó ngay trước thì đạt, các lượt trước `53` cũng đạt.
+- Log không cho biết app đang hiện gì lúc đó, nên **chưa rõ nguyên nhân** (chưa kết luận là chập chờn).
+  Kịch bản máy ảo nay in chữ đang hiện khi một màn hỏng, để lần sau đọc log là biết.
