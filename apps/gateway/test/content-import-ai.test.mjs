@@ -32,7 +32,11 @@ function fakeLlm(...answers) {
 
 async function aiContext(t, env = { CONTENT_AI_IMPORT_ENABLED: 'true' }) {
   const directory = await mkdtemp(join(tmpdir(), 'cutit-import-ai-'));
-  const ctx = await makeAdminApp({ BLOB_DIR: directory, ...env });
+  // Chỉ dependency admission của các fixture dương; worker vẫn nhận llm riêng
+  // (gồm ca cố ý thiếu provider để xác nhận worker báo ai_unavailable).
+  const ctx = await makeAdminApp({ BLOB_DIR: directory, ...env }, {
+    llm: env.CONTENT_AI_IMPORT_ENABLED === 'true' ? { name: 'fixture-admission', async generateJson() { assert.fail('admission must not call provider'); } } : null,
+  });
   t.after(async () => {
     await ctx.close();
     await rm(directory, { recursive: true, force: true });
