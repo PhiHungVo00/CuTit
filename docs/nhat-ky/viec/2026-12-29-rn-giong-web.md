@@ -55,7 +55,7 @@ App đọc cùng cấu hình qua Gateway như web: tắt tính năng, hạn mứ
 - Các mục "Debug QA" ở Hồ sơ chỉ có ở bản debug.
 - Đăng nhập có thêm nút Quay lại và lối vào Mã khôi phục; Camera từ vựng là trang riêng; thẻ Văn hóa có thêm nút Nghe.
 - Cu Tít trong app đọc bằng giọng của máy trước, web đọc bằng giọng máy chủ trước.
-- Phiên bản ở Cài đặt lấy từ bản cài.
+- Phiên bản ở Cài đặt lấy từ bản cài. Lịch sử trò chuyện có thêm câu nhắc đăng xuất sẽ xóa lịch sử trên máy.
 - Trả lời sai thì app tô xanh cả đáp án đúng; web đánh dấu trong mã nhưng chưa tô màu.
 
 ## Còn lại
@@ -68,13 +68,14 @@ App đọc cùng cấu hình qua Gateway như web: tắt tính năng, hạn mứ
 
 ## Bước tiếp
 
-1. Xem lượt chụp của #550: nút cuối bài (ảnh 780), bảng chương (68), lịch sử trò chuyện (69).
-2. Khớp thì gộp #550 vào nhánh của #525. #521 đã nằm trong #525, chỉ còn chờ nhánh lõi gộp.
+1. Lượt chụp `552f0efd` (#550) không lỗi: nút cuối bài, bảng chương, lịch sử trò chuyện khớp web. Phần so màn xong.
+2. Gộp #550 vào nhánh của #525 (#521 đã nằm trong đó), rồi theo bàn giao của nhánh lõi.
 3. Không gộp vào `main` khi chủ dự án chưa đồng ý.
+4. Khi màn Bạn bè đổi thiết kế trên web, so lại màn đó ở app.
 
 ## Kiểm và lưu ý
 
 - Xem lại: chạy workflow `So màn hình RN với web` trên nhánh, ảnh nằm trong log của hai job `app` và `web`.
-- Lượt `c4e481fd`: smoke Android, iOS Simulator, cài đè, E2E web đều đạt.
+- `c4e481fd` (đủ phần bài học): Android giả lập, iPhone giả lập, cài đè, E2E web đều đạt. `5c66c391` (thêm nút cuối bài): Android giả lập gồm cả cuộc gọi, cài đè, E2E web đạt; iPhone giả lập chưa chạy xong lúc ghi, khác bản trước ba dòng kiểu.
 - Chưa thử trên điện thoại thật. iOS chưa so bằng ảnh. Cuộc gọi, micro và camera mới có bài kiểm thử tự động, chưa nói chuyện thật với AI.
 - Micro ảo của máy ảo Android hay lỗi, nên câu luyện nói phải bỏ qua khi chụp.
