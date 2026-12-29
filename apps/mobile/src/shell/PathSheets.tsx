@@ -2,7 +2,7 @@
  * Hộp thoại của màn Học khớp web: danh sách chương (`ChapterList` trong `PathInfo.tsx`)
  * và hỏi khi học trước bài (`EarlyLessonDialog.tsx`). Số đo lấy từ `path.css` và style trong `PathInfo.tsx`.
  */
-import { useRef, type ReactNode } from 'react';
+import { useRef, type ComponentRef, type ReactNode } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { pathFullMessages } from '../i18n/lesson';
@@ -11,11 +11,13 @@ import { theme } from '../theme';
 import { CuIcon } from '../ui/CuIcon';
 
 /** `.ct-early` (hỏi nhanh, giữa màn) và `.ct-info-sheet` (có nút Đóng, bám đáy). */
-export function PathDialog({ title, description, dismissLabel, onClose, children, testID }: {
+export function PathDialog({ title, description, dismissLabel, onClose, onBack = onClose, children, testID }: {
   title: string;
   description?: string;
   dismissLabel?: string;
   onClose(): void;
+  /** Nút quay lại của máy; bỏ trống thì đóng bảng. */
+  onBack?(): void;
   children: ReactNode;
   testID?: string;
 }) {
@@ -23,7 +25,7 @@ export function PathDialog({ title, description, dismissLabel, onClose, children
   const reduceMotion = useReduceMotion();
   const sheet = Boolean(dismissLabel);
   return (
-    <Modal visible transparent animationType={reduceMotion ? 'none' : 'fade'} onRequestClose={onClose}>
+    <Modal visible transparent animationType={reduceMotion ? 'none' : 'fade'} onRequestClose={onBack}>
       <View style={[
         styles.backdrop,
         { paddingTop: 16 + insets.top, paddingBottom: (sheet ? 8 : 16) + insets.bottom },
@@ -88,7 +90,7 @@ export function ChapterSheet({ rows, currentId, viewedId, onSelect, onClose }: {
   onClose(): void;
 }) {
   const t = pathFullMessages.useT();
-  const scroll = useRef<ScrollView>(null);
+  const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const area = useRef(0);
   const content = useRef(0);
   const groupTop = useRef<Record<string, number>>({});

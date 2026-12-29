@@ -1068,6 +1068,7 @@ const checks = [
     await captureStep('45-hoc-them', openPathMore);
     await captureStep('46-muc-tieu-nhac-hoc', async () => {
       await tapNode('Huy hiệu & nhắc học', await openPathMore());
+      await tapNode('Mục tiêu & nhắc học', await scrollToLabel('Mục tiêu & nhắc học'));
       await scrollToMatch('mục nhắc học', nodes =>
         findLabel(nodes, 'Nhắc học mỗi ngày') || findLabel(nodes, 'Nhắc học'));
     });

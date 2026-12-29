@@ -5,7 +5,6 @@
 import { useCallback, useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import {
   Image,
-  Modal,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -25,13 +24,13 @@ import { pathFullMessages } from '../i18n/lesson';
 import { pathMessages, shellMessages } from '../i18n/messages';
 import { useUiLanguage } from '../i18n';
 import { BubbleIntro } from '../shell/BubbleIntro';
-import { ChapterSheet, EarlyLessonDialog } from '../shell/PathSheets';
+import { ChapterSheet, EarlyLessonDialog, PathDialog } from '../shell/PathSheets';
 import { getCourseUnits, type CourseLesson, type CourseUnit } from '../shell/courseData';
 import { findLesson, lessonSupported } from '../lesson/contentData';
 import { MoreIcon } from '../more/MoreParts';
 import { setTourLesson, tourTarget } from '../shell/tourTargets';
 import { theme } from '../theme';
-import { useDeviceSettings, useReduceMotion } from '../more/deviceSettings';
+import { useDeviceSettings } from '../more/deviceSettings';
 import { appAlert } from '../ui/appAlert';
 import { CuIcon } from '../ui/CuIcon';
 
@@ -248,7 +247,7 @@ function MeasuredTrailRow({
 }
 
 // The reminder module is initialized only when the learner opens this sheet.
-function HomeGoalSheet(props: import('../more').SubRouteProps) {
+function HomeGoalSheet(props: import('../more').SubRouteProps & { sheet: true }) {
   const { DailyGoalPage } = require('../more/DailyGoalPage') as typeof import('../more/DailyGoalPage');
   return <DailyGoalPage {...props} />;
 }
@@ -284,7 +283,6 @@ function MissionKicker({ text }: { text: string }) {
 }
 
 export function HomeScreen({ onAskCuTit, onOpenRoute, showBubble = true, onDismissBubble }: HomeScreenProps) {
-  const reduceMotion = useReduceMotion();
   const ts = shellMessages.useT();
   const tp = pathMessages.useT();
   const tpf = pathFullMessages.useT();
@@ -864,53 +862,33 @@ export function HomeScreen({ onAskCuTit, onOpenRoute, showBubble = true, onDismi
         />
       )}
 
-      {/* Bảng Thêm phủ trên lộ trình như Web; nút quay lại mục tiêu mở lại bảng. */}
-      {more && <Modal visible transparent animationType={reduceMotion ? 'none' : 'fade'}
-        onRequestClose={() => setMore(more === 'goal' ? 'menu' : null)}>
-        <View style={[styles.modalBackdrop, styles.moreBackdrop]}>
-          <Pressable style={StyleSheet.absoluteFill} onPress={() => setMore(null)}
-            accessibilityLabel={tpf('closeInfo')} />
-          {more === 'goal' ? (
-            <View style={[styles.sheet, styles.goalSheet]} accessibilityViewIsModal>
-              <HomeGoalSheet onBack={() => setMore('menu')} open={route => {
-                setMore(null);
-                onOpenRoute?.(route);
-              }} />
-            </View>
-          ) : (
-            <View testID="home-more-sheet" style={[styles.sheet, styles.moreSheet]} accessibilityViewIsModal>
-              <View style={styles.sheetHeader}>
-                <Text accessibilityRole="header" style={styles.sheetTitle}>{tp('more')}</Text>
-                <Pressable accessibilityRole="button" accessibilityLabel={tpf('closeInfo')}
-                  onPress={() => setMore(null)} style={styles.sheetClose}>
-                  <Text style={styles.sheetCloseText}>{tpf('closeInfo')}</Text>
-                </Pressable>
-              </View>
-              <View style={styles.moreList}>
-                <Pressable accessibilityRole="button" accessibilityLabel={tpf('progressShortcut')}
-                  onPress={() => { setMore(null); onOpenRoute?.('/tien-do'); }} style={styles.moreRow}>
-                  <CuIcon id="train-flag" size={20} />
-                  <Text style={styles.moreRowText}>{tpf('progressShortcut')}</Text>
-                  <View style={styles.moreArrow}><CuIcon id="back" size={16} color={theme.colors.accentText} /></View>
-                </Pressable>
-                {!learning.onboarding && <Pressable accessibilityRole="button" accessibilityLabel={tpf('pathPlacement')}
-                  onPress={() => { setMore(null); onOpenRoute?.('/bat-dau'); }} style={styles.moreRow}>
-                  <CuIcon id="book" size={20} />
-                  <Text style={styles.moreRowText}>{tpf('pathPlacement')}</Text>
-                  <View style={styles.moreArrow}><CuIcon id="back" size={16} color={theme.colors.accentText} /></View>
-                </Pressable>}
-                <Pressable accessibilityRole="button" accessibilityLabel={tpf('badgesShortcut')}
-                  onPress={() => setMore('goal')} style={styles.moreRow}>
-                  <MoreIcon id="sparkle" size={20} />
-                  <Text style={styles.moreRowText}>{tpf('badgesShortcut')}</Text>
-                  <View style={styles.moreArrow}><CuIcon id="back" size={16} color={theme.colors.accentText} /></View>
-                </Pressable>
-                <Text style={styles.moreNote}>{tpf('pathNote')}</Text>
-              </View>
-            </View>
-          )}
-        </View>
-      </Modal>}
+      {/* Bảng Thêm phủ trên lộ trình như Web (`PathInfo.tsx`); nút Quay lại ở mục tiêu mở lại bảng. */}
+      {more === 'goal' && <PathDialog title={tpf('badgesShortcut')} dismissLabel={tpf('closeInfo')}
+        onClose={() => setMore(null)} onBack={() => setMore('menu')}>
+        <ScrollView style={styles.sheetScroll} contentContainerStyle={styles.sheetContent} keyboardShouldPersistTaps="handled">
+          <HomeGoalSheet sheet onBack={() => setMore('menu')} open={route => {
+            setMore(null);
+            onOpenRoute?.(route);
+          }} />
+        </ScrollView>
+      </PathDialog>}
+      {more === 'menu' && <PathDialog testID="home-more-sheet" title={tp('more')} dismissLabel={tpf('closeInfo')} onClose={() => setMore(null)}>
+        {([
+          { icon: <CuIcon id="train-flag" size={20} color={theme.colors.accentText} />, label: tpf('progressShortcut'), run: () => { setMore(null); onOpenRoute?.('/tien-do'); } },
+          ...(!learning.onboarding
+            ? [{ icon: <CuIcon id="book" size={20} color={theme.colors.accentText} />, label: tpf('pathPlacement'), run: () => { setMore(null); onOpenRoute?.('/bat-dau'); } }]
+            : []),
+          { icon: <MoreIcon id="sparkle" size={20} color={theme.colors.accentText} />, label: tpf('badgesShortcut'), run: () => setMore('goal') },
+        ]).map(row => (
+          <Pressable key={row.label} accessibilityRole="button" accessibilityLabel={row.label} onPress={row.run}
+            style={({ pressed }) => [styles.moreRow, pressed && styles.pressedSoft]}>
+            {row.icon}
+            <Text style={styles.moreRowText}>{row.label}</Text>
+            <View style={styles.moreArrow}><CuIcon id="back" size={20} color={theme.colors.accentText} /></View>
+          </Pressable>
+        ))}
+        <Text style={styles.moreNote}>{tpf('pathNote')}</Text>
+      </PathDialog>}
 
       {/* Bảng chọn chương (ChapterList trong PathInfo.tsx của web) */}
       {pickerOpen && (
@@ -1512,63 +1490,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  // Modal chọn chương
-  modalBackdrop: {
-    flex: 1,
-    backgroundColor: theme.colors.backdrop,
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 16,
-  },
-  moreBackdrop: { justifyContent: 'flex-end', paddingBottom: 8 },
-  moreSheet: { maxWidth: 560, maxHeight: '85%' },
-  goalSheet: { maxWidth: 560, maxHeight: '92%', height: '92%' },
-  moreList: { paddingHorizontal: 16, paddingBottom: 20 },
+  // Bảng Thêm: số đo `.ct-sheet-row` và `.ct-fine` trong path.css
+  sheetScroll: { flexShrink: 1 },
+  sheetContent: { gap: 16, paddingBottom: 4 },
   moreRow: {
-    minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 10,
+    minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 8, padding: 8,
     borderBottomWidth: 1, borderBottomColor: theme.colors.line,
   },
   moreArrow: { transform: [{ rotate: '180deg' }] },
-  moreRowText: { flex: 1, fontFamily: theme.fonts.body, fontSize: 14, lineHeight: 20, color: theme.colors.ink },
-  moreNote: { fontFamily: theme.fonts.body, color: theme.colors.inkMuted, fontSize: 12, lineHeight: 18, marginTop: 10 },
-  sheet: {
-    width: '100%',
-    maxWidth: 360,
-    maxHeight: '75%',
-    backgroundColor: theme.colors.surface,
-    borderWidth: 1,
-    borderColor: theme.colors.line,
-    borderRadius: theme.radius.md,
-    overflow: 'hidden',
-  },
-  sheetHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: theme.colors.line,
-  },
-  sheetTitle: {
-    fontFamily: theme.fonts.display,
-    fontSize: 22,
-    lineHeight: 26,
-    color: theme.colors.ink,
-  },
-  sheetClose: {
-    minHeight: 40,
-    minWidth: 44,
-    paddingHorizontal: 10,
-    borderRadius: theme.radius.chip,
-    borderWidth: 1,
-    borderColor: theme.colors.line,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  sheetCloseText: {
-    fontFamily: theme.fonts.display,
-    fontSize: 14,
-    color: theme.colors.ink,
-  },
+  moreRowText: { flex: 1, fontFamily: theme.fonts.body, fontSize: 15, lineHeight: 23, color: theme.colors.ink },
+  moreNote: { fontFamily: theme.fonts.body, color: theme.colors.inkMuted, fontSize: 12, lineHeight: 18, marginTop: 8 },
 });

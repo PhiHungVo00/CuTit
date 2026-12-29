@@ -33,7 +33,7 @@ import {
   useDeviceSettings,
 } from './deviceSettings';
 import type { SubRouteProps } from './index';
-import { MoreIcon } from './MoreParts';
+import { MoreBackButton, MoreIcon } from './MoreParts';
 
 const pad2 = (n: number) => String(n).padStart(2, '0');
 const clampHour = (h: number) => Math.max(7, Math.min(21, Math.floor(h)));
@@ -109,9 +109,17 @@ interface BadgeStatusItem {
   earned: boolean;
 }
 
-export function DailyGoalPage({ onBack }: SubRouteProps) {
+/** `sheet`: phần trong bảng Thêm của lộ trình, bảng ngoài đã có tiêu đề và nút Đóng như web. */
+export function DailyGoalPage({ onBack, sheet }: SubRouteProps & { sheet?: boolean }) {
   const tp = pathFullMessages.useT();
   const ts = shellMessages.useT();
+
+  if (sheet) return <>
+    <MoreBackButton withArrowIcon label={tp('back')} onPress={onBack} />
+    <WeekCard />
+    <MotivationSection />
+    <GoalPanel />
+  </>;
 
   return (
     <DetailPage
