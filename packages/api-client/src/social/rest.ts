@@ -50,6 +50,7 @@ import {
 } from '@vietlearning/contracts/api/calls';
 import { FriendSuggestionListSchema } from '@vietlearning/contracts/api/friend-suggestions';
 import {
+  FriendInviteResponseSchema,
   FriendRequestCreateResponseSchema,
   FriendRequestCreateSchema,
   FriendRequestListSchema,
@@ -110,8 +111,11 @@ function createSocialRestRaw(getOutboxToken?: RequestTokenProvider) {
       return json('/v1/friends/requests', 'POST', FriendRequestCreateResponseSchema, body, signal);
     },
     listFriendRequests: (signal?: AbortSignal) => json('/v1/friends/requests', 'GET', FriendRequestListSchema, undefined, signal),
-    acceptFriendRequest: (id: string, signal?: AbortSignal) => act(`/v1/friends/requests/${enc(id)}/accept`, 'POST', undefined, signal),
+    /** Trả quan hệ bạn vừa có: `id` mở được cuộc trò chuyện ngay */
+    acceptFriendRequest: (id: string, signal?: AbortSignal) => json(`/v1/friends/requests/${enc(id)}/accept`, 'POST', FriendQuestSchema, undefined, signal),
     declineFriendRequest: (id: string, signal?: AbortSignal) => act(`/v1/friends/requests/${enc(id)}/decline`, 'POST', undefined, signal),
+    /** Rút lại lời mời mình đã gửi */
+    cancelFriendRequest: (id: string, signal?: AbortSignal) => act(`/v1/friends/requests/${enc(id)}`, 'DELETE', undefined, signal),
     setQuestActive: (friendshipId: string, questActive: boolean, signal?: AbortSignal) => act(`/v1/friends/${enc(friendshipId)}/quest-active`, 'POST', { questActive }, signal),
 
     listFriendSuggestions: (signal?: AbortSignal) => json('/v1/friends/suggestions', 'GET', FriendSuggestionListSchema, undefined, signal),
@@ -121,6 +125,8 @@ function createSocialRestRaw(getOutboxToken?: RequestTokenProvider) {
     /** Gateway kiểm lại tên (DisplayNameSchema) và trả 400 nếu chưa hợp lệ */
     setDisplayName: (displayName: string, signal?: AbortSignal) => act('/v1/friends/profile', 'PUT', { displayName }, signal),
 
+    /** Tạo mã mời mới (48 giờ, dùng một lần); mã cũ hết tác dụng */
+    createInvite: (signal?: AbortSignal) => json('/v1/friends/invite', 'POST', FriendInviteResponseSchema, undefined, signal),
     /** Mã mời (luồng bạn bè cũ): kết bạn ngay, dùng được cả với khách */
     acceptInvite: (code: string, signal?: AbortSignal) => json('/v1/friends/accept', 'POST', FriendQuestSchema, { code }, signal),
 

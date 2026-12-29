@@ -27,20 +27,22 @@ Vài trang trợ giúp của Facebook chặn đọc tự động nên không dù
 
 Bỏ thẻ "Bạn là: …" (đã có ở Hồ sơ). Bỏ chặn mời khi đủ 5 bạn: máy chủ chỉ giới hạn 5 *nhiệm vụ tuần*, không giới hạn số bạn.
 
-**Thêm bạn**: người trước, ô nhập sau. Lời mời, gợi ý dạng hàng, rồi "Không thấy bạn mình?" với một ô nhận cả tên bạn bè lẫn mã mời; lời mời đã gửi; công tắc riêng tư.
+**Thêm bạn**: người trước, ô nhập sau. Lời mời, gợi ý dạng hàng, rồi "Không thấy bạn mình?" với một ô nhận cả tên bạn bè lẫn mã mời; công tắc riêng tư.
 
 **Chưa có bạn**: Cu Tít chào, gửi link mời bằng một lần bấm.
 
 ## Máy chủ
-- Gợi ý và lời mời thêm tên tối đa 2 bạn chung; chỉ nêu tên người đang bật gợi ý.
-- Ảnh đại diện của người gợi ý và người mời, đọc theo mã gợi ý hoặc mã lời mời, không lộ id.
-- Xem và hủy lời mời đã gửi.
+- Gợi ý và lời mời thêm `mutualNames` (tối đa 2 tên); chỉ nêu bạn của chính người xem đang bật gợi ý.
+- Ảnh của người gợi ý và người mời: `GET /v1/friends/suggestions/:id/avatar`, `GET /v1/friends/requests/:id/avatar`, hết hiện trong danh sách thì hết xem.
+- Hủy lời mời vừa gửi: `DELETE /v1/friends/requests/:id`; lời gửi trả `requestId`. Lượt mời trong ngày không hoàn.
+- **Không** làm danh sách "lời mời đã gửi": một dòng biến mất sẽ cho người gửi biết mình bị từ chối.
+- Không có migration mới. Mọi trường mới đều tùy chọn, web chạy được với máy chủ cũ (không ảnh, không tên bạn chung, không nút Hủy).
 
 ## Riêng tư
 Giữ nguyên ai được tìm thấy. Người được gợi ý nay hiện thêm ảnh và tên bạn chung, câu ở công tắc riêng tư nói rõ điều này. **Không** mở tìm theo tên hiển thị: cần chủ dự án quyết vì ai cũng tìm ra ai.
 
 ## Tiến độ
 - [x] Nghiên cứu, chốt bố cục
-- [ ] Hợp đồng dữ liệu, máy chủ, test
+- [x] Hợp đồng dữ liệu, máy chủ, api-client, test (chờ CI)
 - [ ] Web, test, ảnh trước và sau
 - [ ] App React Native
