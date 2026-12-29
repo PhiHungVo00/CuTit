@@ -85,6 +85,8 @@ test('kết bạn: lời mời đến và người có thể quen', async ({ bro
     await socialRequest('/v1/friends/requests', 'POST', hoa.accessToken, { handle: tu.handle });
     await tu.page.goto('/ban-be');
     await expect(tu.page.getByRole('region', { name: 'Lời mời kết bạn' }).getByRole('listitem')).toHaveCount(1);
+    const wants = await tu.page.getByText('Muốn kết bạn với bạn').boundingBox();
+    expect(wants!.height, 'câu lời mời không bị bóp thành cột chữ ở 320 px').toBeLessThan(30);
     await shot(tu.page, '5-loi-moi-320');
 
     await page.goto('/ban-be');
