@@ -346,6 +346,7 @@ function FindFriendPage({ onBack, open }: SocialProps) {
   const ts = settingsFullMessages.useT();
   const [handle, setHandle] = useState('');
   const [me, setMe] = useState<Me>();
+  const [revision, setRevision] = useState(0);
   const action = useSocialAction();
   const eyebrow = ts('friendsEyebrow').toUpperCase();
   useEffect(() => {
@@ -366,7 +367,7 @@ function FindFriendPage({ onBack, open }: SocialProps) {
       withArrowIcon
       onBack={onBack}
     >
-      <FriendDiscovery />
+      <FriendDiscovery revision={revision} />
       <SettingPaper>
         <Text style={styles.label}>{t('find.label')}</Text>
         <WebField
@@ -390,6 +391,7 @@ function FindFriendPage({ onBack, open }: SocialProps) {
                 if (!parsed.success) return t('find.badHandle');
                 const { status } = await social.sendFriendRequest(parsed.data, signal);
                 setHandle('');
+                if (status === 'accepted') setRevision(n => n + 1);
                 return t(status === 'accepted' ? 'find.matched' : 'find.sent');
               },
               err => {

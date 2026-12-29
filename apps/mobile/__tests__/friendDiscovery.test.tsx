@@ -118,7 +118,7 @@ describe('Gợi ý kết bạn (app)', () => {
   it('chấp nhận lời mời ngay tại hàng và báo danh sách bạn tải lại; từ chối thì hàng biến mất', async () => {
     const changed = jest.fn();
     mockSocial.listFriendRequests.mockResolvedValue({ requests: [request('r1', 'Minh'), request('r2', 'Lan')] });
-    await show(<FriendDiscovery quiet onFriendsChanged={changed} />);
+    await show(<FriendDiscovery only="requests" onFriendsChanged={changed} />);
     await press('Chấp nhận Minh');
     expect(mockSocial.acceptFriendRequest).toHaveBeenCalledWith('r1', expect.anything());
     expect(changed).toHaveBeenCalledTimes(1);
@@ -130,14 +130,15 @@ describe('Gợi ý kết bạn (app)', () => {
 
   it.each(['guest', 'no_handle', 'restricted', 'pending_deletion'])('tab Bạn bè, %s: không gọi lời mời hay gợi ý', async ineligible => {
     mockSocial.getSocialMe.mockResolvedValue({ chatAvailable: true, ineligible });
-    await show(<FriendDiscovery quiet />);
+    await show(<><FriendDiscovery only="requests" /><FriendDiscovery only="suggestions" /></>);
+    expect(mockSocial.getSocialMe).toHaveBeenCalledTimes(2);
     expect(mockSocial.listFriendRequests).not.toHaveBeenCalled();
     expect(mockSocial.listFriendSuggestions).not.toHaveBeenCalled();
   });
 
   it('lỗi tải: màn Thêm bạn có Thử lại, tab Bạn bè thì ẩn', async () => {
     mockSocial.listFriendRequests.mockRejectedValue(new Error('mạng'));
-    await show(<FriendDiscovery quiet />);
+    await show(<FriendDiscovery only="requests" />);
     expect(text()).toBe('');
     await act(async () => { tree!.unmount(); });
     await show(<FriendDiscovery />);
@@ -145,6 +146,15 @@ describe('Gợi ý kết bạn (app)', () => {
     mockSocial.listFriendRequests.mockResolvedValue({ requests: [request('r1', 'Minh')] });
     await press('Thử lại');
     expect(text()).toContain('Minh');
+  });
+
+  it('không có lời mời thì nói rõ ở màn Thêm bạn; vừa có bạn ở chỗ khác thì tải lại', async () => {
+    mockSocial.listFriendRequests.mockResolvedValueOnce({ requests: [request('r1', 'Minh')] });
+    await show(<FriendDiscovery revision={0} />);
+    expect(text()).toContain('Minh');
+    await act(async () => { tree!.update(<FriendDiscovery revision={1} />); });
+    expect(text()).not.toContain('Minh');
+    expect(text()).toContain('Chưa có lời mời nào.');
   });
 
   it('đổi tài khoản thì bỏ người cũ và tải lại', async () => {
