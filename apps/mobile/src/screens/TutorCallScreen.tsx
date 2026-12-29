@@ -23,7 +23,7 @@ const mascotWave = require('../assets/cutit/cutit-chao.webp');
 /** Đã chọn "Gọi cách cũ" thì cả lần mở app này không hỏi lại gọi trực tiếp, như web. */
 let regularCallThisSession = false;
 
-export function TutorCallScreen({ video: initialVideo, onBack }: { video: boolean; onBack(): void }) {
+export function TutorCallScreen({ video: initialVideo, onBack, onHome }: { video: boolean; onBack(): void; onHome(): void }) {
   const [video, setVideo] = useState(initialVideo);
   const [round, setRound] = useState(0);
   return (
@@ -31,6 +31,7 @@ export function TutorCallScreen({ video: initialVideo, onBack }: { video: boolea
       key={`${round}:${video}`}
       video={video}
       onBack={onBack}
+      onHome={onHome}
       onAgain={() => setRound(n => n + 1)}
       onSwitchToVideo={() => setVideo(true)}
     />
@@ -39,8 +40,8 @@ export function TutorCallScreen({ video: initialVideo, onBack }: { video: boolea
 
 type Fallback = 'quota' | 'failed' | 'silent';
 
-function Call({ video, onBack, onAgain, onSwitchToVideo }: {
-  video: boolean; onBack(): void; onAgain(): void; onSwitchToVideo(): void;
+function Call({ video, onBack, onHome, onAgain, onSwitchToVideo }: {
+  video: boolean; onBack(): void; onHome(): void; onAgain(): void; onSwitchToVideo(): void;
 }) {
   const t = conversationMessages.useT();
   const tc = convCallMessages.useT();
@@ -105,7 +106,7 @@ function Call({ video, onBack, onAgain, onSwitchToVideo }: {
     ? tc(fallback === 'quota' ? 'liveQuota' : 'liveFailed') : null;
 
   if (live) {
-    return <LiveTutorCall video={video} onBack={onBack} onFallback={leaveLive} />;
+    return <LiveTutorCall video={video} onBack={onBack} onHome={onHome} onFallback={leaveLive} />;
   }
 
   if (state.phase === 'idle') {
@@ -153,8 +154,8 @@ function Call({ video, onBack, onAgain, onSwitchToVideo }: {
               <Text style={styles.primaryText}>{t('callAgain')}</Text>
             </Pressable>
           ) : null}
-          <Pressable accessibilityRole="button" onPress={onBack} style={styles.secondary}>
-            <Text style={styles.secondaryText}>{tc('backToChat')}</Text>
+          <Pressable accessibilityRole="button" onPress={onHome} style={styles.secondary}>
+            <Text style={styles.secondaryText}>{t('backHome')}</Text>
           </Pressable>
         </View>
       </CallPage>

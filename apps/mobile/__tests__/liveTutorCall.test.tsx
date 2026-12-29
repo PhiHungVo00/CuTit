@@ -171,7 +171,7 @@ afterEach(async () => {
 
 async function start(fallback = jest.fn(), video = false) {
   await act(async () => {
-    renderer = create(<LiveTutorCall video={video} onBack={jest.fn()} onFallback={fallback} />);
+    renderer = create(<LiveTutorCall video={video} onBack={jest.fn()} onHome={jest.fn()} onFallback={fallback} />);
   });
   const ws = TestSocket.last!;
   await act(async () => { ws.frame({ setupComplete: {} }); });
@@ -251,7 +251,7 @@ function defaultResponse(path:string, opts?:{body?:{video?:boolean}}) {
 }
 const requests = (path:string)=>mockRequest.mock.calls.filter(c=>c[0]===path);
 async function renderCall(video=false,fallback=jest.fn()) {
-  await act(async()=>{renderer=create(<LiveTutorCall video={video} onBack={jest.fn()} onFallback={fallback}/>);});
+  await act(async()=>{renderer=create(<LiveTutorCall video={video} onBack={jest.fn()} onHome={jest.fn()} onFallback={fallback}/>);});
 }
 function emitMedia(name:string,payload:object) {
   for(const cb of [...(mockEmitterListeners.get(name)??[])])cb(payload);
