@@ -10,7 +10,7 @@ import type {
 import { sanitizeAgentBlocks } from '../../../../packages/ui/src/agent-blocks/sanitize';
 import { getUiLanguage } from '../i18n';
 import { chatFailure } from './chatFailure';
-import { chatOwner, sendTurn, summarize } from './chatGateway';
+import { chatOwner, sendTurn, summarize, type Done } from './chatGateway';
 import { session, type AuthUser } from '../auth/session';
 import { appendRealChatTurn, deleteChatHistory, listChatHistory, saveChatSummary, type HistoryThread } from './historyStore';
 type Owner = Pick<AuthUser, 'userId' | 'kind'>;
@@ -54,7 +54,17 @@ function context(messages: Message[], limit: number): ChatHistoryItem[] {
     .map(({ role, text }) => ({ role, text: text.slice(0, 500) }));
 }
 
-export function useConversation() {
+export type ConversationOptions = {
+  /** 'call' = gọi theo lượt: báo mode cho Gateway và không lưu vào lịch sử trò chuyện, như web. */
+  mode?: 'chat' | 'call';
+  onTurnDone?: (done: Done) => void;
+  onTurnFailed?: (failure: { text: string; quota: boolean }) => void;
+};
+
+export function useConversation(options: ConversationOptions = {}) {
+  const calling = options.mode === 'call';
+  const listeners = useRef(options);
+  listeners.current = options;
   const [conversation, setConversation] = useState(newConversation);
   const current = useRef(conversation);
   const [rows, setRows] = useState<HistoryThread[]>([]);
@@ -218,6 +228,7 @@ export function useConversation() {
             summary: thread.summary,
             imageBase64: user.image?.base64,
             uiAction: user.uiAction,
+            ...(calling ? { mode: 'call' as const } : {}),
           },
           event => {
             if (!live()) return;
@@ -275,6 +286,8 @@ export function useConversation() {
           turnsSince: current.current.turnsSince + 1,
         };
         publish(completed);
+        listeners.current.onTurnDone?.(done);
+        if (calling) return;
         // Ghi chỉ cặp user/tutor vừa được done thật xác nhận; media ở RAM không qua kho.
         try {
           const persisted = await appendRealChatTurn(bound.userId, {
@@ -328,6 +341,12 @@ export function useConversation() {
               message.id === user.id ? { ...user, failure } : message,
             ),
         );
+        if (!controller.signal.aborted) {
+          listeners.current.onTurnFailed?.({
+            text: failure.text,
+            quota: error instanceof GatewayRequestError && error.code === 'quota_exceeded',
+          });
+        }
       } finally {
         if (awaitingOwner.current === controller) awaitingOwner.current = null;
         if (active.current === controller) {
