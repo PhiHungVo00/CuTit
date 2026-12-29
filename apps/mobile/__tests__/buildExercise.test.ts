@@ -1,3 +1,8 @@
+jest.mock('@react-native-async-storage/async-storage', () => ({
+  __esModule: true,
+  default: { getItem: async () => null, setItem: async () => undefined, removeItem: async () => undefined },
+}));
+
 import {
   getCourse,
   getDialectEntries,
@@ -272,7 +277,7 @@ describe('buildItem – per-type contracts & A6/A7 dialect parity with web', () 
     if (withImg.kind !== 'choice') throw new Error('Expected choice');
     expect(withImg.variant).toBe('pickImage');
     expect(findMedia(withImg.image!)?.file).toBeTruthy();
-    expect(withImg.prompt).toBe('Nhìn tranh và chọn');
+    expect(withImg.prompt).toBe('Hình này là gì?');
 
     const noImg = buildItem(
       { type: 'pickImage', target: { kind: 'syllable', id: 'y2' } },

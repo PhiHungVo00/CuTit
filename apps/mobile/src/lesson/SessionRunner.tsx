@@ -7,6 +7,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, Vibration, View } from 'react-native';
 import { useDeviceSettings, useDeviceSettingsReady } from '../more/deviceSettings';
 import { getSpeechPreferences, stopSample, type Dialect } from '../audio/playSample';
+import { useUiLanguage } from '../i18n';
 import { exerciseMessages, pathFullMessages } from '../i18n/lesson';
 import { theme } from '../theme';
 import {
@@ -91,6 +92,7 @@ export function SessionRunner({
 }: SessionRunnerProps) {
   const tp = pathFullMessages.useT();
   const te = exerciseMessages.useT();
+  const lang = useUiLanguage();
   const [state, setState] = useState<SessionState>(
     () => initialState ?? startSession(refs, maxRetries),
   );
@@ -136,11 +138,11 @@ export function SessionRunner({
   const item = useMemo<ExerciseItem | null>(() => {
     if (!entry || !dialect) return null;
     try {
-      return buildItem(entry.ref, seed, 4, dialect);
+      return buildItem(entry.ref, seed, 4, dialect, lang);
     } catch {
       return null;
     }
-  }, [dialect, entry, seed]);
+  }, [dialect, entry, lang, seed]);
 
   const number = Math.min(questionSlot + 1, Math.max(1, firstCount));
   const retry = Boolean(entry && entry.attempt > 1);
