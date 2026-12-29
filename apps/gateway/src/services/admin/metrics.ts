@@ -3,6 +3,7 @@ import { AdminFeatureKeySchema, AdminMetricsSchema, type AdminMetrics } from '@v
 import { schema, type Db } from '../../db/client.js';
 import { respond } from '../../lib/validate.js';
 import { quotaDay } from '../../pipeline/QuotaStore.js';
+import { loadAppClients } from './appClients.js';
 import type { RuntimeSettingsSnapshot } from './runtimeSettings.js';
 
 const DAY_MS = 86_400_000;
@@ -161,6 +162,7 @@ export async function loadMetrics(db: Db, effective: RuntimeSettingsSnapshot['ef
       ...tts!
     },
     pushDevices: push!.n,
+    appClients30d: await loadAppClients(db, now),
     storage: {
       feedbackFiles: fbStorage!.files,
       feedbackBytes: Number(fbStorage!.bytes),

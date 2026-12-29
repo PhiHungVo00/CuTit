@@ -18,6 +18,11 @@ const appChannel = (over = {}) => ({
   ...over
 });
 
+const rnAsset = (version = '1.2.0') => ({
+  url: `https://github.com/PhiHungVo00/CuTit/releases/download/rn-v${version}/becutit-rn-${version}.apk`,
+  sha256: 'a'.repeat(64), sizeBytes: 1234
+});
+const LANDING = 'https://becutit.me/tai-apk';
 const makeVersions = (over = {}) => ({
   web: appChannel(),
   play: appChannel({ latestBuild: 8, latestVersion: '1.1.0', minBuild: 1 }),
@@ -36,7 +41,8 @@ test('quản trị ép cập nhật kênh rn qua Gateway thật (có/thiếu rn,
   const ctx = await makeAdminApp({
     RATE_LIMIT_PER_MINUTE: '1000',
     APP_VERSIONS_FILE: appVersionsFile,
-    APP_VERSIONS_TTL_MS: '0'
+    APP_VERSIONS_TTL_MS: '0',
+    APK_DOWNLOAD_HOSTS: 'github.com,becutit.me'
   });
   t.after(async () => {
     await ctx.close();
@@ -111,7 +117,29 @@ test('quản trị ép cập nhật kênh rn qua Gateway thật (có/thiếu rn,
   // Trước khi ép: ân hạn nên /v1/quota qua
   assert.equal((await quotaWith('rn', 1000500)).statusCode, 200);
 
-  // Ép cập nhật rn ngay + đổi ghi chú vi/en
+  // Regression: an owner must not lock RN users into an update without a file.
+  // A landing page alone also cannot prove that the paired release exists.
+  const noDestination = await versionOf('rn', 1000500);
+  assert.equal(noDestination.apkFile, null);
+  assert.equal(noDestination.downloadUrl, null);
+  const denied = await putSettings({ appVersions: { rn: { minBuild: 1001500 } } });
+  assert.equal(denied.statusCode, 400, denied.body);
+  assert.equal(denied.json().key, 'appVersions.rn.minBuild');
+  assert.equal((await getSettings()).json().appVersions.effective.rn.minBuild, 1001000);
+  assert.equal((await getSettings()).json().appVersions.overrides.rn, undefined);
+  assert.equal((await quotaWith('rn', 1000500)).statusCode, 200);
+  const bare = appChannel({ latestBuild: 1002000, latestVersion: '1.2.0', minBuild: 1001000,
+    minBuildEnforceAt: farFuture, downloadUrl: LANDING, notes: { vi: 'Ghi chú RN gốc', en: 'Original RN note' } });
+  writeFileSync(appVersionsFile, JSON.stringify(makeVersions({ rn: bare })));
+  assert.equal((await putSettings({ appVersions: { rn: { minBuild: 1001500 } } })).statusCode, 400);
+  assert.equal((await quotaWith('rn', 1000500)).statusCode, 200);
+  // A legacy/wrong URL on an approved host is not a production RN receipt.
+  writeFileSync(appVersionsFile, JSON.stringify(makeVersions({ rn: { ...bare, apkFile: { ...rnAsset(), url: 'https://becutit.me/apk/becutit-1.2.0.apk' } } })));
+  assert.equal((await putSettings({ appVersions: { rn: { minBuild: 1001500 } } })).statusCode, 400);
+
+  // A synthetic valid canonical RN receipt authorizes this test's admin override.
+  // No APK is downloaded and no real deployment file is changed.
+  writeFileSync(appVersionsFile, JSON.stringify(makeVersions({ rn: { ...bare, apkFile: rnAsset() } })));
   const note = { vi: 'Cập nhật app React Native gấp', en: 'Please update React Native app now' };
   const updated = await putSettings({ appVersions: { rn: { minBuild: 1001500, notes: note } } });
   assert.equal(updated.statusCode, 200, updated.body);
@@ -122,6 +150,8 @@ test('quản trị ép cập nhật kênh rn qua Gateway thật (có/thiếu rn,
   assert.equal(rnInfo.minBuild, 1001500);
   assert.equal(rnInfo.status, 'update_required');
   assert.deepEqual(rnInfo.notes, note);
+  assert.deepEqual(rnInfo.apkFile, rnAsset());
+  assert.equal(rnInfo.downloadUrl, LANDING);
 
   const blocked = await quotaWith('rn', 1001400);
   assert.equal(blocked.statusCode, 426);
@@ -134,22 +164,35 @@ test('quản trị ép cập nhật kênh rn qua Gateway thật (có/thiếu rn,
   const audit = (await req('GET', '/admin/v1/audit', owner)).json().items;
   assert.ok(audit.some(({ action, meta }) => action === 'settings.update' && meta.appVersions?.rn?.minBuild === 1001500));
 
-  // Kiểm kẹp minBuild và WS buildAllowed ở mức unit
-  const rawFile = makeVersions({
-    rn: appChannel({ latestBuild: 10, latestVersion: '1.2.0', minBuild: 2, minBuildEnforceAt: farFuture })
-  });
-  const effStore = { get: () => applyAppVersionOverrides(rawFile, { rn: { minBuild: 6 } }) };
-  assert.equal(buildAllowed(effStore, 5, 'rn', Date.now()), false);
-  assert.equal(buildAllowed(effStore, 6, 'rn', Date.now()), true);
-  assert.equal(applyAppVersionOverrides(rawFile, { rn: { minBuild: 99 } }).rn.minBuild, 10);
-  assert.equal(applyAppVersionOverrides(rawFile, { rn: { minBuild: 1 } }).rn.minBuild, 2);
+  // Losing the actual receipt makes only the owner's raised min dormant; file
+  // baseline/grace and stored override remain intact. No forced upgrade via WS.
+  writeFileSync(appVersionsFile, JSON.stringify(makeVersions({ rn: bare })));
+  const dormant = (await getSettings()).json().appVersions;
+  assert.equal(dormant.effective.rn.minBuild, 1001000);
+  assert.equal(dormant.overrides.rn.minBuild, 1001500);
+  assert.equal((await quotaWith('rn', 1000500)).statusCode, 200);
+  assert.equal((await quotaWith('rn', 1001400)).statusCode, 200);
+  assert.equal((await putSettings({ appVersions: { rn: { minBuild: 1001700 } } })).statusCode, 400);
+  const rawFile = makeVersions({ rn: { ...bare, apkFile: rnAsset() } });
+  const effStore = { get: () => applyAppVersionOverrides(rawFile, { rn: { minBuild: 1001500 } }) };
+  assert.equal(buildAllowed(effStore, 1001400, 'rn', Date.now()), false);
+  assert.equal(buildAllowed(effStore, 1001500, 'rn', Date.now()), true);
+  const lostStore = { get: () => applyAppVersionOverrides(makeVersions({ rn: bare }), { rn: { minBuild: 1001500 } }) };
+  assert.equal(buildAllowed(lostStore, 1000500, 'rn', Date.now()), true);
+  assert.equal(lostStore.get().rn.minBuildEnforceAt, farFuture);
+  assert.equal(applyAppVersionOverrides(rawFile, { rn: { minBuild: 1002001 } }).rn.minBuild, 1002000);
+  assert.equal(applyAppVersionOverrides(rawFile, { rn: { minBuild: 1 } }).rn.minBuild, 1001000);
+  // A reduction to the safe file baseline is allowed even while the asset is missing.
+  const reduced = await putSettings({ appVersions: { rn: { minBuild: 1001000 } } });
+  assert.equal(reduced.statusCode, 200, reduced.body);
+  assert.equal(reduced.json().appVersions.effective.rn.minBuild, 1001000);
 
   // 3. Nếu tệp tạm gỡ khóa rn khi DB vẫn còn overrides.rn: không sập, không chặn ai, cho phép xóa ghi đè cũ
   writeFileSync(appVersionsFile, JSON.stringify(makeVersions()));
   const withoutRnAgain = (await getSettings()).json();
   assert.equal(withoutRnAgain.appVersions.file.rn, undefined);
   assert.equal(withoutRnAgain.appVersions.effective.rn, undefined);
-  assert.equal(withoutRnAgain.appVersions.overrides.rn?.minBuild, 1001500);
+  assert.equal(withoutRnAgain.appVersions.overrides.rn?.minBuild, 1001000);
   assert.equal((await quotaWith('rn', 1)).statusCode, 200);
   assert.equal((await versionOf('rn', 1)).status, 'up_to_date');
   assert.equal(buildAppVersionsAdmin(makeVersions(), { rn: { minBuild: 5 } }).file.rn, undefined);
