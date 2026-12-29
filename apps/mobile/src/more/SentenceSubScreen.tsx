@@ -274,10 +274,11 @@ function SentenceExercise({
                 </Pressable>
                 <Pressable
                   accessibilityRole="button"
+                  accessibilityLabel={t('listenSlow')}
                   onPress={() => void playSample(sentence, { slow: true })}
                   style={styles.miniQuietBtn}
                 >
-                  <Text style={styles.miniQuietText}>{t('listenSlow')}</Text>
+                  <Text style={styles.miniQuietText}>🐢</Text>
                 </Pressable>
               </View>
             </View>
