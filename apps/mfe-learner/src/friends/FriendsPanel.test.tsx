@@ -81,19 +81,23 @@ describe('FriendsPanel (GĐ4c bạn học hợp tác)', () => {
     const share = vi.fn(async () => undefined);
     const writeText = vi.fn(async () => undefined);
     const link = `${location.origin}/moi/ABCD-EFGH`;
-    vi.stubGlobal('navigator', Object.assign(Object.create(navigator), { share, clipboard: { writeText } }));
+    // Gắn thẳng vào navigator của jsdom: thay cả đối tượng thì các getter như onLine ném lỗi ở thành phần đang chạy
+    const define = (key: 'share' | 'clipboard', value: unknown) => Object.defineProperty(navigator, key, { value, configurable: true });
+    define('share', share);
+    define('clipboard', { writeText });
     try {
       render(<FriendsPanel api={fakeApi()} />);
       fireEvent.click(await screen.findByRole('button', { name: 'Tạo mã mời' }));
       fireEvent.click(await screen.findByRole('button', { name: 'Gửi link mời' }));
       await waitFor(() => expect(share).toHaveBeenCalledWith(expect.objectContaining({ url: link })));
       expect(writeText).not.toHaveBeenCalled();
-      vi.stubGlobal('navigator', Object.assign(Object.create(navigator), { share: undefined, clipboard: { writeText } }));
+      define('share', undefined);
       fireEvent.click(screen.getByRole('button', { name: 'Gửi link mời' }));
       expect(await screen.findByRole('button', { name: /Đã chép link/ })).toBeTruthy();
       expect(writeText).toHaveBeenCalledWith(link);
     } finally {
-      vi.unstubAllGlobals();
+      Reflect.deleteProperty(navigator, 'share');
+      Reflect.deleteProperty(navigator, 'clipboard');
     }
   });
 
