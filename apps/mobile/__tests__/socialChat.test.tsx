@@ -10,6 +10,9 @@ const mockSendMessage = jest.fn();
 const mockListGroupMembers = jest.fn();
 const mockListGroupReaders = jest.fn();
 const mockAlert = jest.fn();
+const mockCreateDm = jest.fn();
+const mockRun = jest.fn();
+let mockNotice = '';
 const mockRealtimeListeners = new Set<(frame: unknown) => void>();
 const mockSessionListeners = new Set<(event: { reason: string; userId: string | null; deletedOwnerId?:string }) => void>();
 type TokenGetter = (rejected?: string) => Promise<string>;
@@ -175,11 +178,12 @@ jest.mock('../src/friends/SocialRoutes', () => ({
     sendMessage: (...args: unknown[]) => mockSendMessage(...args),
     listGroupMembers: (...args: unknown[]) => mockListGroupMembers(...args),
     listGroupReaders: (...args: unknown[]) => mockListGroupReaders(...args),
+    createDm: (...args: unknown[]) => mockCreateDm(...args),
   },
-  useSocialAction: () => ({ busy: false, notice: '', run: jest.fn() }),
+  useSocialAction: () => ({ busy: false, notice: mockNotice, run: mockRun }),
 }));
 
-const { ConversationPage } = require('../src/friends/SocialChat') as typeof import('../src/friends/SocialChat');
+const { ConversationPage, OpenDirectPage } = require('../src/friends/SocialChat') as typeof import('../src/friends/SocialChat');
 const { GatewayRequestError } = require('@vietlearning/api-client') as {
   GatewayRequestError: new (code: string, message: string) => Error;
 };
@@ -692,4 +696,24 @@ test('realtime seq gap fetches every missing page with owner-bound afterSeq befo
   expect(renderedText()).toContain('missed four');
   expect(renderedText()).toContain('latest five');
   expect(mockMarkRead.mock.calls.some(args => args[0] === 'gap' && args[1] === 5)).toBe(true);
+});
+
+describe('mở tin nhắn với bạn mới kết', () => {
+  afterEach(() => { mockNotice = ''; });
+
+  it('bạn kia chưa nhắn tin được: câu có cách gỡ, không nêu lý do riêng', async () => {
+    mockNotice = 'dm.peerUnavailable';
+    await act(async () => {
+      renderer = create(<OpenDirectPage friendshipId="f1" route="/tin-nhan/ban-be/f1" onBack={jest.fn()} open={jest.fn()} />);
+    });
+    const [work, explain] = mockRun.mock.calls[0] as [(signal: AbortSignal) => Promise<void>, (error: unknown) => string];
+    expect(explain(new GatewayRequestError('peer_unavailable', 'x'))).toBe('dm.peerUnavailable');
+    expect(explain(new Error('mạng'))).toContain('mạng');
+    mockCreateDm.mockResolvedValue({ id: 'c1' });
+    await work(new AbortController().signal);
+    expect(mockCreateDm).toHaveBeenCalledWith('f1', expect.anything());
+    const lines = renderer!.root.findAllByType('DetailText' as never).map(node => node.props.children);
+    expect(lines).toEqual(['dm.peerUnavailable', 'dm.peerHint']);
+    expect(renderer!.root.findByType('DetailButton' as never).props.label).toBe('retry');
+  });
 });
