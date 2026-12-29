@@ -152,7 +152,7 @@ export async function loadUserDetail(db: Db | Tx, id: string, now: Date): Promis
           createdAt: restriction.createdAt.toISOString()
         }
       : null,
-    apps: apps.map((a) => ({ channel: a.channel ?? 'unknown', build: a.build, lastUsedAt: new Date(a.lastUsedAt).toISOString() }))
+    apps: apps.map((a) => ({ channel: a.channel ?? ('unknown' as const), build: a.build, lastUsedAt: new Date(a.lastUsedAt).toISOString() }))
   });
 }
 
