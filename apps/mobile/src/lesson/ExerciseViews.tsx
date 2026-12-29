@@ -35,6 +35,7 @@ import {
   type ExerciseItem,
   type ExerciseResult,
 } from './buildExercise';
+import { answerFeedback } from './answerFeedback';
 import { ContourChart } from './ContourChart';
 import { ExplainButton, type ExplainQuestion } from './ExplainButton';
 import { TONE_SETS } from '../../../../packages/content/src/pitch/toneSets';
@@ -413,7 +414,10 @@ export function ChoiceExerciseView({
                 selected: isPicked,
               }}
               disabled={chosen !== null}
-              onPress={() => setChosen(opt)}
+              onPress={() => {
+                setChosen(opt);
+                answerFeedback(opt === item.answer);
+              }}
               style={[
                 styles.choice,
                 isRight && styles.choiceRight,
@@ -517,7 +521,9 @@ export function ToneExerciseView({
     setBusy(true);
     setAnalysisError(false);
     void analyzeRecording(recorder.result, item.tone).then(value => {
-      if (current) setAnalysis(value);
+      if (!current) return;
+      setAnalysis(value);
+      if (value.ok) answerFeedback(toneVerdict(value.targetScore.score, value.bestMatch === item.tone) !== 'bad');
     }).catch(() => {
       if (current) setAnalysisError(true);
     }).finally(() => {
@@ -752,11 +758,11 @@ export function AssembleExerciseView({
   const [checked, setChecked] = useState(false);
 
   const ready = onset !== null && rime !== null && tone !== null;
-  const correct =
-    checked &&
+  const matches =
     onset === (item.onset ?? '') &&
     rime === item.rime &&
     tone === item.tone;
+  const correct = checked && matches;
   // Chỉ ghép những mảnh người học đã chọn; không lấy item.text làm gợi ý trước khi kiểm tra.
   const composed = composeSyllable(
     onset === null ? undefined : onset === '' ? '' : displayPiece('onset', onset),
@@ -900,7 +906,11 @@ export function AssembleExerciseView({
             label={t('assembleCheck')}
             testID="assemble-check"
             disabled={!ready}
-            onPress={() => { if (ready) setChecked(true); }}
+            onPress={() => {
+              if (!ready) return;
+              setChecked(true);
+              answerFeedback(matches);
+            }}
           />
           {onSkip ? (
             <QuietButton
@@ -968,13 +978,12 @@ export function BuildExerciseView({
   const [checked, setChecked] = useState(false);
 
   const expected = sentenceText(item.sentence);
-  const verdict = checked
-    ? checkSentenceOrder(
-      item.sentence as unknown as SentenceItem,
-      picked.map(i => item.sentence.tokens[i].text),
-      lang,
-    )
-    : undefined;
+  const judge = () => checkSentenceOrder(
+    item.sentence as unknown as SentenceItem,
+    picked.map(i => item.sentence.tokens[i].text),
+    lang,
+  );
+  const verdict = checked ? judge() : undefined;
   const correct = Boolean(verdict?.valid);
 
   return (
@@ -1036,7 +1045,10 @@ export function BuildExerciseView({
             <PrimaryButton
               label={t('check')}
               disabled={picked.length < item.sentence.tokens.length}
-              onPress={() => setChecked(true)}
+              onPress={() => {
+                setChecked(true);
+                answerFeedback(judge().valid);
+              }}
             />
           </View>
         </View>
@@ -1265,6 +1277,7 @@ function SpeakQuestion({ item, pack, onDone, onSkip, xpSpeak }: SpeakExercisePro
       };
       activeResult.current = verdict;
       setResult(verdict);
+      answerFeedback(verdict.correct);
     };
     void assess().catch((error: unknown) => {
       if (!live()) return;
@@ -1429,6 +1442,7 @@ export function StoryExerciseView({
 
   const choose = (option: string) => {
     firstAnswers.current[index] ??= option;
+    answerFeedback(option === q.answer);
     setAnswers(previous => (previous.length === index ? [...previous, option] : previous));
   };
 

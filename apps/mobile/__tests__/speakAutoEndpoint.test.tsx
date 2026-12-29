@@ -24,7 +24,7 @@ jest.mock('../src/auth/session',()=>({session:{
  onBeforeEnd:(cb:()=>Promise<void>)=>{mockBefore.add(cb);return()=>mockBefore.delete(cb);},
 },onAccountLocked:(cb:()=>void)=>{mockLocked.add(cb);return()=>mockLocked.delete(cb);}}));
 jest.mock('@vietlearning/api-client',()=>({...jest.requireActual('@vietlearning/api-client'),request:(...args:unknown[])=>mockRequest(...args)}));
-jest.mock('@vietlearning/shared/audio/focus',()=>({acquireAudio:()=>()=>{}}));
+jest.mock('@vietlearning/shared/audio/focus',()=>({acquireAudio:()=>()=>{},isRecording:()=>false,isAudioBusy:()=>false,onAudioBusyChange:()=>()=>{}}));
 jest.mock('../src/audio/playSample',()=>({stopSample:jest.fn(),playSample:jest.fn()}));
 jest.mock('../src/ui/CuIcon',()=>({CuIcon:'CuIcon'}));
 jest.mock('@react-native-async-storage/async-storage',()=>({__esModule:true,default:{getItem:async()=>null,setItem:async()=>undefined,removeItem:async()=>undefined}}));

@@ -4,6 +4,8 @@ import {
 } from '../lesson/learningStore';
 import { useCompletedSessionStudyTimer } from '../lesson/useStudyTimer';
 import { playSample } from '../audio/playSample';
+import { playSfx, triggerHaptic } from '../audio/appAudio';
+import { answerFeedback } from '../lesson/answerFeedback';
 /**
  * Màn Luyện tập theo câu (`/luyen-tap`) — dựng theo web `DrillScreen.tsx` + `generateDrills.ts`
  * (`apps/mfe-practice/src/drills/`, `packages/ui/src/cu/cu-learn.css`, `cu-practice.css`)
@@ -454,7 +456,11 @@ function ChoiceView({
                 disabled: chosen !== null,
               }}
               disabled={chosen !== null}
-              onPress={() => setChosen(previous => previous ?? opt)}
+              onPress={() => {
+                if (chosen !== null) return;
+                setChosen(opt);
+                answerFeedback(opt === drill.answer);
+              }}
               style={({ pressed }) => [
                 styles.choice,
                 isRight && styles.choiceRight,
@@ -571,6 +577,7 @@ function MatchView({
     setLeft(null);
     const pair = drill.pairs.find(p => p.left === selected);
     if (!pair || matched.includes(selected)) return;
+    answerFeedback(pair.right === r);
     if (pair.right === r) {
       setMatched(prev => prev.includes(selected) ? prev : [...prev, selected]);
     } else {
@@ -776,7 +783,11 @@ function DrillSession({ onBack, revision }: {
     });
     if (correct) setScore(s => s + 1);
     setIndex(i => i + 1);
-    if (index + 1 === session.length) clock.complete();
+    if (index + 1 === session.length) {
+      clock.complete();
+      playSfx('hoan_thanh');
+      triggerHaptic(40);
+    }
   };
 
   const newSession = () => {

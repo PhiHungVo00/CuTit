@@ -1,6 +1,7 @@
 let mockUiLanguage: 'vi' | 'en' = 'vi';
 const mockPlaySample = jest.fn(async (..._args: unknown[]) => undefined);
 const mockRequest = jest.fn();
+const mockFeedback = jest.fn();
 
 jest.mock('@react-native-async-storage/async-storage', () => ({
   __esModule: true,
@@ -11,6 +12,7 @@ jest.mock('../src/audio/playSample', () => ({
   stopSample: jest.fn(),
   getSpeechPreferences: async () => ({ dialect: 'north' }),
 }));
+jest.mock('../src/lesson/answerFeedback', () => ({ answerFeedback: (correct: boolean) => mockFeedback(correct) }));
 jest.mock('../src/auth/session', () => ({ session: { info: async () => null, getToken: async () => null }, onAccountLocked: () => () => {} }));
 jest.mock('../src/more/deviceSettings', () => ({
   useDeviceSettings: () => ({ uiLanguage: mockUiLanguage, listening: true, speaking: true }),
@@ -50,6 +52,7 @@ beforeEach(() => {
   mockUiLanguage = 'vi';
   mockPlaySample.mockClear();
   mockRequest.mockReset();
+  mockFeedback.mockClear();
 });
 afterEach(async () => {
   await act(async () => { tree?.unmount(); });
@@ -126,6 +129,16 @@ test('a right answer offers no explanation request', async () => {
   expect(tree!.root.findAll(n => n.props.testID === 'lesson-explain')).toHaveLength(0);
 });
 
+test('the right or wrong sound comes with the tap, once, not with the next button', async () => {
+  const item = buildItem(first('meaning'), 3) as Item<'choice'>;
+  await render(<ChoiceExerciseView item={item} onDone={jest.fn()} />);
+  expect(mockFeedback).not.toHaveBeenCalled();
+  await press(`lesson-choice-${item.options.findIndex(option => option !== item.answer)}`);
+  expect(mockFeedback.mock.calls).toEqual([[false]]);
+  await press('lesson-next');
+  expect(mockFeedback).toHaveBeenCalledTimes(1);
+});
+
 test('a listening question plays once by itself', async () => {
   const item = buildItem(first('listen'), 3) as Item<'choice'>;
   await render(<ChoiceExerciseView item={item} pack="u1" onDone={jest.fn()} />);
@@ -149,6 +162,7 @@ test('the sentence builder waits for every piece, says what is wrong and reports
   await tapWord(item.sentence.tokens[order.at(-1)!].text);
   expect(check().props.disabled).toBe(false);
   await act(async () => check().props.onPress());
+  expect(mockFeedback.mock.calls).toEqual([[true]]);
   await press('lesson-next');
   expect(onDone).toHaveBeenCalledWith(expect.objectContaining({ correct: true, quality: 4 }));
   expect(onDone.mock.calls[0][0].selected).toHaveLength(item.sentence.tokens.length);

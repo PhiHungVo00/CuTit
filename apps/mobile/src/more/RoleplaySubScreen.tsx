@@ -37,6 +37,7 @@ import { chatFailure } from '../chat/chatFailure';
 import { chatOwner } from '../chat/chatGateway';
 import { appendRealChatTurn, listChatHistory, type HistoryThread } from '../chat/historyStore';
 import { useChatVoice } from '../chat/useChatVoice';
+import { celebrateFinish, currentStreak } from '../lesson/answerFeedback';
 import { addCard, completeLesson, useLearningState } from '../lesson/learningStore';
 import { conversationMessages } from '../i18n/tools';
 import { useUiLanguage } from '../i18n';
@@ -684,7 +685,9 @@ function RoleplaySession({
           abortRef.current?.abort();
           stopSample();
           if (lessonId && turns.current > 0) {
+            const streakBefore = currentStreak();
             setXp(completeLesson(lessonId, { total: scenario.tasks.length, firstTryCorrect: done.length }).xp);
+            celebrateFinish(streakBefore);
           }
           setEnded(true);
         }}
