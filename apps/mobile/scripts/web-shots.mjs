@@ -92,15 +92,19 @@ async function step(name, page, action, options) {
 }
 const open = (page, path) => async () => { await page.goto(path, { waitUntil: 'domcontentloaded' }); };
 
-// Khách mới: bong bóng, màn chào, hướng dẫn
+// Khách mới: màn chào, hướng dẫn, rồi bong bóng
 {
   const page = await newPage({ fresh: true });
-  await step('01-trang-chu', page, open(page, '/'));
   await step('00-man-chao', page, async () => {
-    await page.getByRole('button', { name: 'Đã hiểu' }).first().click({ timeout: 5_000 });
+    await page.goto('/', { waitUntil: 'domcontentloaded' });
     await page.getByText('Học thử, chưa cần tài khoản').waitFor({ timeout: 8_000 });
   });
   await step('00-huong-dan-1', page, async () => { await page.getByText('Học thử, chưa cần tài khoản').click(); });
+  await step('00-bong-bong', page, async () => {
+    await page.getByRole('button', { name: 'Bỏ qua' }).click();
+    await page.getByRole('button', { name: 'Đã hiểu' }).first().waitFor({ timeout: 8_000 });
+  });
+  await step('01-trang-chu', page, async () => { await page.getByRole('button', { name: 'Đã hiểu' }).first().click(); });
   await page.context().close();
 }
 {
@@ -194,6 +198,8 @@ try {
   await step('53b-thong-tin-nhom', page, open(page, `/tin-nhan/${group}/thong-tin`));
   await api('POST', '/v1/friend-challenges/' + friend.id, peer.accessToken, { action: 'invite' });
   await step('61-thi-dua-ban-be', page, async () => {
+    // Các bước trên vừa đọc danh sách bạn nhiều lần; đợi qua giới hạn số lần của Gateway.
+    await page.waitForTimeout(61_000);
     await page.goto('/ban-be');
     await page.getByRole('button', { name: /Nhận lời|Đồng ý/ }).first().click({ timeout: 8_000 });
     await page.waitForTimeout(1_500);
@@ -213,7 +219,7 @@ try {
 await step('64-the-gia-su', page, async () => {
   await page.goto('/hoi-thoai');
   await settle(page);
-  await page.locator('main textarea, main input[type="text"]').first().fill('đố vui thanh điệu');
+  await page.getByPlaceholder(/^Nhắn/).first().fill('đố vui thanh điệu');
   await page.getByRole('button', { name: 'Gửi', exact: true }).click();
   const consent = page.getByRole('dialog').getByRole('button', { name: /Đồng ý/ });
   await consent.first().click({ timeout: 3_000 }).catch(() => {});

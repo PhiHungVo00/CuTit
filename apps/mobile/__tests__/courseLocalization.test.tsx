@@ -145,7 +145,7 @@ describe('course title localization', () => {
     mockLang = 'en';
     let renderer!: ReactTestRenderer;
     act(() => {
-      renderer = create(<HomeScreen onOpenRoute={jest.fn()} showBubble={false} />);
+      renderer = create(<HomeScreen onOpenRoute={jest.fn()} />);
     });
 
     act(() => { renderer.root.findByProps({ testID: 'home-chapter-picker' }).props.onPress(); });
@@ -178,7 +178,7 @@ describe('course title localization', () => {
     mockLang = 'vi';
     let renderer!: ReactTestRenderer;
     act(() => {
-      renderer = create(<HomeScreen onOpenRoute={jest.fn()} showBubble={false} />);
+      renderer = create(<HomeScreen onOpenRoute={jest.fn()} />);
     });
 
     act(() => { renderer.root.findByProps({ testID: 'home-chapter-picker' }).props.onPress(); });
