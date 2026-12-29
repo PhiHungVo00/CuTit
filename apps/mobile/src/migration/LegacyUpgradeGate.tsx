@@ -36,6 +36,8 @@ export function LegacyUpgradeGate({loadApp,bootstrap=ensureLegacyUpgrade,acknowl
     setState(undefined);
     void bootstrap().then(result=>{
       if(!mounted)return;
+      // Mã lý do cố định, không kèm dữ liệu; cần để hỗ trợ khi bản nâng cấp bị giữ lại.
+      if(result.status==='blocked')console.warn('CUTIT_LEGACY_UPGRADE blocked '+result.reason);
       if(result.status==='ready'&&!result.retained){
         // require App chỉ chạy ở nhánh đã có commit. Không nạp store hoặc đăng nhập trong gate.
         try{const Loaded=loadApp();setApp(()=>Loaded);}catch{setState({status:'blocked',reason:'legacy-app-start-unavailable'});}
