@@ -161,7 +161,7 @@ const press = async (testID: string) => { await act(async () => { find(testID).p
 const screen = () => JSON.stringify(renderer!.toJSON());
 /** Mở màn, bấm gọi, rồi để gọi trực tiếp chuyển sang gọi theo lượt với lý do cho trước. */
 async function startRegular(reason: string, video = false) {
-  await act(async () => { renderer = create(<TutorCallScreen video={video} onBack={jest.fn()} />); });
+  await act(async () => { renderer = create(<TutorCallScreen video={video} onBack={jest.fn()} onHome={jest.fn()} />); });
   await press('call-start-btn');
   await act(async () => { mockLive!.onFallback(reason); });
 }
@@ -174,7 +174,7 @@ async function say(recording: Recording = { path: '/tmp/a.wav', durationMs: 1500
 }
 
 test('màn chờ có luật tính lượt và số lượt còn lại trước khi gọi', async () => {
-  await act(async () => { renderer = create(<TutorCallScreen video={false} onBack={jest.fn()} />); });
+  await act(async () => { renderer = create(<TutorCallScreen video={false} onBack={jest.fn()} onHome={jest.fn()} />); });
   expect(find('call-turn-rule').props.children).toBe(convCallMessages.t('turnRule'));
   expect(find('call-turns-left').props.children).toBe(conversationMessages.t('turnsLeft', { n: 17 }));
   expect(mockRecorder.start).not.toHaveBeenCalled();
