@@ -29,7 +29,8 @@ jest.mock('../src/auth/session', () => ({
   checkAuth: jest.fn(), logout: jest.fn(), mergeAccount: jest.fn(),
   signInWithGoogle: jest.fn(), session: {},
 }));
-jest.mock('../src/sync/syncEngine', () => ({ flush: jest.fn(), pullAndReplace: jest.fn(), requestSignOut: jest.fn() }));
+jest.mock('../src/sync/syncEngine', () => ({ flush: jest.fn(), pullAndReplace: jest.fn(), requestSignOut: jest.fn(),
+  needsLocalChoice: async () => false, signInKeepingLocal: (work: () => Promise<unknown>) => work(), finishRestoredSignIn: async () => undefined }));
 
 let renderer: ReactTestRenderer | undefined;
 afterEach(async () => { await act(async () => { renderer?.unmount(); renderer = undefined; }); });
