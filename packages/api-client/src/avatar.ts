@@ -1,5 +1,4 @@
 import { AVATAR_NO_CONTENT, AvatarContentTypeSchema, AvatarParamsSchema, AvatarPutBodySchema, DILIGENCE_AVATAR_PATH, DiligenceAvatarParamsSchema, FRIEND_AVATAR_PATH, ME_AVATAR_PATH, REQUEST_AVATAR_PATH, SUGGESTION_AVATAR_PATH, USER_AVATAR_PATH } from '@vietlearning/contracts/api/avatar';
-import { FriendSuggestionParamsSchema } from '@vietlearning/contracts/api/friend-suggestions';
 import { GatewayRequestError, send, type RequestTokenProvider } from './index.js';
 import { getAuthSession } from './session.js';
 
@@ -69,7 +68,9 @@ export async function friendAvatarUrl(target: FriendAvatarTarget, signal: AbortS
   } else if (target.kind === 'request') {
     path = REQUEST_AVATAR_PATH.replace(':id', AvatarParamsSchema.parse(target).id);
   } else if (target.kind === 'suggestion') {
-    path = SUGGESTION_AVATAR_PATH.replace(':id', FriendSuggestionParamsSchema.parse(target).id);
+    // Khớp FriendSuggestionIdSchema; không nhập schema đó vì sẽ tách thêm một chunk vào gói mở Tin nhắn
+    if (!/^[a-f0-9]{32}$/.test(target.id)) throw new GatewayRequestError('invalid-request', 'Mã gợi ý không hợp lệ');
+    path = SUGGESTION_AVATAR_PATH.replace(':id', target.id);
   } else if (target.kind === 'diligence') {
     const p = DiligenceAvatarParamsSchema.parse(target);
     path = DILIGENCE_AVATAR_PATH.replace(':id', p.id).replace(':side', p.side);
