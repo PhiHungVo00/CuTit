@@ -68,7 +68,7 @@ jobs:
     if: github.event_name == 'workflow_dispatch' || startsWith(github.head_ref, 'claude/rn-giong-web')
     concurrency:
       group: so-man-hinh-rn-app-${{ github.ref }}
-      cancel-in-progress: true
+      cancel-in-progress: false
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
