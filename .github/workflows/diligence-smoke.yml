@@ -46,6 +46,8 @@ jobs:
         env:
           CHAT_ENABLED: 'true'
           DILIGENCE_ENABLED: 'true'
+          # Chuỗi chung chỉ chấm trên nội dung đã phát hành; Gateway thử trong RAM phải tự nạp (như verified-xp-smoke)
+          E2E_VERIFIED_XP_SEED_CONTENT: 'true'
           VITE_CHAT_ENABLED: 'true'
           VITE_DILIGENCE_ENABLED: 'true'
           FRIEND_INVITE_RATE_LIMIT_PER_MINUTE: '120'
