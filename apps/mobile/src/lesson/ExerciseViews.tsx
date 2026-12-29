@@ -22,7 +22,7 @@ import {
   Text,
   View,
 } from 'react-native';
-import { usePcmRecorder } from '../record/usePcmRecorder';
+import { usePcmRecorder, type PcmResult } from '../record/usePcmRecorder';
 import { analyzeRecording } from '../record/analyzeRecording';
 import { exerciseMessages } from '../i18n/lesson';
 import { useUiLanguage } from '../i18n';
@@ -437,8 +437,11 @@ export function ToneExerciseView({
   pack,
   onDone,
   onSkip,
+  xpTone,
 }: {
   pack?: string;
+  /** Bản ghi đầu tiên của câu, để máy chủ tự chấm cho XP xác thực. */
+  xpTone?: (clip: PcmResult) => void;
   item: Extract<ExerciseItem, { kind: 'tone' }>;
   onDone(r: ExerciseResult): void;
   onSkip?(): void;
@@ -454,10 +457,13 @@ export function ToneExerciseView({
   const [busy, setBusy] = useState(false);
   const result = analysis?.ok ? analysis : null;
   const verdict = result ? toneVerdict(result.targetScore.score, result.bestMatch === item.tone) : null;
+  const xpToneRef = useRef(xpTone);
+  xpToneRef.current = xpTone;
 
   useEffect(() => {
     if (!recorder.result) return;
     let current = true;
+    xpToneRef.current?.(recorder.result);
     setBusy(true);
     setAnalysisError(false);
     void analyzeRecording(recorder.result, item.tone).then(value => {
@@ -977,7 +983,7 @@ export function BuildExerciseView({
           <View style={styles.flex1}>
             <PrimaryButton
               label={t('check')}
-              disabled={picked.length === 0}
+              disabled={picked.length < item.sentence.tokens.length}
               onPress={() => setChecked(true)}
             />
           </View>
@@ -999,6 +1005,7 @@ export function BuildExerciseView({
           onNext={() =>
             onDone({
               key: item.key,
+              selected: [...picked],
               correct,
               skipped: false,
               quality: correct ? 5 : 1,
@@ -1026,6 +1033,8 @@ type SpeakExerciseProps = {
   pack?: string;
   onDone(result: ExerciseResult): void;
   onSkip(why?: 'unavailable'): void;
+  /** Lượt XP xác thực và số câu, chỉ có khi đã đồng ý ghi âm. */
+  xpSpeak?: () => { run: string; slot: number } | undefined;
 };
 
 /** A question revision is a new microphone/assessment lifetime even if
@@ -1035,7 +1044,7 @@ export function SpeakExerciseView(props: SpeakExerciseProps) {
   return <SpeakQuestion key={JSON.stringify([item.key, item.text, pack ?? null])} {...props} />;
 }
 
-function SpeakQuestion({ item, pack, onDone, onSkip }: SpeakExerciseProps) {
+function SpeakQuestion({ item, pack, onDone, onSkip, xpSpeak }: SpeakExerciseProps) {
   const t = exerciseMessages.useT();
   const lang = useUiLanguage();
   const en = lang === 'en';
@@ -1170,6 +1179,11 @@ function SpeakQuestion({ item, pack, onDone, onSkip }: SpeakExerciseProps) {
       body.append('audio', { uri: `file://${clip.path}`, name: 'sentence.wav', type: 'audio/wav' });
       body.append('expectedText', item.text);
       body.append('voiceConsent', '4');
+      const xp = xpSpeak?.();
+      if (xp) {
+        body.append('run', xp.run);
+        body.append('slot', String(xp.slot));
+      }
       // At most one batch assess per capture, same proven owner even on 401.
       const data = await request('/v1/speech/assess', {
         body, schema: AssessResponseSchema, signal: abort.signal,
