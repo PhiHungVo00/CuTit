@@ -13,6 +13,8 @@
 | #530 | Báo cáo thiết kế kỹ thuật 3.1 (thay #337) | Chỉ tài liệu, chờ đọc duyệt |
 | #529 | Ba API cuối của Gateway hết trả dữ liệu mẫu | Cập nhật máy chủ mới có tác dụng |
 
+**Landing page:** không còn việc dở. Đã chụp trang chủ (vi, en) và trang tải APK ở 390 và 1366 px, không thấy tràn chữ hay hình hỏng. Ảnh cũ trong `apps/landing/public/img/anh-chup/` không còn trang nào dùng, xóa khi tiện. Nút tải bản React Native chờ #413.
+
 PR này gom tài liệu nằm lẻ ở #374, #391, #449 và nhánh âm thanh cũ.
 
 ## Đề nghị đóng (chờ chủ dự án đồng ý)
