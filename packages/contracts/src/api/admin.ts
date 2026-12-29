@@ -425,7 +425,16 @@ export const AdminSettingsSchema = z.object({
   effective: RuntimeValuesSchema,
   overrides: OverridesSchema,
   appVersions: AppVersionsAdminSchema,
-  providers: z.object({ mailConfigured: z.boolean(), googleConfigured: z.boolean() }).optional()
+  // Read-only startup configuration, not a live health check or feature permission.
+  // Extra booleans are optional so an older Gateway remains honestly unreported.
+  providers: z.object({
+    mailConfigured: z.boolean(), googleConfigured: z.boolean(),
+    tutorConfigured: z.boolean().optional(), visionConfigured: z.boolean().optional(),
+    sttConfigured: z.boolean().optional(), sttConsent4Configured: z.boolean().optional(),
+    learnerTtsConfigured: z.boolean().optional(), contentTtsConfigured: z.boolean().optional(),
+    liveConfigured: z.boolean().optional(), pushConfigured: z.boolean().optional(),
+    turnConfigured: z.boolean().optional(), aiImportConfigured: z.boolean().optional()
+  }).optional()
 });
 export type AdminSettings = z.infer<typeof AdminSettingsSchema>;
 export type AdminSettingsUpdate = z.infer<typeof AdminSettingsUpdateSchema>;
