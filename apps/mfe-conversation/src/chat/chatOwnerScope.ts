@@ -38,9 +38,19 @@ export class ChatOwnerScope {
       this.auth.onUserChange((event: UserChange) => {
         // A genuinely new guest established by the explicit first send can
         // bind this empty generation, never an already-open older history.
-        if (event.reason === 'guest' && this.adopting?.revision === this.state.revision && !this.state.owner) {
-          this.adopting.guest = event.userId ?? undefined;
-          return;
+        if (event.reason === 'guest' && event.userId && !this.state.owner && !this.ending) {
+          if (this.adopting?.revision === this.state.revision) {
+            this.adopting.guest = event.userId;
+            return;
+          }
+          // A first camera/voice request may create the actual guest through the same auth session.
+          // Keep only an already empty, ready generation; verify the exact new guest before binding.
+          if (this.state.ready) {
+            const pending = { revision: this.state.revision, guest: event.userId };
+            this.adopting = pending;
+            void this.confirmObservedGuest(pending);
+            return;
+          }
         }
         this.ending = false;
         this.invalidate(true);
@@ -93,6 +103,17 @@ export class ChatOwnerScope {
         this.publish({ owner: null, revision, ready: true });
     }
   }
+  private async confirmObservedGuest(pending: { revision: number; guest: string }) {
+    const actual = await this.auth.info().catch(() => null);
+    if (this.adopting !== pending || !this.started || this.ending || pending.revision !== this.state.revision) return;
+    this.adopting = undefined;
+    const owner: ChatOwner = { userId: pending.guest, kind: 'guest' };
+    if (!equal(actual, owner) || this.auth.blockedReason() || (this.state.owner && !equal(this.state.owner, owner)) || !this.storageMatches(owner)) {
+      this.invalidate(true);
+      return;
+    }
+    this.publish({ owner, revision: pending.revision, ready: true });
+  }
   lease(): ChatOwnerLease | undefined {
     const { owner, revision } = this.state;
     return owner ? { ...owner, revision, signal: this.generation.signal } : undefined;
@@ -100,12 +121,14 @@ export class ChatOwnerScope {
   current(lease: ChatOwnerLease): boolean {
     if (!this.started || this.ending || lease.signal.aborted || this.auth.blockedReason() ||
       lease.revision !== this.state.revision || !equal(lease, this.state.owner)) return false;
-    // The browser's storage event may not have arrived yet. Never use
-    // an old UI scope with a newly persisted identity in another tab.
+    return this.storageMatches(lease);
+  }
+  private storageMatches(owner: ChatOwner): boolean {
+    // A storage event may not have arrived yet; never bind an old UI scope to a different current identity.
     if (typeof window !== 'undefined' && !gatewayStorage()) {
       try {
         const stored = JSON.parse(window.localStorage.getItem(AUTH_STORAGE_KEY) ?? 'null');
-        if (stored?.userId !== lease.userId || (stored?.kind ?? 'guest') !== lease.kind) return false;
+        return stored?.userId === owner.userId && (stored?.kind ?? 'guest') === owner.kind;
       } catch { return false; }
     }
     return true;
@@ -131,6 +154,14 @@ export class ChatOwnerScope {
     }
     const actual = await this.auth.info();
     if (!this.started || this.ending || revision !== this.state.revision || this.auth.blockedReason()) throw denied();
+    // A concurrent same-session guest observation may still be verifying. Do not adopt a different identity into its blank generation.
+    const observedGuest = this.adopting?.guest;
+    if (observedGuest && (actual?.userId !== observedGuest || actual.kind !== 'guest')) throw denied();
+    if (actual && this.state.ready && !this.state.owner && !observedGuest) {
+      // A newly persisted identity with no matching same-session guest event may be another tab's account.
+      this.invalidate(true);
+      throw denied();
+    }
     let owner = actual;
     if (!owner) {
       const pending = { revision, guest: undefined as string | undefined };
