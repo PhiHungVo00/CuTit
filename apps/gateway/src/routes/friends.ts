@@ -11,6 +11,7 @@ import {
   FriendQuestActiveRequestSchema,
   FriendRequestCreateResponseSchema,
   FriendRequestCreateSchema,
+  FriendRequestCancelResponseSchema,
   FriendRequestDeclineResponseSchema,
   FriendRequestIdParamsSchema,
   FriendRequestListSchema,
@@ -43,7 +44,7 @@ import {
   setQuestActive
 } from '../services/social/friends.js';
 import { getSocialMe, setHandle, updateSocialSettings } from '../services/social/handle.js';
-import { createFriendRequest, listIncomingRequests, respondRequest } from '../services/social/requests.js';
+import { createFriendRequest, cancelRequest, listIncomingRequests, respondRequest } from '../services/social/requests.js';
 import { dismissSuggestion, inviteSuggestion, listSuggestions } from '../services/social/suggestions.js';
 
 /** `?today=` = ngày địa phương của người hỏi (như /analytics/summary); không có => ngày UTC */
@@ -167,7 +168,16 @@ export const friendsRoutes: FastifyPluginAsync<RouteDeps> = async (server, { set
   server.get('/friends/requests', { preHandler: requireChatNotPaused }, async (req) => {
     const { userId, d } = await guard(req);
     await requireChatEligible(d, userId, clock());
-    return respond(FriendRequestListSchema, { requests: await listIncomingRequests(d, userId) });
+    return respond(FriendRequestListSchema, { requests: await listIncomingRequests(d, userId, clock()) });
+  });
+
+  // Rút lại lời mời mình vừa gửi: không qua cổng chat, người vừa bị hạn chế vẫn rút được
+  server.delete('/friends/requests/:id', { preHandler: requireChatNotPaused }, async (req, reply) => {
+    const { userId, d } = await guard(req);
+    const params = parseOr400(FriendRequestIdParamsSchema, req.params, reply);
+    if (!params) return reply;
+    await cancelRequest(d, userId, params.id, clock());
+    return respond(FriendRequestCancelResponseSchema, { canceled: true });
   });
 
   server.post('/friends/requests/:id/accept', { preHandler: requireChatNotPaused }, async (req, reply) => {

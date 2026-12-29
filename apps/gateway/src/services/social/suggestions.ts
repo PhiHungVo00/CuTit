@@ -5,6 +5,7 @@ import { schema, type Db } from '../../db/client.js';
 import { GatewayError } from '../../pipeline/RequestPipeline.js';
 import { hmacHex } from '../auth/otp.js';
 import { chatEligibleSql } from './eligibility.js';
+import { mutualCtes, rowsOf, toMutual, type Mutual, type MutualRow } from './mutual.js';
 import { createSuggestedRequest, type RequestEnv } from './requests.js';
 
 /**
@@ -13,11 +14,10 @@ import { createSuggestedRequest, type RequestEnv } from './requests.js';
  *
  * KHÔNG gợi ý: người lạ; người đã là bạn; hai bên chặn nhau; đã có lời mời (chờ, từ chối hoặc từng chấp nhận) giữa hai
  * người; một trong hai đã bỏ qua, chặn hay hủy kết bạn người kia; người tắt "tìm thấy" hoặc tắt gợi ý; người không qua cổng chat.
- * Cầu nối cũng phải qua cổng chat và bật gợi ý: khách và người chưa có tên bạn bè chưa tới được công tắc nên không được
- * dùng để nối, và danh sách bạn của người đã tắt không lộ qua số "bạn chung".
+ * Cầu nối cũng phải qua cổng chat và bật gợi ý (`mutual.ts`), nên danh sách bạn của người đã tắt không lộ qua "bạn chung".
  * Trả về chỉ tên hiển thị + lý do; `id` là mã mờ gắn với NGƯỜI XEM, không phải id người dùng.
  */
-type Candidate = { userId: string; displayName: string; mutualFriends: number; sharedGroup: string | null };
+type Candidate = Mutual & { userId: string; displayName: string; sharedGroup: string | null };
 
 /** Mời hay bỏ qua thì tìm rộng hơn danh sách đang hiện: thứ hạng có thể vừa đổi sau khi màn đã tải */
 const LOOKUP_MAX = 500;
@@ -26,22 +26,8 @@ const gone = () => new GatewayError(404, SUGGESTION_GONE, 'Gợi ý này không 
 const opaqueId = (key: string, viewer: string, userId: string) => hmacHex(key, `friend-suggestion:${viewer}:${userId}`).slice(0, 32);
 
 async function candidates(db: Db, me: string, now: Date, limit: number): Promise<Candidate[]> {
-  const res = (await db.execute(sql`
-    with friend as (
-      select case when f.user_a = ${me}::uuid then f.user_b else f.user_a end as id
-      from friendships f
-      where f.user_a = ${me}::uuid or f.user_b = ${me}::uuid
-    ), bridge as (
-      select friend.id
-      from friend
-      join social_profiles p on p.user_id = friend.id and p.suggestible
-      where ${chatEligibleSql(sql`friend.id`, now)}
-    ), mutual as (
-      select case when f.user_a = bridge.id then f.user_b else f.user_a end as id, count(*)::int as n
-      from bridge
-      join friendships f on f.user_a = bridge.id or f.user_b = bridge.id
-      group by 1
-    ), grouped as (
+  const res = await db.execute(sql`
+    with ${mutualCtes(me, now)}, grouped as (
       select other.user_id as id, count(*)::int as n,
         (array_agg(c.title order by c.last_message_at desc nulls last, c.id))[1] as title
       from conversation_members mine
@@ -50,7 +36,7 @@ async function candidates(db: Db, me: string, now: Date, limit: number): Promise
       where mine.user_id = ${me}::uuid and mine.left_at is null
       group by 1
     )
-    select p.user_id as "userId", p.display_name as "displayName", coalesce(m.n, 0) as "mutualFriends", g.title as "sharedGroup"
+    select p.user_id as "userId", p.display_name as "displayName", coalesce(m.n, 0) as "mutualFriends", m.name1, m.name2, g.title as "sharedGroup"
     from mutual m
     full join grouped g on g.id = m.id
     join social_profiles p on p.user_id = coalesce(m.id, g.id)
@@ -73,8 +59,10 @@ async function candidates(db: Db, me: string, now: Date, limit: number): Promise
       and ${chatEligibleSql(sql`p.user_id`, now)}
     order by coalesce(m.n, 0) desc, coalesce(g.n, 0) desc, p.user_id
     limit ${limit}
-  `)) as unknown as Candidate[] | { rows: Candidate[] };
-  return Array.isArray(res) ? res : res.rows; // postgres-js trả mảng, PGlite trả { rows }
+  `);
+  return rowsOf<MutualRow & { userId: string; displayName: string; sharedGroup: string | null }>(res).map((r) => ({
+    userId: r.userId, displayName: r.displayName, ...toMutual(r), sharedGroup: r.sharedGroup
+  }));
 }
 
 export async function listSuggestions(db: Db, me: string, key: string, now: Date): Promise<FriendSuggestion[]> {
@@ -83,20 +71,27 @@ export async function listSuggestions(db: Db, me: string, key: string, now: Date
 
 /** Tìm lại trong danh sách HIỆN TẠI: ai vừa chặn, tắt gợi ý hay đã được mời thì mã cũ hết tác dụng */
 async function resolve(db: Db, me: string, id: string, key: string, now: Date): Promise<string> {
-  const hit = (await candidates(db, me, now, LOOKUP_MAX)).find((c) => opaqueId(key, me, c.userId) === id);
-  if (!hit) throw gone();
-  return hit.userId;
+  const userId = await suggestionOwner(db, me, id, key, now);
+  if (!userId) throw gone();
+  return userId;
 }
 
-async function alreadyInvited(db: Db, me: string, id: string, key: string): Promise<boolean> {
+/** Chủ của ảnh cạnh một gợi ý. Gợi ý không còn thì không có ảnh. */
+export async function suggestionOwner(db: Db, me: string, id: string, key: string, now: Date): Promise<string | null> {
+  return (await candidates(db, me, now, LOOKUP_MAX)).find((c) => opaqueId(key, me, c.userId) === id)?.userId ?? null;
+}
+
+/** Id lời mời đang chờ mà mình đã gửi cho người ở gợi ý này */
+async function alreadyInvited(db: Db, me: string, id: string, key: string): Promise<string | undefined> {
   const { friendRequests: r } = schema;
-  const sent = await db.select({ to: r.toUserId }).from(r).where(and(eq(r.fromUserId, me), eq(r.status, 'pending')));
-  return sent.some((s) => opaqueId(key, me, s.to) === id);
+  const sent = await db.select({ id: r.id, to: r.toUserId }).from(r).where(and(eq(r.fromUserId, me), eq(r.status, 'pending')));
+  return sent.find((s) => opaqueId(key, me, s.to) === id)?.id;
 }
 
 export async function inviteSuggestion(db: Db, me: string, id: string, key: string, env: RequestEnv): Promise<FriendRequestCreateResponse> {
   // Lần trước đã gửi nhưng máy không nhận được câu trả lời (mạng yếu): bấm lại thì báo đã gửi, không báo "không còn"
-  if (await alreadyInvited(db, me, id, key)) return { status: 'pending' };
+  const requestId = await alreadyInvited(db, me, id, key);
+  if (requestId) return { status: 'pending', requestId };
   const target = await resolve(db, me, id, key, env.now);
   try {
     return await createSuggestedRequest(db, me, target, env);

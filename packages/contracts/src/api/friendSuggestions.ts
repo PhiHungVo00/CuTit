@@ -11,11 +11,13 @@ export const FRIEND_SUGGESTIONS_MAX = 20;
 /** Mã mờ theo từng người xem: không phải id người dùng, đem sang tài khoản khác thì vô nghĩa. */
 export const FriendSuggestionIdSchema = z.string().regex(/^[a-f0-9]{32}$/);
 
-/** Chỉ tên hiển thị và lý do. Không có id người dùng, tên bạn bè (handle), hay tên của người bạn chung. */
+/** Chỉ tên hiển thị và lý do. Không có id người dùng hay tên bạn bè (handle). */
 export const FriendSuggestionSchema = z.object({
   id: FriendSuggestionIdSchema,
   displayName: z.string(),
   mutualFriends: z.number().int().nonnegative(),
+  /** Tối đa hai người bạn chung, đều là bạn của người xem và đang bật gợi ý. Gateway cũ không trả. */
+  mutualNames: z.array(z.string()).max(2).optional(),
   /** tên một nhóm học mà CẢ HAI đang ở trong; null = không chung nhóm */
   sharedGroup: z.string().nullable()
 });

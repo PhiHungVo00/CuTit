@@ -5,7 +5,7 @@ import { schema } from '../dist/db/client.js';
 import { clearChatEligibilityCache } from '../dist/services/social/eligibility.js';
 import { befriend, boot, member } from './social-helpers.mjs';
 
-/** Gợi ý kết bạn: chỉ người có đường nối thật; tôn trọng chặn, quyền riêng tư, lời mời cũ; không lộ id hay tên cầu nối */
+/** Gợi ý kết bạn: chỉ người có đường nối thật; tôn trọng chặn, quyền riêng tư, lời mời cũ; không lộ id */
 let ctx;
 before(async () => {
   ctx = await boot();
@@ -39,13 +39,13 @@ async function chain(prefix) {
   return { me, mid, far };
 }
 
-test('bạn của bạn: có số bạn chung, không lộ id người dùng, tên bạn bè hay tên cầu nối; người lạ không hiện', async () => {
+test('bạn của bạn: có số và tên bạn chung, không lộ id người dùng hay tên bạn bè; người lạ không hiện', async () => {
   const { me, mid, far } = await chain('A');
   const stranger = await member(ctx, 'ALa');
   const s = await list(me);
-  assert.deepEqual(s.map(({ id, ...x }) => x), [{ displayName: 'ADich', mutualFriends: 1, sharedGroup: null }]);
+  assert.deepEqual(s.map(({ id, ...x }) => x), [{ displayName: 'ADich', mutualFriends: 1, mutualNames: ['ACau'], sharedGroup: null }]);
   const body = JSON.stringify(s);
-  for (const secret of [far.userId, far.handle, mid.userId, mid.name, stranger.name]) assert.ok(!body.includes(secret), secret);
+  for (const secret of [far.userId, far.handle, mid.userId, mid.handle, stranger.name]) assert.ok(!body.includes(secret), secret);
   assert.deepEqual(await list(stranger), [], 'chưa quen ai thì không có gợi ý');
 });
 
@@ -57,8 +57,8 @@ test('cùng nhóm học: nêu tên nhóm; rời nhóm thì hết; nhiều bạn 
   const mate = await member(ctx, 'BNhom');
   const cid = await group('Nhóm sáu thanh', [me, mate]);
   assert.deepEqual((await list(me)).map(({ id, ...x }) => x), [
-    { displayName: 'BDich', mutualFriends: 2, sharedGroup: null },
-    { displayName: 'BNhom', mutualFriends: 0, sharedGroup: 'Nhóm sáu thanh' }
+    { displayName: 'BDich', mutualFriends: 2, mutualNames: ['BCau', 'BCau2'], sharedGroup: null },
+    { displayName: 'BNhom', mutualFriends: 0, mutualNames: [], sharedGroup: 'Nhóm sáu thanh' }
   ]);
   const d = await ctx.db();
   await d.update(schema.conversationMembers).set({ leftAt: new Date() }).where(and(eq(schema.conversationMembers.conversationId, cid), eq(schema.conversationMembers.userId, mate.userId)));
@@ -71,18 +71,27 @@ test('một lần bấm: gửi lời mời, người kia nhận được, gợi 
   assert.equal((await invite(mid, s.id)).json().error, 'suggestion_gone', 'mã gắn với người xem');
   const r = await invite(me, s.id);
   assert.equal(r.statusCode, 200, r.body);
-  assert.deepEqual(r.json(), { status: 'pending' });
+  assert.equal(r.json().status, 'pending');
   assert.deepEqual((await incoming(far)).map((x) => x.from.displayName), ['CToi']);
   assert.deepEqual(await names(me), []);
   assert.deepEqual(await names(far), []);
   const again = await invite(me, s.id);
-  assert.deepEqual([again.statusCode, again.json()], [200, { status: 'pending' }], 'mất câu trả lời rồi bấm lại: vẫn báo đã gửi');
+  assert.deepEqual([again.statusCode, again.json()], [200, r.json()], 'mất câu trả lời rồi bấm lại: vẫn báo đã gửi');
   assert.equal((await incoming(far)).length, 1);
   // bị từ chối: không gợi ý lại
   await ctx.call(far, 'POST', `/v1/friends/requests/${(await incoming(far))[0].id}/decline`);
   assert.deepEqual(await names(me), []);
   assert.deepEqual(await names(far), []);
   assert.equal((await invite(me, s.id)).json().error, 'suggestion_gone');
+});
+
+test('bấm nhầm thì hủy ngay được: lời mời mất ở bên kia, gợi ý hiện lại', async () => {
+  const { me, far } = await chain('M');
+  const [s] = await list(me);
+  const { requestId } = (await invite(me, s.id)).json();
+  assert.deepEqual((await ctx.call(me, 'DELETE', `/v1/friends/requests/${requestId}`)).json(), { canceled: true });
+  assert.deepEqual(await incoming(far), []);
+  assert.deepEqual(await names(me), ['MDich']);
 });
 
 test('bỏ qua: không hiện lại ở cả hai bên; hủy kết bạn thì hết gợi ý hai chiều', async () => {
@@ -183,7 +192,7 @@ test('gợi ý dùng chung hạn mức 20 lời mời/ngày với lối nhập t
   assert.deepEqual([r.statusCode, r.json().error], [429, 'request_limit']);
 });
 
-test('chủ app tắt Gợi ý kết bạn ở trang quản trị: ba lối đều đóng, lời mời bằng tên vẫn chạy', async () => {
+test('chủ app tắt Gợi ý kết bạn ở trang quản trị: mọi lối đều đóng, lời mời bằng tên vẫn chạy', async () => {
   const off = await boot();
   try {
     await (await off.db()).insert(schema.adminRuntimeSettings).values({ id: 1, overrides: { friendSuggestions: false } });
@@ -194,6 +203,7 @@ test('chủ app tắt Gợi ý kết bạn ở trang quản trị: ba lối đ�
       const r = await off.call(me, method, url);
       assert.deepEqual([r.statusCode, r.json().error], [404, 'suggestions_disabled'], url);
     }
+    assert.equal((await off.call(me, 'GET', `/v1/friends/suggestions/${id}/avatar`)).statusCode, 404);
     assert.equal((await off.call(me, 'POST', '/v1/friends/requests', { handle: other.handle })).statusCode, 200);
   } finally {
     await off.close();
