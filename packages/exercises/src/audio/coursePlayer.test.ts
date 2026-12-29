@@ -24,6 +24,8 @@ function fakeCaches() {
 beforeEach(() => {
   _resetPacks();
   speak.mockClear();
+  // All requests use local synthetic manifest fixtures, never a real Gateway.
+  vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status: 404 })));
 });
 afterEach(() => vi.unstubAllGlobals());
 
@@ -48,6 +50,65 @@ describe('coursePlayer', () => {
     _resetPacks();
     fakeCaches();
     expect(await prefetchPack('u2', 'north')).toBe(0);
+  });
+
+  it.each([false, true])('exact common WAV precedes generic device voice (strict: %s)', async (exact) => {
+    fakeCaches();
+    const fetchPack = vi.fn(async (url: string) => url.endsWith('chung-south.json')
+      ? Response.json({ items: { 'Xin chào': KEY } })
+      : Response.json({ items: { 'Xin chào': 'b'.repeat(64) } }));
+    vi.stubGlobal('fetch', fetchPack);
+    const played: string[] = [];
+    class A {
+      playbackRate = 1;
+      preservesPitch = false;
+      onended: (() => void) | null = null;
+      constructor(url: string) { played.push(url); }
+      play() { queueMicrotask(() => this.onended?.()); return Promise.resolve(); }
+      pause() {}
+    }
+    vi.stubGlobal('Audio', A);
+    expect(await playText('Xin chào', 'south', { exact })).toBe(true);
+    expect(fetchPack.mock.calls.map(([url]) => url)).toEqual(['http://gw.test/audio/packs/chung-south.json']);
+    expect(played).toEqual([`http://gw.test/audio/${KEY}.wav`]);
+    expect(speak).not.toHaveBeenCalled();
+  });
+
+  it.each(['missing', 'playback-error'] as const)('a labeled South sample is unavailable (%s), never North or device TTS', async (mode) => {
+    fakeCaches();
+    const fetchPack = vi.fn(async (url: string) => url.endsWith('chung-south.json')
+      ? Response.json({ items: mode === 'missing' ? {} : { 'Xin chào': KEY } })
+      : Response.json({ items: { 'Xin chào': 'b'.repeat(64) } }));
+    vi.stubGlobal('fetch', fetchPack);
+    const played: string[] = [];
+    class A {
+      constructor(url: string) { played.push(url); }
+      play() { return Promise.reject(new Error('WAV unavailable')); }
+      pause() {}
+    }
+    vi.stubGlobal('Audio', A);
+    expect(await playText('Xin chào', 'south', { exact: true })).toBe(false);
+    expect(fetchPack.mock.calls.map(([url]) => url)).toEqual(['http://gw.test/audio/packs/chung-south.json']);
+    expect(played).toEqual(mode === 'missing' ? [] : [`http://gw.test/audio/${KEY}.wav`]);
+    expect(speak).not.toHaveBeenCalled();
+    expect(isAudioBusy()).toBe(false);
+  });
+
+  it('cancels strict common playback while its manifest is loading', async () => {
+    fakeCaches();
+    let finish!: (r: Response) => void;
+    const fetchPack = vi.fn(() => new Promise<Response>(resolve => { finish = resolve; }));
+    vi.stubGlobal('fetch', fetchPack);
+    const audio = vi.fn();
+    vi.stubGlobal('Audio', audio);
+    const turn = new AbortController();
+    const pending = playText('Xin chào', 'south', { exact: true, signal: turn.signal });
+    await vi.waitFor(() => expect(fetchPack).toHaveBeenCalled());
+    turn.abort();
+    finish(Response.json({ items: { 'Xin chào': KEY } }));
+    expect(await pending).toBe(false);
+    expect(audio).not.toHaveBeenCalled();
+    expect(speak).not.toHaveBeenCalled();
   });
 
   it('chưa có tệp dựng sẵn => đọc bằng TTS của máy', async () => {
