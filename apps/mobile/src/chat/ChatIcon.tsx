@@ -16,6 +16,7 @@ const paths = {
   'cai-dat': ICON_PATHS['cai-dat'],
   hoc: ICON_PATHS.hoc,
   'ban-be': ICON_PATHS['ban-be'],
+  chat: ICON_PATHS.chat,
   loa: ICON_PATHS.loa,
   'luyen-tap': ICON_PATHS['luyen-tap'],
   'ngon-ngu': ICON_PATHS['ngon-ngu'],
