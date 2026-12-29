@@ -5,12 +5,14 @@
 
 ## Đã làm trong đợt này
 
-| PR | Việc | Cần gì khi gộp |
+Chủ dự án đồng ý gộp cả sáu PR và phát hành ngày 29/12. #517, #523, #527, #529 đã vào main (`c7cffa6b`) và phát hành ở bản 1.0.79; #530 và PR này chỉ có tài liệu nên gộp sau.
+
+| PR | Việc | Lưu ý sau khi gộp |
 |---|---|---|
-| #517 | Thử thách 1-1 và Sự kiện nhóm dễ nhìn hơn trên điện thoại, thêm kiểm thử tự động cho hai phần này (thay #218) | Đổi giao diện: chủ dự án xem ảnh trước. Gộp là tự phát hành web và APK |
-| #523 | Đọc nội dung bằng VieNeu miễn phí khi đặt `local` (thay #379) | Đụng một câu báo lỗi ở quản trị |
+| #517 | Thử thách 1-1 và Sự kiện nhóm dễ nhìn hơn trên điện thoại, thêm kiểm thử tự động cho hai phần này (thay #218) | Chủ dự án đã xem ảnh trước khi gộp |
+| #523 | Đọc nội dung bằng VieNeu miễn phí khi đặt `local` (thay #379) | Cập nhật máy chủ mới có tác dụng |
 | #527 | Việc nền gửi thông báo không gọi cơ sở dữ liệu khi đang tắt, để Neon được ngủ | Cập nhật máy chủ mới có tác dụng |
-| #530 | Báo cáo thiết kế kỹ thuật 3.1 (thay #337) | Chỉ tài liệu, chờ đọc duyệt |
+| #530 | Báo cáo thiết kế kỹ thuật 3.1 (thay #337) | Chỉ tài liệu |
 | #529 | Ba API cuối của Gateway hết trả dữ liệu mẫu | Cập nhật máy chủ mới có tác dụng |
 
 **Landing page:** không còn việc dở. Đã chụp trang chủ (vi, en) và trang tải APK ở 390 và 1366 px, không thấy tràn chữ hay hình hỏng. Ảnh cũ trong `apps/landing/public/img/anh-chup/` không còn trang nào dùng, xóa khi tiện. Nút tải bản React Native chờ #413.
@@ -27,7 +29,8 @@ PR này gom tài liệu nằm lẻ ở #374, #391, #449 và nhánh âm thanh cũ
 ## Còn chờ người
 
 - **#119** bộ cài máy chủ Azure: phải thử trên máy ảo thật.
-- **#530** báo cáo thiết kế kỹ thuật bản 3.1: nối tiếp #337, đã sửa cho khớp main hiện tại, chờ chủ dự án đọc duyệt.
+- **Cập nhật máy chủ (Gateway):** làm bằng tay, chưa làm; #523, #527, #529 chỉ có tác dụng sau bước này.
+- **#537** quản trị theo kịp web và app: chờ chủ dự án xem ảnh.
 - **Đổi chữ cho câu khó đọc:** `docs/qa/am-thanh/de-xuat-doi-chu.md`, chủ dự án duyệt nội dung.
 - **Đường cao độ mẫu ở trang Phát âm:** cần giọng thu của người bản xứ.
 - **Người học tự báo cáo hồ sơ, nhóm, cuộc gọi:** Gateway có sẵn, web chưa có nút. Đây là chức năng mới nên cần chủ dự án duyệt giao diện.
@@ -39,4 +42,4 @@ PR này gom tài liệu nằm lẻ ở #374, #391, #449 và nhánh âm thanh cũ
 
 ## Lưu ý
 
-Máy của phiên này không cài được npm nên không chạy kiểm thử tại chỗ, mọi kết quả lấy từ CI. Không gộp PR nào, không đụng máy chủ hay dữ liệu thật.
+Máy của phiên này không cài được npm nên không chạy kiểm thử tại chỗ, mọi kết quả lấy từ CI. Không đụng máy chủ hay dữ liệu thật.
