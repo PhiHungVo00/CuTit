@@ -7,6 +7,9 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		94AC106A2C1234510013E006 /* CuTitChibiAvatarIO.mm in Sources */ = {isa = PBXBuildFile; fileRef = 94AC106A2C1234510013E007 /* CuTitChibiAvatarIO.mm */; };
+		94AC106A2C1234510013E001 /* CuTitChibiAvatar.mm in Sources */ = {isa = PBXBuildFile; fileRef = 94AC106A2C1234510013E002 /* CuTitChibiAvatar.mm */; };
+		94AC106A2C1234510013E004 /* avatar in Resources */ = {isa = PBXBuildFile; fileRef = 94AC106A2C1234510013E005 /* avatar */; };
 		94AC106A2C1234510013B002 /* Baloo2_700Bold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 94AC106A2C1234510013B001 /* Baloo2_700Bold.ttf */; };
 		94AC106A2C1234510013B004 /* Baloo2_800ExtraBold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 94AC106A2C1234510013B003 /* Baloo2_800ExtraBold.ttf */; };
 		94AC106A2C1234510013B006 /* BeVietnamPro_400Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 94AC106A2C1234510013B005 /* BeVietnamPro_400Regular.ttf */; };
@@ -39,6 +42,11 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+		94AC106A2C1234510013E007 /* CuTitChibiAvatarIO.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = BeCuTit/CuTitChibiAvatarIO.mm; sourceTree = "<group>"; };
+		94AC106A2C1234510013E008 /* CuTitChibiAvatarIO.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = BeCuTit/CuTitChibiAvatarIO.h; sourceTree = "<group>"; };
+		94AC106A2C1234510013E002 /* CuTitChibiAvatar.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = BeCuTit/CuTitChibiAvatar.mm; sourceTree = "<group>"; };
+		94AC106A2C1234510013E003 /* CuTitChibiRaster.hpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.h; path = BeCuTit/CuTitChibiRaster.hpp; sourceTree = "<group>"; };
+		94AC106A2C1234510013E005 /* avatar */ = {isa = PBXFileReference; lastKnownFileType = folder; name = avatar; path = "../android/app/src/main/assets/avatar"; sourceTree = SOURCE_ROOT; };
 		94AC106A2C1234510013B001 /* Baloo2_700Bold.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; name = "Baloo2_700Bold.ttf"; path = "../android/app/src/main/assets/fonts/Baloo2_700Bold.ttf"; sourceTree = SOURCE_ROOT; };
 		94AC106A2C1234510013B003 /* Baloo2_800ExtraBold.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; name = "Baloo2_800ExtraBold.ttf"; path = "../android/app/src/main/assets/fonts/Baloo2_800ExtraBold.ttf"; sourceTree = SOURCE_ROOT; };
 		94AC106A2C1234510013B005 /* BeVietnamPro_400Regular.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; name = "BeVietnamPro_400Regular.ttf"; path = "../android/app/src/main/assets/fonts/BeVietnamPro_400Regular.ttf"; sourceTree = SOURCE_ROOT; };
@@ -99,6 +107,11 @@
 			isa = PBXGroup;
 			children = (
 				13B07FB51A68108700A75B9A /* Images.xcassets */,
+				94AC106A2C1234510013E002 /* CuTitChibiAvatar.mm */,
+				94AC106A2C1234510013E007 /* CuTitChibiAvatarIO.mm */,
+				94AC106A2C1234510013E008 /* CuTitChibiAvatarIO.h */,
+				94AC106A2C1234510013E003 /* CuTitChibiRaster.hpp */,
+				94AC106A2C1234510013E005 /* avatar */,
 				94AC106A2C1234510013A002 /* CuTitPlayback.m */,
 				94AC106A2C1234510013A012 /* CuTitAccountExport.m */,
 				94AC106A2C1234510013A022 /* CuTitStudyPhoto.m */,
@@ -243,6 +256,7 @@
 			files = (
 				81AB9BB82411601600AC10FF /* LaunchScreen.storyboard in Resources */,
 				13B07FBF1A68108700A75B9A /* Images.xcassets in Resources */,
+				94AC106A2C1234510013E004 /* avatar in Resources */,
 				94AC106A2C1234510013B002 /* Baloo2_700Bold.ttf in Resources */,
 				94AC106A2C1234510013B004 /* Baloo2_800ExtraBold.ttf in Resources */,
 				94AC106A2C1234510013B006 /* BeVietnamPro_400Regular.ttf in Resources */,
@@ -338,6 +352,8 @@
 			buildActionMask = 2147483647;
 			files = (
 				94AC106A2C1234510013A001 /* CuTitPlayback.m in Sources */,
+				94AC106A2C1234510013E001 /* CuTitChibiAvatar.mm in Sources */,
+				94AC106A2C1234510013E006 /* CuTitChibiAvatarIO.mm in Sources */,
 				94AC106A2C1234510013A011 /* CuTitAccountExport.m in Sources */,
 				94AC106A2C1234510013A021 /* CuTitStudyPhoto.m in Sources */,
 				94AC106A2C1234510013A031 /* CuTitStudyReminders.m in Sources */,

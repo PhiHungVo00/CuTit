@@ -1,0 +1,87 @@
+name: RN iOS avatar raster (draft QA only)
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, converted_to_draft]
+    paths:
+      - 'apps/mobile/ios/BeCuTit/CuTitChibiAvatar*'
+      - 'apps/mobile/ios/BeCuTit/CuTitChibiRaster.hpp'
+      - 'apps/mobile/ios/BeCuTit.xcodeproj/project.pbxproj'
+      - 'apps/mobile/android/app/src/main/assets/avatar/**'
+      - '.github/rn-ios/CuTitChibiAvatarTests.mm'
+      - '.github/rn-ios/prepare-avatar-tests.rb'
+      - '.github/workflows/mobile-rn-avatar-ios.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rn-avatar-ios-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  avatar-native-fixture:
+    if: github.event.pull_request.draft == true
+    runs-on: macos-26
+    timeout-minutes: 25
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Verify exact existing simulator toolchain
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = arm64
+          test -d "$DEVELOPER_DIR"
+          XCODE_INFO="$(xcodebuild -version)"
+          printf '%s\n' "$XCODE_INFO"
+          grep -Fxq 'Xcode 26.6' <<< "$XCODE_INFO"
+          grep -Fxq 'Build version 17F113' <<< "$XCODE_INFO"
+          test "$(xcrun --sdk iphonesimulator --show-sdk-version)" = 26.5
+          xcrun simctl list devices available -j | node -e '
+            const list = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
+            const device = (list.devices["com.apple.CoreSimulator.SimRuntime.iOS-26-5"] ?? [])
+              .find(d => d.name === "iPhone 17" && d.isAvailable === true && d.udid);
+            if (!device) throw new Error("iPhone 17 Simulator iOS 26.5 unavailable");
+            console.log("IOS_SIMULATOR_UDID=" + device.udid);
+          ' >> "$GITHUB_ENV"
+      - name: Prepare isolated hostless native test
+        # No RN app, CocoaPods installation, production signing, account, provider or network.
+        run: |
+          set -euo pipefail
+          APP="$GITHUB_WORKSPACE/apps/mobile/ios/BeCuTit.xcodeproj"
+          OUT="$RUNNER_TEMP/RnAvatarTests.xcodeproj"
+          SCRIPT="$GITHUB_WORKSPACE/.github/rn-ios/prepare-avatar-tests.rb"
+          TEST="$GITHUB_WORKSPACE/.github/rn-ios/CuTitChibiAvatarTests.mm"
+          if ruby -rxcodeproj -e '' 2>/dev/null; then
+            ruby "$SCRIPT" "$APP" "$OUT" "$TEST"
+          else
+            GEM_HOME="$(brew --prefix cocoapods)/libexec" "$(brew --prefix ruby)/bin/ruby" "$SCRIPT" "$APP" "$OUT" "$TEST"
+          fi
+      - name: Actual ImageIO avatar preview / export tests
+        run: |
+          set -euo pipefail
+          UDID="${IOS_SIMULATOR_UDID:?Simulator unavailable}"
+          xcrun simctl boot "$UDID" 2>/dev/null || true
+          xcrun simctl bootstatus "$UDID" -b
+          RESULT="$RUNNER_TEMP/rn-avatar-ios.xcresult"
+          xcodebuild -project "$RUNNER_TEMP/RnAvatarTests.xcodeproj" -scheme RnAvatarTests -configuration Debug \
+            -destination "platform=iOS Simulator,id=$UDID" -parallel-testing-enabled NO \
+            -only-testing:RnAvatarTests/CuTitChibiAvatarTests \
+            -derivedDataPath "$RUNNER_TEMP/rn-avatar-ios-dd" -resultBundlePath "$RESULT" \
+            CODE_SIGN_IDENTITY=- test
+          # Only aggregate fixture status, no artifacts or production/user information.
+          xcrun xcresulttool get test-results summary --path "$RESULT" | node -e '
+            const s = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
+            if (s.result !== "Passed" || s.totalTestCount !== 4 || s.passedTests !== 4 ||
+                s.failedTests !== 0 || s.skippedTests !== 0 || s.expectedFailures !== 0) {
+              throw new Error("Native Avatar XCTest count/result mismatch");
+            }
+            console.log("RN_NATIVE_AVATAR tests=4 passed=4 failed=0 skipped=0 expectedFailures=0");
+          '

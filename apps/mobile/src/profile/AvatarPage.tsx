@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { send } from '@vietlearning/api-client';
@@ -32,7 +32,7 @@ import {
   type AvatarLayer,
   type ChibiChoices,
 } from './chibiArt';
-// Giữ dự phòng cho môi trường không có module native (iOS / Jest).
+// Exact approved presets exported by the actual shared Web renderer (256px JPEG).
 import presetsFallback from './avatarPresets.json';
 
 const categories = ['preset', ...avatarLayers] as const;
@@ -53,8 +53,6 @@ const decorationPictures = [
   accessoryPictures.flower,
 ] as const;
 
-const cutitPortrait = require('../assets/cutit/cutit-chan-dung.webp');
-
 const CATEGORY_ICONS: Record<Category, string> = {
   preset: 'm11 2 1.7 5.3L18 9l-5.3 1.7L11 16l-1.7-5.3L4 9l5.3-1.7zM19 14v6m-3-3h6',
   hair: 'M4 18c-2-8 2-14 8-14s10 6 8 14l-4-4-3 2-2-3-4 3z',
@@ -64,12 +62,11 @@ const CATEGORY_ICONS: Record<Category, string> = {
   backdrop: 'M3 18V6h18v12zM4 16l5-5 3 3 4-4 4 5m-4-6h.01',
 };
 
-function fallbackImageFor(pick: ChibiChoices): { uri: string } | number {
+/** A bundled bitmap is an honest fallback only for its exact complete recipe. */
+function exactPreset(pick: ChibiChoices): typeof presetsFallback[number] | undefined {
   const matched = avatarPresets.findIndex(p => sameChoices(p, pick));
-  if (matched >= 0 && presetsFallback[matched]) {
-    return { uri: 'data:image/webp;base64,' + presetsFallback[matched].image };
-  }
-  return cutitPortrait;
+  const entry = matched >= 0 ? presetsFallback[matched] : undefined;
+  return entry?.recipe === encodeChibi(pick) && entry.mime === 'image/jpeg' ? entry : undefined;
 }
 
 function AvatarBitmap({
@@ -82,19 +79,22 @@ function AvatarBitmap({
   accessibilityLabel?: string;
 }) {
   const key = encodeChibi(pick).slice(0, 4) + encodeChibi(pick).slice(5, 8);
-  const [uri, setUri] = useState<string | undefined>(() => getCachedChibiPreview(pick));
+  const [preview, setPreview] = useState<{ key: string; uri: string } | undefined>(() => {
+    const uri = getCachedChibiPreview(pick);
+    return uri ? { key, uri } : undefined;
+  });
 
   useEffect(() => {
     if (!hasNativeChibi) return;
     let keep = true;
     const cached = getCachedChibiPreview(pick);
     if (cached) {
-      setUri(cached);
+      setPreview({ key, uri: cached });
       return;
     }
     void renderChibiPreview(pick)
       .then(next => {
-        if (keep) setUri(next);
+        if (keep) setPreview({ key, uri: next });
       })
       .catch(() => undefined);
     return () => {
@@ -103,7 +103,11 @@ function AvatarBitmap({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
 
-  const source = uri ? { uri } : fallbackImageFor(pick);
+  // Do not present the previous recipe or a stock portrait as the selected custom avatar.
+  const uri = preview?.key === key ? preview.uri : undefined;
+  const fallback = exactPreset(pick);
+  const source = uri ? { uri } : fallback ? { uri: 'data:image/jpeg;base64,' + fallback.image } : undefined;
+  if (!source) return <View accessible={false} style={large ? styles.avatar : styles.thumb} />;
   return (
     <Image
       accessibilityLabel={accessibilityLabel}
@@ -160,9 +164,25 @@ export function AvatarPage({ onBack }: SubRouteProps) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [hasAvatar, setHasAvatar] = useState(false);
+  const ownerScope = useRef<AbortController | undefined>(undefined);
+  const saving = useRef(false);
 
   useEffect(() => {
+    let mounted = true;
     const controller = new AbortController();
+    ownerScope.current = controller;
+    const invalidate = () => controller.abort();
+    const clear = () => {
+      if (!mounted) return;
+      setOwner(null);
+      setHasAvatar(false);
+      setPick(initialChibi);
+      setBusy(false);
+      setError('');
+    };
+    controller.signal.addEventListener('abort', clear, { once: true });
+    const offUser = session.onUserChange(invalidate);
+    const offEnd = session.onBeforeEnd(async () => invalidate());
     void session
       .info()
       .then(async user => {
@@ -174,43 +194,65 @@ export function AvatarPage({ onBack }: SubRouteProps) {
         }
       })
       .catch(() => undefined);
-    return () => controller.abort();
+    return () => {
+      mounted = false;
+      offUser();
+      offEnd();
+      controller.abort();
+      if (ownerScope.current === controller) ownerScope.current = undefined;
+    };
   }, []);
 
   const canSave = owner?.kind === 'account';
+  const preset = exactPreset(pick);
+  const canRender = hasNativeChibi || Boolean(preset);
 
   const save = async (remove = false) => {
-    if (busy || !canSave || !owner) return;
+    const scope = ownerScope.current;
+    if (saving.current || busy || !canSave || !owner || !scope || scope.signal.aborted) return;
+    if (!remove && !canRender) return; // also guard the handler, not only the disabled button
+    const current = async () => {
+      if (scope.signal.aborted || ownerScope.current !== scope) return false;
+      const active = await session.info();
+      const same = !scope.signal.aborted && ownerScope.current === scope &&
+        !session.blockedReason() && active?.userId === owner.userId && active.kind === 'account';
+      if (!same) scope.abort();
+      return same;
+    };
+    saving.current = true;
     setBusy(true);
     setError('');
     try {
+      if (!await current()) return;
       let body: ReturnType<typeof AvatarPutBodySchema.parse> | undefined;
       if (!remove) {
-        let image: string;
-        if (hasNativeChibi) {
-          image = await exportChibiJpegBase64(pick);
-        } else {
-          const presetIdx = avatarPresets.findIndex(p => sameChoices(p, pick));
-          const fallback = presetsFallback[presetIdx >= 0 ? presetIdx : 0];
-          image = fallback.image;
-        }
+        const image = hasNativeChibi ? await exportChibiJpegBase64(pick) : preset?.image;
+        if (!image) throw new Error('avatar_render_unavailable');
+        if (!await current()) return;
         body = AvatarPutBodySchema.parse({ image, chibi: encodeChibi(pick) });
       }
       const result = await send(
         '/v1' + ME_AVATAR_PATH,
         remove ? 'DELETE' : 'PUT',
         body,
-        undefined,
+        scope.signal,
         undefined,
         false,
-        { getToken: rejected => session.getAccountToken(owner.userId, rejected) },
+        { getToken: async rejected => {
+          if (!await current()) throw new Error('avatar_owner_changed');
+          const token = await session.getAccountToken(owner.userId, rejected);
+          if (!await current()) throw new Error('avatar_owner_changed');
+          return token;
+        } },
       );
-      if (result.status !== AVATAR_NO_CONTENT) throw new Error();
+      if (!await current()) return;
+      if (result.status !== AVATAR_NO_CONTENT) throw new Error('avatar_save_failed');
       onBack();
     } catch (err) {
-      setError(remove ? authErrorMessage(err) : t('failed'));
+      if (!scope.signal.aborted) setError(remove ? authErrorMessage(err) : t('failed'));
     } finally {
-      setBusy(false);
+      saving.current = false;
+      if (!scope.signal.aborted) setBusy(false);
     }
   };
 
@@ -391,7 +433,7 @@ export function AvatarPage({ onBack }: SubRouteProps) {
         </View>
       </View>
 
-      {!hasNativeChibi && category !== 'preset' && category !== 'backdrop' ? (
+      {!hasNativeChibi && (!canRender || (category !== 'preset' && category !== 'backdrop')) ? (
         <Text style={styles.presetTip}>
           {lang === 'en'
             ? 'Live layer mixing requires the Android build with the avatar module.'
@@ -405,7 +447,7 @@ export function AvatarPage({ onBack }: SubRouteProps) {
         <View style={styles.actions}>
           <PrimaryButton
             label={t(busy ? 'saving' : 'save')}
-            disabled={!canSave || busy}
+            disabled={!canSave || !canRender || busy}
             onPress={() => void save()}
             style={styles.saveBtn}
           />
