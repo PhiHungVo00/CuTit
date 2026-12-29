@@ -10,6 +10,9 @@ jest.mock('@react-native-async-storage/async-storage', () => ({
   },
 }));
 
+// Chỉ cần `dayKey`; phiên thật đòi địa chỉ Gateway ngay khi nạp.
+jest.mock('../src/auth/session', () => ({ session: {} }));
+
 type Intro = ReturnType<typeof useHomeIntro>;
 let intro: Intro;
 let tree: ReactTestRenderer | undefined;

@@ -19,7 +19,7 @@ const mockSessionInfo=jest.fn(async()=>mockOwner);
 let mockVersion='1.0.71',mockBuild=117;
 const mockPicker={pickImage:jest.fn(),cleanup:jest.fn()};
 jest.mock('react-native',()=>({
- Platform:{OS:'android',Version:35},NativeModules:{CuTitMediaPicker:mockPicker},
+ Platform:{OS:'android',Version:35},NativeModules:{get CuTitMediaPicker(){return mockPicker;}},
  Image:'Image',View:'View',Text:'Text',Pressable:'Pressable',StyleSheet:{create:(s:object)=>s},
 }));
 jest.mock('../src/more/DetailParts',()=>({DetailPage:'DetailPage'}));

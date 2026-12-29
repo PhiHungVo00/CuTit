@@ -57,8 +57,13 @@ jest.mock('react-native-svg', () => ({
 }));
 jest.mock('@vietlearning/api-client', () => {
   class GatewayRequestError extends Error {
-    constructor(public kind: string, message: string, public status?: number, public code?: string, public details?: object) {
-      super(message);
+    kind; status; code; details;
+    constructor(...args: [string, string, number?, string?, object?]) {
+      super(args[1]);
+      this.kind = args[0];
+      this.status = args[2];
+      this.code = args[3];
+      this.details = args[4];
     }
   }
   return { GatewayRequestError, request: (...args: unknown[]) => mockRequest(...args) };
