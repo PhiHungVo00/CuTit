@@ -356,6 +356,9 @@ export function PrivacySettingsPage(props: SubRouteProps) {
         />
         <Text style={styles.note}>{tl('privacyAi')}</Text>
         <Text style={styles.note}>{tl('privacyLocal')}</Text>
+        <Text style={styles.note}>{lang === 'en'
+          ? 'When you turn on sharing in Study habits and have agreed to send your voice, tone practice recordings go to the Bé Cu Tít server for scoring. They are deleted right after scoring and never sent to AI; the server only keeps whether each answer was right.'
+          : 'Khi bạn bật chia sẻ ở Chăm chỉ và đã đồng ý gửi giọng nói, bản ghi luyện thanh được gửi lên máy chủ Bé Cu Tít để chấm. Bản ghi bị xóa ngay sau khi chấm, không gửi cho AI; máy chủ chỉ lưu đúng hay sai.'}</Text>
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>{tl('consentHeading')}</Text>
           <View style={styles.switchList}>

@@ -8,7 +8,7 @@ import { startAccountSync } from './src/sync/syncEngine';
  * @format
  */
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   AppState,
@@ -50,7 +50,6 @@ import { CallScreen } from './src/screens/CallScreen';
 import { TutorCallScreen } from './src/screens/TutorCallScreen';
 import { CameraStudyPage } from './src/more/CameraStudyPage';
 import { isDeletingAccount, resumeDeleteCleanup } from './src/auth/deleteAccount';
-import { onAccountLocked } from './src/auth/session';
 import { HomeScreen, type SubScreen } from './src/screens/HomeScreen';
 import { LoginScreen } from './src/screens/LoginScreen';
 import { RecordScreen } from './src/screens/RecordScreen';
@@ -58,12 +57,14 @@ import { RemoteScreen } from './src/screens/RemoteScreen';
 import { deepLinkRoute } from './src/shell/deepLink';
 import { PushBanner } from './src/push/PushPromptCard';
 import { openAnnouncementFromDeepLink, startPushWiring } from './src/push/pushWiring';
+import { AccountNotice, useAccountNotice } from './src/shell/AccountNotice';
+import { ScreenErrorBoundary } from './src/shell/ScreenErrorBoundary';
 import { ServiceNotice } from './src/shell/ServiceNotice';
 import { setUpdatePath, startUpdates } from './src/update/start';
 import { UpdateLayer } from './src/update/UpdateLayer';
 import { TabBar, type TabId } from './src/shell/TabBar';
 import { TabStudyBar } from './src/shell/TabStudyBar';
-import { introSteps, TourOverlay, WelcomeSheet } from './src/shell/WelcomeIntro';
+import { TourOverlay, WelcomeSheet } from './src/shell/WelcomeIntro';
 import { socialCallMessages } from './src/i18n/social';
 import { spotlightMessages } from './src/i18n/shell';
 import { useUiLanguage } from './src/i18n';
@@ -110,6 +111,11 @@ const MORE_ROUTE_TABS: Record<string, TabId> = {
   '/on-tap/nhiem-vu': 'luyen-tap',
 };
 
+/** Bọc riêng để lỗi khi dựng màn rơi vào ScreenErrorBoundary, không làm tắt app. */
+function ScreenView({ render }: { render: () => ReactNode }) {
+  return render();
+}
+
 function applyDarkStatusBar() {
   if (Platform.OS === 'android') {
     StatusBar.setBarStyle('dark-content', false);
@@ -131,7 +137,9 @@ function App() {
 }
 
 function AppContent() {
-  const safeAreaInsets = useSafeAreaInsets();
+  const screenInsets = useSafeAreaInsets();
+  const { notice, clear: clearNotice, banner } = useAccountNotice();
+  const safeAreaInsets = banner ? { ...screenInsets, top: 0 } : screenInsets;
   const tsp = spotlightMessages.useT();
   const tc = socialCallMessages.useT();
   const lang = useUiLanguage();
@@ -246,8 +254,6 @@ function AppContent() {
   const replaceRoute = useCallback((route: string) => {
     setRouteStack(previous => [...previous.slice(0, -1), route]);
   }, []);
-
-  useEffect(() => onAccountLocked(() => openRoute('/tai-khoan-bi-khoa')), [openRoute]);
 
   useEffect(() => {
     let alive = true;
@@ -581,18 +587,20 @@ function AppContent() {
         active={activeTab}
         onSelect={selectTab}
         bottomInset={safeAreaInsets.bottom}
-        highlightedTab={tour === undefined ? undefined : introSteps[tour].tab}
       />
       {welcome && <WelcomeSheet bottomInset={safeAreaInsets.bottom} start={() => { markWelcome(); setTour(0); }}
         open={path => { markWelcome(); openRoute(path); }} />}
-      {tour !== undefined && <TourOverlay step={tour} bottomInset={safeAreaInsets.bottom} change={setTour}
+      {tour !== undefined && <TourOverlay step={tour} topInset={safeAreaInsets.top} bottomInset={safeAreaInsets.bottom} change={setTour}
         finish={() => setTour(undefined)} open={path => { setTour(undefined); openRoute(path); }} />}
     </View>
   );
   };
 
   return <>
-    {renderScreen()}
+    <AccountNotice notice={notice} clear={clearNotice} path={currentRoutePath} open={openRoute} topInset={screenInsets.top} />
+    <ScreenErrorBoundary resetKey={currentRoutePath} onReport={() => openRoute('/gop-y')}>
+      <ScreenView render={renderScreen} />
+    </ScreenErrorBoundary>
     <PushBanner topInset={safeAreaInsets.top} onOpen={openRoute} />
     {photoStudy && <Modal visible animationType="none" onRequestClose={() => setPhotoStudy(false)}>
       <View style={[styles.container, { paddingTop: safeAreaInsets.top, paddingBottom: safeAreaInsets.bottom }]}>
