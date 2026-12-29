@@ -36,3 +36,4 @@
 - Log không cho biết app đang hiện gì lúc đó, nên **chưa rõ nguyên nhân** (chưa kết luận là chập chờn).
   Kịch bản máy ảo nay in chữ đang hiện khi một màn hỏng, để lần sau đọc log là biết.
 - iPhone giả lập trên `1d6b08b0` đạt. Bản `c4e481fd` (#545, cùng phần hộp thư) đạt cả Android, cả `53-chat-nhom`, lẫn iPhone.
+- **`dcec49cd` (#525, gom đủ mọi phần và main tới #515): mọi kiểm thử đạt**, gồm Android, iPhone, cài đè, E2E web.
