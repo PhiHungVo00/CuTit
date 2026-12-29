@@ -613,7 +613,7 @@ export type StaffRole = (typeof STAFF_ROLES)[number];
 export type FeedbackContextJson = {
   appVersion: string;
   build: string;
-  platform: 'android' | 'web';
+  platform: 'android' | 'ios' | 'web';
   osVersion: string;
   locale: 'vi' | 'en';
   route: string;
