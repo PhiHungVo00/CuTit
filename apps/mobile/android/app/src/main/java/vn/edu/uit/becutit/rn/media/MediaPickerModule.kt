@@ -161,6 +161,33 @@ class MediaPickerModule(private val context: ReactApplicationContext) :
         }
     }
 
+    /** Video đính kèm góp ý: tối đa 50 MB và 60 giây, không nén lại (cùng giới hạn với web). */
+    @ReactMethod
+    fun pickVideoFile(promise: Promise) {
+        val activity = context.currentActivity
+        if (activity == null) {
+            promise.reject("E_NO_ACTIVITY", "No active activity")
+            return
+        }
+        synchronized(pickerLock) {
+            if (invalidated || pendingPromise != null) {
+                promise.reject("E_BUSY", "Picker already active")
+                return
+            }
+            pendingPromise = promise
+        }
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "video/*"
+            putExtra(Intent.EXTRA_MIME_TYPES, VIDEO_EXTENSIONS.keys.toTypedArray())
+        }
+        try {
+            activity.startActivityForResult(intent, REQ_PICK_VIDEO)
+        } catch (err: Exception) {
+            clearPending()?.reject("E_PICK_FAILED", err)
+        }
+    }
+
     @ReactMethod
     fun startVoiceRecording(promise: Promise) = synchronized(recorderLock) {
         if (invalidated || voiceFile != null) {
@@ -272,7 +299,7 @@ class MediaPickerModule(private val context: ReactApplicationContext) :
     }
 
     override fun onActivityResult(activity: Activity, requestCode: Int, resultCode: Int, data: Intent?) {
-        if (requestCode !in listOf(REQ_PICK_IMAGE, REQ_PICK_VOICE, REQ_STUDY_PHOTO)) return
+        if (requestCode !in listOf(REQ_PICK_IMAGE, REQ_PICK_VOICE, REQ_STUDY_PHOTO, REQ_PICK_VIDEO)) return
         val capture: File?
         val grantedUri: Uri?
         val maxEdge: Int
@@ -299,6 +326,8 @@ class MediaPickerModule(private val context: ReactApplicationContext) :
                 if (requestCode == REQ_PICK_IMAGE) {
                     val result = processImage(uri, maxEdge)
                     promise.resolve(result)
+                } else if (requestCode == REQ_PICK_VIDEO) {
+                    promise.resolve(processVideo(uri))
                 } else {
                     val result = if (requestCode == REQ_STUDY_PHOTO) {
                         processImage(uri, 640, inline = true, fromCamera = capture != null)
@@ -307,6 +336,8 @@ class MediaPickerModule(private val context: ReactApplicationContext) :
                     }
                     promise.resolve(result)
                 }
+            } catch (err: VideoLimitException) {
+                promise.reject(err.code, err)
             } catch (err: Exception) {
                 promise.reject("E_PROCESS_FAILED", err)
             } finally {
@@ -472,6 +503,55 @@ class MediaPickerModule(private val context: ReactApplicationContext) :
         }
     }
 
+    private class VideoLimitException(val code: String) : Exception(code)
+
+    private fun processVideo(uri: Uri) = Arguments.createMap().apply {
+        val resolver = context.contentResolver
+        val mime = resolver.getType(uri).orEmpty().substringBefore(';').trim().lowercase()
+        val ext = VIDEO_EXTENSIONS[mime] ?: error("Unsupported video type")
+        // Tệp quá lớn thì báo ngay, không chép 50 MB rồi mới từ chối. Nguồn không báo dung lượng thì đếm khi chép.
+        val declared = resolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { c ->
+            if (c.moveToFirst() && !c.isNull(0)) c.getLong(0) else 0L
+        } ?: 0L
+        if (declared > MAX_VIDEO_BYTES) throw VideoLimitException("E_VIDEO_BIG")
+
+        val outFile = File(context.cacheDir, "cutit-video-${UUID.randomUUID()}.$ext")
+        try {
+            resolver.openInputStream(uri)?.use { input ->
+                FileOutputStream(outFile).use { output ->
+                    val buf = ByteArray(64 * 1024)
+                    var total = 0L
+                    while (true) {
+                        val n = input.read(buf)
+                        if (n <= 0) break
+                        total += n
+                        if (total > MAX_VIDEO_BYTES) throw VideoLimitException("E_VIDEO_BIG")
+                        output.write(buf, 0, n)
+                    }
+                }
+            } ?: error("Cannot read video file")
+
+            val retriever = MediaMetadataRetriever()
+            val durationMs = try {
+                retriever.setDataSource(outFile.absolutePath)
+                check(retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_VIDEO) == "yes") { "No video track" }
+                retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+            } finally {
+                retriever.release()
+            }
+            check(durationMs > 0) { "Unknown video duration" }
+            if (durationMs > MAX_VIDEO_MS) throw VideoLimitException("E_VIDEO_LONG")
+            putString("uri", "file://${outFile.absolutePath}")
+            putString("name", "video.$ext")
+            putString("type", mime)
+            putDouble("durationMs", durationMs.toDouble())
+            putInt("size", outFile.length().toInt())
+        } catch (err: Exception) {
+            outFile.delete()
+            throw err
+        }
+    }
+
     private fun startAmplitudeSampling() {
         val task = object : Runnable {
             override fun run() = synchronized(recorderLock) {
@@ -557,6 +637,10 @@ class MediaPickerModule(private val context: ReactApplicationContext) :
         const val REQ_PICK_IMAGE = 4101
         const val REQ_PICK_VOICE = 4102
         const val REQ_STUDY_PHOTO = 4103
+        const val REQ_PICK_VIDEO = 4104
+        const val MAX_VIDEO_BYTES = 50L * 1024 * 1024
+        const val MAX_VIDEO_MS = 60_000L
+        val VIDEO_EXTENSIONS = mapOf("video/mp4" to "mp4", "video/webm" to "webm", "video/quicktime" to "mov")
         const val MAX_IMAGE_BYTES = 2 * 1024 * 1024
         const val MAX_VOICE_BYTES = 3 * 1024 * 1024
         const val MAX_IMAGE_DIMENSION = 16_384
