@@ -495,3 +495,12 @@ test('Xóa cứng (ngay, hoặc job dọn sau 30 ngày) => dọn cả danh tính
   assert.equal(fresh.statusCode, 200, fresh.body);
   assert.notEqual(fresh.json().userId, acc2.userId);
 });
+
+test('Khách mở Tin nhắn rồi liên kết Google: cổng chat hết coi là khách ngay', async () => {
+  const g = await guest(a);
+  const reason = async (headers) => (await a.inject({ url: '/v1/chat/settings', headers })).json().ineligible;
+  assert.equal(await reason(g.headers), 'guest');
+  const r = await link(g.headers);
+  assert.equal(r.statusCode, 200, r.body);
+  assert.equal(await reason(bearer(r.json().accessToken)), 'no_handle');
+});
