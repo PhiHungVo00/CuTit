@@ -31,7 +31,7 @@ export function adaptSocialClient({ rest, realtime, outbox, baseUrl }: AdapterDe
     restore: (id) => rest.restoreMessage(id),
     listFriendRequests: () => rest.listFriendRequests(),
     createFriendRequest: (handle) => rest.sendFriendRequest(handle),
-    respondFriendRequest: (id, accept) => (accept ? rest.acceptFriendRequest(id) : rest.declineFriendRequest(id)),
+    respondFriendRequest: async (id, accept) => void (await (accept ? rest.acceptFriendRequest(id) : rest.declineFriendRequest(id))),
     acceptInvite: async (code) => ({ friend: { displayName: (await rest.acceptInvite(code)).displayName } }),
     blockUser: (userId) => rest.blockUser(userId),
     report: (req) => rest.report(req),
