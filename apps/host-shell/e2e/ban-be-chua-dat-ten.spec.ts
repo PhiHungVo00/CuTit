@@ -25,11 +25,13 @@ test('kết bạn bằng mã, người kia chưa đặt tên bạn bè: báo rõ
 
     await an.page.goto('/ban-be');
     await an.page.getByRole('link', { name: 'Nhắn tin với Bình' }).click();
-    await expect(an.page.getByText('Hiện chưa thể nhắn tin cho bạn này.')).toBeVisible({ timeout: 15_000 });
+    await expect(an.page.getByRole('heading', { name: 'Chưa nhắn tin được với bạn này' })).toBeVisible({ timeout: 15_000 });
+    await expect(an.page.getByText(/Nhờ bạn ấy vào Bạn bè, bấm Nhắn tin/)).toBeVisible();
     await shot(an.page, '1-nguoi-gui');
 
     await binh.page.goto('/ban-be');
     await expect(binh.page.getByRole('region', { name: 'Bạn và An' })).toBeVisible({ timeout: 15_000 });
+    await expect(binh.page.getByRole('link', { name: 'Bật nhắn tin' })).toHaveAttribute('href', '/tin-nhan');
     await shot(binh.page, '2-nguoi-nhan-man-ban-be');
 
     await binh.page.getByRole('link', { name: 'Nhắn tin với An' }).click();
@@ -38,10 +40,13 @@ test('kết bạn bằng mã, người kia chưa đặt tên bạn bè: báo rõ
     await binh.page.getByRole('button', { name: 'Lưu tên' }).click();
     await expect(binh.page.getByRole('textbox', { name: 'Nhập tin nhắn…' })).toBeVisible({ timeout: 15_000 });
 
-    await an.page.goto('/ban-be');
-    await an.page.getByRole('link', { name: 'Nhắn tin với Bình' }).click();
+    // người gửi vẫn đứng ở màn báo: bấm Thử lại là vào được, không phải quay ra
+    await an.page.getByRole('button', { name: 'Thử lại' }).click();
     await sendChatText(an.page, 'Chào Bình!');
     await expect(binh.page.getByText('Chào Bình!')).toBeVisible({ timeout: 15_000 });
+    await binh.page.goto('/ban-be');
+    await expect(binh.page.getByRole('region', { name: 'Bạn và An' })).toBeVisible({ timeout: 15_000 });
+    await expect(binh.page.getByRole('link', { name: 'Bật nhắn tin' })).toHaveCount(0);
   } finally {
     await an.context.close();
     await binh.context.close();
