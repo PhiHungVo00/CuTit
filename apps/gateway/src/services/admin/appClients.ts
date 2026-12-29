@@ -20,5 +20,5 @@ export async function loadAppClients(db: Db, now: Date): Promise<NonNullable<Adm
     .groupBy(refreshTokens.appChannel, refreshTokens.appBuild)
     .orderBy(desc(sessions))
     .limit(MAX_GROUPS);
-  return rows.map((r) => ({ channel: r.channel ?? 'unknown', build: r.build, sessions: r.sessions }));
+  return rows.map((r) => ({ channel: r.channel ?? ('unknown' as const), build: r.build, sessions: r.sessions }));
 }
