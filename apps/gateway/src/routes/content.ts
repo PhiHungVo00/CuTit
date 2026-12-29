@@ -7,7 +7,7 @@ import {
   VisionLabelRequestSchema,
   VisionLabelResponseSchema
 } from '@vietlearning/contracts';
-import { CULTURE_CARDS, searchCulture, withPublished } from '@vietlearning/content';
+import { CULTURE_CARDS, PitchReferenceFlyweight, searchCulture, withPublished, type ToneId } from '@vietlearning/content';
 import { PublishedCultureCardsSchema } from '@vietlearning/contracts/course';
 import type { RouteDeps } from '../app.js';
 import { parseOr400, respond } from '../lib/validate.js';
@@ -16,7 +16,16 @@ import { answerCulture, labelImage } from '../services/ai/tasks.js';
 import { readPublishedLearnerSection } from '../services/content/publishedLearnerContent.js';
 
 const MB = 1024 * 1024;
-const ItemIdParams = z.object({ id: z.string().regex(/^[\w-]{1,64}$/) });
+// Một tiếng tiếng Việt dài nhất 7 chữ cái ("nghiêng"); dấu có thể ở dạng rời nên chừa chỗ.
+const PitchIdParams = z.object({ id: z.string().regex(/^[\p{L}\p{M}]{1,16}$/u) });
+const TONE_MARKS: Record<string, ToneId> = { '\u0300': 'huyen', '\u0301': 'sac', '\u0309': 'hoi', '\u0303': 'nga', '\u0323': 'nang' };
+
+function toneOfPitchId(id: string): ToneId {
+  const byId = PitchReferenceFlyweight.all().find((tone) => tone.id === id.toLowerCase());
+  if (byId) return byId.id;
+  const mark = [...id.normalize('NFD')].find((char) => char in TONE_MARKS);
+  return mark ? TONE_MARKS[mark]! : 'ngang';
+}
 
 /** Các route nội dung (ảnh, cao độ mẫu, văn hóa). Dữ liệu người học nằm ở routes/me.ts (DB). */
 export const contentRoutes: FastifyPluginAsync<RouteDeps> = async (server, { settings, pipeline, config, llm, vision, db }) => {
@@ -40,15 +49,12 @@ export const contentRoutes: FastifyPluginAsync<RouteDeps> = async (server, { set
     return respond(VisionLabelResponseSchema, { items, mock: false, remaining: await pipeline.remaining(req) });
   });
 
-  // GET /v1/pitch/reference/:id
+  // GET /v1/pitch/reference/:id — đường cao độ mẫu (nửa cung tương đối) theo mã thanh (`sac`) hoặc một tiếng (`má`)
   server.get('/pitch/reference/:id', async (req, reply) => {
-    const params = parseOr400(ItemIdParams, req.params, reply);
+    const params = parseOr400(PitchIdParams, req.params, reply);
     if (!params) return reply;
-    return respond(PitchReferenceResponseSchema, {
-      itemId: params.id,
-      tone: 'sac',
-      contourSemitones: [12.0, 13.5, 15.0, 16.5]
-    });
+    const reference = PitchReferenceFlyweight.get(toneOfPitchId(params.id));
+    return respond(PitchReferenceResponseSchema, { itemId: params.id, tone: reference.id, contourSemitones: [...reference.contour] });
   });
 
   // POST /v1/culture/ask
