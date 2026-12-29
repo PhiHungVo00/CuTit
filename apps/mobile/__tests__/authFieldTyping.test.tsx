@@ -48,7 +48,7 @@ test('iOS không cập nhật thuộc tính nào của ô khi gõ, đổi gợi 
   await act(async () => { before.onChangeText('a'); });
   await act(async () => { before.onChangeText('ab'); });
   expect(latest).toBe('ab');
-  expect(renderer!.root.findAll(node => node.props.children === 'Đã gõ 2').length).toBeGreaterThan(0);
+  expect(renderer!.root.findByType(AuthField).props.hint).toBe('Đã gõ 2');
   expect(input().props).toBe(before);
 });
 
