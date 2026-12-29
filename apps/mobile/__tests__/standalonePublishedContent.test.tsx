@@ -21,7 +21,8 @@ import { practiceMessages } from '../src/i18n/lesson';
 import { getPracticeContent } from '../src/more/practiceData';
 
 const mockStorage = new Map<string, string>();
-const mockPlaySample = jest.fn(async (_text?:string) => undefined);
+const mockPlaySample = jest.fn(async (_text?:string,_options?:{onUnavailable?():void}) => undefined);
+let mockDialect = 'north';
 jest.mock('@react-native-async-storage/async-storage', () => ({
   __esModule:true, default:{
     getItem:async(key:string)=>mockStorage.get(key)??null,
@@ -47,7 +48,7 @@ jest.mock('../src/more/MoreParts',()=>({
 }));
 jest.mock('../src/ui/CuIcon',()=>({CuIcon:'Icon'}));
 jest.mock('../src/lesson/LessonIcons',()=>({SpeakerIcon:'Speaker'}));
-jest.mock('../src/audio/playSample',()=>({playSample:(...args:unknown[])=>mockPlaySample(...args as [])}));
+jest.mock('../src/audio/playSample',()=>({playSample:(...args:unknown[])=>mockPlaySample(...args as []),stopSample:()=>{},getSpeechPreferences:async()=>({dialect:mockDialect})}));
 jest.mock('../src/auth/session',()=>({
   session:{info:async()=>null,onUserChange:()=>()=>{},onBeforeEnd:()=>()=>{}},
   onAccountLocked:()=>()=>{},
@@ -133,6 +134,23 @@ test('Dialect uses current published entries AND chapter titles, not bundled lis
   await press('dialect-save-d3');
   expect(getLearningState().srs['dialect:d3']?.front).toBe(D.north);
   expect(getLearningState().srs['dialect:d3']?.back).toContain(D.south);
+});
+
+test('Phương ngữ mở ở miền đã chọn; thiếu bản thu đúng miền thì báo ngay dưới từ, không thay giọng khác',async()=>{
+  mockDialect='south';
+  try{
+    await show(DialectSubScreen);
+    const entry=getDialectEntries().find(e=>node(`dialect-play-${e.id}-south`))!;
+    expect(node(`dialect-play-${entry.id}-south`).props.accessibilityState.selected).toBe(true);
+    const missing='Chưa phát được mẫu âm thanh đúng miền. Hãy thử lại sau.';
+    expect(output()).not.toContain(missing);
+    mockPlaySample.mockImplementationOnce(async(_text,options)=>{options?.onUnavailable?.();return undefined;});
+    await press(`dialect-play-${entry.id}-central`);
+    expect(mockPlaySample.mock.calls.at(-1)).toEqual([entry.central,expect.objectContaining({dialect:'central',pack:'chung'})]);
+    expect(output()).toContain(missing);
+    await press(`dialect-play-${entry.id}-south`);
+    expect(output()).not.toContain(missing);
+  }finally{mockDialect='north';}
 });
 
 test('Tone Gym shows and plays actual published form; deprecated sets and empty pool are safe',async()=>{
