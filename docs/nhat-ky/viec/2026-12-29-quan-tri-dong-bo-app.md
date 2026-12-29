@@ -7,7 +7,7 @@
 Quản trị đã đủ: 27 công tắc tính năng, hạn mức, trần AI, bảo trì, ép cập nhật và ghi chú cho bốn kênh (web, Google Play, APK, React Native), nội dung, sự kiện, thông báo hàng loạt, góp ý, báo cáo chat, khóa tài khoản, nhân sự, nhật ký.
 
 ## Thiếu và đã làm
-1. **Không biết người học dùng app nào, bản nào**, nên không biết ép cập nhật sẽ ảnh hưởng bao nhiêu máy (nhất là lúc chuyển từ app Capacitor sang React Native). Nay `refresh_tokens` có `app_channel`, `app_build` (migration 0033), ghi theo header `x-app-channel`, `x-app-build` lúc cấp và làm mới phiên. Trang Số liệu có bảng "Người học đang dùng app nào" (phiên có dùng trong 30 ngày), chi tiết tài khoản có dòng "Đang dùng".
+1. **Không biết người học dùng app nào, bản nào**, nên không biết ép cập nhật sẽ ảnh hưởng bao nhiêu máy (nhất là lúc chuyển từ app Capacitor sang React Native). Nay `refresh_tokens` có `app_channel`, `app_build` (migration 0033), ghi theo header `x-app-channel`, `x-app-build` lúc cấp và làm mới phiên. Trang Số liệu có bảng "Người học đang dùng app nào" (phiên có dùng trong 30 ngày), chi tiết tài khoản có dòng "App đang dùng".
 2. **Ảnh đại diện và tên hiển thị xấu** chỉ xử lý được bằng khóa cả tài khoản. Nay chủ app xem ảnh (địa chỉ ký 5 phút), gỡ ảnh, đặt lại tên. Mỗi thao tác ghi nhật ký, không chép tên cũ. Vai trò Hỗ trợ chỉ biết có ảnh hay không.
 3. **Góp ý gửi từ iPhone bị từ chối** vì `platform` chỉ nhận `android`, `web`. Nay nhận thêm `ios`.
 4. Trang Số liệu hiện mã kỹ thuật của năm công tắc mới. Nay có tên, và kiểu dữ liệu bắt phải đủ tên cho mọi công tắc.
