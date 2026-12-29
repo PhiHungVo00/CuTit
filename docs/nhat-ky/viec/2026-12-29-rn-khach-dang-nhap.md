@@ -17,3 +17,10 @@
 **Khác web, có chủ ý:** khi gộp, số bài đã học và số băng lấy số lớn hơn, giống `merge.ts` của Gateway. Web gửi thẳng số của máy nên máy 2 bài gộp vào tài khoản 30 bài làm tài khoản tụt còn 2. Web được sửa ở PR #541.
 
 **Kiểm:** `guestHandover.test.ts` (máy chủ giả nhớ XP và mã theo từng người) và hai bài màn hình ở `loginMerge.test.tsx`. Chưa thử trên máy thật với máy chủ thật.
+
+### Đối chiếu với #547 (issue #546), chưa đưa vào
+
+#547 cất dữ liệu khách vào một vùng riêng thay vì gộp, khi hàng đợi còn mục chưa gửi được hoặc máy chưa từng có
+phiên (`rec.owner === null`). Đọc mã: người học thử lúc chưa có mạng rồi đăng nhập và chọn "gộp" sẽ thấy tiến độ
+trống, vì phần học bị cất đi và chưa có màn nào lấy lại. Web thì gộp phần đó vào tài khoản, nên bản ở đây giữ như web.
+Phần cất riêng để không gán nhầm chủ vẫn đáng xem; cần chủ dự án chọn hướng trước khi gộp hai bản.
