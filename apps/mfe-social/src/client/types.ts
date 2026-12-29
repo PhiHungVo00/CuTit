@@ -12,6 +12,7 @@ import type {
   WsClientFrame,
   WsServerFrame
 } from '@vietlearning/contracts/api';
+import type { FriendSuggestion } from '@vietlearning/contracts/api/friend-suggestions';
 
 /**
  * Giao diện client mà mfe-social dùng (Dự án 4, Task 7). Chỉ `import type` từ contracts => không kéo zod vào chunk chat.
@@ -51,8 +52,15 @@ export interface SocialRest {
   recall(messageId: string): Promise<void>;
   restore(messageId: string): Promise<void>;
   listFriendRequests(): Promise<{ requests: FriendRequest[] }>;
-  createFriendRequest(handle: string): Promise<void>;
+  /** `accepted` = bên kia cũng đang mời mình nên thành bạn ngay */
+  createFriendRequest(handle: string): Promise<{ status: 'pending' | 'accepted' }>;
   respondFriendRequest(id: string, accept: boolean): Promise<void>;
+  listFriendSuggestions(): Promise<{ suggestions: FriendSuggestion[] }>;
+  inviteSuggestion(id: string): Promise<{ status: 'pending' | 'accepted' }>;
+  dismissSuggestion(id: string): Promise<void>;
+  /** Cho người khác thấy mình trong Gợi ý */
+  setSuggestible(on: boolean): Promise<void>;
+  setDisplayName(name: string): Promise<void>;
   /** Mã mời (luồng hiện có): kết bạn ngay. Dùng được cả với khách. */
   acceptInvite(code: string): Promise<{ friend: { displayName: string } }>;
   blockUser(userId: string): Promise<void>;

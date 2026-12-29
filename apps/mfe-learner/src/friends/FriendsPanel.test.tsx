@@ -77,6 +77,26 @@ describe('FriendsPanel (GĐ4c bạn học hợp tác)', () => {
     expect(items).toEqual(['Bạn: 20 phút', 'Tom: 15 phút']);
   });
 
+  it('gửi link mời: có bảng chia sẻ của máy thì mở, không có thì chép link', async () => {
+    const share = vi.fn(async () => undefined);
+    const writeText = vi.fn(async () => undefined);
+    const link = `${location.origin}/moi/ABCD-EFGH`;
+    vi.stubGlobal('navigator', Object.assign(Object.create(navigator), { share, clipboard: { writeText } }));
+    try {
+      render(<FriendsPanel api={fakeApi()} />);
+      fireEvent.click(await screen.findByRole('button', { name: 'Tạo mã mời' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Gửi link mời' }));
+      await waitFor(() => expect(share).toHaveBeenCalledWith(expect.objectContaining({ url: link })));
+      expect(writeText).not.toHaveBeenCalled();
+      vi.stubGlobal('navigator', Object.assign(Object.create(navigator), { share: undefined, clipboard: { writeText } }));
+      fireEvent.click(screen.getByRole('button', { name: 'Gửi link mời' }));
+      expect(await screen.findByRole('button', { name: /Đã chép link/ })).toBeTruthy();
+      expect(writeText).toHaveBeenCalledWith(link);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('mã sai => câu báo lỗi rõ theo mã lỗi của Gateway', async () => {
     const api = fakeApi({}, { accept: vi.fn(async () => Promise.reject(err(404, 'invite_invalid'))) });
     render(<FriendsPanel api={api} />);

@@ -26,7 +26,7 @@ const CHANNELS = GatewayAppChannelSchema.options;
 const CHAT_DEPENDENTS = new Set<AdminFeatureKey>([
   'privateEvents', 'friendChallenges', 'diligence', 'push', 'privateEventSharing',
   'friendCalls', 'friendVoiceCalls', 'friendVideoCalls',
-  'messagePush', 'callPush', 'broadcastPush', 'chatImages', 'chatVoice'
+  'messagePush', 'callPush', 'broadcastPush', 'chatImages', 'chatVoice', 'friendSuggestions'
 ]);
 const POSITIVE_LIMIT_KEYS = new Set<AdminRuntimeLimitKey>([
   'GROUP_SOFT_CAP', 'CHAT_RATE_LIMIT_PER_MINUTE', 'FRIEND_INVITE_RATE_LIMIT_PER_MINUTE',
@@ -67,7 +67,8 @@ const FEATURE_LABEL: Record<AdminFeatureKey, I18nKey> = {
   friendVoiceCalls: 'feat_friendVoiceCalls',
   friendVideoCalls: 'feat_friendVideoCalls',
   visionCamera: 'feat_visionCamera',
-  visionChatImage: 'feat_visionChatImage'
+  visionChatImage: 'feat_visionChatImage',
+  friendSuggestions: 'feat_friendSuggestions'
 };
 
 const LIMIT_LABEL: Record<AdminRuntimeLimitKey, I18nKey> = {

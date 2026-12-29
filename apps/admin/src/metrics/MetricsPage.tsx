@@ -55,7 +55,8 @@ const FEATURE_KEYS: Record<string, I18nKey> = {
   friendCalls: 'feat_friendCalls',
   chatImages: 'feat_chatImages',
   chatVoice: 'feat_chatVoice',
-  googleSignIn: 'feat_googleSignIn'
+  googleSignIn: 'feat_googleSignIn',
+  friendSuggestions: 'feat_friendSuggestions'
 };
 
 const capLabel = (t: T, capability: string) =>

@@ -38,13 +38,10 @@ describe('Tìm bạn bằng handle', () => {
     const art = header?.querySelector('img');
     expect(art?.getAttribute('src')).toBe(CU_CAST.mai);
     expect(art?.getAttribute('alt')).toBe('');
-    fireEvent.click(screen.getByRole('button', { name: 'Lời mời đến' }));
-    await screen.findByText('Chưa có lời mời nào.');
-    expect(document.querySelector('.app-head img')).toBeNull();
   });
 
   it('nhập handle (chuẩn hóa chữ thường, bỏ @) ⇒ gửi lời mời', async () => {
-    const create = vi.fn(async () => undefined);
+    const create = vi.fn(async () => ({ status: 'pending' as const }));
     find({ createFriendRequest: create });
     fireEvent.change(await screen.findByLabelText('Tên bạn (handle)'), { target: { value: ' @Thu_Ha ' } });
     fireEvent.click(screen.getByRole('button', { name: 'Gửi lời mời' }));
@@ -72,28 +69,16 @@ describe('Tìm bạn bằng handle', () => {
     expect((await screen.findByRole('alert')).textContent).toContain('ngày mai');
   });
 
-  it('lời mời đến: đếm, Chấp nhận / Từ chối', async () => {
-    const respond = vi.fn(async () => undefined);
-    find({
-      respondFriendRequest: respond,
-      listFriendRequests: async () => ({ requests: [{ id: ids.c1, from: { displayName: 'Minh' }, createdAt: '2026-11-26T09:00:00.000Z' }, { id: ids.c2, from: { displayName: 'Lan' }, createdAt: '2026-11-26T09:01:00.000Z' }] })
-    });
-    fireEvent.click(await screen.findByRole('button', { name: 'Lời mời đến (2)' }));
-    expect(await screen.findByText('Minh')).toBeTruthy();
-    fireEvent.click(screen.getAllByRole('button', { name: 'Chấp nhận' })[0]!);
-    await waitFor(() => expect(respond).toHaveBeenCalledWith(ids.c1, true));
-    expect((await screen.findByText('Đã chấp nhận Minh.')).textContent).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Từ chối' }));
-    await waitFor(() => expect(respond).toHaveBeenCalledWith(ids.c2, false));
+  it('bên kia cũng vừa mời mình ⇒ báo đã là bạn, không báo "đã gửi lời mời"', async () => {
+    find({ createFriendRequest: async () => ({ status: 'accepted' }) });
+    fireEvent.change(await screen.findByLabelText('Tên bạn (handle)'), { target: { value: 'thu_ha' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Gửi lời mời' }));
+    expect((await screen.findByRole('status')).textContent).toContain('Hai bạn đã là bạn rồi');
   });
 
-  it('không có lời mời ⇒ trạng thái rỗng; lỗi mạng ⇒ Thử lại', async () => {
-    const list = vi.fn().mockResolvedValueOnce({ requests: [] }).mockRejectedValueOnce({ kind: 'offline' }).mockResolvedValue({ requests: [] });
-    find({ listFriendRequests: list });
-    fireEvent.click(await screen.findByRole('button', { name: 'Lời mời đến' }));
-    expect(await screen.findByRole('alert')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Thử lại' }));
-    expect(await screen.findByText('Chưa có lời mời nào.')).toBeTruthy();
+  it('hiện tên bạn bè của mình để gửi cho người khác', async () => {
+    find();
+    expect(await screen.findByText(new RegExp(`Tên bạn bè của bạn là ${eligibleMe.handle}`))).toBeTruthy();
   });
 
   it('khách ⇒ lời mời tạo tài khoản thay vì ô tìm bạn', async () => {
@@ -135,5 +120,19 @@ describe('Nhập mã mời (/moi/:code)', () => {
     accept.mockRejectedValue({ status: 400, code: 'self_invite' });
     fireEvent.click(screen.getByRole('button', { name: 'Kết bạn' }));
     await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('của chính bạn'));
+  });
+
+  it('chưa có tên hiển thị ⇒ hỏi tên ngay tại màn, giữ nguyên mã rồi kết bạn', async () => {
+    let named = false;
+    const setDisplayName = vi.fn(async () => void (named = true));
+    const accept = vi.fn(async () => (named ? { friend: { displayName: 'Minh' } } : Promise.reject({ status: 409, code: 'display_name_required' })));
+    invite(fakeClient({ acceptInvite: accept, setDisplayName }).client, 'ABCD2345');
+    expect(screen.queryByLabelText('Tên hiển thị của bạn')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Kết bạn' }));
+    fireEvent.change(await screen.findByLabelText('Tên hiển thị của bạn'), { target: { value: ' An ' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Kết bạn' }));
+    expect(await screen.findByText('Đã kết bạn với Minh!')).toBeTruthy();
+    expect(setDisplayName).toHaveBeenCalledWith('An');
+    expect(accept).toHaveBeenLastCalledWith('ABCD2345');
   });
 });
