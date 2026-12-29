@@ -63,6 +63,7 @@ jest.mock('../src/i18n/lesson', () => {
 });
 
 jest.mock('../src/ui/CuIcon', () => ({ CuIcon: 'CuIcon' }));
+jest.mock('../src/chat/ChatIcon', () => ({ ChatIcon: 'ChatIcon' }));
 jest.mock('../src/more/MoreParts', () => ({ MoreIcon: 'MoreIcon' }));
 jest.mock('../src/more/DetailParts', () => ({
   DetailPage: 'View',

@@ -11,6 +11,7 @@ import { theme } from '../theme';
 import { loadFriendActivityFlags, type FriendsApi } from './friendsApi';
 import { LetterNoteIcon } from './FriendParts';
 import { FriendsPanel } from './FriendsPanel';
+import { ChatSetup, FriendDiscovery } from './FriendDiscovery';
 import { type FriendActivityFlags } from './featureFlags';
 import { useSocialChatAvailable } from './SocialRoutes';
 import { useUnreadBadge } from '../push/useUnreadBadge';
@@ -41,6 +42,17 @@ export function FriendsScreen({
   const canMessage = messagingEnabled ?? available === true;
   const actualUnread = useUnreadBadge('messages', canMessage && unread === undefined);
   const hasUnread = unread ?? actualUnread;
+  /**
+   * Vừa có bạn mới thì các mục KHÁC tải lại; mục vừa bấm giữ nguyên để hàng "Đã là bạn" còn đứng đó.
+   * Mỗi số là số lần các mục khác báo cho mục đó.
+   */
+  const [revisions, setRevisions] = useState({ requests: 0, suggestions: 0, panel: 0 });
+  const changedFrom = (source: keyof typeof revisions) =>
+    setRevisions(now => ({
+      requests: now.requests + (source === 'requests' ? 0 : 1),
+      suggestions: now.suggestions + (source === 'suggestions' ? 0 : 1),
+      panel: now.panel + (source === 'panel' ? 0 : 1),
+    }));
   const [gatewayFlags, setGatewayFlags] = useState<FriendActivityFlags>();
   useEffect(() => {
     if (flags || api || !canMessage) {
@@ -131,10 +143,20 @@ export function FriendsScreen({
           </Pressable>
         </View>
 
+        {api ? null : (
+          <FriendDiscovery only="requests" revision={revisions.requests} onFriendsChanged={() => changedFrom('requests')} />
+        )}
+
         <FriendsPanel
           api={api}
           messagingEnabled={canMessage}
           flags={flags ?? gatewayFlags}
+          revision={revisions.panel}
+          onFriendAdded={() => changedFrom('panel')}
+          suggestions={api ? null : (
+            <FriendDiscovery only="suggestions" revision={revisions.suggestions} onFriendsChanged={() => changedFrom('suggestions')} />
+          )}
+          messagingNotice={api ? null : <ChatSetup onOpen={onOpenMessages} />}
           onOpenProfile={onOpenProfile}
           onMessageFriend={onMessageFriend}
         />
