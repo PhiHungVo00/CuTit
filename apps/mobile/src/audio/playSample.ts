@@ -3,7 +3,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { GatewayRequestError, gatewayBaseUrl, request } from '@vietlearning/api-client';
 import { SynthesizeResponseSchema } from '@vietlearning/contracts/api/endpoints';
 import { acquireAudio } from '@vietlearning/shared/audio/focus';
-import { Alert, NativeModules } from 'react-native';
+import { NativeModules } from 'react-native';
+import { appAlert } from '../ui/appAlert';
 import { getUiLanguage } from '../i18n';
 import { getContentVersion } from '../content/source';
 import { session } from '../auth/session';
@@ -274,12 +275,12 @@ export async function playSample(input: string | readonly string[], options: Opt
     if (live()) {
       const en = getUiLanguage() === 'en';
       if (exactDialect) {
-        Alert.alert(
+        appAlert(
           en ? 'Regional audio unavailable' : 'Chưa có mẫu giọng miền này',
           en ? 'The matching regional audio is unavailable. Please try again later.' : 'Chưa phát được mẫu âm thanh đúng miền. Hãy thử lại sau.',
         );
       } else {
-        Alert.alert(
+        appAlert(
           en ? 'Could not play audio' : 'Chưa phát được âm thanh',
           en ? 'Try again or check Vietnamese voices on this device.' : 'Hãy thử lại hoặc kiểm tra giọng tiếng Việt trên thiết bị.',
         );

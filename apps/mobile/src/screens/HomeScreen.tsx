@@ -4,7 +4,6 @@
  */
 import { useCallback, useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import {
-  Alert,
   Image,
   Modal,
   Pressable,
@@ -33,6 +32,7 @@ import { MoreIcon } from '../more/MoreParts';
 import { setTourLesson, tourTarget } from '../shell/tourTargets';
 import { theme } from '../theme';
 import { useDeviceSettings, useReduceMotion } from '../more/deviceSettings';
+import { appAlert } from '../ui/appAlert';
 import { CuIcon } from '../ui/CuIcon';
 
 export type SubScreen = 'login' | 'remote' | 'record' | 'call';
@@ -403,7 +403,7 @@ export function HomeScreen({ onAskCuTit, onOpenRoute, showBubble = true, onDismi
   }, [missionId, revealMission]);
 
   const notifyUnavailable = (title: string, message: string) => {
-    Alert.alert(title, message, [{ text: tp('closeInfo') }]);
+    appAlert(title, message, [{ text: tp('closeInfo') }]);
   };
 
   return (
