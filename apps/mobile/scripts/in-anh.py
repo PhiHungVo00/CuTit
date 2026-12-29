@@ -9,6 +9,9 @@ try:
     from PIL import Image
 except ImportError:
     subprocess.run([sys.executable, '-m', 'pip', 'install', '--quiet', '--break-system-packages', 'pillow==12.0.0'], check=True)
+    # Thư mục gói người dùng vừa được tạo nên tiến trình này chưa biết.
+    import site
+    site.addsitedir(site.getusersitepackages())
     from PIL import Image
 
 for path in sorted(Path(sys.argv[1]).glob('*.png')):
