@@ -19,6 +19,7 @@ import { issueTokens } from '../services/auth/tokens.js';
 import { mergeGuestInto } from '../services/auth/merge.js';
 import { isPastDeletion, restorableOf } from '../services/auth/lifecycle.js';
 import { AuditLog } from '../services/audit/audit.js';
+import { invalidateChatEligibility } from '../services/social/eligibility.js';
 import { avatarKeys } from '../services/blob/avatar.js';
 import { drainBlobDeletions } from '../services/feedback/purge.js';
 
@@ -142,6 +143,10 @@ export const identityRoutes: FastifyPluginAsync<RouteDeps> = async (server, deps
         pipeline.forgetUser(res.removedGuestId); // access token của khách đã xóa bị từ chối ngay
         return signedIn(server, d, res.userId, now);
       case 'linked':
+        if (res.upgraded) {
+          pipeline.forgetUser(res.userId); // hết là khách: hạn mức tài khoản và cổng chat áp dụng ngay
+          invalidateChatEligibility(res.userId);
+        }
         return signedIn(server, d, res.userId, now);
     }
   });
