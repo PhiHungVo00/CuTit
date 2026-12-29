@@ -39,7 +39,7 @@ export type SubScreen = 'login' | 'remote' | 'record' | 'call';
 export interface HomeScreenProps {
   onOpen?: (screen: SubScreen) => void;
   onOpenRoute?: (route: string) => void;
-  showBubble?: boolean;
+  bubble?: 'intro' | 'reminder' | null;
   onDismissBubble?(): void;
   onAskCuTit?: () => void;
 }
@@ -282,7 +282,7 @@ function MissionKicker({ text }: { text: string }) {
   );
 }
 
-export function HomeScreen({ onAskCuTit, onOpenRoute, showBubble = true, onDismissBubble }: HomeScreenProps) {
+export function HomeScreen({ onAskCuTit, onOpenRoute, bubble = null, onDismissBubble }: HomeScreenProps) {
   const ts = shellMessages.useT();
   const tp = pathMessages.useT();
   const tpf = pathFullMessages.useT();
@@ -303,7 +303,6 @@ export function HomeScreen({ onAskCuTit, onOpenRoute, showBubble = true, onDismi
   const [pickerOpen, setPickerOpen] = useState(false);
   const [early, setEarly] = useState<CourseLesson>();
   const [more, setMore] = useState<'menu' | 'goal' | null>(null);
-  const [bubbleVisible, setBubbleVisible] = useState(true);
   const [mapWidth, setMapWidth] = useState(380);
 
   const courseUnits = getCourseUnits();
@@ -414,7 +413,7 @@ export function HomeScreen({ onAskCuTit, onOpenRoute, showBubble = true, onDismi
         scrollEventThrottle={32}
         contentContainerStyle={[
           styles.content,
-          showBubble && bubbleVisible && styles.contentWithBubble,
+          bubble && styles.contentWithBubble,
         ]}
         showsVerticalScrollIndicator={false}
       >
@@ -855,9 +854,10 @@ export function HomeScreen({ onAskCuTit, onOpenRoute, showBubble = true, onDismi
       </ScrollView>
 
       {/* Bong bóng nhắc của Bé Cu Tít */}
-      {showBubble && bubbleVisible && (
+      {bubble && (
         <BubbleIntro
-          onClose={() => { setBubbleVisible(false); onDismissBubble?.(); }}
+          reminder={bubble === 'reminder'}
+          onClose={() => onDismissBubble?.()}
           onAsk={onAskCuTit}
         />
       )}
