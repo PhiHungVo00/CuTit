@@ -49,6 +49,7 @@ jest.mock('../src/more/deviceSettings', () => ({
   useDeviceSettings: () => ({ dailyGoal: 10 }), useReduceMotion: () => true,
 }));
 jest.mock('../src/ui/CuIcon', () => ({ CuIcon: 'CuIcon' }));
+jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }) }));
 jest.mock('../src/more/MoreParts', () => ({ MoreIcon: 'MoreIcon' }));
 jest.mock('../src/more/DailyGoalPage', () => ({
   DailyGoalPage: ({ onBack }: { onBack(): void }) => require('react').createElement('Pressable', {
@@ -65,7 +66,7 @@ const record = { best: 1, times: 1, at: '2026-12-28T00:00:00Z' };
 
 function render(open = jest.fn()) {
   let tree!: ReactTestRenderer;
-  act(() => { tree = create(<HomeScreen onOpenRoute={open} showBubble={false} />); });
+  act(() => { tree = create(<HomeScreen onOpenRoute={open} />); });
   const press = (testID: string) => {
     const node = tree.root.findAllByType('Pressable' as never).find(n => n.props.testID === testID);
     expect(node).toBeDefined();
@@ -95,6 +96,7 @@ test('real completion outranks a chapter pass; pass never invents completed less
   expect(homeLessonState(mockLearning, unit.id, a.id, b.id)).toBe('done');
   expect(homeLessonState(mockLearning, unit.id, b.id, b.id)).toBe('skipped');
   const { tree, press, texts, open } = render();
+  press('home-chapter-picker');
   press(`home-chapter-${unit.id}`);
   expect(tree.root.findAllByProps({ testID: `home-stop-${a.id}-done` }).length).toBeGreaterThan(0);
   expect(tree.root.findAllByProps({ testID: `home-stop-${b.id}-skipped` }).length).toBeGreaterThan(0);
@@ -144,6 +146,28 @@ test('listening item actually deferred is reported pending; traced letters are c
   expect(homeResume(mockLearning, tracing.id)).toEqual({ done: 1, total: tracing.exercises.length, pending: 0, tracing: true });
 });
 
+test('chapter sheet lists every chapter like Web and closes after a pick; a later lesson asks first', () => {
+  const { tree, press, open } = render();
+  expect(tree.root.findAllByProps({ testID: 'home-chapters-sheet' })).toHaveLength(0);
+  press('home-chapter-picker');
+  const rows = tree.root.findAllByType('Pressable' as never).filter(node => /^home-chapter-u/.test(node.props.testID ?? ''));
+  expect(rows).toHaveLength(course.units.filter(unit => unit.lessons.some(lesson => lessonSupported(lesson.id))).length);
+  const first = rows.find(node => node.props.testID === `home-chapter-${course.units[0]!.id}`)!;
+  expect(first.props.accessibilityLabel).toContain('currentChapter');
+  press(`home-chapter-${course.units[0]!.id}`);
+  expect(tree.root.findAllByProps({ testID: 'home-chapters-sheet' })).toHaveLength(0);
+
+  const later = starters[1]!;
+  press(`home-stop-${later.id}-open`);
+  expect(open).not.toHaveBeenCalled();
+  press('early-lesson-later');
+  expect(tree.root.findAllByProps({ testID: 'early-lesson' })).toHaveLength(0);
+  press(`home-stop-${later.id}-open`);
+  press('early-lesson-start');
+  expect(open).toHaveBeenCalledWith(`/bai-hoc/${later.id}`);
+  expect(mockAlert).not.toHaveBeenCalled();
+});
+
 test('More is an overlay; goal back reopens menu; progress and placement keep real routes', () => {
   const { tree, press, pressLabel, open } = render();
   press('home-more-open');
@@ -168,7 +192,7 @@ test('valid hydration triggers genuine freeze notice once and revokes it on owne
   expect(mockSettleHomeFreezes).not.toHaveBeenCalled();
   mockReady = true;
   mockSettleHomeFreezes.mockResolvedValueOnce(1);
-  await act(async () => { tree.update(<HomeScreen onOpenRoute={jest.fn()} showBubble={false} />); });
+  await act(async () => { tree.update(<HomeScreen onOpenRoute={jest.fn()} />); });
   expect(mockSettleHomeFreezes).toHaveBeenCalledTimes(1);
   expect(tree.root.findByProps({testID:'home-freeze-used'}).children.join('')).toContain('freezeUsed:{"n":1}');
   act(() => mockOwnerChange?.());

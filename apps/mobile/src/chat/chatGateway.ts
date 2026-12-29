@@ -26,7 +26,7 @@ import { readDeviceSettings } from '../more/deviceSettings';
 import { getSpeechPreferences } from '../audio/playSample';
 import { handleUpdateRequiredBody } from '../update/bridge';
 
-type Done = Extract<ChatEvent, { type: 'done' }>;
+export type Done = Extract<ChatEvent, { type: 'done' }>;
 type Owner = Pick<AuthUser, 'userId' | 'kind'>;
 const TURN_PATH = '/v1/chat/turn';
 const STALL_MS = 15_000;
@@ -49,6 +49,8 @@ export async function sendTurn(
     summary?: string;
     imageBase64?: string;
     uiAction?: UiAction;
+    /** 'call' = gọi theo lượt: gia sư trả lời văn nói ngắn. */
+    mode?: 'chat' | 'call';
   },
   onEvent: (event: ChatEvent) => void,
   signal: AbortSignal,
@@ -60,7 +62,8 @@ export async function sendTurn(
     correctionLevel: settings.correctionLevel,
     dialect: speech.dialect,
     explanationLanguage: getUiLanguage(),
-    supportedBlocks: AgentUIBlockType.options,
+    // Cuộc gọi chỉ đọc lời, không hiện thẻ tương tác.
+    ...(input.mode === 'call' ? {} : { supportedBlocks: AgentUIBlockType.options }),
   });
   if (!parsed.success)
     throw new GatewayRequestError('invalid-request', 'Tin nhắn không hợp lệ');
