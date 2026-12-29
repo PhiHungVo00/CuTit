@@ -52,14 +52,16 @@ export class AuthError extends Error {
   }
 }
 
+// Cùng chữ với `apps/mfe-learner/src/account/i18n.ts` của web.
+const GENERIC = { vi: 'Chưa làm được. Bạn thử lại sau nhé.', en: 'That did not work. Please try again later.' };
 const ERROR_BY_CODE: Record<string, { vi: string; en: string }> = {
-  invalid_credentials: { vi: 'Sai tên đăng nhập hoặc mật khẩu.', en: 'Wrong username or password.' },
-  username_taken: { vi: 'Tên đăng nhập đã được sử dụng.', en: 'That username is already taken.' },
-  weak_password: { vi: 'Mật khẩu quá yếu, hãy chọn mật khẩu mạnh hơn.', en: 'That password is too weak. Choose a stronger one.' },
-  rate_limited: { vi: 'Bạn thao tác quá nhanh, vui lòng thử lại sau.', en: 'Too many tries. Please try again later.' },
+  invalid_credentials: { vi: 'Tên đăng nhập hoặc mật khẩu không đúng.', en: 'The username or password is not correct.' },
+  username_taken: { vi: 'Tên đăng nhập này đã có người dùng. Hãy chọn tên khác.', en: 'This username is already taken. Please choose another.' },
+  weak_password: { vi: 'Mật khẩu này quá phổ biến hoặc trùng tên đăng nhập. Bạn hãy chọn mật khẩu khác.', en: 'This password is too common or matches your username. Please choose a different password.' },
+  rate_limited: { vi: 'Bạn thử hơi nhiều lần. Đợi một lát rồi thử lại nhé.', en: 'Too many tries. Wait a moment and try again.' },
   quota_exceeded: { vi: 'Bạn đã hết lượt sử dụng hôm nay.', en: 'You reached today’s limit.' },
-  account_locked: { vi: 'Tài khoản đang bị khóa.', en: 'This account is locked.' },
-  account_pending_deletion: { vi: 'Tài khoản đang chờ xóa.', en: 'This account is pending deletion.' },
+  account_locked: { vi: 'Tài khoản này đang bị khóa.', en: 'This account is locked.' },
+  account_pending_deletion: { vi: 'Tài khoản này đang chờ xóa. Hãy đăng nhập bằng tên đăng nhập hoặc khôi phục ở máy kia.', en: 'This account is waiting to be deleted. Sign in with the username, or restore it on the other device.' },
   account_deleted_local_cleanup: { vi: 'Máy chủ đã ghi nhận xóa tài khoản. Một phần dữ liệu trên máy chưa dọn được và vẫn bị khóa; không mở lại dữ liệu đó.', en: 'The server confirmed deletion. Some local data could not be removed and remains locked.' },
   account_deleted: { vi: 'Tài khoản đã bị xóa.', en: 'This account has been deleted.' },
   account_upgraded: { vi: 'Phiên khách đã được nâng cấp, hãy đăng nhập lại.', en: 'This guest session was upgraded. Please sign in again.' },
@@ -87,14 +89,14 @@ function toAuthError(err: unknown): AuthError {
     if (byCode) return new AuthError(en ? byCode.en : byCode.vi, { code, status: err.status, kind: err.kind });
     const kind = err.kind;
     if (kind === 'offline') {
-      return new AuthError(en ? 'No internet connection. Check and try again.' : 'Không có kết nối mạng. Hãy kiểm tra rồi thử lại.', {
+      return new AuthError(en ? 'No internet connection. Please try again when you are online.' : 'Không có kết nối mạng. Hãy thử lại khi có mạng.', {
         code,
         status: err.status,
         kind,
       });
     }
     if (kind === 'timeout') {
-      return new AuthError(en ? 'The server is slow to respond. Please try again.' : 'Máy chủ phản hồi chậm, vui lòng thử lại.', {
+      return new AuthError(en ? 'No internet connection. Please try again when you are online.' : 'Không có kết nối mạng. Hãy thử lại khi có mạng.', {
         code,
         status: err.status,
         kind,
@@ -108,7 +110,7 @@ function toAuthError(err: unknown): AuthError {
       });
     }
     if (kind === 'quota') {
-      return new AuthError(en ? 'Too many tries. Please try again later.' : 'Bạn thao tác quá nhanh, vui lòng thử lại sau.', {
+      return new AuthError(en ? 'Too many tries. Wait a moment and try again.' : 'Bạn thử hơi nhiều lần. Đợi một lát rồi thử lại nhé.', {
         code,
         status: err.status,
         kind,
@@ -122,20 +124,20 @@ function toAuthError(err: unknown): AuthError {
       });
     }
     if (kind === 'contract') {
-      return new AuthError(en ? 'Invalid server response.' : 'Phản hồi máy chủ không hợp lệ.', {
+      return new AuthError(en ? GENERIC.en : GENERIC.vi, {
         code,
         status: err.status,
         kind,
       });
     }
     if (kind === 'unavailable') {
-      return new AuthError(en ? 'Server is temporarily unavailable. Please try again later.' : 'Máy chủ tạm thời không khả dụng, vui lòng thử lại sau.', {
+      return new AuthError(en ? GENERIC.en : GENERIC.vi, {
         code,
         status: err.status,
         kind,
       });
     }
-    return new AuthError(en ? 'Server error. Please try again.' : 'Có lỗi máy chủ, vui lòng thử lại.', {
+    return new AuthError(en ? GENERIC.en : GENERIC.vi, {
       code,
       status: err.status,
       kind,
@@ -149,10 +151,7 @@ function toAuthError(err: unknown): AuthError {
       code: 'E_SECURE_STORAGE_RESET',
     });
   }
-  if (err instanceof Error && err.message) {
-    return new AuthError(en ? 'Something went wrong. Please try again.' : 'Có lỗi xảy ra, vui lòng thử lại.');
-  }
-  return new AuthError(en ? 'Something went wrong. Please try again.' : 'Có lỗi xảy ra, vui lòng thử lại.');
+  return new AuthError(en ? GENERIC.en : GENERIC.vi);
 }
 
 /** Cấu hình Gateway + kho phiên; gọi lại được khi đổi mạng/môi trường. */

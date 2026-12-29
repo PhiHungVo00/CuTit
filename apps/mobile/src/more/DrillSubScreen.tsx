@@ -209,7 +209,7 @@ function makeListen(content: PracticeContent, r: () => number, n: number, t: Tra
     return {
       key: `listen:tone:${answer}`,
       type: 'listen',
-      prompt: lang === 'en' ? t('qTone') : 'Nghe và chọn âm tiết bạn nghe được',
+      prompt: t('qTone'),
       speak: answer,
       options: makeOptions(answer, TONES, n, r),
       answer,
@@ -223,7 +223,7 @@ function makeListen(content: PracticeContent, r: () => number, n: number, t: Tra
   return {
     key: `listen:word:${e.id}`,
     type: 'listen',
-    prompt: lang === 'en' ? t('qWord') : 'Nghe và chọn từ bạn nghe được',
+    prompt: t('qWord'),
     speak: e.north,
     options: makeOptions(
       e.north,
@@ -430,13 +430,14 @@ function ChoiceView({
           </Pressable>
           <Pressable
             accessibilityRole="button"
+            accessibilityLabel={t('listenSlow')}
             onPress={() => void playSample(drill.speak!, { slow: true })}
             style={({ pressed }) => [
               styles.quietBtn,
               pressed && styles.pressedSoft,
             ]}
           >
-            <Text style={styles.quietBtnText}>{t('listenSlow')}</Text>
+            <Text style={styles.quietBtnText}>🐢</Text>
           </Pressable>
         </View>
       ) : null}
@@ -687,13 +688,14 @@ function RepeatView({
         </Pressable>
         <Pressable
           accessibilityRole="button"
+          accessibilityLabel={t('listenSlow')}
           onPress={() => void playSample(drill.text, { slow: true })}
           style={({ pressed }) => [
             styles.quietBtn,
             pressed && styles.pressedSoft,
           ]}
         >
-          <Text style={styles.quietBtnText}>{t('listenSlow')}</Text>
+          <Text style={styles.quietBtnText}>🐢</Text>
         </Pressable>
       </View>
       <Text style={styles.caption}>

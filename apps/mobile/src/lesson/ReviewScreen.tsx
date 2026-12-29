@@ -159,10 +159,9 @@ function CardReview({
         accessibilityRole="button"
         accessibilityLabel={t('listenCard')}
         onPress={() => { if (allowed()) void playSample(cur.front); }}
-        style={styles.quietFull}
+        style={[styles.quietFull, styles.listenFull]}
       >
         <SpeakerIcon size={20} color={theme.colors.ink} />
-        <Text style={styles.quietText}>{t('listenCard').split(' ')[0] === 'Listen' ? 'Listen' : 'Nghe'}</Text>
       </Pressable>
 
       {!flipped ? (
@@ -950,6 +949,10 @@ const styles = StyleSheet.create({
   },
   ctaFull: {
     width: '100%',
+  },
+  listenFull: {
+    borderColor: theme.colors.lineStrong,
+    backgroundColor: theme.colors.surface2,
   },
   quietFull: {
     width: '100%',

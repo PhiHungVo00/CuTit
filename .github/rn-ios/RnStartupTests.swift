@@ -42,17 +42,18 @@ final class RnStartupTests: XCTestCase {
   }
 
   private func finishIntroIfPresent() {
+    // Luồng thật như web: màn chào, rồi hướng dẫn, rồi bong bóng Cu Tít.
+    // Các lớp này lên sau thanh tab một nhịp (chờ đọc cờ trên máy).
     let bubble = app.buttons["bubble-dismiss"]
-    let hadBubble = bubble.exists && bubble.isHittable
-    if hadBubble { bubble.tap() }
-    // Luồng thật như Android: đóng bong bóng có thể mở WelcomeSheet, sau đó TourOverlay.
     let guest = introGuest()
-    if guest.exists || (hadBubble && guest.waitForExistence(timeout: 10)) {
-      tap(guest)
-      tap(introSkip())
-    } else if introSkip().exists {
-      tap(introSkip())
+    let skip = introSkip()
+    let deadline = Date().addingTimeInterval(10)
+    while Date() < deadline, !guest.exists, !skip.exists, !bubble.exists {
+      RunLoop.current.run(until: Date().addingTimeInterval(0.5))
     }
+    if guest.exists { tap(guest); require(skip) }
+    if skip.exists { tap(skip); _ = bubble.waitForExistence(timeout: 5) }
+    if bubble.exists && bubble.isHittable { bubble.tap() }
   }
 
   private func tabDiagnostics() -> String {
@@ -97,8 +98,9 @@ final class RnStartupTests: XCTestCase {
   }
 
   private func openProfile(captureStartupFailure: Bool = false, file: StaticString = #filePath, line: UInt = #line) {
-    require(element("tab-learn"), file: file, line: line)
+    // Màn chào che thanh tab trên iOS, nên đóng phần giới thiệu trước rồi mới tìm tab.
     finishIntroIfPresent()
+    require(element("tab-learn"), file: file, line: line)
     // Tab cố định, phải là nút native AX chạm được; không swipe nội dung hoặc tap tọa độ để bỏ qua.
     let profile = app.buttons["tab-profile"]
     let exists = profile.waitForExistence(timeout: 45)
@@ -536,7 +538,6 @@ final class RnStartupTests: XCTestCase {
     // Chỉ bật OSStatus Keychain và các boolean UIKit cố định, không log nội dung/secret.
     app.launchEnvironment["CUTIT_RN_SMOKE_AUTH_TRACE"] = "1"
     app.launch()
-    require(element("tab-learn"))
     XCTAssertEqual(app.state, .runningForeground)
 
     openLogin(captureStartupFailure: true)

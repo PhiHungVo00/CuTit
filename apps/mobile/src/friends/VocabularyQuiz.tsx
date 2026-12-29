@@ -30,6 +30,14 @@ export function VocabularyQuiz({ round, busy, submit }: VocabularyQuizProps) {
 
   return (
     <View style={styles.container}>
+      <View
+        testID="quiz-progress"
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+        style={styles.progress}
+      >
+        <View style={[styles.progressFill, { width: `${((i + 1) / round.questions.length) * 100}%` }]} />
+      </View>
       <Text
         accessibilityRole="header"
         accessibilityLiveRegion="polite"
@@ -117,10 +125,22 @@ const styles = StyleSheet.create({
   container: {
     gap: 10,
   },
+  progress: {
+    height: 6,
+    borderRadius: 8,
+    backgroundColor: theme.colors.line,
+    overflow: 'hidden',
+  },
+  progressFill: {
+    height: '100%',
+    borderRadius: 8,
+    backgroundColor: theme.colors.accent,
+  },
   prompt: {
     fontFamily: theme.fonts.display,
-    fontSize: 22,
-    lineHeight: 28,
+    fontSize: 25.6,
+    lineHeight: 32,
+    textAlign: 'center',
     color: theme.colors.ink,
     includeFontPadding: false,
   },
