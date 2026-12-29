@@ -131,7 +131,7 @@ export function FriendDiscovery({ client, only }: { client: SocialClient; only?:
           <h2 id="friend-requests-title" className="m-0">{t('requests')}</h2>
           <ul className="rows m-0 list-none p-0">
             {requests.map((r) => (
-              <Person key={r.id} id={r.id} name={r.from.displayName} note={t('wants')}>
+              <Person key={r.id} id={r.id} name={r.from.displayName} note={t('wants')} wide>
                 {marks[r.id] === 'accepted' ? (
                   <span role="status" className="caption">{t('accepted')}</span>
                 ) : (
@@ -182,17 +182,18 @@ export function FriendDiscovery({ client, only }: { client: SocialClient; only?:
   );
 }
 
-function Person({ id, name, note, children }: { id: string; name: string; note: string; children: ReactNode }) {
+/** `wide`: hàng có hai nút chữ, máy hẹp thì nút xuống dòng dưới thay vì bóp tên người */
+function Person({ id, name, note, wide = false, children }: { id: string; name: string; note: string; wide?: boolean; children: ReactNode }) {
   return (
-    <li className="row" style={{ flexWrap: 'nowrap' }}>
-      <div className="profile-meta" style={{ flex: 1 }}>
+    <li className="row" style={{ flexWrap: wide ? 'wrap' : 'nowrap' }}>
+      <div className="profile-meta" style={{ flex: wide ? '1 1 160px' : 1 }}>
         <AvatarCircle cls="avatar" name={name} />
         <div style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
           <h3 id={`p-${id}`}>{name}</h3>
           <p>{note}</p>
         </div>
       </div>
-      <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'flex-end', alignItems: 'center', gap: 8, flex: '0 1 auto' }}>{children}</div>
+      <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'flex-end', alignItems: 'center', gap: 8, flex: '0 1 auto', marginLeft: 'auto' }}>{children}</div>
     </li>
   );
 }
