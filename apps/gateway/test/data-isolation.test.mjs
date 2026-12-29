@@ -346,7 +346,7 @@ const CASES = [
   own('GET /v1/speech/voices', 200),
   own('POST /v1/practice/explain', 200, { body: () => ({ kind: 'choice', question: 'q', answer: 'a' }) }),
   own('POST /v1/practice/generate', 200, { body: () => ({ type: 'quiz' }) }),
-  own('POST /v1/practice/grade', 200, { body: () => ({ drillId: 'drill-1', userAnswer: 'x' }) }),
+  own('POST /v1/practice/grade', 200, { body: () => ({ drillId: 'quiz:w1', userAnswer: 'x' }) }),
   own('POST /v1/sentence/check', [200, 404], { body: () => ({ tokens: ['Tôi', 'ăn'] }) }),
   own('GET /v1/pitch/reference/:id', 200, { p: () => ({ id: 'ma' }) }),
   own('POST /v1/culture/ask', 200, { body: () => ({ question: 'Ngày Tết' }) }),
