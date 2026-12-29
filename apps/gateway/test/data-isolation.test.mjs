@@ -172,6 +172,8 @@ async function seed() {
   w.placement = randomUUID();
   ok(await send(w.b, 'POST', '/v1/placement/next', { sessionId: w.placement }));
   ok(await send(w.b, 'PUT', '/v1/me/avatar', { image: JPG.toString('base64'), chibi: '00000000' }));
+  // d đang mời b và nằm trong gợi ý của c: hai lối xem ảnh khi chưa là bạn
+  ok(await send(w.d, 'PUT', '/v1/me/avatar', { image: JPG.toString('base64') }));
 
   // hạn mức AI đã dùng hôm nay
   await db.insert(schema.aiUsage).values(['turn', 'llm', 'stt'].map((capability) => ({ userId: w.b.userId, usageDayUtc: quotaDay(), capability, units: 6 })));
@@ -390,6 +392,8 @@ const CASES = [
 
   // ===== bạn bè =====
   deny('GET /v1/friends/:id/avatar', { p: () => ({ id: w.bc }), owner: ['c', 200] }),
+  deny('GET /v1/friends/requests/:id/avatar', { p: () => ({ id: w.request }), owner: ['b', 200] }),
+  deny('GET /v1/friends/suggestions/:id/avatar', { prep: () => suggestedToC('Dung Bi Mat'), p: () => ({ id: w.suggestion }), owner: ['c', 200] }),
   deny('GET /v1/users/:id/avatar', { p: () => ({ id: w.b.userId }), owner: ['c', 200] }),
   deny('GET /v1/diligence/:id/avatar/:side', { p: () => ({ id: w.bc, side: 'peer' }), owner: ['c', 200] }),
   deny('PUT /v1/friends/:id/goal', { p: () => ({ id: w.bc }), body: () => ({ goalMinutes: 120 }), owner: ['b', 200] }),
@@ -478,6 +482,10 @@ const CASES = [
   // ===== hủy quan hệ =====
   deny('POST /v1/friends/requests/:id/accept', { p: () => ({ id: w.request }) }),
   deny('POST /v1/friends/requests/:id/decline', { p: () => ({ id: w.request }), owner: ['b', 200] }),
+  // chỉ người gửi rút được: lời mời mới của d, vì lời mời trước b vừa từ chối
+  deny('DELETE /v1/friends/requests/:id', {
+    prep: async () => { w.request = ok(await send(w.d, 'POST', '/v1/friends/requests', { handle: w.b.handle })).requestId; },
+    p: () => ({ id: w.request }), owner: ['d', 200] }),
   deny('DELETE /v1/friends/:id', { p: () => ({ id: w.bc }), owner: ['b', 200] }),
   deny('POST /v1/friends/suggestions/:id/invite', { prep: () => suggestedToC('Dung Bi Mat'), p: () => ({ id: w.suggestion }), owner: ['c', 200] }),
   deny('DELETE /v1/friends/suggestions/:id', { prep: () => suggestedToC('Em Ban An'), p: () => ({ id: w.suggestion }), owner: ['c', 200] }),
