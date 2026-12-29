@@ -60,7 +60,7 @@ App đọc cùng cấu hình qua Gateway như web: tắt tính năng, hạn mứ
 - Góp ý chưa đính kèm video: cần thêm phần chọn video ở mã native (mảng lõi).
 - Mất mạng giữa cuộc gọi trực tiếp thì cuộc gọi theo lượt mở mới, không mang theo lời thoại cũ.
 - Vạch mức tiếng khi gọi theo lượt là hiệu ứng, chưa theo độ to thật.
-- Mật khẩu: web hỏi gộp hay thay tiến độ khi đăng nhập, app chưa hỏi.
+- **Lỗi cần mảng lõi sửa (đọc mã, chưa chạy thử):** học thử rồi đăng nhập bằng mật khẩu vào tài khoản có sẵn. Web hỏi gộp hay thay tiến độ trước (`apps/mfe-learner/src/account/flows.ts`), app thì đăng nhập thẳng. `syncEngine.confirmedOwner` thấy chủ dữ liệu là khách cũ nên báo `sync-owner` và dừng đồng bộ. Đăng nhập Google không bị vì đã có hộp gộp. Cách sửa: hỏi trước ở `LoginScreen`, "thay" gọi `pullAndReplace` có sẵn, "gộp" cần thêm đường đổi chủ ở `syncEngine` như `mergeInto` của web.
 - `MainApplication.kt` có thêm phần đăng ký chữ nghiêng (mảng lõi lưu ý khi gộp). iOS chưa có, chữ nghiêng vẫn đứng.
 
 ## Kiểm và lưu ý
