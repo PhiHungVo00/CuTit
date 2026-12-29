@@ -1,4 +1,4 @@
-import { useRef, useState, type ComponentRef, type ReactNode, type Ref } from 'react';
+import { memo, useMemo, useRef, useState, type ComponentRef, type ReactNode, type Ref } from 'react';
 import {
   Platform,
   Pressable,
@@ -97,21 +97,41 @@ type FieldProps = TextInputProps & {
   trailing?: ReactNode;
 };
 
+/** Không vẽ lại khi màn cha đổi, nên không có lượt cập nhật nào chạm vào ô đang gõ. */
+const SteadyTextInput = memo(function SteadyTextInput({
+  inputRef,
+  ...props
+}: TextInputProps & { inputRef?: Ref<ComponentRef<typeof TextInput>> }) {
+  return <TextInput ref={inputRef} {...props} />;
+});
+
 /**
  * iOS: ô có `value` bị ghi đè bằng chữ cũ khi JS vẽ lại chậm hơn tay gõ, nên mất ký tự
- * (XCUITest gõ 43 ký tự, ô báo đủ 43 lần đổi nhưng chỉ còn một phần). Ô tự giữ chữ;
- * chỉ dựng lại khi màn chủ động đặt giá trị khác (gợi ý mật khẩu, xóa sau khi gửi).
+ * (XCUITest gõ 43 ký tự, ô báo đủ 43 lần đổi nhưng chỉ còn một phần). Ô tự giữ chữ, thuộc
+ * tính giữ nguyên suốt lúc gõ; chỉ dựng lại khi màn chủ động đặt giá trị khác (gợi ý mật
+ * khẩu, xóa sau khi gửi).
  */
 function AuthTextInput({
-  inputRef,
   value,
-  onChangeText,
   ...props
 }: TextInputProps & { inputRef?: Ref<ComponentRef<typeof TextInput>> }) {
   const typed = useRef<string[]>([value ?? '']);
   const mount = useRef({ epoch: 0, text: value ?? '' });
+  const latest = useRef(props);
+  latest.current = props;
+  const steady = useMemo(() => ({
+    onChangeText: (text: string) => {
+      typed.current.push(text);
+      latest.current.onChangeText?.(text);
+    },
+    onFocus: (event: Parameters<NonNullable<TextInputProps['onFocus']>>[0]) => latest.current.onFocus?.(event),
+    onBlur: (event: Parameters<NonNullable<TextInputProps['onBlur']>>[0]) => latest.current.onBlur?.(event),
+    onSubmitEditing: (event: Parameters<NonNullable<TextInputProps['onSubmitEditing']>>[0]) =>
+      latest.current.onSubmitEditing?.(event),
+  }), []);
   if (Platform.OS !== 'ios' || value === undefined) {
-    return <TextInput ref={inputRef} value={value} onChangeText={onChangeText} {...props} />;
+    const { inputRef, ...rest } = props;
+    return <TextInput ref={inputRef} value={value} {...rest} />;
   }
   // Các giá trị màn trả về muộn vẫn là chữ người dùng đã gõ, không phải lệnh đặt lại.
   const echo = typed.current.lastIndexOf(value);
@@ -121,19 +141,8 @@ function AuthTextInput({
     typed.current = [value];
     mount.current = { epoch: mount.current.epoch + 1, text: value };
   }
-  return (
-    <TextInput
-      key={mount.current.epoch}
-      ref={inputRef}
-      // Giữ nguyên suốt đời ô: đổi defaultValue theo từng phím sẽ ghi đè y như `value`.
-      defaultValue={mount.current.text}
-      onChangeText={text => {
-        typed.current.push(text);
-        onChangeText?.(text);
-      }}
-      {...props}
-    />
-  );
+  // Giữ nguyên defaultValue suốt đời ô: đổi nó theo từng phím sẽ ghi đè y như `value`.
+  return <SteadyTextInput key={mount.current.epoch} {...props} {...steady} defaultValue={mount.current.text} />;
 }
 
 export function AuthField({
@@ -146,26 +155,32 @@ export function AuthField({
   ...props
 }: FieldProps) {
   const [focused, setFocused] = useState(false);
+  // iOS: viền đổi theo focus/lỗi nằm ở khung ngoài để ô chữ không bị cập nhật lúc đang gõ.
+  const ownsText = Platform.OS === 'ios' && props.value !== undefined;
+  const frame = [
+    styles.input,
+    focused && styles.inputFocus,
+    error && styles.inputInvalid,
+  ];
+  const input = (
+    <AuthTextInput
+      inputRef={inputRef}
+      accessibilityLabel={label}
+      autoCapitalize="none"
+      autoCorrect={false}
+      spellCheck={false}
+      underlineColorAndroid="transparent"
+      {...props}
+      onFocus={() => setFocused(true)}
+      onBlur={() => setFocused(false)}
+      style={ownsText ? styles.steadyInput : frame}
+    />
+  );
   return (
     <View style={styles.field}>
       <Text style={styles.label}>{label}</Text>
       <View style={styles.row}>
-        <AuthTextInput
-          inputRef={inputRef}
-          accessibilityLabel={label}
-          autoCapitalize="none"
-          autoCorrect={false}
-          spellCheck={false}
-          underlineColorAndroid="transparent"
-          {...props}
-          onFocus={() => setFocused(true)}
-          onBlur={() => setFocused(false)}
-          style={[
-            styles.input,
-            focused && styles.inputFocus,
-            error && styles.inputInvalid,
-          ]}
-        />
+        {ownsText ? <View style={[frame, styles.steadyFrame]}>{input}</View> : input}
         {trailing}
       </View>
       {!error && hint ? (
@@ -348,6 +363,15 @@ const styles = StyleSheet.create({
     fontSize: 16,
     color: theme.colors.ink,
     includeFontPadding: false,
+  },
+  steadyFrame: { paddingHorizontal: 0, paddingVertical: 0 },
+  steadyInput: {
+    flex: 1,
+    paddingHorizontal: 13,
+    paddingVertical: 8,
+    fontFamily: fonts.sans,
+    fontSize: 16,
+    color: theme.colors.ink,
   },
   inputFocus: { borderColor: theme.colors.accentText },
   inputInvalid: {

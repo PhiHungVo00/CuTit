@@ -18,7 +18,8 @@ function Form() {
   const [value, setValue] = useState('');
   setFromScreen = setValue;
   latest = value;
-  return <AuthField label="Mật khẩu" testID="field" inputRef={attached} value={value} onChangeText={setValue} />;
+  return <AuthField label="Mật khẩu" testID="field" inputRef={attached} value={value} onChangeText={setValue}
+    hint={`Đã gõ ${value.length}`} />;
 }
 const input = () => renderer!.root.findAll(node => String(node.type) === 'TextInput')[0];
 
@@ -37,6 +38,18 @@ test('iOS không ghi đè chữ đang gõ khi màn vẽ lại chậm hơn tay g�
   expect(input().props.defaultValue).toBe('');
   // Ref ổn định chỉ được gọi lại khi ô bị gỡ/dựng lại; đang gõ thì không được.
   expect(attached).not.toHaveBeenCalled();
+});
+
+test('iOS không cập nhật thuộc tính nào của ô khi gõ, đổi gợi ý hay đổi focus', async () => {
+  mockOS = 'ios';
+  await act(async () => { renderer = create(<Form />); });
+  const before = input().props;
+  await act(async () => { before.onFocus({}); });
+  await act(async () => { before.onChangeText('a'); });
+  await act(async () => { before.onChangeText('ab'); });
+  expect(latest).toBe('ab');
+  expect(renderer!.root.findAll(node => node.props.children === 'Đã gõ 2').length).toBeGreaterThan(0);
+  expect(input().props).toBe(before);
 });
 
 test('iOS vẫn nhận giá trị do màn chủ động đặt hoặc xóa', async () => {
