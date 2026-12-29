@@ -1,5 +1,6 @@
 import type { Realtime, SocialRest as ApiSocialRest } from '@vietlearning/api-client/social';
 import type { ChatOutbox, SocialClient, SocialRest } from '@vietlearning/mfe-social';
+import { avatars } from './avatars';
 
 /**
  * Ánh xạ client có kiểu của api-client sang giao diện mà mfe-social dùng (`mfe-social/src/client/types.ts`).
@@ -33,7 +34,7 @@ export function adaptSocialClient({ rest, realtime, outbox, baseUrl }: AdapterDe
     createFriendRequest: (handle) => rest.sendFriendRequest(handle),
     respondFriendRequest: async (id, accept) => (accept ? (await rest.acceptFriendRequest(id)).id : void (await rest.declineFriendRequest(id))),
     cancelFriendRequest: (id) => rest.cancelFriendRequest(id),
-    personPhoto: async (of, signal) => (await import('@vietlearning/api-client/avatar')).friendAvatarUrl(of, signal),
+    personPhoto: async (of, signal) => (await avatars()).friendAvatarUrl(of, signal),
     listFriendSuggestions: () => rest.listFriendSuggestions(),
     inviteSuggestion: (id) => rest.inviteSuggestion(id),
     dismissSuggestion: (id) => rest.dismissSuggestion(id),
