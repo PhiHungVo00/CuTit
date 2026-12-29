@@ -141,7 +141,7 @@ test('chỉ có chữ cũng gửi được; thiếu/hỏng meta => 400 và khôn
   }
   assert.deepEqual(walk(t.dir), []);
   const saved = await t.db.select().from(schema.feedbackReports);
-  assert.deepEqual(saved.map((r) => r.appChannel).sort(), ['rn', null], 'ghi app đã gửi; app cũ không gửi thì để trống');
+  assert.deepEqual(saved.map((r) => r.appChannel).sort(), [null, 'rn'], 'ghi app đã gửi; app cũ không gửi thì để trống');
   await t.done();
 });
 
