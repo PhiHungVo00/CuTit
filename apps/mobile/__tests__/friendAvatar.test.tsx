@@ -99,6 +99,9 @@ test('only authorized pair endpoints; retry cannot change the owner, no cache', 
   expect(friendAvatarPath({ kind: 'own' })).toBe('/v1/me/avatar');
   expect(friendAvatarPath({ kind: 'friend', id: pairId })).toBe(`/v1/friends/${pairId}/avatar`);
   expect(friendAvatarPath({ kind: 'diligence', id: pairId, side: 'peer' })).toBe(`/v1/diligence/${pairId}/avatar/peer`);
+  expect(friendAvatarPath({ kind: 'request', id: pairId })).toBe(`/v1/friends/requests/${pairId}/avatar`);
+  expect(friendAvatarPath({ kind: 'suggestion', id: 'a'.repeat(32) })).toBe(`/v1/friends/suggestions/${'a'.repeat(32)}/avatar`);
+  expect(friendAvatarPath({ kind: 'suggestion', id: '../private' })).toBeNull();
   expect(friendAvatarPath({ kind: 'friend', id: '../private' })).toBeNull();
   const signal = new AbortController().signal;
   mockSend.mockImplementationOnce(async (_path, _method, _body, _signal, _accept, _retry, options) => {
@@ -191,6 +194,20 @@ test('background and session change immediately revoke; background completion ca
   appState('active');
   await flush();
   expect(mockSend).toHaveBeenCalledTimes(afterChange);
+});
+
+test('ảnh cạnh gợi ý đọc một lần: không đọc lại sau khi mời, vẫn mất khi đổi tài khoản', async () => {
+  await mount({ kind: 'suggestion', id: 'a'.repeat(32), name: 'Hoa', px: 76 });
+  expect(image()).toBeDefined();
+  const calls = mockSend.mock.calls.length;
+  act(() => jest.advanceTimersByTime(60_000));
+  appState('background');
+  appState('active');
+  await flush();
+  expect(image()).toBeDefined();
+  expect(mockSend).toHaveBeenCalledTimes(calls);
+  act(() => mockUserListeners.forEach(cb => cb()));
+  expect(image()).toBeUndefined();
 });
 
 test('changing friendship never renders old pair image; offline/error shows initial', async () => {

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { configureGateway } from '../dist/index.js';
-import { avatarUrl, forgetAvatars, removeAvatar, uploadAvatar } from '../dist/avatar.js';
+import { avatarUrl, forgetAvatars, friendAvatarUrl, removeAvatar, uploadAvatar } from '../dist/avatar.js';
 import { AUTH_STORAGE_KEY, getAuthSession, resetAuthSessionForTest } from '../dist/session.js';
 
 const id = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
@@ -87,4 +87,27 @@ test('chibi lưu cùng ảnh, ảnh tệp không kèm công thức, không gửi
   await assert.rejects(uploadAvatar(body, { userId: owner, chibi: '51421101' }));
   await assert.rejects(removeAvatar(owner));
   assert.equal(writes.length, 3);
+});
+
+test('ảnh cạnh lời mời và gợi ý: đọc theo mã trong danh sách, mã sai dạng không gọi mạng', async t => {
+  const me = id(21);
+  configureGateway({
+    storage: {
+      get: async key => key === AUTH_STORAGE_KEY ? JSON.stringify({ userId: me, kind: 'account', refreshToken: 'test-refresh-' + me }) : null,
+      set: async () => {}, remove: async () => {}
+    }
+  });
+  t.after(() => resetAuthSessionForTest());
+  const paths = [];
+  t.mock.method(globalThis, 'fetch', async url => {
+    if (url.endsWith('/v1/auth/refresh')) return Response.json({ userId: me, accessToken: 'token', refreshToken: 'test-refresh-' + me, expiresIn: 900 });
+    paths.push(url.slice(url.indexOf('/v1/')));
+    return new Response('image', { headers: { 'content-type': 'image/webp' } });
+  });
+  const { signal } = new AbortController();
+  const suggestion = 'a'.repeat(32);
+  assert.match(await friendAvatarUrl({ kind: 'request', id: id(5) }, signal), /^blob:/);
+  assert.match(await friendAvatarUrl({ kind: 'suggestion', id: suggestion }, signal), /^blob:/);
+  await assert.rejects(friendAvatarUrl({ kind: 'suggestion', id: '../../me' }, signal));
+  assert.deepEqual(paths, [`/v1/friends/requests/${id(5)}/avatar`, `/v1/friends/suggestions/${suggestion}/avatar`]);
 });

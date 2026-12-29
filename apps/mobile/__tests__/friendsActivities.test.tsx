@@ -38,6 +38,7 @@ jest.mock('react-native', () => ({
 jest.mock('react-native-svg', () => ({
   __esModule: true,
   default: 'Svg',
+  Circle: 'Circle',
   Line: 'Line',
   Path: 'Path',
 }));
@@ -599,13 +600,63 @@ describe('FriendsPanel gating', () => {
     });
     try {
       await flush();
-      const share = renderer.root.findAllByProps({ accessibilityLabel: 'Gửi link mời' })[0];
+      const share = renderer.root.findAllByProps({ testID: 'friend-share-invite' })[0];
       expect(share).toBeDefined();
       await act(async () => share.props.onPress());
       expect(Share.share).toHaveBeenCalledWith({ message: expect.stringContaining('https://app.becutit.me/moi/ABCD-EFGH') });
       const text = collectText(renderer);
+      expect(api.invite).not.toHaveBeenCalled(); // mã đang có thì dùng lại, link đã gửi không hỏng
       expect(text).not.toContain('Đã chép');
       expect(text).toContain('Gửi link mời');
+    } finally {
+      await act(async () => renderer.unmount());
+    }
+  });
+
+  it('mỗi người bạn một hàng gọn; ⋯ mới mở mục tiêu và Hủy kết bạn; nhiều bạn thì gập và lọc được', async () => {
+    const names = ['Hòa', 'Mai', 'Đạt', 'Nam', 'Tú', 'Lê', 'Ánh', 'Bình', 'Vy'];
+    const api = {
+      list: async () => ({
+        displayName: 'An',
+        invite: null,
+        maxFriends: 5,
+        friends: names.map((displayName, i) => ({
+          id: F1.slice(0, -1) + i,
+          displayName,
+          since: futureIso(-48),
+          questActive: i < 5,
+          quest: {
+            weekStart: '2026-12-21', weekEnd: '2026-12-27', goalMinutes: 60, totalMinutes: 30, completed: false, streakWeeks: 0,
+            members: [{ displayName: 'An', minutes: 20, me: true }, { displayName, minutes: 10, me: false }],
+          },
+        })),
+      }),
+      invite: jest.fn(),
+      accept: jest.fn(),
+      setGoal: jest.fn(),
+      remove: jest.fn(),
+    };
+    const count = jest.fn();
+    let renderer!: ReactTestRenderer;
+    await act(async () => {
+      renderer = create(<FriendsPanel api={api} messagingEnabled={false} onCount={count} />);
+    });
+    try {
+      await flush();
+      expect(count).toHaveBeenLastCalledWith(9);
+      let text = collectText(renderer);
+      expect(text).toContain('Bạn bè · 9');
+      expect(text).toContain('Tú');
+      expect(text).not.toContain('Bình');
+      expect(text).not.toContain('Hủy kết bạn');
+      await act(async () => renderer.root.findAllByProps({ accessibilityLabel: 'Tùy chọn với Hòa' })[0]!.props.onPress());
+      text = collectText(renderer);
+      expect(text).toContain('Còn 30 phút nữa là cả hai cùng đạt.');
+      expect(text).toContain('Hủy kết bạn');
+      await act(async () => renderer.root.findAllByProps({ testID: 'friends-filter' })[0]!.props.onChangeText('dat'));
+      text = collectText(renderer);
+      expect(text).toContain('Đạt');
+      expect(text).not.toContain('Mai');
     } finally {
       await act(async () => renderer.unmount());
     }
