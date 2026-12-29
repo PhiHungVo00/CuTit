@@ -21,7 +21,7 @@ test('Bạn bè sở hữu hộp thư; giữ link cũ, tìm cục bộ và Hồ 
       const entry = main.getByRole('link', { name: /Tin nhắn/i }).filter({ has: page.locator('svg') });
       await expect(entry).toHaveAttribute('href', '/tin-nhan');
       await expect(entry.locator('.dot')).toBeVisible({ timeout: 15_000 });
-      await expect(main.getByRole('link', { name: 'Tìm bạn và lời mời' })).toHaveAttribute('href', '/ban-be/tim');
+      await expect(main.getByRole('link', { name: 'Thêm bạn' })).toHaveAttribute('href', '/ban-be/tim');
       await entry.click();
       await expect(active).toHaveAttribute('href', '/ban-be');
       const search = main.getByRole('searchbox');
