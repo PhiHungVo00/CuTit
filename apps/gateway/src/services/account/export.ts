@@ -29,7 +29,7 @@ export const EXPORTED: Readonly<Record<string, (db: Reader, me: string) => Promi
       .where(eq(s.identities.userId, me)),
   refresh_tokens: (d, me) =>
     d
-      .select({ createdAt: s.refreshTokens.createdAt, lastUsedAt: s.refreshTokens.lastUsedAt, expiresAt: s.refreshTokens.expiresAt, revokedAt: s.refreshTokens.revokedAt })
+      .select({ createdAt: s.refreshTokens.createdAt, lastUsedAt: s.refreshTokens.lastUsedAt, expiresAt: s.refreshTokens.expiresAt, revokedAt: s.refreshTokens.revokedAt, appChannel: s.refreshTokens.appChannel, appBuild: s.refreshTokens.appBuild })
       .from(s.refreshTokens)
       .where(eq(s.refreshTokens.userId, me))
       .orderBy(asc(s.refreshTokens.createdAt)),

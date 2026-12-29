@@ -236,8 +236,15 @@
     {
       "idx": 33,
       "version": "7",
-      "when": 1798520400000,
-      "tag": "0033_friend_suggestions",
+      "when": 1798526400000,
+      "tag": "0033_session_app_version",
+      "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1798529400000,
+      "tag": "0034_friend_suggestions",
       "breakpoints": true
     }
   ]

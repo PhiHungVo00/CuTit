@@ -72,6 +72,7 @@ async function loadDetail(db: Db | Tx, id: string): Promise<AdminFeedbackDetail 
     createdAt: r.report.createdAt.toISOString(),
     doneAt: r.report.doneAt ? r.report.doneAt.toISOString() : null,
     context: r.report.context,
+    appChannel: r.report.appChannel,
     userIdShort: r.report.userId.slice(0, 8),
     accountPendingDeletion: r.deleteAt !== null,
     files: fs.map((f) => ({ id: f.id, media: f.media, contentType: f.contentType as AdminFeedbackDetail['files'][number]['contentType'], bytes: f.bytes, durationMs: f.durationMs, purged: f.purgedAt !== null })),

@@ -1,6 +1,7 @@
 import { and, asc, count, desc, eq, gte, inArray } from 'drizzle-orm';
 import type { FeedbackCreateMeta, FeedbackMedia, MyFeedback } from '@vietlearning/contracts/api';
 import { schema, type Db } from '../../db/client.js';
+import type { AppClient } from '../appVersion/updateGate.js';
 
 const { feedbackReports, feedbackFiles, feedbackEvents, users } = schema;
 const DAY_MS = 24 * 3600 * 1000;
@@ -35,7 +36,7 @@ export async function countRecent(db: Db, userId: string, now: Date): Promise<nu
  * Ghi góp ý + tệp trong MỘT transaction (chỉ gọi SAU khi mọi tệp đã ghi xong vào kho). Khóa dòng `users` rồi đếm lại:
  * hai yêu cầu song song của cùng một người không cùng lọt qua giới hạn ngày.
  */
-export async function createFeedback(db: Db, o: { id: string; userId: string; meta: FeedbackCreateMeta; files: NewFile[]; now: Date; perDay: number }): Promise<void> {
+export async function createFeedback(db: Db, o: { id: string; userId: string; meta: FeedbackCreateMeta; files: NewFile[]; now: Date; perDay: number; client?: AppClient | null }): Promise<void> {
   await db.transaction(async (tx) => {
     const [u] = await tx.select({ id: users.id }).from(users).where(eq(users.id, o.userId)).for('update');
     if (!u) throw Object.assign(new Error('Tài khoản không còn'), { statusCode: 401, code: 'account_deleted' });
@@ -50,6 +51,7 @@ export async function createFeedback(db: Db, o: { id: string; userId: string; me
       kind: o.meta.kind,
       body: o.meta.body,
       context: o.meta.context,
+      appChannel: o.client?.channel ?? null,
       createdAt: o.now,
       updatedAt: o.now
     });
