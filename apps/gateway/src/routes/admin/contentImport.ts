@@ -39,7 +39,7 @@ const contentTypes: Record<ContentImportFormat, string> = {
   txt: 'text/plain; charset=utf-8',
 };
 
-export const adminContentImportRoutes: FastifyPluginAsync<RouteDeps & { guard: Guard; uploads: ImportUploadLimiter }> = async (server, { settings, db, audit, blob, guard, clock, config, contentJobs, uploads }) => {
+export const adminContentImportRoutes: FastifyPluginAsync<RouteDeps & { guard: Guard; uploads: ImportUploadLimiter }> = async (server, { settings, db, audit, blob, guard, clock, config, contentLlm, contentJobs, uploads }) => {
   const edit = guard(['editor', 'reviewer']);
   const aiImportLimit = config.CONTENT_AI_IMPORT_PER_EDITOR_PER_DAY;
   async function aiImportQuotaReached(query: Db | Tx, userId: string, now: Date) {
@@ -99,6 +99,12 @@ export const adminContentImportRoutes: FastifyPluginAsync<RouteDeps & { guard: G
           if (!config.CONTENT_AI_IMPORT_ENABLED || !(await settings.enabled('aiImport'))) {
             part.file.resume();
             return reply.status(503).send({ error: 'ai_import_disabled' });
+          }
+          // Công tắc có thể bật dù Gateway chưa dựng được nguồn nhập AI.
+          // Không lưu tệp hay tiêu hao lượt khi không thể xử lý ngay từ đầu.
+          if (!contentLlm) {
+            part.file.resume();
+            return reply.status(503).send({ error: 'ai_unavailable' });
           }
           if (await aiImportQuotaReached(await db.get(), userId, clock())) {
             part.file.resume();
