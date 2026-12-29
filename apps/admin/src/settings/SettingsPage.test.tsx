@@ -189,6 +189,47 @@ describe('SettingsPage', () => {
     await waitFor(() => expect(update).toHaveBeenCalledWith({ GUEST_QUOTA_FACTOR: 0.25 }));
   });
 
+  it('shows independent actual configured capabilities and unknown older fields, without editable provider settings', async () => {
+    const data = AdminSettingsSchema.parse(base({ providers: {
+      mailConfigured: true, googleConfigured: false, tutorConfigured: false,
+      visionConfigured: true, sttConfigured: false, sttConsent4Configured: true,
+      learnerTtsConfigured: false, contentTtsConfigured: true,
+      liveConfigured: false, pushConfigured: false, turnConfigured: true
+      // AI import absent from an older response and not assumed false.
+    } }));
+    const { updateSettings } = renderPage(vi.fn().mockResolvedValue(data));
+    const provider = await screen.findByRole('region', { name: 'Cấu hình nhà cung cấp' });
+    const status = (name: string, expected: string) => {
+      const row = within(provider).getByText(name).closest('li')!;
+      expect(within(row).getByText(expected)).toBeTruthy();
+      expect(within(row).queryByRole('switch')).toBeNull();
+    };
+    status('Gia sư AI — văn bản', 'Chưa cấu hình');
+    status('Chép lời (STT)', 'Chưa cấu hình');
+    status('Chuỗi STT riêng cho đồng ý v4', 'Đã cấu hình');
+    status('Tạo âm thanh mới cho người học', 'Chưa cấu hình');
+    status('Tạo âm thanh khi soạn nội dung', 'Đã cấu hình');
+    status('Giao thông báo đẩy Android', 'Chưa cấu hình');
+    status('Máy chuyển tiếp cuộc gọi (TURN)', 'Đã cấu hình');
+    status('Nhập nội dung qua AI', 'Máy chủ chưa báo');
+    expect(within(provider).getByText(/không kiểm kết nối, hạn mức/)).toBeTruthy();
+    // The existing feature permit is separate from whether a provider is configured.
+    expect((screen.getByRole('switch', { name: 'Gia sư AI' }) as HTMLInputElement).checked).toBe(true);
+    expect(updateSettings).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'đổi' }));
+    expect(await screen.findByRole('region', { name: 'Provider configuration' })).toBeTruthy();
+    expect(screen.getByText('Dedicated consent-v4 STT chain')).toBeTruthy();
+    expect(screen.getByText('Not reported by this server')).toBeTruthy();
+  });
+
+  it('reports every provider as unknown on a legacy Gateway that did not send status metadata', async () => {
+    renderPage(vi.fn().mockResolvedValue(AdminSettingsSchema.parse(base())));
+    const provider = await screen.findByRole('region', { name: 'Cấu hình nhà cung cấp' });
+    expect(within(provider).getAllByText('Máy chủ chưa báo')).toHaveLength(12);
+    expect(within(provider).queryByText('Chưa cấu hình')).toBeNull();
+    expect(within(provider).queryByText('Đã cấu hình')).toBeNull();
+  });
+
   it('bỏ khóa ghi đè chưa biết khi đọc và từ chối khóa lạ, bật vượt env hoặc trần gọi dưới 2 khi ghi', () => {
     expect(AdminSettingsSchema.shape.overrides.parse({ liveCall: false, future: false })).toEqual({ liveCall: false });
     for (const body of [{ liveCall: false, future: false }, { googleSignIn: true }, { CALL_MAX_PARTICIPANTS: 1 }]) {
