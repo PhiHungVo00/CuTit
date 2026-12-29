@@ -8,9 +8,9 @@ import { FriendsPanel, type FriendsApi } from './FriendsPanel';
 
 /**
  * Màn Bạn bè (tab riêng): FriendsPanel + Cu Tít chào khi chưa có bạn nào. `api` để test tiêm bản giả.
- * `discovery` = lời mời và gợi ý, Host cắm từ mfe-social (hai MFE không import chéo).
+ * `requests`, `suggestions` = lời mời đến và gợi ý kết bạn, Host cắm từ mfe-social (hai MFE không import chéo).
  */
-export function FriendsScreen({ api, messagingEnabled, discovery }: { api?: FriendsApi; messagingEnabled?: boolean; discovery?: ReactNode }) {
+export function FriendsScreen({ api, messagingEnabled, requests, suggestions }: { api?: FriendsApi; messagingEnabled?: boolean; requests?: ReactNode; suggestions?: ReactNode }) {
   const t = useSettingsT();
   const unread = useChatUnread();
   return (
@@ -25,8 +25,8 @@ export function FriendsScreen({ api, messagingEnabled, discovery }: { api?: Frie
         )}
         <Link to="/ban-be/tim" className="quiet">{t('rowFindAndRequests')}</Link>
       </div>
-      {discovery}
-      <FriendsPanel api={api} messagingEnabled={messagingEnabled} />
+      {requests}
+      <FriendsPanel api={api} messagingEnabled={messagingEnabled} suggestions={suggestions} />
     </CuSocialScreen>
   );
 }

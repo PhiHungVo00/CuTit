@@ -1,10 +1,10 @@
-import { eq, inArray, sql } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import { FriendErrorCode, type FriendRequestCreateResponse } from '@vietlearning/contracts/api';
 import { FRIEND_SUGGESTIONS_MAX, SUGGESTION_GONE, type FriendSuggestion } from '@vietlearning/contracts/api/friend-suggestions';
 import { schema, type Db } from '../../db/client.js';
 import { GatewayError } from '../../pipeline/RequestPipeline.js';
 import { hmacHex } from '../auth/otp.js';
-import { chatEligibilityFields, classifyChatUser } from './eligibility.js';
+import { chatEligibleSql } from './eligibility.js';
 import { createSuggestedRequest, type RequestEnv } from './requests.js';
 
 /**
@@ -12,19 +12,20 @@ import { createSuggestedRequest, type RequestEnv } from './requests.js';
  * Xếp theo số bạn chung, rồi số nhóm chung (phép đếm thường, không phải thuật toán tự viết của mục 3 AGENTS.md).
  *
  * KHÔNG gợi ý: người lạ; người đã là bạn; hai bên chặn nhau; đã có lời mời (chờ, từ chối hoặc từng chấp nhận) giữa hai
- * người; người mình đã bỏ qua hay từng hủy kết bạn; người tắt "tìm thấy" hoặc tắt gợi ý; người không qua cổng chat.
- * Người tắt gợi ý cũng không làm cầu nối, nên danh sách bạn của họ không lộ qua số "bạn chung".
+ * người; một trong hai đã bỏ qua, chặn hay hủy kết bạn người kia; người tắt "tìm thấy" hoặc tắt gợi ý; người không qua cổng chat.
+ * Cầu nối cũng phải qua cổng chat và bật gợi ý: khách và người chưa có tên bạn bè chưa tới được công tắc nên không được
+ * dùng để nối, và danh sách bạn của người đã tắt không lộ qua số "bạn chung".
  * Trả về chỉ tên hiển thị + lý do; `id` là mã mờ gắn với NGƯỜI XEM, không phải id người dùng.
  */
 type Candidate = { userId: string; displayName: string; mutualFriends: number; sharedGroup: string | null };
 
-/** Lấy dư một ít vì cổng chat lọc thêm ở bước sau */
-const POOL = FRIEND_SUGGESTIONS_MAX * 3;
+/** Mời hay bỏ qua thì tìm rộng hơn danh sách đang hiện: thứ hạng có thể vừa đổi sau khi màn đã tải */
+const LOOKUP_MAX = 500;
 
 const gone = () => new GatewayError(404, SUGGESTION_GONE, 'Gợi ý này không còn nữa');
 const opaqueId = (key: string, viewer: string, userId: string) => hmacHex(key, `friend-suggestion:${viewer}:${userId}`).slice(0, 32);
 
-async function candidates(db: Db, me: string, now: Date): Promise<Candidate[]> {
+async function candidates(db: Db, me: string, now: Date, limit: number): Promise<Candidate[]> {
   const res = (await db.execute(sql`
     with friend as (
       select case when f.user_a = ${me}::uuid then f.user_b else f.user_a end as id
@@ -33,8 +34,8 @@ async function candidates(db: Db, me: string, now: Date): Promise<Candidate[]> {
     ), bridge as (
       select friend.id
       from friend
-      join users u on u.id = friend.id and u.delete_at is null and u.locked_at is null
       join social_profiles p on p.user_id = friend.id and p.suggestible
+      where ${chatEligibleSql(sql`friend.id`, now)}
     ), mutual as (
       select case when f.user_a = bridge.id then f.user_b else f.user_a end as id, count(*)::int as n
       from bridge
@@ -65,36 +66,37 @@ async function candidates(db: Db, me: string, now: Date): Promise<Candidate[]> {
         where r.status <> 'canceled'
           and ((r.from_user_id = ${me}::uuid and r.to_user_id = p.user_id) or (r.from_user_id = p.user_id and r.to_user_id = ${me}::uuid))
       )
-      and not exists (select 1 from friend_suggestion_dismissals d where d.user_id = ${me}::uuid and d.dismissed_id = p.user_id)
+      and not exists (
+        select 1 from friend_suggestion_dismissals d
+        where (d.user_id = ${me}::uuid and d.dismissed_id = p.user_id) or (d.user_id = p.user_id and d.dismissed_id = ${me}::uuid)
+      )
+      and ${chatEligibleSql(sql`p.user_id`, now)}
     order by coalesce(m.n, 0) desc, coalesce(g.n, 0) desc, p.user_id
-    limit ${POOL}
+    limit ${limit}
   `)) as unknown as Candidate[] | { rows: Candidate[] };
-  const pool = Array.isArray(res) ? res : res.rows; // postgres-js trả mảng, PGlite trả { rows }
-  if (!pool.length) return [];
-
-  // Cửa điều kiện duy nhất (eligibility.ts): khách, chưa đặt tên, bị khóa, chờ xóa đều rớt ở đây
-  const { users, socialProfiles } = schema;
-  const states = await db
-    .select({ id: users.id, ...chatEligibilityFields(db, now) })
-    .from(users)
-    .leftJoin(socialProfiles, eq(socialProfiles.userId, users.id))
-    .where(inArray(users.id, pool.map((c) => c.userId)));
-  const ok = new Set(states.filter((s) => classifyChatUser(s).ok).map((s) => s.id));
-  return pool.filter((c) => ok.has(c.userId)).slice(0, FRIEND_SUGGESTIONS_MAX);
+  return Array.isArray(res) ? res : res.rows; // postgres-js trả mảng, PGlite trả { rows }
 }
 
 export async function listSuggestions(db: Db, me: string, key: string, now: Date): Promise<FriendSuggestion[]> {
-  return (await candidates(db, me, now)).map(({ userId, ...shown }) => ({ id: opaqueId(key, me, userId), ...shown }));
+  return (await candidates(db, me, now, FRIEND_SUGGESTIONS_MAX)).map(({ userId, ...shown }) => ({ id: opaqueId(key, me, userId), ...shown }));
 }
 
 /** Tìm lại trong danh sách HIỆN TẠI: ai vừa chặn, tắt gợi ý hay đã được mời thì mã cũ hết tác dụng */
 async function resolve(db: Db, me: string, id: string, key: string, now: Date): Promise<string> {
-  const hit = (await candidates(db, me, now)).find((c) => opaqueId(key, me, c.userId) === id);
+  const hit = (await candidates(db, me, now, LOOKUP_MAX)).find((c) => opaqueId(key, me, c.userId) === id);
   if (!hit) throw gone();
   return hit.userId;
 }
 
+async function alreadyInvited(db: Db, me: string, id: string, key: string): Promise<boolean> {
+  const { friendRequests: r } = schema;
+  const sent = await db.select({ to: r.toUserId }).from(r).where(and(eq(r.fromUserId, me), eq(r.status, 'pending')));
+  return sent.some((s) => opaqueId(key, me, s.to) === id);
+}
+
 export async function inviteSuggestion(db: Db, me: string, id: string, key: string, env: RequestEnv): Promise<FriendRequestCreateResponse> {
+  // Lần trước đã gửi nhưng máy không nhận được câu trả lời (mạng yếu): bấm lại thì báo đã gửi, không báo "không còn"
+  if (await alreadyInvited(db, me, id, key)) return { status: 'pending' };
   const target = await resolve(db, me, id, key, env.now);
   try {
     return await createSuggestedRequest(db, me, target, env);

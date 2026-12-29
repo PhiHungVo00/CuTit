@@ -1,13 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { learnerStore } from '@vietlearning/state';
-import { FRIENDS_CHANGED_EVENT, FriendDiscovery, SuggestMeSwitch } from './Discovery';
+import { FRIENDS_CHANGED_EVENT, FriendDiscovery, friendsChanged, SuggestMeSwitch } from './Discovery';
 import { eligibleMe, fakeClient, ids } from '../test/fakeClient';
 import type { SocialRest } from '../client/types';
 
 const person = (n: number, over = {}) => ({ id: String(n).padStart(32, '0'), displayName: `Người ${n}`, mutualFriends: 2, sharedGroup: null, ...over });
 const request = (id: string, displayName: string) => ({ id, from: { displayName }, createdAt: '2026-12-29T09:00:00.000Z' });
-const show = (over: Partial<SocialRest> = {}, quiet = false) => render(<FriendDiscovery client={fakeClient({ me: async () => eligibleMe as never, ...over }).client} quiet={quiet} />);
+const show = (over: Partial<SocialRest> = {}, only?: 'requests' | 'suggestions') => render(<FriendDiscovery client={fakeClient({ me: async () => eligibleMe as never, ...over }).client} only={only} />);
 const row = (name: string) => within(screen.getByRole('heading', { name }).closest('li')!);
 
 afterEach(() => {
@@ -91,6 +91,15 @@ describe('Lời mời đến', () => {
     window.removeEventListener(FRIENDS_CHANGED_EVENT, changed);
   });
 
+  it('không có lời mời ⇒ nói rõ ở màn Thêm bạn; kết bạn ở chỗ khác trên màn ⇒ tải lại', async () => {
+    const list = vi.fn().mockResolvedValueOnce({ requests: [request(ids.c1, 'Minh')] }).mockResolvedValue({ requests: [] });
+    show({ listFriendRequests: list });
+    await screen.findByRole('heading', { name: 'Minh' });
+    friendsChanged('find');
+    expect(await screen.findByText('Chưa có lời mời nào.')).toBeTruthy();
+    expect(screen.queryByText('Minh')).toBeNull();
+  });
+
   it('lỗi tải ⇒ Thử lại; trên tab Bạn bè thì ẩn', async () => {
     const list = vi.fn().mockRejectedValueOnce({ kind: 'offline' }).mockResolvedValue({ requests: [request(ids.c1, 'Minh')] });
     show({ listFriendRequests: list });
@@ -98,7 +107,7 @@ describe('Lời mời đến', () => {
     expect(await screen.findByRole('heading', { name: 'Minh' })).toBeTruthy();
     cleanup();
     const failing = vi.fn().mockRejectedValue({ kind: 'offline' });
-    const { container } = show({ listFriendRequests: failing }, true);
+    const { container } = show({ listFriendRequests: failing }, 'requests');
     await waitFor(() => expect(failing).toHaveBeenCalled());
     await waitFor(() => expect(container.textContent).toBe(''));
   });
@@ -108,8 +117,9 @@ describe('Tab Bạn bè khi chưa đủ điều kiện', () => {
   it.each(['guest', 'no_handle', 'restricted', 'pending_deletion'])('%s ⇒ không gọi lời mời hay gợi ý', async (ineligible) => {
     const me = vi.fn(async () => ({ ...eligibleMe, ineligible }) as never);
     const list = vi.fn();
-    show({ me, listFriendRequests: list, listFriendSuggestions: list }, true);
-    await waitFor(() => expect(me).toHaveBeenCalled());
+    show({ me, listFriendRequests: list, listFriendSuggestions: list }, 'requests');
+    show({ me, listFriendRequests: list, listFriendSuggestions: list }, 'suggestions');
+    await waitFor(() => expect(me).toHaveBeenCalledTimes(2));
     await Promise.resolve();
     expect(list).not.toHaveBeenCalled();
   });

@@ -7,7 +7,7 @@ import { GatewayError } from '../../pipeline/RequestPipeline.js';
  * Dự án 4 (spec 5.2) — chặn người dùng. Chặn => xóa quan hệ bạn bè (nhiệm vụ tuần chung tính từ quan hệ nên mất theo)
  * + hủy lời mời đang chờ giữa hai người. Bỏ chặn KHÔNG tự kết bạn lại. Cả hai lệnh idempotent.
  */
-const { userBlocks, friendships, friendRequests, users } = schema;
+const { userBlocks, friendships, friendRequests, friendSuggestionDismissals, users } = schema;
 
 export const pair = (x: string, y: string): [string, string] => (x < y ? [x, y] : [y, x]);
 export type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
@@ -20,6 +20,14 @@ export async function lockUsers(tx: Tx, x: string, y: string): Promise<void> {
   await tx.select({ id: users.id }).from(users).where(inArray(users.id, [x, y])).orderBy(users.id).for('no key update');
 }
 
+/**
+ * Người vừa hủy kết bạn hay chặn ai thì hai người không còn được gợi ý cho nhau (`suggestions.ts` xét cả hai chiều), kể cả
+ * sau khi bỏ chặn. Chỉ ghi ở phía người làm: phía kia tải dữ liệu của mình sẽ không thấy dấu vết là bị chặn hay bị hủy.
+ */
+export async function stopSuggesting(tx: Tx, actorId: string, otherId: string, now: Date): Promise<void> {
+  await tx.insert(friendSuggestionDismissals).values({ userId: actorId, dismissedId: otherId, createdAt: now }).onConflictDoNothing();
+}
+
 export async function blockUser(db: Db, blockerId: string, targetId: string, now: Date = new Date()): Promise<void> {
   if (blockerId === targetId) throw new GatewayError(400, ChatErrorCode.forbidden, 'Không chặn được chính mình');
   const [t] = await db.select({ id: users.id }).from(users).where(eq(users.id, targetId));
@@ -29,6 +37,7 @@ export async function blockUser(db: Db, blockerId: string, targetId: string, now
     await lockUsers(tx, blockerId, targetId);
     await tx.insert(userBlocks).values({ blockerId, blockedId: targetId, createdAt: now }).onConflictDoNothing();
     await tx.delete(friendships).where(and(eq(friendships.userA, a), eq(friendships.userB, b)));
+    await stopSuggesting(tx, blockerId, targetId, now);
     await tx
       .update(friendRequests)
       .set({ status: 'canceled', resolvedAt: now })
