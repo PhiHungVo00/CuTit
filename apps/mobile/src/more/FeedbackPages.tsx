@@ -296,7 +296,7 @@ export function FeedbackPage({ onBack, open, previousRoute }: SubRouteProps) {
                   ))}
                 </View>
               ) : null}
-              {canPickFeedbackPhoto ? (
+              {canPickFeedbackPhoto() ? (
                 <Pressable
                   testID="feedback-photo-add"
                   accessibilityRole="button"
