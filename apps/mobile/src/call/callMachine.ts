@@ -37,6 +37,8 @@ export type CallAction =
   | { type: 'CAMERA_ON' }
   | { type: 'HEARD'; text: string }
   | { type: 'NO_SPEECH' }
+  /** An uncommitted speech-derived turn lost its exact owner/consent proof. */
+  | { type: 'DISCARD_SPEECH' }
   | { type: 'SEND_TYPED'; text: string }
   | { type: 'THOUGHT' }
   | { type: 'SPOKEN' }
@@ -58,6 +60,7 @@ const waitForLearner = (s: CallState): CallState => ({ ...s, phase: s.input === 
 export function callReducer(s: CallState, a: CallAction): CallState {
   if (s.phase === 'ended') return s;
   if (a.type === 'HANG_UP') return { ...s, phase: 'ended', reason: 'hangup' };
+  if (a.type === 'DISCARD_SPEECH') return s.phase === 'idle' || s.phase === 'speaking' ? s : { ...s, phase: 'paused', pendingText: null, error: null, retry: false };
   // Bật/tắt camera không phụ thuộc lượt nói
   if (a.type === 'CAMERA_ON') return s.phase === 'idle' ? s : { ...s, video: true, cameraNote: null };
   if (a.type === 'CAMERA_OFF') return s.video ? { ...s, video: false, cameraNote: a.reason } : s;

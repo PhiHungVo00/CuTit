@@ -49,6 +49,9 @@ export interface EngineDeps {
   resumeSync?(): void;
   getPath(): string;
   onRequirementCleared?(): void;
+  /** Required for native install: verify exact owner-bound durable local
+   * state first; a browser fallback never claims that proof. */
+  prepareInstall?(): Promise<{isCurrent():boolean;verify():Promise<boolean>}|null>;
 }
 
 export type CheckResult =
@@ -387,6 +390,19 @@ export function createEngine(deps: EngineDeps): Engine {
       }
       if (await driver.canInstall() !== true) { await permissionCard(t); return; }
       if (transfer !== t || busy() || (deps.isAppActive && !deps.isAppActive())) return;
+      const proof = await deps.prepareInstall?.();
+      if(transfer!==t)return;
+      // Never provide a bypass into a browser install when durable local
+      // preservation itself failed. Existing retry card remains available.
+      if(!proof?.isCurrent()) { failApk(null); return; }
+      if(!(await sameFresh(t))||!(await refreshVerified(t))||!proof.isCurrent()) {
+        if(transfer===t)failApk(null);
+        return;
+      }
+      if (await driver.canInstall() !== true) { await permissionCard(t); return; }
+      if(!await proof.verify()) { if(transfer===t)failApk(null); return; }
+      if (transfer!==t || busy() || (deps.isAppActive&&!deps.isAppActive())) return;
+      if(!proof.isCurrent()) { failApk(null); return; }
       // Only the native verifier and OS installer may accept the APK. 'launched' is
       // not an installed version; never mutate the installed build or user's data.
       t.phase = 'installing';

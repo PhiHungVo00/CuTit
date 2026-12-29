@@ -6,6 +6,7 @@ const KEY_B = 'b'.repeat(64);
 const KEY_C = 'c'.repeat(64);
 
 const mockStorage = new Map<string, string>();
+let mockNoopSpeech=false, mockSpeechReadFailed=false;
 const mockAlert = jest.fn();
 const mockRequest = jest.fn();
 const mockSessionInfo = jest.fn();
@@ -24,9 +25,9 @@ let mockActiveNative: typeof mockNative | undefined = mockNative;
 jest.mock('@react-native-async-storage/async-storage', () => ({
   __esModule: true,
   default: {
-    getItem: async (k: string) => mockStorage.get(k) ?? null,
+    getItem: async (k: string) => {if(mockSpeechReadFailed&&k==='cutit_rn_speech_preferences')throw Error('disk-read');return mockStorage.get(k) ?? null;},
     setItem: async (k: string, v: string) => {
-      mockStorage.set(k, v);
+      if (!(mockNoopSpeech&&k==='cutit_rn_speech_preferences')) mockStorage.set(k, v);
     },
   },
 }));
@@ -90,7 +91,7 @@ function packResponse(items: Record<string, unknown>, status = 200) {
 }
 
 beforeEach(() => {
-  mockStorage.clear();
+  mockStorage.clear();mockNoopSpeech=false;mockSpeechReadFailed=false;
   mockContentVersion = 0;
   mockActiveNative = mockNative;
   mockAlert.mockReset();
@@ -616,4 +617,26 @@ it('keeps standalone tones pack unversioned with an active release', async () =>
   expect(mockNative.play).toHaveBeenCalledWith(`${BASE}/audio/${KEY_A}.wav`, 1);
   expect(mockNative.speak).not.toHaveBeenCalled();
   expect(mockRequest).not.toHaveBeenCalled();
+});
+
+test('update proof verifies real speech preferences and readback; changed no-op write or corrupt or failed disk blocks',async()=>{
+ const audio=loadAudio();await audio.getSpeechPreferences();
+ const initial=await audio.speechUpdateProof();expect(initial?.()).toBe(true);
+ audio.setSpeechPreferences({dialect:'north',speed:.75,voiceId:'vi-VN-Standard-B'});
+ const next=await audio.speechUpdateProof();expect(next?.()).toBe(true);expect(initial?.()).toBe(false);
+ const raw=mockStorage.get('cutit_rn_speech_preferences');
+ mockNoopSpeech=true;audio.setSpeechPreferences({dialect:'north',speed:1,voiceId:'vi-VN-Standard-B'});
+ expect(await audio.speechUpdateProof()).toBeNull();expect(mockStorage.get('cutit_rn_speech_preferences')).toBe(raw);
+ mockNoopSpeech=false;audio.setSpeechPreferences({dialect:'north',speed:1,voiceId:'vi-VN-Standard-B'});
+ expect((await audio.speechUpdateProof())?.()).toBe(true);
+ mockSpeechReadFailed=true;expect(await audio.speechUpdateProof()).toBeNull();mockSpeechReadFailed=false;
+ mockStorage.set('cutit_rn_speech_preferences','{broken');expect(await audio.speechUpdateProof()).toBeNull();
+});
+
+test('a failed initial speech read may show defaults but is not durable update proof',async()=>{
+ mockSpeechReadFailed=true;const audio=loadAudio();expect(await audio.getSpeechPreferences()).toMatchObject({dialect:'north',speed:1});
+ expect(await audio.speechUpdateProof()).toBeNull();
+ mockSpeechReadFailed=false;expect(await audio.speechUpdateProof()).toBeNull();
+ audio.setSpeechPreferences({dialect:'north',speed:1,voiceId:'vi-VN-Standard-A'});
+ expect((await audio.speechUpdateProof())?.()).toBe(true);
 });

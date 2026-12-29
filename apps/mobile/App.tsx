@@ -344,7 +344,7 @@ function AppContent() {
         return <PracticeScreen onOpenRoute={openRoute} />;
       case 'cu-tit':
         return <ChatScreen onRoleplay={() => openRoute('/nhap-vai')} onOpenRoute={openRoute}
-          capturePhoto={canPickStudyPhoto ? signal => pickStudyPhoto(true, signal) : undefined}
+          capturePhoto={canPickStudyPhoto ? (signal, access) => pickStudyPhoto(true, signal, access) : undefined}
           onPhotoStudy={canPickStudyPhoto ? () => setPhotoStudy(true) : undefined}
           onCall={video => openRoute(`/goi-thoai?video=${video ? 1 : 0}`)} />;
       case 'ban-be':

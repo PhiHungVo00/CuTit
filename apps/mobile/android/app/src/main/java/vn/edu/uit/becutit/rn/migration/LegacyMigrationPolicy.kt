@@ -11,7 +11,7 @@ internal object LegacyMigrationPolicy {
         "becutit.learner", "becutit.progress", "becutit.device", "becutit.sync",
         "becutit.welcome", "becutit.learner-tour", "becutit.theme", "becutit.toneGym",
     )
-    private val deviceOnlyKeys = setOf("becutit.device", "becutit.theme", "becutit.welcome", "becutit.learner-tour")
+    val deviceOnlyKeys = setOf("becutit.device", "becutit.theme", "becutit.welcome", "becutit.learner-tour")
     // This entire namespace lacks an immutable owner. Count names only, never values.
     const val DRAFT_PREFIX = "cutit:phien-do:v1:"
     const val MAX_RETAINED_DRAFT_COUNT = Int.MAX_VALUE
@@ -37,6 +37,15 @@ internal object LegacyMigrationPolicy {
     // Unowned draft counts are not raw owner-sensitive source keys and do not prevent auth-only.
     fun pristineAuthOnly(keys: Collection<String>, syncAbsent: Boolean, retainedSocial: Boolean, retainedChat: Boolean) =
         syncAbsent && !retainedSocial && !retainedChat && keys.all { it in deviceOnlyKeys }
+
+    // No authenticated owner: device-only keys are safe to leave opaque in the original
+    // WebView. Any learner/sync/tone data or retained private queue/history/draft must
+    // stay in the existing hold-for-recovery path, never be assigned a new owner.
+    fun ownerlessHasPrivate(ownerSensitive: Boolean, retainedSocial: Boolean, retainedChat: Boolean,
+                            retainedFeedback: Boolean, retainedDraftCount: Int): Boolean {
+        require(validRetainedDraftCount(retainedDraftCount.toLong()))
+        return ownerSensitive || retainedSocial || retainedChat || retainedFeedback || retainedDraftCount > 0
+    }
 
     // A receipt is written with the encrypted credential in the same secure-store commit. If it
     // survives a logout or a storage reset, no old plaintext credential can ever be reinstalled.

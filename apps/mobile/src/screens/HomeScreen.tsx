@@ -14,7 +14,8 @@ import {
 } from 'react-native';
 import Svg, { Circle, Line, Path } from 'react-native-svg';
 import { BadgeNotice } from '../lesson/BadgeNotice';
-import { dayKey, getDueCards, useLearningReady, useLearningState, type LearningState } from '../lesson/learningStore';
+import { useLessonDraftOwner } from '../lesson/lessonDraftOwner';
+import { dayKey, getDueCards, getOwnedLessonDrafts, useLearningReady, useLearningState, type LearningState } from '../lesson/learningStore';
 import { settleHomeFreezes } from '../sync/syncEngine';
 import { session } from '../auth/session';
 import { getContentVersion } from '../content/source';
@@ -287,7 +288,9 @@ export function HomeScreen({ onAskCuTit, onOpenRoute, bubble = null, onDismissBu
   const tp = pathMessages.useT();
   const tpf = pathFullMessages.useT();
   const lang = useUiLanguage();
-  const learning = useLearningState();
+  const rawLearning = useLearningState();
+  const draftOwner=useLessonDraftOwner(true);
+  const learning={...rawLearning,drafts:getOwnedLessonDrafts(draftOwner)};
   const learningReady = useLearningReady();
   const [freezeUsed, setFreezeUsed] = useState(0);
   // Equivalent to Web PathHome entry. Never show a notice before persisted

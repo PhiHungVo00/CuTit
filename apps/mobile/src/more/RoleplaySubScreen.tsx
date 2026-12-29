@@ -34,6 +34,7 @@ import { session, type AuthUser } from '../auth/session';
 import { handleUpdateRequiredBody } from '../update/bridge';
 import { chatFailure } from '../chat/chatFailure';
 import { chatOwner } from '../chat/chatGateway';
+import { openTurnContext } from '../chat/turnContext';
 import { appendRealChatTurn, listChatHistory, type HistoryThread } from '../chat/historyStore';
 import { ListenControls } from '../chat/ListenControls';
 import { SessionSummary } from '../chat/SessionSummary';
@@ -103,6 +104,9 @@ function streamRoleplayTurn(
     sessionId: string;
     scenarioId: string;
     targetDialect: 'north' | 'central' | 'south';
+    learnerLevel: number;
+    persona: string;
+    correctionLevel: 'gentle' | 'strict' | 'off';
     userText: string;
     history: ChatHistoryItem[];
   },
@@ -278,6 +282,7 @@ function RoleplaySession({
   const [ended, setEnded] = useState(false);
   const [xp, setXp] = useState<number>();
   const [learnerDialect, setLearnerDialect] = useState<Dialect>('north');
+  const dialectFromTurn = useRef(false);
   const turns = useRef(0);
   const endedRef = useRef(false);
   const seqRef = useRef(Math.max(0, ...(archived?.thread.messages.map(m => m.id) ?? [])));
@@ -289,7 +294,7 @@ function RoleplaySession({
 
   useEffect(() => {
     leaving.current = false;
-    void getSpeechPreferences().then(prefs => setLearnerDialect(prefs.dialect));
+    void getSpeechPreferences().then(prefs => { if (!leaving.current && !dialectFromTurn.current) setLearnerDialect(prefs.dialect); });
     const unsubscribe = session.onUserChange(event => {
       // Khách được tạo lười trong lượt đầu; không có hội thoại cũ để lộ.
       if (!boundOwner.current && event.reason === 'guest') return;
@@ -331,23 +336,32 @@ function RoleplaySession({
     setBusy(true);
     const controller = new AbortController();
     abortRef.current = controller;
+    let scope: ReturnType<typeof openTurnContext> | undefined;
 
     try {
       const owner = await chatOwner();
       if (leaving.current || controller.signal.aborted || session.blockedReason() ||
           boundOwner.current && !sameRoleplayOwner(boundOwner.current, owner)) return;
       boundOwner.current = owner;
-      const live = () => !leaving.current && !controller.signal.aborted &&
+      const captured = openTurnContext(owner, controller.signal);
+      scope = captured;
+      const live = () => !leaving.current && !captured.signal.aborted &&
         sameRoleplayOwner(boundOwner.current, owner) && !session.blockedReason();
-      let token = await session.getUserToken(owner);
+      const context = await captured.read(scenario.targetDialect);
+      await captured.assertCurrent();
+      if (!live()) return;
+      dialectFromTurn.current = true;
+      setLearnerDialect(context.targetDialect);
+      let token = await captured.token();
       let pendingCorrections: ChatCorrection[] = [];
-      const run = (tok: string) => {
+      const run = async (tok: string) => {
+        await captured.assertCurrent();
         pendingCorrections = [];
-        return streamRoleplayTurn(
+        const result = await streamRoleplayTurn(
           {
             sessionId,
             scenarioId: scenario.id,
-            targetDialect,
+            ...context,
             userText: text,
             history,
           },
@@ -365,19 +379,21 @@ function RoleplaySession({
               pendingCorrections.push(event.correction);
             }
           },
-          controller.signal,
+          captured.signal,
         );
+        await captured.assertCurrent();
+        return result;
       };
       let result: DoneEvent;
       try {
         result = await run(token);
       } catch (err) {
         if (
-          !controller.signal.aborted &&
+          !captured.signal.aborted &&
           err instanceof GatewayRequestError &&
           err.status === 401
         ) {
-          token = await session.getUserToken(owner, token);
+          token = await captured.token(token);
           result = await run(token);
         } else {
           throw err;
@@ -427,6 +443,7 @@ function RoleplaySession({
           .map(m => (m.id === userId ? { ...m, error: info.text } : m)),
       );
     } finally {
+      scope?.close();
       if (abortRef.current === controller) abortRef.current = null;
       if (!leaving.current) {
         setBusy(false);
@@ -635,7 +652,18 @@ export function RoleplaySubScreen({ open, onBack, route, scenarioId, lessonId }:
     () => getRoleplayScenarios().find(item => item.id === scenarioId) ?? null,
   );
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
-  const archiveId = !lessonId && route ? new URLSearchParams(route.split('?')[1] ?? '').get('cuoc') : null;
+  // Optional AI practice reached from a completed/retry offline dialogue.
+  // Only this exact new route may preselect one reviewed scenario; it is
+  // never a numbered lesson, and an invalid/mixed query must not open a
+  // different roleplay or accidentally restore another saved conversation.
+  const query = route?.includes('?') ? route.slice(route.indexOf('?') + 1) : '';
+  const params = new URLSearchParams(query);
+  const targeted = params.has('tinh-huong');
+  const targetScenario = targeted && !lessonId && !scenarioId && /^tinh-huong=sc[567]$/.test(query)
+    ? getRoleplayScenarios().find(item => item.id === params.get('tinh-huong') && item.reviewed === true)
+    : undefined;
+  const shownScenario = targeted ? targetScenario : scenario;
+  const archiveId = !targeted && !lessonId && route ? new URLSearchParams(route.split('?')[1] ?? '').get('cuoc') : null;
   const [archived, setArchived] = useState<{ thread: HistoryThread; owner: RoleplayOwner }>();
   const [archiveStatus, setArchiveStatus] = useState<'loading' | 'missing' | 'ready'>(archiveId ? 'loading' : 'ready');
   useEffect(() => {
@@ -703,15 +731,19 @@ export function RoleplaySubScreen({ open, onBack, route, scenarioId, lessonId }:
         </Pressable>
       </View>
 
-      {scenario ? (
+      {shownScenario ? (
         <RoleplaySession
-          key={archived?.thread.id ?? scenario.id}
-          scenario={scenario}
-          lessonId={archived ? undefined : lessonId}
-          archived={archived}
+          key={targeted ? `practice:${shownScenario.id}` : archived?.thread.id ?? shownScenario.id}
+          scenario={shownScenario}
+          lessonId={targeted || archived ? undefined : lessonId}
+          archived={targeted ? undefined : archived}
           onScrollEnd={animated => scrollRef.current?.scrollToEnd({ animated })}
-          onExit={lessonId || archived ? onBack : () => setScenario(null)}
+          onExit={targeted || lessonId || archived ? onBack : () => setScenario(null)}
         />
+      ) : targeted ? (
+        <Text style={styles.caption} accessibilityLiveRegion="polite">
+          {lang === 'en' ? 'This scenario is unavailable.' : 'Không mở được tình huống này.'}
+        </Text>
       ) : archiveId && archiveStatus !== 'ready' ? (
         <Text style={styles.caption} accessibilityLiveRegion="polite">{archiveStatus === 'loading'
           ? (lang === 'en' ? 'Opening chat history…' : 'Đang mở lịch sử trò chuyện…')

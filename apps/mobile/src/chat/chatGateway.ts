@@ -21,9 +21,10 @@ import {
 } from '@vietlearning/contracts/api/chat';
 import { TranscribeResponseSchema } from '@vietlearning/contracts/api/endpoints';
 import { session, type AuthUser } from '../auth/session';
+import { cameraCurrent, cameraDenied, cameraOwnerMatches, cameraToken, confirmCamera, rejectCamera, type CameraAccess } from './cameraConsent';
+import { confirmVoice, voiceCurrent, voiceDenied, voiceToken, rejectVoice, type VoiceAccess } from './voiceConsent';
 import { getUiLanguage } from '../i18n';
-import { readDeviceSettings } from '../more/deviceSettings';
-import { getSpeechPreferences } from '../audio/playSample';
+import { openTurnContext } from './turnContext';
 import { handleUpdateRequiredBody } from '../update/bridge';
 
 export type Done = Extract<ChatEvent, { type: 'done' }>;
@@ -54,32 +55,53 @@ export async function sendTurn(
   },
   onEvent: (event: ChatEvent) => void,
   signal: AbortSignal,
+  proof?: CameraAccess,
 ): Promise<Done> {
-  const [settings, speech] = await Promise.all([readDeviceSettings(), getSpeechPreferences()]);
-  const parsed = VoiceTurnRequestSchema.safeParse({
-    ...input,
-    persona: settings.persona,
-    correctionLevel: settings.correctionLevel,
-    dialect: speech.dialect,
-    explanationLanguage: getUiLanguage(),
-    // Cuộc gọi chỉ đọc lời, không hiện thẻ tương tác.
-    ...(input.mode === 'call' ? {} : { supportedBlocks: AgentUIBlockType.options }),
-  });
-  if (!parsed.success)
-    throw new GatewayRequestError('invalid-request', 'Tin nhắn không hợp lệ');
-
-  const token = await session.getUserToken(owner);
+  const scope = openTurnContext(owner, signal);
   try {
-    return await streamNative(parsed.data, token, onEvent, signal);
-  } catch (error) {
-    if (
-      signal.aborted ||
-      !(error instanceof GatewayRequestError) ||
-      error.status !== 401
-    )
-      throw error;
-    const refreshed = await session.getUserToken(owner, token);
-    return streamNative(parsed.data, refreshed, onEvent, signal);
+    const context = await scope.read();
+    const parsed = VoiceTurnRequestSchema.safeParse({
+      ...input,
+      ...context,
+      explanationLanguage: getUiLanguage(),
+      // Cuộc gọi chỉ đọc lời, không hiện thẻ tương tác.
+      ...(input.mode === 'call' ? {} : { supportedBlocks: AgentUIBlockType.options }),
+    });
+    if (!parsed.success)
+      throw new GatewayRequestError('invalid-request', 'Tin nhắn không hợp lệ');
+
+    const image = !!input.imageBase64;
+    const imageToken = async (rejected?: string) => {
+      await scope.assertCurrent();
+      if (!proof || !cameraOwnerMatches(owner, proof.owner) || !(await confirmCamera(proof, scope.signal))) throw cameraDenied();
+      const value = await cameraToken(proof, scope.signal, rejected);
+      await scope.assertCurrent();
+      return value;
+    };
+    const run = async (token: string) => {
+      await scope.assertCurrent();
+      if (image && !cameraCurrent(proof, scope.signal)) throw cameraDenied();
+      const result = await streamNative(parsed.data, token, onEvent, scope.signal);
+      await scope.assertCurrent();
+      return result;
+    };
+    const token = image ? await imageToken() : await scope.token();
+    try {
+      return await run(token);
+    } catch (error) {
+      if (image && error instanceof GatewayRequestError && error.code === 'camera_consent_required') rejectCamera(proof);
+      if (
+        scope.signal.aborted ||
+        !(error instanceof GatewayRequestError) ||
+        error.status !== 401
+      )
+        throw error;
+      // Retry only the exact frozen context for this same owner generation.
+      const refreshed = image ? await imageToken(token) : await scope.token(token);
+      return await run(refreshed);
+    }
+  } finally {
+    scope.close();
   }
 }
 
@@ -229,20 +251,29 @@ export function summarize(
   });
 }
 
-export async function transcribe(path: string, signal: AbortSignal) {
-  const owner = await chatOwner();
+export async function transcribe(path: string, signal: AbortSignal, access: VoiceAccess) {
+  if (!(await confirmVoice(access, signal))) throw voiceDenied();
   const body = new FormData();
   body.append('audio', {
     uri: path.startsWith('file:') ? path : `file://${path}`,
     name: 'cu-tit.wav',
     type: 'audio/wav',
   });
-  // Phiên bản nội dung đồng ý trong màn thu âm, cùng bản web gửi.
+  // The multipart version is not authorization. Before a token refresh/retry
+  // get a fresh same-owner server ACK; never send old audio as the next user.
   body.append('voiceConsent', '4');
-  return request('/v1/speech/transcribe', {
-    body,
-    signal,
-    schema: TranscribeResponseSchema,
-    getToken: rejected => session.getUserToken(owner, rejected),
-  });
+  try {
+    const value = await request('/v1/speech/transcribe', {
+      body, signal, schema: TranscribeResponseSchema,
+      getToken: async rejected => {
+        if (rejected && !(await confirmVoice(access, signal))) throw voiceDenied();
+        return voiceToken(access, signal, rejected);
+      },
+    });
+    if (!(await confirmVoice(access, signal)) || !voiceCurrent(access, signal)) throw voiceDenied();
+    return value;
+  } catch (error) {
+    if (error instanceof GatewayRequestError && error.code === 'voice_consent_required') rejectVoice(access);
+    throw error;
+  }
 }

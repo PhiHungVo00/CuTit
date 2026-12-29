@@ -2,7 +2,7 @@
  * Màn phiên bài học `/bai-hoc/:lessonId` — dựng khớp `_ref/01-bai-hoc-u0al1.png`
  * và bản web (`apps/mfe-path/src/screens/LessonScreen.tsx`, `lesson.css`).
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import {
   Image,
   Pressable,
@@ -11,7 +11,8 @@ import {
   Text,
   View,
 } from 'react-native';
-import { RoleplaySubScreen } from '../more/RoleplaySubScreen';
+import { OfflineDialogueRunner } from './OfflineDialogueRunner';
+import { reviewedDialogueForLesson } from './dialogueLesson';
 import { pathFullMessages } from '../i18n/lesson';
 import { useUiLanguage } from '../i18n';
 import { theme } from '../theme';
@@ -31,12 +32,15 @@ import {
 } from './contentData';
 import {
   completeLesson,
+  getLearningState,
   loadLessonDraft,
   saveLessonDraft,
   useLearningState,
+  useLearningReady,
 } from './learningStore';
 import { refKey, resumePending, type SessionState } from './lessonSession';
 import { SessionRunner, type SessionOutcome } from './SessionRunner';
+import { useLessonDraftOwner } from './lessonDraftOwner';
 import { DAILY_QUEST_PREVIEW } from './DailyQuestReview';
 import { BadgeNotice } from './BadgeNotice';
 import { EarnedMoment, isFirstXpOfDay } from './EarnedMoment';
@@ -171,8 +175,23 @@ export function LessonScreen({
   const t = pathFullMessages.useT();
   const lang = useUiLanguage();
   const learning = useLearningState();
+  const learningReady = useLearningReady();
   const found = findLesson(lessonId);
+  const dialogue = found ? reviewedDialogueForLesson(found.unit, found.lesson) : undefined;
+  const hiddenDialogue = Boolean(found?.lesson.roleplay && !dialogue);
+  const draftOwner=useLessonDraftOwner(false,hiddenDialogue?undefined:onBack);
   const [result, setResult] = useState<Finished | null>(null);
+  const [summaryShown, setSummaryShown] = useState(false);
+  const dialogueScroll = useRef<ComponentRef<typeof ScrollView>>(null);
+  const hiddenClosed = useRef(false);
+  // Exact Web release visibility: no opening an inactive/unreviewed dialogue
+  // by a saved/deep link, and no fallback to an online roleplay.
+  useEffect(() => {
+    if (hiddenDialogue && !hiddenClosed.current) {
+      hiddenClosed.current = true;
+      onBack();
+    }
+  }, [hiddenDialogue, onBack]);
   const [paused, setPaused] = useState<{
     pending: number;
     speak: number;
@@ -184,9 +203,10 @@ export function LessonScreen({
   const [round, setRound] = useState(0);
   const [ready, setReady] = useState(false);
   useEffect(() => {
+    if(!draftOwner||hiddenDialogue)return;
     let mounted = true;
-    void loadLessonDraft(lessonId).then(draft => {
-      if (!mounted) return;
+    void loadLessonDraft(lessonId,draftOwner).then(draft => {
+      if (!mounted||!draftOwner.current()) return;
       const lesson = findLesson(lessonId)?.lesson;
       if (draft && lesson && Array.isArray(draft.queue) &&
           withTeachCards(lesson).every((ref, slot) => refKey(ref) === draft.queue[slot]?.key)) {
@@ -200,7 +220,9 @@ export function LessonScreen({
       setReady(true);
     });
     return () => { mounted = false; };
-  }, [lessonId]);
+  }, [lessonId,draftOwner,hiddenDialogue]);
+
+  if (hiddenDialogue) return null;
 
   if (!found || !lessonSupported(found.lesson.id)) {
     return (
@@ -229,17 +251,71 @@ export function LessonScreen({
     );
   }
 
-  if (!ready) return null;
+  if (!ready||!draftOwner?.current()) return null;
 
   const { unit, lesson } = found;
   const unitTitle = lang === 'en' ? unit.titleEn : unit.title;
   const lessonTitle = lang === 'en' ? lesson.titleEn : lesson.title;
-  if (lesson.roleplay) {
-    return <RoleplaySubScreen lessonId={lessonId} scenarioId={lesson.roleplay} onBack={onBack} open={onOpen} />;
+  if (dialogue && !learningReady) return null;
+  if (dialogue && (!result || !summaryShown)) {
+    return (
+      <ScrollView
+        ref={dialogueScroll}
+        style={styles.root}
+        contentContainerStyle={[
+          styles.content,
+          { paddingTop: 14 + topInset, paddingBottom: 18 + bottomInset },
+        ]}
+        showsVerticalScrollIndicator={false}
+      >
+        <View style={styles.headShadow}>
+          <View style={styles.head}>
+            <View style={styles.headLeft}>
+              <View style={styles.eyebrowRow}>
+                <View style={styles.eyebrowMark} />
+                <Text style={styles.eyebrowText}>{unitTitle.toUpperCase()}</Text>
+              </View>
+              <Text accessibilityRole="header" style={styles.heroTitle}>{lessonTitle}</Text>
+            </View>
+            <LessonScene />
+          </View>
+        </View>
+        <OfflineDialogueRunner
+          key={`${lessonId}:${dialogue.id}`}
+          dialogue={dialogue}
+          owner={draftOwner}
+          onClose={onBack}
+          onDone={outcome => {
+            if (!draftOwner.current() || !learningReady) return false;
+            // Already a completed real end-ok branch scored by the shared A6
+            // engine. No online rank proof, no lesson progress from AI practice.
+            const streakBefore = currentStreak();
+            const firstXpToday = isFirstXpOfDay(learning.xpByDay);
+            const before = getLearningState().lessons[lessonId]?.times ?? 0;
+            const saved = completeLesson(lessonId, outcome, undefined, undefined, draftOwner);
+            // The existing store can return without mutating when the owner is
+            // stale/blocked. Do not display success unless the real local record advanced.
+            if (!draftOwner.current() || saved.xp <= 0 ||
+                getLearningState().lessons[lessonId]?.times !== before + 1) return false;
+            celebrateFinish(streakBefore);
+            setResult({ ...outcome, ...saved, firstXpToday });
+            return true;
+          }}
+          onSeeSummary={result ? () => { if (draftOwner.current()) setSummaryShown(true); } : undefined}
+          onPractice={id => {
+            if (draftOwner.current()) onOpen(`/nhap-vai?tinh-huong=${encodeURIComponent(id)}`);
+          }}
+          onRevealFeedback={() => {
+            if (draftOwner.current()) dialogueScroll.current?.scrollToEnd?.({ animated: true });
+          }}
+        />
+      </ScrollView>
+    );
   }
   const refs = withTeachCards(lesson);
 
   const handleFinish = (outcome: SessionOutcome, finalState: SessionState) => {
+    if(!draftOwner.current())return;
     // pending = 0 mà total = 0 và có câu bị bỏ: chưa câu nào được chấm, cũng không tính là xong.
     // (total = 0 mà không bỏ câu nào là bài chỉ có thẻ dạy / tô chữ: vẫn xong.)
     if (outcome.pending > 0 || (!outcome.total && outcome.skipped)) {
@@ -254,9 +330,11 @@ export function LessonScreen({
       ? { unitId: unit.id } : undefined;
     const streakBefore = currentStreak();
     const firstXpToday = isFirstXpOfDay(learning.xpByDay);
-    const saved = completeLesson(lessonId, outcome, undefined, quest);
-    celebrateFinish(streakBefore);
-    setResult({ ...outcome, ...saved, firstXpToday });
+    const saved = completeLesson(lessonId, outcome, undefined, quest,draftOwner);
+    if(draftOwner.current()){
+      celebrateFinish(streakBefore);
+      setResult({ ...outcome, ...saved, firstXpToday });
+    }
   };
 
   if (paused) {
@@ -274,6 +352,7 @@ export function LessonScreen({
           pending={paused.pending}
           speak={paused.speak}
           onResume={() => {
+            if(!draftOwner.current())return;
             setResumedState(resumePending(paused.state));
             setPaused(null);
             setRound(r => r + 1);
@@ -319,10 +398,11 @@ export function LessonScreen({
           seedKey={lessonId}
           pack={unit.id}
           ranked={{ kind: 'lesson', target: lessonId }}
+          draftOwner={draftOwner} draftKey={lessonId}
           title={lessonTitle}
           initialState={resumedState}
           onStateChange={draft => {
-            if (!draft.done || draft.pending.length > 0) saveLessonDraft(lessonId, draft);
+            if (!draft.done || draft.pending.length > 0) saveLessonDraft(lessonId, draft,draftOwner);
           }}
           onClose={onBack}
           onFinish={handleFinish}

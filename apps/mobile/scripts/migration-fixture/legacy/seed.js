@@ -45,6 +45,31 @@ async function seed(mode) {
   status.textContent='Seeding isolated fixture';
   try {
     if(location.origin !== 'https://localhost'||!window.Capacitor||typeof Capacitor.nativePromise!=='function')throw Error('origin or plugin');
+    if(['ownerless-device','ownerless-private','ownerless-draft','rich-owner'].includes(mode)){
+      const {auth,deviceOnly,rich,chat}=globalThis.__CUTIT_RICH_FIXTURE;
+      if(await Capacitor.nativePromise('Preferences','get',{key:'becutit.auth'}).then(r=>r.value!==null))throw Error('fixture must start without auth');
+      const withChat=mode==='ownerless-private'||mode==='rich-owner';
+      const values=mode==='ownerless-device'?deviceOnly:mode==='ownerless-draft'?Object.fromEntries(Object.entries(rich).filter(([key])=>key.startsWith('cutit:phien-do:v1:'))):rich;
+      // Exact bytes from actual old Web store operations; these are only synthetic fixture rows.
+      for(const [key,value] of Object.entries(values))localStorage.setItem(key,value);
+      if(withChat)await openDb('becutit.chat',db=>{
+        db.createObjectStore('conversations',{keyPath:'id'}).createIndex('byUpdated','updatedAt');
+        db.createObjectStore('messages',{keyPath:'id'}).createIndex('byConv',['conversationId','id']);
+      },db=>{
+        const tx=db.transaction(['conversations','messages'],'readwrite');
+        for(const name of ['conversations','messages'])for(const value of chat[name])tx.objectStore(name).put(value);
+        return tx;
+      });
+      if(mode==='rich-owner'){
+        await Capacitor.nativePromise('Preferences','set',{key:'becutit.auth',value:JSON.stringify(auth)});
+        if((await Capacitor.nativePromise('Preferences','get',{key:'becutit.auth'})).value!==JSON.stringify(auth))throw Error('actual native Preferences rich auth');
+      }
+      // This private fixture-only key contains synthetic expected values and no auth of any kind.
+      await Capacitor.nativePromise('Preferences','set',{key:'cutit.fixture.richExpected',value:JSON.stringify({values,chat:withChat?chat:null})});
+      status.textContent=`READY ${mode}`;
+      for(const button of document.querySelectorAll('button'))button.disabled=true;
+      return;
+    }
     const auth={userId:OWNER,refreshToken:TOKEN,recoveryCode:null,kind:'account',providers:[]};
     if(mode==='retained-cache'||mode==='auth-only'){
       // Old Web storage is not owner-scoped for these keys. Simulate an actual A session

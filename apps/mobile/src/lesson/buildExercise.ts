@@ -1,4 +1,5 @@
 import { lessonDialectEntry, localizeText, type Dialect } from '../../../../packages/content/src/dialects/dialectMap';
+import { dialogueContentVisible } from './dialogueLesson';
 import { lessonHonorificPair } from '../../../../packages/content/src/honorifics/HonorificInterpreter';
 /**
  * Dựng bài tập cụ thể từ `ExerciseRef` (port từ `packages/exercises/src/build.ts`
@@ -822,7 +823,7 @@ export function nextLessonAfter(
 ): Lesson | undefined {
   for (const unit of getCourse().units) {
     for (const lesson of unit.lessons) {
-      if (lessonSupported(lesson.id) && !lessonsDoneMap[lesson.id]) return lesson;
+      if (dialogueContentVisible(unit, lesson) && lessonSupported(lesson.id) && !lessonsDoneMap[lesson.id]) return lesson;
     }
   }
   return undefined;

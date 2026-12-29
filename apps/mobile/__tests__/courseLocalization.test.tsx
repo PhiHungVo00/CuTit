@@ -91,7 +91,9 @@ jest.mock('../src/sync/syncEngine', () => ({ settleHomeFreezes: async () => 0 })
 jest.mock('../src/auth/session', () => ({ session: { onUserChange: () => () => undefined } }));
 jest.mock('../src/lesson/BadgeNotice', () => ({ BadgeNotice: () => null }));
 jest.mock('../src/lesson/LessonIcons', () => ({ SpeakerIcon: 'SpeakerIcon' }));
+jest.mock('../src/lesson/lessonDraftOwner',()=>({useLessonDraftOwner:()=>undefined}));
 jest.mock('../src/lesson/learningStore', () => ({
+  getOwnedLessonDrafts:()=>{},
   dayKey: () => '2026-12-27',
   getDueCards: () => [],
   addCard: jest.fn(),

@@ -30,6 +30,9 @@ type RecorderState = 'idle' | 'recording' | 'done' | 'error';
 type NativeRecorder = {
   start(id: string, onStarted: () => void): Promise<PcmResult>;
   startWithSpeechEnd?(id: string, onStarted: () => void): Promise<PcmResult>;
+  /** iOS sentence-only opt-in. Preflight requests permission without capture. */
+  requestMicPermission?(): Promise<boolean>;
+  startWithSpeechEndAuthorized?(id:string,onStarted:()=>void):Promise<PcmResult>;
   stop(id: string): void;
   discard(path: string): void;
 };
@@ -52,7 +55,13 @@ const requestStop = (capture: Session) => {
   }
 };
 
-export function usePcmRecorder({ discardAfterUse = false, speechEndpoint = false } = {}): {
+export function usePcmRecorder({ discardAfterUse = false, speechEndpoint = false, beforeNativeStart,requireIOSPermissionProof=false }: {
+  discardAfterUse?: boolean;
+  speechEndpoint?: boolean;
+  /** Opt-in external-voice consent check after OS permission; local practice is unchanged. */
+  beforeNativeStart?: () => Promise<boolean>;
+  requireIOSPermissionProof?:boolean;
+} = {}): {
   state: RecorderState;
   result: PcmResult | null;
   error: string | null;
@@ -72,6 +81,8 @@ export function usePcmRecorder({ discardAfterUse = false, speechEndpoint = false
   const startRevision = useRef(0);
   const completed = useRef<{ native: NativeRecorder; recording: PcmResult } | null>(null);
   const mounted = useRef(true);
+  const permissionGuard = useRef(beforeNativeStart);
+  permissionGuard.current = beforeNativeStart;
   const discardRef = useRef(discardAfterUse);
   discardRef.current = discardAfterUse;
   const discardCompleted = useCallback((force = false) => {
@@ -132,11 +143,16 @@ export function usePcmRecorder({ discardAfterUse = false, speechEndpoint = false
       }
     };
 
+    const strictIOS=Platform.OS==='ios'&&requireIOSPermissionProof;
+    if(strictIOS&&(!native.requestMicPermission||!native.startWithSpeechEndAuthorized||!permissionGuard.current)){
+      fail(en?'This device can’t record audio in the app.':'Thiết bị này không hỗ trợ thu âm trong app.','unsupported');
+      return;
+    }
     let permission: string;
     try {
       permission = Platform.OS === 'android'
         ? await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.RECORD_AUDIO)
-        : PermissionsAndroid.RESULTS.GRANTED;
+        : strictIOS ? (await native.requestMicPermission!()?PermissionsAndroid.RESULTS.GRANTED:PermissionsAndroid.RESULTS.DENIED) : PermissionsAndroid.RESULTS.GRANTED;
     } catch {
       fail(en ? micDenied.en : micDenied.vi, 'permission-denied');
       return;
@@ -149,6 +165,17 @@ export function usePcmRecorder({ discardAfterUse = false, speechEndpoint = false
       return;
     }
 
+    // While the OS permission dialog was open, a remote revoke or owner
+    // change may have happened. Do not open the native microphone on stale proof.
+    if (permissionGuard.current) {
+      let allowed = false;
+      try { allowed = await permissionGuard.current(); } catch { /* fail closed */ }
+      if (active.current !== session) return;
+      if (!allowed) {
+        fail(en ? 'Couldn’t record. Please try again.' : 'Không thu âm được. Vui lòng thử lại.', 'failed');
+        return;
+      }
+    }
     session.releaseAudio = acquireAudio('record');
     await new Promise<void>(ready => {
       session.completion = (async () => {
@@ -157,7 +184,7 @@ export function usePcmRecorder({ discardAfterUse = false, speechEndpoint = false
             if (active.current === session) setState('recording');
             ready();
           };
-          const recording = speechEndpoint && native.startWithSpeechEnd
+          const recording = strictIOS ? await native.startWithSpeechEndAuthorized!(session.id,started) : speechEndpoint && native.startWithSpeechEnd
             ? await native.startWithSpeechEnd(session.id, started)
             : await native.start(session.id, started);
           if (active.current === session) {
@@ -187,7 +214,7 @@ export function usePcmRecorder({ discardAfterUse = false, speechEndpoint = false
         }
       })();
     });
-  }, [discardCompleted, speechEndpoint]);
+  }, [discardCompleted, speechEndpoint,requireIOSPermissionProof]);
 
   const stop = useCallback(async () => {
     const session = active.current;

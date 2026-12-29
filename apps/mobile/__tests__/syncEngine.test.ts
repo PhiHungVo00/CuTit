@@ -1,5 +1,6 @@
 import type * as Sync from '../src/sync/syncEngine';
 import type { PendingFreezeSpend } from '../src/lesson/learningStore';
+import type { ConsentAuthority, ConsentIntent } from '../src/sync/consentProvenance';
 
 const key = 'cutit_rn_sync_v1';
 const mockGet = jest.fn();
@@ -34,6 +35,12 @@ const mockRequest = jest.fn();
 const freshConsentDevice = () => ({ persona: 'tutor', correctionLevel: 'gentle', uiLanguage: 'vi',
   voiceConsent: false, cameraConsent: false, liveConsent: false, liveVideoConsent: false, dailyGoal: 10 });
 let mockConsentDevice = freshConsentDevice();
+let mockConsentIntents: ConsentIntent[] = [];
+let mockConsentAuthority: ConsentAuthority | undefined;
+const mockRetireConsent = jest.fn(async (ownerId: string, ids: ReadonlySet<string>) => {
+  mockConsentIntents = mockConsentIntents.filter(intent => intent.ownerId !== ownerId || !ids.has(intent.event.clientEventId));
+});
+
 const mockConsentApply = jest.fn(async (patch: Partial<ReturnType<typeof freshConsentDevice>>) => {
   mockConsentDevice = { ...mockConsentDevice, ...patch };
 });
@@ -76,6 +83,10 @@ jest.mock('../src/audio/playSample', () => {
 jest.mock('../src/more/deviceSettings', () => ({
   getDeviceSettings: () => mockConsentDevice,
   readDeviceSettings: async () => mockConsentDevice,
+  getDurableConsentIntents: () => mockConsentIntents,
+  registerConsentAuthority: (authority: ConsentAuthority) => { mockConsentAuthority = authority; },
+  retireDurableConsentIntents: (ownerId: string, ids: ReadonlySet<string>) => mockRetireConsent(ownerId,ids),
+
   applySyncedDeviceSettings: (patch: Partial<ReturnType<typeof freshConsentDevice>>) => mockConsentApply(patch),
   subscribeDeviceSettingsChanges: () => () => undefined,
 }));
@@ -97,8 +108,16 @@ function loadSync(): typeof Sync {
 beforeEach(() => {
   jest.clearAllMocks();
   mockConsentDevice = freshConsentDevice();
-  mockGet.mockResolvedValue(null);
-  mockSet.mockResolvedValue(undefined);
+  mockConsentIntents = [];
+  mockConsentAuthority = undefined;
+  mockRetireConsent.mockReset().mockImplementation(async (ownerId, ids) => {
+    mockConsentIntents = mockConsentIntents.filter(intent => intent.ownerId !== ownerId || !ids.has(intent.event.clientEventId));
+  });
+
+  // Default fixture models actual read-after-write durability; individual error tests still override it.
+  const disk=new Map<string,string>();
+  mockGet.mockImplementation(async(k:string)=>disk.get(k)??null);
+  mockSet.mockImplementation(async(k:string,v:string)=>{disk.set(k,v);});
   mockTokenInfo.mockResolvedValue({ userId: 'test', kind: 'guest' });
   mockLearning.mockResolvedValue(emptyLearning());
   mockApplySyncedLearningState.mockImplementation(applyMockLearning);
@@ -661,14 +680,21 @@ const allFlags = () => [mockConsentDevice.voiceConsent,mockConsentDevice.cameraC
 const grants = (pairs: string[][], at='2026-12-27T00:00:00.000Z') => pairs.map(([key,version])=>({ key, version, grantedAt: at }));
 const saveConsent = (consents: string[], events: unknown[] = [], failedEvents: unknown[] = []) => {
   const rec = savedOwner('test', events);
+  // Existing explicit-choice fixture events have their original matching durable provenance.
+  // Old-version/unproven grants are intentionally kept opaque.
+  const { readConsentIntent } = require('../src/sync/consentProvenance') as typeof import('../src/sync/consentProvenance');
+  mockConsentIntents = [...events,...failedEvents].flatMap(event => {
+    const intent = readConsentIntent({ ownerId:'test',event });
+    return intent ? [intent] : [];
+  });
   mockGet.mockResolvedValueOnce(JSON.stringify({...rec, shadow:{...rec.shadow,consents}, failedEvents}));
 };
 const consentResponse = (consents: ReturnType<typeof grants>, accepted: string[] = []) => {
   const res = responseFor('test', accepted);
   return {...res,snapshot:{...res.snapshot,consents}};
 };
-const revoke = { type:'consent.revoke',key:'voice',clientEventId:'11111111-1111-4111-8111-111111111111',at:'2026-12-28T00:01:00.000Z'};
-const grant = { type:'consent.grant',key:'voice',version:'4',clientEventId:'22222222-2222-4222-8222-222222222222',at:'2026-12-28T00:02:00.000Z'};
+const revoke = { type:'consent.revoke' as const,key:'voice',clientEventId:'11111111-1111-4111-8111-111111111111',at:'2026-12-28T00:01:00.000Z'};
+const grant = { type:'consent.grant' as const,key:'voice',version:'4',clientEventId:'22222222-2222-4222-8222-222222222222',at:'2026-12-28T00:02:00.000Z'};
 
 test('consent stale and unknown versions cannot activate flags', async () => {
   saveConsent([]);
@@ -721,6 +747,7 @@ test('consent explicit revoke during pull is not resurrected', async () => {
   saveConsent(['voice']);
   mockRequest.mockImplementationOnce(async ()=>{
     mockConsentDevice={...mockConsentDevice,voiceConsent:false};
+    mockConsentIntents.push({ownerId:'test',event:revoke});
     return consentResponse(grants([['voice','4']]));
   });
   mockRequest.mockImplementation(async (_url,options)=>consentResponse([],(options.body.events as { clientEventId: string }[]).map(e=>e.clientEventId)));
@@ -736,6 +763,7 @@ test('consent explicit current grant during empty pull remains queued from real 
   saveConsent([]);
   mockRequest.mockImplementationOnce(async ()=>{
     mockConsentDevice={...mockConsentDevice,voiceConsent:true};
+    mockConsentIntents.push({ownerId:'test',event:grant});
     return consentResponse([]);
   });
   mockRequest.mockImplementation(async (_url,options)=>consentResponse(grants([['voice','4']]),(options.body.events as { clientEventId: string }[]).map(e=>e.clientEventId)));
@@ -771,24 +799,26 @@ test('consent old-version acknowledgment cannot supersede an actual revoke', asy
   const oldGrant={...grant,version:'3'};
   mockConsentDevice={...mockConsentDevice,voiceConsent:true};
   saveConsent(['voice'],[oldGrant],[revoke]);
-  mockRequest.mockResolvedValueOnce(consentResponse(grants([['voice','4']]),[oldGrant.clientEventId]));
+  mockRequest.mockResolvedValueOnce(consentResponse(grants([['voice','4']])));
   const sync=loadSync();
   await expect(sync.flush({pull:true})).resolves.toBe(true);
   expect(allFlags()).toEqual([false,false,false,false]);
-  expect(lastRecord().failedEvents).toEqual([revoke]);
+  expect(lastRecord().failedEvents).toEqual([revoke,oldGrant]);
   expect(lastRecord().consentAcks?.voice).toBeUndefined();
-  expect(mockRequest.mock.calls.map(c=>c[1].body.events)).toEqual([[oldGrant]]);
+  expect(mockRequest.mock.calls.map(c=>c[1].body.events)).toEqual([[]]);
 });
 
 test('consent acknowledged revoke cannot be resurrected by a stale current-version snapshot or equal-time grant', async () => {
   const ambiguousGrant={...grant,at:revoke.at};
   saveConsent([], [revoke,ambiguousGrant]);
-  mockRequest.mockResolvedValueOnce(consentResponse(grants([['voice','4']]),[revoke.clientEventId,ambiguousGrant.clientEventId]));
+  mockRequest.mockResolvedValueOnce(consentResponse(grants([['voice','4']]),[revoke.clientEventId]));
   const sync=loadSync();
   await expect(sync.flush({pull:true})).resolves.toBe(true);
   expect(allFlags()).toEqual([false,false,false,false]);
   expect(lastRecord().consentAcks.voice).toEqual(revoke);
-  expect(mockRequest.mock.calls[0][1].body.events).toEqual([revoke,ambiguousGrant]);
+  // Same-time revoke wins before transport; keep the older/ambiguous proof opaque, never send it.
+  expect(mockRequest.mock.calls[0][1].body.events).toEqual([revoke]);
+  expect(lastRecord().failedEvents).toContainEqual(ambiguousGrant);
 });
 
 test('consent failed current grant is retained but cannot auto-enable a false flag without acknowledgment', async () => {
@@ -819,17 +849,84 @@ test('consent acknowledged intent is owner-bound and is discarded only on explic
   expect(lastRecord().consentAcks).toBeUndefined();
 });
 
+test('consent old boolean after remote-store/sync-store interruption never generates grants', async () => {
+  mockConsentDevice={...mockConsentDevice,voiceConsent:true,cameraConsent:true,liveConsent:true,liveVideoConsent:true};
+  saveConsent([]);
+  mockRequest.mockResolvedValueOnce(consentResponse([]));
+  const sync=loadSync();await expect(sync.flush({pull:true})).resolves.toBe(true);
+  expect(mockRequest.mock.calls.map(c=>c[1].body.events)).toEqual([[]]);
+  expect(allFlags()).toEqual([false,false,false,false]);
+});
+test('consent unproven old current-version grant is opaque; authentic current server row restores without replay', async () => {
+  const rec=savedOwner('test',[grant]);
+  mockGet.mockResolvedValueOnce(JSON.stringify(rec));
+  mockRequest.mockResolvedValueOnce(consentResponse(grants([['voice','4']],grant.at)));
+  const sync=loadSync();await expect(sync.flush({pull:true})).resolves.toBe(true);
+  expect(mockRequest.mock.calls.map(c=>c[1].body.events)).toEqual([[]]);
+  expect(lastRecord().failedEvents).toEqual([grant]);expect(allFlags()).toEqual([true,false,false,false]);
+});
+test('consent original explicit action retries same UUID/time and retires only after successful ACK and persisted shadow', async () => {
+  saveConsent([]);
+  mockConsentIntents=[{ownerId:'test',event:grant},{ownerId:'foreign',event:{...grant,clientEventId:'33333333-3333-4333-8333-333333333333'}}];
+  mockConsentDevice={...mockConsentDevice,voiceConsent:true};
+  mockRequest.mockRejectedValueOnce(new Error('offline'));
+  const sync=loadSync();await expect(sync.flush({pull:true})).resolves.toBe(false);
+  expect(lastRecord().outbox).toEqual([grant]);expect(mockRetireConsent).not.toHaveBeenCalled();
+  mockRequest.mockResolvedValueOnce(consentResponse(grants([['voice','4']],grant.at),[grant.clientEventId]));
+  await expect(sync.flush({pull:true})).resolves.toBe(true);
+  expect(mockRequest.mock.calls.map(c=>c[1].body.events)).toEqual([[grant],[grant]]);
+  expect(lastRecord().outbox).toEqual([]);
+  expect(mockConsentIntents).toEqual([{ownerId:'foreign',event:{...grant,clientEventId:'33333333-3333-4333-8333-333333333333'}}]);
+});
+test('consent recorded same-owner revoke remains exact and newer authenticated server grant may restore without new write', async () => {
+  const rec=savedOwner('test',[revoke]);
+  mockGet.mockResolvedValueOnce(JSON.stringify(rec));
+  mockRequest.mockResolvedValueOnce(consentResponse(grants([['voice','4']],grant.at),[revoke.clientEventId]));
+  const sync=loadSync();await expect(sync.flush({pull:true})).resolves.toBe(true);
+  expect(mockRequest.mock.calls.map(c=>c[1].body.events)).toEqual([[revoke]]);
+  expect(allFlags()).toEqual([true,false,false,false]);expect(lastRecord().consentAcks.voice).toEqual(revoke);
+});
+test('consent explicit authority captures original time, owner and invalidates after account changes', async () => {
+  saveConsent([]);
+  const sync=loadSync();
+  const at='2026-12-29T06:58:00.000Z';
+  expect(mockConsentAuthority).toBeTruthy();
+  const action=await mockConsentAuthority!([{key:'camera',allowed:true}],at);
+  expect(action?.intents[0]).toMatchObject({ownerId:'test',event:{type:'consent.grant',key:'camera',version:'2',at}});
+  expect(action?.intents[0].event.clientEventId).toMatch(/^[0-9a-f-]{36}$/i);
+  expect(await action!.isCurrent()).toBe(true);
+  mockTokenInfo.mockResolvedValue({userId:'other',kind:'account'});
+  expect(await action!.isCurrent()).toBe(false);
+  expect(mockRequest).not.toHaveBeenCalled();
+  expect(sync).toBeTruthy();
+});
+
 type LearningFixture = ReturnType<typeof emptyLearning>;
 const captureLearning = (initial: LearningFixture) => {
   let applied: LearningFixture | undefined;
   mockLearning.mockResolvedValue(initial);
   mockApplySyncedLearningState.mockImplementationOnce(async updater => {
-    applied = updater(initial) as LearningFixture;
+    applied = updater(await mockLearning()) as LearningFixture;
     mockLearning.mockResolvedValue(applied);
     return applied;
   });
   return () => applied;
 };
+/** Accurate local disk adapter for destructive replacement cases: archive
+ * readback/reset are intentional product gates, not acknowledged no-op mocks. */
+function enableArchiveFixture(){
+  const disk=new Map<string,string>();
+  mockGet.mockImplementation(async(k:string)=>disk.get(k)??null);
+  mockSet.mockImplementation(async(k:string,v:string)=>{disk.set(k,v);});
+  mockResetLearningState.mockImplementation(async()=>{
+    const next=emptyLearning();mockLearning.mockResolvedValue(next);disk.set('cutit_rn_learning_v1',JSON.stringify(next));
+  });
+  mockConsentApply.mockImplementation(async(patch)=>{
+    mockConsentDevice={...mockConsentDevice,...patch};
+    disk.set('cutit_rn_device_settings',JSON.stringify(mockConsentDevice));
+  });
+  return disk;
+}
 const progressResponse = (dailyGoal: 5|10|15|20|null, frozen: string[] = [], goalMet: string[] = [], accepted: string[] = []) => {
   const res = consentResponse([], accepted);
   return {...res,snapshot:{...res.snapshot,dayFlags:{frozen,goalMet},progressState:dailyGoal===null?null:{lessonsDone:0,freezes:1,dailyGoal}}};
@@ -875,6 +972,7 @@ test('progress same owner pulls actual server goal and unions frozen days and sy
   expect(mockRequest.mock.calls[0][1].body.events).toEqual([]);
 });
 test('progress explicit owner replacement takes only destination frozen days and actual daily goal', async () => {
+  enableArchiveFixture();
   mockConsentDevice={...mockConsentDevice,dailyGoal:20};
   const saved=savedOwner('owner-a',[]);
   mockGet.mockResolvedValueOnce(JSON.stringify({
@@ -981,6 +1079,7 @@ test('provenance same-owner snapshot retains exact known counts, partial coverag
   expect(mockRequest.mock.calls[0][1].body.events).toEqual([]);
 });
 test.each([true,false])('provenance explicit different owner clears prior local counts and quest dates; incoming history=%s', async (hasHistory) => {
+  enableArchiveFixture();
   const local={...emptyLearning(),lessonsDone:5,lessonsByDay:{'2026-12-24':2,'2026-12-26':3},
     lessonsByDaySince:'2026-12-24',lessonQuestDay:'2026-12-26',reviewedQuestDay:'2026-12-25',advancedQuestDay:'2026-12-26'};
   mockGet.mockResolvedValueOnce(JSON.stringify(savedOwner('owner-a',[])));
@@ -1003,6 +1102,7 @@ test.each([true,false])('provenance explicit different owner clears prior local 
   expect(mockRequest.mock.calls[0][1].body.events).toEqual([]);
 });
 test('provenance failed explicit owner switch never erases the known source ledger', async () => {
+  enableArchiveFixture();
   const local={...emptyLearning(),lessonsDone:3,lessonsByDay:{'2026-12-25':3},lessonQuestDay:'2026-12-25'};
   mockGet.mockResolvedValueOnce(JSON.stringify(savedOwner('owner-a',[])));
   mockLearning.mockResolvedValue(local);
@@ -1027,6 +1127,7 @@ test('provenance previous owner conflict cannot be reopened using a count covera
   expect(await mockLearning()).toMatchObject({lessonsByDaySince:'2026-12-25'});
 });
 test('provenance destination with real study activity but no per-day ledger is unknown, not fabricated zero', async () => {
+  enableArchiveFixture();
   const local={...emptyLearning(),lessonsByDay:{'2026-12-24':2}};
   mockGet.mockResolvedValueOnce(JSON.stringify(savedOwner('owner-a',[])));
   const observed=captureLearning(local);

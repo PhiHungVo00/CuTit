@@ -1,3 +1,6 @@
+import { sha256 } from '@noble/hashes/sha256';
+import { bytesToHex } from '@noble/hashes/utils';
+import { Buffer } from 'buffer';
 import { getContentVersion } from '../content/source';
 /**
  * Kho lưu tiến độ học và thẻ SM-2 trên thiết bị (AsyncStorage),
@@ -10,6 +13,10 @@ import { useEffect, useState, useSyncExternalStore } from 'react';
 import type { Dialect } from '../audio/playSample';
 import { getCourse, isIntroUnit, TONES, type ToneId } from './contentData';
 import type { SessionState } from './lessonSession';
+import type { LessonDraftOwner } from './lessonDraftOwner';
+import { DiligenceFinish } from '@vietlearning/contracts/api/verifiedXp';
+import type { ProofReceipt, ProofRun } from './verifiedProof';
+import { readOwnerDeletionMarker, type OwnerDeletionMarker } from '../auth/ownerDeletionMarker';
 
 const STORAGE_KEY = 'cutit_rn_learning_v1';
 const MAX_MISTAKES = 30;
@@ -108,6 +115,7 @@ export interface LearningState {
   toneWeek: ToneWeek | null;
   onboarding?: { goal: string; nativeLang: string; dialect: Dialect; level: number; skipIntro: boolean };
   lessonsDone: number;
+  /** Public/sync state never exposes owner drafts. Home uses getOwnedLessonDrafts. */
   drafts: Record<string, SessionState & { contentVersion?: number }>;
   freezes: number;
   frozenDays: string[];
@@ -424,6 +432,13 @@ export function streakWithFreezes(
 }
 
 let state: LearningState = initialState();
+// Existing untagged data stays opaque at its original disk field. Never assign
+// it to an account, expose it to Home, or silently erase it during a reset.
+let retainedUnownedDrafts: unknown = {};
+type OwnedDraft = SessionState & { contentVersion: number };
+type OwnerEnvelope = { version:1; ownerId:string; kind:'guest'|'account'; drafts:Record<string,OwnedDraft>; receipts:Record<string,ProofReceipt> };
+let ownedLessonDraftsRaw: unknown = { version:1, owners:{} };
+const deletedDraftOwners = new Set<string>();
 let hydrated = false;
 let hydrating: Promise<void> | null = null;
 const pendingMutations: Array<() => void> = [];
@@ -471,7 +486,7 @@ export async function applySyncedLearningState(
   await waitForLearningHydration();
   applyingRemote = true;
   try {
-    state = updater(state);
+    state = { ...updater(state), drafts: {} };
     updateBadges();
     for (const fn of listeners) fn();
     await writeSnapshot();
@@ -482,7 +497,7 @@ export async function applySyncedLearningState(
 
 /** Xóa toàn bộ tiến độ cục bộ (khi người dùng xóa tài khoản hoặc tài khoản bị xóa ở máy khác). */
 export async function resetLearningState(): Promise<void> {
-  await hydrate();
+  await waitForLearningHydration();
   pendingMutations.length = 0;
   state = initialState();
   await writeSnapshot();
@@ -495,7 +510,8 @@ let dirty = false;
 let writeVersion = 0;
 
 function writeSnapshot(): Promise<void> {
-  const snapshot = JSON.stringify(state);
+  const snapshot = JSON.stringify({ ...state, drafts: retainedUnownedDrafts,
+    ownedLessonDrafts: ownedLessonDraftsRaw });
   const version = ++writeVersion;
   dirty = true;
   const next = writing.then(async () => {
@@ -511,6 +527,44 @@ function writeSnapshot(): Promise<void> {
 export async function retryLearningSave(): Promise<void> {
   await writing;
   if (dirty) await writeSnapshot();
+}
+
+/** Update-only readback. Keep opaque draft envelopes inside this store; never
+ * export their bytes or normalize/rewrite an older snapshot just to permit install. */
+export async function learningUpdateProof(): Promise<(() => boolean) | null> {
+  try {
+    await waitForLearningHydration();
+    const queue = writing;
+    await queue;
+    const version = writeVersion;
+    const serialized = () => JSON.stringify({ ...state, drafts: retainedUnownedDrafts, ownedLessonDrafts: ownedLessonDraftsRaw });
+    const digest = (raw:string) => bytesToHex(sha256(Buffer.from(raw,'utf8')));
+    const expected = digest(serialized());
+    const untouched = digest(JSON.stringify({ ...initialState(), drafts: {}, ownedLessonDrafts: { version:1, owners:{} } }));
+    const current = () => hydrated && writing === queue && writeVersion === version && !dirty &&
+      !pendingMutations.length && digest(serialized()) === expected;
+    const raw = await AsyncStorage.getItem(STORAGE_KEY);
+    if (!current()) return null;
+    // Older valid snapshots may omit the subsequently added empty draft
+    // envelope or serialize fields in a different order. Compare their exact
+    // meaning without writing/normalizing them; preserve all opaque fields.
+    let matches = raw !== null && digest(raw) === expected;
+    if (!matches && raw !== null && version === 0) {
+      const disk = JSON.parse(raw) as Record<string,unknown>;
+      const canonical = (item:unknown) => JSON.stringify(item,(_,v)=>v&&typeof v==='object'&&!Array.isArray(v)
+        ?Object.fromEntries(Object.entries(v).sort(([a],[b])=>a<b?-1:a>b?1:0)):v);
+      if (isObj(disk)) {
+        const want=JSON.parse(serialized()) as Record<string,unknown>;
+        if (!Object.hasOwn(disk,'ownedLessonDrafts') && canonical(ownedLessonDraftsRaw)===canonical({version:1,owners:{}}))
+          delete want.ownedLessonDrafts;
+        // No field except the explicitly known missing empty envelope is skipped.
+        matches=canonical(disk)===canonical(want);
+      }
+    }
+    if (!matches && !(raw === null && version === 0 && expected === untouched)) return null;
+    if (await AsyncStorage.getItem(STORAGE_KEY)!==raw || !current()) return null;
+    return current;
+  } catch { return null; }
 }
 
 // Điều kiện huy hiệu & ngày "đã thuộc" như packages/state/src/badges.ts, tính từ tiến độ trên máy.
@@ -602,6 +656,8 @@ function hydrate(): Promise<void> {
       if (raw !== null) {
         const p: unknown = JSON.parse(raw);
         if (!isObj(p)) throw new Error('Invalid learning storage');
+        retainedUnownedDrafts = Object.hasOwn(p, 'drafts') ? p.drafts : {};
+        ownedLessonDraftsRaw = Object.hasOwn(p, 'ownedLessonDrafts') ? p.ownedLessonDrafts : { version:1, owners:{} };
         const nowIso = new Date().toISOString();
         const badgeMeta: Record<string, EarnedBadge> = {};
         let badges: string[] = [];
@@ -666,9 +722,7 @@ function hydrate(): Promise<void> {
             p.lessonsDone > 0
               ? Math.floor(p.lessonsDone)
               : 0,
-          drafts: isObj(p.drafts)
-            ? (p.drafts as Record<string, SessionState>)
-            : {},
+          drafts: {},
           freezes: Math.max(
             0,
             Math.min(
@@ -714,36 +768,238 @@ function hydrate(): Promise<void> {
   return hydrating;
 }
 
-export async function loadLessonDraft(lessonId: string): Promise<SessionState | undefined> {
-  await hydrate();
-  const draft = state.drafts[lessonId];
-  return draft && (draft.contentVersion ?? 0) === getContentVersion() ? draft : undefined;
+export function getRetainedUnownedDraftCount():number {
+  return isObj(retainedUnownedDrafts) ? Object.keys(retainedUnownedDrafts).length : 0;
 }
-
-export function saveLessonDraft(lessonId: string, draft: SessionState): void {
-  const contentVersion = getContentVersion();
-  runMutation(() => {
-    state = { ...state, drafts: { ...state.drafts, [lessonId]: { ...draft, contentVersion } } };
+function ownedRoot(raw:unknown = ownedLessonDraftsRaw): { version:1; owners:Record<string,unknown> } | null {
+  return isObj(raw) && raw.version === 1 && isObj(raw.owners) &&
+    Object.keys(raw).every(k => k === 'version' || k === 'owners')
+    ? {version:1,owners:raw.owners} : null;
+}
+const draftUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+function validDraftKey(key:string) {
+  return typeof key === 'string' && key.length > 0 && key.length <= 200 &&
+    !['__proto__','constructor','prototype'].includes(key);
+}
+function storedKey(scope:LessonDraftOwner, lessonId:string) { return scope.contentVersion + '/' + lessonId; }
+function isStoredDraft(value:unknown):value is OwnedDraft {
+  return isObj(value) && Number.isSafeInteger(value.contentVersion) && Number(value.contentVersion)>=0 &&
+    Array.isArray(value.queue) && value.queue.length <= 4000 &&
+    Number.isSafeInteger(value.pos) && Number(value.pos)>=0 && Number(value.pos)<=value.queue.length &&
+    typeof value.done==='boolean' && isObj(value.firstTry) &&
+    Array.isArray(value.skipped) && Array.isArray(value.pending) && Array.isArray(value.off) &&
+    Number.isSafeInteger(value.maxRetries) && Number(value.maxRetries)>=0 &&
+    value.queue.every(entry => isObj(entry) && isObj(entry.ref) && typeof entry.key==='string' &&
+      Number.isSafeInteger(entry.slot) && Number(entry.slot)>=0 && Number.isSafeInteger(entry.attempt) && Number(entry.attempt)>=1);
+}
+function isStoredProofRun(value:unknown):value is ProofRun {
+  if(!isObj(value))return false;
+  return Object.keys(value).every(k=>['run','owner','revision','at','contentVersion','contentHash','target','kind','dialect'].includes(k))&&
+    typeof value.run==='string'&&draftUuid.test(value.run)&&typeof value.owner==='string'&&draftUuid.test(value.owner)&&
+    typeof value.revision==='string'&&draftUuid.test(value.revision)&&typeof value.at==='number'&&Number.isFinite(value.at)&&
+    Number.isSafeInteger(value.contentVersion)&&Number(value.contentVersion)>=0&&
+    typeof value.contentHash==='string'&&/^[a-f0-9]{64}$/.test(value.contentHash)&&
+    typeof value.target==='string'&&value.target.length>0&&value.target.length<=80&&(value.kind==='lesson'||value.kind==='test')&&
+    (value.dialect==='north'||value.dialect==='central'||value.dialect==='south');
+}
+const proofKey=(run:ProofRun)=>run.kind==='test'?'kiem-tra:'+run.target:run.target;
+function validDraftProof(draft:OwnedDraft,ownerId:string,key:string):boolean{
+  const run=draft.proofRun;
+  return run===undefined||(isStoredProofRun(run)&&run.owner===ownerId&&run.contentVersion===draft.contentVersion&&proofKey(run)===key);
+}
+function sameProofRun(a:ProofRun,b:ProofRun):boolean{
+  return a.run===b.run&&a.owner===b.owner&&a.revision===b.revision&&a.at===b.at&&a.contentVersion===b.contentVersion&&
+    a.contentHash===b.contentHash&&a.kind===b.kind&&a.target===b.target&&a.dialect===b.dialect;
+}
+function isStoredReceipt(value:unknown):value is ProofReceipt {
+  if(!isObj(value)||!isStoredProofRun(value.run)||typeof value.lessonKey!=='string'||!validDraftKey(value.lessonKey)||
+    proofKey(value.run)!==value.lessonKey)return false;
+  return DiligenceFinish.safeParse({run:value.run.run,answers:value.answers}).success;
+}
+function scopeOwner(scope?:LessonDraftOwner):string|undefined {
+  const owner=scope?.ownerId;
+  return scope?.current() && scope.contentVersion===getContentVersion() && typeof owner==='string' && draftUuid.test(owner) &&
+    (scope.kind==='account'||scope.kind==='guest') && !deletedDraftOwners.has(owner) ? owner : undefined;
+}
+function ownerEnvelope(scope?:LessonDraftOwner, raw:unknown=ownedLessonDraftsRaw):{root:NonNullable<ReturnType<typeof ownedRoot>>;envelope:OwnerEnvelope}|null {
+  const id=scopeOwner(scope), root=ownedRoot(raw);
+  if(!id||!root||!scope?.kind) return null;
+  if(!Object.hasOwn(root.owners,id)) return {root,envelope:{version:1,ownerId:id,kind:scope.kind,drafts:{},receipts:{}}};
+  const row=root.owners[id];
+  if(!isObj(row)||row.version!==1||row.ownerId!==id||(row.kind!=='guest'&&row.kind!=='account')||
+    !isObj(row.drafts)||!isObj(row.receipts)||Object.keys(row).some(k=>!['version','ownerId','kind','drafts','receipts'].includes(k))||
+    !Object.entries(row.drafts).every(([key,draft])=>{
+      if(!isStoredDraft(draft)||!key.startsWith(draft.contentVersion+'/'))return false;
+      const lessonKey=key.slice(String(draft.contentVersion).length+1);
+      return validDraftKey(lessonKey)&&validDraftProof(draft,id,lessonKey);
+    })||
+    !Object.entries(row.receipts).every(([key,receipt])=>isStoredReceipt(receipt)&&receipt.run.run===key&&receipt.run.owner===id)) return null;
+  return {root,envelope:row as OwnerEnvelope};
+}
+function mutateOwned(scope:LessonDraftOwner|undefined, change:(row:OwnerEnvelope)=>OwnerEnvelope|null):boolean {
+  const found=ownerEnvelope(scope);
+  if(!found) return false;
+  const row=change(found.envelope);
+  if(!row) return false;
+  ownedLessonDraftsRaw={...found.root,owners:{...found.root.owners,[row.ownerId]:row}};
+  return true;
+}
+function mutateOwnedDraft(scope:LessonDraftOwner|undefined,key:string,draft?:OwnedDraft):boolean {
+  if(!scope||!validDraftKey(key))return false;
+  return mutateOwned(scope,row=>{
+    const k=storedKey(scope,key), drafts={...row.drafts};
+    if(draft===undefined){ if(!Object.hasOwn(drafts,k))return null; delete drafts[k]; }
+    else if(draft.contentVersion===scope.contentVersion&&validDraftProof(draft,row.ownerId,key)){
+      if(draft.proofRun&&scope.kind!=='account')return null;
+      const prior=drafts[k]?.proofRun;
+      // Once a ranked run is pinned, the same draft may advance locally but
+      // may not replace its immutable server revision/ticket or strip proof.
+      if(prior&&(!draft.proofRun||!sameProofRun(prior,draft.proofRun)))return null;
+      drafts[k]=draft;
+    }else return null;
+    return {...row,drafts};
   });
 }
-
-export function finishTestOut(unitId: string, passed: boolean, now = new Date()): number {
+const cloneJson = <T>(value:T):T=>JSON.parse(JSON.stringify(value)) as T;
+export function getOwnedLessonDrafts(scope?:LessonDraftOwner):LearningState['drafts'] {
+  if(!hydrated||!scope)return {};
+  const drafts=ownerEnvelope(scope)?.envelope.drafts;
+  if(!drafts)return {};
+  const prefix=scope.contentVersion+'/';
+  return Object.fromEntries(Object.entries(drafts).filter(([key,draft])=>key.startsWith(prefix)&&draft.contentVersion===scope.contentVersion)
+    .map(([key,draft])=>[key.slice(prefix.length),cloneJson(draft)]));
+}
+export async function loadLessonDraft(lessonId:string,scope?:LessonDraftOwner):Promise<SessionState|undefined>{
+  await hydrate();
+  if(!validDraftKey(lessonId))return undefined;
+  const drafts=getOwnedLessonDrafts(scope);
+  return Object.hasOwn(drafts,lessonId)?drafts[lessonId]:undefined;
+}
+export function saveLessonDraft(lessonId:string,draft:SessionState,scope?:LessonDraftOwner):void {
+  if(!scopeOwner(scope)||!scope)return;
+  let value:unknown;
+  try{value=cloneJson({...draft,contentVersion:scope.contentVersion});}catch{return;}
+  if(!isStoredDraft(value))return;
+  runMutation(()=>{
+    if(!mutateOwnedDraft(scope,lessonId,value))return false;
+    state={...state};
+  });
+}
+/** Before a ranked question or finish request, confirm the exact captured row is durable, not
+ * just a successful no-op of the generic storage queue. */
+export async function persistRankedDraft(lessonId:string,draft:SessionState,scope:LessonDraftOwner):Promise<boolean>{
+  try{
+    await waitForLearningHydration();
+    const captured=cloneJson({...draft,contentVersion:scope.contentVersion});
+    if(!isStoredDraft(captured)||!mutateOwnedDraft(scope,lessonId,captured))return false;
+    state={...state}; emit(); await writeSnapshot();
+    const disk=JSON.parse((await AsyncStorage.getItem(STORAGE_KEY))??'null');
+    const actual=scope.current()&&ownerEnvelope(scope,disk?.ownedLessonDrafts??null)?.envelope.drafts[storedKey(scope,lessonId)];
+    return Boolean(actual&&JSON.stringify(actual)===JSON.stringify(captured));
+  }catch{return false;}
+}
+export function listLessonProofReceipts(lessonKey:string,scope:LessonDraftOwner):ProofReceipt[]{
+  const receipts=ownerEnvelope(scope)?.envelope.receipts;
+  if(!hydrated||!receipts)return [];
+  return Object.values(receipts).filter(x=>x.lessonKey===lessonKey&&x.run.contentVersion===scope.contentVersion).map(cloneJson);
+}
+export async function persistLessonProofReceipt(receipt:ProofReceipt,scope:LessonDraftOwner):Promise<boolean>{
+  try {
+    await waitForLearningHydration();
+    const value=cloneJson(receipt);
+    if(scope.kind!=='account'||!isStoredReceipt(value)||value.run.owner!==scopeOwner(scope)||value.run.contentVersion!==scope.contentVersion)return false;
+    if(!mutateOwned(scope,row=>{
+      const prior=row.receipts[value.run.run];
+      // An exact retry can read the same intent, but never change it to other answers.
+      if(prior&&JSON.stringify(prior)!==JSON.stringify(value))return null;
+      if(!prior){
+        const bound=row.drafts[storedKey(scope,value.lessonKey)]?.proofRun;
+        // First intent needs the same previously persisted proof. An already
+        // durable exact retry remains allowed after the draft was completed.
+        if(!bound||!sameProofRun(bound,value.run)||Object.keys(row.receipts).length>=256)return null;
+      }
+      return {...row,receipts:{...row.receipts,[value.run.run]:value}};
+    }))return false;
+    state={...state}; emit(); await writeSnapshot();
+    const disk=JSON.parse((await AsyncStorage.getItem(STORAGE_KEY))??'null');
+    const actual=scope.current()&&ownerEnvelope(scope,disk?.ownedLessonDrafts??null)?.envelope.receipts[value.run.run];
+    return Boolean(actual&&JSON.stringify(actual)===JSON.stringify(value));
+  }catch{return false;}
+}
+export async function acknowledgeLessonProofReceipt(receipt:ProofReceipt,scope:LessonDraftOwner):Promise<void>{
+  if(!mutateOwned(scope,row=>{
+    if(JSON.stringify(row.receipts[receipt.run.run])!==JSON.stringify(receipt))return null;
+    const receipts={...row.receipts};delete receipts[receipt.run.run];return {...row,receipts};
+  }))return;
+  state={...state};emit(); await writeSnapshot();
+}
+export async function clearConfirmedOwnerDrafts(marker:OwnerDeletionMarker):Promise<void>{
+  const id=marker.ownerId;
+  if(!draftUuid.test(id)||marker.phase!=='confirmed')throw Error('owner-draft-deletion-unconfirmed');
+  const verifyMarker=async()=>{
+    const saved=await readOwnerDeletionMarker(AsyncStorage,id);
+    if(saved?.phase!=='confirmed'||saved.operationId!==marker.operationId||saved.kind!==marker.kind)
+      throw Error('owner-draft-deletion-unconfirmed');
+  };
+  const ownedRow=(row:unknown)=>isObj(row)&&row.version===1&&row.ownerId===id&&
+    (row.kind==='guest'||row.kind==='account');
+  await verifyMarker();
+  deletedDraftOwners.add(id);
+  await waitForLearningHydration();
+  const root=ownedRoot();
+  if(!root)throw Error('owner-draft-storage-read');
+  if(Object.hasOwn(root.owners,id)){
+    if(!ownedRow(root.owners[id]))throw Error('owner-draft-deletion-unverified');
+    const owners={...root.owners};delete owners[id];
+    ownedLessonDraftsRaw={...root,owners};state={...state};
+    for(const fn of listeners)fn();
+  }
+  // Serialize with every ordinary snapshot. A prior acknowledged no-op may
+  // leave the confirmed owner's row on disk after the memory fence removed it.
+  // Re-read and remove just that proven row, never rewrite foreign/public or
+  // original unowned fields from a cached whole-store snapshot.
+  const cleanup=writing.then(async()=>{
+    await verifyMarker();
+    const raw=await AsyncStorage.getItem(STORAGE_KEY);
+    if(raw===null){await verifyMarker();return;}
+    const disk:unknown=JSON.parse(raw);
+    if(!isObj(disk))throw Error('owner-draft-deletion-unverified');
+    if(!Object.hasOwn(disk,'ownedLessonDrafts')){await verifyMarker();return;}
+    const savedRoot=ownedRoot(disk.ownedLessonDrafts??null);
+    if(!savedRoot)throw Error('owner-draft-deletion-unverified');
+    if(!Object.hasOwn(savedRoot.owners,id)){await verifyMarker();return;}
+    if(!ownedRow(savedRoot.owners[id]))throw Error('owner-draft-deletion-unverified');
+    const owners={...savedRoot.owners};delete owners[id];
+    const expected=JSON.stringify({...disk,ownedLessonDrafts:{...savedRoot,owners}});
+    await verifyMarker();
+    if(await AsyncStorage.getItem(STORAGE_KEY)!==raw)throw Error('owner-draft-deletion-unverified');
+    await AsyncStorage.setItem(STORAGE_KEY,expected);
+    if(await AsyncStorage.getItem(STORAGE_KEY)!==expected)throw Error('owner-draft-deletion-unverified');
+    await verifyMarker();
+  });
+  writing=cleanup.catch(()=>undefined);
+  await cleanup;
+}
+function draftScopeCurrent(scope?:LessonDraftOwner):boolean{
+  return !scope || scope.current()&&scope.contentVersion===getContentVersion()&&(scope.ownerId===null||scopeOwner(scope)!==undefined);
+}
+export function finishTestOut(unitId: string, passed: boolean, now = new Date(), scope?:LessonDraftOwner): number {
+  if(!draftScopeCurrent(scope))return 0;
   const optimisticXp = passed && !state.testedOut[unitId] ? 30 : 0;
   const at = now.toISOString();
   const today = dayKey(now);
   runMutation(() => {
-    const drafts = { ...state.drafts };
-    delete drafts[`kiem-tra:${unitId}`];
+    if(!draftScopeCurrent(scope))return false;
+    mutateOwnedDraft(scope,`kiem-tra:${unitId}`);
     const xp = passed && !state.testedOut[unitId] ? 30 : 0;
     if (xp) {
       state = {
         ...state,
-        drafts,
         testedOut: { ...state.testedOut, [unitId]: at },
         xpByDay: { ...state.xpByDay, [today]: (state.xpByDay[today] ?? 0) + xp },
       };
     } else {
-      state = { ...state, drafts };
+      state = { ...state };
     }
   });
   return optimisticXp;
@@ -880,12 +1136,15 @@ export function completeLesson(
   score: { total: number; firstTryCorrect: number },
   now = new Date(),
   quest?: { unitId: string },
+  scope?:LessonDraftOwner,
 ): { xp: number; freezeEarned: boolean } {
+  if(!draftScopeCurrent(scope))return {xp:0,freezeEarned:false};
   const xp = lessonXp(score);
   const acc = score.total > 0 ? score.firstTryCorrect / score.total : 0;
   const today = dayKey(now);
   const at = now.toISOString();
   const apply = () => {
+    if(!draftScopeCurrent(scope))return false;
     const prev = state.lessons[lessonId];
     const prevDone = state.lessonsDone;
     const nextDone = prevDone + 1;
@@ -894,8 +1153,7 @@ export function completeLesson(
       Math.floor(prevDone / LESSONS_PER_FREEZE);
     const nextFreezes = Math.min(MAX_FREEZES, state.freezes + Math.max(0, milestones));
     const freezeEarned = nextFreezes > state.freezes;
-    const drafts = { ...state.drafts };
-    delete drafts[lessonId];
+    mutateOwnedDraft(scope,lessonId);
     const previousDayCounts = state.lessonsByDay;
     const questUnit = quest && getCourse().units.find(unit => unit.id === quest.unitId);
     const eligibleLesson = questUnit && questUnit.reviewed && !isIntroUnit(questUnit) &&
@@ -907,7 +1165,6 @@ export function completeLesson(
 
     state = {
       ...state,
-      drafts,
       lessonsDone: nextDone,
       lessonsByDay: boundedLessonDays({ ...(previousDayCounts ?? {}), [today]: (previousDayCounts?.[today] ?? 0) + 1 }),
       lessonsByDaySince: previousDayCounts ? state.lessonsByDaySince : today,

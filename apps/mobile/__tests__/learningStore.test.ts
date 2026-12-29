@@ -1,6 +1,7 @@
 import { calculateSM2 } from '@vietlearning/shared';
 import type * as LearningStoreModule from '../src/lesson/learningStore';
 import { getCourse, TONES, type ExerciseRef } from '../src/lesson/contentData';
+import { getContentVersion } from '../src/content/source';
 import { startSession } from '../src/lesson/lessonSession';
 
 let mockStorageData = new Map<string, string>();
@@ -24,6 +25,7 @@ jest.mock('@react-native-async-storage/async-storage', () => ({
   },
 }));
 
+const scope={ownerId:'11111111-1111-4111-8111-111111111111',kind:'account' as const,contentVersion:getContentVersion(),signal:new AbortController().signal,current:()=>true};
 const STORAGE_KEY = 'cutit_rn_learning_v1';
 
 function loadStore(): typeof LearningStoreModule {
@@ -312,20 +314,20 @@ describe('learningStore – sessions, XP, freezes, drafts, testOut', () => {
     const unsubscribe = store.subscribeLearningChanges(() => {
       notifications += 1;
     });
-    store.saveLessonDraft('u1l1', startSession(refs));
+    store.saveLessonDraft('u1l1', startSession(refs),scope);
     unsubscribe();
     expect(notifications).toBe(1);
-    expect(await store.loadLessonDraft('u1l1')).toBeDefined();
+    expect(await store.loadLessonDraft('u1l1',scope)).toBeDefined();
 
     const t1 = new Date(2026, 11, 26, 10, 0);
-    const first = store.completeLesson('u1l1', { total: 4, firstTryCorrect: 2 }, t1);
+    const first = store.completeLesson('u1l1', { total: 4, firstTryCorrect: 2 }, t1,undefined,scope);
     expect(first).toEqual({ xp: 15, freezeEarned: false });
     expect(store.getLearningState().lessons.u1l1).toEqual({
       best: 0.5,
       times: 1,
       at: t1.toISOString(),
     });
-    expect(store.getLearningState().drafts.u1l1).toBeUndefined();
+    expect(store.getOwnedLessonDrafts(scope).u1l1).toBeUndefined();
 
     // Replaying same lesson keeps highest best accuracy and increments times
     store.completeLesson('u1l1', { total: 4, firstTryCorrect: 4 }, t1);
@@ -377,10 +379,10 @@ describe('learningStore – sessions, XP, freezes, drafts, testOut', () => {
     const store = await loadHydratedStore();
     const now = new Date(2026, 11, 26, 15, 0);
     const refs: ExerciseRef[] = [{ type: 'meaning', word: 'w1', dir: 'vi-en' }];
-    store.saveLessonDraft('kiem-tra:u1', startSession(refs, 0));
+    store.saveLessonDraft('kiem-tra:u1', startSession(refs, 0),scope);
 
-    expect(store.finishTestOut('u1', false, now)).toBe(0);
-    expect(store.getLearningState().drafts['kiem-tra:u1']).toBeUndefined();
+    expect(store.finishTestOut('u1', false, now,scope)).toBe(0);
+    expect(store.getOwnedLessonDrafts(scope)['kiem-tra:u1']).toBeUndefined();
     expect(store.getLearningState().testedOut.u1).toBeUndefined();
 
     expect(store.finishTestOut('u1', true, now)).toBe(30);
@@ -669,7 +671,7 @@ describe('learningStore – SM-2 cards, mistakes, toneStats, recordLearningAttem
       tCall,
     );
     store.reviewCard('c-pre', 5, tCall);
-    store.saveLessonDraft('u1l6', draft);
+    store.saveLessonDraft('u1l6', draft,scope);
     store.completeReviewQuest('2026-12-26');
     store.recordLearningAttempt(
       {
@@ -718,7 +720,8 @@ describe('learningStore – SM-2 cards, mistakes, toneStats, recordLearningAttem
     ]);
     expect(s.toneStats.sac).toEqual({ n: 1, sum: 83 });
     expect(s.srs['c-pre'].repetitions).toBe(1);
-    expect(s.drafts.u1l6).toBeDefined();
+    expect(store.getOwnedLessonDrafts(scope).u1l6).toBeDefined();
+    expect(s.drafts).toEqual({});
     expect(s.reviewedQuestDay).toBe('2026-12-26');
     expect(s.attempts).toHaveLength(1);
     expect(s.attempts[0].at).toBe(tCall.toISOString());
@@ -1028,4 +1031,113 @@ describe('genuine local freeze provenance', () => {
     expect(JSON.parse(mockStorageData.get(STORAGE_KEY)!).pendingFreezeSpends[0].clientEventId).toBe(id);
     expect(makeId).toHaveBeenCalledTimes(1);
   });
+});
+
+describe('immutable owner drafts and durable finish intents',()=>{
+  const refs:ExerciseRef[]=[{type:'meaning',word:'w1',dir:'vi-en'}];
+  const draft=startSession(refs);
+  const receipt={lessonKey:'u1l1',run:{
+    run:'33333333-3333-4333-8333-333333333333',owner:scope.ownerId,at:1,
+    revision:'44444444-4444-4444-8444-444444444444',contentVersion:scope.contentVersion,
+    contentHash:'1'.repeat(64),kind:'lesson' as const,target:'u1l1',dialect:'north' as const
+  },answers:['old owner fixture answer']};
+  it('must read back exact durable row: an acknowledged no-op write cannot authorize any ranked request',async()=>{
+    const original={drafts:{u1l1:{...draft,proofAnswers:['opaque old unknown']}}};
+    const store=await loadHydratedStore(original);
+    mockSetItemImpl=async()=>undefined;
+    await expect(store.persistRankedDraft('u1l1',{...draft,proofRun:receipt.run},scope)).resolves.toBe(false);
+    await expect(store.persistLessonProofReceipt(receipt,scope)).resolves.toBe(false);
+    expect(JSON.parse(mockStorageData.get(STORAGE_KEY)!)).toEqual(original);
+    mockSetItemImpl=async(key,value)=>{mockStorageData.set(key,value);};
+    await expect(store.persistRankedDraft('u1l1',{...draft,proofRun:receipt.run},scope)).resolves.toBe(true);
+    await expect(store.persistLessonProofReceipt(receipt,scope)).resolves.toBe(true);
+    const disk=JSON.parse(mockStorageData.get(STORAGE_KEY)!);
+    expect(disk.drafts).toEqual(original.drafts);
+    const restarted=await loadHydratedStore();
+    expect(restarted.listLessonProofReceipts('u1l1',scope)).toEqual([receipt]);
+    await expect(restarted.persistLessonProofReceipt({...receipt,answers:['changed']},scope)).resolves.toBe(false);
+    await restarted.acknowledgeLessonProofReceipt(receipt,scope);
+    expect(restarted.listLessonProofReceipts('u1l1',scope)).toEqual([]);
+  });
+  it('foreign owner, wrong content/version, changed server revision, target, or stripped proof never write or relabel',async()=>{
+    const store=await loadHydratedStore({drafts:{unknown:{...draft,proofAnswers:['opaque original']}}});
+    const proofDraft={...draft,proofRun:receipt.run};
+    const b={...scope,ownerId:'22222222-2222-4222-8222-222222222222'};
+    // Local-only draft without a run remains allowed for the correct owner.
+    await expect(store.persistRankedDraft('u1l1',draft,b)).resolves.toBe(true);
+    await expect(store.persistRankedDraft('u1l1',proofDraft,scope)).resolves.toBe(true);
+    const before=mockStorageData.get(STORAGE_KEY), write=jest.fn(mockSetItemImpl);
+    mockSetItemImpl=write;
+    await expect(store.persistRankedDraft('u1l1',proofDraft,b)).resolves.toBe(false);
+    store.saveLessonDraft('u1l1',proofDraft,b);
+    await expect(store.persistRankedDraft('u1l1',{...proofDraft,proofRun:{...receipt.run,contentVersion:scope.contentVersion+1}},scope)).resolves.toBe(false);
+    const changed={...receipt.run,revision:'55555555-5555-4555-8555-555555555555'};
+    await expect(store.persistRankedDraft('u1l1',{...proofDraft,proofRun:changed},scope)).resolves.toBe(false);
+    store.saveLessonDraft('u1l1',{...proofDraft,proofRun:changed},scope);
+    await expect(store.persistRankedDraft('u1l2',proofDraft,scope)).resolves.toBe(false);
+    store.saveLessonDraft('u1l1',draft,scope);
+    await expect(store.persistLessonProofReceipt({...receipt,run:changed},scope)).resolves.toBe(false);
+    await expect(store.persistLessonProofReceipt(receipt,b)).resolves.toBe(false);
+    await expect(store.persistLessonProofReceipt({...receipt,lessonKey:'u1l2'},scope)).resolves.toBe(false);
+    await store.retryLearningSave();
+    expect(write).not.toHaveBeenCalled();
+    expect(mockStorageData.get(STORAGE_KEY)).toBe(before);
+    expect((await store.loadLessonDraft('u1l1',scope))?.proofRun).toEqual(receipt.run);
+    expect((await store.loadLessonDraft('u1l1',b))?.proofRun).toBeUndefined();
+    await expect(store.persistLessonProofReceipt(receipt,scope)).resolves.toBe(true);
+    store.completeLesson('u1l1',{total:1,firstTryCorrect:1},undefined,undefined,scope);
+    await store.retryLearningSave();
+    expect(await store.loadLessonDraft('u1l1',scope)).toBeUndefined();
+    await expect(store.persistLessonProofReceipt(receipt,scope)).resolves.toBe(true); // exact durable retry after draft clear
+  });
+  it('failed hydration/reset never destroys the opaque original; owner switch cannot relabel old unknown data',async()=>{
+    const original={drafts:{u1l1:{...draft,proofAnswers:['opaque old unknown']}}};
+    mockStorageData.set(STORAGE_KEY,JSON.stringify(original));
+    const ln=loadStore();
+    mockGetItemImpl=async()=>{throw Error('test storage unavailable');};
+    const warn=jest.spyOn(console,'warn').mockImplementation(()=>undefined);
+    try{
+      await expect(ln.resetLearningState()).rejects.toThrow('learning-storage-read');
+      expect(JSON.parse(mockStorageData.get(STORAGE_KEY)!)).toEqual(original);
+    }finally{warn.mockRestore();}
+    mockGetItemImpl=async key=>mockStorageData.get(key)??null;
+    const store=await loadHydratedStore();
+    expect(await store.loadLessonDraft('u1l1',scope)).toBeUndefined();
+    store.saveLessonDraft('u1l1',draft,scope);await store.retryLearningSave();
+    const b={...scope,ownerId:'22222222-2222-4222-8222-222222222222'};
+    expect(await store.loadLessonDraft('u1l1',b)).toBeUndefined();
+    await store.resetLearningState();
+    expect(JSON.parse(mockStorageData.get(STORAGE_KEY)!).drafts).toEqual(original.drafts);
+    expect(await store.loadLessonDraft('u1l1',scope)).toMatchObject(draft);
+  });
+});
+
+test('update proof verifies real persisted learning and opaque draft bytes without rewriting or exposing them',async()=>{
+ const store=await loadHydratedStore({drafts:{'legacy-synthetic':{opaque:'retained'}} as unknown as LearningStoreModule.LearningState['drafts']});
+ const refs=[{type:'meaning',word:'w1',dir:'vi-en'}] as ExerciseRef[];
+ store.saveLessonDraft('u1l1',startSession(refs),scope);
+ store.addStudySeconds(42,'2026-12-29');
+ await store.retryLearningSave();
+ const raw=mockStorageData.get(STORAGE_KEY)!;
+ expect(JSON.parse(raw).drafts).toEqual({'legacy-synthetic':{opaque:'retained'}});
+ expect(JSON.parse(raw).ownedLessonDrafts.owners[scope.ownerId]).toBeDefined();
+ const proof=await store.learningUpdateProof();expect(typeof proof).toBe('function');expect(proof?.()).toBe(true);
+ expect(mockStorageData.get(STORAGE_KEY)).toBe(raw);
+ const tampered=JSON.parse(raw);tampered.drafts['legacy-synthetic'].opaque='changed';
+ mockStorageData.set(STORAGE_KEY,JSON.stringify(tampered));
+ expect(await store.learningUpdateProof()).toBeNull();
+ expect(mockStorageData.get(STORAGE_KEY)).toBe(JSON.stringify(tampered));
+});
+test('untouched default is provable but acknowledged no-op learning write or read failure blocks update',async()=>{
+ const store=await loadHydratedStore();
+ const untouched=await store.learningUpdateProof();expect(untouched?.()).toBe(true);expect(mockStorageData.has(STORAGE_KEY)).toBe(false);
+ mockSetItemImpl=async()=>undefined;
+ store.addStudySeconds(45,'2026-12-29');await store.retryLearningSave();
+ expect(untouched?.()).toBe(false);expect(await store.learningUpdateProof()).toBeNull();
+ expect(mockStorageData.has(STORAGE_KEY)).toBe(false);
+ mockSetItemImpl=async(k,v)=>{mockStorageData.set(k,v);};
+ store.addStudySeconds(5,'2026-12-29');await store.retryLearningSave();
+ expect((await store.learningUpdateProof())?.()).toBe(true);
+ mockGetItemImpl=async()=>{throw Error('disk offline');};
+ expect(await store.learningUpdateProof()).toBeNull();
 });

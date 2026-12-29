@@ -164,14 +164,21 @@ class LegacyMigrationModule(private val context: ReactApplicationContext) : Reac
             LegacyWebViewReader(context).read(auth?.owner) snapshotRead@ { snapshot ->
                 try {
                     if (snapshot == null || snapshot.opt("ok") != true) { finish(result("blocked", "legacy-origin-unavailable")); return@snapshotRead }
-                    val any = flag(snapshot, "any")
                     val pending = flag(snapshot, "retainedSocialPending")
                     val unowned = flag(snapshot, "retainedUnownedSocial")
                     val chats = flag(snapshot, "retainedChatHistory")
                     val feedback = flag(snapshot, "retainedFeedbackDraft")
                     val retainedDrafts = draftCount(snapshot)
                     if (auth == null) {
-                        finish(if (any || pending || unowned || chats || feedback) result("blocked", "legacy-owner-unknown") else result("none")); return@snapshotRead
+                        // Require the reader's explicit key-name-only classification. A missing
+                        // or inconsistent flag is malformed, never permission to proceed.
+                        val any = snapshot.get("any") as? Boolean ?: error("legacy ownerless classification")
+                        val ownerSensitive = snapshot.get("ownerSensitive") as? Boolean ?: error("legacy ownerless classification")
+                        require(!ownerSensitive || any)
+                        val hasPrivate = LegacyMigrationPolicy.ownerlessHasPrivate(ownerSensitive, pending || unowned, chats, feedback, retainedDrafts)
+                        // Device-only source remains untouched in the old WebView. No credential,
+                        // migration journal, ownerId or imported records are created by "none".
+                        finish(if (hasPrivate) result("blocked", "legacy-owner-unknown") else result("none")); return@snapshotRead
                     }
                     val values = snapshot.getJSONObject("values")
                     val keys = values.keys().asSequence().toList()

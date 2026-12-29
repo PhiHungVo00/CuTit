@@ -1,12 +1,12 @@
 import { useReduceMotion } from './deviceSettings';
-import { playSample } from '../audio/playSample';
+import { getSpeechPreferences, playSample, stopSample } from '../audio/playSample';
 /**
  * Màn Cách xưng hô (`/xung-ho`) — dựng theo web `HonorificMatrixScreen.tsx`
  * + `ControlPanel.tsx` + `SentencePanel.tsx` + `CuTitWisdomCard.tsx`
  * + `HonorificExplorerDrawer.tsx` (`packages/ui/src/cu/cu-know.css`)
  * và ảnh mẫu `_ref/03-xung-ho.png`.
  */
-import { useMemo, useState, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { getHonorificPairs } from '../../../../packages/content/src/honorifics/HonorificInterpreter';
 import { contentRevision, subscribeContent } from '../content/source';
 import {
@@ -148,6 +148,10 @@ export function HonorificSubScreen({ onBack }: SubRouteProps) {
   const reduceMotion = useReduceMotion();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [speed, setSpeed] = useState<number>(1.0);
+  type SpeechTurn = {kind:'main'|'drawer'; key:string; text:string; revision:number; started:boolean};
+  const speechRef = useRef<SpeechTurn|null>(null);
+  const [speaking,setSpeaking] = useState<SpeechTurn|null>(null);
+  const [speechError,setSpeechError] = useState(false);
   const [pairQuery, setPairQuery] = useState('');
   const [pairCategory, setPairCategory] =
     useState<(typeof DRAWER_CATEGORIES)[number]['id']>('all');
@@ -157,6 +161,47 @@ export function HonorificSubScreen({ onBack }: SubRouteProps) {
   const searchIndex = useMemo(() => pairSearchIndex(pairs), [pairs]);
   const pg = useHonorificPlayground(WHO[0], pairs);
   const { state, result } = pg;
+  const latestSample=useRef({text:result.sampleSentence,revision});
+  latestSample.current={text:result.sampleSentence,revision};
+  const stopSpeech=()=>{
+    const old=speechRef.current;
+    speechRef.current=null;
+    if(old?.started)stopSample();
+    setSpeaking(null);
+  };
+  useEffect(()=>()=>{
+    const old=speechRef.current;
+    speechRef.current=null;
+    if(old?.started)stopSample();
+  },[]);
+  useEffect(()=>{
+    const old=speechRef.current;
+    if(old&&(old.revision!==revision||(old.kind==='main'&&old.text!==result.sampleSentence)))stopSpeech();
+  },[revision,result.sampleSentence]);
+  const speak=async(kind:'main'|'drawer',key:string,text:string,selectedSpeed:number)=>{
+    if(speechRef.current?.kind===kind&&speechRef.current.key===key){stopSpeech();return;}
+    stopSpeech();
+    if(kind==='main')setSpeechError(false);
+    const turn:SpeechTurn={kind,key,text,revision,started:false};
+    speechRef.current=turn;setSpeaking(turn);
+    const current=()=>speechRef.current===turn&&latestSample.current.revision===turn.revision&&
+      (kind==='drawer'||latestSample.current.text===turn.text);
+    const unavailable=()=>{if(current()&&kind==='main')setSpeechError(true);};
+    try{
+      const prefs=await getSpeechPreferences();
+      if(!current())return;
+      // Web's Xưng hô speed is an absolute 0.8/1.0/1.2 choice, unlike
+      // lesson base rate. playSample already multiplies by M12 preference.
+      const multiplier=Number.isFinite(prefs.speed)&&prefs.speed>0?prefs.speed:1;
+      turn.started=true;
+      await playSample(text,{baseRate:selectedSpeed/multiplier,onUnavailable:unavailable});
+    }catch{unavailable();}
+    finally{if(current()){speechRef.current=null;setSpeaking(null);}}
+  };
+  const closeDrawer=()=>{
+    if(speechRef.current?.kind==='drawer')stopSpeech();
+    setDrawerOpen(false);
+  };
 
   const applyWho = (w: (typeof WHO)[number]) => {
     const pair = w.pairId
@@ -215,7 +260,7 @@ export function HonorificSubScreen({ onBack }: SubRouteProps) {
   const selectPairFromDrawer = (pair: HonorificPairItem) => {
     if (contentRevision() !== revision) return;
     pg.applyPair(pair);
-    setDrawerOpen(false);
+    closeDrawer();
   };
 
   return (
@@ -238,7 +283,7 @@ export function HonorificSubScreen({ onBack }: SubRouteProps) {
           <MoreBackButton
             testID="honorific-back"
             label={ts('practiceBack')}
-            onPress={onBack}
+            onPress={()=>{stopSpeech();onBack();}}
           />
           <Pressable
             testID="honorific-open-drawer"
@@ -446,14 +491,15 @@ export function HonorificSubScreen({ onBack }: SubRouteProps) {
           <Pressable
             testID="honorific-listen"
             accessibilityRole="button"
-            onPress={() => void playSample(result.sampleSentence)}
+            accessibilityState={{selected:speaking?.kind==='main'}}
+            onPress={()=>void speak('main','sample',result.sampleSentence,speed)}
             style={({ pressed }) => [
               styles.ctaBtn,
               pressed && styles.ctaBtnPressed,
             ]}
           >
             <SpeakerIcon size={20} color={theme.colors.accentInk} />
-            <Text style={styles.ctaText}>{t('listenSample')}</Text>
+            <Text style={styles.ctaText}>{t(speaking?.kind==='main'?'speaking':'listenSample')}</Text>
           </Pressable>
 
           <View style={styles.speedRow} accessibilityLabel={t('speedGroup')}>
@@ -473,6 +519,7 @@ export function HonorificSubScreen({ onBack }: SubRouteProps) {
               </Pressable>
             ))}
           </View>
+          {speechError?<Text accessibilityRole="alert" style={styles.speechError}>{t('speech.playback')}</Text>:null}
         </View>
 
         {/* Thẻ 4: Bé Cu Tít mách nước */}
@@ -509,7 +556,7 @@ export function HonorificSubScreen({ onBack }: SubRouteProps) {
         visible={drawerOpen}
         animationType={reduceMotion ? 'none' : 'slide'}
         transparent
-        onRequestClose={() => setDrawerOpen(false)}
+        onRequestClose={closeDrawer}
       >
         <View style={styles.modalBackdrop}>
           <View style={styles.drawer}>
@@ -523,7 +570,7 @@ export function HonorificSubScreen({ onBack }: SubRouteProps) {
               <Pressable
                 testID="honorific-close-drawer"
                 accessibilityRole="button"
-                onPress={() => setDrawerOpen(false)}
+                onPress={closeDrawer}
                 style={styles.drawerClose}
               >
                 <Text style={styles.drawerCloseText}>{t('close')}</Text>
@@ -613,11 +660,13 @@ export function HonorificSubScreen({ onBack }: SubRouteProps) {
                   <Text style={styles.pairExample}>“{item.example}”</Text>
                   <View style={styles.pairActions}>
                     <Pressable
+                      testID={`honorific-play-pair-${item.id}`}
                       accessibilityRole="button"
-                      onPress={() => void playSample(item.example)}
+                      accessibilityState={{selected:speaking?.kind==='drawer'&&speaking.key===item.id}}
+                      onPress={()=>void speak('drawer',item.id,item.example,1)}
                       style={styles.pairPlayBtn}
                     >
-                      <Text style={styles.pairPlayText}>{t('playPair')}</Text>
+                      <Text style={styles.pairPlayText}>{t(speaking?.kind==='drawer'&&speaking.key===item.id?'playing':'playPair')}</Text>
                     </Pressable>
                     <Pressable
                       testID={`honorific-apply-${item.id}`}
@@ -974,6 +1023,7 @@ const styles = StyleSheet.create({
     color: theme.colors.accentInk,
     includeFontPadding: false,
   },
+  speechError:{color:theme.colors.danger,fontFamily:theme.fonts.body,fontSize:13,lineHeight:19,marginTop:8},
   speedRow: {
     marginTop: 10,
     flexDirection: 'row',

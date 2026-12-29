@@ -6,6 +6,7 @@ import {
   type ContentManifest,
   type SharedPack,
 } from '../../../../packages/contracts/src/course/bundle';
+import { PublishedExtraAppPagesSchema, PublishedLegacyAppPagesSchema } from '../../../../packages/contracts/src/course/learner-content';
 import { ExerciseRefSchema, LessonSchema, UnitSchema } from '../../../../packages/contracts/src/course/schema';
 import { RN_APP_BUILD } from '../lesson/contentData';
 import type { ContentBundle } from '../../../../packages/content/src/source';
@@ -37,6 +38,8 @@ const rawUnitPack = UnitPackSchema.extend({
 });
 const exerciseTypes = new Set<string>(ExerciseRefSchema.options.map(schema => schema.shape.type.value));
 const typedExercises = z.array(ExerciseRefSchema);
+// Giống web: lỗi riêng của chữ trang tùy chỉnh không làm mất gói bài học.
+const coreSharedPack = SharedPackSchema.omit({ appPages: true, extraAppPages: true });
 
 function exercisesForBuild(refs: unknown[], minimumBuild: number) {
   // Chỉ bỏ qua dạng mới trong bài mà manifest đã khóa đối với build này.
@@ -48,7 +51,8 @@ function exercisesForBuild(refs: unknown[], minimumBuild: number) {
 
 export function assembleRelease(manifest: ContentManifest, packs: ReadonlyMap<string, string>): Release {
   const read = (hash: string): unknown => JSON.parse(packs.get(hash) ?? '');
-  const shared = SharedPackSchema.parse(read(manifest.shared.hash));
+  const rawShared = read(manifest.shared.hash);
+  const shared = coreSharedPack.parse(rawShared);
   const parts: SharedPack[] = [shared];
   const orders = new Set<number>();
   const lessons = new Set<string>();
@@ -84,9 +88,21 @@ export function assembleRelease(manifest: ContentManifest, packs: ReadonlyMap<st
     rimes: items('rimes'), syllables: items('syllables'), media: items('media'),
     situations: items('situations'), stories: items('stories'), dialogues: items('dialogues'),
   };
-  // Trang do quản trị soạn nằm ở hai trường (cũ và mới thêm); ghép lại như web, trùng mã thì lấy mục đầu.
-  const pages = [...(shared.appPages ?? []), ...(shared.extraAppPages ?? [])].filter(page => page.reviewed);
-  if (pages.length) bundle.appPages = pages.filter((page, index) => pages.findIndex(other => other.id === page.id) === index);
+  // Hai trường giữ enum riêng và phải toàn bộ đã duyệt, không có mã trùng, như web.
+  // Không để trường thô lọt vào bundle nếu cả hai trường đều không hợp lệ.
+  const rawPages = rawShared as Record<string, unknown>;
+  const pages: NonNullable<ContentBundle['appPages']> = [];
+  const seenPageIds = new Set<string>();
+  for (const [field, schema] of [['appPages', PublishedLegacyAppPagesSchema], ['extraAppPages', PublishedExtraAppPagesSchema]] as const) {
+    const result = schema.safeParse(rawPages[field]);
+    if (!result.success) continue;
+    for (const page of result.data) {
+      if (seenPageIds.has(page.id)) continue;
+      seenPageIds.add(page.id);
+      pages.push(page);
+    }
+  }
+  if (pages.length) bundle.appPages = pages;
   for (const sentence of bundle.sentences) {
     if (!sentence.accepted[0]?.length ||
         sentence.accepted.some(order => order.some(index => index >= sentence.tokens.length))) {

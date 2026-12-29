@@ -15,6 +15,7 @@ export interface MarkerKV {
 }
 export function ownerDeletionKey(ownerId:string){return OWNER_DELETION_PREFIX+encodeURIComponent(ownerId);}
 const inMemoryBlocked=new Set<string>();
+export function isConfirmedOwnerBlocked(ownerId:string){return inMemoryBlocked.has(ownerId);}
 export function blockConfirmedOwner(ownerId:string){inMemoryBlocked.add(ownerId);}
 export function unblockCleanedOwner(ownerId:string){inMemoryBlocked.delete(ownerId);}
 export async function readOwnerDeletionMarker(kv:Pick<MarkerKV,'getItem'>,ownerId:string):Promise<OwnerDeletionMarker|null>{

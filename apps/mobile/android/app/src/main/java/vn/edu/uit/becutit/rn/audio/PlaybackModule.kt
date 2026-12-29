@@ -9,6 +9,7 @@ import android.os.Handler
 import android.os.Looper
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
+import android.speech.tts.Voice
 import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReactContextBaseJavaModule
@@ -130,6 +131,94 @@ class PlaybackModule(private val context: ReactApplicationContext) :
             if (ready) {
                 read()
             } else {
+                waiting = read
+                if (engine == null) initializeSpeech()
+            }
+        }
+    }
+
+    private fun offlineCandidate(voice: Voice): OfflineVietnameseVoice.Candidate {
+        val features = voice.features
+        // Voice.isNetworkConnectionRequired and KEY_FEATURE_NOT_INSTALLED are
+        // Android's explicit per-voice signals. Unknown availability fails closed.
+        return OfflineVietnameseVoice.Candidate(
+            voice.name, voice.locale.language, voice.locale.country,
+            voice.isNetworkConnectionRequired,
+            features != null && TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED !in features,
+            voice.quality,
+        )
+    }
+
+    /** Specifically for a reviewed, network-free scripted lesson. Never setLanguage
+     * or fall back to a network/missing voice on this path. Generic speak is unchanged. */
+    @ReactMethod
+    fun speakOffline(text: String, rate: Double, promise: Promise) {
+        if (text.isBlank() || text.length > 4000) {
+            promise.reject("E_PLAYBACK", "invalid-offline-text")
+            return
+        }
+        val safeRate = clampRate(rate)
+        main.post {
+            val id = begin(promise)
+            val read = {
+                val tts = engine
+                val ok = runCatching {
+                    if (tts == null) return@runCatching false
+                    val voices = tts.voices.orEmpty()
+                    val expected = OfflineVietnameseVoice.choose(voices.map(::offlineCandidate))
+                        ?: return@runCatching false
+                    val voice = voices.firstOrNull { offlineCandidate(it) == expected }
+                        ?: return@runCatching false
+                    if (tts.setVoice(voice) != TextToSpeech.SUCCESS ||
+                        !OfflineVietnameseVoice.selected(expected, tts.voice?.let(::offlineCandidate))) return@runCatching false
+                    if (tts.setAudioAttributes(attributes) != TextToSpeech.SUCCESS ||
+                        tts.setSpeechRate(safeRate) != TextToSpeech.SUCCESS) return@runCatching false
+                    // Re-read the actual selected voice immediately before sending text to TTS.
+                    if (!OfflineVietnameseVoice.selected(expected, tts.voice?.let(::offlineCandidate))) return@runCatching false
+                    tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, id.toString()) == TextToSpeech.SUCCESS
+                }.getOrDefault(false)
+                if (!ok) finish("no-offline-vietnamese-voice")
+            }
+            if (ready) read()
+            else {
+                waiting = read
+                if (engine == null) initializeSpeech()
+            }
+        }
+    }
+
+    /** Explicit local en-US cue for English flashcard translations. Never
+     * call setLanguage or use a network, Vietnamese, or foreign-locale voice. */
+    @ReactMethod
+    fun speakOfflineEnglish(text: String, rate: Double, promise: Promise) {
+        if (text.isBlank() || text.length > 4000) {
+            promise.reject("E_PLAYBACK", "invalid-offline-text")
+            return
+        }
+        val safeRate = clampRate(rate)
+        main.post {
+            val id = begin(promise)
+            val read = {
+                val tts = engine
+                val ok = runCatching {
+                    if (tts == null) return@runCatching false
+                    val voices = tts.voices.orEmpty()
+                    val expected = OfflineEnglishVoice.choose(voices.map(::offlineCandidate))
+                        ?: return@runCatching false
+                    val voice = voices.firstOrNull { offlineCandidate(it) == expected }
+                        ?: return@runCatching false
+                    if (tts.setVoice(voice) != TextToSpeech.SUCCESS ||
+                        !OfflineEnglishVoice.selected(expected, tts.voice?.let(::offlineCandidate))) return@runCatching false
+                    if (tts.setAudioAttributes(attributes) != TextToSpeech.SUCCESS ||
+                        tts.setSpeechRate(safeRate) != TextToSpeech.SUCCESS) return@runCatching false
+                    // Re-read the actual selected voice immediately before sending text to TTS.
+                    if (!OfflineEnglishVoice.selected(expected, tts.voice?.let(::offlineCandidate))) return@runCatching false
+                    tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, id.toString()) == TextToSpeech.SUCCESS
+                }.getOrDefault(false)
+                if (!ok) finish("no-offline-english-voice")
+            }
+            if (ready) read()
+            else {
                 waiting = read
                 if (engine == null) initializeSpeech()
             }

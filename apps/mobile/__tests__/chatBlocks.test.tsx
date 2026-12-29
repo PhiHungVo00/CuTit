@@ -30,6 +30,19 @@ jest.mock('../src/more/deviceSettings', () => ({
   useDeviceSettings: () => ({ uiLanguage: mockUiLanguage }),
 }));
 
+// Synthetic transport fixture for UI wire tests; real Gateway is exercised separately.
+jest.mock('../src/sync/syncEngine', () => ({ flush: async () => true }));
+jest.mock('@vietlearning/api-client', () => ({
+  ...jest.requireActual('@vietlearning/api-client'),
+  request: async (path: string, options: { getToken?: () => Promise<string> }) => {
+    if (path !== '/v1/sync') throw new Error('unexpected fixture request');
+    await options.getToken?.();
+    return { snapshot: {
+      userId: 'u-1', profile: { level: 4, dialect: 'south' },
+      preferences: { dialect: 'south', persona: 'co_giao', correctionLevel: 'strict' },
+    } };
+  },
+}));
 const mockGetUserToken = jest.fn(async () => 'token-123');
 jest.mock('../src/auth/session', () => ({
   session: {
@@ -358,6 +371,10 @@ describe('chatGateway & useConversation block parity', () => {
       new AbortController().signal,
     );
     expect(MockXHR.lastBody?.supportedBlocks).toEqual(AgentUIBlockType.options);
+    expect(MockXHR.lastBody).toMatchObject({
+      targetDialect: 'south', learnerLevel: 4, persona: 'co_giao', correctionLevel: 'strict',
+    });
+    expect(MockXHR.lastBody).not.toHaveProperty('dialect');
   });
 
   it('useConversation sanitizes and preserves both legacy and interactive blocks', async () => {

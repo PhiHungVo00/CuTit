@@ -3,6 +3,7 @@
 #import <UIKit/UIKit.h>
 #import <React/RCTBridgeModule.h>
 #import <TargetConditionals.h>
+#import <math.h>
 #if DEBUG && TARGET_OS_SIMULATOR
 #import <os/log.h>
 #endif
@@ -104,6 +105,91 @@ RCT_EXPORT_METHOD(speak:(NSString *)text rate:(double)rate
   _utterance = [AVSpeechUtterance speechUtteranceWithString:text];
   _utterance.voice = voice;
   _utterance.rate = AVSpeechUtteranceDefaultSpeechRate * rate;
+  [_speech speakUtterance:_utterance];
+}
+
+// AVSpeechSynthesizer generates speech on-device. Select only a standard
+// Vietnamese voice explicitly available on this device; never ask iOS to find
+// or download another language/quality, and never call generic speak as fallback.
+RCT_EXPORT_METHOD(speakOffline:(NSString *)text rate:(double)rate
+                  resolve:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject) {
+  if (!text.length || text.length > 4000 || !isfinite(rate)) {
+    reject(@"E_PLAYBACK", @"invalid-offline-text", nil);
+    return;
+  }
+  AVSpeechSynthesisVoice *voice = nil;
+  for (AVSpeechSynthesisVoice *candidate in [AVSpeechSynthesisVoice speechVoices]) {
+    if (![candidate.language.lowercaseString isEqualToString:@"vi-vn"] ||
+        candidate.quality != AVSpeechSynthesisVoiceQualityDefault || !candidate.identifier.length) continue;
+    if (@available(iOS 17.0, *)) {
+      if (candidate.voiceTraits != AVSpeechSynthesisVoiceTraitNone) continue;
+    }
+    AVSpeechSynthesisVoice *installed = [AVSpeechSynthesisVoice voiceWithIdentifier:candidate.identifier];
+    if (installed && [installed.identifier isEqualToString:candidate.identifier] &&
+        [installed.language.lowercaseString isEqualToString:@"vi-vn"] &&
+        installed.quality == AVSpeechSynthesisVoiceQualityDefault) {
+      if (@available(iOS 17.0, *)) {
+        if (installed.voiceTraits != AVSpeechSynthesisVoiceTraitNone) continue;
+      }
+      voice = installed;
+      break;
+    }
+  }
+  if (!voice) {
+    reject(@"E_PLAYBACK", @"no-offline-vietnamese-voice", nil);
+    return;
+  }
+  [self start:resolve reject:reject];
+  if (!_speech) {
+    _speech = [AVSpeechSynthesizer new];
+    _speech.delegate = self;
+  }
+  _utterance = [AVSpeechUtterance speechUtteranceWithString:text];
+  _utterance.voice = voice;
+  _utterance.rate = fmaxf(AVSpeechUtteranceMinimumSpeechRate,
+      fminf(AVSpeechUtteranceMaximumSpeechRate, AVSpeechUtteranceDefaultSpeechRate * (float)rate));
+  [_speech speakUtterance:_utterance];
+}
+
+// Flashcard translations use only an explicitly listed local standard en-US
+// voice. Never substitute Vietnamese, another locale or generic speech.
+RCT_EXPORT_METHOD(speakOfflineEnglish:(NSString *)text rate:(double)rate
+                  resolve:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject) {
+  if (!text.length || text.length > 4000 || !isfinite(rate)) {
+    reject(@"E_PLAYBACK", @"invalid-offline-text", nil);
+    return;
+  }
+  AVSpeechSynthesisVoice *voice = nil;
+  for (AVSpeechSynthesisVoice *candidate in [AVSpeechSynthesisVoice speechVoices]) {
+    if (![candidate.language.lowercaseString isEqualToString:@"en-us"] ||
+        candidate.quality != AVSpeechSynthesisVoiceQualityDefault || !candidate.identifier.length) continue;
+    if (@available(iOS 17.0, *)) {
+      if (candidate.voiceTraits != AVSpeechSynthesisVoiceTraitNone) continue;
+    }
+    AVSpeechSynthesisVoice *installed = [AVSpeechSynthesisVoice voiceWithIdentifier:candidate.identifier];
+    if (installed && [installed.identifier isEqualToString:candidate.identifier] &&
+        [installed.language.lowercaseString isEqualToString:@"en-us"] &&
+        installed.quality == AVSpeechSynthesisVoiceQualityDefault) {
+      if (@available(iOS 17.0, *)) {
+        if (installed.voiceTraits != AVSpeechSynthesisVoiceTraitNone) continue;
+      }
+      voice = installed;
+      break;
+    }
+  }
+  if (!voice) {
+    reject(@"E_PLAYBACK", @"no-offline-english-voice", nil);
+    return;
+  }
+  [self start:resolve reject:reject];
+  if (!_speech) {
+    _speech = [AVSpeechSynthesizer new];
+    _speech.delegate = self;
+  }
+  _utterance = [AVSpeechUtterance speechUtteranceWithString:text];
+  _utterance.voice = voice;
+  _utterance.rate = fmaxf(AVSpeechUtteranceMinimumSpeechRate,
+      fminf(AVSpeechUtteranceMaximumSpeechRate, AVSpeechUtteranceDefaultSpeechRate * (float)rate));
   [_speech speakUtterance:_utterance];
 }
 

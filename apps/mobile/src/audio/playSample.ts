@@ -46,6 +46,7 @@ export interface SpeechPreferences {
 let preference: Promise<SpeechPreferences> | undefined;
 let cachedPreferences: SpeechPreferences | undefined;
 let preferenceWrites: Promise<void> = Promise.resolve();
+let speechDiskExpected: string | null | undefined;
 const speechChangeListeners = new Set<() => void>();
 const defaults: SpeechPreferences = { dialect: 'north', speed: 1, voiceId: speechVoices.north[0].id };
 let active: AbortController | undefined;
@@ -87,6 +88,7 @@ export function getCachedSpeechPreferences(): SpeechPreferences {
 export function getSpeechPreferences(): Promise<SpeechPreferences> {
   preference ??= AsyncStorage.getItem(preferenceKey).then(value => {
     const resolved = value ? sanitizeSpeechPreferences(JSON.parse(value)) : defaults;
+    speechDiskExpected = value;
     cachedPreferences = resolved;
     return resolved;
   }).catch(() => {
@@ -99,7 +101,8 @@ export function getSpeechPreferences(): Promise<SpeechPreferences> {
 export function setSpeechPreferences(value: SpeechPreferences, notifySync = true): void {
   cachedPreferences = value;
   preference = Promise.resolve(value);
-  const write = AsyncStorage.setItem(preferenceKey, JSON.stringify(value));
+  speechDiskExpected = JSON.stringify(value);
+  const write = AsyncStorage.setItem(preferenceKey, speechDiskExpected);
   preferenceWrites = Promise.allSettled([preferenceWrites, write]).then(() => undefined);
   if (notifySync) {
     for (const listener of speechChangeListeners) listener();
@@ -111,8 +114,34 @@ export async function resetSpeechPreferences(): Promise<void> {
   await preference;
   cachedPreferences = defaults;
   preference = Promise.resolve(defaults);
+  speechDiskExpected = null;
   preferenceWrites = preferenceWrites.catch(() => undefined).then(() => AsyncStorage.removeItem(preferenceKey));
   await preferenceWrites;
+}
+
+/** Update-only exact storage proof. The usual playback read may fall back to
+ * defaults; a failed read or changed/no-op write is not durable update evidence. */
+export async function speechUpdateProof(): Promise<(() => boolean) | null> {
+  try {
+    await getSpeechPreferences();
+    const queue = preferenceWrites;
+    await queue;
+    const disk = speechDiskExpected;
+    const snapshot = JSON.stringify(getCachedSpeechPreferences());
+    const current = () => preferenceWrites === queue && speechDiskExpected === disk &&
+      JSON.stringify(getCachedSpeechPreferences()) === snapshot;
+    if (disk === undefined || await AsyncStorage.getItem(preferenceKey) !== disk || !current()) return null;
+    const expected = getCachedSpeechPreferences();
+    if (disk === null) {
+      if (snapshot !== JSON.stringify(defaults)) return null;
+    } else {
+      const raw = JSON.parse(disk);
+      if (!raw || typeof raw !== 'object' || Array.isArray(raw) ||
+          Object.keys(raw).sort().join(',') !== 'dialect,speed,voiceId' ||
+          raw.dialect !== expected.dialect || raw.speed !== expected.speed || raw.voiceId !== expected.voiceId) return null;
+    }
+    return current;
+  } catch { return null; }
 }
 
 function readPack(base: string, pack: string, dialect: Dialect, query: string): Promise<Record<string, string>> {

@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Image, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
-import { request } from '@vietlearning/api-client';
-import { markFeedbackRead } from '@vietlearning/api-client/feedback';
+import { GatewayRequestError, request, send as sendGateway } from '@vietlearning/api-client';
 import {
   FEEDBACK_LIMITS,
   FeedbackCreateMetaSchema,
@@ -11,6 +10,7 @@ import {
   type MyFeedback,
 } from '@vietlearning/contracts/api';
 import { session, authErrorMessage, onAccountLocked } from '../auth/session';
+import { useUnreadBadge } from '../push/useUnreadBadge';
 import { learnerFullMessages, settingsFullMessages } from '../i18n/learner';
 import { useUiLanguage } from '../i18n';
 import { theme } from '../theme';
@@ -86,8 +86,12 @@ export function FeedbackPage({ onBack, open, previousRoute }: SubRouteProps) {
   const build=getNativeAppBuild();
   const length = [...body.trim()].length;
   const charCount = [...body].length;
+  // iOS text multipart is supported by Gateway; its separate native feedback
+  // attachment path still needs end-to-end proof. Keep Android files unchanged.
+  const attachmentsAvailable = Platform.OS === 'android';
   const canSend =
-    Platform.OS === 'android' && ready &&
+    (attachmentsAvailable || Platform.OS === 'ios') && ready &&
+    (attachmentsAvailable || (!photos.length && !clip)) &&
     length >= FEEDBACK_LIMITS.bodyMin &&
     length <= FEEDBACK_LIMITS.bodyMax && body.length<=FEEDBACK_LIMITS.bodyMax &&
     status !== 'sending' && !picking;
@@ -150,7 +154,7 @@ export function FeedbackPage({ onBack, open, previousRoute }: SubRouteProps) {
   };
 
   const addPhoto = async () => {
-    if (picking || active.current || photosRef.current.length >= FEEDBACK_LIMITS.images) return;
+    if (Platform.OS !== 'android' || picking || active.current || photosRef.current.length >= FEEDBACK_LIMITS.images) return;
     const revision = generation.current;
     setError('');
     setPicking(true);
@@ -168,7 +172,7 @@ export function FeedbackPage({ onBack, open, previousRoute }: SubRouteProps) {
   };
 
   const addVideo = async () => {
-    if (picking || active.current || clipRef.current) return;
+    if (Platform.OS !== 'android' || picking || active.current || clipRef.current) return;
     const revision = generation.current;
     setError('');
     setPicking(true);
@@ -185,7 +189,10 @@ export function FeedbackPage({ onBack, open, previousRoute }: SubRouteProps) {
   };
 
   const send = async () => {
-    if (!readyRef.current||active.current||Platform.OS!=='android') return;
+    const platform = Platform.OS;
+    if (!readyRef.current||active.current||(platform!=='android'&&platform!=='ios')) return;
+    const unsupportedFiles=()=>platform==='ios'&&(photosRef.current.length>0||Boolean(clipRef.current));
+    if(unsupportedFiles()){setError(t('fbErrOther'));return;}
     if(!scope.current&&!creatingGuest.current){
       creatingGuest.current=true;setStatus('sending');setError('');
       try{
@@ -198,13 +205,14 @@ export function FeedbackPage({ onBack, open, previousRoute }: SubRouteProps) {
     }
     const owner=scope.current, revision=generation.current, input={...value.current};
     if(!owner){setError(sessionError);return;}
+    if(unsupportedFiles()){setError(t('fbErrOther'));return;}
     if(!build||version==='0.0.0'){setError(t('fbErrOther'));return;}
     const meta = FeedbackCreateMetaSchema.safeParse({
       ...input,
       context: {
         appVersion: version,
         build: String(build),
-        platform: Platform.OS,
+        platform,
         osVersion: String(Platform.Version),
         locale: lang,
         route,
@@ -222,12 +230,14 @@ export function FeedbackPage({ onBack, open, previousRoute }: SubRouteProps) {
     };
     try {
       await confirm();
+      if(unsupportedFiles())throw new Error('feedback-files-unavailable');
       const pending=await beginFeedbackSend(owner.userId,input);
       await confirm();
       setUncertain(true);
       const form=new FormData();
       form.append('meta',JSON.stringify(meta.data));
       const files=[...photosRef.current,...(clipRef.current?[clipRef.current]:[])];
+      if(platform==='ios'&&files.length)throw new Error('feedback-files-unavailable');
       for(const {uri,name,type} of files)form.append('files',{uri,name,type});
       const getToken=async(rejected?:string)=>{
         await confirm();
@@ -317,7 +327,7 @@ export function FeedbackPage({ onBack, open, previousRoute }: SubRouteProps) {
               </Text>
             </View>
 
-            <View style={styles.fieldGroup}>
+            {attachmentsAvailable || photos.length > 0 || clip ? (<View style={styles.fieldGroup}>
               <Text style={styles.fieldLabel}>{t('fbAttachLegend')}</Text>
               {photos.length > 0 || clip ? (
                 <View style={styles.photoRow}>
@@ -362,7 +372,7 @@ export function FeedbackPage({ onBack, open, previousRoute }: SubRouteProps) {
                 </View>
               ) : null}
               <View style={styles.attachRow}>
-                {canPickFeedbackPhoto() ? (
+                {attachmentsAvailable && canPickFeedbackPhoto() ? (
                   <Pressable
                     testID="feedback-photo-add"
                     accessibilityRole="button"
@@ -376,7 +386,7 @@ export function FeedbackPage({ onBack, open, previousRoute }: SubRouteProps) {
                     <Text style={styles.attachButtonText}>＋ {t('fbAddImage')}</Text>
                   </Pressable>
                 ) : null}
-                {canPickFeedbackVideo ? (
+                {attachmentsAvailable && canPickFeedbackVideo ? (
                   <Pressable
                     testID="feedback-video-add"
                     accessibilityRole="button"
@@ -390,7 +400,7 @@ export function FeedbackPage({ onBack, open, previousRoute }: SubRouteProps) {
               </View>
               {picking ? <Text accessibilityLiveRegion="polite" style={styles.note}>{t('fbPreparing')}</Text> : null}
               <Text style={styles.note}>{t('fbVideoNote')}</Text>
-            </View>
+            </View>) : null}
 
             <View style={styles.attachedBox}>
               <Text style={styles.attachedText}>{attached}</Text>
@@ -423,47 +433,118 @@ export function FeedbackPage({ onBack, open, previousRoute }: SubRouteProps) {
   );
 }
 
+type FeedbackReadScope = {
+  generation: number;
+  owner: { userId: string; kind: 'guest' | 'account' } | null;
+  controller: AbortController;
+  reading: Set<string>;
+};
+type FeedbackReadView = { scope: FeedbackReadScope; items: MyFeedback[] };
+
 export function MyFeedbackPage({ onBack, open }: SubRouteProps) {
   const t = learnerFullMessages.useT();
   const ts = settingsFullMessages.useT();
   const lang = useUiLanguage();
-  const [items, setItems] = useState<MyFeedback[]>();
+  const [view, setView] = useState<FeedbackReadView>();
+  const [expanded, setExpanded] = useState<string>();
   const [error, setError] = useState('');
   const [revision, setRevision] = useState(0);
+  const [badgeRevision, setBadgeRevision] = useState(0);
+  const generation = useRef(0);
+  const activeScope = useRef<FeedbackReadScope | null>(null);
+
+  // Re-read the existing shared unread store only after an actual current-owner 204.
+  useUnreadBadge('feedback', badgeRevision > 0, badgeRevision ? `feedback-read-${badgeRevision}` : undefined);
+  const current = (scope: FeedbackReadScope) => activeScope.current === scope &&
+    generation.current === scope.generation && !scope.controller.signal.aborted && !session.blockedReason();
+  const invalidate = (update = true) => {
+    generation.current++;
+    activeScope.current?.controller.abort();
+    activeScope.current = null;
+    if (update) {
+      setView(undefined);
+      setExpanded(undefined);
+      setError('');
+      setBadgeRevision(0);
+    }
+  };
+  const confirm = async (scope: FeedbackReadScope) => {
+    if (!current(scope) || !scope.owner) throw new Error('session-changed');
+    const actual = await session.info();
+    if (!current(scope)) throw new Error('session-changed');
+    if (actual?.userId !== scope.owner.userId || actual.kind !== scope.owner.kind) {
+      // A missed or delayed session notification must not keep old content visible.
+      invalidate();
+      throw new Error('session-changed');
+    }
+  };
+  const boundToken = (scope: FeedbackReadScope) => async (rejected?: string) => {
+    await confirm(scope);
+    const token = await session.getUserToken(scope.owner!, rejected);
+    await confirm(scope);
+    return token;
+  };
+
   useEffect(() => {
-    const controller = new AbortController();
+    let mounted = true;
     const load = async () => {
-      const owner = await session.info();
-      if (!owner) return [];
-      const response = await request('/v1/feedback/mine', {
-        schema: MyFeedbackListSchema,
-        signal: controller.signal,
-        getToken: rejected => session.getUserToken(owner, rejected),
-      });
-      return response.items;
+      invalidate();
+      const scope: FeedbackReadScope = {
+        generation: generation.current, owner: null, controller: new AbortController(), reading: new Set(),
+      };
+      activeScope.current = scope;
+      try {
+        const owner = await session.info();
+        if (!current(scope)) return;
+        if (!owner) { setView({ scope, items: [] }); return; }
+        scope.owner = { userId: owner.userId, kind: owner.kind };
+        await confirm(scope);
+        const response = await request('/v1/feedback/mine', {
+          schema: MyFeedbackListSchema,
+          signal: scope.controller.signal,
+          getToken: boundToken(scope),
+        });
+        await confirm(scope);
+        if (current(scope)) setView({ scope, items: response.items });
+      } catch (err) {
+        if (current(scope)) setError(authErrorMessage(err));
+      }
     };
-    void load()
-      .then(list => {
-        if (!controller.signal.aborted) setItems(list);
-      })
-      .catch(err => {
-        if (!controller.signal.aborted) setError(authErrorMessage(err));
-      });
-    return () => controller.abort();
+    const off = session.onUserChange(() => { if (mounted) void load(); });
+    const before = session.onBeforeEnd(async () => { if (mounted) invalidate(); });
+    const locked = onAccountLocked(() => { if (mounted) invalidate(); });
+    void load();
+    return () => { mounted = false; invalidate(false); off(); before(); locked(); };
+    // A retry starts a new generation; locale rerenders do not replace an authenticated operation.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [revision]);
-  const [expanded, setExpanded] = useState<string>();
+
+  const currentView = view && current(view.scope) ? view : undefined;
+  const items = currentView?.items;
   const statusLabel = (s: MyFeedback['status']) =>
     s === 'done' && lang !== 'en' ? 'Đã xử lý' : t(`fbStatus.${s}`);
-  const show = async (item: MyFeedback) => {
-    setExpanded(expanded === item.id ? undefined : item.id);
-    if (!item.unread) return;
+  const show = async (item: MyFeedback, scope: FeedbackReadScope) => {
+    if (!current(scope)) return;
     try {
-      await markFeedbackRead(item.id);
-      setItems(current =>
-        current?.map(entry => (entry.id === item.id ? { ...entry, unread: false } : entry)),
-      );
+      await confirm(scope);
+      setExpanded(prev => prev === item.id ? undefined : item.id);
+      if (!item.unread || scope.reading.has(item.id)) return;
+      scope.reading.add(item.id);
+      try {
+        const response = await sendGateway(`/v1/feedback/${encodeURIComponent(item.id)}/read`, 'POST', undefined,
+          scope.controller.signal, undefined, false, { getToken: boundToken(scope) });
+        if (response.status !== 204) throw new GatewayRequestError('contract', 'Gateway trả phản hồi đánh dấu đã đọc không hợp lệ');
+        await confirm(scope);
+        if (!current(scope)) return;
+        setView(prev => prev?.scope === scope ? {
+          ...prev, items: prev.items.map(entry => entry.id === item.id ? { ...entry, unread: false } : entry),
+        } : prev);
+        setBadgeRevision(n => n + 1);
+      } finally {
+        scope.reading.delete(item.id);
+      }
     } catch (err) {
-      setError(authErrorMessage(err));
+      if (current(scope)) setError(authErrorMessage(err));
     }
   };
   return (
@@ -506,7 +587,7 @@ export function MyFeedbackPage({ onBack, open }: SubRouteProps) {
                 <Pressable
                   accessibilityRole="button"
                   accessibilityState={{ expanded: expanded === item.id }}
-                  onPress={() => void show(item)}
+                  onPress={() => { if (currentView) void show(item, currentView.scope); }}
                   style={styles.itemHead}
                 >
                   <Text style={styles.itemTitle}>

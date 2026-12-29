@@ -67,6 +67,22 @@ class LegacyMigrationPolicyTest {
         assertFalse(LegacyMigrationPolicy.pristineAuthOnly(emptyList(), true, false, true))
     }
 
+    @Test fun ownerlessDeviceOnlyCanOpenWithoutAssigningPrivateData() {
+        assertEquals(setOf("becutit.device", "becutit.theme", "becutit.welcome", "becutit.learner-tour"), LegacyMigrationPolicy.deviceOnlyKeys)
+        assertFalse(LegacyMigrationPolicy.ownerlessHasPrivate(false, false, false, false, 0))
+        assertTrue(LegacyMigrationPolicy.ownerlessHasPrivate(true, false, false, false, 0))
+        assertTrue(LegacyMigrationPolicy.ownerlessHasPrivate(false, true, false, false, 0))
+        assertTrue(LegacyMigrationPolicy.ownerlessHasPrivate(false, false, true, false, 0))
+        assertTrue(LegacyMigrationPolicy.ownerlessHasPrivate(false, false, false, true, 0))
+        assertTrue(LegacyMigrationPolicy.ownerlessHasPrivate(false, false, false, false, 1))
+        assertTrue(LegacyMigrationPolicy.ownerlessHasPrivate(false, false, false, false, Int.MAX_VALUE))
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun negativeOwnerlessDraftCountIsMalformedNotAnApproval() {
+        LegacyMigrationPolicy.ownerlessHasPrivate(false, false, false, false, -1)
+    }
+
     @Test fun receiptSurvivesLogoutAndDoesNotReplaceExistingCredentials() {
         assertEquals(TargetState.EMPTY, LegacyMigrationPolicy.targetState(false, false, null, a, false))
         assertEquals(TargetState.INSTALLED, LegacyMigrationPolicy.targetState(true, false, a, a, true))

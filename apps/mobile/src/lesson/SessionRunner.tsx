@@ -28,7 +28,7 @@ import {
   StoryExerciseView,
 } from './ExerciseViews';
 import {
-  recordLearningAttempt,
+  recordLearningAttempt, listLessonProofReceipts, persistRankedDraft, persistLessonProofReceipt, acknowledgeLessonProofReceipt,
 } from './learningStore';
 import {
   answerSession,
@@ -41,6 +41,7 @@ import {
   type SessionState,
 } from './lessonSession';
 import { TraceExerciseView } from './TraceExerciseView';
+import type { LessonDraftOwner } from './lessonDraftOwner';
 import { openLessonProof, type LessonProof, type Ranked, type VerifiedAnswer } from './verifiedProof';
 
 export interface SessionOutcome extends ReturnType<typeof summarizeSession> {
@@ -72,6 +73,8 @@ export interface SessionRunnerProps {
   initialState?: SessionState;
   /** Bài học hoặc kiểm tra vượt được tính XP xác thực và chuỗi cùng bạn. */
   ranked?: Ranked;
+  draftOwner?: LessonDraftOwner;
+  draftKey?: string;
   onStateChange?: (state: SessionState) => void;
   onClose(): void;
   onFinish(outcome: SessionOutcome, finalState: SessionState): void;
@@ -86,6 +89,8 @@ export function SessionRunner({
   maxRetries,
   initialState,
   ranked,
+  draftOwner,
+  draftKey,
   onStateChange,
   onClose,
   onFinish,
@@ -96,6 +101,12 @@ export function SessionRunner({
   const [state, setState] = useState<SessionState>(
     () => initialState ?? startSession(refs, maxRetries),
   );
+  const stateRef=useRef(state);
+  stateRef.current=state;
+  const active=useRef(true);
+  useEffect(()=>{active.current=true;return()=>{active.current=false;};},[]);
+  const current=()=>active.current&&(!draftOwner||draftOwner.current());
+  const [proofReady,setProofReady]=useState(!ranked||review);
   const [dialect, setDialect] = useState<Dialect>();
   const settings = useDeviceSettings();
   const settingsReady = useDeviceSettingsReady();
@@ -117,11 +128,27 @@ export function SessionRunner({
   const rankedTarget = ranked?.target;
   useEffect(() => {
     if (review || !rankedKind || !rankedTarget || !dialect || proof.current) return;
-    proof.current = openLessonProof({
-      ranked: { kind: rankedKind, target: rankedTarget }, dialect, refs, saved: proofRun.current,
-      onRun: run => { proofRun.current = run; },
+    if(!draftOwner||!draftKey||draftOwner.kind!=='account'){
+      setProofReady(true); return;
+    }
+    const opened = openLessonProof({
+      ranked: {kind:rankedKind,target:rankedTarget}, dialect, refs,
+      lessonKey:draftKey, scope:draftOwner, resumed:Boolean(initialState), saved:proofRun.current,
+      priorReceipts:listLessonProofReceipts(draftKey,draftOwner),
+      onRun:async run=>{
+        if(!current())return false;
+        const saved=await persistRankedDraft(draftKey,{...stateRef.current,proofRun:run,
+          proofAnswers:Array.from(firstAnswers.current,a=>a??null)},draftOwner);
+        if(saved&&current()){proofRun.current=run;return true;}
+        return false;
+      },
+      persist: receipt=>persistLessonProofReceipt(receipt,draftOwner),
+      acknowledge: receipt=>acknowledgeLessonProofReceipt(receipt,draftOwner),
     });
-  }, [dialect, rankedKind, rankedTarget, refs, review]);
+    proof.current=opened;
+    void opened.ready.then(()=>{if(current())setProofReady(true);});
+  }, [dialect, rankedKind, rankedTarget, refs, review, draftOwner, draftKey, initialState]);
+
 
   const entry = currentEntry(state);
 
@@ -156,7 +183,7 @@ export function SessionRunner({
       hold?: HoldKind;
     },
   ) => {
-    if (submitted.current === state.pos) return;
+    if (!current() || !proofReady || submitted.current === state.pos) return;
     submitted.current = state.pos;
     stopSample();
     const answered = answerSession(state, r);
@@ -170,22 +197,20 @@ export function SessionRunner({
     if (next.done && !finished.current) {
       finished.current = true;
       // Còn câu để dành thì bài chưa xong: vào lại làm nốt rồi mới nộp.
-      if (isComplete(next)) void proof.current?.finish(firstAnswers.current);
-      onFinish(
-        { ...summarizeSession(next), weakTones: [...weakTones.current] },
-        next,
-      );
+      const report=()=>{if(current())onFinish({ ...summarizeSession(next), weakTones: [...weakTones.current] },next);};
+      if(isComplete(next)&&proof.current)void proof.current.finish(firstAnswers.current).then(report);
+      else report();
     }
   };
 
   useEffect(() => {
-    if (!entry || !dialect || !settingsReady || (item && !autoSkip)) return;
+    if (!current() || !proofReady || !entry || !dialect || !settingsReady || (item && !autoSkip)) return;
     advance({ key: entry.key, correct: false, skipped: true, hold: disabled ? undefined : kind ?? undefined });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [autoSkip, dialect, item, settingsReady, state.pos]);
+  }, [autoSkip, dialect, item, settingsReady, state.pos, proofReady]);
 
   const onDone = (r: ExerciseResult) => {
-    if (!entry || !item || r.key !== entry.key || submitted.current === state.pos) return;
+    if (!current() || !proofReady || !entry || !item || r.key !== entry.key || submitted.current === state.pos) return;
     if (!retry) firstAnswers.current[entry.slot] ??= r.selectedStory ?? r.selected;
     if (isCard(entry.ref) || retry || r.skipped) {
       advance(r);
@@ -263,7 +288,7 @@ export function SessionRunner({
         </Text>
       </View>
 
-      {item && entry && settingsReady && !autoSkip ? (
+      {item && entry && settingsReady && proofReady && !autoSkip ? (
         <View style={[styles.ex, item.kind === 'assemble' && styles.assembleEx]}>
           <Text style={styles.eyebrow}>{eyebrowText}</Text>
 

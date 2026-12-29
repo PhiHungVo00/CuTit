@@ -172,6 +172,7 @@ function makeHarness(over: Partial<EngineDeps> = {}) {
     resumeSync,
     getPath: () => '/',
     onRequirementCleared,
+    prepareInstall: async()=>({isCurrent:()=>true,verify:async()=>true}),
     ...over,
   };
   return {
@@ -990,11 +991,95 @@ it('OS installer handoff is never cancelled on cleanup, and native cancellation 
   const off = next.start();
   await next.checkNow(); await next.runSoft();
   const installing = requireCard(next, 'ready').install();
-  await flush();
-  expect(race.apk.confirmInstall).toHaveBeenCalledTimes(1);
-  off();
-  launched(reported('launched', APK_SIZE));
-  await installing; await flush();
-  expect(race.apk.cancel).not.toHaveBeenCalled();
-  expect(next.getView().card).toBeNull();
+  // Await the additional proof/receipt/readback boundaries without weakening
+  // the one-call / no-native-cancel assertions.
+  try {
+    for(let i=0;i<10&&!race.apk.confirmInstall.mock.calls.length;i++)await flush();
+    expect(race.apk.confirmInstall).toHaveBeenCalledTimes(1);
+    off();
+    launched(reported('launched', APK_SIZE));
+    await installing;await flush();
+    expect(race.apk.cancel).not.toHaveBeenCalled();
+    expect(next.getView().card).toBeNull();
+  }finally{off();launched?.(reported('launched',APK_SIZE));await installing;}
+});
+
+// Durable pre-install proof must be current again after asynchronous receipt/permission checks.
+type UpdateProof={isCurrent():boolean;verify():Promise<boolean>};
+type DurablePreInstall = { prepareInstall: () => Promise<UpdateProof|null> };
+function withInstallBarrier(prepareInstall: DurablePreInstall['prepareInstall']) {
+  // Extra dependency intentionally supplied as a proposed boundary without changing EngineDeps/product.
+  const h = makeHarness();
+  Object.assign(h.deps, { prepareInstall });
+  h.setNext(200, releaseResponse());
+  h.apk.startDownload.mockResolvedValue(reported('verified', APK_SIZE, 'durable-install-ticket'));
+  h.apk.getStatus.mockResolvedValue(reported('verified', APK_SIZE, 'durable-install-ticket'));
+  const engine=createEngine(h.deps);
+  return {h,engine};
+}
+describe('RN pre-install durable storage guard',()=>{
+  it('waits for owner-bound learning/outbox write readback before any native OS handoff',async()=>{
+    let durable!:(ready:UpdateProof|null)=>void;
+    const prepare=jest.fn(()=>new Promise<UpdateProof|null>(resolve=>{durable=resolve;}));
+    const {h,engine}=withInstallBarrier(prepare),off=engine.start();
+    try{
+      await engine.checkNow();await engine.runSoft();
+      const task=requireCard(engine,'ready').install();
+      await flush();
+      // Handoff cannot run while durable storage preparation is pending.
+      try{expect(prepare).toHaveBeenCalledTimes(1);expect(h.apk.confirmInstall).not.toHaveBeenCalled();}
+      finally{durable?.({isCurrent:()=>true,verify:async()=>true});await task;}
+      expect(h.apk.confirmInstall).toHaveBeenCalledTimes(1);
+    }finally{off();}
+  });
+  it('storage failure or owner transition prevents install even with fully verified artifact',async()=>{
+    const prepare=jest.fn(async()=>null);
+    const {h,engine}=withInstallBarrier(prepare),off=engine.start();
+    try{
+      await engine.checkNow();await engine.runSoft();await requireCard(engine,'ready').install();
+      expect(prepare).toHaveBeenCalledTimes(1);expect(h.apk.confirmInstall).not.toHaveBeenCalled();
+      expect(requireCard(engine,'failed').openPage).toBeNull();
+    }finally{off();}
+  });
+  it('offline bounded flush ends after 3 s only if local learning and exact outbox bytes are durable',async()=>{
+    jest.useFakeTimers();
+    // Synthetic boundary models durable local writes succeeded; network flush is unavailable.
+    // The future production hook must enforce the bounded network step with actual durable readback.
+    const prepare=jest.fn(()=>new Promise<UpdateProof>(resolve=>setTimeout(()=>resolve({isCurrent:()=>true,verify:async()=>true}),3000)));
+    const {h,engine}=withInstallBarrier(prepare),off=engine.start();
+    try{
+      await engine.checkNow();await engine.runSoft();
+      const task=requireCard(engine,'ready').install();
+      await jest.advanceTimersByTimeAsync(2999);
+      try{expect(prepare).toHaveBeenCalledTimes(1);expect(h.apk.confirmInstall).not.toHaveBeenCalled();}
+      finally{await jest.advanceTimersByTimeAsync(1);await task;}
+      expect(h.apk.confirmInstall).toHaveBeenCalledTimes(1);
+    }finally{off();jest.useRealTimers();}
+  });
+});
+
+it('native direct install refuses missing or invalidated local proof with no external bypass',async()=>{
+ for(const hook of [undefined,async()=>({isCurrent:()=>false,verify:async()=>true}),async()=>({isCurrent:()=>true,verify:async()=>false})]){
+   const h=makeHarness({prepareInstall:hook}),engine=createEngine(h.deps),off=engine.start();
+   h.setNext(200,releaseResponse());h.apk.startDownload.mockResolvedValue(reported('verified',APK_SIZE,'fence'));h.apk.getStatus.mockResolvedValue(reported('verified',APK_SIZE,'fence'));
+   try{await engine.checkNow();await engine.runSoft();await requireCard(engine,'ready').install();
+    expect(h.apk.confirmInstall).not.toHaveBeenCalled();expect(requireCard(engine,'failed').openPage).toBeNull();
+   }finally{off();}
+ }
+});
+
+test('changed manifest during local durability barrier does not hand off the stale verified ticket',async()=>{
+ const h=makeHarness(),proof={isCurrent:()=>true,verify:async()=>true};
+ h.setNext(200,releaseResponse());
+ h.apk.startDownload.mockResolvedValue(reported('verified',APK_SIZE,'stale'));
+ h.apk.getStatus.mockResolvedValue(reported('verified',APK_SIZE,'stale'));
+ h.deps.prepareInstall=async()=>{h.setNext(200,releaseResponse({apkFile:null}));return proof;};
+ const engine=createEngine(h.deps),off=engine.start();
+ try{await engine.checkNow();await engine.runSoft();await requireCard(engine,'ready').install();
+  expect(h.apk.confirmInstall).not.toHaveBeenCalled();
+  // The existing manifest refresh invalidates/cancels the old transfer itself;
+  // no stale ready card and no automatic browser handoff.
+  await flush();expect(engine.getView().card?.kind).not.toBe('ready');
+  expect(h.openUrl).not.toHaveBeenCalled();expect(h.apk.cancel).toHaveBeenCalledTimes(1);
+ }finally{off();}
 });

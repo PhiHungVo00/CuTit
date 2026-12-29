@@ -1,4 +1,4 @@
-import { webcrypto } from 'node:crypto';
+import { createHash, webcrypto } from 'node:crypto';
 
 const user = { userId: '11111111-1111-4111-8111-111111111111', kind: 'account' };
 const RUN = '33333333-3333-4333-8333-333333333333';
@@ -7,12 +7,13 @@ const REVISION = '55555555-5555-4555-8555-555555555555';
 
 const mockInfo = jest.fn();
 const mockRequest = jest.fn();
+const mockToneRequest=jest.fn();
 const mockXpAccount = jest.fn();
 const mockStreakAccount = jest.fn();
 const mockSettings = { voiceConsent: true };
 const mockSettingsListeners = new Set<() => void>();
 jest.mock('../src/auth/session', () => ({
-  session: { info: () => mockInfo(), getAccountToken: async () => 'fixture-token' },
+  session: { info: () => mockInfo(), getAccountToken: async () => 'fixture-token', blockedReason:()=>null },
 }));
 jest.mock('../src/more/deviceSettings', () => ({
   getDeviceSettings: () => mockSettings,
@@ -42,16 +43,24 @@ const streak = { ready: jest.fn(), start: jest.fn(), finish: jest.fn() };
 const status = (code: number) => Object.assign(new Error(String(code)), { status: code });
 const tick = async () => { for (let i = 0; i < 12; i++) await new Promise<void>(resolve => setImmediate(resolve)); };
 
-const open = (saved?: ProofRun, onRun = jest.fn(), over: Partial<Parameters<typeof openLessonProof>[0]> = {}) =>
-  openLessonProof({ ranked: { kind: 'lesson', target: lesson.id }, dialect: 'north', refs, saved, onRun, ...over });
+const scope={ownerId:user.userId,kind:'account' as const,contentVersion:16,signal:new AbortController().signal,current:()=>true};
+let digest:string;
+const open = (saved?: ProofRun, onRun = jest.fn(), over: Partial<Parameters<typeof openLessonProof>[0]> = {}) => {
+  onRun.mockResolvedValue(true);
+  return openLessonProof({ ranked: { kind: 'lesson', target: lesson.id }, dialect: 'north', refs, saved,
+    onRun, scope, lessonKey:lesson.id, resumed:Boolean(saved), priorReceipts:[],
+    persist:async()=>true, acknowledge:async()=>undefined, ...over });
+};
 const savedRun = (over: Partial<ProofRun> = {}): ProofRun =>
-  ({ run: RUN, at: Date.now() - 60_000, revision: REVISION, owner: user.userId, ...over });
+  ({ run: RUN, at: Date.now() - 60_000, revision: REVISION, owner: user.userId,
+    kind:'lesson',target:lesson.id,dialect:'north',contentVersion:scope.contentVersion,contentHash:digest,...over });
 /** Mỗi câu khách quan một đáp án tổng hợp; câu nói và thanh không gửi gì. */
 const answersFor = (list: readonly ExerciseRef[]): VerifiedAnswer[] =>
   list.map(ref => (ref.type === 'build' ? [1, 0] : isDiligenceQuestion(ref) ? 'x' : undefined));
 
-beforeAll(() => {
+beforeAll(async () => {
   if (!globalThis.crypto?.subtle) Object.defineProperty(globalThis, 'crypto', { value: webcrypto, configurable: true });
+  digest=await verifiedXpDigest(refs,'north',getContentSource(),str=>createHash('sha256').update(str).digest('hex'));
 });
 beforeEach(() => {
   jest.resetAllMocks();
@@ -62,7 +71,20 @@ beforeEach(() => {
   mockStreakAccount.mockResolvedValue(null);
   xp.state.mockResolvedValue({ mode: 'on', revision: REVISION });
   xp.start.mockResolvedValue({ run: RUN });
-  xp.finish.mockResolvedValue({ recorded: true });
+  xp.finish.mockResolvedValue({ xp: 15 });
+  mockToneRequest.mockResolvedValue({recorded:true});
+  mockRequest.mockImplementation(async(path:string,opts:{body:unknown,getToken:()=>Promise<string>})=>{
+    await opts.getToken();
+    if(path==='/v1/diligence/xp')return xp.state();
+    if(path==='/v1/diligence/xp/start')return xp.start(opts.body);
+    if(path==='/v1/diligence/xp/resume')return xp.resume(opts.body);
+    if(path==='/v1/diligence/xp/finish')return xp.finish(opts.body);
+    if(path==='/v1/diligence')return streak.ready();
+    if(path==='/v1/diligence/start')return streak.start(opts.body);
+    if(path==='/v1/diligence/finish')return streak.finish(opts.body);
+    if(path==='/v1/diligence/tone')return mockToneRequest(path,opts);
+    throw Error(path);
+  });
 });
 
 test('answers follow the graded order: cards are dropped, speech, tones and skips stay null', () => {
@@ -94,9 +116,10 @@ test('opens once, tells the runner which run to save, and submits only once', as
   const onRun = jest.fn();
   const proof = open(undefined, onRun);
   await tick();
-  expect(onRun).toHaveBeenCalledWith({ run: RUN, at: expect.any(Number), revision: REVISION, owner: user.userId });
+  expect(onRun).toHaveBeenCalledWith(expect.objectContaining({ run: RUN, at: expect.any(Number), revision: REVISION, owner: user.userId,contentHash:digest }));
   const answers = answersFor(refs);
   await Promise.all([proof.finish(answers), proof.finish(answers)]);
+  await tick();
   expect(xp.finish).toHaveBeenCalledTimes(1);
   const sent = xp.finish.mock.calls[0][0];
   expect(sent.run).toBe(RUN);
@@ -136,11 +159,11 @@ test('a resumed lesson reuses its run only for the same owner, revision and with
     open(saved);
     await tick();
     expect(xp.resume).not.toHaveBeenCalled();
-    expect(xp.start).toHaveBeenCalledTimes(1);
+    expect(xp.start).not.toHaveBeenCalled();
   }
 });
 
-test('an expired saved run is replaced once with a fresh one', async () => {
+test('an expired or already completed saved run never replays old answers on a fresh ticket', async () => {
   xp.resume.mockRejectedValue(status(404));
   xp.finish.mockRejectedValueOnce(status(409));
   xp.start.mockResolvedValue({ run: FRESH });
@@ -148,8 +171,10 @@ test('an expired saved run is replaced once with a fresh one', async () => {
   const proof = open(savedRun(), onRun);
   await tick();
   await proof.finish(answersFor(refs));
-  expect(xp.finish.mock.calls.map(([body]) => body.run)).toEqual([RUN, FRESH]);
-  expect(onRun).toHaveBeenCalledTimes(1);
+  await tick();
+  expect(xp.finish).not.toHaveBeenCalled();
+  expect(xp.start).not.toHaveBeenCalled();
+  expect(onRun).not.toHaveBeenCalled();
 });
 
 test('a brand new run is never resubmitted after a rejection', async () => {
@@ -157,13 +182,14 @@ test('a brand new run is never resubmitted after a rejection', async () => {
   const proof = open();
   await tick();
   await proof.finish(answersFor(refs));
+  await tick();
   expect(xp.finish).toHaveBeenCalledTimes(1);
   expect(xp.start).toHaveBeenCalledTimes(1);
 });
 
 test('voice is attached only with consent, only to its own kind of question and one tone clip per question', async () => {
   const list: ExerciseRef[] = [{ type: 'speak', sentence: 's' }, { type: 'tone', tone: 'sac', word: 'má' } as ExerciseRef];
-  mockRequest.mockResolvedValue({ recorded: true });
+  mockToneRequest.mockResolvedValue({ recorded: true });
   const proof = open(undefined, jest.fn(), { refs: list });
   await tick();
   expect(proof.speak(0)).toEqual({ run: RUN, slot: 0 });
@@ -172,11 +198,12 @@ test('voice is attached only with consent, only to its own kind of question and 
   const clip = { path: '/synthetic/tone.wav', bytes: 32_000 };
   proof.tone(0, clip);
   proof.tone(1, { ...clip, bytes: 100_001 });
-  expect(mockRequest).not.toHaveBeenCalled();
+  expect(mockToneRequest).not.toHaveBeenCalled();
   proof.tone(1, clip);
   proof.tone(1, clip);
-  expect(mockRequest).toHaveBeenCalledTimes(1);
-  expect(mockRequest.mock.calls[0][0]).toBe('/v1/diligence/tone');
+  await tick();
+  expect(mockToneRequest).toHaveBeenCalledTimes(1);
+  expect(mockToneRequest.mock.calls[0][0]).toBe('/v1/diligence/tone');
 
   mockSettings.voiceConsent = false;
   expect(proof.speak(0)).toBeUndefined();
@@ -185,17 +212,19 @@ test('voice is attached only with consent, only to its own kind of question and 
 test('withdrawing voice consent aborts a tone upload in flight', async () => {
   const list: ExerciseRef[] = [{ type: 'tone', tone: 'sac', word: 'má' } as ExerciseRef];
   let signal: AbortSignal | undefined;
-  mockRequest.mockImplementation((_path: string, options: { signal: AbortSignal }) => {
+  mockToneRequest.mockImplementation((_path: string, options: { signal: AbortSignal }) => {
     signal = options.signal;
     return new Promise((_resolve, reject) => options.signal.addEventListener('abort', () => reject(new Error('aborted'))));
   });
   const proof = open(undefined, jest.fn(), { refs: list });
   await tick();
   proof.tone(0, { path: '/synthetic/tone.wav', bytes: 32_000 });
+  await tick();
   mockSettings.voiceConsent = false;
   mockSettingsListeners.forEach(cb => cb());
   expect(signal?.aborted).toBe(true);
   await proof.finish([undefined]);
+  await tick();
   expect(xp.finish).toHaveBeenCalledWith({ run: RUN, answers: [null] });
 });
 
@@ -209,6 +238,7 @@ test('the friends streak needs every objective answer and never counts a unit te
   let proof = open();
   await tick();
   await proof.finish(full);
+  await tick();
   expect(streak.start).toHaveBeenCalledWith({ target: lesson.id, dialect: 'north', contentHash: await objectiveDigest(refs, 'north') });
   expect(streak.finish).toHaveBeenCalledWith({ run: FRESH, answers: full.filter(a => a !== undefined) });
 
@@ -218,6 +248,7 @@ test('the friends streak needs every objective answer and never counts a unit te
   proof = open();
   await tick();
   await proof.finish(missing);
+  await tick();
   expect(streak.finish).not.toHaveBeenCalled();
 
   streak.start.mockClear();

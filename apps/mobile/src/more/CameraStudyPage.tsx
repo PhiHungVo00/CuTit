@@ -8,20 +8,21 @@ import { useEffect, useRef, useState } from 'react';
 import { Image, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { playSample } from '../audio/playSample';
 import { pickStudyPhoto, studyPhotoMessages } from '../chat/studyPhoto';
+import { beginCameraAccess, cameraCurrent, cameraIdentityCurrent, cameraToken, confirmCamera, flushCameraGrant, onCameraInvalidated, rejectCamera, type CameraAccess } from '../chat/cameraConsent';
 import { SpeakerIcon } from '../lesson/LessonIcons';
 import { serviceMessages } from '../shell/serviceStatus';
 import { addCard, useLearningState } from '../lesson/learningStore';
 import { theme } from '../theme';
 import { CuIcon } from '../ui/CuIcon';
 import { DetailPage } from './DetailParts';
-import { updateDeviceSettings, useDeviceSettings } from './deviceSettings';
+import { getDeviceSettings, updateDeviceSettings } from './deviceSettings';
 import { PrimaryButton, QuietButton } from './WebControls';
 
 const cutitWave = require('../assets/cutit/cutit-chao.webp');
 const cutitThink = require('../assets/cutit/cutit-suy-nghi.webp');
 
 type Label = { vi: string; en: string };
-type ConsentTarget = null | 'camera' | 'pick';
+type ConsentTarget = { camera: boolean; access: CameraAccess } | null;
 type ErrorKind = null | 'denied' | 'paused' | 'generic';
 
 const BASE_RATE = 0.85;
@@ -35,8 +36,8 @@ export function CameraStudyPage({
 }) {
   const t = studyPhotoMessages.useT();
   const learning = useLearningState();
-  const { cameraConsent } = useDeviceSettings();
   const active = useRef<AbortController | null>(null);
+  const bound = useRef<CameraAccess | undefined>(undefined);
   const [busy, setBusy] = useState(false);
   const [errorKind, setErrorKind] = useState<ErrorKind>(null);
   const [preview, setPreview] = useState<string>();
@@ -44,59 +45,94 @@ export function CameraStudyPage({
   const [ask, setAsk] = useState<ConsentTarget>(null);
   const [detailsOpen, setDetailsOpen] = useState(false);
 
-  useEffect(() => () => active.current?.abort(), []);
+  useEffect(() => {
+    const off = onCameraInvalidated(() => {
+      // A new, unbound flow may be explicitly creating its first guest.
+      // beginCameraAccess verifies that transition before returning a proof.
+      if (bound.current) {
+        active.current?.abort();
+        active.current = null;
+        setBusy(false);
+        setErrorKind('generic');
+      }
+      bound.current = undefined;
+      setAsk(null);
+      setPreview(undefined);
+      setResult(undefined);
+    });
+    return () => { active.current?.abort(); off(); };
+  }, []);
 
-  async function analyze(camera: boolean) {
+  async function analyze(camera: boolean, access: CameraAccess, task: AbortController) {
+    try {
+      if (!(await confirmCamera(access, task.signal))) return;
+      const image = await pickStudyPhoto(camera, task.signal, access);
+      if (!image || !cameraCurrent(access, task.signal)) return;
+      if (!(await confirmCamera(access, task.signal))) return;
+      if (!cameraCurrent(access, task.signal)) return;
+      setPreview(undefined);
+      setResult(undefined);
+      const body = VisionLabelRequestSchema.parse({ imageBase64: image.base64 });
+      const response = await request('/v1/vision/label', {
+        method: 'POST', body, schema: VisionLabelResponseSchema, signal: task.signal,
+        getToken: rejected => cameraToken(access, task.signal, rejected),
+      });
+      if (cameraCurrent(access, task.signal) && await confirmCamera(access, task.signal) && cameraCurrent(access, task.signal)) {
+        setPreview(image.uri);
+        if (response.mock !== false) setErrorKind('generic');
+        else setResult(response);
+      }
+    } catch (err) {
+      if (err instanceof GatewayRequestError && err.code === 'camera_consent_required') rejectCamera(access);
+      if (cameraCurrent(access, task.signal)) {
+        if (err instanceof GatewayRequestError && err.code === 'vision_disabled') setErrorKind('paused');
+        else setErrorKind(err instanceof Error && err.message === 'camera-permission' ? 'denied' : 'generic');
+      }
+    }
+  }
+
+  function run(work: (task: AbortController) => Promise<void>) {
     if (active.current) return;
     const task = new AbortController();
     active.current = task;
     setBusy(true);
     setErrorKind(null);
-    try {
-      const image = await pickStudyPhoto(camera, task.signal);
-      if (!image) return;
-      setPreview(image.uri);
-      setResult(undefined);
-      const body = VisionLabelRequestSchema.parse({ imageBase64: image.base64 });
-      const response = await request('/v1/vision/label', {
-        method: 'POST',
-        body,
-        schema: VisionLabelResponseSchema,
-        signal: task.signal,
-      });
-      if (!task.signal.aborted) {
-        // Không trưng bày/lưu từ do Gateway cũ dựng giả. Dùng trạng thái lỗi
-        // và thử lại đã có, giữ nguyên ảnh do người dùng chọn.
-        if (response.mock !== false) setErrorKind('generic');
-        else setResult(response);
+    void work(task).catch(() => { if (!task.signal.aborted) setErrorKind('generic'); }).finally(() => {
+      if (active.current === task) {
+        active.current = null;
+        if (!task.signal.aborted) setBusy(false);
       }
-    } catch (err) {
-      if (!task.signal.aborted) {
-        if (err instanceof GatewayRequestError && err.code === 'vision_disabled') setErrorKind('paused');
-        else setErrorKind(err instanceof Error && err.message === 'camera-permission' ? 'denied' : 'generic');
-      }
-    } finally {
-      active.current = null;
-      if (!task.signal.aborted) setBusy(false);
-    }
+    });
   }
 
   function requestAnalyze(camera: boolean) {
     if (busy) return;
-    if (!cameraConsent) {
-      setDetailsOpen(false);
-      setAsk(camera ? 'camera' : 'pick');
-      return;
-    }
-    void analyze(camera);
+    run(async task => {
+      const access = await beginCameraAccess(task.signal);
+      if (!access) { if (!task.signal.aborted) setErrorKind('generic'); return; }
+      bound.current = access;
+      if (!getDeviceSettings().cameraConsent) {
+        setDetailsOpen(false);
+        setAsk({ camera, access });
+        return;
+      }
+      await analyze(camera, access, task);
+    });
   }
 
   function agreeAndContinue() {
     const target = ask;
     setAsk(null);
     if (!target) return;
-    void updateDeviceSettings({ cameraConsent: true }).then(() => {
-      void analyze(target === 'camera');
+    run(async task => {
+      const current = () => cameraIdentityCurrent(target.access, task.signal);
+      if (!current()) return;
+      await updateDeviceSettings({ cameraConsent: true }, current);
+      if (!(await flushCameraGrant(target.access, task.signal))) {
+        if (!task.signal.aborted) setErrorKind('generic');
+        return;
+      }
+      await analyze(target.camera, target.access, task);
     });
   }
 
@@ -269,7 +305,7 @@ export function CameraStudyPage({
                             accessibilityRole="button"
                             accessibilityState={{ disabled: saved }}
                             disabled={saved}
-                            onPress={() => addCard({ itemRef, front: vi, back: en, source: 'vision' })}
+                            onPress={() => cameraCurrent(bound.current) && addCard({ itemRef, front: vi, back: en, source: 'vision' })}
                             style={({ pressed }) => [
                               styles.tileQuietBtn,
                               saved && styles.dimmed,

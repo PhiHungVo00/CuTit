@@ -12,6 +12,7 @@ import { EarnedMoment, isFirstXpOfDay } from './EarnedMoment';
 import { finishTestOut, loadLessonDraft, saveLessonDraft, useLearningState } from './learningStore';
 import { refKey, resumePending, summarizeSession, validLegacyTestSeed, type SessionState } from './lessonSession';
 import { SessionRunner } from './SessionRunner';
+import { useLessonDraftOwner } from './lessonDraftOwner';
 
 const PASS = 0.8;
 const coach = require('../assets/cutit/cutit-dong-vien.webp');
@@ -33,15 +34,17 @@ export function TestOutScreen({ unitId, onBack, onOpen }: {
   const unit = getCourse().units.find(item => item.id === unitId);
   const count = unit?.testOut.filter(ref => ref.type !== 'teach' && ref.type !== 'trace').length ?? 0;
   const visible = Boolean(unit && count && testOutSupported(unit.id) && (unit.group !== 'intro' || unit.reviewed));
+  const draftOwner=useLessonDraftOwner(false,onBack);
   const saveKey = 'kiem-tra:' + unitId;
   const { xpByDay } = useLearningState();
   const [phase, setPhase] = useState<Phase>({ kind: 'loading' });
   const [heroSize, setHeroSize] = useState({ width: 0, height: 0 });
 
   useEffect(() => {
+    if(!draftOwner)return;
     let active = true;
-    void loadLessonDraft(saveKey).then(draft => {
-      if (!active) return;
+    void loadLessonDraft(saveKey,draftOwner).then(draft => {
+      if (!active||!draftOwner.current()) return;
       const valid = draft && unit && visible && draft.maxRetries === 0 &&
         (draft.legacySeedKey === undefined || validLegacyTestSeed(unit.id, draft.legacySeedKey)) &&
         unit.testOut.every((ref, slot) => draft.queue[slot]?.key === refKey(ref));
@@ -54,7 +57,7 @@ export function TestOutScreen({ unitId, onBack, onOpen }: {
       }
     });
     return () => { active = false; };
-  }, [saveKey, unit, visible]);
+  }, [saveKey, unit, visible,draftOwner]);
 
   if (!unit || !visible) {
     return <ScrollView contentContainerStyle={styles.page}>
@@ -62,15 +65,17 @@ export function TestOutScreen({ unitId, onBack, onOpen }: {
       <Action label={t('backToPath')} onPress={onBack} />
     </ScrollView>;
   }
-  if (phase.kind === 'loading') return null;
+  if (phase.kind === 'loading'||!draftOwner?.current()) return null;
   const unitTitle = lang === 'en' ? unit.titleEn : unit.title;
   if (phase.kind === 'run') {
     return <SessionRunner refs={unit.testOut} seedKey={phase.draft?.legacySeedKey ?? saveKey} title={unitTitle} pack={unit.id}
       maxRetries={0} initialState={phase.draft} ranked={{ kind: 'test', target: unit.id }}
+      draftOwner={draftOwner} draftKey={saveKey}
       onClose={onBack} onStateChange={draft => {
-        if (!draft.done || draft.pending.length) saveLessonDraft(saveKey, draft);
+        if (!draft.done || draft.pending.length) saveLessonDraft(saveKey, draft,draftOwner);
       }}
       onFinish={(outcome, draft) => {
+        if(!draftOwner.current())return;
         if (outcome.pending) {
           setPhase({ kind: 'pending', draft });
           return;
@@ -81,11 +86,13 @@ export function TestOutScreen({ unitId, onBack, onOpen }: {
         const passed = complete && accuracy >= PASS;
         const streakBefore = currentStreak();
         const firstXpToday = isFirstXpOfDay(xpByDay);
-        const xp = finishTestOut(unitId, passed);
+        const xp = finishTestOut(unitId, passed,undefined,draftOwner);
         // Vượt lại unit đã vượt không cộng XP nên cũng không ăn mừng lần nữa.
-        if (!passed) answerFeedback(false);
-        else if (xp > 0) celebrateFinish(streakBefore);
-        setPhase({ kind: 'result', complete, passed, xp, firstXpToday, pct: Math.round(accuracy * 100) });
+        if(draftOwner.current()){
+          if (!passed) answerFeedback(false);
+          else if (xp > 0) celebrateFinish(streakBefore);
+          setPhase({ kind: 'result', complete, passed, xp, firstXpToday, pct: Math.round(accuracy * 100) });
+        }
       }} />;
   }
   if (phase.kind === 'intro') {

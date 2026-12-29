@@ -42,7 +42,9 @@ jest.mock('../src/sync/syncEngine', () => ({ settleHomeFreezes: () => mockSettle
 jest.mock('../src/auth/session', () => ({ session: { onUserChange: (fn: () => void) => { mockOwnerChange = fn; return () => { if (mockOwnerChange === fn) mockOwnerChange = undefined; }; } } }));
 jest.mock('../src/lesson/BadgeNotice', () => ({ BadgeNotice: () => null }));
 jest.mock('../src/shell/BubbleIntro', () => ({ BubbleIntro: () => null }));
+jest.mock('../src/lesson/lessonDraftOwner',()=>({useLessonDraftOwner:()=>undefined}));
 jest.mock('../src/lesson/learningStore', () => ({
+  getOwnedLessonDrafts:()=>mockLearning.drafts,
   dayKey: () => '2026-12-28', getDueCards: () => [], useLearningState: () => mockLearning, useLearningReady: () => mockReady,
 }));
 jest.mock('../src/more/deviceSettings', () => ({

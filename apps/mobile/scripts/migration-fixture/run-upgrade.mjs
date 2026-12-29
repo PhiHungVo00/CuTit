@@ -93,7 +93,7 @@ function instrument(scenario,phase){
     throw Error(`Fixture instrumentation assertions failed (${scenario}/${phase})`);
   }
 }
-const scenarios=[['match','SEED MATCH'],['auth-only','SEED AUTH ONLY'],['mismatch','SEED MISMATCH'],['pending','SEED PENDING'],['supported-pending','SEED SUPPORTED PENDING'],['other-owner','SEED OTHER OWNER'],['orphan-chat','SEED ORPHAN CHAT'],['retained-cache','SEED RETAINED CACHE'],['interrupted','SEED MATCH']];
+const scenarios=[['match','SEED MATCH'],['auth-only','SEED AUTH ONLY'],['mismatch','SEED MISMATCH'],['pending','SEED PENDING'],['supported-pending','SEED SUPPORTED PENDING'],['other-owner','SEED OTHER OWNER'],['orphan-chat','SEED ORPHAN CHAT'],['retained-cache','SEED RETAINED CACHE'],['interrupted','SEED MATCH'],['ownerless-device','SEED OWNERLESS DEVICE'],['ownerless-private','SEED OWNERLESS PRIVATE'],['ownerless-draft','SEED OWNERLESS DRAFT'],['rich-owner','SEED RICH OWNER']];
 try{
   for(const [scenario,button] of scenarios){
     clean();verifyAvd();adb('install',oldApk);

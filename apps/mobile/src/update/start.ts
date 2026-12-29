@@ -2,7 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { gatewayBaseUrl } from '@vietlearning/api-client/config';
 import { isAudioBusy, onAudioBusyChange } from '@vietlearning/shared/audio/focus';
 import { AppState, Linking } from 'react-native';
-import { pauseSync, resumeSync } from '../sync/syncEngine';
+import { pauseSync, resumeSync, prepareLocalUpdate } from '../sync/syncEngine';
 import { APP_CHANNEL, getAppBuild } from './appInfo';
 import { getNativeApkDriver } from './apk';
 import { clearPendingUpdateRequired, notifyUpdateRequired, onUpdateRequired } from './bridge';
@@ -38,6 +38,7 @@ export const engine = createEngine({
   resumeSync: () => resumeSync(),
   getPath: () => currentPath,
   onRequirementCleared: clearPendingUpdateRequired,
+  prepareInstall: prepareLocalUpdate,
 });
 
 export const AppGatewayWebSocket = createAppWebSocketCtor({

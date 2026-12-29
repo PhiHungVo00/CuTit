@@ -10,7 +10,7 @@ import { dayKey, getCurrentStreak, getDueCards, getLearningState, useLearningSta
 import { onAccountLocked, session } from '../auth/session';
 import { isDeletingAccount } from '../auth/deleteAccount';
 import { stopSample } from '../audio/playSample';
-import { CardReview } from '../lesson/ReviewScreen';
+import { ProgressReviewSession } from '../lesson/ProgressReviewSession';
 import { learnerFullMessages } from '../i18n/learner';
 import { useUiLanguage } from '../i18n';
 import { MoreIcon, MoreZoneHeader } from './MoreParts';
@@ -181,13 +181,10 @@ export function ProgressSubScreen({ open }: SubRouteProps) {
       />
 
       {visibleReview ? (
-        <CardReview
+        <ProgressReviewSession
           cards={visibleReview.cards}
           onClose={() => { closeReview(visibleReview); }}
-          onGoHome={() => { if (closeReview(visibleReview)) open('/'); }}
           canReview={() => canReview(visibleReview)}
-          // Progress review on Web only reschedules real cards; it does not grant XP.
-          onReviewed={() => undefined}
         />
       ) : (
       <View style={styles.stack}>

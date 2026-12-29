@@ -502,6 +502,10 @@ jobs:
           else
             echo 'Không tìm thấy tiến trình qemu-system đang chạy.'
           fi
+          echo '--- Gateway social smoke (route name and HTTP status only) ---'
+          if [[ -f "$RUNNER_TEMP/cutit-rn-gateway.log" ]]; then
+            grep -E '^SMOKE_SOCIAL (settings|inbox|friends|events|challenges|diligence) result [1-5][0-9]{2}$' "$RUNNER_TEMP/cutit-rn-gateway.log" | tail -n 80 || true
+          fi
           echo '--- Snapshot lúc smoke chạy (cutit-rn-audio-probe.log) ---'
           if [[ -f "$RUNNER_TEMP/cutit-rn-audio-probe.log" ]]; then
             # Giữ cả thời điểm nguồn thu hoạt động; tail cuối có thể bỏ mất lúc ghi âm ở đầu smoke.

@@ -1,9 +1,14 @@
-import { playSample, stopSample } from '../audio/playSample';
+import { getSpeechPreferences, playSample, stopSample } from '../audio/playSample';
+import { playEnglishReviewSpeech, stopEnglishReviewSpeech } from '../audio/offlineDialogueAudio';
+import { onAccountLocked, session } from '../auth/session';
+import { isDeletingAccount } from '../auth/deleteAccount';
+import { appAlert } from '../ui/appAlert';
+import { knowledgeMessages } from '../i18n/tools';
 /**
  * Màn Ôn tập `/on-tap` — dựng khớp `_ref/02-on-tap.png` và bản web
  * (`apps/mfe-path/src/screens/ReviewScreen.tsx`, `cu-practice.css`, `cu-know.css`).
  */
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Image,
   Pressable,
@@ -22,6 +27,7 @@ import { getTone, type ExerciseRef } from './contentData';
 import {
   addXp,
   getDueCards,
+  getLearningState,
   getWeakestTone,
   lessonXp,
   reviewCard,
@@ -70,21 +76,87 @@ function CardReview({
   canReview?(): boolean;
 }) {
   const t = pathFullMessages.useT();
+  const lang=useUiLanguage();
   const [index, setIndex] = useState(0);
   const [flipped, setFlipped] = useState(false);
   const [remembered, setRemembered] = useState(0);
   const [xp, setXp] = useState(0);
-
+  const [invalidated,setInvalidated]=useState(false);
+  const nextIndex=useRef(0);
+  const active=useRef(true);
+  const closeRef=useRef(onClose);closeRef.current=onClose;
+  type CueTurn={owner:object;english:boolean;started:boolean};
+  const cueTurn=useRef<CueTurn|null>(null);
   const cur = cards[index];
-  const allowed = () => !canReview || canReview();
+  const allowed = () => active.current&&!invalidated&&nextIndex.current===index&&
+    !session.blockedReason()&&!isDeletingAccount()&&(!canReview||canReview());
+  const stopCue=()=>{
+    const turn=cueTurn.current;cueTurn.current=null;
+    if(!turn?.started)return;
+    if(turn.english)stopEnglishReviewSpeech(turn.owner);else stopSample();
+  };
+  useEffect(()=>{
+    active.current=true;
+    // When a parent already holds a review-specific owner scope (legacy
+    // Progress CardReview adapter), preserve that sole authority rather than
+    // creating a second asynchronous owner observer with a startup race.
+    if(canReview)return()=>{active.current=false;stopCue();};
+    let owner:string|null|undefined,boundarySeen=false;
+    const invalidate=()=>{
+      if(!active.current)return;
+      active.current=false;stopCue();setInvalidated(true);closeRef.current();
+    };
+    const off=session.onUserChange(e=>{
+      boundarySeen=true;
+      const ends=e.reason==='deleted'||e.reason==='remote-deleted'||e.reason==='signed-out'||
+        e.reason==='merged-elsewhere'||e.reason==='pending-deletion'||e.reason==='merged';
+      if(ends||!owner||e.userId!==owner)invalidate();
+    });
+    const offEnd=session.onBeforeEnd(async()=>{invalidate();});
+    const offLocked=onAccountLocked(invalidate);
+    // Ordinary offline review remains available before sign-in; any actual
+    // change of owner invalidates its captured card and pending audio.
+    void session.info().then(info=>{if(active.current&&!boundarySeen)owner=info?.userId??null;}).catch(()=>undefined);
+    return()=>{active.current=false;stopCue();off();offEnd();offLocked();};
+  },[]);
+  const playCue=async()=>{
+    if(!cur||!allowed())return;
+    stopCue();
+    const english=cur.itemRef.startsWith('sentence:');
+    const cue=cur.itemRef.startsWith('path:assemble:')?cur.back:cur.front;
+    const turn:CueTurn={owner:{},english,started:false};cueTurn.current=turn;
+    const current=()=>cueTurn.current===turn&&allowed();
+    const unavailable=()=>{
+      if(current())appAlert(lang==='en'?'Could not play audio':'Chưa phát được âm thanh',knowledgeMessages.in(lang,'speech.playback'));
+    };
+    try{
+      if(english){
+        const prefs=await getSpeechPreferences();
+        if(!current())return;
+        turn.started=true;
+        if(await playEnglishReviewSpeech(turn.owner,cue,prefs.speed)==='unavailable')unavailable();
+      }else{
+        turn.started=true;await playSample(cue);
+      }
+    }catch{unavailable();}
+    finally{if(cueTurn.current===turn)cueTurn.current=null;}
+  };
+  const closeReview=(home=false)=>{
+    if(!allowed())return;
+    active.current=false;stopCue();
+    if(home)onGoHome();else onClose();
+  };
 
   const handleGrade = (q: number) => {
-    if (!cur || !allowed()) return;
+    if (!cur || !flipped || !allowed()) return;
+    const existing=getLearningState().srs[cur.itemRef];
+    if(!existing||existing.front!==cur.front||existing.back!==cur.back){closeReview();return;}
+    nextIndex.current=index+1;
     reviewCard(cur.itemRef, q);
     const nextRemembered = remembered + (q >= 3 ? 1 : 0);
     setRemembered(nextRemembered);
     setFlipped(false);
-    stopSample();
+    stopCue();
     if (index + 1 >= cards.length) {
       const gained = onReviewed ? 0 : reviewXp(nextRemembered);
       const streakBefore = currentStreak();
@@ -115,7 +187,7 @@ function CardReview({
         </Text>
         <Pressable
           accessibilityRole="button"
-          onPress={onClose}
+          onPress={()=>closeReview()}
           style={styles.ctaFull}
         >
           <View style={styles.ctaEdge}>
@@ -126,7 +198,7 @@ function CardReview({
         </Pressable>
         <Pressable
           accessibilityRole="button"
-          onPress={onGoHome}
+          onPress={()=>closeReview(true)}
           style={styles.quietFull}
         >
           <Text style={styles.quietText}>{t('backToPath')}</Text>
@@ -158,7 +230,7 @@ function CardReview({
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={t('listenCard')}
-        onPress={() => { if (allowed()) void playSample(cur.front); }}
+        onPress={()=>void playCue()}
         style={[styles.quietFull, styles.listenFull]}
       >
         <SpeakerIcon size={20} color={theme.colors.ink} />

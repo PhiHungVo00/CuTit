@@ -1,7 +1,7 @@
 import React from 'react';
 import {act,create,type ReactTestRenderer} from 'react-test-renderer';
 import {request as httpRequest} from 'node:http';
-import { AuthGuestResponseSchema, FeedbackCreateResponseSchema, MyFeedbackListSchema } from '@vietlearning/contracts/api';
+import { AuthGuestResponseSchema, FeedbackCreateMetaSchema, FeedbackCreateResponseSchema, MyFeedbackListSchema } from '@vietlearning/contracts/api';
 
 const a='11111111-1111-4111-8111-111111111111', b='22222222-2222-4222-8222-222222222222';
 type Owner={userId:string;kind:'guest'|'account'};
@@ -20,9 +20,10 @@ const mockUpload=jest.fn();
 const mockVideo={pick:jest.fn(),drop:jest.fn()};
 const mockSessionInfo=jest.fn(async()=>mockOwner);
 let mockVersion='1.0.71',mockBuild=117;
+let mockPlatformOS: 'android' | 'ios' = 'android';
 const mockPicker={pickImage:jest.fn(),cleanup:jest.fn()};
 jest.mock('react-native',()=>({
- Platform:{OS:'android',Version:35},NativeModules:{get CuTitMediaPicker(){return mockPicker;}},
+ Platform:{get OS(){return mockPlatformOS;},get Version(){return mockPlatformOS==='ios'?'26.5':35;}},NativeModules:{get CuTitMediaPicker(){return mockPicker;}},
  Image:'Image',View:'View',Text:'Text',Pressable:'Pressable',StyleSheet:{create:(s:object)=>s},
 }));
 jest.mock('../src/more/uploadFeedback',()=>({uploadFeedback:(...args:unknown[])=>mockUpload(...args)}));
@@ -80,7 +81,7 @@ async function switchTo(owner:Owner|null){
  await act(async()=>{for(const cb of mockBefore)await cb();mockOwner=owner;for(const cb of mockChange)cb();await tick();});
 }
 beforeEach(()=>{
- jest.clearAllMocks();mockValues.clear();mockOwner={userId:a,kind:'guest'};mockVersion='1.0.71';mockBuild=117;
+ jest.clearAllMocks();mockRequest.mockReset();mockUpload.mockReset();mockValues.clear();mockOwner={userId:a,kind:'guest'};mockVersion='1.0.71';mockBuild=117;mockPlatformOS='android';
  mockGetToken.mockImplementation(async(owner,rejected)=>{if(mockOwner?.userId!==owner.userId||mockOwner.kind!==owner.kind)throw Error('session-changed');return rejected?'fixture-refresh':'fixture-bearer';});
  mockUpload.mockResolvedValue(undefined);
  mockRequest.mockImplementation(async(_path,opts)=>{await opts.getToken();return opts.schema.parse(ack);});
@@ -131,6 +132,54 @@ test('real version/build, durable attempt before request, 401 owner callback and
  expect(JSON.stringify(renderer!.toJSON())).toContain('Cảm ơn bạn!');
 });
 
+test('iOS offers genuine text feedback, exact native metadata and no unverified attachment actions',async()=>{
+ mockPlatformOS='ios';await mount();await edit(bodyA);
+ expect(button().props.disabled).toBe(false);
+ expect(renderer!.root.findAllByProps({testID:'feedback-photo-add'})).toHaveLength(0);
+ expect(renderer!.root.findAllByProps({testID:'feedback-video-add'})).toHaveLength(0);
+ mockRequest.mockImplementationOnce(async(path,opts)=>{
+  expect(path).toBe('/v1/feedback');
+  const meta=FeedbackCreateMetaSchema.parse(JSON.parse(opts.body.parts[0][1]));
+  expect(meta.context).toEqual({appVersion:'1.0.71',build:'117',platform:'ios',osVersion:'26.5',locale:'vi',route:'/tro-giup',recentRoutes:['/tro-giup']});
+  expect(opts.body.parts).toHaveLength(1);expect(await opts.getToken()).toBe('fixture-bearer');
+  return opts.schema.parse(ack);
+ });
+ await send();expect(mockRequest).toHaveBeenCalledTimes(1);expect(mockUpload).not.toHaveBeenCalled();
+ expect(await readFeedbackDraft(a)).toBeNull();expect(JSON.stringify(renderer!.toJSON())).toContain('Cảm ơn bạn!');
+});
+
+test('iOS network failure retains text and never shows fake success; explicit retry sends once and real ACK clears',async()=>{
+ mockPlatformOS='ios';await mount();await edit(bodyA);
+ mockRequest.mockRejectedValueOnce(Object.assign(Error('offline'),{kind:'offline'}));
+ await send();expect(mockRequest).toHaveBeenCalledTimes(1);
+ expect(await readFeedbackDraft(a)).toMatchObject({body:bodyA,attempt:expect.any(String)});
+ expect(JSON.stringify(renderer!.toJSON())).not.toContain('Cảm ơn bạn!');
+ expect(field().props.value).toBe(bodyA);
+ await send();expect(mockRequest).toHaveBeenCalledTimes(2);expect(await readFeedbackDraft(a)).toBeNull();
+ expect(JSON.stringify(renderer!.toJSON())).toContain('Cảm ơn bạn!');
+});
+
+test('iOS owner switch cancels the old send and ignores late ACK, preserving both drafts',async()=>{
+ mockPlatformOS='ios';await mount();await edit(bodyA);let release!:(v:unknown)=>void;let options:any;
+ mockRequest.mockImplementationOnce(async(_path,opts)=>{options=opts;await opts.getToken();return new Promise(r=>release=r);});
+ await send();for(let i=0;i<20&&!options;i++)await act(async()=>{await tick();});expect(options).toBeDefined();await switchTo({userId:b,kind:'guest'});
+ expect(options.signal.aborted).toBe(true);await expect(options.getToken('fixture-bearer')).rejects.toThrow('session-changed');
+ await edit(bodyB);await act(async()=>{release(ack);await tick();});
+ expect(field().props.value).toBe(bodyB);expect(await readFeedbackDraft(a)).toMatchObject({body:bodyA,attempt:expect.any(String)});
+ expect(await readFeedbackDraft(b)).toMatchObject({body:bodyB});expect(JSON.stringify(renderer!.toJSON())).not.toContain('Cảm ơn bạn!');
+});
+
+test('an unsupported file state cannot silently send text alone on iOS',async()=>{
+ await mount();await edit(bodyA);
+ const staleAdd=renderer!.root.findByProps({testID:'feedback-photo-add'}).props.onPress;
+ mockPicker.pickImage.mockResolvedValueOnce({uri:'file:///cache/f.jpg',name:'f.jpg',type:'image/jpeg',width:10,height:10,size:1000});
+ await act(async()=>{staleAdd();await tick();});
+ mockPlatformOS='ios';await edit(bodyA+' Updated.');
+ expect(button().props.disabled).toBe(true);
+ await send();expect(mockUpload).not.toHaveBeenCalled();expect(mockRequest).not.toHaveBeenCalled();
+ expect(await readFeedbackDraft(a)).toMatchObject({body:bodyA+' Updated.'});
+});
+
 test('failure persists actual draft and unresolved marker, reopening never sends again',async()=>{
  await mount();await edit(bodyA);mockRequest.mockRejectedValueOnce(Error('offline'));await send();
  const persisted=await readFeedbackDraft(a);expect(persisted).toMatchObject({body:bodyA,attempt:expect.any(String)});
@@ -143,7 +192,7 @@ test('failure persists actual draft and unresolved marker, reopening never sends
 test('owner change during in-flight send aborts response and rejects refresh, never clears A or modifies B',async()=>{
  await mount();await edit(bodyA);let release!:(v:unknown)=>void;let options:any;
  mockRequest.mockImplementationOnce(async(_path,opts)=>{options=opts;await opts.getToken();return new Promise(r=>release=r);});
- await send();expect(options).toBeDefined();
+ await send();for(let i=0;i<20&&!options;i++)await act(async()=>{await tick();});expect(options).toBeDefined();
  await switchTo({userId:b,kind:'guest'});expect(options.signal.aborted).toBe(true);
  await expect(options.getToken('fixture-bearer')).rejects.toThrow('session-changed');
  await edit(bodyB);await act(async()=>{release(ack);await tick();});
@@ -233,16 +282,18 @@ async function http(path:string,method:string,payload?:string,headers?:Record<st
   });q.on('error',reject);q.end(payload);
  });
 }
-(base?test:test.skip)('actual Compose multipart reaches real Gateway, only actual guest owner sees acknowledged feedback',async()=>{
+(base?test:test.skip).each(['android','ios'] as const)('actual %s Compose multipart reaches real Gateway, only actual guest owner sees acknowledged feedback',async(platform)=>{
+ mockPlatformOS=platform;
  const guest=AuthGuestResponseSchema.parse(await http('/v1/auth/guest','POST','{}',{'Content-Type':'application/json'}));
  const other=AuthGuestResponseSchema.parse(await http('/v1/auth/guest','POST','{}',{'Content-Type':'application/json'}));
  mockOwner={userId:guest.userId,kind:'guest'};
  mockGetToken.mockResolvedValue(guest.accessToken);
  mockRequest.mockImplementationOnce(async(path,opts)=>{
   const token=await opts.getToken();
+  expect(FeedbackCreateMetaSchema.parse(JSON.parse(opts.body.parts[0][1])).context.platform).toBe(platform);
   const boundary='cutit-rn-feedback-fixture-boundary';
   const multipart=opts.body.parts.map(([key,value]:[string,string])=>'--'+boundary+'\r\nContent-Disposition: form-data; name="'+key+'"\r\n\r\n'+value+'\r\n').join('')+'--'+boundary+'--\r\n';
-  return opts.schema.parse(await http(path,opts.method,multipart,{'Content-Type':'multipart/form-data; boundary='+boundary,Authorization:'Bearer '+token}));
+  return opts.schema.parse(await http(path,opts.method,multipart,{'Content-Type':'multipart/form-data; boundary='+boundary,Authorization:'Bearer '+token,'x-app-channel':'rn','x-app-build':'117'}));
  });
  await mount();await edit(bodyA);await send();
  // The loopback request is asynchronous; await real ACK rather than fabricate done.

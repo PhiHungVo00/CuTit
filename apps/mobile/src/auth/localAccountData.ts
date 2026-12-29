@@ -8,7 +8,7 @@ import { clearLocalChatHistory } from '../chat/historyStore';
 export async function clearLocalAccountData(ownerId?: string): Promise<void> {
   const results = await Promise.allSettled([
     resetSpeechPreferences(),
-    resetDeviceSettings().then(syncStudyReminders),
+    resetDeviceSettings(ownerId).then(syncStudyReminders),
     resetGymListens(),
     clearAccountExports(),
     clearLocalChatHistory(ownerId),

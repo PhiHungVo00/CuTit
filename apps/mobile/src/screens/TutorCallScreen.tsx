@@ -9,11 +9,12 @@ import { CallView, callViewStyles, menuItem } from '../call/CallView';
 import { LiveTutorCall } from '../call/LiveTutorCall';
 import { useTurnCall } from '../call/useTurnCall';
 import { ChatIcon } from '../chat/ChatIcon';
+import { beginVoiceAccess, confirmVoice, flushVoiceGrant, voiceCurrent, voiceIdentityCurrent, type VoiceAccess } from '../chat/voiceConsent';
 import { SessionSummary } from '../chat/SessionSummary';
 import { buildSummary } from '../chat/summaryItems';
 import { convCallMessages, conversationMessages } from '../i18n/tools';
 import { DetailButton } from '../more/DetailParts';
-import { getDeviceSettings, updateDeviceSettings, useDeviceSettings } from '../more/deviceSettings';
+import { getDeviceSettings, updateDeviceSettings } from '../more/deviceSettings';
 import { serviceMessages } from '../shell/serviceStatus';
 import { theme } from '../theme';
 import { appAlert } from '../ui/appAlert';
@@ -47,7 +48,6 @@ function Call({ video, onBack, onHome, onAgain, onSwitchToVideo }: {
   const tc = convCallMessages.useT();
   const call = useTurnCall();
   const { state, dispatch, voice, voiceError, words, turnsLeft, slow, setSlow, replaySlow, messages } = call;
-  const { voiceConsent } = useDeviceSettings();
   const [live, setLive] = useState(false);
   const [fallback, setFallback] = useState<Fallback>();
   const [subtitles, setSubtitles] = useState(true);
@@ -58,31 +58,47 @@ function Call({ video, onBack, onHome, onAgain, onSwitchToVideo }: {
     return () => { mounted.current = false; };
   }, []);
 
-  const askConsent = (onAgree: () => void) => {
-    appAlert(t('voicePrivacyTitle'), t('voicePrivacyShort'), [
-      { text: t('notNow'), style: 'cancel' },
-      {
-        text: t('agreeRecord'),
-        onPress: () => {
-          void updateDeviceSettings({ voiceConsent: true }).then(
-            () => { if (mounted.current) onAgree(); },
-            () => { if (mounted.current) setNotice(t('voice.failed')); },
-          );
-        },
-      },
-    ], {
-      cancelable: true,
-      lockIcon: true,
-      details: { label: t('consentDetails'), text: t('voicePrivacyCall') },
-      link: { label: t('privacyPolicy'), route: '/quyen-rieng-tu' },
-    });
+  const voicePending = useRef<AbortController | null>(null);
+  useEffect(() => () => voicePending.current?.abort(), []);
+  const askConsent = (onAgree: (access: VoiceAccess) => void) => {
+    if (voicePending.current) return;
+    const task = new AbortController();
+    voicePending.current = task;
+    const finish = () => { if (voicePending.current === task) voicePending.current = null; };
+    const fail = () => { if (mounted.current && !task.signal.aborted) setNotice(t('voice.failed')); };
+    const dismiss = () => { task.abort(); finish(); };
+    void (async () => {
+      const access = await beginVoiceAccess(task.signal);
+      if (!access) { fail(); finish(); return; }
+      const agree = async () => {
+        if (await confirmVoice(access, task.signal) && voiceCurrent(access, task.signal) && mounted.current) {
+          voice.bind(access);
+          onAgree(access);
+        } else fail();
+      };
+      if (getDeviceSettings().voiceConsent) { await agree(); finish(); return; }
+      appAlert(t('voicePrivacyTitle'), t('voicePrivacyShort'), [
+        { text: t('notNow'), style: 'cancel', onPress: dismiss },
+        { text: t('agreeRecord'), onPress: () => {
+          void (async () => {
+            if (voicePending.current !== task || !voiceIdentityCurrent(access, task.signal) || !mounted.current) return;
+            await updateDeviceSettings({ voiceConsent: true }, () => mounted.current && voiceIdentityCurrent(access, task.signal));
+            if (await flushVoiceGrant(access, task.signal)) await agree(); else fail();
+          })().catch(fail).finally(finish);
+        } },
+      ], {
+        cancelable: true, onDismiss: dismiss, lockIcon: true,
+        details: { label: t('consentDetails'), text: t('voicePrivacyCall') },
+        link: { label: t('privacyPolicy'), route: '/quyen-rieng-tu' },
+      });
+    })().catch(() => { fail(); finish(); });
   };
   const startRegular = (input: 'voice' | 'text', withVideo: boolean) => {
     const go = () => {
       dispatch({ type: 'START', video: input === 'voice' && withVideo });
       if (input === 'text') dispatch({ type: 'USE_TEXT' });
     };
-    if (input === 'voice' && !getDeviceSettings().voiceConsent) askConsent(go);
+    if (input === 'voice') askConsent(go);
     else go();
   };
   const startVoice = () => {
@@ -176,8 +192,7 @@ function Call({ video, onBack, onHome, onAgain, onSwitchToVideo }: {
     dispatch({ type: 'USE_TEXT' });
   };
   const toVoice = () => {
-    if (voiceConsent) dispatch({ type: 'USE_VOICE' });
-    else askConsent(() => dispatch({ type: 'USE_VOICE' }));
+    askConsent(() => dispatch({ type: 'USE_VOICE' }));
   };
 
   return (
