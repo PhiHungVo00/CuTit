@@ -361,7 +361,6 @@ let loading: Promise<boolean> | undefined;
 let storageError: string | null = null;
 let ready = false;
 let ownerRevision = 0;
-let createdGuestId: string | undefined;
 type SyncOwner = { userId: string; kind: 'guest' | 'account'; revision: number };
 
 function ownerError(): Error {
@@ -488,9 +487,9 @@ async function confirmedOwner(): Promise<SyncOwner | null> {
     const now = await session.info();
     if (revision !== ownerRevision || now?.userId !== user.userId || now.kind !== user.kind) throw ownerError();
     const pristine = pristineLearning(learning, getDeviceSettings());
-    const newlyCreatedGuest = user.kind === 'guest' && createdGuestId === user.userId;
-    if (!pristine && !newlyCreatedGuest) {
-      // Một phiên sẵn có trên máy đã gặp dữ liệu học chưa có chủ: không còn chứng cứ cài mới vô chủ.
+    // Học khi chưa có phiên, rồi app tạo khách: dữ liệu là của khách đó, kể cả khi đã mở lại app ở giữa.
+    if (!pristine && user.kind !== 'guest') {
+      // Tài khoản xuất hiện mà không qua `signInKeepingLocal`: người học chưa chọn gộp hay bỏ.
       rec.freshUnowned = undefined;
       await markOwnerConflict();
       throw ownerError();
@@ -1571,15 +1570,8 @@ export async function syncNow(): Promise<boolean> {
       notify();
       return false;
     }
-    // Chỉ thao tác đồng bộ rõ ràng của cài mới mới được mở khách, có sự kiện guest thật.
-    const stop = session.onUserChange(e => {
-      if (e.reason === 'guest' && e.userId) createdGuestId = e.userId;
-    });
-    try {
-      await session.getToken();
-    } finally {
-      stop();
-    }
+    // Chỉ thao tác đồng bộ rõ ràng mới được mở khách.
+    await session.getToken();
   }
   return flush({ pull: true });
 }
@@ -1676,9 +1668,13 @@ function hasProgress(learning: LearningState): boolean {
 
 type SessionUser = Awaited<ReturnType<typeof session.info>>;
 const mergedElsewhere = () => rec.guestMerged === true || session.blockedReason() === 'merged_elsewhere';
-/** Dữ liệu trên máy là của khách đang dùng, hoặc của khách mà phiên đã mất. */
-const guestOwnsLocal = (user: SessionUser) => rec.owner !== null &&
-  (user ? user.kind === 'guest' && user.userId === rec.owner : rec.ownerKind === 'guest' || mergedElsewhere());
+/**
+ * Dữ liệu trên máy là của khách đang dùng, của khách mà phiên đã mất, hoặc của người học chưa từng có phiên
+ * (`freshUnowned`: máy trắng lúc cài, mọi thứ sau đó đều học trên chính máy này).
+ */
+const guestOwnsLocal = (user: SessionUser) => rec.owner === null
+  ? rec.freshUnowned === true && !rec.ownerConflict && user?.kind !== 'account'
+  : user ? user.kind === 'guest' && user.userId === rec.owner : rec.ownerKind === 'guest' || mergedElsewhere();
 
 /** Có cần hỏi "gộp hay chỉ dùng tiến độ của tài khoản" trước khi đăng nhập bằng mật khẩu không. */
 export async function needsLocalChoice(): Promise<boolean> {
@@ -1854,8 +1850,6 @@ export function startAccountSync(): () => void {
 
   const offUser = session.onUserChange(event => {
     ownerRevision++;
-    if (event.reason === 'guest' && event.userId) createdGuestId = event.userId;
-    else if (event.reason !== 'password-changed') createdGuestId = undefined;
     if (event.reason === 'merged-elsewhere' && ready && rec.owner) {
       rec.guestMerged = true;
       void save();
