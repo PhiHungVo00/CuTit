@@ -1068,6 +1068,7 @@ const checks = [
   ...(SHOTS_ONLY ? [['Đi hết một bài học', async () => {
     // Bài đầu tiên, từ thẻ dạy tới màn tổng kết, chọn đáp án đầu mỗi câu để thấy cả đúng lẫn sai.
     await openChapterLesson('Nguyên âm · Bản phát hành thử');
+    let speakingOff = false;
     for (let step = 1; step <= 40; step += 1) {
       const label = '7' + String(step).padStart(2, '0') + '-bai-buoc';
       const nodes = await waitFor('bước bài học ' + step, () => {
@@ -1080,12 +1081,15 @@ const checks = [
       const later = findLabel(nodes, 'Làm nốt ngay');
       if (later) {
         // Máy ảo không đọc được câu nói: tắt Bài nói như web-shots để đi tới màn tổng kết.
+        if (speakingOff) { await tapNode('Làm nốt ngay', later); await delay(800); continue; }
+        speakingOff = true;
         await screenshot('779-bai-con-cau');
         await openSettings();
         await tapNode('Cài đặt học', await scrollToId('settings-row-hoc'));
         await tapNode('Bài nói', await scrollToId('setting-speaking'));
         await delay(500);
-        await openChapterLesson('Nguyên âm · Bản phát hành thử');
+        await home();
+        await tapNode('học tiếp bài dở', await scrollToId('start-first-lesson'));
         continue;
       }
       const teach = findId(nodes, 'lesson-teach-continue');
