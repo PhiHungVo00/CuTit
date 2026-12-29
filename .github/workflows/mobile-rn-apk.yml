@@ -191,8 +191,15 @@ jobs:
               exit 1
             fi
           done
-          # Không dùng -grpc <port>: trên QEMU có thể bind wildcard.
-          # Cổng mặc định của serial5554 chỉ loopback; bắt buộc token và kiểm listener thật.
+          # Không có -grpc thì bản emulator này không mở cổng 8554 (run 52295966272: listener-missing).
+          # Có -grpc thì có thể nghe mọi địa chỉ, nên chặn trước mọi gói không đến từ loopback;
+          # vẫn bắt buộc token và kiểm đúng tiến trình đang nghe.
+          for tool in iptables ip6tables; do
+            sudo -n "$tool" -I INPUT ! -i lo -p tcp --dport 8554 -j REJECT
+            sudo -n "$tool" -C INPUT ! -i lo -p tcp --dport 8554 -j REJECT
+          done
+          export CUTIT_GRPC_LOOPBACK_ONLY=1
+          printf 'CUTIT_GRPC_LOOPBACK_ONLY=1\n' >> "$GITHUB_ENV"
           token_help="$(emulator -help-grpc-use-token 2>&1)"
           if ! grep -Fq 'authorization: Bearer' <<< "$token_help"; then
             echo 'Emulator chưa xác nhận hỗ trợ gRPC token; dừng trước smoke.' >&2
@@ -356,7 +363,7 @@ jobs:
             XDG_RUNTIME_DIR="$RUNNER_TEMP/cutit-rn-grpc-runtime" ANDROID_EMULATOR_DISCOVERY_DIR="$RUNNER_TEMP/cutit-rn-grpc-runtime" \
             xvfb-run -a -s '-screen 0 1600x2600x24 -nolisten tcp' \
             emulator -avd cutit-rn-smoke -port 5554 -accel on -gpu software \
-              -no-snapshot -no-boot-anim -feature VirtioSndCard -verbose -audio pa -grpc-use-token -camera-back none -camera-front none -no-metrics "$@" \
+              -no-snapshot -no-boot-anim -feature VirtioSndCard -verbose -audio pa -grpc 8554 -grpc-use-token -camera-back none -camera-front none -no-metrics "$@" \
               >"$RUNNER_TEMP/cutit-rn-emulator.log" 2>&1 &
             emulator_pid=$!
             printf '%s\n' "$emulator_pid" > "$RUNNER_TEMP/cutit-rn-xvfb.pid"
