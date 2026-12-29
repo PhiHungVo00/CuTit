@@ -309,6 +309,7 @@ export function LessonScreen({
           refs={refs}
           seedKey={lessonId}
           pack={unit.id}
+          ranked={{ kind: 'lesson', target: lessonId }}
           title={lessonTitle}
           initialState={resumedState}
           onStateChange={draft => {

@@ -46,7 +46,8 @@ export interface ExerciseResult {
   skipped: boolean;
   quality: number;
   answer: string;
-  selected?: string;
+  /** Đáp án lần đầu: chữ của lựa chọn, hoặc thứ tự mảnh từ của câu xếp. */
+  selected?: string | number[];
   selectedStory?: string[];
   storyScore?: { correct: number; total: number; passed: boolean };
   score?: number;
