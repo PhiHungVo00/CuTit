@@ -104,6 +104,17 @@ async function tap(id: string) {
     await new Promise<void>(r => setImmediate(r));
   });
 }
+// Nạp lại cả màn lẫn engine như mở lại app: engine chỉ đọc dữ liệu đã lưu một lần, ngay khi bấm Google.
+async function openMergeDialog() {
+  jest.doMock('react', () => React);
+  jest.isolateModules(() => {
+    LoginScreen = require('../src/screens/LoginScreen').LoginScreen;
+    sync = require('../src/sync/syncEngine');
+  });
+  await act(async () => { renderer = create(<LoginScreen />); await new Promise<void>(r => setImmediate(r)); });
+  await tap('login-google');
+  expect(renderer!.root.findAllByProps({ testID: 'google-merge-keep' }).length).toBeGreaterThan(0);
+}
 beforeEach(async () => {
   jest.clearAllMocks();
   mockState = emptyLearning();
@@ -114,14 +125,7 @@ beforeEach(async () => {
     await options.getToken();
     return snapshot(mockUser.userId, options.body.events.map((item: {clientEventId: string}) => item.clientEventId));
   });
-  jest.doMock('react', () => React);
-  jest.isolateModules(() => {
-    LoginScreen = require('../src/screens/LoginScreen').LoginScreen;
-    sync = require('../src/sync/syncEngine');
-  });
-  await act(async () => { renderer = create(<LoginScreen />); await new Promise<void>(r => setImmediate(r)); });
-  await tap('login-google');
-  expect(renderer!.root.findAllByProps({ testID: 'google-merge-keep' }).length).toBeGreaterThan(0);
+  await openMergeDialog();
 });
 afterEach(async () => { await act(async () => { renderer?.unmount(); renderer = undefined; }); sync.stopAccountSync(); });
 
@@ -158,7 +162,9 @@ test('Giữ tiến độ: a different session before merge never uploads old own
 });
 
 test('Giữ tiến độ: failedEvents are still unsent; a successful pull cannot discard them', async () => {
+  await act(async () => { renderer!.unmount(); });
   mockStored = JSON.stringify({ ...original(), outbox: [], failedEvents: [event] });
+  await openMergeDialog();
   await tap('google-merge-keep');
   expect(mockMerge).not.toHaveBeenCalled();
   expect(JSON.parse(mockStored)).toMatchObject({ owner: 'guest-a', failedEvents: [event] });
