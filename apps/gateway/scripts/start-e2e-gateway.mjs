@@ -14,7 +14,7 @@ if (source.BLOB_DIR || (source.MEDIA_DIR && !source.TTS_AUDIO_DIR)) {
 const port = Number(source.PORT || 4000);
 if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('Cổng E2E không hợp lệ.');
 
-// Các workflow Chăm chỉ/Chuỗi cùng bạn khai báo cờ thử trước khi mở
+// Các workflow Chăm chỉ/Chuỗi cùng bạn/Thách đấu khai báo cờ thử trước khi mở
 // runner. Chỉ cho qua đúng giá trị đã biết; vắng thì dùng mặc định config.
 function testFlag(key) {
   const value = source[key];
@@ -45,6 +45,7 @@ const env = {
   BLOB_PROVIDER: 'fs', TTS_PROVIDER: 'none', CONTENT_TTS_PROVIDER: 'none', CONTENT_AI_IMPORT_ENABLED: 'false',
   MAIL_PROVIDER: 'none', PUSH_PROVIDER: 'log', TURN_PROVIDER: 'none', LIVE_CALL_ENABLED: 'false',
   CHAT_ENABLED: testFlag('CHAT_ENABLED'), DILIGENCE_ENABLED: testFlag('DILIGENCE_ENABLED'),
+  FRIEND_CHALLENGES_ENABLED: testFlag('FRIEND_CHALLENGES_ENABLED'),
   FRIEND_INVITE_RATE_LIMIT_PER_MINUTE: testPositiveInt('FRIEND_INVITE_RATE_LIMIT_PER_MINUTE'),
   APP_VERSIONS_TTL_MS: source.APP_VERSIONS_TTL_MS,
   APP_VERSION_RATE_LIMIT_PER_MINUTE: source.APP_VERSION_RATE_LIMIT_PER_MINUTE,
