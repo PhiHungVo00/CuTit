@@ -17,7 +17,10 @@ function fake() {
     user: vi.fn(async () => detail),
     lockUser: vi.fn(async () => locked),
     unlockUser: vi.fn(async () => detail),
-    chatLift: vi.fn(async () => ({ lifted: 1 }))
+    chatLift: vi.fn(async () => ({ lifted: 1 })),
+    userAvatarUrl: vi.fn(async () => ({ url: 'https://gw.test/admin/v1/blob?k=a', expiresAt: '2026-12-29T01:00:00.000Z' })),
+    removeUserAvatar: vi.fn(async (): Promise<unknown> => detail),
+    resetUserName: vi.fn(async (): Promise<unknown> => detail)
   };
 }
 function Toggle() {
@@ -162,5 +165,73 @@ describe('UsersPage', () => {
     await open();
     expect(await screen.findByText('Vĩnh viễn')).toBeTruthy();
     expect(screen.getByText('Spam lặp lại')).toBeTruthy();
+  });
+
+  const full = {
+    ...detail, hasAvatar: true,
+    apps: [
+      { channel: 'rn', build: 2000001, lastUsedAt: '2026-12-28T01:00:00.000Z' },
+      { channel: 'web', build: 7, lastUsedAt: '2026-12-27T01:00:00.000Z' },
+      { channel: 'unknown', build: null, lastUsedAt: '2026-12-26T01:00:00.000Z' }
+    ]
+  };
+
+  it('hiện app và phiên bản đang dùng; máy chủ cũ không gửi thì không hiện dòng nào', async () => {
+    const api = fake();
+    api.user.mockResolvedValueOnce(full as never);
+    view(api);
+    await open();
+    const apps = (await screen.findByText('Đang dùng')).nextElementSibling!.textContent!;
+    expect(apps).toContain('App React Native, 2.0.1');
+    expect(apps).toContain('build 7');
+    expect(apps).toContain('Chưa rõ (lần cuối');
+    cleanup();
+    view();
+    await open();
+    await screen.findByText('Mã người dùng');
+    expect(screen.queryByText('Đang dùng')).toBeNull();
+    expect(screen.queryByText('Ảnh đại diện')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Gỡ ảnh đại diện' })).toBeNull();
+  });
+
+  it('ảnh đại diện: chỉ xin địa chỉ khi bấm Xem; gỡ phải xác nhận', async () => {
+    const api = fake();
+    api.user.mockResolvedValueOnce(full as never);
+    api.removeUserAvatar.mockResolvedValueOnce({ ...full, hasAvatar: false });
+    view(api);
+    await open();
+    await screen.findByRole('button', { name: 'Xem ảnh' });
+    expect(api.userAvatarUrl).not.toHaveBeenCalled();
+    await click('Xem ảnh');
+    expect((await screen.findByRole('img', { name: 'Ảnh đại diện của Mai' })).getAttribute('src')).toContain('/admin/v1/blob');
+    await click('Gỡ ảnh đại diện');
+    expect(api.removeUserAvatar).not.toHaveBeenCalled();
+    await click('Gỡ ảnh');
+    expect(await screen.findByText('Đã gỡ ảnh đại diện.')).toBeTruthy();
+    expect(api.removeUserAvatar).toHaveBeenCalledWith(ID);
+    expect(screen.queryByRole('button', { name: 'Gỡ ảnh đại diện' })).toBeNull();
+  });
+
+  it('đặt lại tên: xác nhận rồi cập nhật cả danh sách; lỗi thì giữ bước xác nhận', async () => {
+    const api = fake();
+    api.resetUserName.mockRejectedValueOnce(new Error('x')).mockResolvedValueOnce({ ...detail, displayName: 'Người học' });
+    view(api);
+    await open();
+    await click('Đặt lại tên hiển thị');
+    await click('Đặt lại tên');
+    await screen.findByRole('alert');
+    await click('Đặt lại tên');
+    expect(await screen.findByText('Đã đặt lại tên hiển thị.')).toBeTruthy();
+    expect(screen.queryByText('Mai')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Đặt lại tên hiển thị' })).toBeNull();
+  });
+
+  it('Hỗ trợ biết có ảnh nhưng không xem, không gỡ, không đặt lại tên được', async () => {
+    const api = fake();
+    api.user.mockResolvedValueOnce(full as never);
+    view(api, ['support']);
+    await open();
+    expect((await screen.findByText('Ảnh đại diện')).nextElementSibling!.textContent).toBe('Có');
+    for (const name of ['Xem ảnh', 'Gỡ ảnh đại diện', 'Đặt lại tên hiển thị']) expect(screen.queryByRole('button', { name })).toBeNull();
   });
 });

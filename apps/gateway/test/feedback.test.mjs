@@ -124,6 +124,8 @@ test('chỉ có chữ cũng gửi được; thiếu/hỏng meta => 400 và khôn
   const t = await setup();
   const g = await guest(t.app);
   assert.equal((await t.post(g, [metaPart()])).statusCode, 200);
+  const ios = await t.post(g, [metaPart({ ...META, context: { ...META.context, platform: 'ios' } })]);
+  assert.equal(ios.statusCode, 200, `app trên iPhone gửi được: ${ios.body}`);
   for (const parts of [
     [filePart(PNG)], // thiếu meta
     [{ name: 'meta', data: '{khong phai json' }, filePart(PNG)],
@@ -137,7 +139,7 @@ test('chỉ có chữ cũng gửi được; thiếu/hỏng meta => 400 và khôn
     assert.equal(r.json().error, 'invalid_request');
   }
   assert.deepEqual(walk(t.dir), []);
-  assert.equal((await t.db.select().from(schema.feedbackReports)).length, 1);
+  assert.equal((await t.db.select().from(schema.feedbackReports)).length, 2);
   await t.done();
 });
 

@@ -22,6 +22,7 @@ import { maskEmail, passwordAccountOf, revokeAllRefreshTokens, uniqueViolation }
 import { OtpService } from '../services/auth/otp.js';
 import { hashPassword, isWeakLearnerPassword, verifyPassword } from '../services/auth/password.js';
 import { RateCounters } from '../services/auth/rateCounter.js';
+import { appClientOf } from '../services/appVersion/updateGate.js';
 import { formatRecoveryCode, issueTokens, lockUserSessions, newRecoveryCode, sha256 } from '../services/auth/tokens.js';
 import { mailResetReserve, refundMailQuota, tryConsumeMailQuota } from '../services/mail/dailyCap.js';
 import { otpEmail } from '../services/mail/templates.js';
@@ -95,7 +96,7 @@ export const authMeRoutes: FastifyPluginAsync<RouteDeps> = async (server, { db, 
       await lockUserSessions(tx, userId);
       await tx.update(schema.passwordCredentials).set({ passwordHash, updatedAt: now }).where(eq(schema.passwordCredentials.userId, userId));
       await revokeAllRefreshTokens(tx as unknown as Db, userId, now);
-      return issueTokens(server, tx, userId, now);
+      return issueTokens(server, tx, userId, now, undefined, appClientOf(req));
     });
     forgetAccessSessions(d, userId);
     const keepFamily = server.jwt.decode<{ fam: string }>(tokens.accessToken)?.fam;

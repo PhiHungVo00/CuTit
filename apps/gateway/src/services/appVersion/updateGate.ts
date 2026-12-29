@@ -25,6 +25,19 @@ function isExempt(method: string, url: string): boolean {
 
 const headerValue = (v: string | string[] | undefined): string | undefined => (Array.isArray(v) ? v[0] : v);
 
+export interface AppClient {
+  channel: GatewayAppChannel;
+  build: number;
+}
+
+/** Kênh + bản dựng app gửi kèm mỗi yêu cầu. Thiếu hoặc sai một trong hai header => null */
+export function appClientOf(req: Pick<FastifyRequest, 'headers'>): AppClient | null {
+  const rawBuild = headerValue(req.headers['x-app-build']);
+  const channel = GatewayAppChannelSchema.safeParse(headerValue(req.headers['x-app-channel']));
+  if (rawBuild === undefined || !/^\d{1,10}$/.test(rawBuild) || !channel.success) return null;
+  return { channel: channel.data, build: Number(rawBuild) };
+}
+
 /**
  * Hook `onRequest` cho scope /v1, chạy TRƯỚC xác thực. Chỉ trả 426 khi header hợp lệ và
  * `build < minBuild` VÀ (`minBuildEnforceAt` là null hoặc đã qua) — ân hạn để không cắt ngang lượt đang dở.
@@ -37,14 +50,13 @@ export function updateGate(store: AppVersionStore, opts: { now?: () => number; s
     reply: FastifyReply
   ): Promise<FastifyReply | undefined> {
     if (req.method === 'OPTIONS' || isExempt(req.method, req.url)) return undefined;
-    const rawBuild = headerValue(req.headers['x-app-build']);
-    const channel = GatewayAppChannelSchema.safeParse(headerValue(req.headers['x-app-channel']));
-    if (rawBuild === undefined || !/^\d{1,10}$/.test(rawBuild) || !channel.success) return undefined;
+    const client = appClientOf(req);
+    if (!client) return undefined;
     await opts.settings?.read();
-    const build = Number(rawBuild);
-    const ch = store.get()[channel.data];
+    const { channel, build } = client;
+    const ch = store.get()[channel];
     if (!ch || build >= ch.minBuild) return undefined;
     if (ch.minBuildEnforceAt !== null && now() < Date.parse(ch.minBuildEnforceAt)) return undefined; // còn ân hạn
-    return reply.code(426).send({ error: 'app_update_required', minBuild: ch.minBuild, channel: channel.data });
+    return reply.code(426).send({ error: 'app_update_required', minBuild: ch.minBuild, channel });
   };
 }
