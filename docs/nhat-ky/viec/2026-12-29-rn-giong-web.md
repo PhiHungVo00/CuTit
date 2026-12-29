@@ -29,7 +29,7 @@
 
 ## Danh sách màn và cách so
 
-So bằng ảnh, lượt chụp ở commit `d98e3ae0` (143 ảnh web, 195 ảnh app):
+So bằng ảnh, lượt đầu ở commit `d98e3ae0` (143 ảnh web, 195 ảnh app), so lại ở `f5ed9020`, `e8be3de9` và `c4e481fd` (lượt cuối 0 lỗi):
 
 - **Học:** trang Học, chọn chương, Vượt cấp, bảng Thêm, mục tiêu và nhắc học, các câu của bài đầu (chọn đáp án, thẻ dạy chữ, luyện thanh).
 - **Luyện tập:** Luyện tập, Ôn tập (trống và có thẻ), Luyện câu, Ghép câu, Phát âm, Phòng thanh, Phương ngữ, Xưng hô, Văn hóa, Nhập vai, chính tả.
@@ -39,7 +39,9 @@ So bằng ảnh, lượt chụp ở commit `d98e3ae0` (143 ảnh web, 195 ảnh 
 - **Đăng nhập:** đăng nhập, đăng ký, quên mật khẩu, bắt đầu.
 - **Tiếng Anh:** 5 trang chính và Cài đặt.
 
-So bằng mã: hộp thư, chat bạn bè, chat nhóm (web thử không tải được dữ liệu), thi đua bạn bè, thẻ gia sư, tổng kết bài học, cuộc gọi, các hộp báo trạng thái. Không màn nào của web bị thiếu ở app.
+Cũng so bằng ảnh: bốn màn cuộc gọi Cu Tít (hỏi đồng ý, chờ, đang gọi, tổng kết), thẻ gia sư, thi đua bạn bè, màn còn câu chưa làm, tổng kết bài.
+
+So bằng mã: hộp thư, chat bạn bè, chat nhóm (web thử không tải được dữ liệu), kết quả bài nói, các hộp báo trạng thái. Không màn nào của web bị thiếu ở app.
 
 ## Công tắc và nội dung từ trang quản trị
 
@@ -54,10 +56,11 @@ App đọc cùng cấu hình qua Gateway như web: tắt tính năng, hạn mứ
 - Đăng nhập có thêm nút Quay lại và lối vào Mã khôi phục; Camera từ vựng là trang riêng; thẻ Văn hóa có thêm nút Nghe.
 - Cu Tít trong app đọc bằng giọng của máy trước, web đọc bằng giọng máy chủ trước.
 - Phiên bản ở Cài đặt lấy từ bản cài.
+- Trả lời sai thì app tô xanh cả đáp án đúng; web đánh dấu trong mã nhưng chưa tô màu.
 
 ## Còn lại
 
-- Phần bài học (nói, luyện thanh, thẻ kết quả nói, nút 🐢, màn huy hiệu, thẻ cuối bài cao hết màn, vào lại bài làm nốt ngay) nằm ở nhánh `claude/rn-giong-web-bai-hoc-20261229`, xếp trên #525 vì cùng sửa các tệp bài học.
+- Phần bài học (#545) đã nằm trong #525. Kết quả bài nói chưa so bằng ảnh vì máy ảo không đọc được câu.
 - Góp ý trên iOS chưa gửi được (đã khóa từ trước), nên chưa có ảnh và video ở đó.
 - Mất mạng giữa cuộc gọi trực tiếp thì cuộc gọi theo lượt mở mới, không mang theo lời thoại cũ.
 - Vạch mức tiếng khi gọi theo lượt là hiệu ứng, chưa theo độ to thật.
@@ -66,5 +69,6 @@ App đọc cùng cấu hình qua Gateway như web: tắt tính năng, hạn mứ
 ## Kiểm và lưu ý
 
 - Xem lại: chạy workflow `So màn hình RN với web` trên nhánh, ảnh nằm trong log của hai job `app` và `web`.
+- Lượt `c4e481fd`: smoke Android, iOS Simulator, cài đè, E2E web đều đạt.
 - Chưa thử trên điện thoại thật. iOS chưa so bằng ảnh. Cuộc gọi, micro và camera mới có bài kiểm thử tự động, chưa nói chuyện thật với AI.
 - Micro ảo của máy ảo Android hay lỗi, nên câu luyện nói phải bỏ qua khi chụp.
