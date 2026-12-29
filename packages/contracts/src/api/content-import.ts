@@ -101,4 +101,17 @@ export const ContentImportModelOutputSchema = z.object({
     unitId: ModelRef,
     exercises: z.array(ExerciseRefSchema).min(1).max(200),
   }).array().max(100).optional(),
+}).superRefine((proposal, ctx) => {
+  // Một phần dùng chung không gian ref cho từ và câu; ModelRef đã chuẩn hóa khoảng trắng.
+  // Các phần độc lập vẫn được Gateway gắn tiền tố riêng trước khi gộp.
+  const seen = new Set<string>();
+  for (const kind of ['words', 'sentences'] as const) {
+    proposal[kind].forEach(({ ref }, index) => {
+      if (seen.has(ref)) {
+        ctx.addIssue({ code: 'custom', path: [kind, index, 'ref'], message: 'Reference must be unique within the proposal.' });
+      } else {
+        seen.add(ref);
+      }
+    });
+  }
 });
