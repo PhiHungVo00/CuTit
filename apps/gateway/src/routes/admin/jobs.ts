@@ -50,7 +50,7 @@ const shortError = (err: string | null): string | null => {
  * Không trả `payload`, `result`, tên tệp gốc, `lockedBy` hay UUID đầy đủ của người tạo.
  */
 export const adminJobsRoutes: FastifyPluginAsync<RouteDeps & { guard: Guard; uploads: ImportUploadLimiter }> = async (
-  server, { db, guard, blob, clock, config, settings, audit, contentJobs, uploads }
+  server, { db, guard, blob, clock, config, settings, audit, contentLlm, contentJobs, uploads }
 ) => {
   server.get('/jobs', { preHandler: guard('owner') }, async (req, reply) => {
     const q = parseOr400(AdminContentJobsQuerySchema, req.query, reply);
@@ -140,6 +140,9 @@ export const adminJobsRoutes: FastifyPluginAsync<RouteDeps & { guard: Guard; upl
       if (usesAi && (!config.CONTENT_AI_IMPORT_ENABLED || !(await settings.enabled('aiImport')))) {
         return reply.status(503).send({ error: 'ai_import_disabled' });
       }
+
+      // Cũng không nhận tệp/lượt chạy lại nếu nguồn nhập AI chưa được dựng.
+      if (usesAi && !contentLlm) return reply.status(503).send({ error: 'ai_unavailable' });
 
       // Kiểm nhanh trước khi tải hết tệp; kiểm lại khóa hàng trong giao dịch nhận việc.
       const [candidate] = await d.select(retryFields).from(jobs).where(eq(jobs.id, params.jobId));
