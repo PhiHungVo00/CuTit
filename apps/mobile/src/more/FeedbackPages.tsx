@@ -17,6 +17,9 @@ import { theme } from '../theme';
 import { getAppVersion, getNativeAppBuild } from '../update/appInfo';
 import { readFeedbackDraft, saveFeedbackDraft, beginFeedbackSend, acknowledgeFeedbackSend, type FeedbackInput } from './feedbackDraftStore';
 import { canPickFeedbackPhoto, dropFeedbackPhoto, pickFeedbackPhoto, type FeedbackPhoto } from './feedbackPhotos';
+import {
+  canPickFeedbackVideo, dropFeedbackVideo, feedbackClock, feedbackVideoError, pickFeedbackVideo, type FeedbackVideo,
+} from './feedbackVideo';
 import { DetailPage } from './DetailParts';
 import {
   MockHeroArt,
@@ -60,7 +63,11 @@ export function FeedbackPage({ onBack, open, previousRoute }: SubRouteProps) {
   // Ảnh chỉ ở trên màn này: đổi tài khoản, gửi xong hay rời màn là xóa bản tạm.
   const photosRef = useRef<FeedbackPhoto[]>([]);
   const keepPhotos = (next: FeedbackPhoto[]) => { photosRef.current = next; setPhotos(next); };
-  const dropPhotos = () => { photosRef.current.forEach(dropFeedbackPhoto); keepPhotos([]); };
+  const [video, setVideo] = useState<FeedbackVideo>();
+  const videoRef = useRef<FeedbackVideo | undefined>(undefined);
+  const keepVideo = (next?: FeedbackVideo) => { videoRef.current = next; setVideo(next); };
+  const dropVideo = () => { if (videoRef.current) dropFeedbackVideo(videoRef.current); keepVideo(); };
+  const dropFiles = () => { photosRef.current.forEach(dropFeedbackPhoto); keepPhotos([]); dropVideo(); };
   const scope = useRef<{ userId:string;kind:'guest'|'account' }|null>(null);
   const generation=useRef(0);
   const active=useRef<AbortController|null>(null);
@@ -86,7 +93,7 @@ export function FeedbackPage({ onBack, open, previousRoute }: SubRouteProps) {
       active.current?.abort();active.current=null;
       scope.current=null;readyRef.current=false;
       value.current={kind:'bug',body:''};
-      dropPhotos();
+      dropFiles();
       setKind('bug');setBody('');setStatus('idle');setError('');setUncertain(false);setReady(false);
       return generation.current;
     };
@@ -115,7 +122,7 @@ export function FeedbackPage({ onBack, open, previousRoute }: SubRouteProps) {
     const before=session.onBeforeEnd(async()=>{if(mounted)invalidate();});
     const locked=onAccountLocked(()=>{if(mounted)invalidate();});
     void load();
-    return()=>{mounted=false;generation.current++;photosRef.current.forEach(dropFeedbackPhoto);photosRef.current=[];scope.current=null;readyRef.current=false;active.current?.abort();active.current=null;off();before();locked();};
+    return()=>{mounted=false;generation.current++;photosRef.current.forEach(dropFeedbackPhoto);photosRef.current=[];if(videoRef.current)dropFeedbackVideo(videoRef.current);videoRef.current=undefined;scope.current=null;readyRef.current=false;active.current?.abort();active.current=null;off();before();locked();};
   // The selected owner, not a locale rerender, defines the whole draft lifecycle.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   },[]);
@@ -145,6 +152,23 @@ export function FeedbackPage({ onBack, open, previousRoute }: SubRouteProps) {
     } catch (err) {
       if (generation.current === revision)
         setError(t(err instanceof Error && err.message === 'image_too_large' ? 'fbErrImageBig' : 'fbErrImageRead'));
+    } finally {
+      setPicking(false);
+    }
+  };
+
+  const addVideo = async () => {
+    if (picking || active.current || videoRef.current) return;
+    const revision = generation.current;
+    setError('');
+    setPicking(true);
+    try {
+      const picked = await pickFeedbackVideo();
+      if (!picked) return;
+      if (generation.current === revision) keepVideo(picked);
+      else dropFeedbackVideo(picked);
+    } catch (err) {
+      if (generation.current === revision) setError(t(feedbackVideoError(err)));
     } finally {
       setPicking(false);
     }
@@ -183,7 +207,7 @@ export function FeedbackPage({ onBack, open, previousRoute }: SubRouteProps) {
       setUncertain(true);
       const form=new FormData();
       form.append('meta',JSON.stringify(meta.data));
-      for(const {uri,name,type} of photosRef.current)form.append('files',{uri,name,type});
+      for(const {uri,name,type} of [...photosRef.current,...(videoRef.current?[videoRef.current]:[])])form.append('files',{uri,name,type});
       await request('/v1/feedback',{
         method:'POST',body:form,schema:FeedbackCreateResponseSchema,signal:controller.signal,
         getToken:async rejected=>{
@@ -197,7 +221,7 @@ export function FeedbackPage({ onBack, open, previousRoute }: SubRouteProps) {
       // durable attempt in that case; reopening warns, never auto-resends.
       try{await acknowledgeFeedbackSend(pending);}catch{/* no fabricated clear */}
       if(!current())return;
-      setStatus('done');setUncertain(false);value.current={kind:input.kind,body:''};setBody('');dropPhotos();
+      setStatus('done');setUncertain(false);value.current={kind:input.kind,body:''};setBody('');dropFiles();
     } catch (err) {
       if(current()){const key=sendErrorKey(err);setError(key?t(key):authErrorMessage(err));setStatus('idle');}
     } finally {
@@ -272,8 +296,8 @@ export function FeedbackPage({ onBack, open, previousRoute }: SubRouteProps) {
             </View>
 
             <View style={styles.fieldGroup}>
-              <Text style={styles.fieldLabel}>{t('fbAttachPhotos')}</Text>
-              {photos.length > 0 ? (
+              <Text style={styles.fieldLabel}>{t(canPickFeedbackVideo ? 'fbAttachLegend' : 'fbAttachPhotos')}</Text>
+              {photos.length > 0 || video ? (
                 <View style={styles.photoRow}>
                   {photos.map((photo, i) => (
                     <View key={photo.uri} style={styles.photo}>
@@ -294,24 +318,53 @@ export function FeedbackPage({ onBack, open, previousRoute }: SubRouteProps) {
                       </Pressable>
                     </View>
                   ))}
+                  {video ? (
+                    <View style={styles.video}>
+                      <Text style={styles.videoText}>▶ {t('fbVideoItem', { time: feedbackClock(video.durationMs) })}</Text>
+                      <Pressable
+                        testID="feedback-video-remove"
+                        accessibilityRole="button"
+                        accessibilityLabel={t('fbRemoveVideo')}
+                        disabled={status === 'sending'}
+                        hitSlop={10}
+                        onPress={dropVideo}
+                        style={styles.photoRemove}
+                      >
+                        <Text style={styles.photoRemoveText}>✕</Text>
+                      </Pressable>
+                    </View>
+                  ) : null}
                 </View>
               ) : null}
-              {canPickFeedbackPhoto() ? (
-                <Pressable
-                  testID="feedback-photo-add"
-                  accessibilityRole="button"
-                  disabled={!ready || picking || status === 'sending' || photos.length >= FEEDBACK_LIMITS.images}
-                  onPress={() => void addPhoto()}
-                  style={[
-                    styles.attachButton,
-                    (picking || status === 'sending' || photos.length >= FEEDBACK_LIMITS.images) && styles.attachDisabled,
-                  ]}
-                >
-                  <Text style={styles.attachButtonText}>＋ {t('fbAddImage')}</Text>
-                </Pressable>
-              ) : null}
+              <View style={styles.attachRow}>
+                {canPickFeedbackPhoto ? (
+                  <Pressable
+                    testID="feedback-photo-add"
+                    accessibilityRole="button"
+                    disabled={!ready || picking || status === 'sending' || photos.length >= FEEDBACK_LIMITS.images}
+                    onPress={() => void addPhoto()}
+                    style={[
+                      styles.attachButton,
+                      (picking || status === 'sending' || photos.length >= FEEDBACK_LIMITS.images) && styles.attachDisabled,
+                    ]}
+                  >
+                    <Text style={styles.attachButtonText}>＋ {t('fbAddImage')}</Text>
+                  </Pressable>
+                ) : null}
+                {canPickFeedbackVideo ? (
+                  <Pressable
+                    testID="feedback-video-add"
+                    accessibilityRole="button"
+                    disabled={!ready || picking || status === 'sending' || Boolean(video)}
+                    onPress={() => void addVideo()}
+                    style={[styles.attachButton, (picking || status === 'sending' || video) && styles.attachDisabled]}
+                  >
+                    <Text style={styles.attachButtonText}>＋ {t('fbAddVideo')}</Text>
+                  </Pressable>
+                ) : null}
+              </View>
               {picking ? <Text accessibilityLiveRegion="polite" style={styles.note}>{t('fbPreparing')}</Text> : null}
-              <Text style={styles.note}>{t('fbVideoOnWeb')}</Text>
+              <Text style={styles.note}>{t(canPickFeedbackVideo ? 'fbVideoNote' : 'fbVideoOnWeb')}</Text>
             </View>
 
             <View style={styles.attachedBox}>
@@ -472,6 +525,12 @@ const styles = StyleSheet.create({
   photoRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, paddingVertical: 6 },
   photo: { width: 64, height: 64 },
   photoImage: { width: 64, height: 64, borderRadius: 12, resizeMode: 'cover' },
+  video: {
+    height: 64, minWidth: 64, justifyContent: 'center', borderRadius: 12, paddingHorizontal: 12,
+    backgroundColor: theme.colors.surface2,
+  },
+  videoText: { fontFamily: theme.fonts.bodyBold, fontSize: 14, color: theme.colors.ink },
+  attachRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   photoRemove: {
     position: 'absolute', top: -8, right: -8, width: 24, height: 24, borderRadius: 12,
     alignItems: 'center', justifyContent: 'center', backgroundColor: theme.colors.heading,
