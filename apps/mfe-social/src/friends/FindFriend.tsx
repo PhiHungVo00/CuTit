@@ -4,6 +4,7 @@ import { CU_CAST } from '@vietlearning/ui/cu';
 import type { SocialClient, SocialMe } from '../client/types';
 import { errCode, isOffline } from '../client/errors';
 import { useT } from '../i18n';
+import { useT as useFriendT } from './i18n';
 import { Gate } from '../privacy/Gate';
 import { isValidHandle, normalizeHandle } from '../privacy/HandleSetup';
 import { ScreenFrame, card, input, Notice, primaryBtn } from '../ui';
@@ -11,23 +12,24 @@ import { FriendDiscovery, friendsChanged, SuggestMeSwitch } from './Discovery';
 
 function Find({ client, me }: { client: SocialClient; me: SocialMe }) {
   const t = useT();
+  const tf = useFriendT();
   const [handle, setHandle] = useState('');
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ tone: 'info' | 'error'; text: string } | null>(null);
   const submit = async () => {
     const h = normalizeHandle(handle);
-    if (!isValidHandle(h)) return setMsg({ tone: 'error', text: t('find.badHandle') });
+    if (!isValidHandle(h)) return setMsg({ tone: 'error', text: tf('find.badHandle') });
     setBusy(true);
     setMsg(null);
     try {
       const { status } = await client.rest.createFriendRequest(h);
       setHandle('');
       if (status === 'accepted') friendsChanged('find');
-      setMsg({ tone: 'info', text: t(status === 'accepted' ? 'find.matched' : 'find.sent') });
+      setMsg({ tone: 'info', text: tf(status === 'accepted' ? 'find.matched' : 'find.sent') });
     } catch (e) {
       const c = errCode(e);
       // Mọi trường hợp "không thấy" cùng MỘT câu trung tính (Gateway cũng trả cùng một lỗi: không dò người dùng)
-      const text = c === 'handle_not_found' ? t('find.err.handle_not_found') : c === 'request_limit' ? t('find.err.request_limit') : c === 'already_friends' ? t('find.err.already_friends') : isOffline(e) ? t('offline') : t('find.err.other');
+      const text = c === 'handle_not_found' ? tf('find.err.handle_not_found') : c === 'request_limit' ? tf('find.err.request_limit') : c === 'already_friends' ? tf('find.err.already_friends') : isOffline(e) ? t('offline') : tf('find.err.other');
       setMsg({ tone: 'error', text });
     }
     setBusy(false);
@@ -50,20 +52,20 @@ function Find({ client, me }: { client: SocialClient; me: SocialMe }) {
         }}
       >
         <label htmlFor="friend-handle" className="lbl">
-          {t('find.label')}
+          {tf('find.label')}
         </label>
         <input id="friend-handle" className={input} value={handle} autoCapitalize="none" autoCorrect="off" spellCheck={false} aria-describedby="friend-handle-hint" onChange={(e) => setHandle(e.target.value)} />
         <p id="friend-handle-hint" className="note">
-          {t('find.hint')}
+          {tf('find.hint')}
         </p>
         {msg && <Notice tone={msg.tone}>{msg.text}</Notice>}
         <button type="submit" className={primaryBtn} disabled={busy || !handle.trim()}>
-          {busy ? t('find.sending') : t('find.submit')}
+          {busy ? tf('find.sending') : tf('find.submit')}
         </button>
       </form>
-      {me.handle && <p className="note">{t('find.mine', { handle: me.handle })}</p>}
+      {me.handle && <p className="note">{tf('find.mine', { handle: me.handle })}</p>}
       <Link to="/moi" className="quiet block">
-        {t('find.orCode')} {t('find.enterCode')}
+        {tf('find.orCode')} {tf('find.enterCode')}
       </Link>
       <SuggestMeSwitch client={client} initial={me.settings.suggestible} />
     </ScreenFrame>
