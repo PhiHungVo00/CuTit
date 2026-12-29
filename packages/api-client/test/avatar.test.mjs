@@ -100,7 +100,7 @@ test('ảnh cạnh lời mời và gợi ý: đọc theo mã trong danh sách, m
   t.after(() => resetAuthSessionForTest());
   const paths = [];
   t.mock.method(globalThis, 'fetch', async url => {
-    if (url.endsWith('/v1/auth/refresh')) return Response.json({ userId: me, accessToken: 'token', refreshToken: 'test-refresh-' + me, expiresIn: 900 });
+    if (url.endsWith('/v1/auth/refresh')) return Response.json({ userId: me, accessToken: 'token-' + me, refreshToken: 'test-refresh-' + me, expiresIn: 900 });
     paths.push(url.slice(url.indexOf('/v1/')));
     return new Response('image', { headers: { 'content-type': 'image/webp' } });
   });
