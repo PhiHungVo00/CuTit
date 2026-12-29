@@ -38,6 +38,8 @@ jest.mock('react-native', () => ({
 jest.mock('react-native-svg', () => ({
   __esModule: true,
   default: 'Svg',
+  Circle: 'Circle',
+  G: 'G',
   Line: 'Line',
   Path: 'Path',
 }));
@@ -272,6 +274,8 @@ describe('ChallengePanel', () => {
     await flush();
     expect(collectText(renderer)).toContain('CÙNG MINH');
     expect(collectText(renderer)).toContain('Xin chào');
+    expect(renderer.root.findByProps({ testID: 'quiz-progress' }).findAllByType('View' as never)[1].props.style)
+      .toContainEqual({ width: '20%' });
 
     await act(async () => findButtonByText(renderer, 'Rút lui').props.onPress());
     expect(collectText(renderer)).toContain('Chơi tiếp');
@@ -308,6 +312,7 @@ describe('ChallengePanel', () => {
     const text = collectText(renderer);
     expect(text).toContain('You won!');
     expect(text).toContain('You: 4/5 · Minh: 2/5');
+    expect(renderer.root.findByProps({ testID: 'challenge-result' }).findAllByType('Image' as never)).toHaveLength(1);
     await act(async () => renderer.unmount());
   });
 

@@ -103,7 +103,9 @@ jest.mock('../src/more/deviceSettings', () => ({
   useReduceMotion: () => true,
 }));
 jest.mock('../src/ui/CuIcon', () => ({ CuIcon: 'CuIcon' }));
-jest.mock('../src/audio/playSample', () => ({ playSample: jest.fn() }));
+jest.mock('../src/audio/playSample', () => ({
+  playSample: jest.fn(), stopSample: jest.fn(), getSpeechPreferences: async () => ({ dialect: 'north' }),
+}));
 jest.mock('../src/more/MoreParts', () => ({
   MoreBackButton: () => null,
   MoreZoneHeader: () => null,
