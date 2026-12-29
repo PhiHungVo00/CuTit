@@ -42,8 +42,17 @@ export function FriendsScreen({
   const canMessage = messagingEnabled ?? available === true;
   const actualUnread = useUnreadBadge('messages', canMessage && unread === undefined);
   const hasUnread = unread ?? actualUnread;
-  /** Tăng khi vừa có bạn mới từ lời mời hoặc gợi ý, để danh sách bạn tải lại */
-  const [friendsRevision, setFriendsRevision] = useState(0);
+  /**
+   * Vừa có bạn mới thì các mục KHÁC tải lại; mục vừa bấm giữ nguyên để hàng "Đã là bạn" còn đứng đó.
+   * Mỗi số là số lần các mục khác báo cho mục đó.
+   */
+  const [revisions, setRevisions] = useState({ requests: 0, suggestions: 0, panel: 0 });
+  const changedFrom = (source: keyof typeof revisions) =>
+    setRevisions(now => ({
+      requests: now.requests + (source === 'requests' ? 0 : 1),
+      suggestions: now.suggestions + (source === 'suggestions' ? 0 : 1),
+      panel: now.panel + (source === 'panel' ? 0 : 1),
+    }));
   const [gatewayFlags, setGatewayFlags] = useState<FriendActivityFlags>();
   useEffect(() => {
     if (flags || api || !canMessage) {
@@ -134,13 +143,19 @@ export function FriendsScreen({
           </Pressable>
         </View>
 
-        {api ? null : <FriendDiscovery quiet onFriendsChanged={() => setFriendsRevision(n => n + 1)} />}
+        {api ? null : (
+          <FriendDiscovery only="requests" revision={revisions.requests} onFriendsChanged={() => changedFrom('requests')} />
+        )}
 
         <FriendsPanel
           api={api}
           messagingEnabled={canMessage}
           flags={flags ?? gatewayFlags}
-          revision={friendsRevision}
+          revision={revisions.panel}
+          onFriendAdded={() => changedFrom('panel')}
+          suggestions={api ? null : (
+            <FriendDiscovery only="suggestions" revision={revisions.suggestions} onFriendsChanged={() => changedFrom('suggestions')} />
+          )}
           messagingNotice={api ? null : <ChatSetup onOpen={onOpenMessages} />}
           onOpenProfile={onOpenProfile}
           onMessageFriend={onMessageFriend}
