@@ -6,6 +6,7 @@ on:
     branches: ['claude/thu-mic-may-ao-20261229']
 permissions:
   contents: read
+  actions: read
 concurrency:
   group: thu-mic-may-ao
   cancel-in-progress: true
@@ -18,9 +19,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: khoi-dong-lai-1, api: 35, restart: 1, flags: '-feature VirtioSndCard' }
-          - { name: khoi-dong-lai-2, api: 35, restart: 1, flags: '-feature VirtioSndCard' }
-          - { name: doi-chung, api: 35, restart: 0, flags: '-feature VirtioSndCard' }
+          - { name: goc, args: '2 0 0' }
+          - { name: bon-nhan, args: '4 0 0' }
+          - { name: khoi-dong-lai-hal, args: '2 1 0' }
+          - { name: bon-nhan-khoi-dong-lai, args: '4 1 0' }
+          - { name: cho-may-ranh, args: '2 0 120' }
     steps:
       - uses: actions/checkout@v6
         with:
@@ -35,7 +38,13 @@ jobs:
           pactl set-default-sink cutit-playback
           pactl set-default-source cutit.monitor
           pactl load-module module-sine sink=cutit frequency=440
-      - name: Khởi động và đo
+      - name: Lấy APK debug đã dựng
         env:
-          RESTART: ${{ matrix.restart }}
-        run: bash .github/rn-android/thu-mic.sh '${{ matrix.api }}' '${{ matrix.audio || 'pa' }}' ${{ matrix.flags }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          dir=apps/mobile/android/app/build/outputs/apk/debug
+          mkdir -p "$dir"
+          gh run download 52449307772 --repo "$GITHUB_REPOSITORY" -n cutit-rn-debug-x86_64 -D "$dir"
+          ls -l "$dir"
+      - name: Khởi động và đo
+        run: bash .github/rn-android/thu-mic.sh ${{ matrix.args }}
