@@ -1047,6 +1047,20 @@ const checks = [
       await home();
       await tap('tab-cutit');
       await tapLabel('Gọi thường');
+      await element('ai-consent-ok');
+    });
+    await captureStep('44b-goi-man-cho', async () => {
+      await tap('ai-consent-ok');
+      await element('call-start-btn');
+    });
+    await captureStep('44c-dang-goi-go-chu', async () => {
+      await tap('call-type-instead-btn');
+      await element('call-hangup-btn');
+      await hideKeyboard();
+    });
+    await captureStep('44d-goi-tong-ket', async () => {
+      await tap('call-hangup-btn');
+      await element('call-summary');
     });
   }],
   ...(SHOTS_ONLY ? [['Đi hết một bài học', async () => {
@@ -1062,7 +1076,16 @@ const checks = [
       await capturePng(label);
       if (findId(nodes, 'lesson-summary')) { await screenshot('780-bai-tong-ket'); return; }
       const later = findLabel(nodes, 'Làm nốt ngay');
-      if (later) { await screenshot('779-bai-con-cau'); await tapNode('Làm nốt ngay', later); continue; }
+      if (later) {
+        // Máy ảo không đọc được câu nói: tắt Bài nói như web-shots để đi tới màn tổng kết.
+        await screenshot('779-bai-con-cau');
+        await openSettings();
+        await tapNode('Cài đặt học', await scrollToId('settings-row-hoc'));
+        await tapNode('Bài nói', await scrollToId('setting-speaking'));
+        await delay(500);
+        await openChapterLesson('Nguyên âm · Bản phát hành thử');
+        continue;
+      }
       const teach = findId(nodes, 'lesson-teach-continue');
       if (teach) { await tapNode('Tiếp tục', await scrollToId('lesson-teach-continue')); await delay(500); continue; }
       const choice = findId(nodes, 'lesson-choice-0');
@@ -1103,7 +1126,8 @@ const checks = [
       await tapNode('Cách xóa trong ứng dụng', await scrollToLabel('Cách xóa trong ứng dụng'));
       await waitFor('trang hướng dẫn xóa tài khoản', () => findLabel(ui(), 'Xóa tài khoản'), 10_000);
     });
-    await captureStep('49-bai-hoc-cau-dau', async () => {
+    // Lượt chụp đã đi hết bài đầu ở bước trên (ảnh 701 đến 717).
+    if (!SHOTS_ONLY) await captureStep('49-bai-hoc-cau-dau', async () => {
       await home();
       await tap('start-first-lesson');
       await element('lesson-close');
