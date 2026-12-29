@@ -198,36 +198,49 @@ export async function streamEvents<S extends ZodType>(
   body: unknown,
   schema: S,
   onEvent: (event: z.infer<S>) => void,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  getToken?: RequestTokenProvider
 ): Promise<void> {
-  const res = await send(path, 'POST', body, signal, 'text/event-stream');
+  const res = await send(path, 'POST', body, signal, 'text/event-stream', false, getToken ? { getToken } : undefined);
   if (!res.body) throw new GatewayRequestError('server', 'Không có luồng dữ liệu');
   const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
-  let buffer = '';
-  for (;;) {
-    const { value, done } = await reader.read();
-    if (done) break;
-    buffer += value;
-    let sep: number;
-    while ((sep = buffer.indexOf('\n\n')) >= 0) {
-      const raw = buffer.slice(0, sep);
-      buffer = buffer.slice(sep + 2);
-      const data = raw
-        .split('\n')
-        .filter((l) => l.startsWith('data:'))
-        .map((l) => l.slice(5).trimStart())
-        .join('\n');
-      if (!data) continue;
-      let json: unknown;
-      try {
-        json = JSON.parse(data);
-      } catch {
-        throw new GatewayRequestError('contract', 'Sự kiện SSE không phải JSON');
+  const abort = () => { void reader.cancel().catch(() => undefined); };
+  signal?.addEventListener('abort', abort, { once: true });
+  if (signal?.aborted) abort();
+  try {
+    let buffer = '';
+    for (;;) {
+      signal?.throwIfAborted();
+      const { value, done } = await reader.read();
+      signal?.throwIfAborted();
+      if (done) break;
+      buffer += value;
+      let sep: number;
+      while ((sep = buffer.indexOf('\n\n')) >= 0) {
+        signal?.throwIfAborted();
+        const raw = buffer.slice(0, sep);
+        buffer = buffer.slice(sep + 2);
+        const data = raw
+          .split('\n')
+          .filter((l) => l.startsWith('data:'))
+          .map((l) => l.slice(5).trimStart())
+          .join('\n');
+        if (!data) continue;
+        let json: unknown;
+        try {
+          json = JSON.parse(data);
+        } catch {
+          throw new GatewayRequestError('contract', 'Sự kiện SSE không phải JSON');
+        }
+        const parsed = schema.safeParse(json);
+        if (!parsed.success) throw new GatewayRequestError('contract', 'Sự kiện SSE lệch contract');
+        onEvent(parsed.data);
       }
-      const parsed = schema.safeParse(json);
-      if (!parsed.success) throw new GatewayRequestError('contract', 'Sự kiện SSE lệch contract');
-      onEvent(parsed.data);
     }
+  } finally {
+    signal?.removeEventListener('abort', abort);
+    await reader.cancel().catch(() => undefined);
+    reader.releaseLock();
   }
 }
 
