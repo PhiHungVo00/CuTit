@@ -7,9 +7,9 @@
 |---|---|---|
 | Cài đè giữ dữ liệu Android | `run-upgrade.mjs` bắt APK instrumentation phải có `versionCode`, Android Gradle để trống trường này nên dừng trước khi cài | Cho APK test để trống; app cũ và mới vẫn bắt buộc có và phải tăng |
 | iOS: đăng ký, đăng nhập | Ô nhập báo đủ số lần đổi chữ nhưng nội dung cuối bị thiếu: ô `value` bị ghi lại chữ cũ khi JS vẽ chậm hơn tay gõ | `AuthTextInput`: trên iOS ô tự giữ chữ, chỉ dựng lại khi màn chủ động đặt hoặc xóa. Android giữ nguyên |
-| Smoke Android: micro ảo | Emulator không mở cổng gRPC 8554 khi thiếu `-grpc` | Bật `-grpc 8554`, chặn trước mọi gói không đến từ loopback, vẫn đòi token và đúng tiến trình |
+| Smoke Android: micro ảo | Bản ghi im lặng, audio HAL của máy ảo báo `pcmRead failure` liên tục khi đặt `QEMU_AUDIO_DRV`/`QEMU_PA_*` hoặc bơm mic qua gRPC | Bỏ cả hai: `-audio pa` với `PULSE_SOURCE=cutit.monitor` và `hostmicon`; gỡ `virtual-mic.py` |
 
-- **Đã kiểm trên máy:** hàm nhận cổng của `virtual-mic.py` với 5 trường hợp, cú pháp YAML. Phiên này không tải được thư viện npm nên Jest, kiểu và máy ảo chạy trên CI của PR.
+- **Đã kiểm trên máy:** cú pháp YAML và shell. Phiên này không tải được thư viện npm nên Jest, kiểu và máy ảo chạy trên CI của PR.
 - **Chưa kiểm:** điện thoại thật, iPhone thật, bản RN ký thật. Kết quả CI ghi bổ sung bên dưới.
 
 ## Kết quả CI
@@ -17,3 +17,7 @@
 - `60b6e58b`, smoke Android (run 52449307772): emulator đã mở cổng gRPC, nhưng bước kiểm cổng báo `listener-not-loopback`. gRPC gắn 127.0.0.1 qua socket hai ngăn xếp nên `ss` in `[::ffff:127.0.0.1]`, và Python trước 3.13 không coi địa chỉ dạng này là loopback. Đã quy về IPv4 trước khi kiểm; địa chỉ ngoài máy vẫn bị từ chối (thử 7 dạng địa chỉ). Log giờ in loại địa chỉ đang nghe để lần sau đọc được ngay. Nguyên nhân này suy từ mã, chờ lượt CI sau xác nhận.
 - `ded80d90`, cài đè (run 52451680262): app cũ cài, tạo dữ liệu và nâng cấp được, nhưng bản thử chết ngay lúc mở với `NoClassDefFoundError: androidx.tracing.Trace`. R8 của bản release cắt lớp mà AndroidX Test cần, vì APK instrumentation không mang theo thư viện đã có trong app. Đã thêm luật giữ lớp chỉ dùng khi `rnMigrationFixture=true`; bản phát hành không đổi.
 - `b4fe1f34` và `810b9187`, iOS: bỏ `value` khỏi ô nhập thì ô mật khẩu ở màn đăng nhập đã giữ đủ chữ (2/2 lượt), nhưng ô mật khẩu mới ở màn đăng ký vẫn mất chữ, ô tên thỉnh thoảng mất ở lượt gõ đầu. Lượt sau: ô không nhận cập nhật thuộc tính nào khi đang gõ (viền chuyển ra khung ngoài), và log ghi thêm mỗi lần đổi là nối, bớt hay bị thay để biết chữ mất ở bước nào.
+- Smoke Android, sau khi qua được bước gRPC (`b4fe1f34`, `0f83a7b7`): bản ghi vẫn im lặng, HAL lỗi đọc 75 đến 84 lần mỗi lượt, y như phần lớn các lượt trước. Thử riêng trên nhánh tạm `claude/thu-mic-may-ao-20261229` (không gộp) với chính APK và bài preflight: 7 máy ảo không có biến `QEMU_*` ghi được tiếng 21/21 lượt; 2 máy có biến đó hỏng 2/6 lượt với đúng lỗi HAL cũ. Số nhân CPU, khởi động lại HAL hay chờ máy rảnh không tạo khác biệt.
+- `a7ccb8d2`, cài đè (run 52455782988): hết chết tiến trình, bài kiểm chạy thật nhưng dấu hoàn tất chuyển dữ liệu không xuất hiện sau 90 giây. Chưa biết nguyên nhân; lượt sau in mã lý do app giữ lại (`CUTIT_LEGACY_UPGRADE blocked <mã>`) và log của React Native.
+- `a7ccb8d2`, iOS (run 52455783808): log từng lần đổi chữ cho thấy ô mật khẩu đăng nhập nối đủ 43/43, còn ô mật khẩu mới có 42/43 lần bị thay cả nội dung. Khác biệt duy nhất giữa hai ô là `newPassword`, nên nghi gợi ý mật khẩu mạnh của iOS trên Simulator, không phải mã app. Lượt sau tắt AutoFill của riêng Simulator để xác nhận. Ô tên vẫn mất vài ký tự ở lượt gõ đầu, lượt hai đủ.
+- **Chưa kiểm được ở đây:** gõ mật khẩu tự chọn trên iPhone thật khi iOS đang hiện gợi ý mật khẩu mạnh.
