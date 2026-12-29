@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { eq } from 'drizzle-orm';
 import { createDbProvider, schema } from '../dist/db/client.js';
 import { purgeExpiredAccounts, restorableOf } from '../dist/services/auth/lifecycle.js';
+import { issueTokens } from '../dist/services/auth/tokens.js';
 import { makeApp, guest } from './helpers.mjs';
 
 /**
@@ -27,8 +28,6 @@ async function setup() {
 }
 
 const bearer = (t) => ({ authorization: `Bearer ${t}` });
-/** Thứ mà đăng nhập (Task 2/3) sẽ cấp cho người đang chờ xóa: access token còn hạn, ký đúng */
-const accessFor = (app, userId) => app.jwt.sign({ sub: userId, typ: 'access' }, { expiresIn: 900 });
 
 // ---------- Xóa mềm ----------
 
@@ -58,7 +57,7 @@ test('DELETE /v1/me {mode:grace}: deleteAt = +30 ngày, thu hồi mọi refresh 
     assert.equal(prefs.statusCode, 403);
     assert.equal(prefs.json().error, 'account_pending_deletion');
     // bấm xóa lần hai: giữ nguyên hạn đầu (không gia hạn)
-    const again = await app.inject({ method: 'DELETE', url: '/v1/me', headers: bearer(accessFor(app, A.body.userId)), payload: { mode: 'grace' } });
+    const again = await app.inject({ method: 'DELETE', url: '/v1/me', headers: A.headers, payload: { mode: 'grace' } });
     assert.equal(again.json().deleteAt, res.json().deleteAt);
   } finally {
     await close();
@@ -80,7 +79,7 @@ test('Xóa mềm: ẩn khỏi bạn bè và mã mời bị hủy; khôi phục t
     await call(mai.headers, 'DELETE', '/v1/me', { mode: 'grace' });
     assert.equal((await call(tom.headers, 'GET', '/v1/friends?today=2026-12-01')).json().friends.length, 0, 'Mai ẩn khỏi danh sách của Tom');
 
-    const restore = await call(bearer(accessFor(app, mai.body.userId)), 'POST', '/v1/me/restore');
+    const restore = await call(mai.headers, 'POST', '/v1/me/restore');
     assert.equal(restore.statusCode, 200, restore.body);
     assert.equal((await call(tom.headers, 'GET', '/v1/friends?today=2026-12-01')).json().friends.length, 1, 'hiện lại nguyên vẹn');
   } finally {
@@ -127,7 +126,7 @@ test('{mode:now}: xóa cứng ngay + bia mộ; người đang chờ xóa cũng "
 
     const B = await guest(app);
     await app.inject({ method: 'DELETE', url: '/v1/me', headers: B.headers, payload: { mode: 'grace' } });
-    const now = await app.inject({ method: 'DELETE', url: '/v1/me', headers: bearer(accessFor(app, B.body.userId)), payload: { mode: 'now' } });
+    const now = await app.inject({ method: 'DELETE', url: '/v1/me', headers: B.headers, payload: { mode: 'now' } });
     assert.equal(now.statusCode, 200, now.body);
     assert.equal((await db.select().from(schema.users).where(eq(schema.users.id, B.body.userId))).length, 0);
   } finally {
@@ -145,7 +144,7 @@ test('Khôi phục trong hạn: hết delete_at, API dùng lại được; hỏi
     advance(29 * DAY + 23 * 3600 * 1000); // còn 1 giờ
 
     assert.deepEqual(await restorableOf(db, A.body.userId, new Date(T0.getTime() + 29 * DAY + 23 * 3600 * 1000)), { deleteAt: del.json().deleteAt });
-    const h = bearer(accessFor(app, A.body.userId));
+    const h = bearer((await issueTokens(app, db, A.body.userId)).accessToken);
     const r = await app.inject({ method: 'POST', url: '/v1/me/restore', headers: h });
     assert.equal(r.statusCode, 200, r.body);
     assert.equal(r.json().deleteAt, null);
@@ -167,7 +166,6 @@ test('Token cấp lúc đăng nhập-để-khôi-phục: refresh khi đang chờ
   try {
     const A = await guest(app);
     await app.inject({ method: 'DELETE', url: '/v1/me', headers: A.headers, payload: { mode: 'grace' } });
-    const { issueTokens } = await import('../dist/services/auth/tokens.js');
     const t = await issueTokens(app, db, A.body.userId, new Date());
     const r1 = await app.inject({ method: 'POST', url: '/v1/auth/refresh', payload: { refreshToken: t.refreshToken } });
     assert.equal(r1.statusCode, 401);
@@ -185,9 +183,8 @@ test('Quá hạn 30 ngày mà job chưa chạy: API trả account_deleted, khôn
   try {
     const A = await guest(app);
     await app.inject({ method: 'DELETE', url: '/v1/me', headers: A.headers, payload: { mode: 'grace' } });
-    const tok = accessFor(app, A.body.userId);
     advance(30 * DAY + 1000);
-    const r = await app.inject({ method: 'POST', url: '/v1/me/restore', headers: bearer(tok) });
+    const r = await app.inject({ method: 'POST', url: '/v1/me/restore', headers: A.headers });
     assert.equal(r.statusCode, 401);
     assert.equal(r.json().error, 'account_deleted');
     assert.equal(await restorableOf(db, A.body.userId, new Date(T0.getTime() + 30 * DAY + 1000)), null);
@@ -400,8 +397,7 @@ test('/register kèm Bearer khách đang chờ xóa: 403 account_pending_deletio
   try {
     const A = await guest(app);
     await app.inject({ method: 'DELETE', url: '/v1/me', headers: A.headers, payload: { mode: 'grace' } });
-    const tok = accessFor(app, A.body.userId);
-    const r = await app.inject({ method: 'POST', url: '/v1/auth/register', headers: bearer(tok), payload: { username: 'tom.nguyen', password: PW } });
+    const r = await app.inject({ method: 'POST', url: '/v1/auth/register', headers: A.headers, payload: { username: 'tom.nguyen', password: PW } });
     assert.equal(r.statusCode, 403, r.body);
     assert.equal(r.json().error, 'account_pending_deletion');
     const [u] = await db.select().from(schema.users).where(eq(schema.users.id, A.body.userId));
@@ -409,7 +405,7 @@ test('/register kèm Bearer khách đang chờ xóa: 403 account_pending_deletio
     assert.equal((await db.select().from(schema.identities).where(eq(schema.identities.subject, 'tom.nguyen'))).length, 0);
 
     advance(31 * DAY);
-    const late = await app.inject({ method: 'POST', url: '/v1/auth/register', headers: bearer(accessFor(app, A.body.userId)), payload: { username: 'tom.nguyen', password: PW } });
+    const late = await app.inject({ method: 'POST', url: '/v1/auth/register', headers: A.headers, payload: { username: 'tom.nguyen', password: PW } });
     assert.equal(late.statusCode, 401);
     assert.equal(late.json().error, 'account_deleted');
   } finally {

@@ -1,14 +1,14 @@
 import { useNavigate } from 'react-router-dom';
 import { CuFrame, CuMockCard } from '@vietlearning/ui/cu';
 import '@vietlearning/ui/cu-settings.css';
-import { useT } from './privacyI18n';
+import { useAppPageText } from '../../content/useAppPageText';
 
-type Key = Parameters<ReturnType<typeof useT>>[0];
-
+type Key = Parameters<ReturnType<typeof useAppPageText<'page-privacy'>>>[0];
 const SECTIONS: { title: Key; items: Key[] }[] = [
   { title: 'lawTitle', items: ['law1', 'law2', 'law3', 'law4'] },
-  { title: 'collectTitle', items: ['collect1', 'collect2', 'collect3', 'collect4', 'collect5', 'collect7', 'collect6'] },
+  { title: 'collectTitle', items: ['collect1', 'collectGoogle', 'collectEmail', 'collectPush', 'collect2', 'collect3', 'collect4', 'collect5', 'collect7', 'collect6', 'collect8'] },
   { title: 'aiTitle', items: ['ai1', 'aiGemini', 'aiGroq', 'aiOpenRouter', 'ai2', 'ai3', 'ai4'] },
+  { title: 'liveTitle', items: ['live1', 'live2', 'live3'] },
   { title: 'rightsTitle', items: ['rights1', 'rights2', 'rights3', 'rights4', 'rights5'] },
   { title: 'sellTitle', items: ['sell1', 'sell2', 'sell3'] },
   { title: 'childTitle', items: ['child1'] },
@@ -18,7 +18,7 @@ const SECTIONS: { title: Key; items: Key[] }[] = [
 
 /** Chính sách quyền riêng tư /quyen-rieng-tu (Host, chunk lazy). Link tới từ M12 bằng URL. */
 export default function PrivacyRoute() {
-  const t = useT();
+  const t = useAppPageText('page-privacy');
   const navigate = useNavigate();
   const back = (
     <button type="button" className="quiet detail-back" onClick={() => (window.history.length > 1 ? navigate(-1) : navigate('/'))}>

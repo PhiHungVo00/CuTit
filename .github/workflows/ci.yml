@@ -29,6 +29,9 @@ jobs:
   core:
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    # DSN GIẢ (tên miền .invalid không tồn tại): chỉ để chunk báo lỗi có mặt trong bản dựng và bước ngân sách đo đúng cỡ
+    env:
+      VITE_SENTRY_DSN: https://0@sentry.invalid/1
     steps:
       - uses: actions/checkout@v4
 
@@ -49,6 +52,9 @@ jobs:
       # GitHub đặt sẵn CI=true; turbo.json cho biến CI đi qua tới task test (passThroughEnv)
       - name: Unit tests (content, gateway, audio-dsp, host, M2, M3)
         run: pnpm test
+
+      - name: Kiểm thử công cụ cộng tác (nhắc trùng tệp PR, ai đang giữ việc)
+        run: node --test tools/pr-overlap/overlap.test.mjs tools/ai-dang-giu/ai-dang-giu.test.mjs
 
       - name: Ranh giới module (Nguyên tắc 7)
         run: pnpm lint:boundaries

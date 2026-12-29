@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import { createSigner } from 'fast-jwt';
 import { loadConfig } from '../dist/config.js';
 import { makeApp, guest } from './helpers.mjs';
@@ -75,9 +76,15 @@ test('Token: JWT ký đúng nhưng không phải access token, hoặc user khôn
     const { body } = await guest(a);
     const noTyp = await a.inject({ url: '/v1/speech/voices', headers: { authorization: `Bearer ${sign({ sub: body.userId })}` } });
     assert.equal(noTyp.statusCode, 401);
+    const noFam = await a.inject({
+      url: '/v1/speech/voices',
+      headers: { authorization: `Bearer ${sign({ sub: body.userId, typ: 'access' })}` }
+    });
+    assert.equal(noFam.statusCode, 401);
+    assert.equal(noFam.json().error, 'invalid_token');
     const ghost = await a.inject({
       url: '/v1/speech/voices',
-      headers: { authorization: `Bearer ${sign({ sub: '00000000-0000-4000-8000-000000000000', typ: 'access' })}` }
+      headers: { authorization: `Bearer ${sign({ sub: '00000000-0000-4000-8000-000000000000', typ: 'access', fam: randomUUID() })}` }
     });
     assert.equal(ghost.statusCode, 401);
     assert.equal(ghost.json().error, 'account_deleted');

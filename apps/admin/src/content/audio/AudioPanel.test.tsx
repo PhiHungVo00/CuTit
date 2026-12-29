@@ -18,33 +18,46 @@ function setup(items: ContentAudioEntry[], roles: Array<'editor' | 'reviewer' | 
     review: vi.fn(async (id: string, decision: 'approve' | 'reject') =>
       entry({ id, status: decision === 'approve' ? 'approved' : 'rejected', canReview: false })),
     synthesize: vi.fn(async (input: { text: string; dialect: 'north' | 'central' | 'south' }) => entry({ id: '33333333-3333-4333-8333-333333333333', ...input, origin: 'worker', canReview: false })),
+    preview: vi.fn(async () => new Blob(['wav'], { type: 'audio/wav' })),
   };
   render(<AudioPanel api={api} roles={roles} text="cá" />);
   return api;
 }
 
-it('liệt kê bản ghi theo miền, nghe được và duyệt/trả về bản chờ', async () => {
-  const pending = entry();
-  const approved = entry({ id: '44444444-4444-4444-8444-444444444444', status: 'approved', canReview: false });
-  const api = setup([pending, approved]);
-  expect(await screen.findByText('Chờ duyệt')).toBeTruthy();
-  expect(api.list).toHaveBeenCalledWith({ text: 'cá', dialect: 'north' });
-  const players = screen.getAllByLabelText('Nghe bản ghi');
-  expect(players).toHaveLength(2);
-  expect(players[0]).toHaveProperty('src', `http://localhost:4000/audio/${'a'.repeat(64)}.wav`);
+it('liệt kê bản ghi theo miền, nghe được qua đường xem trước quản trị và duyệt/trả về bản chờ', async () => {
+  const createObjectURL = vi.fn(() => 'blob:audio-preview');
+  const revokeObjectURL = vi.fn();
+  const prevCreate = URL.createObjectURL;
+  const prevRevoke = URL.revokeObjectURL;
+  URL.createObjectURL = createObjectURL;
+  URL.revokeObjectURL = revokeObjectURL;
+  try {
+    const pending = entry();
+    const approved = entry({ id: '44444444-4444-4444-8444-444444444444', status: 'approved', canReview: false });
+    const api = setup([pending, approved]);
+    expect(await screen.findByText('Chờ duyệt')).toBeTruthy();
+    expect(api.list).toHaveBeenCalledWith({ text: 'cá', dialect: 'north' });
+    const players = screen.getAllByLabelText('Nghe bản ghi');
+    expect(players).toHaveLength(2);
+    await waitFor(() => expect(api.preview).toHaveBeenCalledWith('a'.repeat(64)));
+    await waitFor(() => expect(players[0]).toHaveProperty('src', 'blob:audio-preview'));
 
-  fireEvent.change(screen.getByLabelText('Miền'), { target: { value: 'south' } });
-  await waitFor(() => expect(api.list).toHaveBeenLastCalledWith({ text: 'cá', dialect: 'south' }));
+    fireEvent.change(screen.getByLabelText('Miền'), { target: { value: 'south' } });
+    await waitFor(() => expect(api.list).toHaveBeenLastCalledWith({ text: 'cá', dialect: 'south' }));
 
-  const approveButtons = await screen.findAllByRole('button', { name: 'Duyệt' });
-  fireEvent.click(approveButtons[0]!);
-  await waitFor(() => expect(api.review).toHaveBeenCalledWith(pending.id, 'approve', undefined));
+    const approveButtons = await screen.findAllByRole('button', { name: 'Duyệt' });
+    fireEvent.click(approveButtons[0]!);
+    await waitFor(() => expect(api.review).toHaveBeenCalledWith(pending.id, 'approve', undefined));
 
-  fireEvent.click(await screen.findByRole('button', { name: 'Trả về' }));
-  const reason = await screen.findByLabelText('Lý do trả về');
-  fireEvent.change(reason, { target: { value: 'Đọc lại cho rõ' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Xác nhận trả về' }));
-  await waitFor(() => expect(api.review).toHaveBeenCalledWith(pending.id, 'reject', { reason: 'Đọc lại cho rõ' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Trả về' }));
+    const reason = await screen.findByLabelText('Lý do trả về');
+    fireEvent.change(reason, { target: { value: 'Đọc lại cho rõ' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Xác nhận trả về' }));
+    await waitFor(() => expect(api.review).toHaveBeenCalledWith(pending.id, 'reject', { reason: 'Đọc lại cho rõ' }));
+  } finally {
+    URL.createObjectURL = prevCreate;
+    URL.revokeObjectURL = prevRevoke;
+  }
 });
 
 it('rỗng thì hiện lời mời thu/tải, editor không thấy nút duyệt', async () => {

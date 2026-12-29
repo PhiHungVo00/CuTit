@@ -22,7 +22,7 @@ describe('bootContent', () => {
   it('cache trống (offline lần đầu) ⇒ dùng bản mang sẵn, trả false', async () => {
     expect(await bootContent(fakeCaches())).toBe(false);
     expect(getContentSource()).toBe(BUNDLED);
-    expect(getContentSource().course.units.map(({ id }) => id)).toEqual(['u0a', 'u0c', 'u1', 'u2', 'u3']);
+    expect(getContentSource().course.units.map(({ id }) => id)).toEqual(['u0a', 'u0b', 'u0c', 'u0d', 'u0e', 'u0f', 'u0g', 'u1', 'u2', 'u3']);
     expect(findSyllable('y6')?.image).toBe('m3');
     expect(findMedia('m3')).toMatchObject({ reviewed: true, file: expect.stringMatching(/^[0-9a-f]{64}\.webp$/) });
   });

@@ -1,5 +1,3 @@
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { defineConfig, devices } from '@playwright/test';
 import { VERSIONS_FILE } from './e2e/versions';
 import { WELCOME_SEEN_STATE } from './e2e/welcome-state';
@@ -11,8 +9,8 @@ import { WELCOME_SEEN_STATE } from './e2e/welcome-state';
  *
  * Chưa có WebKit (iPhone/Safari): cần `npx playwright install webkit` (tải ~70MB) hoặc máy Mac.
  *
- * Gateway THẬT (PGlite trong RAM, không AI, không đọc khóa Gemini) chạy kèm để kiểm tra tài khoản khách
- * + đồng bộ. Bản build phải trỏ đúng cổng: VITE_GATEWAY_URL=http://localhost:<E2E_GATEWAY_PORT>.
+ * Gateway THẬT (PGlite trong RAM, chỉ tiêm provider fixture rõ ràng trong tiến trình test, không đọc khóa AI)
+ * chạy kèm để kiểm tra tài khoản khách + đồng bộ. Bản build phải trỏ đúng cổng: VITE_GATEWAY_URL=http://localhost:<E2E_GATEWAY_PORT>.
  * Đổi cổng khi nhiều worktree chạy song song: E2E_PORT, E2E_GATEWAY_PORT (gateway không bao giờ dùng lại
  * server có sẵn để không vô tình kiểm tra bản của worktree khác).
  */
@@ -65,22 +63,22 @@ export default defineConfig({
       timeout: 180_000
     },
     {
-      command: 'node e2e/reset-versions.mjs && node ../gateway/dist/index.js',
+      command: 'node ../gateway/scripts/start-e2e-gateway.mjs',
       url: `http://localhost:${GATEWAY_PORT}/healthz`,
       reuseExistingServer: false,
       timeout: 180_000,
       env: {
-        NODE_ENV: 'development',
+        NODE_ENV: 'test',
         PORT: String(GATEWAY_PORT),
         HOST: 'localhost',
         PGLITE_DIR: 'memory://',
+        DATABASE_URL: '', // Không kế thừa DB của shell dev/CI vào Gateway kiểm thử.
         CORS_ORIGIN: `http://localhost:${PORT}`,
-        GEMINI_API_KEY: '',
-        BECUTIT_ENV_FILE: 'e2e-khong-co-tep.env',
-        BLOB_DIR: join(tmpdir(), `becutit-e2e-blobs-${GATEWAY_PORT}`),
-        // Thư mục âm thanh dựng sẵn RIÊNG, trống: không dùng apps/gateway/.data/tts của máy dev (có gói thì app phát
-        // tệp dựng sẵn thay vì TTS của máy => test đếm lời đọc phụ thuộc máy)
-        TTS_AUDIO_DIR: process.env.E2E_INTRO_AUDIO_DIR || join(tmpdir(), `becutit-e2e-audio-${GATEWAY_PORT}`),
+        BLOB_DIR: '', // Runner tạo kho scratch riêng, không kế thừa kho của máy dev.
+        // Mặc định kho âm thanh/tranh trống. Ca intro có fixture dựng riêng thì chỉ dùng bản sao
+        // từ đường dẫn trong thư mục tạm, không lấy hoặc ghi vào kho apps/gateway/.data của dev.
+        TTS_AUDIO_DIR: process.env.E2E_INTRO_AUDIO_DIR || '',
+        MEDIA_DIR: process.env.E2E_INTRO_AUDIO_DIR ? process.env.MEDIA_DIR || '' : '',
         // Dự án 8: tệp phiên bản riêng + TTL 0 để e2e/update.spec.ts ghi tệp là Gateway thấy ngay (đường 426 thật)
         APP_VERSIONS_FILE: VERSIONS_FILE,
         APP_VERSIONS_TTL_MS: '0',

@@ -1,3 +1,4 @@
+import { errCode } from '../services/monitoring/errorReporter.js';
 import type { FastifyPluginAsync } from 'fastify';
 import { and, eq } from 'drizzle-orm';
 import {
@@ -12,9 +13,11 @@ import {
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import type { RouteDeps } from '../app.js';
 import { schema, type Db } from '../db/client.js';
+import { ipRateLimitKey } from '../lib/clientIp.js';
 import { parseOr400, respond } from '../lib/validate.js';
 import { requireUserId } from '../pipeline/RequestPipeline.js';
 import { AuditLog } from '../services/audit/audit.js';
+import { forgetAccessSessions } from '../services/auth/accessSession.js';
 import { maskEmail, passwordAccountOf, revokeAllRefreshTokens, uniqueViolation } from '../services/auth/accounts.js';
 import { OtpService } from '../services/auth/otp.js';
 import { hashPassword, isWeakLearnerPassword, verifyPassword } from '../services/auth/password.js';
@@ -38,7 +41,7 @@ const PASSWORD_REQUIRED = { error: 'password_required' } as const;
 const CURRENT_PW_FAIL_MAX = 5;
 const CURRENT_PW_WINDOW_MS = 15 * MIN;
 
-export const authMeRoutes: FastifyPluginAsync<RouteDeps> = async (server, { db, audit, config, clock, mail }) => {
+export const authMeRoutes: FastifyPluginAsync<RouteDeps> = async (server, { db, audit, config, clock, mail, settings }) => {
   const pepper = config.AUTH_OTP_PEPPER ?? '';
   const otp = new OtpService(pepper);
   const counters = new RateCounters(pepper);
@@ -88,12 +91,13 @@ export const authMeRoutes: FastifyPluginAsync<RouteDeps> = async (server, { db, 
     }
     if (isWeakLearnerPassword(body.newPassword, account.username)) return reply.status(400).send({ error: 'weak_password' });
     const passwordHash = await hashPassword(body.newPassword);
-    await d.transaction(async (tx) => {
+    const tokens = await d.transaction(async (tx) => {
       await lockUserSessions(tx, userId);
       await tx.update(schema.passwordCredentials).set({ passwordHash, updatedAt: now }).where(eq(schema.passwordCredentials.userId, userId));
       await revokeAllRefreshTokens(tx as unknown as Db, userId, now);
+      return issueTokens(server, tx, userId, now);
     });
-    const tokens = await issueTokens(server, d, userId, now);
+    forgetAccessSessions(d, userId);
     const keepFamily = server.jwt.decode<{ fam: string }>(tokens.accessToken)?.fam;
     await server.sessions.revokedAll(userId, { deferClose: true, ...(keepFamily ? { keepFamily } : {}) });
     audit.record('auth.password_changed', { outcome: 'success', userId, ctx });
@@ -110,14 +114,15 @@ export const authMeRoutes: FastifyPluginAsync<RouteDeps> = async (server, { db, 
     if (!(await checkCurrentPassword(req, reply, d, userId, body.currentPassword, now))) return reply;
     if (!mail.available()) return reply.status(503).send({ error: 'provider_unavailable' });
     if ((await counters.hit(d, authKeys.sendLink(body.email), 15 * MIN, now)) > OTP_SEND_EMAIL_MAX) return reply.status(429).send({ error: 'rate_limited' });
-    if ((await counters.hit(d, authKeys.sendIp(req.ip), 60 * MIN, now)) > OTP_SEND_IP_MAX) return reply.status(429).send({ error: 'rate_limited' });
+    if ((await counters.hit(d, authKeys.sendIp(ipRateLimitKey(req)), 60 * MIN, now)) > OTP_SEND_IP_MAX) return reply.status(429).send({ error: 'rate_limited' });
     // Trần thư theo người dùng/ngày: một tài khoản (tạo hàng loạt không tốn gì) không đốt được trần chung (rà PR #18 mục 2)
-    if ((await counters.hit(d, authKeys.mailUser(userId), MAIL_USER_WINDOW_MS, now)) > config.MAIL_USER_DAILY_CAP) {
+    const { effective } = await settings.read();
+    if ((await counters.hit(d, authKeys.mailUser(userId), MAIL_USER_WINDOW_MS, now)) > effective.MAIL_USER_DAILY_CAP) {
       audit.record('auth.email_code_failed', { outcome: 'blocked', userId, metadata: { purpose: 'link', reason: 'user_daily_cap' } });
       return reply.status(429).send({ error: 'rate_limited' });
     }
     // Luồng gắn email chỉ dùng tới cap − phần dành riêng cho quên/đặt lại mật khẩu
-    if (!(await tryConsumeMailQuota(d, config.MAIL_DAILY_CAP, now, mailResetReserve(config.MAIL_DAILY_CAP, config.MAIL_RESET_RESERVE_RATIO)))) {
+    if (!(await tryConsumeMailQuota(d, effective.MAIL_DAILY_CAP, now, mailResetReserve(effective.MAIL_DAILY_CAP, effective.MAIL_RESET_RESERVE_RATIO)))) {
       // chưa gửi thư nào => trả lại lượt theo người dùng (rà PR #40)
       await counters.unhit(d, authKeys.mailUser(userId)).catch(() => undefined);
       audit.record('auth.email_code_failed', { outcome: 'blocked', userId, metadata: { purpose: 'link', reason: 'daily_cap' } });
@@ -127,10 +132,10 @@ export const authMeRoutes: FastifyPluginAsync<RouteDeps> = async (server, { db, 
     const msg = otpEmail(code, 'link');
     try {
       await mail.send(body.email, msg.subjectVi, msg.subjectEn, msg.body);
-    } catch {
+    } catch (err) {
       await refundMailQuota(d, now).catch(() => undefined);
       await counters.unhit(d, authKeys.mailUser(userId)).catch(() => undefined);
-      req.log.warn({ mail: mail.name }, 'gửi mã xác minh email thất bại');
+      req.log.warn({ mail: mail.name, code: errCode(err), report: true }, 'gửi mã xác minh email thất bại');
       audit.record('auth.email_code_failed', { outcome: 'failure', userId, metadata: { purpose: 'link', reason: 'send_failed' } });
       return reply.status(503).send({ error: 'provider_unavailable' });
     }

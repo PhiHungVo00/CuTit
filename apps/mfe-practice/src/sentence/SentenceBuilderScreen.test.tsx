@@ -1,14 +1,20 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
+import { BUNDLED, setContentSource } from '@vietlearning/content';
+import { EventBus } from '@vietlearning/shared';
 import { learnerStore } from '@vietlearning/state';
 import { SentenceBuilderScreen } from './SentenceBuilderScreen';
 
 beforeEach(() => {
+  setContentSource(BUNDLED);
   learnerStore.getState().reset();
   learnerStore.getState().setPreferences({ uiLanguage: 'vi' });
 });
-afterEach(cleanup);
+afterEach(() => {
+  setContentSource(BUNDLED);
+  cleanup();
+});
 
 function renderScreen() {
   render(
@@ -70,5 +76,43 @@ describe('M8 điều hướng luyện tập', () => {
     );
 
     expect(screen.getByRole('link', { name: /Practice/ }).getAttribute('href')).toBe('/luyen-tap-chung');
+  });
+
+  it('includes published cs* sentences with showInBuilder and updates on content:updated', () => {
+    const csShown = {
+      id: 'cs900',
+      level: 1,
+      topic: 'Chào hỏi',
+      tokens: [{ text: 'Chào', tag: 'V' }, { text: 'bác', tag: 'O' }],
+      accepted: [[0, 1]],
+      translation: 'Hello uncle.',
+      reviewed: true,
+      showInBuilder: true,
+    };
+    const csHidden = { ...csShown, id: 'cs901', translation: 'Hidden course sentence.', showInBuilder: undefined };
+
+    renderScreen();
+    const initialMax = Number(screen.getByRole('progressbar', { name: 'Tiến độ phiên' }).getAttribute('aria-valuemax'));
+
+    act(() => {
+      setContentSource({ ...BUNDLED, sentences: [csShown, csHidden] });
+      EventBus.getInstance().emit('content:updated', undefined);
+    });
+
+    expect(initialMax).toBeGreaterThan(1);
+    const updatedProgress = screen.getByRole('progressbar', { name: 'Tiến độ phiên' });
+    expect(Number(updatedProgress.getAttribute('aria-valuemax'))).toBe(1);
+    expect(screen.getByRole('heading', { level: 2, name: 'Hello uncle.' })).toBeTruthy();
+    expect(screen.queryByText('Hidden course sentence.')).toBeNull();
+  });
+
+  it('renders safely when no sentences are enabled for the builder', () => {
+    setContentSource({
+      ...BUNDLED,
+      sentences: BUNDLED.sentences.map((s) => ({ ...s, showInBuilder: false })),
+    });
+    renderScreen();
+    expect(screen.getByRole('heading', { level: 1 })).toBeTruthy();
+    expect(screen.queryByRole('progressbar', { name: 'Tiến độ phiên' })).toBeNull();
   });
 });

@@ -1,12 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useState } from 'react';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import type { ExerciseItem } from '@vietlearning/exercises';
 import { learnerStore, setDeviceSettings } from '@vietlearning/state';
 import { progressStore } from '@vietlearning/state/progress';
-import { SessionRunner } from './SessionRunner';
+import { holdKindOf, isListening, SessionRunner } from './SessionRunner';
 
 vi.mock('@vietlearning/shared/audio', () => ({ playSfx: vi.fn(), haptic: vi.fn() }));
-vi.mock('@vietlearning/native', () => ({ getDeviceSpeech: () => ({ speak: vi.fn(async () => undefined) }) }));
+vi.mock('@vietlearning/native', () => ({ getDeviceSpeech: () => ({ speak: vi.fn(async () => undefined), stop: vi.fn(async () => undefined) }) }));
 
 const first = { type: 'meaning', word: 'w1', dir: 'vi-en' } as const;
 const second = { ...first, word: 'w2' };
@@ -29,6 +30,21 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('Câu sai trong phiên học', () => {
+  it('đoạn đọc đúng 2/3 kết thúc ngay và đưa câu sai vào ôn tập', async () => {
+    const finish = vi.fn();
+    render(<SessionRunner refs={[{ type: 'story', story: 'st1' }]} seedKey="story" title="Đọc" onFinish={finish} onClose={vi.fn()} />);
+    fireEvent.click(await screen.findByRole('button', { name: /Trả lời câu hỏi/ }));
+    for (const selected of ['Lan', 'em', 'Nam khỏe.']) {
+      click(selected);
+      next();
+    }
+    expect(learnerStore.getState().srs['path:story:st1']).toMatchObject({
+      front: 'Gặp bạn mới — Nam gọi Lan là gì?', back: 'chị'
+    });
+    expect(progressStore.getState().mistakes).toEqual([expect.objectContaining({ key: 'story:st1' })]);
+    expect(finish).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ total: 3, firstTryCorrect: 2, accuracy: 2 / 3 }));
+  });
+
   it('giải thích ngay, đi tiếp rồi mới làm lại; không tính hai lần lịch ôn, lỗi hoặc kết quả', () => {
     const finish = vi.fn();
     render(<SessionRunner refs={[first, second]} seedKey="u1l1" title="Xin chào!" onFinish={finish} onClose={vi.fn()} />);
@@ -184,5 +200,73 @@ describe('Không nghe được và thoát giữa bài (bài có lưu phiên)', (
     render(<SessionRunner refs={[second, first]} seedKey="u1l1" saveKey="bai:u1l1" title="Xin chào!" onFinish={vi.fn()} onClose={vi.fn()} />);
     expect(screen.getByText('1 / 2')).toBeTruthy();
     expect(screen.getByRole('heading').textContent).toContain('cảm ơn');
+  });
+});
+
+describe('isListening và holdKindOf', () => {
+  const assembleBase: Extract<ExerciseItem, { kind: 'assemble' }> = {
+    kind: 'assemble',
+    key: 'assemble:s1',
+    prompt: 'Ghép thành tiếng',
+    target: { onset: 'l2', rime: 'l1', tone: 'ngang' },
+    pieces: { onsets: ['', 'l2'], rimes: ['l1'], tones: ['ngang'] },
+    text: 'ba',
+    voice: 'north',
+  };
+  const storyItem: ExerciseItem = {
+    kind: 'story',
+    key: 'story:st1',
+    prompt: 'Nghe truyện',
+    title: 'T',
+    titleEn: 'T',
+    lines: [],
+    questions: [],
+  };
+  const choiceItem = (variant: 'listen' | 'listenPick' | 'meaning'): ExerciseItem => ({
+    kind: 'choice',
+    key: `choice:${variant}`,
+    variant,
+    prompt: 'Đề',
+    options: ['a'],
+    answer: 'a',
+    explanation: '',
+  });
+  const speakItem: ExerciseItem = {
+    kind: 'speak',
+    key: 'speak:s1',
+    prompt: 'Đọc câu',
+    text: 'xin chào',
+    translation: 'hello',
+  };
+  const toneItem: ExerciseItem = {
+    kind: 'tone',
+    key: 'tone:ngang:ba',
+    prompt: 'Đọc thanh',
+    tone: 'ngang',
+    word: 'ba',
+  };
+
+  it('tính mọi bài assemble là bài nghe, kể cả bài có ảnh (app không hiện ảnh)', () => {
+    expect(isListening(assembleBase)).toBe(true);
+    expect(holdKindOf(assembleBase)).toBe('listen');
+    expect(isListening({ ...assembleBase, image: '' })).toBe(true);
+    expect(holdKindOf({ ...assembleBase, image: '' })).toBe('listen');
+    expect(isListening({ ...assembleBase, image: 'img-ba' })).toBe(true);
+    expect(holdKindOf({ ...assembleBase, image: 'img-ba' })).toBe('listen');
+  });
+
+  it('giữ nguyên phân loại cho các dạng bài còn lại', () => {
+    expect(isListening(storyItem)).toBe(true);
+    expect(holdKindOf(storyItem)).toBe('listen');
+    expect(isListening(choiceItem('listen'))).toBe(true);
+    expect(holdKindOf(choiceItem('listen'))).toBe('listen');
+    expect(isListening(choiceItem('listenPick'))).toBe(true);
+    expect(holdKindOf(choiceItem('listenPick'))).toBe('listen');
+    expect(isListening(choiceItem('meaning'))).toBe(false);
+    expect(holdKindOf(choiceItem('meaning'))).toBeNull();
+    expect(isListening(speakItem)).toBe(false);
+    expect(holdKindOf(speakItem)).toBe('speak');
+    expect(isListening(toneItem)).toBe(false);
+    expect(holdKindOf(toneItem)).toBe('speak');
   });
 });

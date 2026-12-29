@@ -48,7 +48,7 @@
     "location": "Hành lang chung cư",
     "locationEn": "the apartment hallway",
     "targetDialect": "all",
-    "tasks": ["Chào cô hàng xóm lễ phép (có “ạ”)", "Nói tên của bạn", "Hỏi thăm sức khỏe của cô", "Chào tạm biệt"],
+    "tasks": ["Chào bác hàng xóm lễ phép (có “ạ”)", "Nói tên của bạn", "Hỏi thăm sức khỏe của bác", "Chào tạm biệt"],
     "tasksEn": ["Greet your neighbour politely (with “ạ”)", "Say your name", "Ask how she is", "Say goodbye"]
   },
   {

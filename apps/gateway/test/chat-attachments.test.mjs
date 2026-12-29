@@ -508,6 +508,34 @@ test('giới hạn 30 ảnh/ngày → chat_rate; giọng nói đếm riêng; g�
   await t.done();
 });
 
+test('đếm giới hạn/ngày: tệp khác chốt xong đúng lúc câu đếm đang trả về vẫn bị tính', async () => {
+  const t = await setup();
+  const meter = new ChatBlobMeter();
+  let release;
+  const hold = new Promise((r) => (release = r));
+  /** Câu select đầu tiên đọc DB ngay, nhưng kết quả chỉ về sau khi `hold` mở */
+  let first = true;
+  const slow = (b) => new Proxy(b, { get: (x, k) => {
+    if (k === 'then') return (ok, no) => Promise.resolve(x).then(async (v) => { await hold; return v; }).then(ok, no);
+    const v = Reflect.get(x, k, x);
+    return typeof v === 'function' ? (...a) => slow(v.apply(x, a)) : v;
+  } });
+  const db = new Proxy(t.db, { get: (x, k) => {
+    const v = Reflect.get(x, k, x);
+    if (typeof v !== 'function') return v;
+    return (...a) => { const r = v.apply(x, a); if (k === 'select' && first) { first = false; return slow(r); } return r; };
+  } });
+  const up = (d) => saveAttachment({ db: d, blob: t.blob, meter, capBytes: 10 * MB }, { userId: t.a.userId, conversationId: t.cid, meta: {}, first: PNG(100), rest: null, isAborted: () => false, now: t.clock.now });
+  for (let i = 0; i < 29; i++) await up(t.db);
+  const late = up(db); // đếm thấy 29
+  await new Promise((r) => setTimeout(r, 100));
+  await up(t.db); // ảnh thứ 30 chốt xong trong lúc đó
+  release();
+  await assert.rejects(late, (e) => e.statusCode === 429 && e.code === 'chat_rate');
+  assert.equal((await rows(t)).length, 30);
+  await t.done();
+});
+
 test('dọn tệp chưa gắn quá 1 giờ: tệp đã gắn, tệp mới, tệp bị báo cáo ghim thì KHÔNG bị dọn', async () => {
   const t = await setup();
   const attached = await uploadOk(t, t.a, PNG());

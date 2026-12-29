@@ -1,11 +1,13 @@
 import { clearCallHint } from './callHint';
 import { onCallAction } from '@vietlearning/native/call';
-import { getPushToken, onPushOpen, onPushReceived, onPushToken, pushConsent, pushPermission, registerPush, unregisterPush } from '@vietlearning/native/push';
+import { announcementConsent, getPushToken, onPushOpen, onPushReceived, onPushToken, pushConsent, pushPermission, registerPush, unregisterPush } from '@vietlearning/native/push';
 import { createPushConsent } from './pushConsent';
 import { SOCIAL_ENTRY_ENABLED } from '../social/flag';
 import { learnerStore } from '@vietlearning/state';
+import { getAnnouncementPref, revokeAnnouncementConsent, setAnnouncementOptIn } from './announcementRest';
 import { mountPushPrompt, showPushBanner } from '../screens/chung/PushPrompt';
-import { bannerTarget, createCallActionHandler, createDeclineCall, createPushSync, deepLinkPath } from './pushSync';
+import { mountAnnouncementPrompt } from '../screens/chung/AnnouncementPrompt';
+import { bannerTarget, createAnnouncementSync, createCallActionHandler, createDeclineCall, createPushSync, deepLinkPath, pushOpenPath } from './pushSync';
 
 /**
  * Nối thật (chunk LƯỜI, chỉ app native nạp — App.tsx): cầu nối push ↔ Gateway ↔ điều hướng ↔ phiên tài khoản.
@@ -30,6 +32,7 @@ const sync = createPushSync({
     };
   },
   canSend: (id): Promise<boolean> => controller.canSend(id),
+  canUnregister: (): boolean => !announcementController.active(),
   onRegistered: (id): void => controller.registered(id),
   appBuild: () => Number(import.meta.env.VITE_APP_BUILD) || 0,
   locale: () => learnerStore.getState().preferences.uiLanguage,
@@ -47,20 +50,63 @@ const controller = createPushConsent({
   transport: sync
 });
 
+const announcementSync = createAnnouncementSync({
+  push: { registerPush, onPushToken, pushPermission, unregisterPush },
+  rest: async () => ({
+    setAnnouncementOptIn,
+    revokeAnnouncementConsent: async (id) => {
+      const owner = await getOwner();
+      if (!owner) return;
+      await revokeAnnouncementConsent(id);
+      if (owner === await getOwner() && !announcementSync.registering(id)) await announcementConsent.confirm(owner, id);
+    }
+  }),
+  canSend: (id): Promise<boolean> => announcementController.canSend(id),
+  canUnregister: (): boolean => !controller.active(),
+  onRegistered: (id): void => announcementController.registered(id),
+  appBuild: () => Number(import.meta.env.VITE_APP_BUILD) || 0,
+  locale: () => learnerStore.getState().preferences.uiLanguage
+});
+
+const announcementController = createPushConsent({
+  enabled: true,
+  owner: () => getOwner(),
+  native: announcementConsent,
+  permission: pushPermission,
+  capability: async () => {
+    const pref = await getAnnouncementPref();
+    if (!pref.available) throw Object.assign(new Error('unavailable'), { code: 'provider_unavailable', status: 503 });
+  },
+  revoke: (id) => revokeAnnouncementConsent(id),
+  transport: announcementSync
+});
+
 // Vị trí trong luồng cuộn, không đè lên tin nhắn. Slot chỉ tồn tại sau cổng điều kiện chat.
 // Trang riêng tư chỉ hiện nút Tắt nếu có bật trước đó, kể cả khi server không truy cập được.
 function mountPromptOnChatList(): void {
   let host: HTMLElement | null = null;
   let unmount: (() => void) | undefined;
+  let annHost: HTMLElement | null = null;
+  let unmountAnn: (() => void) | undefined;
   const show = () => {
-    const next = document.querySelector<HTMLElement>('[data-chat-push]');
-    if (next === host) {
-      if (host) host.hidden = !host.firstElementChild;
-      return;
+    if (SOCIAL_ENTRY_ENABLED) {
+      const next = document.querySelector<HTMLElement>('[data-chat-push]');
+      if (next === host) {
+        if (host) host.hidden = !host.firstElementChild;
+      } else {
+        unmount?.();
+        host = next;
+        unmount = host ? mountPushPrompt(host, controller) : undefined;
+      }
     }
-    unmount?.();
-    host = next;
-    unmount = host ? mountPushPrompt(host, controller) : undefined;
+    const nextAnn = document.querySelector<HTMLElement>('[data-announcement-push]');
+    if (nextAnn === annHost) {
+      if (annHost) annHost.hidden = !annHost.firstElementChild;
+    } else {
+      unmountAnn?.();
+      annHost = nextAnn;
+      unmountAnn = annHost ? mountAnnouncementPrompt(annHost, announcementController) : undefined;
+    }
   };
   new MutationObserver(show).observe(document.body, { childList: true, subtree: true });
   window.addEventListener('becutit:chat-eligible', () => void controller.refresh());
@@ -78,10 +124,26 @@ export async function startPushWiring(navigate: (path: string) => void, auth: { 
     const info = await auth.info();
     return info?.kind === 'account' ? info.userId : null;
   };
-  auth.onBeforeEnd(() => controller.disable());
-  auth.onUserChange((e) => void controller.onUserChange(e.reason));
+  auth.onBeforeEnd(async () => {
+    await Promise.all([controller.disable(), announcementController.disable()]);
+  });
+  auth.onUserChange((e) => {
+    void controller.onUserChange(e.reason);
+    void announcementController.onUserChange(e.reason);
+  });
   const ready = controller.refresh();
+  // Mở app nguội từ thông báo: đợi lần đối chiếu đầu xong mới biết còn đồng ý hay không
+  const announcementReady = announcementController.refresh();
+  const openAnnouncement = (p: string) => void announcementReady.then(() => {
+    if (announcementController.active()) navigate(p);
+  });
   if (SOCIAL_ENTRY_ENABLED) sync.listenOpen();
+  onPushOpen((o) => {
+    if (o.type !== 'announcement') return;
+    const p = pushOpenPath(o);
+    if (!p || (p === '/ban-be' && !SOCIAL_ENTRY_ENABLED)) return;
+    openAnnouncement(p);
+  });
   // Nút Trả lời/Từ chối trên thông báo cuộc gọi đến (kể cả mở app nguội: native giữ sự kiện tới khi có người nghe)
   auth.onBeforeEnd(async () => clearCallHint());
   auth.onUserChange(clearCallHint);
@@ -101,16 +163,24 @@ export async function startPushWiring(navigate: (path: string) => void, auth: { 
   });
   // Thông báo đến lúc app ở nền trước: Android không tự hiện ⇒ biểu ngữ trong app (spec 9), bấm để mở đích
   onPushReceived((n) => {
-    if (!SOCIAL_ENTRY_ENABLED || !controller.active()) return;
+    const allowed = n.type === 'announcement' ? announcementController.active() : (SOCIAL_ENTRY_ENABLED && controller.active());
+    if (!allowed) return;
     const to = bannerTarget(n, window.location.pathname);
     if (to && (n.title || n.body)) showPushBanner(n.title ?? '', n.body ?? '', () => navigate(to));
   });
-  if (SOCIAL_ENTRY_ENABLED) mountPromptOnChatList();
+  mountPromptOnChatList();
 
   const { App } = await import('@capacitor/app');
   const go = (url: string | undefined) => {
     const p = url ? deepLinkPath(url) : null;
-    if (p && (SOCIAL_ENTRY_ENABLED || p.startsWith('/moi/'))) navigate(p);
+    if (!p) return;
+    const isAppAnnouncement = /^becutit:\/\/app(\/|$)/i.test(url ?? '');
+    if (isAppAnnouncement) {
+      if (p === '/ban-be' && !SOCIAL_ENTRY_ENABLED) return;
+      openAnnouncement(p);
+    } else if (SOCIAL_ENTRY_ENABLED || p.startsWith('/moi/')) {
+      navigate(p);
+    }
   };
   void App.addListener('appUrlOpen', (e) => go(e.url));
   // Mở app nguội bằng deep link: sự kiện appUrlOpen có thể đã qua trước khi nghe
@@ -124,10 +194,21 @@ export async function startPushWiring(navigate: (path: string) => void, auth: { 
   await App.addListener('appStateChange', ({ isActive }) => {
     observed = true;
     activity(isActive);
-    if (isActive) void controller.refresh();
+    if (isActive) {
+      void controller.refresh();
+      void announcementController.refresh();
+    }
   });
   // Kết quả đọc ban đầu có thể về sau sự kiện Home/Quay lại; không ghi đè trạng thái mới.
   void App.getState().then(({ isActive }) => { if (!observed) activity(isActive); }, () => undefined);
-  window.addEventListener('online', () => void controller.refresh());
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') void controller.refresh(); });
+  window.addEventListener('online', () => {
+    void controller.refresh();
+    void announcementController.refresh();
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') {
+      void controller.refresh();
+      void announcementController.refresh();
+    }
+  });
 }

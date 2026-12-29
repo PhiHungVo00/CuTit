@@ -1,7 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { Readable } from 'node:stream';
 import { and, desc, eq, inArray, sql } from 'drizzle-orm';
-import { getCourse, speakableTexts } from '@vietlearning/content';
 import type {
   ContentAudioEntry, ContentAudioQuery, ContentAudioSynthesize, ContentAudioUpload
 } from '@vietlearning/contracts/api';
@@ -10,7 +9,7 @@ import { syllables } from '../assessment/text.js';
 import { schema, type Db } from '../../db/client.js';
 import { insertAdminAudit, withAdminAudit, type AdminAuditEntry, type Tx } from '../admin/audit.js';
 import { BlobError, type BlobStore } from '../blob/BlobStore.js';
-import { CONTENT_LIMITS } from './limits.js';
+import { CONTENT_LIMITS, contentBytesRemaining, lockContentStorage } from './limits.js';
 import { WorkflowError } from './workflow.js';
 
 const { contentAudio, adminAuditLog } = schema;
@@ -81,27 +80,14 @@ async function storeAudio(tx: Tx, blob: BlobStore, data: Buffer, capBytes: numbe
   validateAudioWav(data);
   const sha256 = createHash('sha256').update(data).digest('hex');
   const blobKey = `content/audio/${sha256}.wav`;
-  // Serialize the quota check across uploads, including uploads handled by another Gateway.
-  await tx.execute(sql`lock table ${contentAudio} in share row exclusive mode`);
+  await lockContentStorage(tx);
   if (!(await blob.exists(blobKey))) {
-    if (await blob.totalBytes('content/') + data.length > capBytes) {
+    if (data.length > await contentBytesRemaining(blob, capBytes)) {
       throw new BlobError(507, 'content_storage_full', 'Kho tệp nội dung đã đầy');
     }
     await blob.put(blobKey, Readable.from([data]), { contentType: 'audio/wav', maxBytes: CONTENT_LIMITS.audioBytes });
   }
   return { sha256, blobKey };
-}
-
-/** Các bài Nhập môn chỉ phát giọng Bắc. Văn bản cũng có ở bài thường vẫn dùng được giọng khác. */
-function assertIntroDialect(text: string, dialect: ContentAudioSynthesize['dialect']): void {
-  if (dialect === 'north') return;
-  const key = text.normalize('NFC').trim();
-  const units = getCourse().units;
-  const usesText = (unit: (typeof units)[number]) => speakableTexts(unit.id, 'north').includes(key);
-  if (units.some((unit) => unit.group === 'intro' && usesText(unit))
-    && !units.some((unit) => unit.group !== 'intro' && usesText(unit))) {
-    throw new WorkflowError(422, 'intro_dialect');
-  }
 }
 
 /**
@@ -112,7 +98,6 @@ function assertIntroDialect(text: string, dialect: ContentAudioSynthesize['diale
 export async function synthesizeAudio(
   db: Db, blob: BlobStore, tts: TtsProvider, input: ContentAudioSynthesize, capBytes: number, now: Date, staff: Staff
 ) {
-  assertIntroDialect(input.text, input.dialect);
   // Kho đã đầy thì báo ngay, khỏi tốn một lượt gọi dịch vụ đọc (storeAudio vẫn kiểm lại trong khóa).
   if (await blob.totalBytes('content/') >= capBytes) throw new BlobError(507, 'content_storage_full', 'Kho tệp nội dung đã đầy');
   const { wav } = await tts.synthesize({ text: input.text, dialect: input.dialect });
