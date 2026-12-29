@@ -6,6 +6,7 @@ import { useI18n } from '../i18n';
 import { errorText } from '../session';
 import { useContentRequest } from './useContentRequest';
 import { ContentEmpty } from './ContentArtwork';
+import './private-events.css';
 
 type Client = Pick<AdminClient, 'privateEvents' | 'createPrivateEvent' | 'reviewPrivateEvent'>;
 const copy = {
@@ -91,27 +92,29 @@ export function PrivateEventsPage({ client, canReview }: { client: Client; canRe
   return <>
     {error && <p role="alert" className="error">{error}</p>}
     {saved && <p role="status">{c.done}</p>}
-    <div className="content-layout release-layout">
+    <div className="content-layout release-layout ops-pilots">
       <section className="ops-panel">
         <div className="ops-panel-title"><h2>{c.create}</h2></div>
-        <p className="muted">{c.intro}</p>
+        <p className="ops-pilot-rules">{c.intro}</p>
         <form onSubmit={create}>
           <fieldset disabled={working || !feed.data} className="content-fieldset">
-            <div className="content-fields" style={{ gridTemplateColumns: 'minmax(0, 1fr)' }}>
+            <div className="content-fields">
               <label>{c.title}<input name="name" required maxLength={60} /></label>
               <label>{c.source}<select name="version" required defaultValue="" key={feed.data?.version}>
                 <option value="" disabled>{c.choose}</option>
                 {!!feed.data?.version && <option value={feed.data.version}>{c.set}{feed.data.version}</option>}
               </select></label>
-              <label>{c.start}<input type="datetime-local" required name="starts" /></label>
-              <label>{c.end}<input type="datetime-local" required name="ends" /></label>
+              <div className="ops-pilot-times">
+                <label>{c.start}<input type="datetime-local" required name="starts" /></label>
+                <label>{c.end}<input type="datetime-local" required name="ends" /></label>
+              </div>
             </div>
-            <p className="muted">{c.schedule}</p>
+            <p className="muted ops-pilot-hint">{c.schedule}</p>
             <Button type="submit" disabled={!feed.data?.version || working}>{c.save}</Button>
           </fieldset>
         </form>
       </section>
-      <section className="ops-panel" style={{ overflowWrap: 'anywhere' }}>
+      <section className="ops-panel">
         <div className="ops-panel-title"><h2>{c.list}</h2>
           <Button type="button" variant="secondary" disabled={working} onClick={() => { setConfirm(''); feed.retry(); }}>{c.refresh}</Button>
         </div>
@@ -120,11 +123,30 @@ export function PrivateEventsPage({ client, canReview }: { client: Client; canRe
         {feed.data?.events.map((e) => {
           const action = next(e);
           const advance = () => void run(() => client.reviewPrivateEvent(e.id, action!));
-          return <article key={e.id} className="ops-panel">
-            <strong>{e.title}</strong><p>{c[e.state]} · {c.set}{e.version}</p>
-            <p className="muted">{date(e.startsAt)} → {date(e.endsAt)}</p>
-            <details className="private-event-preview"><summary>{c.preview}</summary><ol>{e.questions.map((q, i) =>
-              <li key={i}><b>{i + 1}. {q.prompt}</b>{q.options.map((o, n) => <span key={n}>{n ? ' / ' : ''}{n === q.correct ? <strong>✓ {o}</strong> : o}</span>)}</li>)}</ol></details>
+          return <article key={e.id} className="ops-pilot-record">
+            <div className="ops-pilot-meta">
+              <span className="ops-count" data-phase={e.state}>{c[e.state]}</span>
+              <span>{c.set}{e.version}</span>
+            </div>
+            <h3>{e.title}</h3>
+            <p className="muted ops-pilot-window">
+              <time dateTime={e.startsAt}>{date(e.startsAt)}</time> → <time dateTime={e.endsAt}>{date(e.endsAt)}</time>
+            </p>
+            <details className="private-event-preview">
+              <summary>{c.preview}</summary>
+              <ol>
+                {e.questions.map((q, i) => (
+                  <li key={i}>
+                    <b lang="vi">{i + 1}. {q.prompt}</b>
+                    <div className="ops-pilot-answers" lang="en">
+                      {q.options.map((o, n) => n === q.correct
+                        ? <strong key={n}>✓ {o}</strong>
+                        : <span key={n}>{o}</span>)}
+                    </div>
+                  </li>
+                ))}
+              </ol>
+            </details>
             {action && (Date.parse(e.startsAt) <= Date.now() ? <p>{c.expired}</p> :
               <div className="content-actions">{confirm === e.id ? <>
                 <Button type="button" disabled={working} onClick={advance}>{c.confirm}</Button>
