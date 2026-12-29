@@ -4,11 +4,13 @@ import { EmptyState } from '@vietlearning/ui';
 import { errCode, isOffline, isUnavailable } from '../client/errors';
 import type { SocialClient } from '../client/types';
 import { useT } from '../i18n';
+import { useT as usePeerT } from './openDirectI18n';
 import { Gate, StatusScreen } from '../privacy/Gate';
 import { ScreenFrame, secondaryBtn } from '../ui';
 
 function Open({ client, friendshipId }: { client: SocialClient; friendshipId: string }) {
   const t = useT();
+  const tp = usePeerT();
   const navigate = useNavigate();
   const [attempt, setAttempt] = useState(0);
   const [failure, setFailure] = useState<{ peerUnavailable: boolean; offline: boolean; unavailable: boolean }>();
@@ -41,8 +43,8 @@ function Open({ client, friendshipId }: { client: SocialClient; friendshipId: st
           mood="buon"
           cast="think"
           tone="error"
-          title={t('dm.peerUnavailable')}
-          body={t('dm.peerHint')}
+          title={tp('peerUnavailable')}
+          body={tp('peerHint')}
           action={
             <button type="button" className={secondaryBtn} onClick={retry}>
               {t('retry')}
