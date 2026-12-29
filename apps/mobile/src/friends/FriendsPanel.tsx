@@ -44,6 +44,10 @@ export interface FriendsPanelProps {
   flags?: FriendActivityFlags;
   /** Đổi số thì tải lại danh sách bạn */
   revision?: number;
+  /** Vừa kết bạn bằng mã mời */
+  onFriendAdded?: () => void;
+  /** Gợi ý kết bạn, nằm sau danh sách bạn như web */
+  suggestions?: ReactNode;
   /** Nhắc việc còn thiếu để bạn học nhắn tin được; chỉ hiện khi đã có bạn */
   messagingNotice?: ReactNode;
   onOpenProfile?: () => void;
@@ -55,6 +59,8 @@ export function FriendsPanel({
   messagingEnabled = false,
   flags,
   revision = 0,
+  onFriendAdded,
+  suggestions,
   messagingNotice,
   onOpenProfile,
   onMessageFriend,
@@ -214,6 +220,7 @@ export function FriendsPanel({
     void run('accept', async () => {
       const added = await api.accept(code.trim(), dayKey());
       setCode('');
+      onFriendAdded?.();
       return { kind: 'ok', text: t('acceptOk', { name: added.displayName }) };
     });
   };
@@ -283,6 +290,8 @@ export function FriendsPanel({
           />
         ))
       )}
+
+      {suggestions}
 
       {diligenceActive || data.verifiedXpShared ? (
         <ConnectedVerifiedXp
