@@ -223,12 +223,12 @@ test('declareAge: PUT /v1/me/age; năm sinh sai bị chặn, thông báo lỗi K
 });
 
 test('handle / chặn / lời mời: đường dẫn và phương thức đúng; 204 không cần thân', async () => {
-  const { seen, rest } = boot((i) => (i === 0 ? json({ handle: 'be.cu' }) : noContent()));
+  const { seen, rest } = boot((i) => (i === 0 ? json({ handle: 'be.cu' }) : i === 3 ? json({ status: 'pending' }) : noContent()));
   assert.deepEqual(await rest.setHandle('Be.Cu'), { handle: 'be.cu' });
   assert.deepEqual(JSON.parse(seen[0].init.body), { handle: 'be.cu' });
   await rest.blockUser(U1);
   await rest.unblockUser(U1);
-  await rest.sendFriendRequest('be.cu');
+  assert.deepEqual(await rest.sendFriendRequest('be.cu'), { status: 'pending' });
   await rest.acceptFriendRequest(mid(1));
   await rest.declineFriendRequest(mid(1));
   assert.deepEqual(
@@ -241,6 +241,22 @@ test('handle / chặn / lời mời: đường dẫn và phương thức đúng;
       `POST /v1/friends/requests/${mid(1)}/decline`
     ]
   );
+});
+
+test('gợi ý kết bạn: đường dẫn và phương thức đúng, thân lạ bị chặn', async () => {
+  const id = 'a'.repeat(32);
+  const suggestions = [{ id, displayName: 'Mai', mutualFriends: 2, sharedGroup: null }];
+  const { seen, rest } = boot((i) => [json({ suggestions }), json({ status: 'accepted' }), json({ dismissed: true }), noContent(), json({ suggestions: [{ id: 'khong-dung-dang' }] })][i]);
+  assert.deepEqual(await rest.listFriendSuggestions(), { suggestions });
+  assert.deepEqual(await rest.inviteSuggestion(id), { status: 'accepted' });
+  await rest.dismissSuggestion(id);
+  await rest.setDisplayName('An');
+  await assert.rejects(rest.listFriendSuggestions());
+  assert.deepEqual(
+    seen.slice(0, 4).map((s) => `${s.init.method} ${s.url.replace('http://gw.test', '')}`),
+    ['GET /v1/friends/suggestions', `POST /v1/friends/suggestions/${id}/invite`, `DELETE /v1/friends/suggestions/${id}`, 'PUT /v1/friends/profile']
+  );
+  assert.deepEqual(JSON.parse(seen[3].init.body), { displayName: 'An' });
 });
 
 test('handle_not_found: mọi lỗi cùng một dạng, client không phân biệt', async () => {

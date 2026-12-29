@@ -17,6 +17,8 @@ export function InviteScreen({ client, code }: { client: SocialClient; code?: st
   const [value, setValue] = useState(clean(code ?? ''));
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  /** null = chưa cần; Gateway báo thiếu tên hiển thị thì hỏi ngay tại đây, không bắt rời màn rồi nhập lại mã */
+  const [name, setName] = useState<string | null>(null);
   const [friend, setFriend] = useState<string | null>(null);
 
   const submit = async () => {
@@ -25,12 +27,14 @@ export function InviteScreen({ client, code }: { client: SocialClient; code?: st
     setBusy(true);
     setErr(null);
     try {
+      if (name !== null) await client.rest.setDisplayName(name.trim());
       const r = await client.rest.acceptInvite(c);
       setFriend(r.friend.displayName);
     } catch (e) {
       const k = errCode(e);
+      if (k === 'display_name_required') setName((n) => n ?? '');
       const known = ['invite_invalid', 'self_invite', 'already_friends', 'friend_limit', 'display_name_required'];
-      setErr(known.includes(k ?? '') ? t(`invite.err.${k}` as 'invite.err.other') : isOffline(e) ? t('offline') : t('invite.err.other'));
+      setErr(known.includes(k ?? '') ? t(`invite.err.${k}` as 'invite.err.other') : isOffline(e) ? t('offline') : name !== null && (e as { status?: number })?.status === 400 ? t('invite.nameBad') : t('invite.err.other'));
     }
     setBusy(false);
   };
@@ -67,8 +71,19 @@ export function InviteScreen({ client, code }: { client: SocialClient; code?: st
         <p id="invite-hint" className="note">
           {t('invite.hint')}
         </p>
+        {name !== null && (
+          <>
+            <label htmlFor="invite-name" className="lbl">
+              {t('invite.name')}
+            </label>
+            <input id="invite-name" className={input} value={name} maxLength={24} autoComplete="nickname" aria-describedby="invite-name-hint" onChange={(e) => setName(e.target.value)} />
+            <p id="invite-name-hint" className="note">
+              {t('invite.nameHint')}
+            </p>
+          </>
+        )}
         {err && <Notice tone="error">{err}</Notice>}
-        <button type="submit" className={primaryBtn} disabled={busy || !value.trim()}>
+        <button type="submit" className={primaryBtn} disabled={busy || !value.trim() || (name !== null && !name.trim())}>
           {busy ? t('invite.working') : t('invite.submit')}
         </button>
       </form>

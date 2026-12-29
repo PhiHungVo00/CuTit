@@ -82,6 +82,7 @@ export const USER_TABLE_RULES = {
   // `users.is_adult` của khách cũng KHÔNG ghi đè tài khoản đích (merge không đụng bảng users ngoài cờ khách).
   friend_requests: 'cascade',
   user_blocks: 'cascade',
+  friend_suggestion_dismissals: 'cascade',
   conversation_members: 'cascade',
   chat_restrictions: 'cascade',
   push_tokens: 'cascade',

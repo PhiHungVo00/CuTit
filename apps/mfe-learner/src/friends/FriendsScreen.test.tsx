@@ -39,6 +39,19 @@ describe('FriendsScreen', () => {
     await waitFor(() => expect(screen.queryByText('Có tin nhắn chưa đọc')).toBeNull());
   });
 
+  it('chỗ cắm lời mời và gợi ý nằm trước danh sách bạn; vừa có bạn mới thì tải lại danh sách', async () => {
+    const a = api({});
+    render(
+      <MemoryRouter>
+        <FriendsScreen api={a} discovery={<p>Gợi ý từ Host</p>} />
+      </MemoryRouter>
+    );
+    const code = await screen.findByLabelText('Mã mời của bạn bè');
+    expect(screen.getByText('Gợi ý từ Host').compareDocumentPosition(code) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    window.dispatchEvent(new Event('becutit:friends-changed'));
+    await waitFor(() => expect(a.list).toHaveBeenCalledTimes(2));
+  });
+
   it.each([false, true])('đã có bạn: chỉ hiện lối nhắn tin khi bật (%s)', async (messagingEnabled) => {
     const friend = {
       id: '11111111-1111-4111-8111-111111111111',
