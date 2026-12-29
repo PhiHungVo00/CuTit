@@ -15,6 +15,7 @@ import { parseOr400, respond } from '../lib/validate.js';
 import { requireUserId } from '../pipeline/RequestPipeline.js';
 import { IdentityTokenError, IdentityUnavailableError, type VerifiedIdentity } from '../providers/identity.js';
 import { consumeNonce, issueNonce, linkGoogle, listIdentities, providersOf, signInWithGoogle, unlinkIdentity } from '../services/auth/link.js';
+import { appClientOf, type AppClient } from '../services/appVersion/updateGate.js';
 import { issueTokens } from '../services/auth/tokens.js';
 import { mergeGuestInto } from '../services/auth/merge.js';
 import { isPastDeletion, restorableOf } from '../services/auth/lifecycle.js';
@@ -70,8 +71,8 @@ async function verifyGoogle(deps: RouteDeps, db: Db, body: { idToken: string; no
 }
 
 /** `restorable` theo đúng luật Task 4 (`restorableOf`, như /login): chỉ khi còn trong hạn khôi phục */
-async function signedIn(server: Parameters<FastifyPluginAsync>[0], db: Db, userId: string, now: Date) {
-  const tokens = await issueTokens(server, db, userId);
+async function signedIn(server: Parameters<FastifyPluginAsync>[0], db: Db, userId: string, now: Date, client: AppClient | null) {
+  const tokens = await issueTokens(server, db, userId, undefined, undefined, client);
   const restorable = await restorableOf(db, userId, now);
   return respond(AuthSignInResponseSchema, {
     status: 'signed_in',
@@ -107,7 +108,7 @@ export const identityAuthRoutes: FastifyPluginAsync<RouteDeps> = async (server, 
       deps.audit.noteAuthFailure(ctx, 'invalid_credentials');
       return reply.status(401).send({ error: AuthErrorCode.invalidCredentials });
     }
-    return signedIn(server, d, userId, now);
+    return signedIn(server, d, userId, now, appClientOf(req));
   });
 };
 
@@ -140,9 +141,9 @@ export const identityRoutes: FastifyPluginAsync<RouteDeps> = async (server, deps
       case 'switched':
         forgetAccessSessions(d, res.removedGuestId);
         pipeline.forgetUser(res.removedGuestId); // access token của khách đã xóa bị từ chối ngay
-        return signedIn(server, d, res.userId, now);
+        return signedIn(server, d, res.userId, now, appClientOf(req));
       case 'linked':
-        return signedIn(server, d, res.userId, now);
+        return signedIn(server, d, res.userId, now, appClientOf(req));
     }
   });
 
@@ -165,7 +166,7 @@ export const identityRoutes: FastifyPluginAsync<RouteDeps> = async (server, deps
       req.log.warn({ err }, 'guest avatar cleanup deferred');
     });
     deps.audit.record('auth.account_merged', { outcome: 'success', userId: res.targetId, ctx: AuditLog.context(req), metadata: { strategy: body.strategy } });
-    return signedIn(server, d, res.targetId, now);
+    return signedIn(server, d, res.targetId, now, appClientOf(req));
   });
 
   server.get('/me/identities', async (req) => {
