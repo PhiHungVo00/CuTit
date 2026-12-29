@@ -39,7 +39,7 @@ import { liveRoutes } from './routes/live.js';
 import { GeminiLiveProvider, type LiveProvider } from './providers/live.js';
 import { friendsRoutes } from './routes/friends.js';
 import { learnerEventRoutes } from './routes/privateEvents.js';
-import { RuntimeSettings, runtimeCeilings } from './services/admin/runtimeSettings.js';
+import { RuntimeSettings, runtimeCeilings, type ProviderCapabilities } from './services/admin/runtimeSettings.js';
 import { eventsEnabled, sweepPrivateEvents } from './services/social/privateEvents.js';
 import { friendChallengeRoutes } from './routes/friendChallenges.js';
 import { challengeExpirySweep } from './services/social/friendChallenges.js';
@@ -90,7 +90,7 @@ import { createCalls, type CallsService } from './services/calls/calls.js';
 import { createIceService, type CallBackend } from './services/calls/CallBackend.js';
 import { createMeshBackend } from './services/calls/meshBackend.js';
 import { TurnBudget } from './services/calls/budget.js';
-import { createTurnProvider } from './services/turn/TurnProvider.js';
+import { createTurnProvider, isTurnUrl, splitList } from './services/turn/TurnProvider.js';
 import type { FetchLike } from './services/turn/cloudflareTurn.js';
 import { createErrorReporter, isExpected, REQUEST_ERROR_MSG, reportLoggedErrors, type ErrorReporter } from './services/monitoring/errorReporter.js';
 import { QuotaWatch, watchedDisks } from './services/monitoring/quotaWatch.js';
@@ -381,9 +381,12 @@ export async function buildApp(config: GatewayConfig, opts: BuildOptions = {}): 
   // Provider log (kể cả fallback khi thiếu khóa FCM) không cung cấp giao nhận: không thu hoặc đọc token.
   const pushProvider = selectedPush?.name === 'log' ? null : selectedPush;
   const identity = opts.identity !== undefined ? opts.identity : createIdentityProviderFromEnv();
+  // Separate configured-capability metadata from the runtime permission ceilings.
+  // Fill it only from the existing actual provider objects below; no probes.
+  let providerCapabilities: ProviderCapabilities = {};
   const settings = new RuntimeSettings(
     db, runtimeCeilings(config, Boolean(live), Boolean(pushProvider), Boolean(tts || contentTts), Boolean(identity)),
-    () => app.log.warn('Could not refresh runtime settings'), () => clock().getTime(), appVersions, mail.available()
+    () => app.log.warn('Could not refresh runtime settings'), () => clock().getTime(), appVersions, mail.available(), () => providerCapabilities
   );
   const adminAlerts = config.ADMIN_API_ENABLED
     ? new AdminAlerts(db, mail, async () => (await settings.read()).effective.MAIL_DAILY_CAP, clock, app.log)
@@ -442,7 +445,20 @@ export async function buildApp(config: GatewayConfig, opts: BuildOptions = {}): 
   }
   // Dự án 4 (Task 13): cuộc gọi. Mọi thứ về mesh/sfu nằm sau CallBackend; TURN qua TurnProvider (none|static|cloudflare); ngân sách TURN ngừng cấp ở 100%.
   const callBudget = new TurnBudget(db, config.TURN_MONTHLY_BUDGET_GB, clock, app.log);
-  const iceService = createIceService({ config, turn: createTurnProvider(config, { fetch: opts.calls?.fetch, now: clock }), budget: callBudget, log: app.log });
+  const turn = createTurnProvider(config, { fetch: opts.calls?.fetch, now: clock });
+  providerCapabilities = Object.freeze({
+    tutorConfigured: Boolean(llm),
+    visionConfigured: Boolean(vision),
+    sttConfigured: Boolean(stt),
+    sttConsent4Configured: Boolean(sttConsent4),
+    learnerTtsConfigured: Boolean(tts),
+    contentTtsConfigured: Boolean(contentTts),
+    liveConfigured: Boolean(live),
+    pushConfigured: Boolean(pushProvider), // log fallback has already been removed
+    turnConfigured: turn.name === 'static' ? splitList(config.TURN_STATIC_URLS).some(isTurnUrl) : turn.name !== 'none',
+    aiImportConfigured: Boolean(config.CONTENT_AI_IMPORT_ENABLED && contentLlm && contentJobs)
+  });
+  const iceService = createIceService({ config, turn, budget: callBudget, log: app.log });
   const calls = createCalls({
     db,
     bus: deps.bus,

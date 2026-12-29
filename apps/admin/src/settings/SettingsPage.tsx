@@ -97,6 +97,15 @@ const LIMIT_LABEL: Record<AdminRuntimeLimitKey, I18nKey> = {
   AUTH_RATE_LIMIT_PER_MINUTE: 'settingsLimit_AUTH_RATE_LIMIT_PER_MINUTE'
 };
 
+const PROVIDER_LABELS: ReadonlyArray<[keyof NonNullable<AdminSettings['providers']>, I18nKey]> = [
+  ['mailConfigured', 'settingsMailProvider'], ['googleConfigured', 'settingsGoogleProvider'],
+  ['tutorConfigured', 'settingsTutorProvider'], ['visionConfigured', 'settingsVisionProvider'],
+  ['sttConfigured', 'settingsSttProvider'], ['sttConsent4Configured', 'settingsSttConsent4Provider'],
+  ['learnerTtsConfigured', 'settingsLearnerTtsProvider'], ['contentTtsConfigured', 'settingsContentTtsProvider'],
+  ['liveConfigured', 'settingsLiveProvider'], ['pushConfigured', 'settingsPushProvider'],
+  ['turnConfigured', 'settingsTurnProvider'], ['aiImportConfigured', 'settingsAiImportProvider']
+];
+
 const CHANNEL_LABEL: Record<GatewayAppChannel, I18nKey> = {
   web: 'channel_web',
   play: 'channel_play',
@@ -569,21 +578,21 @@ export function SettingsPage({ client }: { client: AdminClient }) {
       {data && features && limits && appDraft && maintenanceDraft ? (
         <form onSubmit={handleSubmit} noValidate>
           <div className="metrics-grid">
-            {data.providers ? (
-              <section className="ops-block metrics-wide" aria-labelledby="settings-providers-h">
-                <h3 id="settings-providers-h">{t('settingsProviderStatus')}</h3>
-                <ul className="settings-list">
-                  <li className="settings-row">
-                    <span>{t('settingsMailProvider')}</span>
-                    <span className="chip">{t(data.providers.mailConfigured ? 'settingsProviderReady' : 'settingsProviderNotReady')}</span>
-                  </li>
-                  <li className="settings-row">
-                    <span>{t('settingsGoogleProvider')}</span>
-                    <span className="chip">{t(data.providers.googleConfigured ? 'settingsProviderReady' : 'settingsProviderNotReady')}</span>
-                  </li>
-                </ul>
-              </section>
-            ) : null}
+            <section className="ops-block metrics-wide" aria-labelledby="settings-providers-h">
+              <h3 id="settings-providers-h">{t('settingsProviderStatus')}</h3>
+              <p className="muted small settings-hint">{t('settingsProviderHint')}</p>
+              <ul className="settings-list">
+                {PROVIDER_LABELS.map(([key, label]) => {
+                  const configured = data.providers?.[key];
+                  return (
+                    <li key={key} className="settings-row">
+                      <span>{t(label)}</span>
+                      <span className="chip">{t(configured === true ? 'settingsProviderReady' : configured === false ? 'settingsProviderNotReady' : 'settingsProviderUnknown')}</span>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
             <section className="ops-block" aria-labelledby="settings-features-h">
               <h3 id="settings-features-h"><OpsGlyph name="sliders" />{t('settingsFeaturesTitle')}</h3>
               <p className="muted small settings-hint">{t('settingsFeaturesHint')}</p>
