@@ -5,6 +5,7 @@
  */
 import type { ExerciseResult } from './buildExercise';
 import type { ExerciseRef } from './contentData';
+import type { ProofRun, VerifiedAnswer } from './verifiedProof';
 
 export const MAX_RETRIES = 2;
 
@@ -31,6 +32,9 @@ export interface SessionState {
   legacySeedKey?: string;
   /** Các thanh thực sự đã sai trước nâng cấp và các lần làm tiếp. */
   legacyWeakTones?: string[];
+  /** Đáp án lần đầu theo slot và lượt chấm đang mở: vào lại bài dở vẫn nộp đủ (xem `verifiedProof.ts`). */
+  proofAnswers?: VerifiedAnswer[];
+  proofRun?: ProofRun;
 }
 
 /** Seed chính xác do TestOutScreen Web cũ lưu: unitId-test-attempt. */
