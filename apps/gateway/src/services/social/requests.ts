@@ -78,7 +78,14 @@ async function sendTo(db: Db, fromId: string, handle: string, now: Date): Promis
   if (!(await chatEligibility(db, target.id, now)).ok) throw notFound();
   if (await isBlockedEitherWay(db, fromId, target.id)) throw notFound();
 
-  const toId = target.id;
+  return sendToUser(db, fromId, target.id, now);
+}
+
+/**
+ * Gửi lời mời cho một người ĐÃ qua mọi điều kiện (tên tìm được, hoặc gợi ý). Chặn và trùng lời mời vẫn kiểm lại trong khóa.
+ * Dùng chung cho lời mời bằng tên và bằng gợi ý để hai đường không lệch luật nhau.
+ */
+async function sendToUser(db: Db, fromId: string, toId: string, now: Date): Promise<{ status: 'pending' | 'accepted'; created: boolean }> {
   return db.transaction(async (tx) => {
     // Khóa cặp theo thứ tự id: hai lời mời chéo A→B / B→A đồng thời không bỏ lỡ nhau; chặn đồng thời cũng xếp hàng
     await lockUsers(tx, fromId, toId);
@@ -122,6 +129,20 @@ async function sendTo(db: Db, fromId: string, handle: string, now: Date): Promis
     }
     return { status: 'pending', created: true } as const;
   });
+}
+
+/** Mời một người lấy từ Gợi ý kết bạn. Cùng hạn mức 20 lời mời/ngày với đường nhập tên. */
+export async function createSuggestedRequest(db: Db, fromId: string, toId: string, env: RequestEnv): Promise<FriendRequestCreateResponse> {
+  const { now, counters } = env;
+  if ((await counters.hit(db, dayKey(fromId), DAY_MS, now)) > CHAT_LIMITS.friendRequestsPerDay) throw limited('Hôm nay bạn đã gửi quá nhiều lời mời');
+  try {
+    const out = await sendToUser(db, fromId, toId, now);
+    if (!out.created) await counters.unhit(db, dayKey(fromId));
+    return { status: out.status };
+  } catch (err) {
+    await counters.unhit(db, dayKey(fromId));
+    throw err;
+  }
 }
 
 /** Lời mời đang chờ gửi tới tôi: chỉ thấy tên hiển thị người gửi (không userId), bỏ người đang chờ xóa */

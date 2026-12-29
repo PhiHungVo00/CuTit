@@ -22,7 +22,7 @@ import { hasDiligencePair } from './diligence.js';
  * số phút học trong tuần (từ daily_activity), không bao giờ userId, lỗi, điểm hay XP của nhau.
  * Tiến độ/streak KHÔNG lưu: tính lúc đọc => xóa tài khoản (cascade) là đóng góp biến mất theo.
  */
-const { users, socialProfiles, friendInvites, friendships, dailyActivity, verifiedXpChoices } = schema;
+const { users, socialProfiles, friendInvites, friendships, friendSuggestionDismissals, dailyActivity, verifiedXpChoices } = schema;
 type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
 
 /** Giới hạn số tuần nhìn lại khi tính streak chung (2 năm) */
@@ -231,8 +231,18 @@ export async function setGoal(db: Db, userId: string, friendshipId: string, goal
 }
 
 export async function removeFriend(db: Db, userId: string, friendshipId: string): Promise<void> {
-  const del = await db.delete(friendships).where(and(eq(friendships.id, friendshipId), mine(userId))).returning({ id: friendships.id });
-  if (!del.length) throw new GatewayError(404, FriendErrorCode.friendNotFound, 'Không tìm thấy bạn học');
+  await db.transaction(async (tx) => {
+    const [f] = await tx.delete(friendships).where(and(eq(friendships.id, friendshipId), mine(userId))).returning({ a: friendships.userA, b: friendships.userB });
+    if (!f) throw new GatewayError(404, FriendErrorCode.friendNotFound, 'Không tìm thấy bạn học');
+    // Vừa hủy kết bạn thì đừng gợi ý hai người cho nhau nữa; muốn kết lại vẫn mời bằng tên hoặc mã được
+    await tx
+      .insert(friendSuggestionDismissals)
+      .values([
+        { userId: f.a, dismissedId: f.b },
+        { userId: f.b, dismissedId: f.a }
+      ])
+      .onConflictDoNothing();
+  });
 }
 
 /** Bật/tắt nhiệm vụ tuần của một cặp. Bật khi một trong hai bên đã đủ 5 nhiệm vụ => `friend_limit`. */

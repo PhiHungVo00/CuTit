@@ -87,6 +87,16 @@ describe('bộ chuyển client mạng xã hội', () => {
     expect(s.calls.map((c) => c[0])).toEqual(['startCall', 'leaveCall']);
   });
 
+  it('gợi ý kết bạn: đổi đúng hình cho cài đặt, còn lại chuyển thẳng', async () => {
+    const s = setup();
+    await s.client.rest.listFriendSuggestions();
+    await s.client.rest.inviteSuggestion('g1');
+    await s.client.rest.dismissSuggestion('g2');
+    expect(await s.client.rest.setSuggestible(false)).toBeUndefined();
+    await s.client.rest.setDisplayName('An');
+    expect(s.calls).toEqual([['listFriendSuggestions'], ['inviteSuggestion', 'g1'], ['dismissSuggestion', 'g2'], ['updateSettings', { suggestible: false }], ['setDisplayName', 'An']]);
+  });
+
   it('màn chat dùng hàng đợi do Host cấp', () => {
     const s = setup();
     expect(s.client.outbox).toBe(s.outbox);
