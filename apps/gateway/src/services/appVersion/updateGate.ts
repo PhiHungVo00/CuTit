@@ -1,5 +1,5 @@
 import type { FastifyReply, FastifyRequest } from 'fastify';
-import { GatewayAppChannelSchema, type GatewayAppVersionsConfig } from '@vietlearning/contracts/api';
+import { GatewayAppChannelSchema, type GatewayAppChannel, type GatewayAppVersionsConfig } from '@vietlearning/contracts/api';
 import type { AppVersionStore } from './store.js';
 import type { RuntimeSettings } from '../admin/runtimeSettings.js';
 
