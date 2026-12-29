@@ -264,3 +264,44 @@ test('dữ liệu của một TÀI KHOẢN giữ lại trên máy không bao gi�
   expect(sync.getSyncStatus().error).toBe('sync-owner');
   expect(mockRemote[ACCOUNT].xp).toEqual({ '2026-12-20': 100, '2026-12-28': 5 });
 });
+
+describe('học khi chưa từng có phiên', () => {
+  beforeEach(async () => {
+    stop();
+    mockUser = null;
+    mockStored = null;
+    mockState = empty();
+    mockRemote = { [ACCOUNT]: mockRemote[ACCOUNT] };
+    sync = load();
+    stop = sync.startAccountSync();
+    await settle();
+    mockState = learned();
+    // Mở lại app sau khi học: dấu "máy trắng lúc cài" phải còn.
+    stop();
+    sync = load();
+    stop = sync.startAccountSync();
+    await settle();
+    expect(saved()).toMatchObject({ owner: null, freshUnowned: true });
+  });
+
+  test('đăng ký: tiến độ theo vào tài khoản mới, đăng xuất được, không kẹt sync-owner', async () => {
+    await sync.signInKeepingLocal(async () => { become({ userId: 'new-1', kind: 'account' }); return { userId: 'new-1' }; }, 'merge');
+    expect(sync.getSyncStatus()).toMatchObject({ error: null, pending: 0 });
+    expect(mockRemote['new-1'].xp).toEqual({ '2026-12-28': 40 });
+    expect(mockRemote['new-1'].progress).toMatchObject({ lessonsDone: 2 });
+    expect(await sync.requestSignOut(false)).toBe(true);
+  });
+
+  test('đăng nhập: cũng hỏi trước như khách, gộp đúng một lần', async () => {
+    expect(await sync.needsLocalChoice()).toBe(true);
+    await sync.signInKeepingLocal(login(), 'merge');
+    expect(sync.getSyncStatus().error).toBeNull();
+    expect(mockRemote[ACCOUNT].xp['2026-12-28']).toBe(45);
+  });
+
+  test('app tự tạo khách sau khi mở lại: dữ liệu là của khách đó', async () => {
+    become({ userId: 'guest-late', kind: 'guest' }, 'guest');
+    expect(await sync.flush({ pull: true })).toBe(true);
+    expect(mockRemote['guest-late'].xp).toEqual({ '2026-12-28': 40 });
+  });
+});
