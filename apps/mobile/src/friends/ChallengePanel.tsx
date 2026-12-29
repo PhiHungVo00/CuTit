@@ -6,6 +6,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AppState,
+  Image,
   Modal,
   Pressable,
   StyleSheet,
@@ -26,7 +27,11 @@ import { challengeMessages } from '../i18n/social';
 import { useUiLanguage } from '../i18n';
 import { theme } from '../theme';
 import { CuIcon } from '../ui/CuIcon';
+import { ActivityHeading } from './ActivityHeading';
 import { VocabularyQuiz } from './VocabularyQuiz';
+
+const cutitHappy = require('../assets/cutit/cutit-an-mung.webp');
+const cutitCoach = require('../assets/cutit/cutit-dong-vien.webp');
 
 type Friend = Pick<FriendQuest, 'id' | 'displayName'>;
 type ErrorKey = 'failed' | 'changed' | 'content' | 'unavailable' | 'limited';
@@ -192,9 +197,7 @@ export function ChallengePanel({ friends }: ChallengePanelProps) {
         </Text>
       ) : (
         <>
-          <Text accessibilityRole="header" style={styles.heading}>
-            {t('title')}
-          </Text>
+          <ActivityHeading title={t('title')} />
           <Text style={styles.note}>{t('rules')}</Text>
         </>
       )}
@@ -264,30 +267,41 @@ export function ChallengePanel({ friends }: ChallengePanelProps) {
                   }
                 />
               ) : current.state === 'result' ? (
-                <View accessibilityLiveRegion="polite" style={styles.resultBox}>
-                  <Text accessibilityRole="header" style={styles.resultTitle}>
-                    {t(
-                      current.mine === current.theirs
-                        ? 'draw'
-                        : current.mine > current.theirs
-                          ? 'win'
-                          : 'lose',
-                      { name },
-                    )}
-                  </Text>
-                  <Text style={styles.body}>
-                    {t('result', {
-                      name,
-                      mine: current.mine,
-                      theirs: current.theirs,
-                      n: CHALLENGE_LENGTH,
-                    })}
-                  </Text>
+                <View accessibilityLiveRegion="polite" testID="challenge-result" style={[styles.detail, styles.resultBox]}>
+                  <View style={styles.resultCopy}>
+                    <Text accessibilityRole="header" style={styles.resultTitle}>
+                      {t(
+                        current.mine === current.theirs
+                          ? 'draw'
+                          : current.mine > current.theirs
+                            ? 'win'
+                            : 'lose',
+                        { name },
+                      )}
+                    </Text>
+                    <Text style={styles.resultText}>
+                      {t('result', {
+                        name,
+                        mine: current.mine,
+                        theirs: current.theirs,
+                        n: CHALLENGE_LENGTH,
+                      })}
+                    </Text>
+                  </View>
+                  <Image
+                    source={current.mine < current.theirs ? cutitCoach : cutitHappy}
+                    style={styles.resultMascot}
+                    resizeMode="contain"
+                    accessibilityElementsHidden
+                    importantForAccessibility="no"
+                  />
                 </View>
               ) : (
-                <Text accessibilityLiveRegion="polite" style={styles.body}>
-                  {t(current.state, { name })}
-                </Text>
+                <View style={styles.detail}>
+                  <Text accessibilityLiveRegion="polite" style={styles.detailText}>
+                    {t(current.state, { name })}
+                  </Text>
+                </View>
               )}
 
               {current.state === 'incoming' ? (
@@ -495,20 +509,6 @@ const styles = StyleSheet.create({
     color: theme.colors.accentText,
     includeFontPadding: false,
   },
-  heading: {
-    fontFamily: theme.fonts.display,
-    fontSize: 20,
-    lineHeight: 24,
-    color: theme.colors.ink,
-    includeFontPadding: false,
-  },
-  body: {
-    fontFamily: theme.fonts.body,
-    fontSize: 15,
-    lineHeight: 22,
-    color: theme.colors.ink,
-    includeFontPadding: false,
-  },
   note: {
     fontFamily: theme.fonts.body,
     fontSize: 13,
@@ -548,13 +548,48 @@ const styles = StyleSheet.create({
     color: theme.colors.ink,
     includeFontPadding: false,
   },
+  // Khớp `.quest-detail`.
+  detail: {
+    borderWidth: 1,
+    borderColor: theme.colors.line,
+    borderRadius: 12,
+    backgroundColor: theme.colors.surface,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+  },
+  detailText: {
+    fontFamily: theme.fonts.body,
+    fontSize: 14,
+    lineHeight: 21,
+    color: theme.colors.ink,
+    includeFontPadding: false,
+  },
   resultBox: {
-    gap: 4,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 5,
+    backgroundColor: theme.colors.surface2,
+  },
+  resultCopy: {
+    flex: 1,
+    gap: 6,
+  },
+  resultText: {
+    fontFamily: theme.fonts.bodyBold,
+    fontSize: 14,
+    lineHeight: 21,
+    color: theme.colors.ink,
+    includeFontPadding: false,
+  },
+  resultMascot: {
+    width: 68,
+    height: 68,
   },
   resultTitle: {
     fontFamily: theme.fonts.display,
-    fontSize: 18,
-    lineHeight: 22.5,
+    fontSize: 21,
+    lineHeight: 25,
     color: theme.colors.ink,
     includeFontPadding: false,
   },

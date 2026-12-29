@@ -159,12 +159,12 @@ test('roleplay excludes failed/mock history and counts only a subsequent true pr
   await act(async () => { byId('roleplay-finish').props.onPress(); });
   expect(mockCompleteLesson).toHaveBeenCalledWith('test-lesson', { total: scenario.tasks.length, firstTryCorrect: 1 });
   expect(mockCelebrate).toHaveBeenCalledWith(3);
-  expect(renderedTexts()).toContain('Nhãn thật');
-  expect(renderedTexts()).not.toContain('Nhãn giả');
+  expect(renderedTexts()).toContain('nhãn thật');
+  expect(renderedTexts()).not.toContain('nhãn giả');
   const review = buttonWithText(conversationMessages.t('addToReview'));
   expect(review).toHaveLength(2);
   await act(async () => { review[1].props.onPress(); });
-  expect(mockAddCard).toHaveBeenCalledWith({ itemRef: 'word:Nhãn thật', front: 'Nhãn thật', back: 'real', source: 'roleplay' });
+  expect(mockAddCard).toHaveBeenCalledWith({ itemRef: 'conv:word:nhãn thật', front: 'nhãn thật', back: 'real', source: 'conversation' });
 });
 
 async function camera() {

@@ -97,7 +97,7 @@ function describeError(error: unknown): string {
     const code = error.code as keyof typeof callErrors | undefined;
     return socialCallMessages.t(code && Object.hasOwn(callErrors, code) ? callErrors[code] : 'call.err.generic');
   }
-  return error instanceof Error ? error.message : pickText('Không thể thực hiện cuộc gọi.', 'Could not start the call.');
+  return error instanceof Error ? error.message : socialCallMessages.t('call.err.generic');
 }
 
 function newAttempt(id: string | null, exit: Exit, cid?: string, video = false): Attempt {
@@ -247,15 +247,15 @@ function createTrialCall(publish: (view: CallView) => void, target?: CallTarget)
           clearTimeout(onlineTimer);
           ready();
         } else if (state === 'reconnecting') {
-          if (active) finish('error', pickText('Đã mất kết nối báo hiệu.', 'Lost signaling connection.'));
-          else update({ status: 'loading', detail: pickText('Đang kết nối lại Gateway…', 'Reconnecting to server…') });
+          if (active) finish('error', socialCallMessages.t('call.endedError'));
+          else update({ status: 'loading', detail: socialCallMessages.t('call.connecting') });
         }
       }),
       ws.onNotice((notice) => {
         const signedOut = notice === 'signed_out';
         const detail = signedOut
           ? pickText('Phiên đăng nhập đã hết hạn.', 'Your session expired.')
-          : pickText('Gateway từ chối kết nối gọi.', 'Server rejected the call connection.');
+          : socialCallMessages.t('call.err.generic');
         finish('error', detail);
         loading?.abort();
         closeSocket();
@@ -264,7 +264,7 @@ function createTrialCall(publish: (view: CallView) => void, target?: CallTarget)
     ];
     onlineTimer = setTimeout(() => {
       if (ws.state !== 'online' && !active) {
-        update({ status: 'error', detail: pickText('Chưa kết nối được Gateway.', 'Could not connect to server.') });
+        update({ status: 'error', detail: socialCallMessages.t('call.err.generic') });
       }
     }, 15_000);
     ws.connect();
@@ -311,9 +311,7 @@ function createTrialCall(publish: (view: CallView) => void, target?: CallTarget)
       const requested = call.video ? [...permissions, PermissionsAndroid.PERMISSIONS.CAMERA] : permissions;
       const result = await PermissionsAndroid.requestMultiple(requested);
       if (!requested.every(permission => result[permission] === PermissionsAndroid.RESULTS.GRANTED)) {
-        throw new Error(call.video
-          ? pickText('Cần cấp quyền micro và camera.', 'Microphone and camera permissions are required.')
-          : pickText('Cần cấp quyền micro.', 'Microphone permission is required.'));
+        throw new Error(socialCallMessages.t('call.deniedTitle'));
       }
     }
     if (!isCurrent(call)) return false;
@@ -330,9 +328,9 @@ function createTrialCall(publish: (view: CallView) => void, target?: CallTarget)
   }
 
   async function connectMedia(call: Attempt, id: string, info: CallJoinInfo, stream: NativeStream) {
-    if (info.mode !== 'mesh') throw new Error(pickText('Bản thử chỉ hỗ trợ cuộc gọi mesh.', 'This build only supports mesh calls.'));
+    if (info.mode !== 'mesh') throw new Error(socialCallMessages.t('call.err.generic'));
     const ws = socket;
-    if (!ws || !selfId) throw new Error(pickText('Đã mất kết nối báo hiệu.', 'Lost signaling connection.'));
+    if (!ws || !selfId) throw new Error(socialCallMessages.t('call.endedError'));
     const ice = await rest.getIceServers(id).catch(() => null);
     if (!isCurrent(call)) return;
     const descriptions = new Set<string>();
@@ -388,7 +386,7 @@ function createTrialCall(publish: (view: CallView) => void, target?: CallTarget)
         call.connectTimer = undefined;
         update({ status: 'connected', detail: null });
       } else if (participants.some((peer) => peer.state === 'unstable')) {
-        finish('error', pickText('Kết nối âm thanh không ổn định.', 'Audio connection is unstable.'));
+        finish('error', socialCallMessages.t('call.endedError'));
       }
     });
     mesh.on('stats', ({ relaySeconds }) => {
@@ -409,7 +407,7 @@ function createTrialCall(publish: (view: CallView) => void, target?: CallTarget)
   function timeConnection(call: Attempt) {
     clearTimeout(call.connectTimer);
     call.connectTimer = setTimeout(() => {
-      if (isCurrent(call)) finish('error', pickText('Hết thời gian kết nối âm thanh.', 'Audio connection timed out.'));
+      if (isCurrent(call)) finish('error', socialCallMessages.t('call.endedTimeout'));
     }, 25_000);
   }
 
@@ -422,7 +420,7 @@ function createTrialCall(publish: (view: CallView) => void, target?: CallTarget)
     active = call;
     update({
       status: 'calling',
-      detail: pickText('Đang gọi…', 'Calling…'),
+      detail: socialCallMessages.t('call.connecting'),
       peerName: friend?.name ?? null,
       muted: false,
       camOn: video,
