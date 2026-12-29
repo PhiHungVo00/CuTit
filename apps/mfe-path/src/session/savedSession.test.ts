@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { learnerStore } from '@vietlearning/state';
-import { BUNDLED, setContentSource, type ExerciseRef } from '@vietlearning/content';
+import { BUNDLED, DIALECT_DICTIONARY, HONORIFIC_PAIRS_20, setContentSource, type ExerciseRef } from '@vietlearning/content';
 import { startSession, answer } from './lessonSession';
 import { clearSession, fingerprint, loadSession, saveSession } from './savedSession';
 import { peekSaved } from './savedPeek';
@@ -15,10 +15,50 @@ afterEach(() => {
 });
 
 describe('phiên dở lưu trong máy', () => {
+  const fromServer = (bundle: typeof BUNDLED): typeof BUNDLED => {
+    const reverseKeys = (value: unknown): unknown => {
+      if (Array.isArray(value)) return value.map(reverseKeys);
+      if (value === null || typeof value !== 'object') return value;
+      return Object.fromEntries(
+        Object.entries(value).reverse().map(([key, item]) => [key, reverseKeys(item)]),
+      );
+    };
+
+    const copy = reverseKeys(bundle) as typeof BUNDLED;
+    const lists = ['words', 'sentences', 'letters', 'rimes', 'syllables', 'media', 'situations', 'stories', 'dialogues'] as const;
+    for (const list of lists) copy[list]?.reverse();
+    return copy;
+  };
+
   const saveHalf = () => {
     const state = answer(startSession(refs), { key: 'meaning:w1:vi-en', correct: true, skipped: false });
     saveSession('bai:x', { fp: fingerprint(refs), seedKey: 'x', state, answers: [] });
   };
+
+  it('nguồn đổi sang gói máy chủ cùng nội dung (khác thứ tự khóa và mục): vẫn đúng chỗ', () => {
+    saveHalf();
+    const server = fromServer(BUNDLED);
+    expect(JSON.stringify(server.words.find((w) => w.id === 'w1')))
+      .not.toBe(JSON.stringify(BUNDLED.words.find((w) => w.id === 'w1')));
+    setContentSource(server);
+    expect(loadSession('bai:x', refs)?.state.pos).toBe(1);
+  });
+
+  it('một ref trỏ hai từ: đảo thứ tự mục vẫn giữ dấu vân tay', () => {
+    const refs2 = [{ type: 'meaning', word: 'w1', dir: 'vi-en', extra: 'w2' } as unknown as ExerciseRef];
+    const before = fingerprint(refs2);
+    setContentSource(fromServer(BUNDLED));
+    expect(fingerprint(refs2)).toBe(before);
+  });
+
+  it('gói máy chủ có sửa một chữ trong từ: vẫn bắt đầu lại', () => {
+    saveHalf();
+    const changed = fromServer(BUNDLED);
+    const word = changed.words.find((w) => w.id === 'w2')!;
+    word.en = (word.en.startsWith('x') ? 'y' : 'x') + word.en.slice(1);
+    setContentSource(changed);
+    expect(loadSession('bai:x', refs)).toBeUndefined();
+  });
 
   it('mở lại đúng chỗ khi bộ câu và nội dung giữ nguyên', () => {
     saveHalf();
@@ -85,5 +125,26 @@ describe('phiên dở lưu trong máy', () => {
     expect(localStorage.getItem('cutit:phien-do:v1:bai:x')).toBeNull();
     setItem.mockRestore();
     clearSession('bai:x');
+  });
+
+  it('cặp xưng hô hoặc mục phương ngữ đã phát hành đổi/ngừng dùng thì bỏ phiên dở', () => {
+    const pRefs: ExerciseRef[] = [{ type: 'pronoun', pair: 'h10' }];
+    const dRefs: ExerciseRef[] = [{ type: 'dialect', entry: 'd3', region: 'south' }];
+    const h10 = HONORIFIC_PAIRS_20.find((p) => p.id === 'h10')!;
+    const d3 = DIALECT_DICTIONARY.find((e) => e.id === 'd3')!;
+
+    saveSession('bai:p', { fp: fingerprint(pRefs), seedKey: 'p', state: startSession(pRefs), answers: [] });
+    setContentSource({ ...BUNDLED, honorificPairs: [{ ...h10, speaker: 'mình' }] });
+    expect(loadSession('bai:p', pRefs)).toBeUndefined();
+
+    saveSession('bai:p2', { fp: fingerprint(pRefs), seedKey: 'p2', state: startSession(pRefs), answers: [] });
+    setContentSource({ ...BUNDLED, deprecatedLearnerIds: { honorificPairs: ['h10'] } });
+    expect(loadSession('bai:p2', pRefs)).toBeUndefined();
+
+    learnerStore.getState().setPreferences({ dialect: 'south' });
+    saveSession('bai:d', { fp: fingerprint(dRefs), seedKey: 'd', state: startSession(dRefs), answers: [] });
+    setContentSource({ ...BUNDLED, dialectEntries: [{ ...d3, south: 'khóm', reviewed: true }] });
+    expect(loadSession('bai:d', dRefs)).toBeUndefined();
+    learnerStore.getState().setPreferences({ dialect: 'north' });
   });
 });

@@ -1,7 +1,12 @@
 {
   "version": 0,
-  "publishedAt": "2026-12-20T11:57:03.184Z",
-  "contentHash": "571de17836df9f39c693cb9b934b193c14c4ccb1c78f809a2dc6177008c3b4cc",
-  "lessonMinBuilds": {},
+  "publishedAt": "2026-12-26T09:30:21.950Z",
+  "contentHash": "d146f5f0adc83710eb7f7e8cb24f21f0f99c606d53d9d25017a1546cb7faeb3e",
+  "lessonMinBuilds": {
+    "u0al7": 1000060,
+    "u0bl6": 1000060,
+    "u0cl11": 1000060,
+    "u0cl12": 1000060
+  },
   "testOutMinBuilds": {}
 }

@@ -1,6 +1,7 @@
 import { z } from 'zod';
+import { IsoDateTimeSchema, UrlSchema, UuidSchema } from './wire-formats.js';
 
-export const AgentUIBlockType = z.enum([
+export const LegacyAgentUIBlockType = z.enum([
   'pitch_visualizer',
   'honorific_card',
   'adaptive_drill',
@@ -8,11 +9,71 @@ export const AgentUIBlockType = z.enum([
   'dialect_switch'
 ]);
 
-export const AgentUIBlockSchema = z.object({
+export const InteractiveBlockType = z.enum(['quick_replies', 'quiz_choice']);
+export const AgentUIBlockType = z.enum([...LegacyAgentUIBlockType.options, ...InteractiveBlockType.options]);
+
+export type LegacyAgentUIBlockType = z.infer<typeof LegacyAgentUIBlockType>;
+export type InteractiveBlockType = z.infer<typeof InteractiveBlockType>;
+export type AgentUIBlockType = z.infer<typeof AgentUIBlockType>;
+
+const QuizOptionsSchema = z.array(z.string().trim().min(1).max(40)).min(2).max(4).refine(
+  (options) => new Set(options.map((option) => option.normalize('NFC'))).size === options.length,
+  { message: 'Các lựa chọn không được trùng nhau' }
+);
+
+export const QuickRepliesPayloadSchema = z.object({
+  replies: z.array(z.string().trim().min(1).max(60)).min(2).max(3).refine(
+    (replies) => new Set(replies.map((reply) => reply.normalize('NFC').toLowerCase())).size === replies.length,
+    { message: 'Các câu trả lời nhanh không được trùng nhau' }
+  )
+}).strict();
+
+const quizFields = {
+  prompt: z.string().min(1).max(120),
+  options: QuizOptionsSchema,
+  answerIndex: z.number().int().min(0)
+};
+
+const answerIndexInRange = (quiz: { answerIndex: number; options: string[] }) => quiz.answerIndex < quiz.options.length;
+const answerIndexIssue = { path: ['answerIndex'], message: 'Đáp án nằm ngoài danh sách lựa chọn' };
+
+export const QuizChoicePayloadSchema = z.object({
+  ...quizFields,
+  reason: z.string().min(1).max(160)
+}).strict().refine(answerIndexInRange, answerIndexIssue);
+
+const blockFields = { id: z.string(), title: z.string() };
+
+const LegacyAgentUIBlockSchema = z.object({
   id: z.string(),
-  type: AgentUIBlockType,
+  type: LegacyAgentUIBlockType,
   title: z.string(),
-  payload: z.record(z.any())
+  payload: z.record(z.string(), z.any())
+});
+
+const InteractiveBlockSchema = z.discriminatedUnion('type', [
+  z.object({ ...blockFields, type: z.literal('quick_replies'), payload: QuickRepliesPayloadSchema }),
+  z.object({ ...blockFields, type: z.literal('quiz_choice'), payload: QuizChoicePayloadSchema })
+]);
+
+export const AgentUIBlockSchema = z.union([LegacyAgentUIBlockSchema, InteractiveBlockSchema]);
+
+const actionFields = { blockId: z.string().min(1).max(64), action: z.literal('answer') };
+
+export const UiActionSchema = z.discriminatedUnion('blockType', [
+  z.object({ ...actionFields, blockType: z.literal('quick_replies') }).strict(),
+  z.object({
+    ...actionFields,
+    blockType: z.literal('quiz_choice'),
+    ...quizFields,
+    chosenIndex: z.number().int().min(0)
+  }).strict()
+]).superRefine((action, ctx) => {
+  if (action.blockType !== 'quiz_choice') return;
+  if (!answerIndexInRange(action)) ctx.addIssue({ code: 'custom', ...answerIndexIssue });
+  if (action.chosenIndex >= action.options.length) {
+    ctx.addIssue({ code: 'custom', path: ['chosenIndex'], message: 'Câu đã chọn nằm ngoài danh sách lựa chọn' });
+  }
 });
 
 /** Một lượt cũ gửi kèm để LLM có ngữ cảnh (client giữ tối đa 10 lượt gần nhất) */
@@ -23,7 +84,7 @@ export const ChatHistoryItemSchema = z.object({
 
 export const VoiceTurnRequestSchema = z
   .object({
-    sessionId: z.string().uuid(),
+    sessionId: UuidSchema,
     /** @deprecated Gửi âm thanh qua multipart ở /speech/transcribe rồi dùng userText; base64 tốn thêm ~33% dữ liệu */
     userAudioBase64: z.string().optional(),
     userText: z.string().trim().min(1).max(500).optional(),
@@ -42,17 +103,24 @@ export const VoiceTurnRequestSchema = z
     /** Ngôn ngữ giao diện của người học: lời giải thích lỗi viết bằng ngôn ngữ này (câu mẫu vẫn là tiếng Việt) */
     explanationLanguage: z.enum(['vi', 'en']).default('vi'),
     /** GĐ3: 'call' = gọi thoại — userText là bản chép lời giọng nói, gia sư trả lời văn nói ngắn */
-    mode: z.enum(['chat', 'call']).default('chat')
+    mode: z.enum(['chat', 'call']).default('chat'),
+    supportedBlocks: z.array(z.string().max(32)).max(16).transform((blocks) =>
+      [...new Set(blocks.filter((block): block is AgentUIBlockType => AgentUIBlockType.safeParse(block).success))]
+    ).optional(),
+    uiAction: UiActionSchema.optional()
   })
   .refine((b) => b.userText || b.userAudioBase64, { message: 'Cần userText hoặc userAudioBase64' });
 
 /** POST /chat/summarize: viết lại bản tóm tắt cuộc trò chuyện (không trừ lượt người dùng, tính vào trần chung) */
-export const ChatSummarizeRequestSchema = z.object({
-  sessionId: z.string().uuid(),
-  previousSummary: z.string().trim().max(600).optional(),
-  history: z.array(ChatHistoryItemSchema).min(1).max(20),
-  explanationLanguage: z.enum(['vi', 'en']).default('vi')
-});
+// Gateway kiểm tra request, client chỉ dùng kiểu. Rollup có thể bỏ cả khối dựng schema.
+export const ChatSummarizeRequestSchema = /* @__PURE__ */ (() =>
+  z.object({
+    sessionId: UuidSchema,
+    previousSummary: z.string().trim().max(600).optional(),
+    history: z.array(ChatHistoryItemSchema).min(1).max(20),
+    explanationLanguage: z.enum(['vi', 'en']).default('vi')
+  })
+)();
 export const ChatSummarizeResponseSchema = z.object({
   summary: z.string().trim().min(1).max(600),
   remaining: z.lazy(() => RemainingSchema).optional()
@@ -82,9 +150,9 @@ export const ChatEventSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('blocks'), blocks: z.array(AgentUIBlockSchema).max(4) }),
   z.object({
     type: z.literal('done'),
-    turnId: z.string().uuid(),
+    turnId: UuidSchema,
     reply: z.string(),
-    audioUrl: z.string().url().optional(),
+    audioUrl: UrlSchema.optional(),
     /** M7: chỉ số nhiệm vụ của kịch bản đã hoàn thành (tính đến lượt này, do Gateway/LLM chấm) */
     completedTasks: z.array(z.number().int().min(0).max(9)).default([]),
     /** true nếu câu trả lời do bộ giả lập sinh (chưa nối LLM thật) */
@@ -100,16 +168,19 @@ export const ChatEventSchema = z.discriminatedUnion('type', [
 ]);
 
 export const VoiceTurnResponseSchema = z.object({
-  turnId: z.string().uuid(),
+  turnId: UuidSchema,
   transcript: z.string(),
   correctedText: z.string().optional(),
   explanation: z.string().optional(),
-  audioUrl: z.string().url().optional(),
+  audioUrl: UrlSchema.optional(),
   uiBlocks: z.array(AgentUIBlockSchema).default([]),
   remaining: z.lazy(() => RemainingSchema).optional()
 });
 
 export type AgentUIBlock = z.infer<typeof AgentUIBlockSchema>;
+export type LegacyAgentUIBlock = z.infer<typeof LegacyAgentUIBlockSchema>;
+export type InteractiveBlock = z.infer<typeof InteractiveBlockSchema>;
+export type UiAction = z.infer<typeof UiActionSchema>;
 export type VoiceTurnRequest = z.infer<typeof VoiceTurnRequestSchema>;
 export type VoiceTurnResponse = z.infer<typeof VoiceTurnResponseSchema>;
 export type ChatSummarizeRequest = z.input<typeof ChatSummarizeRequestSchema>;
@@ -133,7 +204,7 @@ export const RemainingSchema = z.object({
 /** GĐ3: GET /v1/quota — hạn mức AI hôm nay (ngày theo giờ Việt Nam; resetAt = 00:00 giờ Việt Nam kế tiếp) */
 export const QuotaStatusSchema = z.object({
   day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-  resetAt: z.string().datetime(),
+  resetAt: IsoDateTimeSchema,
   turns: QuotaCounterSchema,
   llmTokens: QuotaCounterSchema,
   sttSeconds: QuotaCounterSchema
@@ -147,7 +218,7 @@ export const QuotaStatusSchema = z.object({
 export const QuotaExceededSchema = z.object({
   error: z.literal('quota_exceeded'),
   capability: z.enum(['turn', 'llm', 'stt', 'tts', 'vision']),
-  resetAt: z.string().datetime(),
+  resetAt: IsoDateTimeSchema,
   scope: z.literal('global').optional(),
   message: z.string().optional()
 });

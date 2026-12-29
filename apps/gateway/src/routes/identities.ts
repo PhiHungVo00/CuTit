@@ -9,6 +9,7 @@ import {
   IdentityListResponseSchema
 } from '@vietlearning/contracts/api';
 import type { RouteDeps } from '../app.js';
+import { forgetAccessSessions } from '../services/auth/accessSession.js';
 import type { Db } from '../db/client.js';
 import { parseOr400, respond } from '../lib/validate.js';
 import { requireUserId } from '../pipeline/RequestPipeline.js';
@@ -39,6 +40,10 @@ async function verifyGoogle(deps: RouteDeps, db: Db, body: { idToken: string; no
   const provider = deps.identity;
   if (!provider) {
     reply.status(503).send({ error: AuthErrorCode.providerUnavailable, message: 'Google sign-in is not configured' });
+    return { ok: false };
+  }
+  if (await deps.settings.paused('googleSignIn')) {
+    reply.status(503).send({ error: AuthErrorCode.providerUnavailable });
     return { ok: false };
   }
   let v: VerifiedIdentity;
@@ -81,6 +86,9 @@ export const identityAuthRoutes: FastifyPluginAsync<RouteDeps> = async (server, 
   // GET /v1/auth/nonce: nonce một lần (10 phút) cho Google — client đưa vào yêu cầu đăng nhập, Google ký vào ID token
   server.get('/nonce', async (_req, reply) => {
     reply.header('cache-control', 'no-store'); // giá trị một lần: không để PWA/proxy cache trả lại nonce đã dùng
+    if (await deps.settings.paused('googleSignIn')) {
+      return reply.status(503).send({ error: AuthErrorCode.providerUnavailable });
+    }
     return respond(AuthNonceResponseSchema, await issueNonce(await deps.db.get()));
   });
 
@@ -103,7 +111,7 @@ export const identityAuthRoutes: FastifyPluginAsync<RouteDeps> = async (server, 
   });
 };
 
-const IdParamsSchema = z.object({ id: z.string().uuid() });
+const IdParamsSchema = z.object({ id: z.guid() });
 
 export const identityRoutes: FastifyPluginAsync<RouteDeps> = async (server, deps) => {
   const { db, pipeline } = deps;
@@ -130,6 +138,7 @@ export const identityRoutes: FastifyPluginAsync<RouteDeps> = async (server, deps
           target: { createdAt: res.targetCreatedAt.toISOString(), hasProgress: true }
         });
       case 'switched':
+        forgetAccessSessions(d, res.removedGuestId);
         pipeline.forgetUser(res.removedGuestId); // access token của khách đã xóa bị từ chối ngay
         return signedIn(server, d, res.userId, now);
       case 'linked':
@@ -149,6 +158,7 @@ export const identityRoutes: FastifyPluginAsync<RouteDeps> = async (server, deps
     // 409 chứ không 401: api-client tự làm mới + gửi lại khi 401
     if (res.kind === 'invalid_ticket') return reply.status(409).send({ error: AuthErrorCode.mergeTicketInvalid });
     if (res.kind === 'target_pending_deletion') return reply.status(409).send({ error: AuthErrorCode.accountPendingDeletion });
+    forgetAccessSessions(d, userId);
     pipeline.forgetUser(userId); // access token của khách đã xóa bị từ chối ngay
     // DB đã commit. Chỉ dọn ảnh của khách; kho tệp lỗi thì job thử lại, vẫn trả phiên của đích.
     await drainBlobDeletions(d, deps.blob, avatarKeys(userId)).catch((err) => {

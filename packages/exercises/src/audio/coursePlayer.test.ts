@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const speak = vi.fn(async () => undefined);
 vi.mock('@vietlearning/native', () => ({ getDeviceSpeech: () => ({ speak, stop: async () => undefined }) }));
-vi.mock('@vietlearning/api-client', () => ({ gatewayBaseUrl: () => 'http://gw.test' }));
+vi.mock('@vietlearning/api-client/config', () => ({ gatewayBaseUrl: () => 'http://gw.test' }));
 
 import { isAudioBusy } from '@vietlearning/shared/audio/focus';
 import { _resetPacks, findAudioKey, playIntroPicture, playText, prefetchPack, SLOW_RATE, stopPlayback } from './coursePlayer';
@@ -63,6 +63,11 @@ describe('coursePlayer', () => {
     expect(rate).toBeCloseTo(0.85 * SLOW_RATE);
   });
 
+  it('báo khi không có tệp dựng sẵn và giọng máy không phát được', async () => {
+    speak.mockRejectedValueOnce(new Error('no-vietnamese-voice'));
+    expect(await playText('cân', 'north')).toBe(false);
+  });
+
   it('đọc chậm (🐢): tệp dựng sẵn phát playbackRate 0.75, giữ cao độ', async () => {
     fakeCaches();
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ items: { 'Xin chào': KEY } }))));
@@ -120,12 +125,48 @@ describe('coursePlayer báo điều phối âm thanh (nhạc nền phải dừng
     return seenBusy;
   };
 
+  it('hủy khi tệp truyện còn tải thì không phát tệp hoặc TTS', async () => {
+    await ready();
+    let finishCache!: (response: Response) => void;
+    const match = vi.fn(() => new Promise<Response>((resolve) => { finishCache = resolve; }));
+    vi.stubGlobal('caches', { open: async () => ({ match }) });
+    const seen = fakeAudio('ended');
+    const controller = new AbortController();
+    const playback = playText('Xin chào', 'north', { signal: controller.signal });
+    await vi.waitFor(() => expect(match).toHaveBeenCalled());
+    controller.abort();
+    finishCache(new Response('test bytes'));
+    await playback;
+    expect(seen).toEqual([]);
+    expect(speak).not.toHaveBeenCalled();
+  });
+
   it('nghe thay tranh: không mượn tệp cùng từ ở gói khác, không lùi về TTS', async () => {
     await ready();
     const seen = fakeAudio('ended');
     expect(await playIntroPicture('Xin chào', new AbortController().signal)).toBe(false);
     expect(seen).toEqual([]);
     expect(speak).not.toHaveBeenCalled();
+  });
+
+  it.each(['central', 'south'] as const)('nghe thay tranh: dùng gói đúng miền %s, không mượn gói Bắc', async (dialect) => {
+    const other = dialect === 'central' ? 'south' : 'central';
+    fakeCaches();
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      if (url.endsWith(`u0a-${dialect}.json`)) return Response.json({ items: { 'bò': KEY } });
+      if (url.endsWith(`u0c-${dialect}.json`)) return Response.json({ items: { 'cá': KEY } });
+      if (url.endsWith(`u0a-${other}.json`)) return Response.json({ items: { 'bà': KEY } });
+      return new Response(null, { status: 404 });
+    }));
+    await prefetchPack('u0a', dialect);
+    await prefetchPack('u0c', dialect);
+    vi.stubGlobal('crypto', { subtle: { digest: vi.fn(async () => new Uint8Array(32).fill(0xaa).buffer) } });
+    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: () => 'blob:cue', revokeObjectURL: () => undefined }));
+    const seen = fakeAudio('ended');
+    expect(await playIntroPicture('bò', new AbortController().signal, dialect)).toBe(true);
+    expect(await playIntroPicture('cá', new AbortController().signal, dialect)).toBe(true);
+    expect(await playIntroPicture('bò', new AbortController().signal, other)).toBe(false);
+    expect(seen).toEqual([true, true]);
   });
 
   it.each([
@@ -156,6 +197,28 @@ describe('coursePlayer báo điều phối âm thanh (nhạc nền phải dừng
       expect(speak).not.toHaveBeenCalled();
       expect(isAudioBusy()).toBe(false);
     });
+
+  it('nghe thay tranh: phát gói u0d miền Nam, không phát khi chọn miền khác', async () => {
+    fakeCaches();
+    const fetchPack = vi.fn(async () => Response.json({ items: { 'mèo': KEY } }));
+    vi.stubGlobal('fetch', fetchPack);
+    await prefetchPack('u0d', 'south');
+    const digest = vi.fn(async () => new Uint8Array(32).fill(0xaa).buffer);
+    vi.stubGlobal('crypto', { subtle: { digest } });
+    vi.stubGlobal('URL', Object.assign(class extends URL {}, {
+      createObjectURL: () => 'blob:cue',
+      revokeObjectURL: () => undefined,
+    }));
+    const seen = fakeAudio('ended');
+
+    expect(await playIntroPicture('mèo', new AbortController().signal, 'south')).toBe(true);
+    expect(await playIntroPicture('mèo', new AbortController().signal, 'north')).toBe(false);
+    expect(await playIntroPicture('mèo', new AbortController().signal, 'central')).toBe(false);
+    expect(seen).toEqual([true]);
+    expect(digest).toHaveBeenCalledTimes(1);
+    expect(fetchPack).toHaveBeenCalledTimes(1);
+    expect(speak).not.toHaveBeenCalled();
+  });
 
   it('tệp dựng sẵn: bận khi đang phát, hết bận khi phát xong', async () => {
     await ready();

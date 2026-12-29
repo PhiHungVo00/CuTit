@@ -48,13 +48,51 @@ describe('nhập bằng giọng nói', () => {
     vi.advanceTimersByTime(1200);
     await act(() => result.current.stop());
 
-    expect(onText).toHaveBeenCalledWith({ text: 'Chào cô', mock: false });
+    expect(onText).toHaveBeenCalledWith({ text: 'Chào cô' });
     const [path, opts] = request.mock.calls[0];
     expect(path).toBe('/v1/speech/transcribe');
     expect((opts.body as FormData).get('voiceConsent')).toBe(expected);
     const file = (opts.body as FormData).get('audio') as Blob;
     expect(file.type).toBe('audio/wav');
     expect(file.size).toBe(44 + 16000 * 2);
+    expect(result.current.status).toBe('idle');
+  });
+
+  it.each(['Xin chào bạn', '  '])('không điền chữ mẫu từ Gateway cũ (%j); có thể thử lại với kết quả thật', async (text) => {
+    vi.useFakeTimers({ toFake: ['performance', 'setTimeout', 'clearTimeout'] });
+    request.mockResolvedValueOnce({ text, confidence: 0, words: [], mock: true })
+      .mockResolvedValueOnce({ text: ' Chào cô ', confidence: 0.9, words: [], mock: false });
+    const onText = vi.fn();
+    const { result } = renderHook(() => useVoiceInput(onText, async () => fakeBridge()));
+    await act(() => result.current.start());
+    vi.advanceTimersByTime(1000);
+    await act(() => result.current.stop());
+    expect(onText).not.toHaveBeenCalled();
+    expect(result.current.error).toBe('failed');
+    expect(result.current.status).toBe('idle');
+
+    await act(() => result.current.start());
+    expect(result.current.error).toBeNull();
+    expect(result.current.status).toBe('recording');
+    vi.advanceTimersByTime(1000);
+    await act(() => result.current.stop());
+    expect(onText).toHaveBeenCalledExactlyOnceWith({ text: 'Chào cô' });
+    expect(result.current.status).toBe('idle');
+  });
+
+  it.each([
+    { reason: { kind: 'http', code: 'llm_busy' }, expected: 'failed' },
+    { reason: { kind: 'timeout' }, expected: 'network' }
+  ])('không gửi chữ khi Gateway lỗi $expected', async ({ reason, expected }) => {
+    vi.useFakeTimers({ toFake: ['performance', 'setTimeout', 'clearTimeout'] });
+    request.mockRejectedValueOnce(Object.assign(new Error('x'), reason));
+    const onText = vi.fn();
+    const { result } = renderHook(() => useVoiceInput(onText, async () => fakeBridge()));
+    await act(() => result.current.start());
+    vi.advanceTimersByTime(1000);
+    await act(() => result.current.stop());
+    expect(onText).not.toHaveBeenCalled();
+    expect(result.current.error).toBe(expected);
     expect(result.current.status).toBe('idle');
   });
 
@@ -72,19 +110,19 @@ describe('nhập bằng giọng nói', () => {
 
   it('tự dừng sau 15 giây', async () => {
     vi.useFakeTimers({ toFake: ['performance', 'setTimeout', 'clearTimeout'] });
-    request.mockResolvedValue({ text: 'xin chào', confidence: 1, words: [], mock: true });
+    request.mockResolvedValue({ text: 'xin chào', confidence: 1, words: [], mock: false });
     const onText = vi.fn();
     const { result } = renderHook(() => useVoiceInput(onText, async () => fakeBridge()));
     await act(() => result.current.start());
     await act(async () => {
       vi.advanceTimersByTime(15_000);
     });
-    await vi.waitFor(() => expect(onText).toHaveBeenCalledWith({ text: 'xin chào', mock: true }));
+    await vi.waitFor(() => expect(onText).toHaveBeenCalledWith({ text: 'xin chào' }));
   });
 
   it('autoStop (gọi thoại): nói rồi ngừng ~1.2 s => tự dừng và gửi; lượt 2 vẫn mở micro được', async () => {
     vi.useFakeTimers({ toFake: ['performance', 'setTimeout', 'clearTimeout'] });
-    request.mockResolvedValue({ text: 'Xin chào', confidence: 1, words: [], mock: true });
+    request.mockResolvedValue({ text: 'Xin chào', confidence: 1, words: [], mock: false });
     let level: ((rms: number) => void) | undefined;
     const make = () => {
       const b = fakeBridge();
@@ -101,6 +139,17 @@ describe('nhập bằng giọng nói', () => {
         await act(async () => level?.(rms));
       }
     };
+    // Gateway cũ trả chữ mẫu: không được tự gửi lượt giả vào cuộc gọi.
+    request.mockResolvedValueOnce({ text: 'Xin chào bạn', confidence: 0, words: [], mock: true });
+    await act(() => result.current.start());
+    expect(result.current.status).toBe('recording');
+    await speak(400, 0.002);
+    await speak(1000, 0.3);
+    await speak(1500, 0.002);
+    await vi.waitFor(() => expect(result.current.status).toBe('idle'));
+    expect(result.current.error).toBe('failed');
+    expect(onText).not.toHaveBeenCalled();
+
     for (let turn = 1; turn <= 2; turn++) {
       await act(() => result.current.start());
       expect(result.current.status).toBe('recording');
@@ -108,13 +157,15 @@ describe('nhập bằng giọng nói', () => {
       await speak(1000, 0.3);
       await speak(1500, 0.002);
       await vi.waitFor(() => expect(onText).toHaveBeenCalledTimes(turn));
+      expect(onText).toHaveBeenLastCalledWith({ text: 'Xin chào' });
       await vi.waitFor(() => expect(result.current.status).toBe('idle'));
+      expect(result.current.error).toBeNull();
     }
   });
 
   it('autoStop: khung âm thanh tới dồn một cục (máy chậm) vẫn dùng GIỜ ÂM THANH, không dùng giờ lúc nhận => vẫn nhận ra nói rồi ngừng', async () => {
     vi.useFakeTimers({ toFake: ['performance', 'setTimeout', 'clearTimeout'] });
-    request.mockResolvedValue({ text: 'Xin chào', confidence: 1, words: [], mock: true });
+    request.mockResolvedValue({ text: 'Xin chào', confidence: 1, words: [], mock: false });
     let level: ((rms: number, audioMs?: number) => void) | undefined;
     const b = fakeBridge();
     b.record.mockImplementation(async (cb?: (rms: number, audioMs?: number) => void) => {

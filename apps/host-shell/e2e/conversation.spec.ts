@@ -60,7 +60,7 @@ test.describe('GĐ3 Hội thoại AI', () => {
     // Tình huống cuối unit giờ là kịch bản không AI (tinh-huong.spec.ts); màn nhập vai AI vẫn mở được bằng đường dẫn cũ
     await page.goto('/');
     const unit1 = (await openChapters(page)).getByRole('button', { name: /^Chào hỏi & xưng hô/ });
-    await expect(unit1).toContainText('4 / 4 chặng');
+    await expect(unit1).toContainText('4 / 5 chặng');
     await page.keyboard.press('Escape');
     const xpBefore = Number(((await page.getByTestId('xp').textContent()) ?? '').replace(/\D/g, ''));
 
@@ -79,7 +79,7 @@ test.describe('GĐ3 Hội thoại AI', () => {
 
     await page.getByRole('button', { name: 'Hoàn thành! Xem tổng kết' }).click();
     await expect(page.getByRole('heading', { name: 'Tổng kết: 4/4 nhiệm vụ' })).toBeVisible();
-    await expect(page.getByText(/^Đã xong bài “Nhập vai: Gặp hàng xóm mới” · \+\d+ XP$/)).toBeVisible();
+    await expect(page.getByText(/^Đã xong bài “Nhập vai: Hàng xóm” · \+\d+ XP$/)).toBeVisible();
     await expect(page.getByRole('heading', { name: /^Từ mới \(\d+\)$/ })).toBeVisible();
     await page.getByRole('button', { name: '＋ Thêm vào ôn tập: tên' }).click();
     expect((await srsOf(page))['conv:word:tên']).toMatchObject({ front: 'tên' });
@@ -87,7 +87,7 @@ test.describe('GĐ3 Hội thoại AI', () => {
 
     await page.getByRole('link', { name: 'Về lộ trình' }).click();
     await openChapters(page);
-    await expect(unit1).toContainText('4 / 4 chặng');
+    await expect(unit1).toContainText('5 / 5 chặng');
     await page.keyboard.press('Escape');
     expect(Number(((await page.getByTestId('xp').textContent()) ?? '').replace(/\D/g, ''))).toBeGreaterThan(xpBefore);
     await expect(page.getByRole('link', { name: /^Học tiếp/ }).first()).toContainText('Số từ 1 đến 5');
@@ -116,7 +116,7 @@ test.describe('GĐ3 Hội thoại AI', () => {
     await expect(subs.getByText(/Bé Cu Tít đây/)).toHaveCount(1, { timeout: 20_000 });
     // lượt 2 tự bắt đầu sau khi đọc xong (không bấm gì)
     await expect(subs.getByText(/Bé Cu Tít đây/)).toHaveCount(2, { timeout: 30_000 });
-    await expect(page.getByTestId('turns-left')).toHaveText('Còn 28 lượt nói chuyện với AI hôm nay');
+    await expect(page.getByTestId('turns-left')).toContainText('Còn 28 lượt nói chuyện với AI hôm nay');
     expect(turns.slice(0, 2).map((x) => [x.mode, x.userText])).toEqual([
       ['call', 'Xin chào bạn'],
       ['call', 'Xin chào bạn']
@@ -124,7 +124,7 @@ test.describe('GĐ3 Hội thoại AI', () => {
     await assertMobileLayout(page);
 
     // phụ đề tắt được
-    await page.getByRole('button', { name: 'Phụ đề: bật' }).click();
+    await page.getByRole('button', { name: 'Phụ đề', exact: true }).click();
     await expect(page.getByText('Phụ đề đang tắt — thử nghe hiểu nhé!')).toBeVisible();
 
     await page.getByRole('button', { name: 'Gác máy' }).click();
@@ -193,6 +193,7 @@ test.describe('GĐ3 — giao diện tiếng Anh', () => {
     await page.getByRole('button', { name: 'Send', exact: true }).click();
     const subs = page.getByRole('log', { name: 'Subtitles' });
     await expect(subs.getByText(/Bé Cu Tít đây/)).toBeVisible({ timeout: 20_000 });
+    await page.getByRole('button', { name: 'More', exact: true }).click();
     await expect(page.getByRole('button', { name: 'Slow down' })).toBeVisible();
     await assertMobileLayout(page);
   });

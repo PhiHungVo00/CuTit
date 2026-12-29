@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { getCourse, getDialogues, dialogueForUnit, ROLEPLAY_SCENARIOS, HonorificInterpreter } from '../dist/index.js';
+import { getCourse, getDialogues, dialogueForUnit, getContentSource, setContentSource, ROLEPLAY_SCENARIOS, HonorificInterpreter } from '../dist/index.js';
 
 const isEnd = (n) => n === 'end-ok' || n === 'end-retry';
 
@@ -66,11 +66,19 @@ test('Tình huống: bản chụp A6 của nút khớp luật HonorificInterpret
   assert.ok(graded >= 3, 'ít nhất 3 nút chấm xưng hô');
 });
 
+test('Tình huống đã duyệt: cả ba hiện ở bản phát hành', () => {
+  for (const id of ['u1', 'u2', 'u3']) assert.equal(dialogueForUnit(id, { includeUnreviewed: false })?.id, `d-${id}`);
+});
+
 test('Tình huống chưa duyệt: bản phát hành không hiện, bản dev thì hiện', () => {
-  for (const u of getCourse().units.filter(({ group }) => group !== 'intro')) {
-    const d = getDialogues().find((x) => x.unit === u.id);
-    assert.equal(dialogueForUnit(u.id, { includeUnreviewed: true }), d);
-    assert.equal(dialogueForUnit(u.id, { includeUnreviewed: false }), d.reviewed ? d : undefined);
+  const bundled = getContentSource();
+  const draft = { ...bundled.dialogues[0], reviewed: false };
+  setContentSource({ ...bundled, dialogues: [draft] });
+  try {
+    assert.equal(dialogueForUnit(draft.unit, { includeUnreviewed: true }), draft);
+    assert.equal(dialogueForUnit(draft.unit, { includeUnreviewed: false }), undefined);
+  } finally {
+    setContentSource(bundled);
   }
   assert.equal(dialogueForUnit('khong-co', { includeUnreviewed: true }), undefined);
 });

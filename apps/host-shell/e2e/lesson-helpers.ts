@@ -184,3 +184,17 @@ export async function solveLesson(page: Page, s: Strings, memory = new Map<strin
   }
   throw new Error('bài học không kết thúc');
 }
+
+/** Tình huống unit 1: chọn lần lượt từng câu rồi bấm Tiếp (mọi lượt chọn đều hiện đúng/sai trước khi đi tiếp). */
+export async function answerDialogue(page: Page, choices: readonly string[]) {
+  for (const name of choices) {
+    await page.getByRole('button', { name }).click();
+    await page.getByRole('button', { name: 'Tiếp →' }).click();
+  }
+}
+
+/** Đi hết tình huống unit 1 bằng các câu đúng. */
+export async function finishUnit1Dialogue(page: Page) {
+  await answerDialogue(page, ['Cháu chào bác ạ!', 'Cháu tên là Mai ạ.', 'Bác có khỏe không ạ?', 'Cháu chào bác, tạm biệt bác ạ!']);
+  await expect(page.getByRole('heading', { name: 'Hoàn thành tình huống!' })).toBeVisible();
+}

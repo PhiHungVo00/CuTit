@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ChangeEvent, type ReactNode } from 'r
 import { Link } from 'react-router-dom';
 import { canOpenAppSettings, fileToJpegBase64, openAppSettings, toJpegBase64 } from '@vietlearning/native';
 import { learnerStore, useLearner } from '@vietlearning/state';
-import { Button, CuTit, Icon } from '@vietlearning/ui';
+import { CuTit, Icon, MediaConsent } from '@vietlearning/ui';
 import { CuPage, CuProp } from '@vietlearning/ui/cu';
 import '@vietlearning/ui/cu-learn.css';
 import '@vietlearning/ui/cu-lookup.css';
@@ -19,16 +19,18 @@ type Phase =
   | { kind: 'starting' }
   | { kind: 'live' }
   | { kind: 'analyzing'; preview: string }
-  | { kind: 'result'; preview: string; labels: Label[]; mock: boolean }
+  | { kind: 'result'; preview: string; labels: Label[] }
   | { kind: 'error'; message: string; preview?: string; settings?: boolean };
 
 const BASE = 0.85;
 const say = (text: string) => sayAt(text, BASE);
 
-async function labelImage(imageBase64: string): Promise<{ labels: Label[]; mock: boolean }> {
-  const [{ request }, { VisionLabelResponseSchema }] = await Promise.all([import('@vietlearning/api-client'), import('@vietlearning/contracts/api')]);
+async function labelImage(imageBase64: string): Promise<Label[]> {
+  const [{ request, GatewayRequestError }, { VisionLabelResponseSchema }] = await Promise.all([import('@vietlearning/api-client'), import('@vietlearning/contracts/api/endpoints')]);
   const r = await request('/v1/vision/label', { body: { imageBase64 }, schema: VisionLabelResponseSchema });
-  return { labels: r.items.map(({ vi, en }) => ({ vi, en })), mock: r.mock };
+  // Gateway cũ có thể trả nhãn mẫu: không đưa vào trạng thái nhận diện thật, dùng lỗi/thử lại sẵn có.
+  if (r.mock) throw new GatewayRequestError('unavailable', 'Vision unavailable', 503);
+  return r.items.map(({ vi, en }) => ({ vi, en }));
 }
 
 async function describeError(err: unknown): Promise<string> {
@@ -112,8 +114,8 @@ export function CameraPanel({ hero, idleArt }: { hero?: (analyzing: boolean) => 
     if (!learnerStore.getState().consents.camera) return setPhase({ kind: 'idle' });
     setPhase({ kind: 'analyzing', preview: image.previewUrl });
     try {
-      const r = await labelImage(image.base64);
-      if (alive.current) setPhase({ kind: 'result', preview: image.previewUrl, labels: r.labels, mock: r.mock });
+      const labels = await labelImage(image.base64);
+      if (alive.current) setPhase({ kind: 'result', preview: image.previewUrl, labels });
     } catch (err) {
       if (alive.current) setPhase({ kind: 'error', message: await describeError(err), preview: image.previewUrl });
     }
@@ -147,7 +149,11 @@ export function CameraPanel({ hero, idleArt }: { hero?: (analyzing: boolean) => 
     }
   };
 
-  const save = (l: Label) => learnerStore.getState().addCard({ itemRef: `vision:${l.vi.toLowerCase()}`, front: l.vi, back: l.en, source: 'vision' });
+  const save = (l: Label) => {
+    // Chỉ có nhãn đã nhận diện thật mới vào trạng thái result và có thể được lưu.
+    if (phase.kind !== 'result' || !phase.labels.includes(l)) return;
+    learnerStore.getState().addCard({ itemRef: `vision:${l.vi.toLowerCase()}`, front: l.vi, back: l.en, source: 'vision' });
+  };
   const preview = 'preview' in phase ? phase.preview : undefined;
 
   return (
@@ -200,38 +206,23 @@ export function CameraPanel({ hero, idleArt }: { hero?: (analyzing: boolean) => 
           )}
 
           {ask && (
-            <div ref={askRef} tabIndex={-1} role="dialog" aria-labelledby="ct-camera-consent" className="flex flex-col gap-2 rounded-xl border border-line-strong bg-surface-2 p-3">
-              <p id="ct-camera-consent" className="m-0 text-[15px] font-bold text-ink">
-                {t('consentTitle')}
-              </p>
-              <p className="m-0 text-sm text-ink-soft">{t('consentShort')}</p>
-              <details className="text-sm text-ink-soft">
-                <summary className="flex min-h-11 cursor-pointer items-center font-bold text-ink">{t('consentDetails')} <span aria-hidden="true">▾</span></summary>
-                <p className="m-0 pb-2">{t('consentBody')}</p>
-              </details>
-              <Link to="/quyen-rieng-tu" className="self-start text-sm font-bold text-ink underline">
-                {t('privacyPolicy')}
-              </Link>
-              <div className="sticky bottom-0 grid grid-cols-2 gap-2 bg-surface-2 pb-1 pt-2">
-                <Button variant="secondary" onClick={() => setAsk(null)}>
-                  {t('consentNo')}
-                </Button>
-                <Button
-                  onClick={() => {
-                    const next = ask;
-                    learnerStore.getState().giveConsent('camera');
-                    setAsk(null);
-                    if (next === 'camera') void startCamera();
-                    else fileRef.current?.click();
-                  }}
-                >
-                  {t('consentAgree')}
-                </Button>
-              </div>
-            </div>
+            <MediaConsent
+              ref={askRef}
+              titleId="ct-camera-consent"
+              copy={{ title: t('consentTitle'), summary: t('consentShort'), details: t('consentDetails'), cancel: t('consentNo'), agree: t('consentAgree') }}
+              text={t('consentBody')}
+              privacyLink={<Link to="/quyen-rieng-tu" className="self-start text-sm font-bold text-ink underline">{t('privacyPolicy')}</Link>}
+              onCancel={() => setAsk(null)}
+              onAgree={() => {
+                learnerStore.getState().giveConsent('camera');
+                setAsk(null);
+                if (ask === 'camera') void startCamera();
+                else fileRef.current?.click();
+              }}
+            />
           )}
 
-          <p className="caption">{t('privacy')}</p>
+          {!ask && <p className="caption">{t('privacy')}</p>}
 
           {phase.kind === 'analyzing' && (
             <p role="status" className="lookup-note">
@@ -256,7 +247,6 @@ export function CameraPanel({ hero, idleArt }: { hero?: (analyzing: boolean) => 
               <h2 id="ct-labels" aria-live="polite" style={{ fontSize: 20, margin: 0 }}>
                 {phase.labels.length ? t('found') : t('none')}
               </h2>
-              {phase.mock && <p className="lookup-note">{t('mock')}</p>}
               {phase.labels.length === 0 && (
                 <p role="status" className="lookup-note">
                   {t('emptyHint')}
