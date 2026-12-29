@@ -16,6 +16,8 @@ type Options = {
   pack?: string;
   slow?: boolean;
   baseRate?: number;
+  /** Màn tự báo tại chỗ khi không phát được, thay cho hộp báo chung. */
+  onUnavailable?: () => void;
 };
 
 type Playback = {
@@ -272,7 +274,9 @@ export async function playSample(input: string | readonly string[], options: Opt
       }
     }
   } catch {
-    if (live()) {
+    if (live() && options.onUnavailable) {
+      options.onUnavailable();
+    } else if (live()) {
       const en = getUiLanguage() === 'en';
       if (exactDialect) {
         appAlert(
