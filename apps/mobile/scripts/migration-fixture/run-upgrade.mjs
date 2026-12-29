@@ -88,7 +88,7 @@ function instrument(scenario,phase){
     let crash='';try{crash=adb('logcat','-b','crash','-d','-v','brief')}catch{}
     console.error(redact(crash).split(/\r?\n/).filter(line=>/AndroidRuntime|DEBUG/.test(line)).slice(0,60).map(line=>line.slice(0,400)).join('\n')||'No crash buffer');
     // App đứng ở màn nào và JS báo mã gì: chỉ thẻ của React Native và mã lý do cố định, không in dữ liệu.
-    let app='';try{app=adb('logcat','-d','-v','brief','ReactNativeJS:V','ReactNative:W','ReactHost:W','SoLoader:W','AndroidRuntime:E','TestRunner:W','*:S')}catch{}
+    let app='';try{app=adb('logcat','-d','-v','brief','ReactNativeJS:V','ReactNative:W','ReactHost:W','SoLoader:W','AndroidRuntime:E','CuTitLegacy:W','chromium:W','*:S')}catch{}
     console.error(redact(app).split(/\r?\n/).slice(-60).map(line=>line.slice(0,400)).join('\n')||'No app log');
     throw Error(`Fixture instrumentation assertions failed (${scenario}/${phase})`);
   }
