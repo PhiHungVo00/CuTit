@@ -157,7 +157,8 @@ class LegacyUpgradeFixtureTest {
                 view.settings.apply { javaScriptEnabled = true; domStorageEnabled = true; blockNetworkLoads = true; allowFileAccess = false; allowContentAccess = false }
                 view.webViewClient = object : WebViewClient() {
                     override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = true
-                    override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest) = WebResourceResponse("text/plain", "UTF-8", 403, "Blocked", emptyMap(), ByteArrayInputStream(ByteArray(0)))
+                    override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
+                        if (request.isForMainFrame && request.url.scheme == "data") null else WebResourceResponse("text/plain", "UTF-8", 403, "Blocked", emptyMap(), ByteArrayInputStream(ByteArray(0)))
                     override fun onPageFinished(view: WebView, url: String) {
                         val draftEquality = """
                             localStorage.getItem('cutit:phien-do:v1:bai:u0al1')===${JSONObject.quote(LESSON_DRAFT)} &&
