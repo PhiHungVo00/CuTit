@@ -34,6 +34,21 @@ const baNamImage = require('../assets/ba-nam.webp');
 const cutitHappy = require('../assets/cutit/cutit-an-mung.webp');
 const cutitCoach = require('../assets/cutit/cutit-dong-vien.webp');
 
+/** Chủ đề câu (dữ liệu tiếng Việt) => nhãn tiếng Anh, cùng bảng với `SentenceBuilderScreen.tsx` của web. */
+const TOPIC_EN: Record<string, string> = {
+  'Ăn uống': 'Food & drink',
+  'Học tập': 'Study',
+  'Thời tiết': 'Weather',
+  'Gia đình': 'Family',
+  'Chào hỏi': 'Greetings',
+  'Du lịch': 'Travel',
+  'Mua sắm': 'Shopping',
+  'Đường phố': 'Getting around',
+  'Thời gian': 'Time',
+  'Thể thao': 'Sport',
+  'Công việc': 'Work',
+};
+
 /** Khớp `shuffledIndices` trong `packages/exercises/src/sentence/useSentenceBuilder.ts`. */
 function shuffledIndices(
   item: Pick<SentenceBankItem, 'tokens' | 'accepted'>,
@@ -141,7 +156,7 @@ function SentenceExercise({
   return (
     <View style={styles.card}>
       <Text style={styles.eyebrow}>
-        {t('levelTag', { topic: item.topic.toUpperCase(), level: item.level }).toUpperCase()}
+        {t('levelTag', { topic: lang === 'en' ? TOPIC_EN[item.topic] ?? item.topic : item.topic, level: item.level }).toUpperCase()}
       </Text>
       <Text style={styles.question}>{item.translation}</Text>
       {!item.reviewed && <Text style={styles.eyebrow}>{t('unreviewed')}</Text>}
@@ -259,10 +274,11 @@ function SentenceExercise({
                 </Pressable>
                 <Pressable
                   accessibilityRole="button"
+                  accessibilityLabel={t('listenSlow')}
                   onPress={() => void playSample(sentence, { slow: true })}
                   style={styles.miniQuietBtn}
                 >
-                  <Text style={styles.miniQuietText}>{t('listenSlow')}</Text>
+                  <Text style={styles.miniQuietText}>🐢</Text>
                 </Pressable>
               </View>
             </View>

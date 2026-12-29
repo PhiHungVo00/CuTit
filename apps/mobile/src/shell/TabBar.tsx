@@ -7,6 +7,7 @@ import { shellMessages } from '../i18n/messages';
 import { useUiLanguage } from '../i18n';
 import { useUnreadBadge } from '../push/useUnreadBadge';
 import { theme } from '../theme';
+import { tourTarget } from './tourTargets';
 import { CuIcon, type CuIconId } from '../ui/CuIcon';
 
 export type TabId = 'hoc' | 'luyen-tap' | 'cu-tit' | 'ban-be' | 'ho-so';
@@ -30,10 +31,9 @@ export interface TabBarProps {
   active: TabId;
   onSelect: (tab: TabId) => void;
   bottomInset?: number;
-  highlightedTab?: TabId;
 }
 
-export function TabBar({ active, onSelect, bottomInset = 0, highlightedTab }: TabBarProps) {
+export function TabBar({ active, onSelect, bottomInset = 0 }: TabBarProps) {
   const t = shellMessages.useT();
   const lang = useUiLanguage();
   const feedbackUnread = useUnreadBadge('feedback', true, active === 'ho-so' ? 'profile' : undefined);
@@ -50,6 +50,7 @@ export function TabBar({ active, onSelect, bottomInset = 0, highlightedTab }: Ta
           return (
             <Pressable
               key={tab.id}
+              ref={tourTarget(`tab:${tab.id}`)}
               testID={tab.testID}
               // Native iOS không ánh xạ role tab sang trait tương tác; giữ selected trên nút.
               accessibilityRole={Platform.OS === 'ios' ? 'button' : 'tab'}
@@ -60,7 +61,6 @@ export function TabBar({ active, onSelect, bottomInset = 0, highlightedTab }: Ta
                 styles.navBtn,
                 isActive ? styles.navBtnActive : styles.navBtnInactive,
                 pressed && !isActive && styles.navBtnPressed,
-                highlightedTab === tab.id && styles.highlighted,
               ]}
             >
               <View style={styles.iconWrap}>
@@ -114,11 +114,6 @@ const styles = StyleSheet.create({
     borderColor: 'transparent',
   },
   navBtnPressed: {
-    backgroundColor: theme.colors.surface2,
-  },
-  highlighted: {
-    borderColor: theme.colors.gold,
-    borderWidth: 2,
     backgroundColor: theme.colors.surface2,
   },
   iconWrap: {
