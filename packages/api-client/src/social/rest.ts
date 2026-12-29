@@ -48,7 +48,9 @@ import {
   IceServersResponseSchema,
   type CallStart
 } from '@vietlearning/contracts/api/calls';
+import { FriendSuggestionListSchema } from '@vietlearning/contracts/api/friend-suggestions';
 import {
+  FriendRequestCreateResponseSchema,
   FriendRequestCreateSchema,
   FriendRequestListSchema,
   FriendQuestSchema,
@@ -105,12 +107,19 @@ function createSocialRestRaw(getOutboxToken?: RequestTokenProvider) {
     listFriends: (today?: string, signal?: AbortSignal) => json(`/v1/friends${qs({ today })}`, 'GET', FriendsResponseSchema, undefined, signal),
     sendFriendRequest(handle: string, signal?: AbortSignal) {
       const body = check(FriendRequestCreateSchema, { handle }, 'Tên bạn bè');
-      return act('/v1/friends/requests', 'POST', body, signal);
+      return json('/v1/friends/requests', 'POST', FriendRequestCreateResponseSchema, body, signal);
     },
     listFriendRequests: (signal?: AbortSignal) => json('/v1/friends/requests', 'GET', FriendRequestListSchema, undefined, signal),
     acceptFriendRequest: (id: string, signal?: AbortSignal) => act(`/v1/friends/requests/${enc(id)}/accept`, 'POST', undefined, signal),
     declineFriendRequest: (id: string, signal?: AbortSignal) => act(`/v1/friends/requests/${enc(id)}/decline`, 'POST', undefined, signal),
     setQuestActive: (friendshipId: string, questActive: boolean, signal?: AbortSignal) => act(`/v1/friends/${enc(friendshipId)}/quest-active`, 'POST', { questActive }, signal),
+
+    listFriendSuggestions: (signal?: AbortSignal) => json('/v1/friends/suggestions', 'GET', FriendSuggestionListSchema, undefined, signal),
+    inviteSuggestion: (id: string, signal?: AbortSignal) =>
+      json(`/v1/friends/suggestions/${enc(id)}/invite`, 'POST', FriendRequestCreateResponseSchema, undefined, signal),
+    dismissSuggestion: (id: string, signal?: AbortSignal) => act(`/v1/friends/suggestions/${enc(id)}`, 'DELETE', undefined, signal),
+    /** Gateway kiểm lại tên (DisplayNameSchema) và trả 400 nếu chưa hợp lệ */
+    setDisplayName: (displayName: string, signal?: AbortSignal) => act('/v1/friends/profile', 'PUT', { displayName }, signal),
 
     /** Mã mời (luồng bạn bè cũ): kết bạn ngay, dùng được cả với khách */
     acceptInvite: (code: string, signal?: AbortSignal) => json('/v1/friends/accept', 'POST', FriendQuestSchema, { code }, signal),

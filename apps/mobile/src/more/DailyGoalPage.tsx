@@ -24,6 +24,7 @@ import {
   requestStudyReminderPermission,
   syncStudyReminders,
 } from '../lesson/studyReminders';
+import { ChatIcon } from '../chat/ChatIcon';
 import { theme } from '../theme';
 import { CuIcon } from '../ui/CuIcon';
 import { DetailPage } from './DetailParts';
@@ -33,7 +34,7 @@ import {
   useDeviceSettings,
 } from './deviceSettings';
 import type { SubRouteProps } from './index';
-import { MoreIcon } from './MoreParts';
+import { MoreBackButton, MoreIcon } from './MoreParts';
 
 const pad2 = (n: number) => String(n).padStart(2, '0');
 const clampHour = (h: number) => Math.max(7, Math.min(21, Math.floor(h)));
@@ -109,9 +110,17 @@ interface BadgeStatusItem {
   earned: boolean;
 }
 
-export function DailyGoalPage({ onBack }: SubRouteProps) {
+/** `sheet`: phần trong bảng Thêm của lộ trình, bảng ngoài đã có tiêu đề và nút Đóng như web. */
+export function DailyGoalPage({ onBack, sheet }: SubRouteProps & { sheet?: boolean }) {
   const tp = pathFullMessages.useT();
   const ts = shellMessages.useT();
+
+  if (sheet) return <>
+    <MoreBackButton withArrowIcon label={tp('back')} onPress={onBack} />
+    <WeekCard />
+    <MotivationSection />
+    <GoalPanel />
+  </>;
 
   return (
     <DetailPage
@@ -531,7 +540,7 @@ function GoalPanel({ expanded = false }: { expanded?: boolean }) {
         onPress={() => setOpen(v => !v)}
         style={styles.goalSummary}
       >
-        <CuIcon id="gear" size={20} color={theme.colors.ink} />
+        <ChatIcon name="cai-dat" size={20} color={theme.colors.ink} />
         <Text style={styles.goalSummaryText}>{tp('goalSettings')}</Text>
       </Pressable>
       {open ? (

@@ -3,7 +3,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { GatewayRequestError, gatewayBaseUrl, request } from '@vietlearning/api-client';
 import { SynthesizeResponseSchema } from '@vietlearning/contracts/api/endpoints';
 import { acquireAudio } from '@vietlearning/shared/audio/focus';
-import { Alert, NativeModules } from 'react-native';
+import { NativeModules } from 'react-native';
+import { appAlert } from '../ui/appAlert';
 import { getUiLanguage } from '../i18n';
 import { getContentVersion } from '../content/source';
 import { session } from '../auth/session';
@@ -15,6 +16,8 @@ type Options = {
   pack?: string;
   slow?: boolean;
   baseRate?: number;
+  /** Màn tự báo tại chỗ khi không phát được, thay cho hộp báo chung. */
+  onUnavailable?: () => void;
 };
 
 type Playback = {
@@ -27,11 +30,11 @@ const native = NativeModules.CuTitPlayback as Playback | undefined;
 const preferenceKey = 'cutit_rn_speech_preferences';
 export const speechVoices = {
   north: [
-    { id: 'vi-VN-Standard-A', name: 'Giọng nữ Bắc (Hà Nội)' },
-    { id: 'vi-VN-Standard-B', name: 'Giọng nam Bắc (Hà Nội)' },
+    { id: 'vi-VN-Standard-A', name: 'Giọng Nữ Bắc (Hà Nội)' },
+    { id: 'vi-VN-Standard-B', name: 'Giọng Nam Bắc (Hà Nội)' },
   ],
-  central: [{ id: 'vi-VN-Standard-D', name: 'Giọng nữ Trung (Huế)' }],
-  south: [{ id: 'vi-VN-Standard-C', name: 'Giọng nữ Nam (Sài Gòn)' }],
+  central: [{ id: 'vi-VN-Standard-D', name: 'Giọng Nữ Trung (Huế)' }],
+  south: [{ id: 'vi-VN-Standard-C', name: 'Giọng Nữ Nam (Sài Gòn)' }],
 };
 
 export interface SpeechPreferences {
@@ -271,15 +274,17 @@ export async function playSample(input: string | readonly string[], options: Opt
       }
     }
   } catch {
-    if (live()) {
+    if (live() && options.onUnavailable) {
+      options.onUnavailable();
+    } else if (live()) {
       const en = getUiLanguage() === 'en';
       if (exactDialect) {
-        Alert.alert(
+        appAlert(
           en ? 'Regional audio unavailable' : 'Chưa có mẫu giọng miền này',
           en ? 'The matching regional audio is unavailable. Please try again later.' : 'Chưa phát được mẫu âm thanh đúng miền. Hãy thử lại sau.',
         );
       } else {
-        Alert.alert(
+        appAlert(
           en ? 'Could not play audio' : 'Chưa phát được âm thanh',
           en ? 'Try again or check Vietnamese voices on this device.' : 'Hãy thử lại hoặc kiểm tra giọng tiếng Việt trên thiết bị.',
         );

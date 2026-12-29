@@ -38,6 +38,8 @@ jest.mock('react-native', () => ({
 jest.mock('react-native-svg', () => ({
   __esModule: true,
   default: 'Svg',
+  Circle: 'Circle',
+  G: 'G',
   Line: 'Line',
   Path: 'Path',
 }));
@@ -272,6 +274,8 @@ describe('ChallengePanel', () => {
     await flush();
     expect(collectText(renderer)).toContain('CÙNG MINH');
     expect(collectText(renderer)).toContain('Xin chào');
+    expect(renderer.root.findByProps({ testID: 'quiz-progress' }).findAllByType('View' as never)[1].props.style)
+      .toContainEqual({ width: '20%' });
 
     await act(async () => findButtonByText(renderer, 'Rút lui').props.onPress());
     expect(collectText(renderer)).toContain('Chơi tiếp');
@@ -308,6 +312,7 @@ describe('ChallengePanel', () => {
     const text = collectText(renderer);
     expect(text).toContain('You won!');
     expect(text).toContain('You: 4/5 · Minh: 2/5');
+    expect(renderer.root.findByProps({ testID: 'challenge-result' }).findAllByType('Image' as never)).toHaveLength(1);
     await act(async () => renderer.unmount());
   });
 
@@ -577,7 +582,7 @@ describe('FriendsPanel gating', () => {
     jest.useRealTimers();
   });
 
-  it('chia sẻ mã mời mà không báo đã chép vào bộ nhớ tạm', async () => {
+  it('gửi link mời mà không báo đã chép vào bộ nhớ tạm', async () => {
     const { Share } = require('react-native');
     Share.share.mockClear();
     const api = {
@@ -599,13 +604,13 @@ describe('FriendsPanel gating', () => {
     });
     try {
       await flush();
-      const share = renderer.root.findAllByProps({ accessibilityLabel: 'Chia sẻ mã mời' })[0];
+      const share = renderer.root.findAllByProps({ accessibilityLabel: 'Gửi link mời' })[0];
       expect(share).toBeDefined();
       await act(async () => share.props.onPress());
-      expect(Share.share).toHaveBeenCalledWith({ message: 'ABCD-EFGH' });
+      expect(Share.share).toHaveBeenCalledWith({ message: expect.stringContaining('https://app.becutit.me/moi/ABCD-EFGH') });
       const text = collectText(renderer);
       expect(text).not.toContain('Đã chép');
-      expect(text).toContain('Chia sẻ mã mời');
+      expect(text).toContain('Gửi link mời');
     } finally {
       await act(async () => renderer.unmount());
     }

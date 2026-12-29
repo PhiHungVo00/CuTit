@@ -211,7 +211,7 @@ export function StudySettingsSubScreen({ onBack }: SubRouteProps) {
       if (id === 'vi-VN-Standard-C') return 'Southern female (Saigon)';
       if (id === 'vi-VN-Standard-D') return 'Central female (Huế)';
     }
-    return fallback.replace('nữ', 'Nữ').replace('nam', 'Nam');
+    return fallback;
   };
   const tryLabel = tl('tryVoice').replace(/^[^\p{L}\p{N}]+/u, '').trim();
 
