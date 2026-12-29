@@ -4,7 +4,7 @@
 - **Chủ dự án muốn:** kết bạn dễ hơn, có đề xuất như Facebook; làm cả web, app React Native và trang quản trị.
 
 ## Đã làm
-- **Gợi ý cho bạn** ở tab Bạn bè và màn Thêm bạn: bạn của bạn, người cùng nhóm học. Mỗi người có lý do ("2 bạn chung · Cùng nhóm …"), một nút Mời, một nút bỏ qua. Hiện 3 người, bấm Xem thêm ra tối đa 20.
+- **Gợi ý cho bạn** ở màn Thêm bạn và tab Bạn bè (sau danh sách bạn, theo luật 3 của QUY-TAC-MOBILE): bạn của bạn, người cùng nhóm học. Mỗi người có lý do ("2 bạn chung · Cùng nhóm …"), một nút Mời, một nút bỏ qua. Hiện 3 người, bấm Xem thêm ra tối đa 20.
 - **Lời mời đến** hiện ngay ở hai màn đó, chấp nhận tại chỗ (trước đây nằm sau hai lần bấm).
 - **Link mời**: tạo mã xong bấm Gửi link mời là mở bảng chia sẻ của máy, không có thì chép link `/moi/<mã>`. Người nhận chưa có tên hiển thị thì đặt ngay tại màn nhập mã.
 - Màn Thêm bạn hiện tên bạn bè của mình; hai người mời nhau thì báo đã là bạn.
@@ -12,8 +12,9 @@
 - **Quản trị**: công tắc "Gợi ý kết bạn" trong Bật/tắt và giới hạn, có hiệu lực cho web và app vì chặn ở Gateway.
 
 ## Luật ở Gateway (`services/social/suggestions.ts`)
-- Không gợi ý: người lạ, đã là bạn, chặn nhau (hai phía), đã có lời mời giữa hai người (trừ lời mời đã hủy), đã bỏ qua, từng hủy kết bạn, tắt "tìm thấy" hoặc tắt gợi ý, không qua `chatEligibility`.
-- Người tắt gợi ý cũng không làm cầu nối. Không trả tên người bạn chung, id người dùng hay tên bạn bè; `id` là mã mờ gắn với người xem.
+- Không gợi ý: người lạ, đã là bạn, chặn nhau (hai phía, kể cả sau khi bỏ chặn), đã có lời mời giữa hai người (trừ lời mời đã hủy), một trong hai đã bỏ qua hay hủy kết bạn người kia, tắt "tìm thấy" hoặc tắt gợi ý, không qua `chatEligibility`.
+- Cầu nối cũng phải qua cổng chat và bật gợi ý, nên khách không vô tình lộ ai là bạn của mình. Không trả tên người bạn chung, id người dùng hay tên bạn bè; `id` là mã mờ gắn với người xem.
+- Kết bạn bằng mã thì đóng luôn lời mời bằng tên còn chờ giữa hai người (lỗi cũ, nay lộ rõ vì lời mời hiện ở tab Bạn bè).
 - Mời qua gợi ý dùng chung hạn mức 20 lời mời/ngày và chung đường tạo lời mời với nhập tên.
 - API mới: `GET /v1/friends/suggestions`, `POST …/:id/invite`, `DELETE …/:id`.
 

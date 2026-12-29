@@ -39,15 +39,16 @@ describe('FriendsScreen', () => {
     await waitFor(() => expect(screen.queryByText('Có tin nhắn chưa đọc')).toBeNull());
   });
 
-  it('chỗ cắm lời mời và gợi ý nằm trước danh sách bạn; vừa có bạn mới thì tải lại danh sách', async () => {
+  it('lời mời ở trên cùng, gợi ý sau danh sách bạn và trước ô nhập mã; vừa có bạn mới thì tải lại danh sách', async () => {
     const a = api({});
     render(
       <MemoryRouter>
-        <FriendsScreen api={a} discovery={<p>Gợi ý từ Host</p>} />
+        <FriendsScreen api={a} requests={<p>Lời mời từ Host</p>} suggestions={<p>Gợi ý từ Host</p>} />
       </MemoryRouter>
     );
     const code = await screen.findByLabelText('Mã mời của bạn bè');
-    expect(screen.getByText('Gợi ý từ Host').compareDocumentPosition(code) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const order = [screen.getByText('Lời mời từ Host'), screen.getByRole('img', { name: 'Bé Cu Tít đang chào bạn' }), screen.getByText('Gợi ý từ Host'), code];
+    for (let i = 1; i < order.length; i++) expect(order[i - 1]!.compareDocumentPosition(order[i]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     window.dispatchEvent(new Event('becutit:friends-changed'));
     await waitFor(() => expect(a.list).toHaveBeenCalledTimes(2));
   });

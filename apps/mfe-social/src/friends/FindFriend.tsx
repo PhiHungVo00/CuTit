@@ -7,7 +7,7 @@ import { useT } from '../i18n';
 import { Gate } from '../privacy/Gate';
 import { isValidHandle, normalizeHandle } from '../privacy/HandleSetup';
 import { ScreenFrame, card, input, Notice, primaryBtn } from '../ui';
-import { FriendDiscovery, SuggestMeSwitch } from './Discovery';
+import { FriendDiscovery, friendsChanged, SuggestMeSwitch } from './Discovery';
 
 function Find({ client, me }: { client: SocialClient; me: SocialMe }) {
   const t = useT();
@@ -22,6 +22,7 @@ function Find({ client, me }: { client: SocialClient; me: SocialMe }) {
     try {
       const { status } = await client.rest.createFriendRequest(h);
       setHandle('');
+      if (status === 'accepted') friendsChanged('find');
       setMsg({ tone: 'info', text: t(status === 'accepted' ? 'find.matched' : 'find.sent') });
     } catch (e) {
       const c = errCode(e);
