@@ -56,10 +56,10 @@ def bia(b):
     dong('Hệ thống học tiếng Việt cho người nước ngoài cùng Bé Cu Tít', 15, '334155', True, 0, 14)
     dong('Micro frontend và giao diện thân thiện với AI agent', 13, '475569', False, 0, 80)
     dong('Môn học: Chuyên đề Mobile and Pervasive Computing (SE405.R11)', 11, '334155')
-    dong('Phiên bản 3.0, ngày 23/12/2026', 11, '334155')
-    dong('Đối chiếu với mã nguồn nhánh main, commit 242d674', 11, '334155', False, 0, 70)
+    dong('Phiên bản 3.1, ngày 29/12/2026', 11, '334155')
+    dong('Đối chiếu với mã nguồn nhánh main, commit 71f08a29', 11, '334155', False, 0, 70)
     b.ghi_chu('Bản này khác gì bản 2.0?',
-              'Bản 2.0 viết từ đầu dự án nên mô tả nhiều thứ dự định làm. Bản 3.0 mô tả những gì mã nguồn đang có. '
+              'Bản 2.0 viết từ đầu dự án nên mô tả nhiều thứ dự định làm. Bản 3.0 viết lại theo những gì mã nguồn đang có, bản 3.1 cập nhật tới ngày 29/12/2026. '
               'Phần nào chưa làm hoặc mới làm một phần đều được ghi rõ, và gom lại ở Mục 16.')
 
 
@@ -76,7 +76,7 @@ def m1(b):
         '**Giao diện thân thiện với AI agent.** AI không chỉ sinh chữ. AI chọn một loại thẻ có sẵn, ứng dụng dựng thẻ đó bằng thành phần của mình và dẫn người học tới đúng màn luyện tập (Mục 5.5 đến 5.7).')
     b.doan('MVVM và Clean Architecture là phần bổ trợ: MVVM sắp xếp mã bên trong từng phần giao diện (Mục 5.8), Clean Architecture sắp xếp mã ở máy chủ (Mục 6).')
     b.h2('1.3 Phạm vi')
-    b.y('**Có trong phạm vi:** 12 màn hình của đề bài, lộ trình bài học, bạn bè và nhắn tin, Gateway, cơ sở dữ liệu, trang quản trị, trang giới thiệu, app Android.',
+    b.y('**Có trong phạm vi:** 12 màn hình của đề bài, lộ trình bài học, bạn bè và nhắn tin, Gateway, cơ sở dữ liệu, trang quản trị, trang giới thiệu, app Android đóng gói bằng Capacitor.',
         '**Ngoài phạm vi:** huấn luyện mô hình AI, đưa lên Google Play và App Store, thu phí người dùng.')
 
 
@@ -86,7 +86,7 @@ def m2(b):
     b.bang(['Mã', 'Đề bài yêu cầu', 'Ứng dụng hiện có', 'Mức đáp ứng'], [
         ['R1', 'Đủ 12 màn hình', 'Đủ 12 màn, thêm lộ trình bài học và bạn bè (Mục 9)', '**Đạt.** Một vài API phụ còn trả dữ liệu mẫu (Mục 16)'],
         ['R2a', 'Micro frontend bằng React', '1 khung và 8 phần giao diện React, ráp lúc build, ranh giới do công cụ kiểm (Mục 5.1)', '**Đạt theo phương án dự phòng** của đề bài. Chưa phát hành riêng từng phần'],
-        ['R2b', 'Giao diện tương tác cho AI agent', 'AI trả thẻ có cấu trúc, app dựng thẻ bằng thành phần của mình (Mục 5.5)', '**Đạt một phần.** Thẻ dẫn tới màn luyện tập. Trả lời ngay trên thẻ đang được làm'],
+        ['R2b', 'Giao diện tương tác cho AI agent', 'AI trả thẻ có cấu trúc, app dựng thẻ bằng thành phần của mình (Mục 5.5)', '**Đạt.** Có thẻ dẫn tới màn luyện tập và thẻ trả lời ngay trong trò chuyện'],
         ['R3', 'Quy mô 5 thành viên', 'Phân vai ban đầu 5 vai, nhóm hiện có 4 người (Mục 14)', '**Đạt**'],
         ['R4', 'Hoàn thành trong 8 tuần', 'Tiến độ thật ghi trong nhật ký dự án (Mục 14)', 'Đủ 12 màn, còn hoàn thiện'],
         ['R5', 'Dịch vụ trực tuyến: máy chủ nhận yêu cầu, gọi API, trả kết quả', 'Gateway giữ khóa, kiểm quyền và hạn mức rồi mới gọi AI (Mục 6)', '**Đạt**, chạy một bản duy nhất'],
@@ -103,7 +103,7 @@ def m3(b):
         ['**2. App không giữ khóa**', 'Khóa nằm ở biến môi trường của Gateway. Luật `client-does-not-import-gateway` chặn mã máy chủ lọt vào app', ''],
         ['**3. Tự viết có kiểm soát**', 'Chỉ tám thuật toán A1 đến A8 (Mục 8)', ''],
         ['**4. Gọi theo năng lực**', 'Mã gọi `stt.transcribe`, `tts.synthesize`, `llm.generateJson`. Tên hãng chỉ xuất hiện ở `apps/gateway/src/providers`', 'Đổi hãng bằng biến môi trường'],
-        ['**5. Hợp đồng đi trước**', 'Mọi yêu cầu và phản hồi có lược đồ Zod trong `packages/contracts`, dùng chung cho app và Gateway', 'Không sinh OpenAPI, không dùng máy chủ giả. Khi chưa có khóa AI, Gateway tự trả lời mẫu và gắn nhãn'],
+        ['**5. Hợp đồng đi trước**', 'Mọi yêu cầu và phản hồi có lược đồ Zod trong `packages/contracts`, dùng chung cho app và Gateway', 'Không sinh OpenAPI, không dùng máy chủ giả. Khi chưa có khóa AI, Gateway báo bận, không trả câu trả lời giả'],
         ['**6. AI trả JSON có cấu trúc**', 'Kiểm bằng Zod ở Gateway, làm sạch lần hai ở app, không dựng HTML từ AI', 'Mục 5.6'],
         ['**7. Các phần độc lập**', 'Không phần nào được import phần khác, CI kiểm bằng dependency-cruiser', 'Độc lập về mã, chưa độc lập về phát hành (Mục 5.2)'],
     ], [22, 48, 30])
@@ -120,34 +120,36 @@ def m4(b):
            'App gửi câu nói, tối đa 10 lượt gần nhất và bản tóm tắt cuộc trò chuyện tới `/v1/chat/turn`.',
            'Gateway kiểm dữ liệu, giữ trước một lượt trong hạn mức, rồi mở luồng SSE và gửi ngay sự kiện `transcript`.',
            'Gateway chờ AI trả **trọn vẹn** một JSON, kiểm bằng Zod, rồi mới phát từng từ cho app.',
-           'App hiện câu trả lời, câu sửa lỗi và các thẻ AI. Khi gọi thoại, app đọc câu trả lời bằng giọng của thiết bị.')
+           'App hiện câu trả lời, câu sửa lỗi và các thẻ AI. Khi gọi thoại theo lượt, app đọc câu trả lời bằng giọng của thiết bị.')
     b.ghi_chu('Điểm cần nói đúng khi thuyết trình:',
               'chữ hiện dần là do Gateway phát lại từng từ sau khi đã có đủ câu trả lời, không phải AI truyền trực tiếp. '
               'Đổi lại, câu trả lời luôn được kiểm trước khi người học nhìn thấy. AI lỗi thì lượt được hoàn lại.')
     b.h2('4.3 Một mã nguồn cho web, PWA và Android')
     b.y('**Web và PWA:** `vite-plugin-pwa` lưu sẵn khung và các màn để mở được khi mất mạng. Dữ liệu từ `/v1/` không bị lưu đệm.',
         '**Android:** Capacitor 7 đóng gói đúng bản web đó. Phần gốc bổ sung cho cuộc gọi, thông báo và âm thanh nằm trong `apps/host-shell/android`.',
-        '**iOS:** đã có gói phụ thuộc và quy trình dựng, chưa chạy thử trên iPhone thật.')
+        '**iOS:** đã có gói phụ thuộc và quy trình dựng, chưa chạy thử trên iPhone thật.',
+        '**React Native:** nhóm đang viết lại app di động ở pull request #413. Phần này chưa có trên nhánh main nên báo cáo không mô tả.')
     b.h2('4.4 Công nghệ đang dùng')
     b.doan('Bảng chỉ liệt kê thư viện có trong `package.json` của kho mã.')
     w = lambda ten, url: f'[{ten}]({url})'
     b.bang(['Tầng', 'Công nghệ', 'Gói', 'Dùng để'], [
         ['Giao diện', w('React 18', 'https://react.dev/'), '`react`, `react-dom`', 'Dựng giao diện'],
-        ['', w('React Router 6', 'https://reactrouter.com/'), '`react-router-dom`', 'Chuyển màn bằng URL'],
+        ['', w('React Router 7', 'https://reactrouter.com/'), '`react-router-dom`', 'Chuyển màn bằng URL'],
         ['', w('Zustand 5', 'https://zustand.docs.pmnd.rs/'), '`zustand`', 'Kho trạng thái người học'],
         ['', w('Tailwind CSS 4', 'https://tailwindcss.com/docs'), '`tailwindcss`, `@tailwindcss/vite`', 'Kiểu dáng, kèm bộ biến màu riêng'],
         ['', w('Radix UI', 'https://www.radix-ui.com/primitives'), '`@radix-ui/react-dialog`', 'Bảng 20 cặp xưng hô'],
         ['', w('idb', 'https://github.com/jakearchibald/idb'), '`idb`', 'Lưu lịch sử trò chuyện trên máy'],
         ['', w('Comlink', 'https://github.com/GoogleChromeLabs/comlink'), '`comlink`', 'Gọi Web Worker phân tích cao độ'],
-        ['Đóng gói', w('Vite 5', 'https://vite.dev/guide/'), '`vite`, `vite-plugin-pwa`', 'Build, tách chunk, PWA'],
+        ['Đóng gói', w('Vite 6', 'https://vite.dev/guide/'), '`vite`, `vite-plugin-pwa`', 'Build, tách chunk, PWA'],
         ['', w('Capacitor 7', 'https://capacitorjs.com/docs'), '`@capacitor/core`, `@capacitor/android`', 'App Android'],
-        ['Gateway', w('Fastify 4', 'https://fastify.dev/docs/latest/'), '`fastify`, `@fastify/jwt`, `@fastify/rate-limit`, `@fastify/websocket`', 'Máy chủ API'],
-        ['', w('Zod 3', 'https://zod.dev/'), '`zod`', 'Hợp đồng dữ liệu'],
+        ['Gateway', w('Fastify 5', 'https://fastify.dev/docs/latest/'), '`fastify`, `@fastify/jwt`, `@fastify/rate-limit`, `@fastify/websocket`', 'Máy chủ API'],
+        ['', w('Zod 4', 'https://zod.dev/'), '`zod`', 'Hợp đồng dữ liệu'],
         ['Dữ liệu', w('Drizzle ORM', 'https://orm.drizzle.team/docs/overview'), '`drizzle-orm`, `drizzle-kit`', 'Truy vấn, đổi cấu trúc bảng'],
         ['', w('PostgreSQL', 'https://www.postgresql.org/docs/'), '`postgres`, `@electric-sql/pglite`', 'Bản thật trên Neon, bản nhúng khi thử'],
         ['', w('Kho kiểu S3', 'https://developers.cloudflare.com/r2/'), '`@aws-sdk/client-s3`', 'Tệp đính kèm, tùy chọn'],
         ['Kho mã', w('pnpm', 'https://pnpm.io/workspaces') + ', ' + w('Turborepo', 'https://turborepo.com/docs'), '`turbo`', 'Nhiều gói trong một kho'],
         ['', w('dependency-cruiser', 'https://github.com/sverweij/dependency-cruiser'), '`dependency-cruiser`', 'Kiểm ranh giới micro frontend'],
+        ['Theo dõi lỗi', w('Sentry', 'https://docs.sentry.io/'), '`@sentry/browser`, `@sentry/core`', 'Báo lỗi đã lọc dữ liệu cá nhân'],
         ['Kiểm thử', w('Vitest', 'https://vitest.dev/') + ', ' + w('Playwright', 'https://playwright.dev/'), '`vitest`, `@playwright/test`', 'Kiểm từng phần và kiểm cả luồng'],
         ['', w('axe-core', 'https://github.com/dequelabs/axe-core-npm'), '`@axe-core/playwright`', 'Kiểm trợ năng'],
     ], [13, 24, 35, 28])
@@ -162,7 +164,7 @@ def m4(b):
         ['Supabase, Cloud Run, Docker', 'Neon cho dữ liệu, một máy ảo nhỏ cho Gateway, Cloudflare Pages cho ba trang web'],
         ['Gemini 1.5, GPT-4o-mini, Azure Speech, Google Cloud Speech', 'Chuỗi nhà cung cấp cấu hình được, mặc định `gemini-3.5-flash-lite` (Mục 7)'],
         ['shadcn/ui, Lucide, Chart.js, pitch-detection', 'Thành phần, biểu tượng, biểu đồ và thuật toán cao độ tự viết'],
-        ['MSW, Prism, OpenAPI, Sentry, k6', 'Chưa có trong mã. Sentry nằm trong kế hoạch tháng 1/2027'],
+        ['MSW, Prism, OpenAPI, k6', 'Không có trong mã. Đo tải bằng kịch bản tự viết `apps/gateway/scripts/do-tai.mjs`'],
     ], [38, 62])
     b.h2('4.6 Mẫu thiết kế có thật trong mã')
     b.doan('Bản 2.0 liệt kê đủ 23 mẫu GoF. Khi đối chiếu, một số tệp không tồn tại nên bảng dưới chỉ giữ những mẫu tìm thấy trong mã và đang được dùng.')
@@ -236,60 +238,69 @@ import { ChatScreen } from '@vietlearning/mfe-conversation';""")
     b.h2('5.4 Các phần nói chuyện với nhau')
     b.y('**URL.** Cách chính. Thẻ AI trong màn trò chuyện mở màn xưng hô bằng đường dẫn `/xung-ho`.',
         '**Kho trạng thái chung** ở `packages/state`: hồ sơ, tùy chỉnh, thẻ ôn, tiến độ.',
-        '**Kênh sự kiện** `EventBus`: `content:updated` khi có bài mới, `cutit:thinking` khi AI đang nghĩ, `honorific:pair-selected` khi chọn cặp xưng hô.')
+        '**Kênh sự kiện** `EventBus`: `content:updated` khi có bài mới, `cutit:thinking` khi AI đang nghĩ, `honorific:pair-selected` khi chọn cặp xưng hô, `agent.ui.action` khi người học trả lời trên thẻ AI.')
     b.doan('Mỗi màn được bọc bởi `apps/host-shell/src/components/ScreenErrorBoundary.tsx`. Một màn hỏng thì chỉ màn đó hiện nút Thử lại và Báo lỗi, phần còn lại vẫn chạy. '
            'Hạn chế: dữ liệu đi trong `EventBus` chưa có kiểu chặt.')
 
     b.h2('5.5 Giao diện cho AI agent: AI chọn, ứng dụng dựng')
-    b.doan('AI không gửi HTML và không quyết định giao diện trông ra sao. AI chỉ nói muốn hiện loại thẻ nào, với tiêu đề và ghi chú gì. Ứng dụng tra bảng loại thẻ và tự dựng.')
-    b.hinh(ANH / 'so-do-the-ai.png', 'Hình 3. Đường đi của một thẻ AI, từ câu hỏi đến màn luyện tập.',
-           'Ba bước: Gateway hỏi AI, Gateway kiểm kết quả, app làm sạch và dựng thẻ')
-    b.bang(['Loại thẻ', 'Khi nào hữu ích', 'Bấm vào mở'], [
-        ['`honorific_card`', 'Người học chưa chắc cách xưng hô', '`/xung-ho`'],
-        ['`culture_pill`', 'Câu chuyện chạm tới phong tục', '`/van-hoa`'],
-        ['`pitch_visualizer`', 'Cần luyện thanh điệu', '`/phat-am`'],
-        ['`adaptive_drill`', 'Cần làm thêm bài tập', '`/luyen-tap`'],
-        ['`dialect_switch`', 'Từ khác nhau giữa ba miền', '`/phuong-ngu`'],
+    b.doan('AI không gửi HTML và không quyết định giao diện trông ra sao. AI chỉ nói muốn hiện loại thẻ nào và chữ gì trên đó. Ứng dụng tra bảng loại thẻ và tự dựng. '
+           'Có hai nhóm: năm thẻ **dẫn đường** mở một màn luyện tập, và hai thẻ **bấm được** để trả lời ngay trong cuộc trò chuyện.')
+    b.hinh(ANH / 'so-do-the-ai.png', 'Hình 3. Đường đi của một thẻ AI, từ câu hỏi đến lúc người học bấm.',
+           'Ba bước: Gateway hỏi AI, Gateway kiểm kết quả, app làm sạch và dựng thẻ, rồi người học mở màn hoặc trả lời trên thẻ')
+    b.bang(['Loại thẻ', 'Khi nào hữu ích', 'Bấm vào'], [
+        ['`quick_replies`', 'Gợi ý 2 đến 3 câu để người học nói tiếp', 'Gửi câu đó cho AI'],
+        ['`quiz_choice`', 'Hỏi nhanh một câu 2 đến 4 lựa chọn', 'Hiện đúng hay sai, rồi AI nói tiếp'],
+        ['`honorific_card`', 'Người học chưa chắc cách xưng hô', 'Mở `/xung-ho`'],
+        ['`culture_pill`', 'Câu chuyện chạm tới phong tục', 'Mở `/van-hoa`'],
+        ['`pitch_visualizer`', 'Cần luyện thanh điệu', 'Mở `/phat-am`'],
+        ['`adaptive_drill`', 'Cần làm thêm bài tập', 'Mở `/luyen-tap`'],
+        ['`dialect_switch`', 'Từ khác nhau giữa ba miền', 'Mở `/phuong-ngu`'],
     ], [28, 44, 28])
-    b.ma("""// packages/contracts/src/api/chat.ts: hợp đồng của một thẻ
-export const AgentUIBlockSchema = z.object({
-  id: z.string(),
-  type: AgentUIBlockType,      // chỉ nhận 5 loại ở bảng trên
-  title: z.string(),
-  payload: z.record(z.any())   // nội dung còn lỏng, app làm sạch thêm một lần
-});
+    b.ma("""// packages/contracts/src/api/chat.ts: hợp đồng của thẻ (rút gọn)
+export const InteractiveBlockType = z.enum(['quick_replies', 'quiz_choice']);
 
-// apps/mfe-conversation/src/chat/AgentBlockView.tsx: bảng tra loại thẻ (rút gọn)
-const META = {
-  honorific_card: { icon: 'ban-be', to: '/xung-ho', field: 'note' },
-  culture_pill:   { icon: 'hoc',    to: '/van-hoa', field: 'tip' },
-  // ...
+const InteractiveBlockSchema = z.discriminatedUnion('type', [
+  z.object({ ...blockFields, type: z.literal('quick_replies'), payload: QuickRepliesPayloadSchema }),
+  z.object({ ...blockFields, type: z.literal('quiz_choice'), payload: QuizChoicePayloadSchema })
+]);
+export const AgentUIBlockSchema = z.union([LegacyAgentUIBlockSchema, InteractiveBlockSchema]);
+
+// apps/mfe-conversation/src/chat/InteractiveBlockView.tsx: người học bấm trả lời (rút gọn)
+const answer = (text: string, uiAction: UiAction) => {
+  if (sent.current) return;    // mỗi thẻ chỉ trả lời một lần
+  sent.current = true;
+  EventBus.getInstance().emit('agent.ui.action', { /* ... */ });
+  chat.send(text, { uiAction });
 };""")
-    b.hinh(ANH / 'anh/the-ai.png', 'Hình 4. Hai thẻ dưới câu trả lời. Ảnh chụp ở chế độ gia sư giả lập nên app hiện nhãn "Trả lời mẫu".',
+    b.doan('Câu trả lời trên thẻ quay về AI như một lượt trò chuyện mới, kèm trường `uiAction` cho biết người học vừa chọn gì. '
+           'Gateway đưa phần này vào ngữ cảnh dưới dạng dữ liệu, không phải mệnh lệnh (`apps/gateway/src/services/chat/interactiveBlocks.ts`). '
+           'Bản app cũ chưa hiểu hai loại thẻ này thì Gateway không gửi, nhờ app khai báo `supportedBlocks`.')
+    b.hinh(ANH / 'anh/the-ai.png', 'Hình 4. Hai thẻ dưới câu trả lời. Ảnh chụp ngày 23/12 với gia sư giả lập, nên có nhãn "Trả lời mẫu". Bản hiện tại không còn trả lời mẫu.',
            'Màn trò chuyện có thẻ Xưng hô cho đúng và thẻ Văn hóa chào hỏi', 5.6)
+    b.hinh(ANH / 'anh/the-bam-duoc.png', 'Hình 5. Hai thẻ bấm được: câu gợi ý để gửi, và câu trắc nghiệm trước khi chọn, khi trả lời đúng, khi trả lời sai.',
+           'Bốn trạng thái của thẻ gợi ý trả lời và thẻ trắc nghiệm', 13)
     b.h2('5.6 Vì sao thẻ AI an toàn')
     b.bang(['Lớp', 'Việc làm'], [
-        ['Gateway', 'Zod chỉ nhận 5 loại thẻ, tiêu đề tối đa 80 ký tự, ghi chú tối đa 300 ký tự. Gửi tối đa 2 thẻ mỗi lượt, không gửi thẻ khi nhập vai'],
+        ['Gateway', 'Zod chỉ nhận 7 loại thẻ, tiêu đề tối đa 80 ký tự, ghi chú tối đa 300 ký tự. Mỗi lượt gửi tối đa 2 thẻ dẫn đường và 1 thẻ bấm được, không gửi thẻ khi nhập vai'],
         ['App', '`sanitizeAgentBlocks` bỏ khóa nguy hiểm như `innerHTML` và `onclick`, chỉ cho URL http hoặc https, giới hạn độ sâu và độ dài, tối đa 4 thẻ'],
-        ['Khi dựng', 'Thẻ chỉ có chữ. Đường dẫn cố định trong mã, không lấy từ AI. Vì vậy AI bị lừa cũng không dẫn người học ra trang lạ'],
+        ['Khi dựng', 'Thẻ chỉ có chữ và nút của ứng dụng. Đường dẫn cố định trong mã, không lấy từ AI. Vì vậy AI bị lừa cũng không dẫn người học ra trang lạ'],
         ['Khi hỏng', 'Thẻ sai mẫu bị bỏ, câu trả lời vẫn hiện'],
     ], [16, 84])
     b.h2('5.7 Trải nghiệm quanh AI')
     b.y('**Biết AI đang làm gì:** Cu Tít hiện trạng thái đang nghĩ, chữ hiện dần, có thể hủy lượt.',
         '**Biết giới hạn:** app hiện số lượt còn lại hôm nay. Hết lượt và AI bận là hai thông báo khác nhau.',
-        '**Không giả làm AI thật:** câu trả lời mẫu luôn có nhãn. AI đã cấu hình mà lỗi thì app báo bận, không trả lời mẫu thay.',
+        '**Không giả làm AI thật:** AI chưa cấu hình hoặc đang lỗi thì app báo bận và không trừ lượt, không trả lời mẫu thay. Lời giải thích soạn sẵn và lượt nói chưa chấm được đều có nhãn.',
         '**Sửa được lỗi:** tin gửi hỏng vẫn còn, có nút gửi lại. Câu sửa lỗi gắn vào đúng tin của người học.',
         '**Người học chủ động:** chọn mức sửa lỗi, nhân vật, phương ngữ và ngôn ngữ giải thích. App hỏi đồng ý trước khi gửi nội dung cho AI.')
     b.h3('So với chuẩn mở A2UI')
     b.doan('Google công bố [A2UI 1.0](https://developers.googleblog.com/en/a2ui-1-0-generative-ui) ngày 11/11/2026 cho cùng bài toán: agent mô tả thứ cần hiện, mỗi ứng dụng tự vẽ bằng thành phần của mình. '
            'Ứng dụng không cài A2UI, nhưng đi cùng hướng.')
     b.bang(['', 'Ứng dụng này', 'A2UI 1.0'], [
-        ['Ai vẽ giao diện', 'App, theo bảng 5 loại thẻ', 'App, theo thành phần đã đăng ký'],
+        ['Ai vẽ giao diện', 'App, theo bảng 7 loại thẻ', 'App, theo thành phần đã đăng ký'],
         ['AI được sắp xếp gì', 'Chọn loại thẻ và chữ', 'Đặt và cấu hình nhiều thành phần'],
-        ['Người dùng tác động ngược lại', 'Mở màn luyện tập. Trả lời trên thẻ **đang làm**', 'Có gọi hàm hai chiều'],
+        ['Người dùng tác động ngược lại', 'Trả lời trên thẻ, câu trả lời quay về AI. Hoặc mở màn luyện tập', 'Có gọi hàm hai chiều'],
         ['Phù hợp khi', 'Một ứng dụng, ít loại thẻ, cần kiểm chặt', 'Nhiều ứng dụng và nhiều agent dùng chung'],
     ], [26, 37, 37])
-    b.ghi_chu('Đang làm, chưa có trên main:', 'người học trả lời ngay trên thẻ và câu trả lời quay về AI. Khi phần này được gộp, Mục 5.5 và Hình 3 cần cập nhật.', 'FEF2F2', 'B91C1C')
 
     b.h2('5.8 MVVM bên trong một phần giao diện')
     b.doan('Micro frontend chia ứng dụng theo chức năng. MVVM chia mã bên trong một chức năng theo vai trò. Hai cách không thay thế nhau.')
@@ -332,7 +343,7 @@ export interface SttProvider {
   transcribe(audio: SttAudio): Promise<SttResult>;
 }""")
     b.doan('Nhờ vậy, đổi thứ tự nhà cung cấp nghe chỉ cần sửa biến `STT_CHAIN`, và bài kiểm thử có thể đưa vào một nhà cung cấp giả.')
-    b.ghi_chu('Chỗ chưa sạch:', '11 tệp route vẫn truy vấn cơ sở dữ liệu trực tiếp thay vì qua lớp nghiệp vụ, và bốn vùng (tài khoản, nhắn tin, bạn bè, học tập) còn phụ thuộc vòng lẫn nhau. Hai việc này xếp sau ngày 20/01/2027.')
+    b.ghi_chu('Chỗ chưa sạch:', '15 tệp route vẫn truy vấn cơ sở dữ liệu trực tiếp thay vì qua lớp nghiệp vụ, và bảy mô-đun (tài khoản, nhắn tin, bạn bè, cuộc gọi, học tập, nội dung, quản trị) còn phụ thuộc vòng lẫn nhau. Hai việc này xếp sau ngày 20/01/2027.')
     b.h2('6.3 Modular monolith, và vì sao không tách microservices')
     b.doan('Gateway là **một** chương trình, phát hành một lần, dùng một cơ sở dữ liệu, nhưng mã chia thành các mô-đun theo chức năng trong `apps/gateway/src/services`. Tên đúng của kiểu này là modular monolith.')
     b.bang(['Điều kiện thực tế', 'Nếu tách microservices'], [
@@ -362,16 +373,17 @@ export interface SttProvider {
     b.h2('6.6 Vận hành')
     b.y('Ba trang web nằm ở Cloudflare Pages. Gateway bản thử nghiệm chạy một bản trên máy ảo nhỏ, đứng sau Cloudflare Tunnel. Dữ liệu ở Neon.',
         'Gộp vào main và CI xanh thì `.github/workflows/phat-hanh.yml` tự đăng web và APK. Gateway cập nhật bằng tay.',
-        '`/healthz` hiện chỉ cho biết chương trình còn chạy, chưa kiểm cơ sở dữ liệu.')
+        '`/healthz` cho biết chương trình còn chạy, `/healthz/db` kiểm cả cơ sở dữ liệu. `.github/workflows/canh-sap.yml` gọi định kỳ và báo qua email khi hỏng.',
+        'Lỗi của máy chủ, web và APK gửi về Sentry sau khi lọc dữ liệu cá nhân. Cách đặt ở `docs/van-hanh/THEO-DOI-LOI-HAN-MUC.md`.')
 
 
 def m7(b):
     b.h1(MUC[6], trang_moi=False)
     b.doan('Ứng dụng không gắn với một hãng. Mỗi năng lực có một chuỗi nguồn, thử từ trái sang phải.')
     b.bang(['Năng lực', 'Biến cấu hình', 'Nguồn có sẵn trong mã', 'Khi không có khóa'], [
-        ['Trả lời', '`LLM_CHAIN`', 'Gemini, Groq, OpenRouter, Cloudflare, Nous, hoặc API kiểu OpenAI bất kỳ', 'Trả lời mẫu, có nhãn'],
-        ['Nhìn ảnh', '`VISION_CHAIN`', 'Gemini, Groq, OpenRouter', 'Dữ liệu mẫu, có nhãn'],
-        ['Nghe', '`STT_CHAIN`, `STT_CHAIN_CONSENT4`', '`gemini-transcribe-1`, Gemini, Whisper qua Groq', 'Không chấm, có nhãn'],
+        ['Trả lời', '`LLM_CHAIN`', 'Gemini, Groq, OpenRouter, Cloudflare, Nous, hoặc API kiểu OpenAI bất kỳ', 'Báo bận, không trừ lượt'],
+        ['Nhìn ảnh', '`VISION_CHAIN`', 'Gemini, Groq, OpenRouter', 'Báo lỗi, không tạo nhãn giả'],
+        ['Nghe', '`STT_CHAIN`, `STT_CHAIN_CONSENT4`', '`gemini-transcribe-1`, Gemini, Whisper qua Groq', 'Chép lời: báo bận. Chấm nói: không chấm, có nhãn'],
         ['Đọc', '`TTS_PROVIDER`', 'Mặc định tắt. App dùng giọng của thiết bị và âm thanh dựng sẵn ba miền', 'Như mặc định'],
     ], [14, 24, 40, 22])
     b.h2('7.1 Khi một nguồn lỗi')
@@ -425,15 +437,15 @@ def m9(b):
         ['M12', 'Tùy chỉnh', '`/cai-dat`', 'Giọng, tốc độ, phương ngữ, mức sửa lỗi, nhân vật'],
     ], [7, 21, 18, 54])
     b.h2('9.2 Phần làm thêm')
-    b.y('**Lộ trình bài học** (`/`): 5 chương gồm Nguyên âm, Phụ âm, Chào hỏi và xưng hô, Số đếm và mua bán, Gọi món và hỏi đường.',
-        '**Bạn bè** (`/ban-be`): kết bạn, nhắn tin, nhóm, gọi thoại và gọi video.',
+    b.y('**Lộ trình bài học** (`/`): 10 chương. Bảy chương nhập môn dạy nguyên âm, dấu thanh, phụ âm và bốn nhóm vần. Ba chương giao tiếp là Chào hỏi và xưng hô, Số đếm và mua bán, Gọi món và hỏi đường.',
+        '**Bạn bè** (`/ban-be`): kết bạn, nhắn tin, nhóm, gọi thoại, gọi video, thử thách 1-1 và sự kiện nhóm.',
         '**Trang quản trị** (`apps/admin`): soạn bài, phát hành nội dung, xử lý góp ý và báo cáo.',
         '**Trang giới thiệu** (`apps/landing`): giới thiệu và tải APK.')
 
 
 def m10(b):
-    b.h1(MUC[9])
-    b.doan('Lược đồ ở `packages/contracts/src/db/schema.ts` có 67 bảng. Thay đổi cấu trúc đi qua 26 tệp đánh số trong `apps/gateway/drizzle`. Bảng dưới gom theo nhóm.')
+    b.h1(MUC[9], trang_moi=False)
+    b.doan('Lược đồ ở `packages/contracts/src/db/schema.ts` có 70 bảng. Thay đổi cấu trúc đi qua 33 tệp đánh số trong `apps/gateway/drizzle`. Bảng dưới gom theo nhóm.')
     b.bang(['Nhóm', 'Bảng tiêu biểu', 'Giữ gì'], [
         ['Tài khoản', '`users`, `preferences`, `refresh_tokens`, `consents`', 'Hồ sơ học, tùy chỉnh, phiên đăng nhập, sự đồng ý'],
         ['Học tập', '`attempts`, `srs_cards`, `lesson_progress`, `xp_events`, `placement_sessions`', 'Lượt làm bài, thẻ ôn, tiến độ'],
@@ -464,12 +476,13 @@ def m11(b):
         'Trang quản trị tách riêng, cần mật khẩu và mã TOTP, có nhật ký thao tác.',
         'CORS chỉ nhận danh sách nguồn đã khai báo, không nhận dấu sao.',
         'Tệp gửi lên bị giới hạn kích thước, ảnh được kiểm đúng định dạng.',
-        '**Chưa có:** chính sách nội dung (CSP) cho web. Việc này nằm trong kế hoạch sau 20/01/2027.')
+        'Web app và trang quản trị có chính sách nội dung (CSP): trình duyệt chỉ chạy mã của chính ứng dụng (`apps/host-shell/scripts/csp.mjs`).')
     b.h2('11.2 Quyền riêng tư')
     b.y('App hỏi đồng ý trước khi ghi âm và trước khi gửi nội dung cho AI. Khi đổi nhà cung cấp nghe, app hỏi lại.',
         'Gateway không lưu bản ghi âm luyện nói. Âm thanh được gửi cho nhà cung cấp AI để chép lời.',
         'Gói AI miễn phí có thể dùng nội dung để cải thiện sản phẩm của họ. Màn xin đồng ý ghi rõ điều này.',
-        'Người học xóa được tài khoản: chờ 30 ngày để đổi ý, hoặc xóa ngay.')
+        'Người học xóa được tài khoản: chờ 30 ngày để đổi ý, hoặc xóa ngay.',
+        'Người học tải được dữ liệu của chính mình (`apps/gateway/src/routes/meExport.ts`).')
     b.h2('11.3 Kiểm soát chi phí AI')
     b.bang(['Mức dùng mỗi ngày (mặc định)', 'Một người', 'Cả ứng dụng'], [
         ['Lượt trò chuyện', '60, khách được một nửa', '2.000'],
@@ -485,7 +498,7 @@ def m12(b):
     b.h1(MUC[11], trang_moi=False)
     b.doan('Cột "Kiểm thế nào" cho biết mục tiêu có được máy kiểm hay không. Mục nào chưa đo thì ghi chưa đo.')
     b.bang(['Hạng mục', 'Mục tiêu', 'Kiểm thế nào'], [
-        ['JavaScript tải đầu', 'Tối đa 67,5 kB sau nén', 'CI chặn khi vượt, `apps/host-shell/.size-limit.cjs`'],
+        ['JavaScript tải đầu', 'Tối đa 73,4 kB sau nén', 'CI chặn khi vượt, `apps/host-shell/.size-limit.cjs`'],
         ['CSS tải đầu', 'Tối đa 12,2 kB sau nén', 'CI chặn khi vượt'],
         ['Hiện nội dung chính', 'Tối đa 2,5 giây trên cấu hình di động', 'Lighthouse trong CI, chỉ báo, không chặn'],
         ['Phản hồi khi chạm', 'Dưới 300 ms khi CPU chậm 4 lần', 'Playwright trong CI, chỉ báo, không chặn'],
@@ -493,7 +506,7 @@ def m12(b):
         ['Cỡ màn', 'Pixel 7 và màn rộng 320 px', 'Playwright chạy cả hai cấu hình'],
         ['Tiếng Việt', 'Chuẩn hóa Unicode NFC', 'Kiểm thử đơn vị'],
         ['Độ trễ gọi thoại', 'Mục tiêu ban đầu: âm đầu tiên trong 4 giây', '**Chưa đo với người học thật**'],
-        ['Số người dùng cùng lúc', 'Chưa đặt', '**Chưa đo**, có trong kế hoạch tháng 1/2027'],
+        ['Số người dùng cùng lúc', 'Chưa đặt', 'Đo trên máy phát triển ngày 24/12: 400 người, 95% yêu cầu dưới 538 ms, không lỗi. **Chưa đo trên máy chủ thật**'],
         ['Safari trên iPhone', 'Chạy được các màn chính', '**Chưa thử**'],
     ], [26, 34, 40])
     b.h2('12.1 Quy tắc giao diện')
@@ -507,7 +520,7 @@ def m13(b):
     b.y('`AGENTS.md` ở gốc kho mã cho agent biết cấu trúc, bảy nguyên tắc, tám thuật toán và các lệnh kiểm.',
         'Ranh giới micro frontend giúp giao mỗi agent một phần mà ít đụng nhau.',
         'Agent viết mã và kiểm thử. Người quyết định sản phẩm và duyệt thay đổi nhìn thấy được.',
-        'Mỗi việc ghi một dòng vào `docs/NHAT_KY_CHUYEN_DOI_MOBILE.md`: làm gì, đã kiểm gì, chưa kiểm gì.')
+        'Mỗi việc ghi một tệp trong `docs/nhat-ky/viec`: làm gì, đã kiểm gì, chưa kiểm gì.')
     b.h2('13.2 Kiểm tự động')
     b.doan('Quy trình ở `.github/workflows/ci.yml` chạy cho mỗi pull request:')
     b.y('Build toàn bộ và kiểm kiểu dữ liệu.',
@@ -531,11 +544,11 @@ def m14(b):
     b.doan('Hai phần thêm sau, mfe-path và mfe-social, không có trong phân công ban đầu.')
     b.h2('14.2 Tiến độ')
     b.bang(['Giai đoạn', 'Nội dung'], [
-        ['Đã xong', '12 màn, lộ trình 5 chương, bạn bè và gọi, trang quản trị, APK tự cập nhật, bản thử nghiệm trên mạng'],
-        ['Đến 31/12/2026', 'Trả lời ngay trên thẻ AI, giảm tải cơ sở dữ liệu, sao lưu, kiểm tình trạng máy chủ'],
-        ['01/01 đến 12/01/2027', 'Báo lỗi tự động, đo tải, gửi thư, luật ranh giới cho Gateway'],
+        ['Đã xong', '12 màn, lộ trình 10 chương, trả lời ngay trên thẻ AI, bạn bè và gọi, trang quản trị, APK tự cập nhật, báo lỗi tự động, kiểm tình trạng máy chủ, bản thử nghiệm trên mạng'],
+        ['Đến 31/12/2026', 'Hoàn thiện các phần đang dở, chuẩn bị trình bày'],
+        ['01/01 đến 12/01/2027', 'App React Native, đo tải trên máy chủ thật, luật ranh giới cho Gateway'],
         ['13/01 đến 20/01/2027', 'Chỉ sửa lỗi'],
-        ['Sau 20/01/2027', 'Nâng thư viện lớn, dọn truy vấn và phụ thuộc vòng'],
+        ['Sau 20/01/2027', 'Dọn truy vấn và phụ thuộc vòng ở Gateway'],
     ], [28, 72])
     b.doan('Kế hoạch chi tiết và trạng thái từng việc ở `docs/superpowers/plans/2026-12-23-saas-den-20-01.md`.')
 
@@ -557,8 +570,8 @@ def m15(b):
     b.bang(['Rủi ro', 'Mức', 'Đang giảm bằng'], [
         ['Nghe kém với giọng người nước ngoài', 'Cao', 'Có thể gõ thay nói, hiện bản chép lời. Cần đo với người thật'],
         ['Hết lượt AI miễn phí', 'Cao', 'Chuỗi dự phòng, trần theo người và theo ứng dụng'],
-        ['Máy chủ chỉ có một bản', 'Trung bình', 'App vẫn học được phần lưu trên máy. Kế hoạch có sao lưu và cảnh báo'],
-        ['Cơ sở dữ liệu hết hạn mức tháng', 'Trung bình', 'Đang giảm số lần hỏi khi rảnh'],
+        ['Máy chủ chỉ có một bản', 'Trung bình', 'App vẫn học được phần lưu trên máy. Có kịch bản sao lưu và cảnh báo khi sập'],
+        ['Cơ sở dữ liệu hết hạn mức tháng', 'Trung bình', 'Việc nền ngủ khi rảnh, có cảnh báo hạn mức'],
         ['Nội dung tiếng Việt sai', 'Trung bình', 'Cờ `reviewed` trong kho nội dung, duyệt trước khi phát hành'],
         ['Các phần giao diện dính nhau dần', 'Thấp', 'Luật ranh giới trong CI'],
     ], [36, 14, 50])
@@ -568,16 +581,14 @@ def m16(b):
     b.h1(MUC[15])
     b.doan('Phần này gom những điểm người đọc nên biết trước khi đánh giá.')
     b.bang(['Chủ đề', 'Tình trạng', 'Hướng xử lý'], [
-        ['Trả lời trên thẻ AI', 'Đang làm, chưa có trên main', 'Trong tháng 12/2026'],
+        ['App React Native', 'Đang viết lại ở pull request #413, chưa có trên main', 'Xong thì thay bản Capacitor'],
         ['Phát hành riêng từng phần giao diện', 'Không có', 'Chấp nhận, xem Mục 5.2'],
         ['Phản hồi AI hiện từng chữ', 'Phát lại sau khi có đủ câu', 'Chưa có kế hoạch đổi'],
-        ['API còn trả dữ liệu mẫu', '`/v1/practice/generate`, `/v1/practice/grade`, `/v1/pitch/reference/:id`. App không dùng ba địa chỉ này', 'Bỏ hoặc làm thật'],
-        ['Kiểu dữ liệu của thẻ và sự kiện', '`payload` và `EventBus` còn lỏng', 'Siết khi thêm loại thẻ mới'],
-        ['Route truy vấn thẳng cơ sở dữ liệu', '11 tệp', 'Sau 20/01/2027'],
-        ['Phụ thuộc vòng ở Gateway', '4 vùng', 'Sau 20/01/2027'],
-        ['Theo dõi lỗi, đo tải', 'Chưa có', 'Tháng 1/2027'],
-        ['Kiểm cơ sở dữ liệu trong `/healthz`', 'Chưa có', 'Tháng 12/2026'],
-        ['CSP cho web', 'Chưa có', 'Sau 20/01/2027'],
+        ['API còn trả dữ liệu mẫu', '`/v1/practice/generate`, `/v1/practice/grade`, `/v1/pitch/reference/:id`. App không dùng ba địa chỉ này', 'Bản dùng dữ liệu thật ở pull request #529, chờ gộp'],
+        ['Kiểu dữ liệu của thẻ và sự kiện', 'Hai thẻ bấm được đã có kiểu chặt. Năm thẻ dẫn đường và `EventBus` còn lỏng', 'Siết dần'],
+        ['Route truy vấn thẳng cơ sở dữ liệu', '15 tệp', 'Sau 20/01/2027'],
+        ['Phụ thuộc vòng ở Gateway', '7 mô-đun', 'Sau 20/01/2027'],
+        ['Đo tải trên máy chủ thật', 'Mới đo trên máy phát triển', 'Tháng 1/2027'],
         ['Đường cao độ mẫu', 'Dạng gần đúng, giọng Bắc', 'Cần người bản ngữ thu âm và duyệt'],
         ['Thử với người học nước ngoài', 'Chưa có số liệu', 'Cần tổ chức buổi thử'],
         ['iPhone', 'Chưa thử máy thật', 'Cần máy Mac và iPhone'],
@@ -635,7 +646,7 @@ def phu_luc(b):
 
 def dung(duong_dan, trang_muc=None):
     b = BaoCao(TEN, trang_muc)
-    b.chan_trang('Học tiếng Việt cùng Bé Cu Tít, báo cáo thiết kế kỹ thuật 3.0')
+    b.chan_trang('Học tiếng Việt cùng Bé Cu Tít, báo cáo thiết kế kỹ thuật 3.1')
     bia(b)
     p = b.d.add_paragraph()
     p.paragraph_format.page_break_before = True
