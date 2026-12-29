@@ -83,12 +83,12 @@ async function grantLive(a, headers, { key = 'live', version = '1', at = T0 } = 
   assert.equal(r.statusCode, 200, r.body);
 }
 
-async function revokeLive(a, headers, { at = T0 } = {}) {
+async function revokeLive(a, headers, { key = 'live', at = T0 } = {}) {
   const r = await a.inject({
     method: 'POST',
     url: '/v1/sync',
     headers,
-    payload: { events: [{ clientEventId: randomUUID(), at: at.toISOString(), type: 'consent.revoke', key: 'live' }] }
+    payload: { events: [{ clientEventId: randomUUID(), at: at.toISOString(), type: 'consent.revoke', key }] }
   });
   assert.equal(r.statusCode, 200, r.body);
 }
@@ -358,6 +358,195 @@ test('video cần thêm liveVideo bản 1 trở lên và không trừ hạn mứ
   } finally {
     await a.close();
   }
+});
+
+// ---------- current server consent, including race boundaries ----------
+const liveWordsTurns = [{ role: 'assistant', text: 'Xin chào bạn' }];
+const consentError = (r) => {
+  assert.equal(r.statusCode, 403);
+  assert.equal(r.json().error, 'live_consent_required');
+  assert.equal(r.json().token, undefined);
+  assert.equal(r.json().sessionId, undefined);
+  assert.equal(r.json().newWords, undefined);
+  assert.equal(r.headers['x-ai-provider'], undefined);
+};
+function boundary() {
+  let entered, release;
+  const waiting = new Promise(resolve => { entered = resolve; });
+  const resumed = new Promise(resolve => { release = resolve; });
+  const reached = async () => {
+    let timer;
+    try { await Promise.race([waiting, new Promise((_, reject) => { timer = setTimeout(() => reject(Error('Expected fixture boundary was not reached')), 5_000); })]); }
+    finally { clearTimeout(timer); }
+  };
+  return { reached, resumed, entered, release };
+}
+
+for (const removed of ['live', 'liveVideo']) {
+  test(`heartbeat verifies current ${removed} permission, closes own call and refunds once; foreign owner remains 404`, async () => {
+    let now = new Date(T0);
+    const clock = () => now;
+    const db = createDbProvider({ PGLITE_DIR: 'memory://' });
+    const quotaStore = new DbQuotaStore(db, clock);
+    const globalQuotaStore = new DbGlobalQuotaStore(db, clock);
+    const live = fakeLive();
+    const a = await makeApp({ ...BASE_ENV, LIVE_MAX_CALL_SECONDS: '120' }, { db, quotaStore, globalQuotaStore, live, clock });
+    try {
+      const owner = await guest(a), other = await guest(a);
+      for (const g of [owner, other]) {
+        await grantLive(a, g.headers, { at: now });
+        await grantLive(a, g.headers, { key: 'liveVideo', at: now });
+      }
+      const opened = await sessionRequest(a, owner.headers, { video: removed === 'liveVideo' });
+      assert.equal(opened.statusCode, 200);
+      const { sessionId } = opened.json();
+      assert.equal((await heartbeatRequest(a, owner.headers, sessionId)).statusCode, 204);
+      assert.equal((await heartbeatRequest(a, other.headers, sessionId)).statusCode, 404);
+      assert.equal(await quotaStore.get(owner.body.userId, 'live'), 120);
+      now = new Date(+now + 10_000);
+      await revokeLive(a, owner.headers, { key: removed, at: now });
+      const rows = await (await db.get()).select().from(schema.consents).where(eq(schema.consents.userId, owner.body.userId));
+      assert(!rows.some(row => row.key === removed));
+      assert.equal((await heartbeatRequest(a, owner.headers, sessionId)).statusCode, 404);
+      assert.equal((await heartbeatRequest(a, owner.headers, sessionId)).statusCode, 404);
+      const first = await endRequest(a, owner.headers, sessionId);
+      assert.equal(first.statusCode, 200);
+      assert.deepEqual(first.json(), { usedSeconds: 30, remainingSeconds: 1170 });
+      assert.deepEqual((await endRequest(a, owner.headers, sessionId)).json(), first.json());
+      assert.equal(await quotaStore.get(owner.body.userId, 'live'), 30);
+      assert.equal(await globalQuotaStore.get('live'), 30);
+      assert.equal(live.calls.length, 1);
+      if (removed === 'liveVideo') {
+        // Audio consent remains valid: do not disable audio-only calls on a video withdrawal.
+        assert.equal((await sessionRequest(a, owner.headers, { video: true })).statusCode, 403);
+        const audio = await sessionRequest(a, owner.headers);
+        assert.equal(audio.statusCode, 200);
+        await endRequest(a, owner.headers, audio.json().sessionId);
+      } else consentError(await sessionRequest(a, owner.headers));
+    } finally { await a.close(); await db.close(); }
+  });
+}
+
+test('words processing requires current own valid live consent before quota or provider; no grant, invalid grant and revoke fail closed', async () => {
+  let now = new Date(T0);
+  const clock = () => now;
+  const llm = okWordsLlm([{ vi: 'chào', en: 'hello' }]);
+  const a = await makeApp(BASE_ENV, { llm, live: fakeLive(), clock });
+  try {
+    const owner = await guest(a), other = await guest(a);
+    await grantLive(a, other.headers, { at: now });
+    const spent = async () => (await a.inject({ method: 'GET', url: '/v1/quota', headers: owner.headers })).json().llmTokens.used;
+    const initial = await spent();
+    consentError(await wordsRequest(a, owner.headers, liveWordsTurns));
+    await grantLive(a, owner.headers, { version: '0', at: now });
+    consentError(await wordsRequest(a, owner.headers, liveWordsTurns));
+    assert.equal(llm.calls.length, 0); assert.equal(await spent(), initial);
+    now = new Date(+now + 1000);
+    await grantLive(a, owner.headers, { at: now });
+    const result = await wordsRequest(a, owner.headers, liveWordsTurns);
+    assert.equal(result.statusCode, 200);assert.equal(llm.calls.length, 1);
+    const after = await spent();assert(after > initial);
+    now = new Date(+now + 1000);
+    await revokeLive(a, owner.headers, { at: now });
+    consentError(await wordsRequest(a, owner.headers, liveWordsTurns));
+    assert.equal(llm.calls.length, 1);assert.equal(await spent(), after);
+  } finally { await a.close(); }
+  // Consent is required even when only the post-call words provider is configured.
+  const llmWithoutLive = okWordsLlm([{ vi: 'chào', en: 'hello' }]);
+  const noLive = await makeApp({ ...BASE_ENV, LIVE_CALL_ENABLED: 'false' }, { llm: llmWithoutLive, clock });
+  try {
+    const owner = await guest(noLive);
+    consentError(await wordsRequest(noLive, owner.headers, liveWordsTurns));
+    assert.equal(llmWithoutLive.calls.length, 0);
+  } finally { await noLive.close(); }
+});
+
+for (const cap of ['live', 'llm']) {
+  test(`revocation during real DB ${cap} reservation stops provider and returns both holds`, { timeout: 15_000 }, async () => {
+    let now = new Date(T0);
+    const clock = () => now;
+    const db = createDbProvider({ PGLITE_DIR: 'memory://' });
+    const quotaStore = new DbQuotaStore(db, clock);
+    const globalQuotaStore = new DbGlobalQuotaStore(db, clock);
+    const gate = boundary();
+    const consume = quotaStore.tryConsume.bind(quotaStore);
+    let armed = true;
+    quotaStore.tryConsume = async (...args) => {
+      const result = await consume(...args);
+      if (armed && args[1] === cap && result.ok) { armed = false; gate.entered(); await gate.resumed; }
+      return result;
+    };
+    const live = fakeLive(), llm = okWordsLlm([{ vi: 'chào', en: 'hello' }]);
+    const a = await makeApp(BASE_ENV, { db, quotaStore, globalQuotaStore, live, llm, clock });
+    let pending;
+    try {
+      const owner = await guest(a);
+      await grantLive(a, owner.headers, { at: now });
+      pending = cap === 'live' ? sessionRequest(a, owner.headers) : wordsRequest(a, owner.headers, liveWordsTurns);
+      await gate.reached();
+      now = new Date(+now + 1000);
+      await revokeLive(a, owner.headers, { at: now });
+      gate.release();
+      consentError(await pending);
+      assert.equal(live.calls.length, 0);assert.equal(llm.calls.length, 0);
+      for (const key of ['live', 'live_session', 'llm']) {
+        assert.equal(await quotaStore.get(owner.body.userId, key), 0);
+        assert.equal(await globalQuotaStore.get(key), 0);
+      }
+    } finally { gate.release(); await pending?.catch(() => {}); await a.close(); await db.close(); }
+  });
+}
+
+test('video withdrawal while token mint is in flight returns no credential, refunds exact reservation and permits a new audio call', { timeout: 15_000 }, async () => {
+  let now = new Date(T0);
+  const clock = () => now;
+  const db = createDbProvider({ PGLITE_DIR: 'memory://' });
+  const quotaStore = new DbQuotaStore(db, clock), globalQuotaStore = new DbGlobalQuotaStore(db, clock);
+  const gate = boundary(), live = fakeLive();
+  const mint = live.mint.bind(live);
+  live.mint = async input => { const token = await mint(input); gate.entered(); await gate.resumed; return token; };
+  const a = await makeApp(BASE_ENV, { db, quotaStore, globalQuotaStore, live, clock });
+  let pending;
+  try {
+    const owner = await guest(a);
+    await grantLive(a, owner.headers, { at: now });
+    await grantLive(a, owner.headers, { key: 'liveVideo', at: now });
+    pending = sessionRequest(a, owner.headers, { video: true });
+    await gate.reached();
+    now = new Date(+now + 1000);
+    await revokeLive(a, owner.headers, { key: 'liveVideo', at: now });
+    gate.release();
+    const denied = await pending;
+    consentError(denied);
+    assert(!denied.body.includes(TOKEN));assert.equal(live.calls.length, 1);
+    for (const key of ['live', 'live_session']) {
+      assert.equal(await quotaStore.get(owner.body.userId, key), 0);
+      assert.equal(await globalQuotaStore.get(key), 0);
+    }
+    live.mint = mint;
+    const next = await sessionRequest(a, owner.headers);
+    assert.equal(next.statusCode, 200);await endRequest(a, owner.headers, next.json().sessionId);
+  } finally { gate.release(); await pending?.catch(() => {}); await a.close(); await db.close(); }
+});
+
+test('withdrawal while words inference is in flight withholds result; provider call already made is not represented as undone', { timeout: 15_000 }, async () => {
+  let now = new Date(T0);
+  const gate = boundary(), llm = okWordsLlm([{ vi: 'chào', en: 'hello' }]);
+  const generate = llm.generateJson.bind(llm);
+  llm.generateJson = async req => { const output = await generate(req); gate.entered(); await gate.resumed; return output; };
+  const a = await makeApp(BASE_ENV, { llm, live: fakeLive(), clock: () => now });
+  let pending;
+  try {
+    const owner = await guest(a);
+    await grantLive(a, owner.headers, { at: now });
+    pending = wordsRequest(a, owner.headers, liveWordsTurns);
+    await gate.reached();
+    now = new Date(+now + 1000);
+    await revokeLive(a, owner.headers, { at: now });
+    gate.release();
+    consentError(await pending);assert.equal(llm.calls.length, 1);
+    assert((await a.inject({ method: 'GET', url: '/v1/quota', headers: owner.headers })).json().llmTokens.used > 0);
+  } finally { gate.release(); await pending?.catch(() => {}); await a.close(); }
 });
 
 // ---------- hạn mức giây / phiên / hoàn tiền ----------
@@ -775,6 +964,7 @@ test('/live/words: lọc tối đa 6 từ xuất hiện nguyên văn trong lời
   const a = await makeApp(BASE_ENV, { llm, live: fakeLive(), clock: () => now });
   try {
     const g = await guest(a);
+    await grantLive(a, g.headers, { at: now });
     const r = await wordsRequest(a, g.headers, [
       { role: 'user', text: userText },
       { role: 'assistant', text: assistantText }
@@ -820,6 +1010,7 @@ test('/live/words: AI lỗi/sai Zod hoặc thiếu LLM => 503; hoàn token và c
   const a = await makeApp(BASE_ENV, { llm: flaky, live: fakeLive(), clock: () => now });
   try {
     const g = await guest(a);
+    await grantLive(a, g.headers, { at: now });
     const turns = [{ role: 'assistant', text: 'Xin chào bạn' }];
 
     let r = await wordsRequest(a, g.headers, turns);
@@ -855,6 +1046,7 @@ test('/live/words: AI lỗi/sai Zod hoặc thiếu LLM => 503; hoàn token và c
   const noLlm = await makeApp(BASE_ENV, { llm: null, live: fakeLive(), clock: () => now });
   try {
     const g = await guest(noLlm);
+    await grantLive(noLlm, g.headers, { at: now });
     const r = await wordsRequest(noLlm, g.headers, [{ role: 'assistant', text: 'Xin chào' }]);
     assert.equal(r.statusCode, 503);
     assert.equal(r.json().error, 'live_unavailable');
