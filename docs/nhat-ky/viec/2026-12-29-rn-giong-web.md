@@ -66,6 +66,12 @@ App đọc cùng cấu hình qua Gateway như web: tắt tính năng, hạn mứ
 - Vạch mức tiếng khi gọi theo lượt là hiệu ứng, chưa theo độ to thật.
 - `MainApplication.kt` có thêm phần đăng ký chữ nghiêng (mảng lõi lưu ý khi gộp). iOS chưa có, chữ nghiêng vẫn đứng.
 
+## Bước tiếp
+
+1. Xem lượt chụp của #550: nút cuối bài (ảnh 780), bảng chương (68), lịch sử trò chuyện (69).
+2. Khớp thì gộp #550 vào nhánh của #525. #521 đã nằm trong #525, chỉ còn chờ nhánh lõi gộp.
+3. Không gộp vào `main` khi chủ dự án chưa đồng ý.
+
 ## Kiểm và lưu ý
 
 - Xem lại: chạy workflow `So màn hình RN với web` trên nhánh, ảnh nằm trong log của hai job `app` và `web`.
