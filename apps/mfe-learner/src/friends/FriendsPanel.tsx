@@ -53,6 +53,9 @@ const cta = 'cta block';
 const quiet = 'quiet block';
 const input = 'field';
 
+/** Link mở thẳng màn nhập mã đã điền sẵn. Trong app Android origin là localhost nên dùng địa chỉ app web. */
+const inviteLink = (code: string) => `${location.host === 'localhost' ? 'https://app.becutit.me' : location.origin}/moi/${code}`;
+
 /** Mã lỗi Gateway => câu dễ hiểu (không lộ chi tiết kỹ thuật) */
 function errText(e: unknown, t: T): string {
   const x = e as { kind?: string; code?: string; status?: number };
@@ -158,7 +161,7 @@ export function FriendsPanel({ api = gatewayApi, messagingEnabled = false }: { a
   const [busy, setBusyState] = useState<string | null>(null);
   const busyRef = useRef(false);
   const [msg, setMsg] = useState<Msg>(null);
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState<'code' | 'link' | null>(null);
   const alive = useRef(true);
   const today = () => dayKey(new Date());
 
@@ -179,8 +182,12 @@ export function FriendsPanel({ api = gatewayApi, messagingEnabled = false }: { a
   useEffect(() => {
     alive.current = true;
     void refresh();
+    // vừa chấp nhận lời mời ở mục phía trên (mfe-social/src/friends/Discovery.tsx, GIỮ TRÙNG TÊN sự kiện)
+    const changed = () => void refresh();
+    window.addEventListener('becutit:friends-changed', changed);
     return () => {
       alive.current = false;
+      window.removeEventListener('becutit:friends-changed', changed);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -226,6 +233,20 @@ export function FriendsPanel({ api = gatewayApi, messagingEnabled = false }: { a
       setCode('');
       return { kind: 'ok', text: t('acceptOk', { name: f.displayName }) };
     });
+  };
+
+  /** Có bảng chia sẻ của máy thì mở (một chạm tới Zalo, Messenger…); không có thì chép link */
+  const shareInvite = async () => {
+    const url = inviteLink(data.invite!.code);
+    try {
+      if (navigator.share) await navigator.share({ title: t('inviteTitle'), text: t('shareText'), url });
+      else {
+        await navigator.clipboard.writeText(url);
+        if (alive.current) setCopied('link');
+      }
+    } catch {
+      /* đóng bảng chia sẻ hoặc trình duyệt chặn chép: mã vẫn hiện để chép tay */
+    }
   };
 
   const full = data.friends.length >= data.maxFriends;
@@ -316,16 +337,19 @@ export function FriendsPanel({ api = gatewayApi, messagingEnabled = false }: { a
                 <span className="note">
                   {t('inviteExpires', { when: new Date(data.invite.expiresAt).toLocaleString(lang === 'vi' ? 'vi-VN' : 'en-GB', { dateStyle: 'short', timeStyle: 'short' }) })}
                 </span>
+                <button type="button" className={cta} onClick={() => void shareInvite()}>
+                  {copied === 'link' ? t('linkCopied') : t('share')}
+                </button>
                 <button
                   type="button"
                   className={quiet}
-                  onClick={() => void navigator.clipboard?.writeText(data.invite!.code).then(() => alive.current && setCopied(true), () => undefined)}
+                  onClick={() => void navigator.clipboard?.writeText(data.invite!.code).then(() => alive.current && setCopied('code'), () => undefined)}
                 >
-                  {copied ? t('copied') : t('copy')}
+                  {copied === 'code' ? t('copied') : t('copy')}
                 </button>
               </div>
             )}
-            <button type="button" className={data.invite ? quiet : cta} disabled={busy !== null} onClick={() => void run('invite', async () => (setCopied(false), await api.invite(), null))}>
+            <button type="button" className={data.invite ? quiet : cta} disabled={busy !== null} onClick={() => void run('invite', async () => (setCopied(null), await api.invite(), null))}>
               <BusyLabel busy={busy === 'invite'} label={data.invite ? t('inviteNew') : t('inviteCreate')} busyLabel={t('working')} />
             </button>
           </section>

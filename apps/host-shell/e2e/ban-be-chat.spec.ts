@@ -129,10 +129,9 @@ test('tìm bạn bằng handle, chấp nhận lời mời, báo cáo và chặn 
     await expect(lan.page.getByText(/^Đã gửi lời mời\./)).toBeVisible();
 
     await mai.page.goto('/ban-be/tim');
-    await mai.page.getByRole('button', { name: 'Lời mời đến (1)', exact: true }).click();
     const request = mai.page.getByRole('listitem').filter({ hasText: 'Lan' });
     await request.getByRole('button', { name: 'Chấp nhận', exact: true }).click();
-    await expect(mai.page.getByText('Đã chấp nhận Lan.', { exact: true })).toBeVisible();
+    await expect(request.getByText('Đã là bạn', { exact: true })).toBeVisible();
     await mai.page.goto('/ban-be');
     await mai.page.getByRole('link', { name: 'Nhắn tin với Lan' }).click();
     await expect(mai.page).toHaveURL(/\/tin-nhan\/[a-f0-9-]{36}$/i);

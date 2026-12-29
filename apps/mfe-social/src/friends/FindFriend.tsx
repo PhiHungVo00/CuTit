@@ -1,111 +1,28 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { EmptyState } from '@vietlearning/ui';
 import { CU_CAST } from '@vietlearning/ui/cu';
-import type { FriendRequest } from '@vietlearning/contracts/api';
-import type { SocialClient } from '../client/types';
+import type { SocialClient, SocialMe } from '../client/types';
 import { errCode, isOffline } from '../client/errors';
 import { useT } from '../i18n';
 import { Gate } from '../privacy/Gate';
 import { isValidHandle, normalizeHandle } from '../privacy/HandleSetup';
-import { ScreenFrame, card, input, Notice, primaryBtn, secondaryBtn } from '../ui';
+import { ScreenFrame, card, input, Notice, primaryBtn } from '../ui';
+import { FriendDiscovery, SuggestMeSwitch } from './Discovery';
 
-function Requests({ client, onBack }: { client: SocialClient; onBack: () => void }) {
-  const t = useT();
-  const [items, setItems] = useState<FriendRequest[] | null>(null);
-  const [failed, setFailed] = useState(false);
-  const [done, setDone] = useState<string | null>(null);
-  const [busyId, setBusyId] = useState<string | null>(null);
-  const [n, setN] = useState(0);
-
-  useEffect(() => {
-    let alive = true;
-    setFailed(false);
-    client.rest.listFriendRequests().then(
-      (r) => alive && setItems(r.requests),
-      () => alive && setFailed(true)
-    );
-    return () => {
-      alive = false;
-    };
-  }, [client, n]);
-
-  const answer = async (r: FriendRequest, accept: boolean) => {
-    setBusyId(r.id);
-    try {
-      await client.rest.respondFriendRequest(r.id, accept);
-      setItems((l) => l?.filter((x) => x.id !== r.id) ?? l);
-      setDone(accept ? t('req.accepted', { name: r.from.displayName }) : t('req.declined'));
-    } catch {
-      setDone(t('failed'));
-    }
-    setBusyId(null);
-  };
-
-  return (
-    <ScreenFrame title={t('req.title')} back="/ban-be">
-      {failed && (
-        <EmptyState mood="buon" tone="error" title={t('failed')} action={<button type="button" className={secondaryBtn} onClick={() => setN((x) => x + 1)}>{t('retry')}</button>} />
-      )}
-      {!failed && items === null && <p role="status" className="note">{t('loading')}</p>}
-      {done && <Notice>{done}</Notice>}
-      {items?.length === 0 && <EmptyState mood="ngu" title={t('req.empty')} />}
-      {items && items.length > 0 && (
-        <ul className="m-0 flex list-none flex-col gap-2 p-0">
-          {items.map((r) => (
-            <li key={r.id} className={card}>
-              <p className="m-0 text-[15px] text-ink">
-                <b>{r.from.displayName}</b> · {t('req.wants')}
-              </p>
-              <div className="flex gap-2">
-                <button type="button" className={primaryBtn} disabled={busyId === r.id} onClick={() => void answer(r, true)}>
-                  {t('req.accept')}
-                </button>
-                <button type="button" className={secondaryBtn} disabled={busyId === r.id} onClick={() => void answer(r, false)}>
-                  {t('req.decline')}
-                </button>
-              </div>
-            </li>
-          ))}
-        </ul>
-      )}
-      <button type="button" className="quiet block" onClick={onBack}>
-        {t('req.backToFind')}
-      </button>
-    </ScreenFrame>
-  );
-}
-
-function Find({ client }: { client: SocialClient }) {
+function Find({ client, me }: { client: SocialClient; me: SocialMe }) {
   const t = useT();
   const [handle, setHandle] = useState('');
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ tone: 'info' | 'error'; text: string } | null>(null);
-  const [view, setView] = useState<'find' | 'requests'>('find');
-  const [count, setCount] = useState(0);
-
-  useEffect(() => {
-    let alive = true;
-    client.rest.listFriendRequests().then(
-      (r) => alive && setCount(r.requests.length),
-      () => undefined
-    );
-    return () => {
-      alive = false;
-    };
-  }, [client, view]);
-
-  if (view === 'requests') return <Requests client={client} onBack={() => setView('find')} />;
-
   const submit = async () => {
     const h = normalizeHandle(handle);
     if (!isValidHandle(h)) return setMsg({ tone: 'error', text: t('find.badHandle') });
     setBusy(true);
     setMsg(null);
     try {
-      await client.rest.createFriendRequest(h);
+      const { status } = await client.rest.createFriendRequest(h);
       setHandle('');
-      setMsg({ tone: 'info', text: t('find.sent') });
+      setMsg({ tone: 'info', text: t(status === 'accepted' ? 'find.matched' : 'find.sent') });
     } catch (e) {
       const c = errCode(e);
       // Mọi trường hợp "không thấy" cùng MỘT câu trung tính (Gateway cũng trả cùng một lỗi: không dò người dùng)
@@ -123,6 +40,7 @@ function Find({ client }: { client: SocialClient }) {
         }} />
       </span>
     }>
+      <FriendDiscovery client={client} />
       <form
         className={card}
         onSubmit={(e) => {
@@ -142,22 +60,21 @@ function Find({ client }: { client: SocialClient }) {
           {busy ? t('find.sending') : t('find.submit')}
         </button>
       </form>
-      <button type="button" className="quiet block" onClick={() => setView('requests')}>
-        {count > 0 ? t('find.viewRequests', { n: count }) : t('find.viewRequestsNone')}
-      </button>
+      {me.handle && <p className="note">{t('find.mine', { handle: me.handle })}</p>}
       <Link to="/moi" className="quiet block">
         {t('find.orCode')} {t('find.enterCode')}
       </Link>
+      <SuggestMeSwitch client={client} initial={me.settings.suggestible} />
     </ScreenFrame>
   );
 }
 
-/** Thêm bạn bằng tên (handle) + lời mời đến (`/ban-be/tim`) — đi qua cổng điều kiện chat trước. */
+/** Thêm bạn (`/ban-be/tim`): lời mời đến, gợi ý, rồi nhập tên (handle) — đi qua cổng điều kiện chat trước. */
 export function FindFriendScreen({ client }: { client: SocialClient }) {
   const t = useT();
   return (
     <Gate friendsOnly back="/ban-be" client={client} title={t('find.title')}>
-      <Find client={client} />
+      {(me) => <Find client={client} me={me} />}
     </Gate>
   );
 }
