@@ -3,7 +3,7 @@ import { requestIntroPicture, playText } from '../audio/coursePlayer';
 import { SlowButton } from '../audio/SlowButton';
 import { ExplainButton } from '../explain/ExplainButton';
 import { Icon, scrollExerciseFeedback } from '@vietlearning/ui';
-import { answerFeedback, FeedbackMascot } from '../feedback';
+import { answerFeedback, AudioUnavailable, FeedbackMascot } from '../feedback';
 import { useT } from '../i18n';
 import { MediaImage, useMediaUrl } from '../media/MediaImage';
 import type { ExerciseItem, ExerciseResult } from '../types';
@@ -76,7 +76,7 @@ export function ChoiceExercise({ item, retryAtEnd, onDone, onSkip, headingId, on
             <Icon name="loa" size={20} />
             {t(image ? 'hearPicture' : intro ? 'teachListen' : 'replay')}
           </button>
-          {image && unavailable && <span role="status" className="text-sm text-ink-soft">{t('noPictureAudio')}</span>}
+          {image && unavailable && <AudioUnavailable />}
           {!image && <SlowButton text={sound} dialect={item.voice} />}
           {listen && onSkip && chosen === null && (
             <button type="button" onClick={onSkip} className="min-h-12 rounded-xl border border-line bg-surface px-4 text-sm font-bold text-ink-soft">

@@ -4,6 +4,7 @@ import { AdminErrorCode, AdminSessionInfoSchema } from '@vietlearning/contracts/
 import type { RouteDeps } from '../../app.js';
 import { createAdminGuard } from '../../pipeline/adminHook.js';
 import { respond } from '../../lib/validate.js';
+import { ipRateLimitKey } from '../../lib/clientIp.js';
 import { AuditLog } from '../../services/audit/audit.js';
 import { burnPasswordCheck } from '../../services/auth/password.js';
 import { AdminCrypto } from '../../services/admin/crypto.js';
@@ -15,10 +16,18 @@ import { adminAuditRoutes } from './audit.js';
 import { adminBlobRoutes } from './blob.js';
 import { adminChatReportRoutes } from './chatReports.js';
 import { adminUserRoutes } from './users.js';
+import { adminSettingsRoutes } from './settings.js';
+import { adminMetricsRoutes } from './metrics.js';
+import { adminStaffRoutes } from './staff.js';
+import { adminStatsRoutes } from './stats.js';
+import { adminJobsRoutes } from './jobs.js';
 import { adminEventRoutes } from './privateEvents.js';
+import { adminBroadcastRoutes } from './broadcasts.js';
 import { adminContentRoutes } from './content.js';
 import { adminContentImportRoutes } from './contentImport.js';
+import { adminAudioOverviewRoutes } from './audioOverview.js';
 import { createBlobUrlSigner } from '../../services/admin/signedUrl.js';
+import { createImportUploadLimiter } from '../../services/content/import/uploadStaging.js';
 
 /**
  * Khối `/admin/v1` (chỉ đăng ký khi ADMIN_API_ENABLED). Gom ở đây để `app.ts` chỉ thêm một lời gọi register.
@@ -27,7 +36,7 @@ import { createBlobUrlSigner } from '../../services/admin/signedUrl.js';
  * Route hàng chờ/chi tiết/nhật ký (Task 5) gắn `preHandler: guard(<vai trò>)`; `/admin/v1/blob` (URL ký) đăng ký NGOÀI requireAdmin
  * (chữ ký HMAC là xác thực). Thiếu ADMIN_BLOB_URL_SECRET: chỉ cấp URL tệp và /blob trả 503 admin_disabled.
  */
-export const adminRoutes: FastifyPluginAsync<RouteDeps & { adminAlerts: AdminAlerts }> = async (server, opts) => {
+export const adminRoutes: FastifyPluginAsync<RouteDeps & { adminAlerts: AdminAlerts; pushProviderReady?: boolean; kickBroadcasts?: () => void }> = async (server, opts) => {
   // Bỏ `prefix` (Fastify nhét cả vào opts): chuyển tiếp xuống plugin con sẽ nhân đôi tiền tố đường dẫn
   const { prefix: _prefix, ...deps } = opts as typeof opts & { prefix?: string };
   void _prefix;
@@ -65,7 +74,7 @@ export const adminRoutes: FastifyPluginAsync<RouteDeps & { adminAlerts: AdminAle
       await auth.register(rateLimit, {
         max: config.AUTH_RATE_LIMIT_PER_MINUTE,
         timeWindow: '1 minute',
-        keyGenerator: (req) => req.ip,
+        keyGenerator: ipRateLimitKey,
         onExceeded: (req) => audit.noteRateLimited(AuditLog.context(req), req.url.split('?')[0])
       });
       await auth.register(adminAuthRoutes, { ...deps, adminCrypto, adminKey });
@@ -81,6 +90,7 @@ export const adminRoutes: FastifyPluginAsync<RouteDeps & { adminAlerts: AdminAle
 
   const signer = config.ADMIN_BLOB_URL_SECRET ? createBlobUrlSigner(config.ADMIN_BLOB_URL_SECRET, clock) : null;
   const feedbackDeps = { ...deps, guard: guard.requireAdmin, signer };
+  const uploads = createImportUploadLimiter();
   const noteRateLimited = (req: FastifyRequest) => audit.noteRateLimited(AuditLog.context(req), req.url.split('?')[0]);
   // Bộ đếm gọi từ preHandler dùng instance riêng để chạy độc lập với giới hạn IP của cụm.
   await server.register(rateLimit, { global: false, onExceeded: noteRateLimited });
@@ -89,7 +99,7 @@ export const adminRoutes: FastifyPluginAsync<RouteDeps & { adminAlerts: AdminAle
     await scope.register(rateLimit, {
       max,
       timeWindow: '1 minute',
-      keyGenerator: (req) => req.ip,
+      keyGenerator: ipRateLimitKey,
       onExceeded: noteRateLimited
     });
   };
@@ -98,10 +108,22 @@ export const adminRoutes: FastifyPluginAsync<RouteDeps & { adminAlerts: AdminAle
     await scope.register(adminFeedbackRoutes, feedbackDeps);
     await scope.register(adminAuditRoutes, feedbackDeps);
     await scope.register(adminUserRoutes, feedbackDeps);
+    await scope.register(adminMetricsRoutes, feedbackDeps);
+    await scope.register(adminStatsRoutes, feedbackDeps);
+    await scope.register(adminStaffRoutes, { ...feedbackDeps, adminCrypto });
+    await scope.register(adminJobsRoutes, { ...feedbackDeps, uploads });
+    await scope.register(adminSettingsRoutes, feedbackDeps);
     if (config.CHAT_ENABLED) await scope.register(adminChatReportRoutes, feedbackDeps);
     await scope.register(adminEventRoutes, feedbackDeps);
+    await scope.register(adminBroadcastRoutes, {
+      ...feedbackDeps,
+      adminCrypto,
+      pushProviderReady: Boolean(deps.pushProviderReady),
+      kickBroadcasts: deps.kickBroadcasts
+    });
     await scope.register(adminContentRoutes, { ...feedbackDeps, prefix: '/content' });
-    await scope.register(adminContentImportRoutes, { ...feedbackDeps, prefix: '/content' });
+    await scope.register(adminContentImportRoutes, { ...feedbackDeps, uploads, prefix: '/content' });
+    await scope.register(adminAudioOverviewRoutes, { ...feedbackDeps, prefix: '/content' });
   });
   await server.register(async (scope) => {
     await limited(config.ADMIN_BLOB_RATE_LIMIT_PER_MINUTE)(scope);

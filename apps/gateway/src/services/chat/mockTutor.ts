@@ -7,7 +7,7 @@
  * (reply, correction, blocks, completedTasks) và xác thực bằng Zod (Nguyên tắc 6).
  * Mọi phản hồi từ đây đều gắn `mock: true` để giao diện báo trung thực cho người học.
  */
-import { foldVietnamese, type RoleplayScenario } from '@vietlearning/content';
+import { ROLEPLAY_SCENARIOS, foldVietnamese, type RoleplayScenario } from '@vietlearning/content';
 import type {
   AgentUIBlock,
   AgentUIBlockType,
@@ -125,11 +125,18 @@ export function mockTutorTurn(input: TutorInput): TutorResult {
   const teacher = input.persona === 'co_giao';
 
   if (input.scenario) {
+    const scenario = input.scenario;
+    const bundled = ROLEPLAY_SCENARIOS.find(({ id }) => id === scenario.id);
+    const hasOriginalTasks = bundled?.tasks.length === scenario.tasks.length
+      && bundled.tasks.every((task, index) => task === scenario.tasks[index]);
+    if (!hasOriginalTasks) {
+      return { reply: `Nhiệm vụ của bạn: ${scenario.tasks[0]}`, correction, blocks: [], completedTasks: [], newWords: [] };
+    }
     const userTexts = [...input.history.filter((h) => h.role === 'user').map((h) => h.text), input.userText];
-    const done = completedTasks(input.scenario, userTexts);
-    const nudges = MOCK_NPC_NUDGE[input.scenario.id] ?? [];
-    const allDone = done.length === input.scenario.tasks.length;
-    const nextIndex = input.scenario.tasks.findIndex((_, i) => !done.includes(i));
+    const done = completedTasks(scenario, userTexts);
+    const nudges = MOCK_NPC_NUDGE[scenario.id] ?? [];
+    const allDone = done.length === scenario.tasks.length;
+    const nextIndex = scenario.tasks.findIndex((_, i) => !done.includes(i));
     const reply = allDone ? `${nudges.at(-1) ?? 'Cảm ơn bạn!'} (Bạn đã hoàn thành mọi nhiệm vụ!)` : (nudges[Math.max(0, nextIndex)] ?? 'Bạn nói lại được không?');
     return { reply, correction, blocks: [], completedTasks: done, newWords: courseWordsIn(reply) };
   }

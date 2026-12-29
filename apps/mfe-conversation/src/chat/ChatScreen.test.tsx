@@ -9,6 +9,7 @@ const hist = vi.hoisted(() => ({
   recentMessages: vi.fn(),
   createConversation: vi.fn(),
   appendMessage: vi.fn(),
+  promoteFailedUser: vi.fn(),
   setSummary: vi.fn(),
   deleteConversation: vi.fn(),
   deleteAll: vi.fn()
@@ -68,12 +69,24 @@ describe('ChatScreen', () => {
     expect(hist.createConversation).not.toHaveBeenCalled();
   });
 
-  it('chế độ giả lập (mock:true) ⇒ dải cố định trên đầu chat', async () => {
-    sendTurn.mockResolvedValue({ reply: 'câu mẫu', completedTasks: [], newWords: [], mock: true });
+  it('Gateway cũ mock:true ⇒ giữ lời người học, báo lỗi và gửi lại được khi AI thật trở lại', async () => {
+    hist.appendMessage.mockResolvedValueOnce({ id: 'saved-1' });
+    hist.promoteFailedUser.mockResolvedValueOnce(true);
+    sendTurn.mockResolvedValueOnce({ reply: 'câu mẫu', completedTasks: [], newWords: [], mock: true })
+      .mockResolvedValueOnce({ reply: 'Chào bạn thật!', completedTasks: [], newWords: [], mock: false });
     show();
-    fireEvent.change(await screen.findByLabelText('Tin nhắn'), { target: { value: 'a' } });
+    fireEvent.change(await screen.findByLabelText('Tin nhắn'), { target: { value: 'Lời của tôi' } });
     fireEvent.click(screen.getByRole('button', { name: 'Gửi' }));
-    expect((await screen.findByTestId('mock-banner')).textContent).toContain('giả lập');
+    expect((await screen.findByRole('alert')).textContent).toContain('Có lỗi xảy ra. Vui lòng thử lại.');
+    expect(screen.getByText('Lời của tôi')).toBeTruthy();
+    expect(screen.queryByText('câu mẫu')).toBeNull();
+    expect(screen.queryByTestId('mock-banner')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Gửi lại' }));
+    expect(await screen.findByText('Chào bạn thật!')).toBeTruthy();
+    expect(screen.getAllByText('Lời của tôi')).toHaveLength(1);
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(sendTurn.mock.calls[1][0].history).toEqual([]);
+    await waitFor(() => expect(hist.promoteFailedUser).toHaveBeenCalledWith('cNEW', 'saved-1'));
   });
 
   it('mở lịch sử ⇒ liệt kê cuộc; chưa đồng ý AI ⇒ gọi video hiện hộp đồng ý', async () => {

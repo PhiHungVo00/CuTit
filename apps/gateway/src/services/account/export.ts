@@ -115,7 +115,7 @@ export const EXPORTED: Readonly<Record<string, (db: Reader, me: string) => Promi
       .innerJoin(s.calls, eq(s.calls.id, s.callParticipants.callId))
       .where(eq(s.callParticipants.userId, me)),
   push_tokens: (d, me) =>
-    d.select({ platform: s.pushTokens.platform, appBuild: s.pushTokens.appBuild, locale: s.pushTokens.locale, createdAt: s.pushTokens.createdAt, lastSeenAt: s.pushTokens.lastSeenAt, disabledAt: s.pushTokens.disabledAt }).from(s.pushTokens).where(eq(s.pushTokens.userId, me)),
+    d.select({ platform: s.pushTokens.platform, appBuild: s.pushTokens.appBuild, locale: s.pushTokens.locale, announcementsOptIn: s.pushTokens.announcementsOptIn, createdAt: s.pushTokens.createdAt, lastSeenAt: s.pushTokens.lastSeenAt, disabledAt: s.pushTokens.disabledAt }).from(s.pushTokens).where(eq(s.pushTokens.userId, me)),
   feedback_reports: (d, me) => d.select().from(s.feedbackReports).where(eq(s.feedbackReports.userId, me)),
   feedback_files: (d, me) =>
     d

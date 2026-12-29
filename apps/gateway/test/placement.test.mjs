@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { AdaptivePlacement, MIN_QUESTIONS, MAX_QUESTIONS } from '../dist/services/placement/adaptivePlacement.js';
-import { PLACEMENT_QUESTIONS } from '@vietlearning/content';
+import { PLACEMENT_QUESTIONS } from '@vietlearning/content/placement-server';
 import { makeApp, guest } from './helpers.mjs';
 
 const byId = new Map(PLACEMENT_QUESTIONS.map((q) => [q.id, q]));

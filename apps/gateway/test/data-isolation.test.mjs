@@ -58,6 +58,8 @@ const PUBLIC = new Set([
   'POST /v1/auth/register', 'POST /v1/auth/refresh', 'POST /v1/auth/recover', 'POST /v1/auth/login', 'POST /v1/auth/logout',
   'POST /v1/auth/password/forgot', 'POST /v1/auth/password/reset-email', 'POST /v1/auth/password/reset-backup',
   'POST /v1/auth/guest', 'POST /v1/auth/google', 'GET /v1/auth/nonce',
+  // Chỉ boolean năng lực email chung, không định danh/tra tài khoản/gửi thư (auth-recovery-options.test.mjs).
+  'GET /v1/auth/recovery-options',
   // nội dung khóa học và phiên bản app, giống nhau cho mọi người
   'GET /v1/app/version', 'GET /v1/content/manifest', 'GET /v1/content/packs/:file',
   // chữ ký HMAC 5 phút thay cho token (chat-attachments.test.mjs)
@@ -337,7 +339,7 @@ const CASES = [
   own('GET /v1/private-events/sharing-v3', 200, { check: (r) => assert.deepEqual(r.events, []) }),
 
   // ===== AI và nội dung chung: không đọc dữ liệu người học nào, chỉ trừ hạn mức của người gọi =====
-  own('POST /v1/chat/turn', 200, { body: () => ({ sessionId: w.placement, userText: 'Xin chào' }) }),
+  own('POST /v1/chat/turn', 503, { body: () => ({ sessionId: w.placement, userText: 'Xin chào' }), why: 'test không cấu hình AI, không trả lời mẫu' }),
   own('POST /v1/chat/summarize', 503, { body: () => ({ sessionId: w.placement, history: [{ role: 'user', text: 'Xin chào' }] }), why: 'test không cấu hình AI' }),
   own('POST /v1/speech/transcribe', 200, { form: () => audio({}) }),
   own('POST /v1/speech/synthesize', [200, 503], { body: () => ({ text: 'xin chào' }) }),
@@ -348,7 +350,7 @@ const CASES = [
   own('POST /v1/sentence/check', [200, 404], { body: () => ({ tokens: ['Tôi', 'ăn'] }) }),
   own('GET /v1/pitch/reference/:id', 200, { p: () => ({ id: 'ma' }) }),
   own('POST /v1/culture/ask', 200, { body: () => ({ question: 'Ngày Tết' }) }),
-  own('POST /v1/vision/label', 200, { body: () => ({ imageBase64: PNG.toString('base64') }) }),
+  own('POST /v1/vision/label', 503, { body: () => ({ imageBase64: PNG.toString('base64') }), why: 'test không cấu hình Vision, không tạo nhãn mẫu' }),
 
   // ===== học tập: id của b =====
   deny('POST /v1/placement/next', { body: () => ({ sessionId: w.placement }), owner: ['b', 200] }),
@@ -360,6 +362,18 @@ const CASES = [
     check: (r) => assert.deepEqual(r, { recorded: false }), owner: ['b', 200],
     proof: async () => assert.ok(toneSlot in (await xpRun()).speech) },
   deny('POST /v1/diligence/xp/start', { body: () => xpStart(w.xpB), owner: ['b', 200] }),
+  { route: 'POST /v1/diligence/xp/resume', status: 200,
+    why: 'lượt thật của b: a không biết có lượt, b kiểm được đúng lượt mà không đổi DB',
+    body: async () => ({ ...(await xpStart(w.xpB)), run: w.xpRun }),
+    check: (r) => assert.equal(r, null), owner: ['b', 200, false],
+    proof: async () => {
+      const before = await dump();
+      const payload = { ...(await xpStart(w.xpB)), run: w.xpRun };
+      const owned = await send(w.b, 'POST', '/v1/diligence/xp/resume', payload);
+      assert.equal(owned.statusCode, 200);
+      assert.deepEqual(owned.json(), { run: w.xpRun });
+      assert.deepEqual(await dump(), before, 'resume chỉ đọc, không đổi cả dữ liệu của chính chủ');
+    } },
   // b nhận 400 (thiếu câu trả lời) = tìm thấy lượt; a nhận 404 = không có lượt đó
   deny('POST /v1/diligence/xp/finish', { body: () => ({ run: w.xpRun, answers: ['x'] }), owner: ['b', 400, false] }),
   { route: 'POST /v1/diligence/xp/compare', status: 200, body: () => ({ friendshipId: w.bc }), check: (r) => assert.equal(r, null), owner: ['b', 200, false] },
@@ -440,6 +454,17 @@ const CASES = [
     prep: async () => ok(await send(w.b, 'POST', '/v1/chat/push-tokens', pushBody(w.token, w.consent))), body: () => pushBody(w.token, randomUUID()) },
   { route: 'DELETE /v1/chat/push-consents/:consentId', status: 204,
     prep: async () => ok(await send(w.b, 'POST', '/v1/chat/push-tokens', pushBody(w.token, w.consent))), p: () => ({ consentId: w.consent }), owner: ['b', 204] },
+  own('GET /v1/push/preferences', 200),
+  { route: 'PUT /v1/push/announcements', status: 204, may: () => ['push_tokens '], why: 'tắt opt-in chỉ đụng thiết bị của chính mình; không lộ token người khác',
+    body: () => ({ optIn: false, consentId: w.consent }) },
+  { route: 'DELETE /v1/push/announcements/:consentId', status: 204,
+    prep: async () => {
+      await db.insert(schema.pushTokens).values({
+        userId: w.b.userId, token: 'a'.repeat(28) + '99', platform: 'android', appBuild: 1, locale: 'vi',
+        announcementsOptIn: true, announcementsConsentId: w.consent
+      });
+    },
+    p: () => ({ consentId: w.consent }), owner: ['b', 204] },
 
   // ===== hủy quan hệ =====
   deny('POST /v1/friends/requests/:id/accept', { p: () => ({ id: w.request }) }),
@@ -464,7 +489,11 @@ const CASES = [
     p: () => ({ id: w.identity }), owner: ['b', 200] }),
   { route: 'POST /v1/me/merge', status: 409, as: 'h', why: 'vé gộp cấp cho khách g', body: () => ({ mergeTicket: w.ticket, strategy: 'merge' }), owner: ['g', 200] },
   own('POST /v1/me/backup-code', 200, { body: () => ({ currentPassword: PASSWORD }) }),
-  own('POST /v1/me/password', 200, { body: () => ({ currentPassword: PASSWORD, newPassword: 'bun-bo-hue-cay-77' }) }),
+  // đổi mật khẩu thu hồi mọi phiên cũ; các ca sau tiếp tục bằng token mới trả về
+  own('POST /v1/me/password', 200, {
+    body: () => ({ currentPassword: PASSWORD, newPassword: 'bun-bo-hue-cay-77' }),
+    check: (r) => { w.a.headers = { authorization: `Bearer ${r.accessToken}` }; }
+  }),
   own('POST /v1/me/restore', 200, { body: () => ({}) }),
   // cuối cùng: a xóa tài khoản, không kéo theo gì của người khác; chỉ quyền trưởng nhóm của a chuyển cho e
   own('DELETE /v1/me', 200, { body: () => ({ mode: 'now' }), may: () => [`conversation_members {"conversation_id":"${w.groupAE}","user_id":"${w.e.userId}"`],
@@ -496,7 +525,7 @@ const fill = (route, p = {}) => {
 
 before(async () => {
   app = await makeApp({ ...ENV, BLOB_DIR: root }, {
-    db: dbp, mail, llm: null, vision: null,
+    db: dbp, mail, llm: null, vision: null, identity: null,
     live: { name: 'test', mint: async () => ({ token: 'khoa-tam', model: 'm', url: 'wss://live.invalid/' }) },
     stt: { name: 'test', transcribe: async () => ({ text: transcript || 'xin chào', confidence: 1 }) },
     push: { provider: { name: 'test', send: async () => ({ invalid: [] }) } }
