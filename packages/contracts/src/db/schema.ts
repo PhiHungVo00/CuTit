@@ -633,6 +633,8 @@ export const feedbackReports = pgTable(
     kind: text('kind').$type<(typeof FEEDBACK_KINDS)[number]>().notNull(),
     body: text('body').notNull(),
     context: jsonb('context').$type<FeedbackContextJson>().notNull(),
+    /** Kênh app lúc gửi (header x-app-channel): phân biệt app React Native với app Capacitor cùng trên Android */
+    appChannel: text('app_channel').$type<'web' | 'play' | 'apk' | 'rn'>(),
     status: text('status').$type<(typeof FEEDBACK_STATUSES)[number]>().notNull().default('received'),
     userUnread: boolean('user_unread').notNull().default(false),
     createdAt: ts('created_at').notNull().defaultNow(),
