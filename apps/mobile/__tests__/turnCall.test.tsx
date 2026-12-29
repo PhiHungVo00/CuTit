@@ -18,10 +18,17 @@ const mockPlay = jest.fn();
 const mockRequest = jest.fn();
 const mockAddCard = jest.fn();
 const mockAlert = jest.fn();
+const mockFlushConsent = jest.fn(async()=>true);
+const mockSaveConsent = jest.fn(async(patch:object) => { Object.assign(mockDevice, patch); });
 const mockAppListeners = new Set<(state: string) => void>();
 const mockEmitter = new Map<string, Set<(event?: unknown) => void>>();
 const mockMedia = { startCamera: jest.fn(async () => true), stopCamera: jest.fn() };
-const mockDevice = { voiceConsent: true, uiLanguage: 'vi' };
+const mockDevice = { voiceConsent: true, cameraConsent: true, uiLanguage: 'vi' };
+let mockOwnerId='synthetic';
+const mockOwnerChanges=new Set<(event:{userId:string;reason:string})=>void>();
+function switchOwner(id:string){mockOwnerId=id;mockOwnerChanges.forEach(fn=>fn({userId:id,reason:'signed-in'}));}
+let mockCameraVersion = '2';
+const mockSettingsListeners = new Set<()=>void>();
 let mockLive: { onFallback(reason: string): void } | undefined;
 
 jest.mock('react-native', () => ({
@@ -66,7 +73,9 @@ jest.mock('@vietlearning/api-client', () => {
       this.details = args[4];
     }
   }
-  return { GatewayRequestError, request: (...args: unknown[]) => mockRequest(...args) };
+  return { GatewayRequestError, request: (path: string, opts: unknown) => path === '/v1/sync'
+    ? Promise.resolve({snapshot:{userId:mockOwnerId,consents:[{key:'camera',version:mockCameraVersion},{key:'voice',version:'4'}]}})
+    : mockRequest(path, opts) };
 });
 jest.mock('@vietlearning/shared/audio/focus', () => ({ acquireAudio: () => () => undefined }));
 jest.mock('../src/audio/playSample', () => ({
@@ -75,9 +84,9 @@ jest.mock('../src/audio/playSample', () => ({
 }));
 jest.mock('../src/auth/session', () => ({
   session: {
-    info: async () => ({ userId: 'synthetic', kind: 'guest' }),
+    info: async () => ({ userId: mockOwnerId, kind: 'guest' }),
     blockedReason: () => null,
-    onUserChange: () => () => undefined,
+    onUserChange: (fn:(event:{userId:string;reason:string})=>void) => {mockOwnerChanges.add(fn);return()=>mockOwnerChanges.delete(fn);},
   },
 }));
 jest.mock('../src/call/LiveTutorCall', () => ({
@@ -88,7 +97,7 @@ jest.mock('../src/call/LiveTutorCall', () => ({
 }));
 jest.mock('../src/chat/ChatIcon', () => ({ ChatIcon: 'ChatIcon' }));
 jest.mock('../src/chat/chatGateway', () => ({
-  chatOwner: async () => ({ userId: 'synthetic', kind: 'guest' }),
+  chatOwner: async () => ({ userId: mockOwnerId, kind: 'guest' }),
   sendTurn: (...args: unknown[]) => mockSendTurn(...args),
   summarize: jest.fn(),
   transcribe: (...args: unknown[]) => mockTranscribe(...args),
@@ -106,8 +115,8 @@ jest.mock('../src/lesson/learningStore', () => ({
 }));
 jest.mock('../src/more/DetailParts', () => ({ DetailButton: 'DetailButton' }));
 jest.mock('../src/more/deviceSettings', () => ({
-  getDeviceSettings: () => mockDevice,
-  updateDeviceSettings: async (patch: object) => { Object.assign(mockDevice, patch); },
+  getDeviceSettings: () => mockDevice, readDeviceSettings: async () => mockDevice, subscribeDeviceSettingsChanges: (fn:()=>void) => { mockSettingsListeners.add(fn); return()=>mockSettingsListeners.delete(fn); },
+  updateDeviceSettings: (patch:object)=>mockSaveConsent(patch),
   useDeviceSettings: () => mockDevice,
 }));
 jest.mock('../src/record/usePcmRecorder', () => ({
@@ -117,6 +126,7 @@ jest.mock('../src/record/usePcmRecorder', () => ({
     return { ...mockRecorder };
   },
 }));
+jest.mock('../src/sync/syncEngine', () => ({ flush: (...a:unknown[])=>{void a; return mockFlushConsent();} }));
 jest.mock('../src/shell/serviceStatus', () => ({ serviceMessages: { t: (key: string) => key } }));
 jest.mock('../src/ui/appAlert', () => ({ appAlert: (...args: unknown[]) => mockAlert(...args) }));
 
@@ -133,6 +143,8 @@ const reply = (text: string, extra: object = {}) => ({
 });
 
 beforeEach(() => {
+  if(mockOwnerId!=='synthetic')switchOwner('synthetic');
+  mockDevice.cameraConsent = true; mockCameraVersion='2'; mockSettingsListeners.forEach(fn=>fn());
   jest.clearAllMocks();
   actEnvironment.IS_REACT_ACT_ENVIRONMENT = true;
   Object.assign(mockRecorder, { state: 'idle', result: null, errorCode: null });
@@ -248,7 +260,10 @@ test('chưa đồng ý gửi giọng nói thì hỏi trước, chưa mở micro'
   expect(mockAlert).toHaveBeenCalledTimes(1);
   expect(mockRecorder.start).not.toHaveBeenCalled();
   const [, agree] = mockAlert.mock.calls[0][2] as { onPress(): void }[];
-  await act(async () => { agree.onPress(); });
+  await act(async () => { agree.onPress(); for(let i=0;i<25;i++) await Promise.resolve(); await new Promise<void>(resolve=>setTimeout(resolve,10)); });
+  expect(mockSaveConsent).toHaveBeenCalledWith({voiceConsent:true});
+  expect(mockFlushConsent).toHaveBeenCalled();
+  expect(mockDevice.voiceConsent).toBe(true);
   expect(mockRecorder.start).toHaveBeenCalledTimes(1);
 });
 
@@ -287,4 +302,46 @@ test('rời app khi đang nghe thì đóng micro và chờ bấm nói tiếp', a
   await act(async () => { for (const cb of mockAppListeners) cb('background'); });
   expect(mockRecorder.cancel).toHaveBeenCalled();
   expect(find('call-resume-btn')).toBeTruthy();
+});
+
+test('video call refuses stale camera consent before opening native camera', async () => {
+  mockCameraVersion='1';
+  await startRegular('unavailable', true);
+  expect(mockMedia.startCamera).not.toHaveBeenCalled();
+  await say();
+  expect(mockSendTurn.mock.calls[0][1].imageBase64).toBeUndefined();
+});
+test('video camera revoke clears the last frame and keeps a real voice-only turn', async () => {
+  await startRegular('unavailable', true);
+  expect(mockMedia.startCamera).toHaveBeenCalled();
+  await act(async()=>{ for(const cb of mockEmitter.get('liveVideoFrame') ?? []) cb({data:'YW5o'}); });
+  await act(async()=>{ mockDevice.cameraConsent=false; mockSettingsListeners.forEach(fn=>fn()); });
+  expect(mockMedia.stopCamera).toHaveBeenCalled();
+  await say();
+  expect(mockSendTurn.mock.calls[0][1].imageBase64).toBeUndefined();
+});
+
+test('remote camera revoke before flip does not reopen the native camera', async () => {
+  await startRegular('unavailable', true);
+  expect(mockMedia.startCamera).toHaveBeenCalledTimes(1);
+  mockCameraVersion='1';
+  await press('call-flip-btn');
+  expect(mockMedia.startCamera).toHaveBeenCalledTimes(1);
+  expect(mockMedia.stopCamera).toHaveBeenCalled();
+});
+
+test('speech result for A admitted by recorder but owner switches before reducer/effect: never send or retry under B',async()=>{
+  await startRegular('unavailable');
+  let deliver!:(result:{text:string;mock:boolean})=>void;
+  mockTranscribe.mockImplementationOnce(()=>new Promise(r=>deliver=r));
+  await say();expect(mockTranscribe).toHaveBeenCalledTimes(1);expect(mockSendTurn).not.toHaveBeenCalled();
+  await act(async()=>{
+    // Promise success schedules HEARD within this batched turn. Switch owner
+    // before React flushes the thinking effect, with real conversation clearing.
+    deliver({text:'synthetic owner A speech',mock:false});
+    await Promise.resolve();await Promise.resolve();
+    switchOwner('synthetic-b');
+  });
+  expect(mockSendTurn).not.toHaveBeenCalled();expect(screen()).not.toContain('synthetic owner A speech');
+  expect(renderer!.root.findAllByProps({testID:'call-retry-btn'})).toHaveLength(0);
 });

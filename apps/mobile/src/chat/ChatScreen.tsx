@@ -1,4 +1,4 @@
-import { useReduceMotion } from '../more/deviceSettings';
+import { getDeviceSettings, useReduceMotion } from '../more/deviceSettings';
 import { playSfx } from '../audio/appAudio';
 import { playSample } from '../audio/playSample';
 import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
@@ -32,7 +32,9 @@ import {
   type Message,
 } from './useConversation';
 import { useAiConsent } from './AiConsentDialog';
+import { beginCameraAccess, cameraCurrent, cameraIdentityCurrent, confirmCamera, flushCameraGrant, onCameraInvalidated, type CameraAccess } from './cameraConsent';
 import { useChatVoice } from './useChatVoice';
+import { beginVoiceAccess, confirmVoice, flushVoiceGrant, voiceCurrent, voiceIdentityCurrent } from './voiceConsent';
 import { ChatHistoryScreen } from './ChatHistoryScreen';
 
 const wave = require('../assets/cutit/cutit-chao.webp');
@@ -42,7 +44,7 @@ export type ChatScreenProps = {
   onOpenRoute?: (route: string) => void;
   onCall?: (video: boolean) => void;
   /** Host xin quyền, hiển thị đồng ý AI và trả ảnh đã nén theo contract Gateway. */
-  capturePhoto?: (signal: AbortSignal) => Promise<ChatImage | null>;
+  capturePhoto?: (signal: AbortSignal, access: CameraAccess) => Promise<ChatImage | null>;
   onPhotoStudy?: () => void;
   onListen?: (text: string, slow: boolean) => void;
 };
@@ -472,7 +474,16 @@ function ChatSessionScreen({
   const [history, setHistory] = useState(false);
   const [photoError, setPhotoError] = useState('');
   const photoPending = useRef<AbortController | null>(null);
-  useEffect(() => () => photoPending.current?.abort(), []);
+  const photoAccess = useRef<CameraAccess | undefined>(undefined);
+  const videoPending = useRef<AbortController | null>(null);
+  const videoAccess = useRef<CameraAccess | undefined>(undefined);
+  useEffect(() => {
+    const off = onCameraInvalidated(() => {
+      if (photoAccess.current) { photoPending.current?.abort(); setPhotoError(t('camera.failed')); }
+      if (videoAccess.current) videoPending.current?.abort();
+    });
+    return () => { photoPending.current?.abort(); videoPending.current?.abort(); off(); };
+  }, []);
   const log = useRef<ComponentRef<typeof ScrollView>>(null);
   const input = useRef<ComponentRef<typeof TextInput>>(null);
   const follow = useRef(true);
@@ -491,12 +502,47 @@ function ChatSessionScreen({
     input.current?.focus();
   });
   const consent = useAiConsent(onOpenRoute);
+  const voicePending = useRef<AbortController | null>(null);
+  useEffect(() => () => voicePending.current?.abort(), []);
+  async function withVoice(open: boolean) {
+    if (voicePending.current) return;
+    const task = new AbortController();
+    voicePending.current = task;
+    try {
+      const access = await beginVoiceAccess(task.signal);
+      if (!access) { if (!task.signal.aborted) voice.showFailure(); return; }
+      const wasAllowed = getDeviceSettings().voiceConsent;
+      if (!(await consent.ensure('voice', () => voiceIdentityCurrent(access, task.signal)))) return;
+      if (!wasAllowed && !(await flushVoiceGrant(access, task.signal))) { voice.showFailure(); return; }
+      if (!voiceCurrent(access, task.signal)) return;
+      // Live calling has its own separate consent; the regular-call recorder
+      // requires its exact v4 ACK before starting a microphone.
+      if (open) onCall?.(false);
+      else if (await confirmVoice(access, task.signal)) voice.toggleBound(access);
+      else if (!task.signal.aborted) voice.showFailure();
+    } catch { if (!task.signal.aborted) voice.showFailure(); }
+    finally { if (voicePending.current === task) voicePending.current = null; }
+  }
   const startCall = onCall && ((video: boolean) => {
-    void consent.ensure(video ? 'camera' : 'voice').then(ok => { if (ok) onCall(video); });
+    if (!video) { void withVoice(true); return; }
+    if (videoPending.current) return;
+    const task = new AbortController();
+    videoPending.current = task;
+    void (async () => {
+      const access = await beginCameraAccess(task.signal);
+      if (!access) return;
+      videoAccess.current = access;
+      const wasAllowed = getDeviceSettings().cameraConsent;
+      if (!(await consent.ensure('camera', () => cameraIdentityCurrent(access, task.signal)))) return;
+      if (!wasAllowed && !(await flushCameraGrant(access, task.signal))) return;
+      if (await confirmCamera(access, task.signal) && cameraCurrent(access, task.signal)) onCall(true);
+    })().catch(() => { if (!task.signal.aborted) setPhotoError(t('camera.failed')); }).finally(() => {
+      if (videoPending.current === task) { videoPending.current = null; videoAccess.current = undefined; }
+    });
   });
   const toggleVoice = () => {
     if (voice.recording) return voice.toggle();
-    void consent.ensure('voice').then(ok => { if (ok) voice.toggle(); });
+    void withVoice(false);
   };
   const { messages } = chat.conversation;
   const busy = !!chat.phase;
@@ -531,11 +577,18 @@ function ChatSessionScreen({
     photoPending.current = task;
     setPhotoError('');
     try {
-      if (!(await consent.ensure('camera')) || task.signal.aborted) return;
-      const image = await capturePhoto(task.signal);
+      const access = await beginCameraAccess(task.signal);
+      if (!access) return;
+      photoAccess.current = access;
+      const wasAllowed = getDeviceSettings().cameraConsent;
+      if (!(await consent.ensure('camera', () => cameraIdentityCurrent(access, task.signal))) ||
+          !cameraCurrent(access, task.signal)) return;
+      if (!wasAllowed && !(await flushCameraGrant(access, task.signal))) return;
+      if (!(await confirmCamera(access, task.signal))) return;
+      const image = await capturePhoto(task.signal, access);
       if (
-        !task.signal.aborted && image &&
-        followSend(draft.trim() || t('imageDefault'), { image })
+        image && cameraCurrent(access, task.signal) &&
+        followSend(draft.trim() || t('imageDefault'), { image: { ...image, access } })
       ) {
         setDraft('');
         voice.clearNote();
@@ -543,7 +596,7 @@ function ChatSessionScreen({
     } catch {
       if (!task.signal.aborted) setPhotoError(t('camera.failed'));
     } finally {
-      photoPending.current = null;
+      if (photoPending.current === task) { photoPending.current = null; photoAccess.current = undefined; }
     }
   }
 

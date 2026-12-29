@@ -1,4 +1,7 @@
-import { assertOwnerNotDeleted } from '../auth/ownerDeletionMarker';
+import { sha256 } from '@noble/hashes/sha256';
+import { bytesToHex } from '@noble/hashes/utils';
+import { Buffer } from 'buffer';
+import { assertOwnerNotDeleted, isConfirmedOwnerBlocked } from '../auth/ownerDeletionMarker';
 import { CHAT_LIMITS } from '@vietlearning/contracts/api/chat-social';
 
 // One private ledger per authenticated account. Never read the legacy unowned key.
@@ -174,6 +177,12 @@ export function prepareLegacySocialOutbox(
 /** Serialized read/modify/write avoids one conversation overwriting another. */
 export function createSocialOutboxStore(kv: KV = defaultKV) {
   let chain: Promise<unknown> = Promise.resolve();
+  let mutationGeneration = 0;
+  // Update-only evidence: compare the exact latest requested bytes, even if a
+  // storage bridge acknowledged a no-op. Never change existing send semantics.
+  const updateExpected = new Map<string, string | null>();
+  const updateHash = (raw:string|null) => raw===null?null:bytesToHex(sha256(Buffer.from(raw,'utf8')));
+  const updateWriteFailed = new Set<string>();
   const run = <T>(fn: () => Promise<T>): Promise<T> => {
     const task = chain.then(fn, fn);
     chain = task.catch(() => undefined);
@@ -181,13 +190,20 @@ export function createSocialOutboxStore(kv: KV = defaultKV) {
   };
   const exactLoad = async (owner: string) => parse(await kv.getItem(socialOutboxKey(owner)), owner);
   const load = async (owner:string) => {await assertOwnerNotDeleted(kv,owner);return exactLoad(owner);};
-  const save = (owner: string, snapshot: Snapshot) => kv.setItem(socialOutboxKey(owner), JSON.stringify(snapshot));
+  const save = async (owner: string, snapshot: Snapshot) => {
+    const raw = JSON.stringify(snapshot);
+    updateExpected.set(owner,updateHash(raw));
+    try { await kv.setItem(socialOutboxKey(owner),raw); updateWriteFailed.delete(owner); }
+    catch(error) { updateWriteFailed.add(owner); throw error; }
+  };
   return {
     list: (owner: string, cid?: string) => run(async () => {
       const snapshot = await load(owner);
       return snapshot.items.filter(r => !cid || r.cid === cid).sort((a,b) => a.createdAt - b.createdAt);
     }),
-    put: (owner: string, row: DurableOutboxItem) => run(async () => {
+    put: (owner: string, row: DurableOutboxItem) => {
+      mutationGeneration++;
+      return run(async () => {
       if (!validatedRow(row)) throw new Error('outbox_invalid');
       const snapshot = await load(owner);
       const id = itemKey(row);
@@ -196,21 +212,48 @@ export function createSocialOutboxStore(kv: KV = defaultKV) {
       if (old && payload(old) !== payload(row)) throw new Error('outbox_conflict');
       if (!old && snapshot.items.length >= OUTBOX_MAX) throw new Error('outbox_full');
       await save(owner, { ...snapshot, items: [...snapshot.items.filter(r => itemKey(r) !== id), row] });
-    }),
-    remove: (owner: string, cid: string, clientMsgId: string) => run(async () => {
+      });
+    },
+    remove: (owner: string, cid: string, clientMsgId: string) => {
+      mutationGeneration++;
+      return run(async () => {
       const snapshot = await load(owner);
       const k = itemKey({ cid, clientMsgId });
       const tombstones = [...new Set([...snapshot.tombstones, k])].slice(-OUTBOX_MAX * 4);
       await save(owner, { ...snapshot, items: snapshot.items.filter(r => itemKey(r) !== k), tombstones });
+      });
+    },
+    /** Read-only at the end of the current owner ledger chain. Managed media
+     * proof is delegated to the existing native checksum/owner verifier; no
+     * body, path or media bytes escape this proof. */
+    updateProof: (owner:string, verifyMedia:(cid:string,id:string,ref:ManagedMediaRef)=>Promise<unknown>) => run(async()=>{
+      const generation=mutationGeneration, key=socialOutboxKey(owner);
+      const current=()=>mutationGeneration===generation&&!updateWriteFailed.has(owner)&&!isConfirmedOwnerBlocked(owner);
+      try{
+        await assertOwnerNotDeleted(kv,owner);
+        const raw=await kv.getItem(key),snapshot=parse(raw,owner);
+        if(!current()||(updateExpected.has(owner)&&updateExpected.get(owner)!==updateHash(raw)))return null;
+        for(const row of snapshot.items)if(row.mediaRef)await verifyMedia(row.cid,row.clientMsgId,row.mediaRef);
+        await assertOwnerNotDeleted(kv,owner);
+        if(await kv.getItem(key)!==raw||!current())return null;
+        return current;
+      }catch{return null;}
     }),
     /** Explicit account cleanup only, never invoked just by leaving a conversation. */
     hasManagedMedia: (owner:string) => run(async()=> (await exactLoad(owner)).items.some(row=>Boolean(row.mediaRef))),
-    clearOwner: (owner:string) => run(async()=>{
+    clearOwner: (owner:string) => {
+      mutationGeneration++;
+      return run(async()=>{
       // Do not delete a corrupt/foreign ledger that merely occupies this key.
       await exactLoad(owner);
-      const key=socialOutboxKey(owner);await kv.removeItem(key);
-      if(await kv.getItem(key)!==null)throw new Error('outbox_cleanup_incomplete');
-    }),
+      const key=socialOutboxKey(owner);updateExpected.set(owner,null);
+      try{
+        await kv.removeItem(key);
+        if(await kv.getItem(key)!==null)throw new Error('outbox_cleanup_incomplete');
+        updateWriteFailed.delete(owner);updateExpected.delete(owner);
+      }catch(error){updateWriteFailed.add(owner);throw error;}
+      });
+    },
   };
 }
 export const socialOutboxStore = createSocialOutboxStore();

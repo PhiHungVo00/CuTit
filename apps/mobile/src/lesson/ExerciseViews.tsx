@@ -41,7 +41,8 @@ import { TONE_SETS } from '../../../../packages/content/src/pitch/toneSets';
 import { findLetter, findMedia, findSyllable, getCourse, getTone, rimeText, sentenceText, type ToneId } from './contentData';
 import { SpeakerIcon } from './LessonIcons';
 import { SpeakResult } from './SpeakResult';
-import { updateDeviceSettings, useDeviceSettings } from '../more/deviceSettings';
+import { getDeviceSettings, subscribeDeviceSettingsChanges, updateDeviceSettings, useDeviceSettings } from '../more/deviceSettings';
+import { beginVoiceAccess, confirmVoice, flushVoiceGrant, onVoiceInvalidated, rejectVoice, voiceCurrent, voiceOwnerMatches, voiceToken, type VoiceAccess } from '../chat/voiceConsent';
 import { composeSyllable } from './composeSyllable';
 import { ToneGlyph } from './ToneGlyph';
 
@@ -1145,6 +1146,7 @@ type SpeakOwner = { userId: string; kind: 'account' | 'guest' };
 type SpeakAttempt = {
   epoch: number;
   owner: SpeakOwner;
+  voice: VoiceAccess;
   handled: boolean;
   advanced: boolean;
   fallbackTimeout: boolean;
@@ -1171,7 +1173,9 @@ export function SpeakExerciseView(props: SpeakExerciseProps) {
 function SpeakQuestion({ item, pack, retryAtEnd, onDone, onSkip, xpSpeak }: SpeakExerciseProps) {
   const t = exerciseMessages.useT();
   const { voiceConsent } = useDeviceSettings();
-  const recorder = usePcmRecorder({ discardAfterUse: true, speechEndpoint: true });
+  const recorder = usePcmRecorder({discardAfterUse:true,speechEndpoint:true,requireIOSPermissionProof:true,
+    beforeNativeStart:async()=>{const a=attempt.current;return Boolean(a&&await proveVoice(a));}});
+
   const [result, setResult] = useState<ExerciseResult>();
   const [detail, setDetail] = useState<AssessResponse>();
   const [askConsent, setAskConsent] = useState(false);
@@ -1181,7 +1185,9 @@ function SpeakQuestion({ item, pack, retryAtEnd, onDone, onSkip, xpSpeak }: Spea
   const [unavailable, setUnavailable] = useState(false);
   const consent = useRef(false);
   const promptOpen = useRef(false);
+  const promptOwner = useRef<SpeakOwner|null>(null);
   const pendingStart = useRef(false);
+  const authorizing = useRef(false);
   const sendingRef = useRef(false);
   const recorderState = useRef(recorder.state);
   recorderState.current = recorder.state;
@@ -1195,18 +1201,26 @@ function SpeakQuestion({ item, pack, retryAtEnd, onDone, onSkip, xpSpeak }: Spea
   // Event handlers from a previous render must not operate a later recording.
   const renderEpoch = epoch.current;
   const controlsBusy = () => !mounted.current || epoch.current !== renderEpoch ||
-    pendingStart.current || sendingRef.current || recorderState.current === 'recording' ||
+    authorizing.current || pendingStart.current || sendingRef.current || recorderState.current === 'recording' ||
     Boolean(attempt.current && !attempt.current.handled && recorderState.current !== 'error');
   const play = (slow = false) => {
     if (controlsBusy() || promptOpen.current || activeResult.current?.correct) return;
     void playSample(item.text, slow ? { pack, slow: true } : { pack });
   };
   const noSpeech = t('err.no-voice');
-  const current = (a: SpeakAttempt) => mounted.current && attempt.current === a && epoch.current === a.epoch;
+  const current = (a: SpeakAttempt) => mounted.current && attempt.current === a && epoch.current === a.epoch && voiceCurrent(a.voice);
   const owns = async (a: SpeakAttempt) => {
     if (!current(a)) return false;
     const owner = await session.info();
     return current(a) && owner?.userId === a.owner.userId && owner.kind === a.owner.kind;
+  };
+
+  const proveVoice=async(a:SpeakAttempt,signal?:AbortSignal)=>{
+    try {
+      if(await owns(a)&&current(a)&&!signal?.aborted&&await confirmVoice(a.voice,signal)&&current(a)&&!signal?.aborted)return true;
+    } catch { /* No current authoritative acknowledgement. */ }
+    if(current(a))rejectVoice(a.voice);
+    return false;
   };
 
   // Layout cleanup fences a stale question before the replacement can paint.
@@ -1219,7 +1233,9 @@ function SpeakQuestion({ item, pack, retryAtEnd, onDone, onSkip, xpSpeak }: Spea
       activeResult.current = undefined;
       consent.current = false;
       promptOpen.current = false;
+      promptOwner.current = null;
       pendingStart.current = false;
+      authorizing.current = false;
       sendingRef.current = false;
       if (mounted.current) {
         setResult(undefined); setDetail(undefined); setAskConsent(false);
@@ -1230,10 +1246,18 @@ function SpeakQuestion({ item, pack, retryAtEnd, onDone, onSkip, xpSpeak }: Spea
     const off = session.onUserChange(invalidate);
     const before = session.onBeforeEnd(async () => { invalidate(); });
     const locked = onAccountLocked(invalidate);
+    const offConsent = subscribeDeviceSettingsChanges(() => {
+      if (consent.current && !getDeviceSettings().voiceConsent) invalidate();
+    });
+    const offVoice=onVoiceInvalidated(()=>{
+      if(attempt.current||pendingStart.current||authorizing.current){
+        invalidate();if(mounted.current)setMessage(t('speak.err.failed'));
+      }
+    });
     return () => {
       mounted.current = false;
       invalidate();
-      off(); before(); locked();
+      off(); before(); locked(); offConsent(); offVoice();
     };
   }, [recorder.cancel]);
 
@@ -1257,7 +1281,7 @@ function SpeakQuestion({ item, pack, retryAtEnd, onDone, onSkip, xpSpeak }: Spea
     try {
       // An owner-change listener can run in the microtask between owns()
       // resolving and this continuation. Check the live question again here.
-      if (await owns(a) && current(a) && activeResult.current === verdict) onDoneRef.current(verdict);
+      if (await proveVoice(a) && current(a) && activeResult.current === verdict) onDoneRef.current(verdict);
     } catch {
       // No current owner proof, no result can be applied to a different session.
     }
@@ -1299,6 +1323,9 @@ function SpeakQuestion({ item, pack, retryAtEnd, onDone, onSkip, xpSpeak }: Spea
     setSending(true);
     const assess = async () => {
       if (!(await owns(a)) || !live()) return;
+      // This exercise is server-scored, not local/offline-only pronunciation.
+      // Reconfirm the same current owner's v4 before the audio leaves the device.
+      if(!(await proveVoice(a,abort.signal))||!live())return;
       const body = new FormData();
       body.append('audio', { uri: `file://${clip.path}`, name: 'sentence.wav', type: 'audio/wav' });
       body.append('expectedText', item.text);
@@ -1311,9 +1338,14 @@ function SpeakQuestion({ item, pack, retryAtEnd, onDone, onSkip, xpSpeak }: Spea
       // At most one batch assess per capture, same proven owner even on 401.
       const data = await request('/v1/speech/assess', {
         body, schema: AssessResponseSchema, signal: abort.signal,
-        getToken: rejected => session.getUserToken(a.owner, rejected),
+        getToken: async rejected => {
+          if (!live()||!await proveVoice(a,abort.signal)||!live()) throw new GatewayRequestError('invalid-request','Voice consent required',403,'voice_consent_required');
+          const token=await voiceToken(a.voice,abort.signal,rejected);
+          if (!live()||(rejected&&!await proveVoice(a,abort.signal))||!live()) throw new GatewayRequestError('invalid-request','Voice consent required',403,'voice_consent_required');
+          return token;
+        },
       });
-      if (!live() || !(await owns(a)) || !live()) return;
+      if (!live() || !(await proveVoice(a,abort.signal)) || !live()) return;
       if (data.mock) {
         setUnavailable(true);
         setMessage(t('speakMock'));
@@ -1336,7 +1368,9 @@ function SpeakQuestion({ item, pack, retryAtEnd, onDone, onSkip, xpSpeak }: Spea
     };
     void assess().catch((error: unknown) => {
       if (!live()) return;
-      if (error instanceof GatewayRequestError && error.code === 'stt_disabled') {
+      if (error instanceof GatewayRequestError && error.code === 'voice_consent_required') {
+        rejectVoice(a.voice);
+      } else if (error instanceof GatewayRequestError && error.code === 'stt_disabled') {
         setMessage(serviceMessages.t('aiPaused'));
       } else if (error instanceof GatewayRequestError && error.kind === 'quota') {
         setMessage(t('speak.err.quota'));
@@ -1355,8 +1389,8 @@ function SpeakQuestion({ item, pack, retryAtEnd, onDone, onSkip, xpSpeak }: Spea
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [recorder.result]);
 
-  const start = async (expectedEpoch: number) => {
-    if (!mounted.current || epoch.current !== expectedEpoch || pendingStart.current) return;
+  const start = async (expectedEpoch: number, expectedOwner?: SpeakOwner) => {
+    if (!mounted.current || epoch.current !== expectedEpoch || pendingStart.current || !getDeviceSettings().voiceConsent) return;
     pendingStart.current = true;
     const nextEpoch = ++epoch.current;
     attempt.current?.abort?.abort();
@@ -1369,12 +1403,25 @@ function SpeakQuestion({ item, pack, retryAtEnd, onDone, onSkip, xpSpeak }: Spea
       // Never create or bind a new owner from a previously captured clip.
       const user = await session.info();
       if (!mounted.current || epoch.current !== nextEpoch) return;
-      if (!user) {
-        setMessage(t('speak.err.network'));
+      if (!user || !getDeviceSettings().voiceConsent || (expectedOwner &&
+          (user.userId !== expectedOwner.userId || user.kind !== expectedOwner.kind))) {
+        setMessage(t('speak.err.failed'));
         return;
       }
+      // A true device flag alone could belong to the previous learner during handover.
+      // Only a current owner-bound, authoritative v4 ACK permits this remote-scored mic.
+      const access=await beginVoiceAccess();
+      const still=()=>mounted.current&&epoch.current===nextEpoch;
+      if(!still())return;
+      if(!access||!voiceOwnerMatches(access.owner,user)||!voiceCurrent(access)){
+        setMessage(t('speak.err.failed'));return;
+      }
+      if(expectedOwner&&!(await flushVoiceGrant(access))){if(still())setMessage(t('speak.err.failed'));return;}
+      if(!still()||!(await confirmVoice(access))||!still()||!voiceCurrent(access)){
+        if(still())setMessage(t('speak.err.failed'));return;
+      }
       const a: SpeakAttempt = {
-        epoch: nextEpoch, owner: { userId: user.userId, kind: user.kind },
+        epoch: nextEpoch, owner: { userId: user.userId, kind: user.kind },voice:access,
         handled: false, advanced: false, fallbackTimeout: false,
       };
       attempt.current = a;
@@ -1398,24 +1445,52 @@ function SpeakQuestion({ item, pack, retryAtEnd, onDone, onSkip, xpSpeak }: Spea
       return;
     }
     if (controlsBusy() || activeResult.current?.correct || promptOpen.current) return;
-    if (consent.current || voiceConsent) {
+    if (voiceConsent && getDeviceSettings().voiceConsent) {
       void start(epoch.current);
       return;
     }
-    promptOpen.current = true;
-    setAskConsent(true);
+    const started=epoch.current;
+    authorizing.current=true;setStarting(true);
+    void (async()=>{
+      try{
+        const owner=await session.info();
+        if(!mounted.current||epoch.current!==started)return;
+        if(!owner){setMessage(t('speak.err.failed'));return;}
+        promptOwner.current={userId:owner.userId,kind:owner.kind};promptOpen.current=true;setAskConsent(true);
+      }catch{if(mounted.current&&epoch.current===started)setMessage(t('speak.err.failed'));}
+      finally{if(mounted.current&&epoch.current===started){authorizing.current=false;setStarting(false);}}
+    })();
   };
   const closeConsent = () => {
     promptOpen.current = false;
+    promptOwner.current = null;
     setAskConsent(false);
   };
   const agree = () => {
     // Bấm trễ sau khi đổi tài khoản thì câu hỏi này không còn hiệu lực.
-    if (!mounted.current || epoch.current !== renderEpoch || !promptOpen.current) return;
+    const bound=promptOwner.current;
+    if (!mounted.current || epoch.current !== renderEpoch || !promptOpen.current || !bound) return;
     closeConsent();
-    void start(renderEpoch);
     const started = epoch.current;
-    void updateDeviceSettings({ voiceConsent: true }, () => mounted.current && epoch.current === started);
+    authorizing.current = true;
+    setStarting(true);
+    const stillCurrent = () => mounted.current && epoch.current === started;
+    void (async () => {
+      try {
+        const owner = await session.info();
+        if (!stillCurrent()) return;
+        if (!voiceOwnerMatches(owner,bound)) throw Error('consent_owner_unconfirmed');
+        await updateDeviceSettings({voiceConsent:true},stillCurrent);
+        if (!stillCurrent()) return;
+        if (!getDeviceSettings().voiceConsent) throw Error('consent_storage_unverified');
+        authorizing.current = false;
+        await start(started,bound);
+      } catch {
+        if (stillCurrent()) setMessage(t('speak.err.failed'));
+      } finally {
+        if (stillCurrent()) { authorizing.current=false;setStarting(false); }
+      }
+    })();
   };
   const locked = recording || starting || sending;
   const errorText = recorder.error ?? message;

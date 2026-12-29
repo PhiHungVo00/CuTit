@@ -23,6 +23,7 @@ import React from 'react';
 import ReactTestRenderer, { act } from 'react-test-renderer';
 import { PanResponder } from 'react-native';
 import strokesData from '../../../packages/exercises/src/trace/strokes.json';
+import { checkStroke, measureStroke as webMeasureStroke, type Point } from '../../../packages/exercises/src/trace/checkStroke';
 import { TRACE_GLYPHS as WEB_TRACE_GLYPHS } from '../../../packages/content/src/course/course';
 import { setUiLanguage } from '../src/i18n';
 import {
@@ -54,6 +55,7 @@ import {
 import {
   TraceExerciseView,
   measureStroke,
+  viewOf,
 } from '../src/lesson/TraceExerciseView';
 
 type TraceItem = Extract<ExerciseItem, { kind: 'trace' }>;
@@ -69,6 +71,7 @@ let lastHandlers: {
   onPanResponderGrant?: (evt: any, gs: any) => void;
   onPanResponderMove?: (evt: any, gs: any) => void;
   onPanResponderRelease?: (evt: any, gs: any) => void;
+  onPanResponderTerminate?: (evt: any, gs: any) => void;
 } = {};
 
 let mountedTrees: ReactTestRenderer.ReactTestRenderer[] = [];
@@ -96,7 +99,7 @@ afterEach(() => {
   jest.restoreAllMocks();
 });
 
-function renderTrace(item: TraceItem, onDone = jest.fn()) {
+function renderTrace(item: TraceItem, onDone = jest.fn(), size = { width: 900, height: 900 }) {
   let tree!: ReactTestRenderer.ReactTestRenderer;
   act(() => {
     tree = ReactTestRenderer.create(<TraceExerciseView item={item} onDone={onDone} />);
@@ -104,7 +107,7 @@ function renderTrace(item: TraceItem, onDone = jest.fn()) {
   mountedTrees.push(tree);
   const board = tree.root.findByProps({ testID: 'trace-board' });
   act(() => {
-    board.props.onLayout({ nativeEvent: { layout: { width: 900, height: 900 } } });
+    board.props.onLayout({ nativeEvent: { layout: size } });
   });
   return { tree, onDone };
 }
@@ -132,8 +135,156 @@ function drag(from: [number, number], to: [number, number]) {
   });
 }
 
+
+function drawPoints(points: readonly Point[], { cancelled = false, multiTouch = false } = {}) {
+  const first = points[0];
+  if (!first) throw Error('test gesture must have a real first point');
+  const event = (p: Point) => ({ nativeEvent: { locationX: p.x, locationY: p.y } });
+  const gesture = (p: Point, touches = 1) => ({ dx: p.x - first.x, dy: p.y - first.y, numberActiveTouches: touches });
+  act(() => lastHandlers.onPanResponderGrant?.(event(first), gesture(first)));
+  act(() => {
+    for (const [index, p] of points.slice(1, -1).entries()) {
+      lastHandlers.onPanResponderMove?.(event(p), gesture(p, multiTouch && index === 0 ? 2 : 1));
+    }
+  });
+  const last = points.at(-1)!;
+  act(() => cancelled
+    ? lastHandlers.onPanResponderTerminate?.(event(last), gesture(last, 0))
+    : lastHandlers.onPanResponderRelease?.(event(last), gesture(last, 0)));
+}
+function traceItem(glyph: TraceItem['glyph']): TraceItem {
+  return { kind: 'trace', key: `trace:${glyph}`, prompt: 'Tô theo nét', glyph };
+}
+function webGlyph(glyph: string) {
+  const template = (strokesData as Record<string, { strokes: string[] }>)[glyph];
+  const strokes = template.strokes.map(webMeasureStroke);
+  return { strokes, view: viewOf(strokes) };
+}
+function screenPath(glyph: string, points: readonly Point[], width = 900, height = 900): Point[] {
+  const { view } = webGlyph(glyph);
+  const side = Math.min(width, height);
+  return points.map(p => ({
+    x: (width - side) / 2 + (p.x - view.minX) * side / view.box,
+    y: (height - side) / 2 + (p.y - view.minY) * side / view.box,
+  }));
+}
+function expectRejected(tree: ReactTestRenderer.ReactTestRenderer, onDone: jest.Mock) {
+  expect(tree.root.findByProps({ testID: 'trace-board' }).props.accessibilityValue.now).toBe(0);
+  expect(tree.root.findAllByProps({ testID: 'trace-continue' })).toHaveLength(0);
+  expect(onDone).not.toHaveBeenCalled();
+}
+
+describe('P0 strict actual Web trace geometry parity', () => {
+  const invalid: { name: string; glyph: TraceItem['glyph']; points: () => Point[] }[] = [
+    { name: 'long off-track stroke even with sufficient distance', glyph: 'b', points: () => [{ x: 220, y: 220 }, { x: 220, y: 500 }] },
+    { name: 'tap far from dot', glyph: 'nang', points: () => [{ x: -100, y: 350 }] },
+    { name: 'dot starts correctly but drags far', glyph: 'nang', points: () => [{ x: 100, y: 553 }, { x: 260, y: 553 }] },
+    { name: 'reversed closed-loop stroke', glyph: 'o', points: () => [...webGlyph('o').strokes[0].points].reverse() },
+    { name: 'only 60 percent coverage', glyph: 'b', points: () => [{ x: 50, y: 220 }, { x: 50, y: 388 }] },
+    { name: 'starts halfway, sufficient remaining length', glyph: 'b', points: () => [{ x: 50, y: 340 }, { x: 50, y: 500 }] },
+  ];
+  it.each(invalid)('rejects $name like released Web', ({ glyph, points }) => {
+    const path = points();
+    const { strokes, view } = webGlyph(glyph);
+    expect(checkStroke(strokes[0], path, view.box).ok).toBe(false);
+    const { tree, onDone } = renderTrace(traceItem(glyph));
+    drawPoints(screenPath(glyph, path));
+    expectRejected(tree, onDone);
+  });
+
+  it.each(['b', 'o', 'huyen', 'nang', 'v'] as const)('accepts real ordered %s glyph with child-sized jitter like released Web', glyph => {
+    const { strokes, view } = webGlyph(glyph);
+    const { tree, onDone } = renderTrace(traceItem(glyph));
+    strokes.forEach((stroke, index) => {
+      const points = stroke.points.map((p,k) => ({ x: p.x + (k % 2 ? 12 : -12), y: p.y + (k % 3 ? 8 : -8) }));
+      expect(checkStroke(stroke, points, view.box).ok).toBe(true);
+      drawPoints(screenPath(glyph, points));
+      expect(tree.root.findByProps({ testID: 'trace-board' }).props.accessibilityValue.now).toBe(index+1);
+      expect(onDone).not.toHaveBeenCalled();
+    });
+    act(() => tree.root.findByProps({ testID: 'trace-continue' }).props.onPress());
+    expect(onDone).toHaveBeenCalledTimes(1);
+    expect(onDone).toHaveBeenCalledWith({ key: `trace:${glyph}`, correct: true, skipped: false, quality: 5, answer: glyph });
+  });
+
+  it('all actual published trace templates use the exact Web tolerances', () => {
+    for (const glyph of Object.keys(strokesData)) {
+      const { strokes, view } = webGlyph(glyph);
+      for (const stroke of strokes) {
+        expect(checkStroke(stroke, stroke.points, view.box).ok).toBe(true);
+        const jitter = stroke.points.map((p,k) => ({ x: p.x + (k%2 ? 12 : -12), y: p.y + (k%3 ? 8 : -8) }));
+        expect(checkStroke(stroke, jitter, view.box).ok).toBe(true);
+      }
+    }
+  });
+
+  it('collects actual sparse input and uses SVG meet transform for a non-square layout', () => {
+    const glyph = 'b';
+    const { strokes } = webGlyph(glyph);
+    const { tree, onDone } = renderTrace(traceItem(glyph), jest.fn(), { width: 1000, height: 800 });
+    drawPoints(screenPath(glyph, strokes[0].points, 1000, 800));
+    expect(tree.root.findByProps({ testID: 'trace-board' }).props.accessibilityValue.now).toBe(1);
+    drawPoints(screenPath(glyph, strokes[1].points, 1000, 800));
+    expect(tree.root.findByProps({ testID: 'trace-board' }).props.accessibilityValue.now).toBe(2);
+    expect(onDone).not.toHaveBeenCalled();
+  });
+
+  it('cancelled real stroke and multi-touch cannot advance or expose Continue', () => {
+    const glyph = 'o';
+    const points = screenPath(glyph, webGlyph(glyph).strokes[0].points);
+    const { tree, onDone } = renderTrace(traceItem(glyph));
+    drawPoints(points, { cancelled: true });
+    expectRejected(tree, onDone);
+    drawPoints(points, { multiTouch: true });
+    expectRejected(tree, onDone);
+    const last = points.at(-1)!;
+    act(() => lastHandlers.onPanResponderRelease?.({nativeEvent:{locationX:last.x,locationY:last.y}}, { dx: 100, dy: 100, numberActiveTouches:0 }));
+    expectRejected(tree,onDone);
+    drawPoints(points);
+    expect(tree.root.findByProps({ testID: 'trace-board' }).props.accessibilityValue.now).toBe(1);
+    expect(onDone).not.toHaveBeenCalled();
+  });
+
+  it('clear or layout change mid-gesture wipes old points before stale native release', () => {
+    const glyph='o';
+    const { tree, onDone } = renderTrace(traceItem(glyph));
+    const points = screenPath(glyph, webGlyph(glyph).strokes[0].points);
+    const [first] = points; const last = points.at(-1)!;
+    const start = () => act(() => lastHandlers.onPanResponderGrant?.({nativeEvent:{locationX:first.x,locationY:first.y}}, {dx:0,dy:0,numberActiveTouches:1}));
+    const release = () => act(() => lastHandlers.onPanResponderRelease?.({nativeEvent:{locationX:last.x,locationY:last.y}}, {dx:last.x-first.x,dy:last.y-first.y,numberActiveTouches:0}));
+    start();
+    act(() => {for(const p of points.slice(1,-1)) lastHandlers.onPanResponderMove?.({nativeEvent:{locationX:p.x,locationY:p.y}}, {dx:p.x-first.x,dy:p.y-first.y,numberActiveTouches:1});});
+    act(() => tree.root.findByProps({testID:'trace-clear'}).props.onPress());
+    release();
+    expectRejected(tree,onDone);
+    start();
+    act(() => {for(const p of points.slice(1,-1)) lastHandlers.onPanResponderMove?.({nativeEvent:{locationX:p.x,locationY:p.y}}, {dx:p.x-first.x,dy:p.y-first.y,numberActiveTouches:1});});
+    act(() => tree.root.findByProps({testID:'trace-board'}).props.onLayout({nativeEvent:{layout:{width:800,height:700}}}));
+    release();
+    expectRejected(tree,onDone);
+    drawPoints(screenPath(glyph, webGlyph(glyph).strokes[0].points, 800, 700));
+    expect(tree.root.findByProps({testID:'trace-board'}).props.accessibilityValue.now).toBe(1);
+  });
+
+  it('does not treat a point before layout, non-finite data, or a second finger as a real dot', () => {
+    const { tree, onDone } = renderTrace(traceItem('nang'),jest.fn(),{width:0,height:0});
+    drawPoints([{x:450,y:450}]);
+    expectRejected(tree,onDone);
+    act(() => tree.root.findByProps({testID:'trace-board'}).props.onLayout({nativeEvent:{layout:{width:900,height:900}}}));
+    drawPoints([{x:NaN,y:450}]);
+    expectRejected(tree,onDone);
+    const [center] = screenPath('nang',[{x:100,y:553}]);
+    act(() => lastHandlers.onPanResponderGrant?.({nativeEvent:{locationX:center.x,locationY:center.y,touches:[{},{}]}}, {dx:0,dy:0,numberActiveTouches:2}));
+    act(() => lastHandlers.onPanResponderRelease?.({nativeEvent:{locationX:center.x,locationY:center.y}}, {dx:0,dy:0,numberActiveTouches:0}));
+    expectRejected(tree,onDone);
+    drawPoints([center]);
+    expect(tree.root.findByProps({testID:'trace-board'}).props.accessibilityValue.now).toBe(1);
+  });
+
+});
+
 describe('TraceExerciseView', () => {
-  it('short drag does not advance; drag >= 50% advances and shows Continue when done', () => {
+  it('short/off-track drag does not advance; measured real strokes show Continue only when all are done', () => {
     const { tree, onDone } = renderTrace(itemA);
     const getBoard = () => tree.root.findByProps({ testID: 'trace-board' });
     expect(getBoard().props.accessibilityValue.now).toBe(0);
@@ -145,16 +296,25 @@ describe('TraceExerciseView', () => {
     expect(getBoard().props.accessibilityValue.now).toBe(0);
     expect(tree.root.findAllByProps({ testID: 'trace-continue' })).toHaveLength(0);
 
-    // Drag well past 50% of stroke 1 length.
+    // The former 50%-distance assertion accepted a completely unrelated line.
+    // Reject it, then trace the real sample in its original order, as on Web.
     drag([100, 300], [900, 300]);
+    expect(getBoard().props.accessibilityValue.now).toBe(0);
+    const { strokes, view } = webGlyph('a');
+    expect(checkStroke(strokes[0], strokes[0].points, view.box).ok).toBe(true);
+    drawPoints(screenPath('a', strokes[0].points));
     expect(getBoard().props.accessibilityValue.now).toBe(1);
     expect(getBoard().props.accessibilityLabel).toBe('Khung tô a, nét 2 trên 2');
+    expect(tree.root.findAllByProps({ testID: 'trace-continue' })).toHaveLength(0);
+    expect(onDone).not.toHaveBeenCalled();
 
-    // Stroke 2: short drag must not finish, long drag finishes.
+    // Stroke 2: short drag must not finish, the real second sample does.
     drag([200, 300], [260, 300]);
     expect(getBoard().props.accessibilityValue.now).toBe(1);
-    drag([200, 300], [200, 900]);
+    expect(checkStroke(strokes[1], strokes[1].points, view.box).ok).toBe(true);
+    drawPoints(screenPath('a', strokes[1].points));
     expect(getBoard().props.accessibilityValue.now).toBe(2);
+    expect(onDone).not.toHaveBeenCalled();
 
     const cont = tree.root.findByProps({ testID: 'trace-continue' });
     act(() => cont.props.onPress());
@@ -176,7 +336,7 @@ describe('TraceExerciseView', () => {
     });
     const dotMetrics = measureStroke(strokesData.nang.strokes[0]);
     expect(dotMetrics.length).toBeLessThan(20);
-    drag([450, 450], [450, 450]);
+    drawPoints(screenPath('nang', [{ x: 100, y: 553 }]));
     expect(tree.root.findByProps({ testID: 'trace-board' }).props.accessibilityValue.now).toBe(1);
     act(() => tree.root.findByProps({ testID: 'trace-continue' }).props.onPress());
     expect(onDone).toHaveBeenCalledWith({
@@ -190,7 +350,7 @@ describe('TraceExerciseView', () => {
 
   it('skip returns skipped: true and clear resets to stroke 1', () => {
     const { tree, onDone } = renderTrace(itemA);
-    drag([100, 300], [900, 300]);
+    drawPoints(screenPath('a', webGlyph('a').strokes[0].points));
     expect(tree.root.findByProps({ testID: 'trace-board' }).props.accessibilityValue.now).toBe(1);
 
     act(() => tree.root.findByProps({ testID: 'trace-clear' }).props.onPress());

@@ -52,7 +52,8 @@ import React from 'react';
 import ReactTestRenderer, { act, type ReactTestInstance } from 'react-test-renderer';
 import { ProgressSubScreen } from '../src/more/ProgressSubScreen';
 import { CardReview } from '../src/lesson/ReviewScreen';
-import { stopSample } from '../src/audio/playSample';
+import { playSample, stopSample } from '../src/audio/playSample';
+import { calculateSM2 } from '@vietlearning/shared';
 import {
   addCard,
   addStudySeconds,
@@ -169,7 +170,7 @@ it('direct review uses a fixed first 20 actual due cards, reschedules them, and 
     expect(visibleText(tree)).toContain(`Nghĩa thử c${i}`);
     pressText(tree, 'Nhớ');
   }
-  expect(visibleText(tree)).toContain('Xong! Nhớ được 20/20 thẻ');
+  expect(visibleText(tree)).toContain('Ôn xong! Nhớ 20/20 thẻ');
   expect(visibleText(tree)).not.toContain('+0 XP');
   expect(getLearningState().xpByDay).toEqual(beforeXp);
   const remaining = getDueCards(getLearningState().srs).map(card => card.itemRef);
@@ -313,7 +314,7 @@ it('same known owner password/upgrade events keep the active review and only res
   act(() => grade());
   expect(getLearningState().srs['same-owner']).not.toEqual(before);
   expect(getLearningState().xpByDay).toEqual({});
-  expect(visibleText(tree)).toContain('Xong! Nhớ được 1/1 thẻ');
+  expect(visibleText(tree)).toContain('Ôn xong! Nhớ 1/1 thẻ');
 });
 
 it('blocked session/deletion pending and unmounted callback cannot grade even before a render', () => {
@@ -343,4 +344,41 @@ it('ordinary ReviewScreen CardReview without C1 guard retains the existing real 
   pressText(tree, 'Nhớ');
   expect(getLearningState().xpByDay[dayKey()]).toBe(1);
   expect(getDueCards(getLearningState().srs)).toHaveLength(0);
+});
+
+
+it('P1 Web due review has four actual grades: Good stores SM2 quality four without XP or invented success', () => {
+  addTestCard('four');
+  const {tree} = render();
+  pressId(tree,'progress-review-due');
+  pressText(tree,'Lật thẻ');
+  expect(visibleText(tree)).toContain('Dễ'); // Web grade5 distinct from Nhớ (4), not just a test ID.
+  for (const q of [1,3,4,5]) expect(byId(tree,`progress-review-grade-${q}`).some(node=>typeof node.props.onPress==='function')).toBe(true);
+  const before = getLearningState().srs.four;
+  const expected = calculateSM2(before.ease,before.intervalDays,before.repetitions,4,new Date());
+  const grade5 = calculateSM2(before.ease,before.intervalDays,before.repetitions,5,new Date());
+  expect(expected.ease).not.toBe(grade5.ease);
+  pressId(tree,'progress-review-grade-4');
+  expect(getLearningState().srs.four).toMatchObject({ease:expected.ease,intervalDays:expected.intervalDays,repetitions:expected.repetitions});
+  expect(getLearningState().srs.four.ease).not.toBe(grade5.ease);
+  expect(getLearningState().xpByDay).toEqual({});
+  expect(visibleText(tree)).toContain('Ôn xong! Nhớ 1/1 thẻ');
+});
+
+it('P1 Web due review normal and slow playback and explicit stop are real existing actions', () => {
+  addTestCard('audio');
+  const {tree} = render();
+  pressId(tree,'progress-review-due');
+  expect(visibleText(tree)).toContain('Dừng phiên ôn');
+  expect(tree.root.findAllByProps({accessibilityLabel:'Nghe chậm'}).length).toBeGreaterThan(0);
+  pressId(tree,'progress-review-listen');
+  expect(playSample).toHaveBeenLastCalledWith('Từ thử audio',{baseRate:0.85});
+  pressId(tree,'progress-review-listen-slow');
+  expect(playSample).toHaveBeenLastCalledWith('Từ thử audio',{baseRate:0.85,slow:true});
+  const before = getLearningState().srs.audio;
+  pressId(tree,'progress-review-stop');
+  expect(stopSample).toHaveBeenCalled();
+  expect(getLearningState().srs.audio).toEqual(before);
+  expect(getLearningState().xpByDay).toEqual({});
+  expect(byId(tree,'progress-review-scroll')).toHaveLength(0);
 });

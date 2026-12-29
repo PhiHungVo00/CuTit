@@ -134,3 +134,31 @@ test('late ack after owner invalidation preserves ledger, same ID replay clears 
   expect(await store.list(A)).toEqual([]);
   next.close();
 });
+
+test('update proof reads exact active-owner durable ledger and native media verification, without other owner reads',async()=>{
+ const map=new Map<string,string>(),kv=memoryKV(map);const read=jest.spyOn(kv,'getItem');const store=createSocialOutboxStore(kv);
+ await store.put(A,textRow());await store.put(A,mediaRow());await store.put(B,textRow('other'));
+ const before=map.get(socialOutboxKey(A));read.mockClear();
+ const verify=jest.fn(async()=>undefined);
+ const proof=await store.updateProof(A,verify);expect(proof?.()).toBe(true);
+ expect(verify).toHaveBeenCalledTimes(1);expect(verify).toHaveBeenCalledWith(CID,ID2,ref);
+ expect(read.mock.calls.some(([k])=>k===socialOutboxKey(B))).toBe(false);
+ expect(map.get(socialOutboxKey(A))).toBe(before);
+ await store.remove(A,CID,ID);expect(proof?.()).toBe(false);
+ const failed=jest.fn(async()=>{throw Error('managed file unavailable');});
+ expect(await store.updateProof(A,failed)).toBeNull();
+});
+test('acknowledged no-op, corrupt/foreign bytes, or read error in active owner ledger blocks update without overwriting',async()=>{
+ const map=new Map<string,string>(),kv=memoryKV(map);let noop=false;
+ const actualSet=kv.setItem;kv.setItem=async(k,v)=>{if(!noop)await actualSet(k,v);};
+ const store=createSocialOutboxStore(kv);
+ await store.put(A,textRow());
+ const before=map.get(socialOutboxKey(A));noop=true;
+ await store.put(A,{...textRow(),status:'failed',attempts:1});
+ expect(await store.updateProof(A,async()=>undefined)).toBeNull();expect(map.get(socialOutboxKey(A))).toBe(before);
+ noop=false;await store.put(A,{...textRow(),status:'failed',attempts:1});
+ expect((await store.updateProof(A,async()=>undefined))?.()).toBe(true);
+ const foreign=JSON.stringify({version:1,ownerId:B,items:[],tombstones:[]});map.set(socialOutboxKey(A),foreign);
+ expect(await store.updateProof(A,async()=>undefined)).toBeNull();expect(map.get(socialOutboxKey(A))).toBe(foreign);
+ kv.getItem=async()=>{throw Error('disk');};expect(await store.updateProof(A,async()=>undefined)).toBeNull();
+});

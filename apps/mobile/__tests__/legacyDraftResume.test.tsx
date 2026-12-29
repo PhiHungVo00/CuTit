@@ -4,6 +4,7 @@ const mockFinishTest=jest.fn();
 const mockRecord=jest.fn();
 jest.mock('../src/lesson/learningStore',()=>({
   loadLessonDraft:(key:string)=>mockLoad(key),saveLessonDraft:(...args:unknown[])=>mockSave(...args),
+  persistRankedDraft:async()=>true, listLessonProofReceipts:()=>[],persistLessonProofReceipt:async()=>true,acknowledgeLessonProofReceipt:async()=>undefined,
   finishTestOut:(...args:unknown[])=>mockFinishTest(...args),recordLearningAttempt:(...args:unknown[])=>mockRecord(...args),
   useLearningState:()=>({xpByDay:{}}),
 }));
@@ -22,7 +23,9 @@ jest.mock('../src/lesson/ExerciseViews',()=>({
   SpeakExerciseView:'SpeakExerciseView',StoryExerciseView:'StoryExerciseView',
 }));
 jest.mock('../src/lesson/TraceExerciseView',()=>({TraceExerciseView:'TraceExerciseView'}));
-const mockProof={speak:jest.fn(),tone:jest.fn(),finish:jest.fn(async()=>undefined)};
+const mockDraftOwner={ownerId:'11111111-1111-4111-8111-111111111111',kind:'account' as const,contentVersion:16,signal:new AbortController().signal,current:()=>true};
+jest.mock('../src/lesson/lessonDraftOwner',()=>({useLessonDraftOwner:()=>mockDraftOwner}));
+const mockProof={ready:Promise.resolve(),speak:jest.fn(),tone:jest.fn(),finish:jest.fn(async()=>undefined)};
 const mockOpenProof=jest.fn((_options:{saved?:unknown;onRun(run:unknown):void})=>mockProof);
 jest.mock('../src/lesson/verifiedProof',()=>({openLessonProof:(options:{onRun(run:unknown):void})=>mockOpenProof(options)}));
 jest.mock('../src/lesson/EarnedMoment',()=>({EarnedMoment:'EarnedMoment',isFirstXpOfDay:()=>false}));
@@ -45,7 +48,7 @@ async function render(node:React.ReactElement){
  await act(async()=>{renderer=create(node);await new Promise<void>(r=>setImmediate(r));});
  return renderer!;
 }
-test('actual TestOutScreen and SessionRunner use original migrated old test seed and keep first tries through another real item',async()=>{
+test('actual TestOutScreen and SessionRunner preserve an explicitly owner-proven seed fixture and first tries (not raw legacy migration)',async()=>{
  const unit=getCourse().units.find(u=>u.id==='u1')!;
  const seed='u1-test-3';
  let draft:SessionState=startSession(unit.testOut,0);
@@ -94,14 +97,14 @@ const firstChoice=()=>{
  const ref=getCourse().units.flatMap(u=>u.lessons).flatMap(l=>l.exercises).find(r=>r.type==='meaning')!;
  return {ref,refs:[ref] as ExerciseRef[]};
 };
-const proofRun={run:'33333333-3333-4333-8333-333333333333',at:1,revision:'r',owner:'o'};
+const proofRun={run:'33333333-3333-4333-8333-333333333333',at:1,revision:'r',owner:mockDraftOwner.ownerId,kind:'lesson' as const,target:'l',dialect:'north' as const,contentVersion:16,contentHash:'0'.repeat(64)};
 test('a ranked lesson submits the FIRST answer once, after the retry is done, and keeps it in the draft',async()=>{
  const {refs}=firstChoice();
  const changed=jest.fn(),finished=jest.fn();
- const tree=await render(<SessionRunner refs={refs} seedKey="fixture" title="Fixture" ranked={{kind:'lesson',target:'l'}}
+ const tree=await render(<SessionRunner refs={refs} seedKey="fixture" title="Fixture" ranked={{kind:'lesson',target:'l'}} draftOwner={mockDraftOwner} draftKey='l'
   onClose={()=>{}} onStateChange={changed} onFinish={finished}/>);
  expect(mockOpenProof).toHaveBeenCalledTimes(1);
- act(()=>mockOpenProof.mock.calls[0][0].onRun(proofRun));
+ await act(async()=>{await mockOpenProof.mock.calls[0][0].onRun(proofRun);});
  const answer=async(selected:string,correct:boolean)=>{
   const choice=tree.root.findAll(n=>String(n.type)==='ChoiceExerciseView')[0];
   await act(async()=>{choice.props.onDone({key:choice.props.item.key,selected,correct,skipped:false,quality:correct?5:1,answer:'dung'});});
@@ -120,7 +123,7 @@ test('a resumed ranked lesson reopens the saved run with the saved first answers
  let draft=startSession(refs);
  draft=answerSession(draft,{key:draft.queue[0].key,correct:true,skipped:false});
  const finished=jest.fn();
- const tree=await render(<SessionRunner refs={refs} seedKey="fixture" title="Fixture" ranked={{kind:'lesson',target:'l'}}
+ const tree=await render(<SessionRunner refs={refs} seedKey="fixture" title="Fixture" ranked={{kind:'lesson',target:'l'}} draftOwner={mockDraftOwner} draftKey='l'
   initialState={{...draft,proofAnswers:['mot'],proofRun}} onClose={()=>{}} onFinish={finished}/>);
  expect(mockOpenProof).toHaveBeenCalledWith(expect.objectContaining({saved:proofRun}));
  const choice=tree.root.findAll(n=>String(n.type)==='ChoiceExerciseView')[0];
@@ -128,12 +131,12 @@ test('a resumed ranked lesson reopens the saved run with the saved first answers
  expect(mockProof.finish).toHaveBeenCalledWith(['mot','hai']);
  await act(async()=>{renderer?.unmount();});
  jest.clearAllMocks();
- await render(<SessionRunner review refs={refs} seedKey="fixture" title="Fixture" ranked={{kind:'lesson',target:'l'}} onClose={()=>{}} onFinish={finished}/>);
+ await render(<SessionRunner review refs={refs} seedKey="fixture" title="Fixture" ranked={{kind:'lesson',target:'l'}} draftOwner={mockDraftOwner} draftKey='l' onClose={()=>{}} onFinish={finished}/>);
  expect(mockOpenProof).not.toHaveBeenCalled();
  await act(async()=>{renderer?.unmount();});
  // Tắt bài nói giữa chừng: câu để dành chưa làm nên chưa nộp.
  const speak:ExerciseRef[]=[{type:'tone',tone:'huyen',word:'ma'}];
- const held=await render(<SessionRunner refs={speak} seedKey="fixture" title="Fixture" ranked={{kind:'lesson',target:'l'}} onClose={()=>{}} onFinish={finished}/>);
+ const held=await render(<SessionRunner refs={speak} seedKey="fixture" title="Fixture" ranked={{kind:'lesson',target:'l'}} draftOwner={mockDraftOwner} draftKey='l' onClose={()=>{}} onFinish={finished}/>);
  const tone=held.root.findAll(n=>String(n.type)==='ToneExerciseView')[0];
  await act(async()=>{tone.props.onSkip();});
  expect(finished).toHaveBeenCalledTimes(1);

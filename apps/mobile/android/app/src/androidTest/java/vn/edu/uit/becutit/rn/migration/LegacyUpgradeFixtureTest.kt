@@ -118,10 +118,10 @@ class LegacyUpgradeFixtureTest {
         assertTrue("Encrypted at rest, not plaintext", stored != null && !stored.contains(TOKEN) && !stored.contains(OWNER))
     }
 
-    private fun sourceSnapshot(): JSONObject {
+    private fun sourceSnapshot(owner: String? = OWNER): JSONObject {
         val latch = CountDownLatch(1)
         val value = AtomicReference<JSONObject?>(null)
-        LegacyWebViewReader(target).read(OWNER) { value.set(it); latch.countDown() }
+        LegacyWebViewReader(target).read(owner) { value.set(it); latch.countDown() }
         assertTrue("Real WebView source read timed out", latch.await(35, TimeUnit.SECONDS))
         val snapshot = checkNotNull(value.get()) { "Legacy source inaccessible after actual upgrade" }
         assertTrue("Real original WebView origin marker and readonly stores", snapshot.opt("ok") == true)
@@ -129,7 +129,7 @@ class LegacyUpgradeFixtureTest {
     }
 
     /** Fixture-only boolean equality of exact synthetic unowned source bytes, not a product data export. */
-    private fun retainedFixtureBytesUnchanged(social: Boolean = false, draftsOnly: Boolean = false) {
+    private fun retainedFixtureBytesUnchanged(social: Boolean = false, draftsOnly: Boolean = false, richExpected: JSONObject? = null) {
         val expected = if (social) expectedMedia() else null
         val main = Handler(Looper.getMainLooper())
         val latch = CountDownLatch(1)
@@ -164,7 +164,21 @@ class LegacyUpgradeFixtureTest {
                             localStorage.getItem('cutit:phien-do:v1:bai:u0al1')===${JSONObject.quote(LESSON_DRAFT)} &&
                             localStorage.getItem('cutit:phien-do:v1:kiem-tra:u1')===${JSONObject.quote(TEST_DRAFT)}
                         """.trimIndent()
-                        val verify = if (social && expected != null) """
+                        val verify = if (richExpected != null) """
+                            (function(){
+                              if(location.origin !== 'https://localhost'||!document.getElementById('fixture-retained-equality')){window.__retainedFixtureEquality=false;return;}
+                              const fixture=JSON.parse(${JSONObject.quote(richExpected.toString())});
+                              const local=Object.entries(fixture.values).every(([key,value])=>localStorage.getItem(key)===value);
+                              if(!fixture.chat){window.__retainedFixtureEquality=local;return;}
+                              const open=indexedDB.open('becutit.chat',1);open.onupgradeneeded=()=>open.transaction.abort();
+                              open.onerror=()=>{window.__retainedFixtureEquality=false;};
+                              open.onsuccess=()=>{const db=open.result;const tx=db.transaction(['conversations','messages'],'readonly');const data={};
+                                for(const name of ['conversations','messages']){const req=tx.objectStore(name).getAll();req.onsuccess=()=>{data[name]=req.result;};}
+                                tx.oncomplete=()=>{db.close();window.__retainedFixtureEquality=local&&['conversations','messages'].every(name=>JSON.stringify(data[name])===JSON.stringify(fixture.chat[name]));};
+                                tx.onabort=()=>{db.close();window.__retainedFixtureEquality=false;};
+                              };
+                            })(); true;
+                        """.trimIndent() else if (social && expected != null) """
                             (function(){
                               if(location.origin!=='https://localhost'||!document.getElementById('fixture-retained-equality')){window.__retainedFixtureEquality=false;return;}
                               const open=indexedDB.open('becutit-social',1);open.onupgradeneeded=()=>open.transaction.abort();open.onerror=()=>{window.__retainedFixtureEquality=false;};
@@ -199,7 +213,7 @@ class LegacyUpgradeFixtureTest {
             } catch (_: Exception) { finish(false) }
         }
         assertTrue("Retained fixture equality timed out", latch.await(20, TimeUnit.SECONDS))
-        assertTrue(if (social) "Exact source owned pending text/Blob unchanged" else
+        assertTrue(if (richExpected != null) "Exact synthetic rich source values and complete chat DB unchanged" else if (social) "Exact source owned pending text/Blob unchanged" else
             if (draftsOnly) "Exact original A draft bytes unchanged" else "Exact source unowned cache, feedback and A draft bytes unchanged", passed.get())
     }
 
@@ -278,11 +292,112 @@ class LegacyUpgradeFixtureTest {
         assertTrue("Actual managed file bytes equal source hash", sha == expected.first)
     }
 
+    /** New focused scenarios. No changes to the original nine AVD proof branches. */
+    private fun additionalLegacyScenario(scenario: String) {
+        val fixturePrefs = target.getSharedPreferences("CapacitorStorage", Context.MODE_PRIVATE)
+        val expected = JSONObject(checkNotNull(fixturePrefs.getString("cutit.fixture.richExpected", null)))
+        val values = expected.getJSONObject("values")
+        val ownerless = scenario != "rich-owner"
+        if (ownerless) assertTrue("Synthetic old auth genuinely absent", fixturePrefs.getString("becutit.auth", null) == null)
+        else assertLegacyAuthRetained()
+        ActivityScenario.launch(MainActivity::class.java).use {
+            if (scenario == "ownerless-device") {
+                // Regression expectation: device-local keys alone do not belong to an invented learner.
+                // Existing code reaches the blocked label, making this case fail until separately fixed.
+                awaitCondition("Device-only gate never resolved") {
+                    val root=instrumentation.uiAutomation.rootInActiveWindow
+                    containsLabel(root, "legacy-migration-blocked") || containsLabel(root, "legacy-migration-retained") ||
+                        containsLabel(root, "tab-learn") || containsLabel(root, "Học")
+                }
+                assertFalse("Ownerless device-only legacy settings must not block App entry", containsLabel(instrumentation.uiAutomation.rootInActiveWindow,"legacy-migration-blocked"))
+                if (containsLabel(instrumentation.uiAutomation.rootInActiveWindow, "legacy-migration-retained")) {
+                    val btn = checkNotNull(findLabel(instrumentation.uiAutomation.rootInActiveWindow,"legacy-migration-retained-dismiss"))
+                    assertTrue("Actual retention confirmation",btn.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+                }
+                awaitCondition("Actual learner app opened without invented legacy owner") {
+                    containsLabel(instrumentation.uiAutomation.rootInActiveWindow,"tab-learn") || containsLabel(instrumentation.uiAutomation.rootInActiveWindow,"Học")
+                }
+                assertTrue("No invented legacy credential", awaitNative { secure.get("becutit.auth",it) } == null)
+                val rn=readStorage()
+                assertTrue("No legacy owner/learning/history attached", rn[ARCHIVE]==null && rn[OTHER_ARCHIVE]==null && rn[CHAT]==null && journal.getString("owner",null)==null)
+                val sr=rn[SYNC]?.let(::JSONObject)
+                assertTrue("No imported legacy owner",sr==null || sr.isNull("owner"))
+            } else if (scenario in setOf("ownerless-private","ownerless-draft")) {
+                // Baseline fail-closed privacy invariant; a future ownerless recovery UI must not weaken this proof.
+                awaitCondition("Unknown private source gate never resolved") {
+                    val root=instrumentation.uiAutomation.rootInActiveWindow
+                    containsLabel(root,"legacy-migration-blocked")||containsLabel(root,"legacy-migration-retained")||
+                        containsLabel(root,"tab-learn")||containsLabel(root,"Học")
+                }
+                assertTrue("Unowned private source must not silently proceed",containsLabel(instrumentation.uiAutomation.rootInActiveWindow,"legacy-migration-blocked"))
+                assertTrue("No invented owner journal", !journal.contains("status"))
+                assertTrue("No imported private RN records",readStorage().values.all { it==null })
+                assertTrue("No invented credential",awaitNative { secure.get("becutit.auth",it) }==null)
+            } else {
+                awaitCondition("Rich owner native journal not complete"){journal.getString("status",null)=="complete"}
+                assertSecureOwner()
+                val rn=readStorage()
+                val learning=JSONObject(checkNotNull(rn[LEARNING]))
+                val oldProgress=JSONObject(values.getString("becutit.progress")).getJSONObject("state")
+                val oldSync=JSONObject(values.getString("becutit.sync"))
+                val sync=JSONObject(checkNotNull(rn[SYNC]))
+                assertEquals(73,learning.getJSONObject("xpByDay").getInt(DAY))
+                assertEquals(2,learning.getInt("lessonsDone"))
+                assertEquals(2,learning.getJSONObject("lessons").getJSONObject("u0al1").getInt("times"))
+                assertEquals(1.0,learning.getJSONObject("lessons").getJSONObject("u0al1").getDouble("best"),0.0)
+                assertEquals(oldProgress.getJSONObject("testedOut").getString("u1"),learning.getJSONObject("testedOut").getString("u1"))
+                assertEquals(2,learning.getJSONObject("lessonsByDay").getInt(DAY))
+                for(key in listOf("lessonQuestDay","reviewedQuestDay","advancedQuestDay"))assertEquals(DAY,learning.getString(key))
+                assertEquals(175,learning.getJSONObject("toneStats").getJSONObject("huyen").getInt("sum"))
+                assertEquals(960,learning.getJSONObject("studySecondsByDay").getInt(DAY))
+                val device=JSONObject(checkNotNull(rn[DEVICE]))
+                assertEquals(15,device.getInt("dailyGoal"))
+                assertEquals(1165,device.getInt("studyReminder"))
+                assertFalse("No fabricated consent",device.optBoolean("voiceConsent")||device.optBoolean("cameraConsent"))
+                val ids={ rec: JSONObject -> rec.getJSONArray("outbox").let { a -> (0 until a.length()).map{a.getJSONObject(it).getString("clientEventId")} } }
+                assertEquals(12,ids(oldSync).distinct().size)
+                assertTrue("All actual old queue UUIDs retained in order",ids(oldSync)==ids(sync))
+                assertEquals(OWNER,sync.getString("owner"))
+                assertTrue("No unowned history or old draft attached",learning.getJSONObject("drafts").length()==0 && (rn[CHAT]==null || rn[CHAT]=="[]"))
+                assertTrue("No old private draft/chat/body copied",rn.values.filterNotNull().none{
+                    it.contains("synthetic rich retained old chat") || it.contains("synthetic rich retained feedback only") || it.contains("cutit:phien-do:v1:")
+                })
+                val meta=JSONObject(checkNotNull(rn[JS_JOURNAL])).getJSONObject("unownedRetained")
+                assertTrue(meta.getBoolean("chat")&&meta.getBoolean("feedback"))
+                assertEquals(2,meta.getInt("draftCount"))
+                awaitCondition("Honest retained note for rich owner"){containsLabel(instrumentation.uiAutomation.rootInActiveWindow,"legacy-migration-retained")}
+                val btn=checkNotNull(findLabel(instrumentation.uiAutomation.rootInActiveWindow,"legacy-migration-retained-dismiss"))
+                assertTrue("Continue from retention note",btn.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+                awaitCondition("Actual learner app opened after rich migration"){containsLabel(instrumentation.uiAutomation.rootInActiveWindow,"tab-learn")||containsLabel(instrumentation.uiAutomation.rootInActiveWindow,"Học")}
+            }
+        }
+        // Existing private source is preserved byte-for-byte; test-only equality crosses bridge as boolean.
+        retainedFixtureBytesUnchanged(richExpected=expected)
+        if(ownerless){
+            val snapshot=sourceSnapshot(null)
+            if(scenario=="ownerless-draft")assertEquals(2,snapshot.getInt("retainedUnownedDraftCount"))
+            else assertTrue("Ownerless reader saw a retained source",snapshot.getBoolean("any"))
+            assertTrue("Ownerless native bridge returns no raw values",snapshot.getJSONObject("values").length()==0)
+            assertTrue("Original auth still absent",fixturePrefs.getString("becutit.auth",null)==null)
+        }else{
+            val snapshot=sourceSnapshot()
+            assertEquals(2,snapshot.getInt("retainedUnownedDraftCount"))
+            assertTrue("Unowned chat/feedback only presence",snapshot.getBoolean("retainedChatHistory")&&snapshot.getBoolean("retainedFeedbackDraft"))
+            assertLegacyAuthRetained()
+        }
+    }
+
     @Test fun actualLegacyUpgrade() {
         checkFixture()
         val arguments = InstrumentationRegistry.getArguments()
         val scenario = arguments.getString("scenario") ?: error("Fixture scenario required")
         val phase = arguments.getString("phase") ?: error("Fixture phase required")
+        if(scenario in setOf("ownerless-device","ownerless-private","ownerless-draft","rich-owner")){
+            assertEquals("normal",phase)
+            assertFalse("Fresh additional fixture",journal.contains("status"))
+            additionalLegacyScenario(scenario)
+            return
+        }
         assertTrue(scenario in setOf("match", "auth-only", "mismatch", "pending", "supported-pending", "other-owner", "orphan-chat", "retained-cache"))
         assertTrue(phase in setOf("normal", "interrupt", "retry"))
         if (phase == "retry") assertTrue("A real interrupted native stage must exist", journal.getString("status", null) == "in-progress")

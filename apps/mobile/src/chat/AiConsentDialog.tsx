@@ -7,7 +7,7 @@ import { theme } from '../theme';
 import { CuIcon } from '../ui/CuIcon';
 
 type Capability = 'voice' | 'camera';
-type Ask = { wants: Capability; resolve(ok: boolean): void };
+type Ask = { wants: Capability; resolve(ok: boolean): void; commitIf?: () => boolean };
 
 /** Hỏi một lần cho mỗi bản danh sách dịch vụ AI, trước lần đầu dùng micro, camera hay gọi trong trò chuyện. */
 export function useAiConsent(onOpenRoute?: (route: string) => void) {
@@ -20,15 +20,17 @@ export function useAiConsent(onOpenRoute?: (route: string) => void) {
     setAsk(undefined);
   };
   return {
-    ensure: (wants: Capability): Promise<boolean> => {
+    ensure: (wants: Capability, commitIf?: () => boolean): Promise<boolean> => {
+      if (commitIf && !commitIf()) return Promise.resolve(false);
       const { aiProvidersAck, voiceConsent, cameraConsent } = getDeviceSettings();
       if (aiProvidersAck >= AI_PROVIDERS_VERSION && (wants === 'voice' ? voiceConsent : cameraConsent)) return Promise.resolve(true);
       if (pending.current) return Promise.resolve(false);
-      return new Promise(resolve => setAsk({ wants, resolve }));
+      return new Promise(resolve => setAsk({ wants, resolve, commitIf }));
     },
     dialog: ask ? (
       <AiConsentDialog
         wants={ask.wants}
+        commitIf={ask.commitIf}
         onDone={finish}
         onPrivacy={onOpenRoute && (() => {
           finish(false);
@@ -40,7 +42,7 @@ export function useAiConsent(onOpenRoute?: (route: string) => void) {
 }
 
 /** Khớp `apps/mfe-conversation/src/chat/AiConsentDialog.tsx`. */
-function AiConsentDialog({ wants, onDone, onPrivacy }: { wants: Capability; onDone(ok: boolean): void; onPrivacy?: () => void }) {
+function AiConsentDialog({ wants, onDone, onPrivacy, commitIf }: { wants: Capability; onDone(ok: boolean): void; onPrivacy?: () => void; commitIf?: () => boolean }) {
   const t = conversationMessages.useT();
   const [voice, setVoice] = useState(() => getDeviceSettings().voiceConsent || wants === 'voice');
   const [camera, setCamera] = useState(() => getDeviceSettings().cameraConsent || wants === 'camera');
@@ -50,8 +52,8 @@ function AiConsentDialog({ wants, onDone, onPrivacy }: { wants: Capability; onDo
     setSaving(true);
     setFailed(false);
     try {
-      await updateDeviceSettings({ voiceConsent: voice, cameraConsent: camera, aiProvidersAck: AI_PROVIDERS_VERSION });
-      onDone(wants === 'voice' ? voice : camera);
+      await updateDeviceSettings({ voiceConsent: voice, cameraConsent: camera, aiProvidersAck: AI_PROVIDERS_VERSION }, commitIf);
+      onDone((!commitIf || commitIf()) && (wants === 'voice' ? voice : camera));
     } catch {
       setFailed(true);
       setSaving(false);

@@ -103,15 +103,28 @@ RCT_EXPORT_MODULE()
 
 RCT_EXPORT_METHOD(start:(NSString *)recordId onStarted:(RCTResponseSenderBlock)started
                   resolve:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject) {
-  [self begin:recordId withSpeechEnd:NO onStarted:started resolve:resolve reject:reject];
+  [self begin:recordId withSpeechEnd:NO permissionAlreadyGranted:NO onStarted:started resolve:resolve reject:reject];
 }
 
 RCT_EXPORT_METHOD(startWithSpeechEnd:(NSString *)recordId onStarted:(RCTResponseSenderBlock)started
                   resolve:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject) {
-  [self begin:recordId withSpeechEnd:YES onStarted:started resolve:resolve reject:reject];
+  [self begin:recordId withSpeechEnd:YES permissionAlreadyGranted:NO onStarted:started resolve:resolve reject:reject];
 }
 
-- (void)begin:(NSString *)recordId withSpeechEnd:(BOOL)speechEnd onStarted:(RCTResponseSenderBlock)started
+// Only the remote sentence flow opts into this permission-only preflight.
+// It never starts AVAudioRecorder or activates AVAudioSession.
+RCT_EXPORT_METHOD(requestMicPermission:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject) {
+  [[AVAudioSession sharedInstance] requestRecordPermission:^(BOOL granted) {
+    dispatch_async(dispatch_get_main_queue(), ^{ resolve(@(granted)); });
+  }];
+}
+
+RCT_EXPORT_METHOD(startWithSpeechEndAuthorized:(NSString *)recordId onStarted:(RCTResponseSenderBlock)started
+                  resolve:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject) {
+  [self begin:recordId withSpeechEnd:YES permissionAlreadyGranted:YES onStarted:started resolve:resolve reject:reject];
+}
+
+- (void)begin:(NSString *)recordId withSpeechEnd:(BOOL)speechEnd permissionAlreadyGranted:(BOOL)preauthorized onStarted:(RCTResponseSenderBlock)started
        resolve:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject {
   if (speechEnd && _speechInvalidated) {
     reject(@"E_RECORD_FAILED", @"Micro không còn khả dụng.", nil);
@@ -129,10 +142,10 @@ RCT_EXPORT_METHOD(startWithSpeechEnd:(NSString *)recordId onStarted:(RCTResponse
   _resolve = resolve;
   _reject = reject;
   AVAudioSession *audio = [AVAudioSession sharedInstance];
-  [audio requestRecordPermission:^(BOOL granted) {
+  void (^beginRecording)(BOOL) = ^(BOOL granted) {
     dispatch_async(dispatch_get_main_queue(), ^{
       if (![self->_recordId isEqualToString:recordId]) return;
-      if (!granted) {
+      if (!granted || (preauthorized && audio.recordPermission != AVAudioSessionRecordPermissionGranted)) {
         [self finish:nil error:@"E_RECORD_PERMISSION"];
         return;
       }
@@ -183,7 +196,10 @@ RCT_EXPORT_METHOD(startWithSpeechEnd:(NSString *)recordId onStarted:(RCTResponse
       }
       started(@[]);
     });
-  }];
+  };
+  // The guarded entry point never opens a second asynchronous permission UI.
+  if (preauthorized) beginRecording(audio.recordPermission == AVAudioSessionRecordPermissionGranted);
+  else [audio requestRecordPermission:beginRecording];
 }
 
 RCT_EXPORT_METHOD(stop:(NSString *)recordId) {

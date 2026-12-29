@@ -2,7 +2,21 @@
  * Từ điển vi/en cho Trợ giúp, Hướng dẫn, Điều khoản, Quyền riêng tư, Xóa tài khoản, Tình trạng.
  * Chép nguyên văn từ web (`defineMessages`) — không tự dịch khi web đã có.
  */
-import { defineMessages } from './index';
+import { defineMessages, type UiLanguage } from './index';
+import type { GuardedAppPageId } from '../../../../packages/content/src/pages/appPages';
+
+// Chỉ đọc đúng chữ được đóng gói trong RN, không dùng fallback ngôn ngữ để kiểm dấu vết pháp lý.
+const bundledLegalMessages: Partial<Record<GuardedAppPageId, Record<UiLanguage, Readonly<Record<string, string>>>>> = {};
+function defineLegalMessages<const V extends Record<string, string>>(
+  id: GuardedAppPageId, vi: V, en: { [K in keyof V]: string },
+) {
+  bundledLegalMessages[id] = { vi, en };
+  return defineMessages(vi, en);
+}
+export function getBundledLegalPageMessage(id: GuardedAppPageId, language: UiLanguage, key: string): string | undefined {
+  const page = bundledLegalMessages[id]?.[language];
+  return page && Object.hasOwn(page, key) ? page[key] : undefined;
+}
 
 // Nguồn: apps/host-shell/src/screens/ho-so/HelpRoute.tsx
 export const helpMessages = defineMessages(
@@ -73,7 +87,7 @@ export const guideMessages = defineMessages(
 );
 
 // Nguồn: apps/host-shell/src/screens/pages/pagesI18n.ts
-export const pagesMessages = defineMessages(
+export const pagesMessages = defineLegalMessages('page-terms',
   {
     back: 'Quay lại',
     lockedTitle: 'Tài khoản đang bị khóa',
@@ -157,7 +171,7 @@ export const pagesMessages = defineMessages(
 );
 
 // Nguồn: apps/host-shell/src/screens/ho-so/privacyI18n.ts
-export const privacyMessages = defineMessages(
+export const privacyMessages = defineLegalMessages('page-privacy',
   {
     title: 'Chính sách quyền riêng tư',
     eyebrow: 'DỮ LIỆU CÁ NHÂN',
@@ -275,7 +289,7 @@ export const privacyMessages = defineMessages(
 );
 
 // Nguồn: apps/host-shell/src/screens/ho-so/deleteAccountI18n.ts
-export const deleteAccountMessages = defineMessages(
+export const deleteAccountMessages = defineLegalMessages('page-delete-account',
   {
   title: 'Xóa tài khoản và dữ liệu',
   eyebrow: 'QUẢN LÝ TÀI KHOẢN',

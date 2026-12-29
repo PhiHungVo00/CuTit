@@ -12,11 +12,12 @@ import { getUiLanguage } from '../i18n';
 import { chatFailure } from './chatFailure';
 import { chatOwner, sendTurn, summarize, type Done } from './chatGateway';
 import { session, type AuthUser } from '../auth/session';
+import { cameraCurrent, cameraDenied, cameraOwnerMatches, confirmCamera, onCameraInvalidated, rejectCamera, type CameraAccess } from './cameraConsent';
 import { appendRealChatTurn, deleteChatHistory, listChatHistory, saveChatSummary, type HistoryThread } from './historyStore';
 type Owner = Pick<AuthUser, 'userId' | 'kind'>;
 const sameOwner = (a?: Owner | null, b?: Owner | null) => !!a && !!b && a.userId === b.userId && a.kind === b.kind;
 
-export type ChatImage = { base64: string; uri: string };
+export type ChatImage = { base64: string; uri: string; access?: CameraAccess };
 export type Message = {
   id: number;
   role: 'user' | 'tutor';
@@ -28,6 +29,7 @@ export type Message = {
   blocks?: AgentUIBlock[];
   uiAction?: UiAction;
   image?: ChatImage;
+  imageDiscarded?: boolean;
 };
 export type Conversation = {
   id: string;
@@ -76,6 +78,7 @@ export function useConversation(options: ConversationOptions = {}) {
   const [remaining, setRemaining] = useState<Remaining>();
   const [phase, setPhase] = useState<'sending' | 'replying'>();
   const active = useRef<AbortController | null>(null);
+  const activeImage = useRef<AbortController | null>(null);
   const summaryRequest = useRef<AbortController | null>(null);
   const mounted = useRef(true);
   const renderedRevision = generation.current;
@@ -118,6 +121,12 @@ export function useConversation(options: ConversationOptions = {}) {
       // Kể cả phiên hết hạn: ẩn ngay, không tự xóa dữ liệu được giữ.
       void identify();
     });
+    const offCamera = onCameraInvalidated(() => {
+      activeImage.current?.abort();
+      if (current.current.messages.some(m => m.image)) updateMessages(list => list.map(m => m.image ? {
+        ...m, image: undefined, imageDiscarded: true, ...(m.failure ? { failure: { ...m.failure, retry: false } } : {}),
+      } : m));
+    });
     void identify();
     return () => {
       mounted.current = false;
@@ -125,6 +134,7 @@ export function useConversation(options: ConversationOptions = {}) {
       active.current?.abort();
       summaryRequest.current?.abort();
       unsubscribe();
+      offCamera();
     };
   }, []);
 
@@ -174,7 +184,10 @@ export function useConversation(options: ConversationOptions = {}) {
   ) {
     const text = raw.trim().slice(0, 500);
     if (!mounted.current || renderedRevision !== generation.current || !text || active.current) return false;
+    const proposedImage = options.existing?.image ?? options.image;
+    if (options.existing?.imageDiscarded || (proposedImage && !cameraCurrent(proposedImage.access))) return false;
     const controller = new AbortController();
+    if (proposedImage) activeImage.current = controller;
     const revision = generation.current;
     const originalOwner = owner.current;
     active.current = controller;
@@ -184,7 +197,7 @@ export function useConversation(options: ConversationOptions = {}) {
       id: options.existing?.id ?? ++sequence,
       role: 'user',
       text,
-      image: options.existing?.image ?? options.image,
+      image: proposedImage,
       uiAction: options.existing?.uiAction ?? options.uiAction,
     };
     const tutor: Message = {
@@ -217,7 +230,9 @@ export function useConversation(options: ConversationOptions = {}) {
         owner.current = bound;
         if (!originalOwner) void refreshHistory(bound, revision);
         const thread = current.current;
-        const live = () => active.current === controller && !controller.signal.aborted && isCurrent(bound, revision);
+        const proof = user.image?.access;
+        if (user.image && (!proof || !cameraOwnerMatches(bound, proof.owner) || !(await confirmCamera(proof, controller.signal)))) throw cameraDenied();
+        const live = () => active.current === controller && !controller.signal.aborted && isCurrent(bound, revision) && (!user.image || cameraCurrent(proof, controller.signal));
         const history = thread.id === previous.id ? context(prior, 10) : [];
         const done = await sendTurn(
           bound,
@@ -234,6 +249,8 @@ export function useConversation(options: ConversationOptions = {}) {
             if (!live()) return;
             setPhase('replying');
             if (event.type === 'token') {
+              // Image-derived text is held until the final current-owner server ACK.
+              if (user.image) return;
               tokens += event.text;
               frame ??= requestAnimationFrame(() => {
                 const chunk = tokens;
@@ -256,7 +273,9 @@ export function useConversation(options: ConversationOptions = {}) {
             }
           },
           controller.signal,
+          proof,
         );
+        if (user.image && (!proof || !(await confirmCamera(proof, controller.signal)))) throw cameraDenied();
         const after = await session.info();
         if (!live() || !sameOwner(after, bound)) throw new Error('Đã dừng');
         if (frame !== undefined) cancelAnimationFrame(frame);
@@ -329,19 +348,21 @@ export function useConversation(options: ConversationOptions = {}) {
             });
         }
       } catch (error) {
+        if (error instanceof GatewayRequestError && error.code === 'camera_consent_required' && user.image) rejectCamera(user.image.access);
         if (frame !== undefined) cancelAnimationFrame(frame);
         if (generation.current !== revision || active.current !== controller) return;
-        const failure = controller.signal.aborted
+        const discarded = !!user.image && !cameraCurrent(user.image.access);
+        const failure = discarded ? { ...chatFailure(error), retry: false } : controller.signal.aborted
           ? { text: '', retry: true }
           : chatFailure(error);
         updateMessages(list =>
           list
             .filter(message => message.id !== tutor.id)
             .map(message =>
-              message.id === user.id ? { ...user, failure } : message,
+              message.id === user.id ? { ...user, failure, ...(discarded ? { image: undefined, imageDiscarded:true } : {}) } : message,
             ),
         );
-        if (!controller.signal.aborted) {
+        if (!controller.signal.aborted || discarded) {
           listeners.current.onTurnFailed?.({
             text: failure.text,
             quota: error instanceof GatewayRequestError && error.code === 'quota_exceeded',
@@ -349,6 +370,7 @@ export function useConversation(options: ConversationOptions = {}) {
         }
       } finally {
         if (awaitingOwner.current === controller) awaitingOwner.current = null;
+        if (activeImage.current === controller) activeImage.current = null;
         if (active.current === controller) {
           active.current = null;
           if (mounted.current && generation.current === revision) setPhase(undefined);

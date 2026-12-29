@@ -1,7 +1,6 @@
 import { NativeModules, PermissionsAndroid, Platform } from 'react-native';
 import { defineMessages } from '../i18n';
-import { getDeviceSettings, updateDeviceSettings } from '../more/deviceSettings';
-import { appAlert } from '../ui/appAlert';
+import { cameraCurrent, confirmCamera, type CameraAccess } from './cameraConsent';
 import type { ChatImage } from './useConversation';
 
 // Nguồn: apps/mfe-vision/src/i18n.ts
@@ -78,30 +77,16 @@ type StudyPicker = { pickStudyPhoto(camera: boolean): Promise<{ base64: string }
 const native = (NativeModules.CuTitStudyPhoto ?? NativeModules.CuTitMediaPicker) as StudyPicker | undefined;
 export const canPickStudyPhoto = Boolean(native?.pickStudyPhoto);
 
-export async function pickStudyPhoto(camera: boolean, signal?: AbortSignal): Promise<ChatImage | null> {
-  if (!native?.pickStudyPhoto || signal?.aborted) return null;
-  if (!getDeviceSettings().cameraConsent) {
-    const { t } = studyPhotoMessages;
-    const agreed = await new Promise<boolean>(resolve => {
-      appAlert(t('consentTitle'), t('consentShort'), [
-        { text: t('consentNo'), style: 'cancel', onPress: () => resolve(false) },
-        { text: t('consentAgree'), onPress: () => resolve(true) },
-      ], {
-        cancelable: true,
-        onDismiss: () => resolve(false),
-        details: { label: t('consentDetails'), text: t('consentBody') },
-        link: { label: t('privacyPolicy'), route: '/quyen-rieng-tu' },
-      });
-    });
-    if (!agreed || signal?.aborted) return null;
-    await updateDeviceSettings({ cameraConsent: true });
-  }
+/** Consent belongs to the initiating screen/owner, not a second picker dialog. */
+export async function pickStudyPhoto(camera: boolean, signal: AbortSignal, access: CameraAccess): Promise<ChatImage | null> {
+  if (!native?.pickStudyPhoto || !cameraCurrent(access, signal) ||
+      !(await confirmCamera(access, signal))) return null;
   if (camera && Platform.OS === 'android') {
     const permission = await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.CAMERA);
     if (permission !== PermissionsAndroid.RESULTS.GRANTED) throw new Error('camera-permission');
+    if (!cameraCurrent(access, signal) || !(await confirmCamera(access, signal))) return null;
   }
-  if (signal?.aborted) return null;
   const photo = await native.pickStudyPhoto(camera);
-  if (!photo || signal?.aborted || !getDeviceSettings().cameraConsent) return null;
-  return { base64: photo.base64, uri: `data:image/jpeg;base64,${photo.base64}` };
+  if (!photo || !cameraCurrent(access, signal)) return null;
+  return { base64: photo.base64, uri: `data:image/jpeg;base64,${photo.base64}`, access };
 }

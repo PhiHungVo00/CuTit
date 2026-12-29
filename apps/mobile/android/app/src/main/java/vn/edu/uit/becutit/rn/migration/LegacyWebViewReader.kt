@@ -130,6 +130,7 @@ internal class LegacyWebViewReader(private val context: Context) {
           const origin = ${JSONObject.quote(LegacyMigrationPolicy.ORIGIN)};
           const owner = ${owner?.let { JSONObject.quote(it) } ?: "null"};
           const keys = ${JSONArray(LegacyMigrationPolicy.fixedKeys)};
+          const deviceOnlyKeys = ${JSONArray(LegacyMigrationPolicy.deviceOnlyKeys.toList())};
           const draftPrefix = ${JSONObject.quote(LegacyMigrationPolicy.DRAFT_PREFIX)};
           const maxKeys = ${LegacyMigrationPolicy.MAX_KEYS};
           const maxValue = ${LegacyMigrationPolicy.MAX_VALUE_CHARS};
@@ -173,30 +174,41 @@ internal class LegacyWebViewReader(private val context: Context) {
           (async function () {
             try {
               const values = Object.create(null);
-              let total = 0, any = false, retainedUnownedDraftCount = 0;
+              let total = 0, any = false, ownerSensitive = false, retainedUnownedDraftCount = 0;
+              // Read key names only for an ownerless source; do not touch raw localStorage
+              // values (including device-only preferences). Retained private categories
+              // are presence/count flags, not imported records or identifying names.
+              const present = new Set();
+              for (let i = 0; i < localStorage.length; ++i) {
+                const key = localStorage.key(i);
+                if (key !== null && (keys.includes(key) || key === 'becutit.social.outbox' || key === 'becutit.feedback.draft')) present.add(key);
+                // Stored lesson/test drafts survive owner switches and have no immutable owner.
+                // Count namespace entries by name only, including malformed/expired entries.
+                if (key && key.startsWith(draftPrefix)) ++retainedUnownedDraftCount;
+              }
+              function markKey(key) {
+                any = true;
+                if (!deviceOnlyKeys.includes(key)) ownerSensitive = true;
+              }
               function readKey(key) {
+                if (owner === null) {
+                  if (present.has(key)) markKey(key);
+                  return;
+                }
                 const raw = localStorage.getItem(key);
                 if (raw === null) return;
-                any = true;
-                if (owner === null) return;
+                markKey(key);
                 total += raw.length;
                 if (raw.length > maxValue || total > maxTotal || Object.keys(values).length >= maxKeys) throw Error('limits');
                 values[key] = raw;
               }
               keys.forEach(readKey);
-              for (let i = 0; i < localStorage.length; ++i) {
-                const key = localStorage.key(i);
-                // Stored lesson/test drafts survive owner switches and have no immutable owner.
-                // Count namespace entries by name only, including malformed/expired entries;
-                // never invoke getItem for them, decode them, or send their names/values.
-                if (key && key.startsWith(draftPrefix)) ++retainedUnownedDraftCount;
-              }
-              const generic = localStorage.getItem('becutit.social.outbox') !== null;
-              // Feedback draft has no owner field: only presence, never its contents in native or RN.
-              const retainedFeedbackDraft = localStorage.getItem('becutit.feedback.draft') !== null;
+              const generic = present.has('becutit.social.outbox');
+              // Feedback draft has no owner field: only presence, no raw read/bridge content.
+              const retainedFeedbackDraft = present.has('becutit.feedback.draft');
               const social = await readDatabase('becutit-social',['outbox'],owner === null ? null : 'items:' + owner);
               const chats = await readDatabase('becutit.chat',['conversations','messages'],null);
-              output({ok:true, values, any, retainedSocialPending:social.pending,
+              output({ok:true, values, any, ownerSensitive, retainedSocialPending:social.pending,
                 retainedUnownedSocial:generic || social.unowned, retainedChatHistory:chats.unowned,
                 retainedFeedbackDraft, retainedUnownedDraftCount});
             } catch (err) { output({ok:false, at: err && err.name === 'Error' ? err.message : err && err.name}); }

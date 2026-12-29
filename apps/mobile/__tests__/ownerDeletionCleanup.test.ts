@@ -8,11 +8,15 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import {digest,TARGETS} from '../src/migration/legacyMap';
 import {runLegacyBootstrap,type LegacyBridge} from '../src/migration/legacyBootstrap';
 import {clearConfirmedLegacyArchive} from '../src/migration/legacyArchiveCleanup';
+import {retainHandover} from '../src/sync/handoverQuarantine';
+import {clearConfirmedRetainedHandoverOwner} from '../src/sync/handoverQuarantineCleanup';
 
 const a='11111111-1111-4111-8111-111111111111',b='22222222-2222-4222-8222-222222222222';
 const cid='33333333-3333-4333-8333-333333333333',id='44444444-4444-4444-8444-444444444444';
 let mockSecureOwner:string|null=a;
 const mockValues=new Map<string,string>();
+let mockNoDeleteKey:string|undefined;
+let mockNoWriteKey:string|undefined;
 const mockReceipts=new Map<string,{ownerId:string;phase:'prepared'|'confirmed'|'finished'}>();
 const mockClears:string[]=[];
 const mockLegacyRead=jest.fn<Promise<unknown>,[]>(async()=>({status:'complete',ownerId:a,retainedChatHistory:true,retainedFeedbackDraft:true,retainedUnownedSocialCount:2}));
@@ -40,8 +44,8 @@ jest.mock('react-native',()=>({Platform:{OS:'android'},NativeModules:{CuTitLegac
 }}}));
 jest.mock('@react-native-async-storage/async-storage',()=>({__esModule:true,default:{
  getItem:async(k:string)=>mockValues.get(k)??null,
- setItem:async(k:string,v:string)=>{mockValues.set(k,v);},
- removeItem:async(k:string)=>{mockValues.delete(k);},
+ setItem:async(k:string,v:string)=>{if(k!==mockNoWriteKey)mockValues.set(k,v);},
+ removeItem:async(k:string)=>{if(k!==mockNoDeleteKey)mockValues.delete(k);},
  getAllKeys:async()=>[...mockValues.keys()],
 }}));
 const owner=(userId:string)=>({userId,kind:'guest' as const});
@@ -53,7 +57,7 @@ async function seed(userId:string){
 }
 const marker=(ownerId:string)=>readOwnerDeletionMarker(AsyncStorage,ownerId);
 beforeEach(async()=>{
- jest.clearAllMocks();mockValues.clear();mockReceipts.clear();mockClears.length=0;mockSecureOwner=a;
+ jest.clearAllMocks();mockValues.clear();mockNoDeleteKey=undefined;mockNoWriteKey=undefined;mockReceipts.clear();mockClears.length=0;mockSecureOwner=a;
  unblockCleanedOwner(a);unblockCleanedOwner(b);
  await seed(a);await seed(b);
  // Unknown original data left exactly as-is; cleanup never reads these keys.
@@ -61,6 +65,29 @@ beforeEach(async()=>{
  mockValues.set('becutit.social.outbox','unowned-fixture-queue');
 });
 
+async function retainedFixture(ownerId:string|null){
+ return retainHandover({version:1,recordedOwner:ownerId,verifiedSource:ownerId?{userId:ownerId,kind:'guest'}:null,
+  syncDisk:JSON.stringify({owner:ownerId,outbox:['fixture'],failedEvents:['fixture']}),
+  syncCurrent:JSON.stringify({owner:ownerId,outbox:['fixture'],failedEvents:['fixture']}),
+  learningDisk:'{"fixture":"old learner bytes"}',learningCurrent:'{"fixture":"old learner bytes"}',deviceCurrent:'{}'});
+}
+test('only exact confirmed owner archive may be erased; no-op delete keeps cleanup unresolved, B/unknown retained',async()=>{
+ const own=await retainedFixture(a),other=await retainedFixture(b),unknown=await retainedFixture(null);
+ const otherBytes=mockValues.get(other),unknownBytes=mockValues.get(unknown);
+ await prepareOwnerDeletion(owner(a));
+ const prepared=(await marker(a))!;
+ await expect(clearConfirmedRetainedHandoverOwner(prepared)).rejects.toThrow('owner-retention-deletion-unverified');
+ expect(mockValues.has(own)).toBe(true);
+ mockNoDeleteKey=own;
+ await expect(confirmAndClearOwnerDeletion(ctx(a))).rejects.toThrow('owner-retention-deletion-unverified');
+ expect(await marker(a)).toMatchObject({phase:'confirmed'});
+ expect((await marker(a))?.privateCleared).toBeUndefined();
+ expect(mockValues.has(own)).toBe(true);expect(mockValues.get(other)).toBe(otherBytes);expect(mockValues.get(unknown)).toBe(unknownBytes);
+ mockNoDeleteKey=undefined;
+ await resumeOwnerDeletionCleanup();
+ expect((await marker(a))?.privateCleared).toBe(true);
+ expect(mockValues.has(own)).toBe(false);expect(mockValues.get(other)).toBe(otherBytes);expect(mockValues.get(unknown)).toBe(unknownBytes);
+});
 test('PREPARED receipt never cleans, never blocks normal own data, and startup does not confirm it',async()=>{
  await prepareOwnerDeletion(owner(a));const m=await marker(a);
  expect(m).toMatchObject({ownerId:a,phase:'prepared'});
@@ -145,6 +172,8 @@ function loopbackFetch(url:string|URL,init?:RequestInit):Promise<Response>{
   },baseUrl:()=>base!,locks:null});
   await s.getToken();const selected=await s.info();if(!selected)throw Error('real synthetic guest not established');
   deletedId=selected.userId;mockSecureOwner=selected.userId;await seed(selected.userId);
+  const ownArchive=await retainedFixture(selected.userId),otherArchive=await retainedFixture(b),unknownArchive=await retainedFixture(null);
+  const otherArchiveBytes=mockValues.get(otherArchive),unknownArchiveBytes=mockValues.get(unknownArchive);
   const oldRefresh=JSON.parse(auth.get(AUTH_STORAGE_KEY)!).refreshToken as string;
   const outboxBefore=mockValues.get(socialOutboxKey(b));const confirmation=jest.fn(confirmAndClearOwnerDeletion);
   s.onConfirmedOwnerDeletion(confirmation);
@@ -152,6 +181,9 @@ function loopbackFetch(url:string|URL,init?:RequestInit):Promise<Response>{
   const result=await s.deleteAccount('now',selected);
   expect(result).toEqual({deleteAt:null});expect(confirmation).toHaveBeenCalledWith({...owner(selected.userId),reason:'deleted',deleteAt:null});
   expect(mockClears).toEqual([selected.userId]);expect(auth.has(AUTH_STORAGE_KEY)).toBe(false);
+  expect(mockValues.has(ownArchive)).toBe(false);
+  expect(mockValues.get(otherArchive)).toBe(otherArchiveBytes);
+  expect(mockValues.get(unknownArchive)).toBe(unknownArchiveBytes);
   await markOwnerCredentialCleared(selected.userId);await markOwnerLearningCleanup(selected.userId);
   expect(await marker(selected.userId)).toBeNull();expect(mockValues.get(socialOutboxKey(b))).toBe(outboxBefore);
   const res=await loopbackFetch(base+'/v1/auth/refresh',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({refreshToken:oldRefresh})});
@@ -161,6 +193,64 @@ function loopbackFetch(url:string|URL,init?:RequestInit):Promise<Response>{
   if(deletedId)unblockCleanedOwner(deletedId);
  }
 },30000);
+
+(base?test:test.skip)('real server ACK clears both exact owner quarantine and scoped drafts; durable write retry never clears B or opaque data',async()=>{
+ (globalThis as unknown as {fetch:typeof loopbackFetch}).fetch=loopbackFetch;
+ const learningKey='cutit_rn_learning_v1';
+ try{
+  await jest.isolateModulesAsync(async()=>{
+   const local=require('../src/auth/ownerDeletionCleanup') as typeof import('../src/auth/ownerDeletionCleanup');
+   const markers=require('../src/auth/ownerDeletionMarker') as typeof import('../src/auth/ownerDeletionMarker');
+   const sessionForFixture=()=>{
+    const auth=new Map<string,string>();
+    const s=createAuthSession({storage:{get:async k=>auth.get(k)??null,set:async(k,v)=>{auth.set(k,v);},remove:async k=>{auth.delete(k);mockSecureOwner=null;}},baseUrl:()=>base!,locks:null});
+    return {s,auth};
+   };
+   const fixtureA=sessionForFixture(),fixtureB=sessionForFixture();
+   await fixtureA.s.getToken();await fixtureB.s.getToken();
+   const selected=(await fixtureA.s.info())!,other=(await fixtureB.s.info())!;
+   expect(selected.userId).not.toBe(other.userId);expect(selected.kind).toBe('guest');expect(other.kind).toBe('guest');
+   mockSecureOwner=selected.userId;await seed(selected.userId);
+   const ownArchive=await retainedFixture(selected.userId),otherArchive=await retainedFixture(other.userId),unknownArchive=await retainedFixture(null);
+   const otherArchiveBytes=mockValues.get(otherArchive),unknownArchiveBytes=mockValues.get(unknownArchive);
+   const {getCourse}=require('../src/lesson/contentData') as typeof import('../src/lesson/contentData');
+   const {getContentVersion}=require('../src/content/source') as typeof import('../src/content/source');
+   const {startSession}=require('../src/lesson/lessonSession') as typeof import('../src/lesson/lessonSession');
+   const lesson=getCourse().units.flatMap(u=>u.lessons).find(l=>l.exercises.length>0)!;
+   const version=getContentVersion(),draft={...startSession(lesson.exercises),contentVersion:version};
+   const row=(userId:string)=>({version:1,ownerId:userId,kind:'guest',drafts:{[version+'/'+lesson.id]:draft},receipts:{}});
+   const ownRow=row(selected.userId),otherRow=row(other.userId),opaque={unknownLegacy:{fixture:'never assigned to either actual synthetic account'}};
+   const publicFields={xpByDay:{'2026-12-29':37},publicFixture:{preserve:['all','unknown','public','fields']}};
+   const original=JSON.stringify({...publicFields,drafts:opaque,ownedLessonDrafts:{version:1,owners:{[selected.userId]:ownRow,[other.userId]:otherRow}}});
+   mockValues.set(learningKey,original);
+   const confirmed=jest.fn(local.confirmAndClearOwnerDeletion);fixtureA.s.onConfirmedOwnerDeletion(confirmed);
+   await local.prepareOwnerDeletion(selected);
+   // Server delete really succeeds, device initially acknowledges but does not
+   // persist the exact owner's scoped-draft removal. Must report pending.
+   mockNoWriteKey=learningKey;
+   const result=await fixtureA.s.deleteAccount('now',selected);
+   expect(result).toEqual({deleteAt:null,localCleanupPending:true});
+   expect(confirmed).toHaveBeenCalledWith({...owner(selected.userId),reason:'deleted',deleteAt:null});
+   expect(fixtureA.auth.has(AUTH_STORAGE_KEY)).toBe(false);
+   expect(mockValues.has(ownArchive)).toBe(false);expect(mockValues.get(otherArchive)).toBe(otherArchiveBytes);expect(mockValues.get(unknownArchive)).toBe(unknownArchiveBytes);
+   expect(mockValues.get(learningKey)).toBe(original);
+   expect(await markers.readOwnerDeletionMarker(AsyncStorage,selected.userId)).toMatchObject({phase:'confirmed'});
+   expect((await markers.readOwnerDeletionMarker(AsyncStorage,selected.userId))?.privateCleared).toBeUndefined();
+   mockNoWriteKey=undefined;
+   await local.resumeOwnerDeletionCleanup();
+   const final=JSON.parse(mockValues.get(learningKey)!);
+   expect(final.ownedLessonDrafts.owners[selected.userId]).toBeUndefined();
+   expect(final.ownedLessonDrafts.owners[other.userId]).toEqual(otherRow);expect(final.drafts).toEqual(opaque);
+   expect(mockValues.get(learningKey)).toBe(JSON.stringify({...publicFields,drafts:opaque,ownedLessonDrafts:{version:1,owners:{[other.userId]:otherRow}}}));
+   expect((await markers.readOwnerDeletionMarker(AsyncStorage,selected.userId))?.privateCleared).toBe(true);
+   await local.markOwnerCredentialCleared(selected.userId);
+   expect(await markers.readOwnerDeletionMarker(AsyncStorage,selected.userId)).toMatchObject({phase:'confirmed',privateCleared:true,credentialCleared:true});
+   await local.markOwnerLearningCleanup(selected.userId);expect(await markers.readOwnerDeletionMarker(AsyncStorage,selected.userId)).toBeNull();
+   expect(mockValues.get(otherArchive)).toBe(otherArchiveBytes);expect(mockValues.get(unknownArchive)).toBe(unknownArchiveBytes);
+   expect(mockClears).toEqual([selected.userId]);
+  });
+ }finally{mockNoWriteKey=undefined;globalThis.fetch=originalFetch;}
+},60000);
 
 // Exact migration-copy proof. The journal is immutable and the native completed
 // owner is NOT the current restored/other session. All source values below synthetic.

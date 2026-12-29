@@ -20,12 +20,12 @@ const native={start:jest.fn(startNative),startWithSpeechEnd:jest.fn(startNative)
 const originalNative=NativeModules.CuTitRecord;
 const originalPlatform=Platform.OS;
 const flush=async()=>{for(let i=0;i<8;i++)await Promise.resolve();};
-function Harness({endpoint,discard=true}:{endpoint:boolean;discard?:boolean}){
- recorder=usePcmRecorder({speechEndpoint:endpoint,discardAfterUse:discard});
+function Harness({endpoint,discard=true,guard}:{endpoint:boolean;discard?:boolean;guard?:()=>Promise<boolean>}){
+ recorder=usePcmRecorder({speechEndpoint:endpoint,discardAfterUse:discard,beforeNativeStart:guard});
  return null;
 }
-async function render(endpoint=true,discard=true){
- await act(async()=>{renderer=create(<Harness endpoint={endpoint} discard={discard}/>);await flush();});
+async function render(endpoint=true,discard=true,guard?:()=>Promise<boolean>){
+ await act(async()=>{renderer=create(<Harness endpoint={endpoint} discard={discard} guard={guard}/>);await flush();});
 }
 async function begin(){await act(async()=>{await recorder.start();});}
 async function end(reason?:PcmResult['endpointReason']){await act(async()=>{complete(fixture(reason));await flush();});}
@@ -99,4 +99,23 @@ test('unmount stops native exactly once and discards a late automatic result',as
  expect(native.stop).toHaveBeenCalledTimes(1);
  complete(fixture('speech-end'));await flush();
  expect(native.discard).toHaveBeenCalledTimes(1);
+});
+
+test('opt-in external proof checked only AFTER OS permission; remote revoke prevents native opening',async()=>{
+ let permission!:(x:Awaited<ReturnType<typeof PermissionsAndroid.request>>)=>void;
+ jest.mocked(PermissionsAndroid.request).mockImplementationOnce(()=>new Promise(r=>permission=r));
+ let allowed=true;
+ const guard=jest.fn(async()=>allowed);
+ await render(true,true,guard);
+ await act(async()=>{void recorder.start();await flush();});
+ expect(guard).not.toHaveBeenCalled();allowed=false;
+ await act(async()=>{permission(PermissionsAndroid.RESULTS.GRANTED);await flush();});
+ expect(guard).toHaveBeenCalledTimes(1);expect(native.startWithSpeechEnd).not.toHaveBeenCalled();expect(recorder.state).toBe('error');
+});
+test('owner invalidation while async post-permission proof pending never opens native capture',async()=>{
+ let answer!:(v:boolean)=>void;
+ const guard=jest.fn(()=>new Promise<boolean>(r=>answer=r));await render(false,true,guard);
+ await act(async()=>{void recorder.start();await flush();});
+ expect(guard).toHaveBeenCalledTimes(1);await act(async()=>{await recorder.cancel();answer(true);await flush();});
+ expect(native.start).not.toHaveBeenCalled();expect(recorder.result).toBeNull();
 });

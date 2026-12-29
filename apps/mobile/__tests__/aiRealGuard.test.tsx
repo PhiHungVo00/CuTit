@@ -21,8 +21,15 @@ jest.mock('react-native', () => ({
 }));
 jest.mock('@vietlearning/api-client', () => ({
   ...jest.requireActual('@vietlearning/api-client'),
-  request: (...args: unknown[]) => mockRequest(...args),
+  request: (path: string, options: unknown) => path === '/v1/sync'
+    ? Promise.resolve({ snapshot: {
+      userId: 'test-owner', consents: [{ key: 'camera', version:'2' }],
+      profile: { level: 4, dialect: 'south' },
+      preferences: { dialect: 'south', persona: 'co_giao', correctionLevel: 'strict' },
+    } })
+    : mockRequest(path, options),
 }));
+jest.mock('../src/sync/syncEngine', () => ({ flush: async () => true }));
 jest.mock('../src/audio/playSample', () => ({
   playSample: jest.fn(async () => undefined), stopSample: jest.fn(),
   getSpeechPreferences: async () => ({ dialect: 'north', rate: 1 }),
@@ -31,6 +38,8 @@ jest.mock('../src/more/deviceSettings', () => ({
   useReduceMotion: () => true,
   useDeviceSettings: () => ({ uiLanguage: 'vi', cameraConsent: true }),
   getDeviceSettings: () => ({ uiLanguage: 'vi', cameraConsent: true }),
+  readDeviceSettings: async () => ({ uiLanguage: 'vi', cameraConsent: true }),
+  subscribeDeviceSettingsChanges: () => () => undefined,
   updateDeviceSettings: async () => undefined,
 }));
 jest.mock('../src/auth/session', () => ({
@@ -40,7 +49,7 @@ jest.mock('../src/chat/chatGateway', () => ({
   chatOwner: async () => ({ userId: 'test-owner', kind: 'guest' }),
 }));
 jest.mock('../src/chat/useChatVoice', () => ({
-  useChatVoice: () => ({ note: '', recording: false, toggle: jest.fn(), clearNote: jest.fn() }),
+  useChatVoice: () => ({ note: '', recording: false, toggle: jest.fn(), toggleBound: jest.fn(), showFailure: jest.fn(), clearNote: jest.fn() }),
 }));
 jest.mock('../src/chat/studyPhoto', () => ({
   ...jest.requireActual('../src/chat/studyPhoto'),
@@ -154,6 +163,10 @@ test('roleplay excludes failed/mock history and counts only a subsequent true pr
   await sendRoleplay('Câu gõ trước', true);
   await sendRoleplay('Câu gõ mới', false);
   expect(MockXHR.lastBody.history).toEqual([]);
+  expect(MockXHR.lastBody).toMatchObject({
+    targetDialect: scenario.targetDialect === 'all' ? 'south' : scenario.targetDialect,
+    learnerLevel: 4, persona: 'co_giao', correctionLevel: 'strict',
+  });
   expect(renderedTexts()).toContain('Câu trả lời thật');
   expect(renderedTexts()).toContain('Sửa thật');
   await act(async () => { byId('roleplay-finish').props.onPress(); });

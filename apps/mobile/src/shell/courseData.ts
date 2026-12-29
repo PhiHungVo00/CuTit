@@ -1,4 +1,5 @@
 import { getCourse, testOutSupported } from '../lesson/contentData';
+import { dialogueContentVisible } from '../lesson/dialogueLesson';
 
 export interface CourseLesson {
   id: string;
@@ -27,7 +28,7 @@ export function getCourseUnits(): CourseUnit[] {
     titleEn: unit.titleEn,
     hasTestOut: testOutSupported(unit.id) && (unit.group !== 'intro' || unit.reviewed) &&
       unit.testOut.some(ref => ref.type !== 'teach' && ref.type !== 'trace'),
-    lessons: unit.lessons.map(lesson => ({
+    lessons: unit.lessons.filter(lesson => dialogueContentVisible(unit, lesson)).map(lesson => ({
       id: lesson.id,
       title: lesson.title,
       titleEn: lesson.titleEn,

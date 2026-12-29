@@ -8,6 +8,8 @@ import { NativeModules, Platform } from 'react-native';
 import type { ConfirmedOwnerDeletion } from '@vietlearning/api-client/session';
 import { socialOutboxStore } from '../friends/socialOutboxStore';
 import { clearConfirmedLegacyArchive } from '../migration/legacyArchiveCleanup';
+import { clearConfirmedRetainedHandoverOwner } from '../sync/handoverQuarantineCleanup';
+import { clearConfirmedOwnerDrafts } from '../lesson/learningStore';
 import { clearLocalFeedbackDraft } from '../more/feedbackDraftStore';
 import {
  OWNER_DELETION_PREFIX,ownerDeletionKey,readOwnerDeletionMarker,writeOwnerDeletionMarker,
@@ -72,6 +74,8 @@ async function finishPrivate(marker:OwnerDeletionMarker){
  await socialOutboxStore.clearOwner(marker.ownerId);
  await clearLocalFeedbackDraft(marker.ownerId);
  await clearConfirmedLegacyArchive(marker);
+ await clearConfirmedRetainedHandoverOwner(marker);
+ await clearConfirmedOwnerDrafts(marker);
  await completeIfReady({...marker,privateCleared:true});
 }
 /** Explicit request preflight, while native still knows exact secure owner.

@@ -14,7 +14,7 @@ jest.mock('react-native', () => ({ Modal: 'Modal', Pressable: 'Pressable', Scrol
 jest.mock('react-native-svg', () => ({ __esModule: true, default: 'Svg', Path: 'Path' }));
 jest.mock('react-native-safe-area-context', () => ({ SafeAreaInsetsContext: jest.requireActual('react').createContext(null) }));
 jest.mock('../src/shell/serviceStatus', () => ({ serviceMessages: { t: (key: string) => key } }));
-jest.mock('../src/chat/useChatVoice', () => ({ useChatVoice: () => ({ recording: false, uploading: false, note: '', clearNote: jest.fn(), toggle: jest.fn() }) }));
+jest.mock('../src/chat/useChatVoice', () => ({ useChatVoice: () => ({ recording: false, uploading: false, note: '', clearNote: jest.fn(), toggle: jest.fn(), toggleBound: jest.fn(), showFailure: jest.fn() }) }));
 jest.mock('../src/audio/playSample', () => ({ playSample: jest.fn() }));
 jest.mock('../src/ui/CuIcon', () => ({ CuIcon: 'CuIcon' }));
 jest.mock('../src/chat/ChatIcon', () => ({ ChatIcon: 'ChatIcon' }));
@@ -48,8 +48,12 @@ jest.mock('../src/chat/chatGateway', () => ({
   summarize: (...args: unknown[]) => mockSummary(...args),
 }));
 const mockDevice = { uiLanguage: 'vi', aiProvidersAck: 3, voiceConsent: true, cameraConsent: true };
+jest.mock('@vietlearning/api-client', () => ({...jest.requireActual('@vietlearning/api-client'), request: async (path: string) => {
+  if (path !== '/v1/sync') throw Error('unexpected path');
+  return { snapshot: { userId: mockOwner?.userId, consents:[{ key:'camera', version:'2' },{key:'voice',version:'4'}] } };
+}}));
 jest.mock('../src/more/deviceSettings', () => ({
-  getDeviceSettings: () => mockDevice, useDeviceSettings: () => ({ uiLanguage: 'vi' }), updateDeviceSettings: async (patch: object) => { Object.assign(mockDevice, patch); }, useReduceMotion: () => true,
+  getDeviceSettings: () => mockDevice, readDeviceSettings: async () => mockDevice, subscribeDeviceSettingsChanges: () => () => undefined, useDeviceSettings: () => ({ uiLanguage: 'vi' }), updateDeviceSettings: async (patch: object) => { Object.assign(mockDevice, patch); }, useReduceMotion: () => true,
 }));
 
 const yes = () => true;

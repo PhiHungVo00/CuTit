@@ -26,6 +26,7 @@ import { AppState } from 'react-native';
 import {
   getCachedSpeechPreferences,
   getSpeechPreferences,
+  speechUpdateProof,
   setSpeechPreferences,
   subscribeSpeechPreferences,
   type Dialect,
@@ -35,12 +36,16 @@ import { markOwnerLearningCleanup } from '../auth/ownerDeletionCleanup';
 import { clearLocalAccountData } from '../auth/localAccountData';
 import { clearLocalChatHistory } from '../chat/historyStore';
 import { session } from '../auth/session';
+import { SyncEventSchema } from '@vietlearning/contracts/api/account';
+import { socialOutboxStore } from '../friends/socialOutboxStore';
+import { retainHandover, readRetainedHandover, validRetentionKey, type RetainedHandover } from './handoverQuarantine';
 import {
   applySyncedLearningState,
   resetLearningState,
   subscribeLearningChanges,
   waitForLearningHydration,
   retryLearningSave,
+  learningUpdateProof,
   settleOwnedFreezes,
   type LearningState,
   type LessonRecord,
@@ -50,11 +55,17 @@ import {
   applySyncedDeviceSettings,
   getDeviceSettings,
   readDeviceSettings,
+  deviceUpdateProof,
+  getDurableConsentIntents, registerConsentAuthority, retireDurableConsentIntents, isConsentWithdrawalPending,
   subscribeDeviceSettingsChanges,
   type DeviceSettings,
 } from '../more/deviceSettings';
+import { CONSENT_KEYS, CONSENT_VERSIONS, sameConsentEvent, type ConsentEvent, type ConsentIntent, type ConsentKey, type ConsentAuthority } from './consentProvenance';
+export { CONSENT_VERSIONS } from './consentProvenance';
 
 const SYNC_STORAGE_KEY = 'cutit_rn_sync_v1';
+const LEARNING_STORAGE_KEY = 'cutit_rn_learning_v1';
+const DEVICE_STORAGE_KEY = 'cutit_rn_device_settings';
 const BATCH = 200;
 const OUTBOX_MAX = 5000;
 const MAX_UNACKED_BATCH_ATTEMPTS = 3;
@@ -85,19 +96,10 @@ type ValidSkill =
   | 'conversation';
 
 /** Phiên bản nội dung hộp đồng ý khớp `packages/state/src/index.ts`. */
-type ConsentKey = 'voice' | 'camera' | 'live' | 'liveVideo';
 type ConsentState = Record<ConsentKey, boolean>;
 type DailyGoal = DeviceSettings['dailyGoal'];
 type SnapshotRequestState = { consents: ConsentState; dailyGoal: DailyGoal; freezeBalance: number; lessonCount: number };
-type ConsentEvent = Extract<SyncEvent, { type: 'consent.grant' | 'consent.revoke' }>;
 type ConsentAcks = Partial<Record<ConsentKey, ConsentEvent>>;
-export const CONSENT_VERSIONS: Record<ConsentKey, string> = {
-  voice: '4',
-  camera: '2',
-  live: '1',
-  liveVideo: '1',
-};
-const CONSENT_KEYS = Object.keys(CONSENT_VERSIONS) as ConsentKey[];
 
 // Chỉ dùng bằng chứng sự kiện thật do máy chủ xác nhận, không tạo lại UUID từ snapshot.
 function knownConsentEvent(event: unknown, key: ConsentKey): event is ConsentEvent {
@@ -204,7 +206,9 @@ interface Persisted {
  * synced: dữ liệu đã được gộp trên máy chủ, chỉ gửi nốt hàng đợi với đúng mã cũ.
  */
 interface Handover {
-  how: 'upload' | 'replace' | 'synced';
+  how: 'upload' | 'replace' | 'synced' | 'quarantine';
+  /** Exact immutable archive pointer written and verified before credential change. */
+  retained?: string;
   /** Tài khoản đã đăng nhập cho lựa chọn này. Phiên khác thì luôn 'upload' để không mất dữ liệu trên máy. */
   to?: string;
 }
@@ -413,13 +417,114 @@ function pristineLearning(learning: LearningState, device: DeviceSettings): bool
 let heldUser: string | undefined;
 let takeover: Promise<void> | undefined;
 
+function unresolvedLocalQueue():boolean{
+  return rec.outbox.length>0||Boolean(rec.failedEvents?.length)||Boolean(rec.batchUnacked);
+}
+const retentionError=()=>Object.assign(new Error('Local events cannot yet be safely moved'),{kind:'sync-pending'});
+function sameSession(a:SessionUser,b:SessionUser):boolean{
+  return a?.userId===b?.userId&&a?.kind===b?.kind;
+}
+function verifiedSource(user:SessionUser):RetainedHandover['verifiedSource']{
+  return user&&user.userId===rec.owner&&!rec.ownerConflict&&(!rec.ownerKind||rec.ownerKind===user.kind)&&
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(user.userId)?{userId:user.userId,kind:user.kind}:null;
+}
+/** The old disk bytes and latest memory are separate evidence. Only the learner
+ * and sync storage keys are read; no credential/notification/chat stores. */
+async function captureRetention(source:RetainedHandover['verifiedSource']):Promise<string>{
+  await retryLearningSave();
+  await writeQueue;
+  const learning=await waitForLearningHydration();
+  const syncCurrent=JSON.stringify(rec), learningCurrent=JSON.stringify(learning);
+  const device=getDeviceSettings();
+  const deviceCurrent=JSON.stringify(device);
+  // The old draft namespace has no immutable owner. A mixed/legacy snapshot
+  // with unknown draft bytes or unverified learning cannot be deleted as A.
+  if(source&&(!pristineLearning(learning,device)&&
+     (rec.ownerStateFingerprint!==ownerFingerprint(learning,device)||Object.keys(learning.drafts??{}).length)))source=null;
+  const syncDisk=await AsyncStorage.getItem(SYNC_STORAGE_KEY);
+  if(source&&syncDisk!==null){
+    const disk=JSON.parse(syncDisk) as {owner?:unknown;ownerKind?:unknown};
+    if(disk.owner!==source.userId||(disk.ownerKind!==undefined&&disk.ownerKind!==source.kind))source=null;
+  }
+  let learningDisk=await AsyncStorage.getItem(LEARNING_STORAGE_KEY);
+  let comparableCurrent=learningCurrent;
+  // Scoped envelopes and old unowned drafts stay in the original store during
+  // public reset. Retain the persisted public view separately, not the private
+  // bytes of unrelated learners, while preserving old-format raw bytes intact.
+  if(learningDisk!==null){
+    const disk=JSON.parse(learningDisk) as Record<string,unknown>;
+    if(Object.hasOwn(disk,'ownedLessonDrafts')){
+      const publicFields=(value:Record<string,unknown>)=>Object.fromEntries(
+        Object.entries(value).filter(([key])=>key!=='ownedLessonDrafts'&&key!=='drafts'));
+      learningDisk=JSON.stringify(publicFields(disk));
+      comparableCurrent=JSON.stringify(publicFields(JSON.parse(learningCurrent)));
+    }
+  }
+  // A non-identical persisted public view is opaque until its ownership is
+  // proven; keep it in UNKNOWN rather than allowing deletion as a known owner.
+  const canonical=(raw:string)=>JSON.stringify(JSON.parse(raw),(_,v)=>v&&typeof v==='object'&&!Array.isArray(v)
+    ?Object.fromEntries(Object.entries(v).sort(([a],[b])=>a<b?-1:a>b?1:0)):v);
+  if(source&&learningDisk!==null&&canonical(learningDisk)!==canonical(comparableCurrent))source=null;
+  const key=await retainHandover({version:1,recordedOwner:rec.owner,verifiedSource:source,
+    syncDisk,syncCurrent,learningDisk,learningCurrent,deviceCurrent});
+  if(syncCurrent!==JSON.stringify(rec)||learningCurrent!==JSON.stringify(await waitForLearningHydration())||
+     deviceCurrent!==JSON.stringify(getDeviceSettings()))throw retentionError();
+  return key;
+}
+/** Clear public learner state before importing any target data, even offline.
+ * Readback prevents an acknowledged no-op write from binding A's data to B. */
+async function isolateRetainedLearning(){
+  await resetLearningState();
+  const current=await waitForLearningHydration();
+  const saved=await AsyncStorage.getItem(LEARNING_STORAGE_KEY);
+  if(saved===null)throw retentionError();
+  const disk=JSON.parse(saved) as Record<string,unknown>;
+  const expected={...current} as Record<string,unknown>;
+  if(Object.hasOwn(disk,'ownedLessonDrafts')){
+    delete disk.ownedLessonDrafts;delete disk.drafts;delete expected.drafts;
+  }
+  if(JSON.stringify(disk)!==JSON.stringify(expected))throw retentionError();
+  await applySyncedDeviceSettings({voiceConsent:false,cameraConsent:false,liveConsent:false,liveVideoConsent:false,dailyGoal:10});
+  const raw=await AsyncStorage.getItem(DEVICE_STORAGE_KEY);
+  if(!raw)throw retentionError();
+  const device=JSON.parse(raw) as Record<string,unknown>;
+  if(device.voiceConsent!==false||device.cameraConsent!==false||device.liveConsent!==false||
+     device.liveVideoConsent!==false||device.dailyGoal!==10)throw retentionError();
+}
+
 async function takeOverLocal(user: { userId: string; kind: 'guest' | 'account' }, revision: number): Promise<void> {
   applying = true;
   try {
     const handover = rec.handover!;
-    const how = handover.to === user.userId ? handover.how : 'upload';
+    // A previously interrupted older handover may lack an archive pointer.
+    // Quarantine unresolved queues even in that case; never fall back to upload.
+    const quarantine=handover.how==='quarantine'||unresolvedLocalQueue();
+    const how = quarantine?'quarantine':handover.to === user.userId ? handover.how : 'upload';
+    if(quarantine){
+      const retained=handover.retained?await readRetainedHandover(handover.retained):undefined;
+      if(retained&&retained.recordedOwner!==rec.owner)throw retentionError();
+      // Re-capture latest old bytes after auth latency (e.g. a learner/time edit).
+      // The original pre-auth archive remains immutable. No B owner attribution.
+      const withoutHandover=(raw:string)=>{const parsed=JSON.parse(raw);delete parsed.handover;return JSON.stringify(parsed);};
+      const unchanged=retained&&withoutHandover(retained.syncCurrent)===withoutHandover(JSON.stringify(rec))&&
+        retained.learningCurrent===JSON.stringify(await waitForLearningHydration())&&
+        retained.deviceCurrent===JSON.stringify(getDeviceSettings());
+      // Any edit after auth started may be mixed-owner; preserve it as UNKNOWN,
+      // never attribute the new bytes to the earlier confirmed guest.
+      const key=unchanged?handover.retained!:await captureRetention(null);
+      rec.handover={how:'quarantine',retained:key,to:user.userId};
+      if(!(await save())||await AsyncStorage.getItem(SYNC_STORAGE_KEY)!==JSON.stringify(rec))throw retentionError();
+      const before=await session.info();
+      if(revision!==ownerRevision||before?.userId!==user.userId||before.kind!==user.kind)throw ownerError();
+      await isolateRetainedLearning();
+    }
+    // A permission granted by the former owner is never a decision of the
+    // target owner (including an otherwise authorized progress merge).
+    if(!quarantine&&Object.values(consentsOf(getDeviceSettings())).some(Boolean)){
+      await applySyncedDeviceSettings({voiceConsent:false,cameraConsent:false,liveConsent:false,liveVideoConsent:false});
+    }
     // Dấu dùng băng giữ chuỗi mang mã chủ cũ. Đổi trước khi đổi chủ: tắt app ở giữa thì lần sau làm lại được.
-    if (how !== 'replace') {
+    if (how !== 'replace'&&how!=='quarantine') {
       await applySyncedLearningState(current => current.pendingFreezeSpends?.length ? {
         ...current,
         pendingFreezeSpends: how === 'synced'
@@ -437,7 +542,7 @@ async function takeOverLocal(user: { userId: string; kind: 'guest' | 'account' }
     rec.ownerKind = user.kind;
     rec.ownerConflict = rec.signOut = rec.handover = rec.guestMerged = rec.freshUnowned = undefined;
     rec.ownerStateFingerprint = ownerFingerprint(learning, device);
-    if (how === 'replace') rec.replacePending = true;
+    if (how === 'replace'||how==='quarantine') rec.replacePending = true;
     if (how === 'upload') {
       rec.mergeCounts = true;
       const at = new Date().toISOString();
@@ -445,7 +550,7 @@ async function takeOverLocal(user: { userId: string; kind: 'guest' | 'account' }
         if (DAY_RE.test(day)) pushEvent({ type: 'day.mark', clientEventId: uuid(), at, day, freezeUsed: true });
       }
     }
-    if (!(await save())) {
+    if (!(await save())||(how==='quarantine'&&await AsyncStorage.getItem(SYNC_STORAGE_KEY)!==JSON.stringify(rec))) {
       rec = previous;
       throw Object.assign(new Error('Cannot save new owner'), { kind: 'storage-write' });
     }
@@ -458,6 +563,7 @@ async function confirmedOwner(): Promise<SyncOwner | null> {
   const revision = ownerRevision;
   const user = await session.info();
   if (revision !== ownerRevision) throw ownerError();
+  if(heldUser&&user?.userId===heldUser)return null;
   if (rec.handover) {
     // Dữ liệu trên máy đang chờ chủ mới: chưa có phiên hoặc chưa trả lời khôi phục thì giữ yên, không báo lỗi.
     if (!user || user.userId === heldUser) return null;
@@ -642,23 +748,94 @@ function queueProgressScalars(learning: LearningState, dailyGoal: DailyGoal, at 
   return true;
 }
 
-function queueConsentChanges(local: ConsentState, keys = CONSENT_KEYS, at = new Date().toISOString()): boolean {
+let activeConsentAcks = new Set<string>();
+
+function ownerConsentIntents(ownerId: string): ConsentIntent[] {
+  return (getDurableConsentIntents?.() ?? []).filter(intent => intent.ownerId === ownerId);
+}
+
+/** Durable choices only; never turn a persisted/remote true flag or owner handover into a new grant. */
+function queueConsentIntents(scope: SyncOwner, done: ReadonlySet<string> = new Set()): boolean {
+  const intents = ownerConsentIntents(scope.userId);
+  const proof = new Map(intents.map(intent => [intent.event.clientEventId, intent.event]));
+  const withdrawals = [...intents.map(i=>i.event),...rec.outbox,...(rec.failedEvents??[]),...Object.values(rec.consentAcks??{})]
+    .filter((event):event is ConsentEvent=>event.type==='consent.revoke');
+  const superseded = (event: ConsentEvent) => event.type==='consent.grant' &&
+    (isConsentWithdrawalPending?.(scope.userId,event.key) || withdrawals.some(revoke=>revoke.key===event.key&&consentLater(revoke,event)));
   let changed = false;
-  const sh = rec.shadow;
-  for (const key of keys) {
-    const previous = sh.consents.includes(key);
-    if (previous === local[key]) continue;
-    if (local[key]) {
-      if (!pushEvent({ type: 'consent.grant', key, version: CONSENT_VERSIONS[key], clientEventId: uuid(), at })) continue;
-      sh.consents.push(key);
-    } else {
-      if (!pushEvent({ type: 'consent.revoke', key, clientEventId: uuid(), at })) continue;
-      sh.consents = sh.consents.filter(k => k !== key);
+  const retained: SyncEvent[] = [];
+  for (const event of rec.outbox) {
+    // Older releases had no explicit provenance. Preserve unverified grants in the existing opaque failed queue,
+    // never re-timestamp or send them. A recorded revoke already bound to this confirmed owner is retained verbatim.
+    if (event.type === 'consent.grant') {
+      const explicit = proof.get(event.clientEventId);
+      if (!explicit || !sameConsentEvent(event, explicit) || superseded(event)) {
+        (rec.failedEvents ??= []).push(event);
+        changed = true;
+        continue;
+      }
     }
+    retained.push(event);
+  }
+  if (changed) rec.outbox = retained;
+  const known = new Set([...rec.outbox, ...(rec.failedEvents ?? [])].map(e => e.clientEventId));
+  for (const { event } of intents) {
+    if (done.has(event.clientEventId) || activeConsentAcks.has(event.clientEventId) || known.has(event.clientEventId)) continue;
+    if (superseded(event)) { (rec.failedEvents??=[]).push(event);known.add(event.clientEventId);changed=true;continue; }
+    if (!pushEvent(event)) continue;
+    known.add(event.clientEventId);
     changed = true;
   }
   return changed;
 }
+
+/** Called by the current user-choice path, before the flags are durably saved in the device store. */
+const prepareConsentAction: ConsentAuthority = async (changes, at, commitIf) => {
+  const revision = ownerRevision;
+  const ownerBefore = rec.owner;
+  if (commitIf && !commitIf()) return null;
+  if (!(await loadAll()) || switching || pausedReason || revision !== ownerRevision) return null;
+  let scope = await confirmedOwner();
+  let createdGuest = false;
+  if (!scope && rec.freshUnowned && !rec.ownerConflict) {
+    // The user just chose a media permission; an ordinary first guest may be created, not an arbitrary new account.
+    if (commitIf && !commitIf()) return null;
+    await session.getToken();
+    scope = await confirmedOwner();
+    if (scope?.kind !== 'guest') return null;
+    createdGuest = true;
+  }
+  if (!scope || (!createdGuest && scope.revision !== revision) || (ownerBefore && scope.userId !== ownerBefore) || switching || pausedReason || rec.replacePending || rec.signOut || storageError || (commitIf && !commitIf())) return null;
+  await requireOwner(scope);
+  const selected = scope;
+  const intents: ConsentIntent[] = changes.map(({ key, allowed }) => ({
+    ownerId: selected.userId,
+    event: allowed
+      ? { type: 'consent.grant', key, version: CONSENT_VERSIONS[key], clientEventId: uuid(), at }
+      : { type: 'consent.revoke', key, clientEventId: uuid(), at },
+  }));
+  const isCurrent = async () => {
+    if (switching || pausedReason || rec.replacePending || rec.signOut || storageError || (commitIf && !commitIf())) return false;
+    try { await requireOwner(selected); } catch { return false; }
+    return !switching && !pausedReason && !rec.replacePending && !rec.signOut && !storageError && (!commitIf || commitIf());
+  };
+  return { intents,isCurrent,
+    persistWithdrawal:async()=>{
+      if(!await isCurrent())return false;
+      // Explicit revoke only. A no-op device write must not lose the already captured owner/UUID/time.
+      const withdrawals=intents.map(i=>i.event).filter(e=>e.type==='consent.revoke');
+      if(!withdrawals.length)return false;
+      const known=new Set([...rec.outbox,...(rec.failedEvents??[])].map(e=>e.clientEventId));
+      if(withdrawals.some(e=>!known.has(e.clientEventId))&&rec.outbox.length+withdrawals.filter(e=>!known.has(e.clientEventId)).length>OUTBOX_MAX)return false;
+      for(const event of withdrawals)if(!known.has(event.clientEventId))pushEvent(event);
+      queueConsentIntents(selected);
+      const expected=JSON.stringify(rec);
+      if(!(await save())||await AsyncStorage.getItem(SYNC_STORAGE_KEY)!==expected||!await isCurrent())return false;
+      schedule(1000);return true;
+    },
+  };
+};
+registerConsentAuthority?.(prepareConsentAction);
 
 function rememberConsentAcks(events: SyncEvent[], done: Set<string>) {
   for (const event of events) {
@@ -674,14 +851,19 @@ function rememberConsentAcks(events: SyncEvent[], done: Set<string>) {
 }
 
 function serverConsentAllowed(key: ConsentKey, snap: ProgressSnapshot, local: ConsentState): boolean {
-  if (!snap.consents.some(c => c.key === key && c.version === CONSENT_VERSIONS[key])) return false;
+  if(isConsentWithdrawalPending?.(snap.userId,key))return false;
+  const active = snap.consents.filter(c => c.key === key && c.version === CONSENT_VERSIONS[key]);
+  if (!active.length) return false;
   const ack = rec.consentAcks?.[key];
-  // Giữ hàng lỗi nguyên trạng, chỉ bỏ qua sự kiện cũ khi có bằng chứng xác nhận thao tác mới hơn.
+  const proofs = ownerConsentIntents(snap.userId).map(intent => intent.event);
+  // Unknown old grant data is opaque evidence, not authority and not a blocker of an actual current server grant.
   const unresolved = [...(rec.failedEvents ?? []), ...rec.outbox].filter(
     (e): e is ConsentEvent => knownConsentEvent(e, key) &&
+      (e.type === 'consent.revoke' || proofs.some(proof => sameConsentEvent(e, proof))) &&
       (!ack || (e.clientEventId !== ack.clientEventId && !consentLater(ack, e))),
   );
-  if (ack?.type === 'consent.revoke' || unresolved.some(e => e.type === 'consent.revoke')) return false;
+  if (ack?.type === 'consent.revoke' && !active.some(row => Date.parse(row.grantedAt) > Date.parse(ack.at))) return false;
+  if (unresolved.some(e => e.type === 'consent.revoke')) return false;
   if (unresolved.some(e => e.type === 'consent.grant')) {
     // Grant đang chờ không thể tự bật quyền đã tắt, kể cả server có grant cũ.
     return local[key] && unresolved.every(e => e.type === 'consent.grant' && e.version === CONSENT_VERSIONS[key]);
@@ -699,8 +881,9 @@ function schedule(ms: number) {
 
 function readHandover(value: unknown): Handover | undefined {
   const h = value as Partial<Handover> | null | undefined;
-  if (h?.how !== 'upload' && h?.how !== 'replace' && h?.how !== 'synced') return undefined;
-  return { how: h.how, to: typeof h.to === 'string' ? h.to : undefined };
+  if (h?.how !== 'upload' && h?.how !== 'replace' && h?.how !== 'synced'&&h?.how!=='quarantine') return undefined;
+  return { how: h.how, to: typeof h.to === 'string' ? h.to : undefined,
+    retained: validRetentionKey(h.retained)?h.retained:undefined };
 }
 
 function loadAll(): Promise<boolean> {
@@ -855,7 +1038,7 @@ function mergeSnapshotAttempts(current: readonly LocalAttempt[], server: readonl
   };
 }
 
-async function scan(triggerFlush = true, selected?: SyncOwner, ackedFreezeIds = new Set<string>()) {
+async function scan(triggerFlush = true, selected?: SyncOwner, ackedFreezeIds = new Set<string>(), ackedConsentIds = new Set<string>()) {
   if (!ready || applying || switching || settlingFreeze || rec.replacePending) return;
   let scope: SyncOwner | null;
   try {
@@ -943,7 +1126,7 @@ async function scan(triggerFlush = true, selected?: SyncOwner, ackedFreezeIds = 
     changed = true;
   }
 
-  if (queueConsentChanges(consentsOf(device), CONSENT_KEYS, at)) changed = true;
+  if (queueConsentIntents(scope, ackedConsentIds)) changed = true;
 
   const known = knownAttemptCounts(learning, sh);
   const seen: AttemptCounts = {};
@@ -1035,7 +1218,7 @@ async function scan(triggerFlush = true, selected?: SyncOwner, ackedFreezeIds = 
   if (triggerFlush && rec.outbox.length && (changed || scanBackpressure)) schedule(2000);
 }
 
-async function applySnapshot(snap: ProgressSnapshot, replace: boolean, scope: SyncOwner, atRequest?: SnapshotRequestState, ackedFreezeIds = new Set<string>()) {
+async function applySnapshot(snap: ProgressSnapshot, replace: boolean, scope: SyncOwner, atRequest?: SnapshotRequestState, ackedFreezeIds = new Set<string>(), ackedConsentIds = new Set<string>()) {
   await requireOwner(scope);
   if (snap.userId !== scope.userId) throw ownerError();
   applying = true;
@@ -1187,11 +1370,7 @@ async function applySnapshot(snap: ProgressSnapshot, replace: boolean, scope: Sy
     const desiredGoal = actualGoalDelta || pendingGoal ? localGoal : serverGoal ?? (replace ? 10 : localGoal);
     // Cùng chủ: nếu người dùng đổi quyền trong lúc pull, ghi đúng thao tác đã thấy
     // trước khi áp snapshot. Nếu scan đã ghi thì bóng khớp, không tạo UUID mới.
-    if (!replace && atRequest) {
-      const actualDelta = CONSENT_KEYS.filter(key => local[key] !== atRequest.consents[key] ||
-        local[key] !== rec.shadow.consents.includes(key));
-      queueConsentChanges(local, actualDelta);
-    }
+    if (!replace) queueConsentIntents(scope, ackedConsentIds);
     const desired = Object.fromEntries(CONSENT_KEYS.map(key =>
       [key, serverConsentAllowed(key, snap, local)])) as ConsentState;
     const devicePatch: Partial<DeviceSettings> = { dailyGoal: desiredGoal };
@@ -1217,7 +1396,9 @@ async function applySnapshot(snap: ProgressSnapshot, replace: boolean, scope: Sy
     devicePatch.liveConsent = desired.live;
     devicePatch.liveVideoConsent = desired.liveVideo;
     if (Object.keys(devicePatch).length) {
-      await applySyncedDeviceSettings(devicePatch);
+      await applySyncedDeviceSettings(devicePatch, async () => {
+        try { await requireOwner(scope); return true; } catch { return false; }
+      });
     }
 
     const learning = await waitForLearningHydration();
@@ -1264,7 +1445,7 @@ async function applySnapshot(snap: ProgressSnapshot, replace: boolean, scope: Sy
       rec.mergeCounts = undefined;
     }
     if (!replace) {
-      queueConsentChanges(consentsOf(device), CONSENT_KEYS);
+      queueConsentIntents(scope, ackedConsentIds);
       const actualGoal = dailyGoalOf(device);
       if (mergeCounts || actualGoalDelta || actualGoal !== desiredGoal || balanceNeedsQueue) queueProgressScalars(learning, actualGoal);
     }
@@ -1336,6 +1517,8 @@ async function doFlush(pull: boolean): Promise<boolean> {
 
   syncing = true;
   notify();
+  const ackedConsentIds = new Set<string>();
+  activeConsentAcks = ackedConsentIds;
   try {
     if (rec.replacePending) {
       await replaceFromServer(scope);
@@ -1357,6 +1540,7 @@ async function doFlush(pull: boolean): Promise<boolean> {
       await requireOwner(scope);
       const done = new Set([...res.accepted, ...res.duplicates]);
       rememberConsentAcks(batch, done);
+      for (const event of batch) if (done.has(event.clientEventId) && (event.type === 'consent.grant' || event.type === 'consent.revoke')) ackedConsentIds.add(event.clientEventId);
       for (const event of batch) if (event.type === 'day.mark' && event.freezeUsed === true && done.has(event.clientEventId)) ackedFreezeIds.add(event.clientEventId);
       if (batch.length && !batch.some(e => done.has(e.clientEventId))) {
         const batchKey = batch.map(e => e.clientEventId).join(',');
@@ -1379,16 +1563,16 @@ async function doFlush(pull: boolean): Promise<boolean> {
       }
       // Resume a full-queue scan only when ACK/quarantine has actually freed
       // space, before applying any server snapshot that could hide unsent work.
-      if (scanBackpressure && rec.outbox.length < OUTBOX_MAX) await scan(false, scope, ackedFreezeIds);
+      if (scanBackpressure && rec.outbox.length < OUTBOX_MAX) await scan(false, scope, ackedFreezeIds, ackedConsentIds);
       if (rec.outbox.length) continue;
       if (!res.snapshot) break;
-      await applySnapshot(res.snapshot, false, scope, atRequest, ackedFreezeIds);
+      await applySnapshot(res.snapshot, false, scope, atRequest, ackedFreezeIds, ackedConsentIds);
       const latest = await waitForLearningHydration();
       const pendingXp = Object.entries(latest.xpByDay).some(([day, xp]) =>
         DAY_RE.test(day) && Number.isFinite(xp) && Math.round(xp) > (rec.progressShadow.xpByDay[day] ?? 0));
       const counts = countAttempts(latest.attempts);
       const pendingAttempts = Object.entries(counts).some(([key, n]) => n > (rec.shadow.attemptCounts?.[key] ?? 0));
-      if (pendingXp || pendingAttempts) await scan(false, scope, ackedFreezeIds);
+      if (pendingXp || pendingAttempts) await scan(false, scope, ackedFreezeIds, ackedConsentIds);
     } while (rec.outbox.length);
     lastError = movedFailed ? 'sync-unacked' : null;
     backoff = 0;
@@ -1408,6 +1592,13 @@ async function doFlush(pull: boolean): Promise<boolean> {
   } finally {
     syncing = false;
     if (!(await save())) schedule(5_000);
+    else if (ackedConsentIds.size && scope) {
+      try {
+        if(await AsyncStorage.getItem(SYNC_STORAGE_KEY)!==JSON.stringify(rec))throw Error('consent_ack_storage_readback');
+        await retireDurableConsentIntents?.(scope.userId, ackedConsentIds);
+      } catch { schedule(5_000); }
+    }
+    if (activeConsentAcks === ackedConsentIds) activeConsentAcks = new Set();
     notify();
   }
 }
@@ -1463,6 +1654,105 @@ export function flush(opts: { pull?: boolean } = {}): Promise<boolean> {
     return ok;
   });
   return inflight;
+}
+
+/** A direct APK handoff is allowed only after the *current*, already confirmed
+ * user's local source and unchanged pending UUIDs are durably readable. No
+ * owner creation/replacement, source copy or upload just to obtain a proof. */
+export type LocalUpdateProof = { isCurrent: () => boolean; verify: () => Promise<boolean> };
+type LocalUpdateCheckpoint=Pick<LocalUpdateProof,'isCurrent'>;
+const UPDATE_LOCAL_PROOF_MS = 5000;
+const UPDATE_NETWORK_FLUSH_MS = 3000;
+function updateOwnerStable(scope: SyncOwner): boolean {
+  return started && ready && !storageError && sameOwnerNow(scope) && rec.ownerKind === scope.kind &&
+    !rec.ownerConflict && !rec.handover && !rec.replacePending && !rec.signOut &&
+    !rec.guestMerged && !rec.mergeCounts && !heldUser && !takeover &&
+    !switching && !applying && !settlingFreeze && !freezeFlight && !signOutAttempt;
+}
+function updateQueueValid():boolean{
+  const rows=[...rec.outbox,...(rec.failedEvents??[])];
+  const ids=rows.map(e=>e?.clientEventId);
+  return !ids.some(id=>typeof id!=='string'||!(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)))&&
+    new Set(ids).size===ids.length&&rows.every(e=>SyncEventSchema.safeParse(e).success);
+}
+async function updateStorageCheckpoint(scope: SyncOwner, scanLocal: boolean,
+                                       live: () => boolean): Promise<LocalUpdateCheckpoint | null> {
+  try {
+    if (!live() || !updateOwnerStable(scope) || !updateQueueValid() || (scanLocal && inflight)) return null;
+    const user = await session.info();
+    if (user?.userId !== scope.userId || user.kind !== scope.kind || !updateOwnerStable(scope)) return null;
+    const [learning,device,speech,social] = await Promise.all([
+      learningUpdateProof(), deviceUpdateProof(), speechUpdateProof(),
+      socialOutboxStore.updateProof(scope.userId,async(cid,id,ref)=>{
+        const {resolveManagedOutboxMedia} = await import('../friends/mediaPicker');
+        await resolveManagedOutboxMedia(scope.userId,cid,id,ref);
+      }),
+    ]);
+    const localCurrent = () => Boolean(learning?.() && device?.() && speech?.() && social?.());
+    if (!live() || !updateOwnerStable(scope) || !localCurrent() || (scanLocal && inflight)) return null;
+    // Existing local scan creates IDs only for genuinely unsent local mutations,
+    // never calls a provider or network. A full queue remains on disk untouched.
+    if (scanLocal) await scan(false,scope);
+    // On a still-running bounded network request, do not race a local scan.
+    // Newly changed unsent learning/device state must wait for a safe scan.
+    if (!scanLocal && rec.ownerStateFingerprint !== ownerFingerprint(await waitForLearningHydration(),getDeviceSettings())) return null;
+    if (!live() || !updateOwnerStable(scope) || !localCurrent() || !updateQueueValid()) return null;
+    const queue = writeQueue;
+    await queue;
+    const digest = (raw:string) => bytesToHex(sha256(Buffer.from(raw,'utf8')));
+    const expected = digest(JSON.stringify(rec));
+    // Malformed or duplicate event IDs are not a verified queue.
+    if(!updateQueueValid())return null;
+    const current = () => live() && updateOwnerStable(scope) && writeQueue===queue &&
+      localCurrent() && digest(JSON.stringify(rec))===expected;
+    const raw = await AsyncStorage.getItem(SYNC_STORAGE_KEY);
+    if(raw===null||digest(raw)!==expected||!current())return null;
+    const lastUser=await session.info();
+    return lastUser?.userId===scope.userId && lastUser.kind===scope.kind && current() ? {isCurrent:current}:null;
+  }catch{return null;}
+}
+async function boundedUpdateCheckpoint(scope:SyncOwner,scanLocal:boolean):Promise<LocalUpdateCheckpoint|null>{
+  let live=true, timeout:ReturnType<typeof setTimeout>|undefined;
+  try{
+    return await Promise.race([
+      updateStorageCheckpoint(scope,scanLocal,()=>live),
+      new Promise<null>(resolve=>{timeout=setTimeout(()=>{live=false;resolve(null);},UPDATE_LOCAL_PROOF_MS);}),
+    ]);
+  }finally{clearTimeout(timeout);}
+}
+/** No-op/failed/unverified writes or owner transitions block handoff. The
+ * bounded network attempt is optional, and only starts AFTER local proof.
+ * If its ACK arrives after timeout, the persisted original event UUIDs are
+ * still safe for replay; re-check storage and same-owner generation at handoff. */
+export async function prepareLocalUpdate():Promise<LocalUpdateProof|null>{
+  try{
+    if(!started||!ready||storageError||inflight)return null;
+    const revision=ownerRevision;
+    const user=await session.info();
+    if(!user||user.userId!==rec.owner||user.kind!==rec.ownerKind||revision!==ownerRevision)return null;
+    const scope={userId:user.userId,kind:user.kind,revision};
+    if(!updateOwnerStable(scope))return null;
+    const before=await boundedUpdateCheckpoint(scope,true);
+    if(!before?.isCurrent())return null;
+    if(!pausedReason){
+      let timeout:ReturnType<typeof setTimeout>|undefined;
+      try {
+        await Promise.race([flush().catch(()=>false),new Promise<boolean>(resolve=>{timeout=setTimeout(()=>resolve(false),UPDATE_NETWORK_FLUSH_MS);})]);
+      }finally{clearTimeout(timeout);}
+    }
+    // The server may have retired backed-up UUIDs or a new mutation may have
+    // appeared. Revalidate the actual bytes, never take network success as proof.
+    const final=await boundedUpdateCheckpoint(scope,!inflight);
+    if(!final?.isCurrent())return null;
+    return {isCurrent:final.isCurrent,verify:async()=>{
+      // Scheduler may await a new manifest/installer ticket after local proof.
+      // Re-read exact durable bytes once more at that boundary, without scanning
+      // or initiating any further network operation.
+      if(!final.isCurrent())return false;
+      const checked=await boundedUpdateCheckpoint(scope,false);
+      return Boolean(checked?.isCurrent()&&final.isCurrent());
+    }};
+  }catch{return null;}
 }
 
 let signOutAttempt = false;
@@ -1590,6 +1880,7 @@ export async function pullAndReplace(
   if (!(await loadAll()) || switching) throw new Error('Cannot switch the local sync account');
   switching = true;
   clearTimeout(timer);
+  let preserveOriginalOnFailure=false;
   try {
     await inflight?.catch(() => undefined);
     let guardedFingerprint: string | undefined;
@@ -1612,7 +1903,28 @@ export async function pullAndReplace(
         }
       }
     }
-    await switchAccount?.();
+    const source=await session.info();
+    const priorHandover=rec.handover;
+    let retained:string|undefined;
+    const localBeforeSwitch=await waitForLearningHydration();
+    if(unresolvedLocalQueue()||(!guard?.requireFlushed&&!pristineLearning(localBeforeSwitch,getDeviceSettings()))){
+      // requireFlushed above must still refuse unresolved queue; only an
+      // explicit replacement can isolate retained data without transferring it.
+      if(guard?.requireFlushed)throw retentionError();
+      retained=await captureRetention(verifiedSource(source)).catch(()=>{
+        preserveOriginalOnFailure=true;lastError='sync-pending';throw retentionError();
+      });
+      if(!sameSession(source,await session.info()))throw ownerError();
+      rec.handover={how:'quarantine',retained};
+      if(!(await save())||await AsyncStorage.getItem(SYNC_STORAGE_KEY)!==JSON.stringify(rec)){
+        rec.handover=priorHandover;preserveOriginalOnFailure=true;lastError='sync-pending';throw retentionError();
+      }
+    }
+    try{await switchAccount?.();}
+    catch(err){
+      if(retained){rec.handover=priorHandover;await save();}
+      throw err;
+    }
     const revision = ownerRevision;
     const user = await session.info();
     const learning = await waitForLearningHydration();
@@ -1624,7 +1936,26 @@ export async function pullAndReplace(
       await markOwnerConflict();
       throw ownerError();
     }
+    if(retained){
+      if(user.userId===rec.owner){
+        // Same owner keeps both active queues. Only real acknowledgments can
+        // remove its unresolved rows; no reset for a same-owner recovery.
+        rec.handover=priorHandover;
+        await save();
+        return;
+      }
+      rec.handover={how:'quarantine',retained,to:user.userId};
+      if(!(await save()))throw retentionError();
+      await takeOverLocal(user,revision);
+      const scope={userId:user.userId,kind:user.kind,revision};
+      try{await replaceFromServer(scope);}
+      catch(err){lastError=(err as {kind?:string})?.kind??'error';backoff=5_000;schedule(backoff);throw err;}
+      lastError=null;return;
+    }
     // Chỉ đường đổi chủ có chủ đích mới được thay chủ. Lưu đích trước khi kéo.
+    if(rec.owner!==user.userId&&Object.values(consentsOf(getDeviceSettings())).some(Boolean)){
+      await applySyncedDeviceSettings({voiceConsent:false,cameraConsent:false,liveConsent:false,liveVideoConsent:false});
+    }
     rec.owner = user.userId;
     rec.ownerKind = user.kind;
     rec.handover = rec.guestMerged = rec.mergeCounts = undefined;
@@ -1651,7 +1982,9 @@ export async function pullAndReplace(
     lastError = null;
   } finally {
     switching = false;
-    save();
+    // A failed pre-auth archive must not even normalize/overwrite the old raw
+    // sync record in finally. Original bytes remain available to that owner.
+    if(!preserveOriginalOnFailure)save();
     notify();
     if (rec.outbox.length) schedule(2000);
   }
@@ -1680,7 +2013,9 @@ const guestOwnsLocal = (user: SessionUser) => rec.owner === null
 export async function needsLocalChoice(): Promise<boolean> {
   if (!(await loadAll()) || mergedElsewhere()) return false;
   const user = await session.info();
-  return guestOwnsLocal(user) && hasProgress(await waitForLearningHydration());
+  const learning=await waitForLearningHydration();
+  return (guestOwnsLocal(user)||rec.owner===null) &&
+    (hasProgress(learning)||unresolvedLocalQueue());
 }
 
 /**
@@ -1694,10 +2029,26 @@ export async function signInKeepingLocal<T extends object>(signIn: () => Promise
     heldUser = user && (result as { restorable?: unknown }).restorable ? user.userId : undefined;
     return user;
   };
-  if (!(await loadAll()) || switching || pausedReason || !guestOwnsLocal(await session.info())) {
-    const result = await signIn();
-    await holdFor(result);
-    return result;
+  if(!(await loadAll()))throw retentionError();
+  const source=await session.info();
+  const unresolvedOrUnknown=()=>unresolvedLocalQueue()||
+    (rec.owner===null&&!rec.freshUnowned&&!pristineLearning(learningForChoice,getDeviceSettings()));
+  let learningForChoice=await waitForLearningHydration();
+  if(switching||pausedReason){
+    if(unresolvedOrUnknown())throw retentionError();
+    const result=await signIn();await holdFor(result);return result;
+  }
+  // For a known current guest with only pending events, an explicit merge
+  // may first genuinely flush exact IDs. A quarantine is still required if
+  // even one unresolved/failed row survives. Never use B's token for this.
+  if(choice==='merge'&&source?.kind==='guest'&&rec.owner===source.userId&&!rec.ownerConflict&&
+    rec.outbox.length&&!rec.failedEvents?.length){
+    await flush({pull:true}).catch(()=>false);
+    if(!sameSession(source,await session.info()))throw ownerError();
+    learningForChoice=await waitForLearningHydration();
+  }
+  if(!guestOwnsLocal(source)&&!unresolvedOrUnknown()){
+    const result=await signIn();await holdFor(result);return result;
   }
   let result: T;
   let moved = false;
@@ -1706,13 +2057,22 @@ export async function signInKeepingLocal<T extends object>(signIn: () => Promise
   try {
     await inflight?.catch(() => undefined);
     await freezeFlight?.catch(() => undefined);
-    const how = choice === 'merge' ? 'upload' : choice ??
-      (mergedElsewhere() ? 'synced' : hasProgress(await waitForLearningHydration()) ? 'upload' : 'replace');
+    if(!sameSession(source,await session.info()))throw ownerError();
+    learningForChoice=await waitForLearningHydration();
+    const quarantine=unresolvedOrUnknown();
+    const how = quarantine?'quarantine':choice === 'merge' ? 'upload' : choice ??
+      (mergedElsewhere() ? 'synced' : hasProgress(learningForChoice) ? 'upload' : 'replace');
     const before = rec.handover;
-    rec.handover = { how };
-    if (!(await save())) {
+    let retained:string|undefined;
+    if(quarantine){
+      // Establish durable original retention before touching credentials.
+      retained=await captureRetention(verifiedSource(source)).catch(()=>{lastError='sync-pending';throw retentionError();});
+      if(!sameSession(source,await session.info()))throw ownerError();
+    }
+    rec.handover = { how, retained };
+    if (!(await save())||(quarantine&&await AsyncStorage.getItem(SYNC_STORAGE_KEY)!==JSON.stringify(rec))) {
       rec.handover = before;
-      throw Object.assign(new Error('Cannot save sign-in choice'), { kind: 'storage-write' });
+      throw quarantine?retentionError():Object.assign(new Error('Cannot save sign-in choice'), { kind: 'storage-write' });
     }
     try {
       result = await signIn();
@@ -1723,8 +2083,12 @@ export async function signInKeepingLocal<T extends object>(signIn: () => Promise
     }
     const user = await holdFor(result);
     moved = Boolean(user && user.userId !== rec.owner);
-    rec.handover = moved ? { how, to: user!.userId } : before;
+    rec.handover = moved ? { how, retained, to: user!.userId } : before;
     await save();
+    // Isolate even when a pending-deletion account has not approved a pull.
+    if(moved&&quarantine&&heldUser===user!.userId){
+      await takeOverLocal(user!,ownerRevision).catch(()=>{lastError='sync-pending';});
+    }
   } finally {
     switching = false;
     notify();
