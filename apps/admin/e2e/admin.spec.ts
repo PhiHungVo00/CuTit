@@ -621,6 +621,7 @@ test('chủ app thấy người học dùng app nào, nhắc đổi ảnh và t�
     await both('nguoi-hoc-duoc-bao-go-anh', notes, app);
     await notes.getByRole('button', { name: 'Đã hiểu' }).click();
     await expect(notes).toHaveCount(0);
+    await both('nguoi-hoc-khong-co-loi-nhac', app.getByRole('heading', { level: 1 }), app);
   } finally {
     await context.close();
   }
