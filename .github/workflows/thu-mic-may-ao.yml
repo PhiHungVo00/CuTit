@@ -18,12 +18,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: goc, api: 35, flags: '-feature VirtioSndCard' }
-          - { name: hda, api: 35, flags: '-feature -VirtioSndCard' }
-          - { name: hai-nhan, api: 35, flags: '-feature VirtioSndCard -cores 2' }
-          - { name: khong-pa, api: 35, flags: '-feature VirtioSndCard', audio: none }
-          - { name: api34, api: 34, flags: '-feature VirtioSndCard' }
-          - { name: api36, api: 36, flags: '-feature VirtioSndCard' }
+          - { name: khoi-dong-lai-1, api: 35, restart: 1, flags: '-feature VirtioSndCard' }
+          - { name: khoi-dong-lai-2, api: 35, restart: 1, flags: '-feature VirtioSndCard' }
+          - { name: doi-chung, api: 35, restart: 0, flags: '-feature VirtioSndCard' }
     steps:
       - uses: actions/checkout@v6
         with:
@@ -39,4 +36,6 @@ jobs:
           pactl set-default-source cutit.monitor
           pactl load-module module-sine sink=cutit frequency=440
       - name: Khởi động và đo
+        env:
+          RESTART: ${{ matrix.restart }}
         run: bash .github/rn-android/thu-mic.sh '${{ matrix.api }}' '${{ matrix.audio || 'pa' }}' ${{ matrix.flags }}

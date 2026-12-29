@@ -44,7 +44,11 @@ echo '##### card'; timeout 10 $A shell 'cat /proc/asound/cards /proc/asound/pcm;
 echo '##### policy'; timeout 10 $A shell 'dumpsys media.audio_flinger' | grep -iE 'Output thread|Input thread|sample rate|Standby|HAL|written|Total' | head -40
 measure 'trước'
 echo '##### khởi động lại audio HAL'
-timeout 20 $A shell 'for s in $(getprop | sed -n "s/^\[init.svc.\([^]]*audio[^]]*\)\].*/\1/p"); do echo "restart $s"; setprop ctl.restart $s; done'
+if [[ "$RESTART" == 1 ]]; then
+  timeout 20 $A shell 'setprop ctl.restart vendor.audio-hal; sleep 1; setprop ctl.restart audioserver'
+else
+  echo 'đối chứng: không khởi động lại'
+fi
 sleep 10
 measure 'sau khi khởi động lại HAL'
 echo '##### kernel sau'; timeout 10 $A shell 'dmesg | grep -iE "virtio_snd|virtio-snd|alsa|underrun|vq timeout" | tail -30'
