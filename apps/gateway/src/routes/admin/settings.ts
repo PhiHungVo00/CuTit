@@ -5,7 +5,7 @@ import { parseOr400, respond } from '../../lib/validate.js';
 import { AuditLog } from '../../services/audit/audit.js';
 import type { Guard } from './feedback.js';
 
-export const adminSettingsRoutes: FastifyPluginAsync<RouteDeps & { guard: Guard }> = async (server, { settings, guard, audit }) => {
+export const adminSettingsRoutes: FastifyPluginAsync<RouteDeps & { guard: Guard; kickBroadcasts?: () => void }> = async (server, { settings, guard, audit, kickBroadcasts }) => {
   const owner = { preHandler: guard('owner') };
   server.get('/settings', owner, async () => respond(AdminSettingsSchema, await settings.read()));
   server.put('/settings', owner, async (req, reply) => {
@@ -20,6 +20,8 @@ export const adminSettingsRoutes: FastifyPluginAsync<RouteDeps & { guard: Guard 
       action: 'settings.update', targetType: 'runtime_settings',
       meta: update, ipHash: context.ip ? audit.hashIp(context.ip) : null, userAgent: context.userAgent ?? null
     });
+    // Chiến dịch đến hạn lúc công tắc tắt đang chờ lâu: bật lại thì gửi ngay, không đợi mốc thử lại.
+    if ('push' in update || 'broadcastPush' in update) kickBroadcasts?.();
     return respond(AdminSettingsSchema, result);
   });
 };

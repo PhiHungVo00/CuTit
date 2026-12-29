@@ -112,7 +112,7 @@ export const adminRoutes: FastifyPluginAsync<RouteDeps & { adminAlerts: AdminAle
     await scope.register(adminStatsRoutes, feedbackDeps);
     await scope.register(adminStaffRoutes, { ...feedbackDeps, adminCrypto });
     await scope.register(adminJobsRoutes, { ...feedbackDeps, uploads });
-    await scope.register(adminSettingsRoutes, feedbackDeps);
+    await scope.register(adminSettingsRoutes, { ...feedbackDeps, kickBroadcasts: deps.kickBroadcasts });
     if (config.CHAT_ENABLED) await scope.register(adminChatReportRoutes, feedbackDeps);
     await scope.register(adminEventRoutes, feedbackDeps);
     await scope.register(adminBroadcastRoutes, {
