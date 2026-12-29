@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useAppPageText } from '../content/useAppPageText';
 import { gatewayBaseUrl } from '@vietlearning/api-client';
 import { session } from '../auth/session';
 import { useSocialChatAvailable } from '../friends/SocialRoutes';
@@ -45,7 +46,7 @@ const topics = [
 ] as const;
 
 export function GuidePage({ onBack, open, previousRoute, route }: SubRouteProps) {
-  const t = guideMessages.useT();
+  const t = useAppPageText('page-guide', guideMessages.useT());
   const query = route?.split('?')[1] ?? '';
   const firstVisit = /(?:^|&)fromWelcome=1(?:&|$)/.test(query);
   const fromHelp =
@@ -205,7 +206,7 @@ function LegalSection({ section }: { section: LegalContent['sections'][number] }
 }
 
 export function TermsPage({ onBack, open }: SubRouteProps) {
-  const t = pagesMessages.useT();
+  const t = useAppPageText('page-terms', pagesMessages.useT());
   const content: LegalContent = {
     title: t('termsTitle'),
     eyebrow: t('termsEyebrow'),
@@ -231,7 +232,7 @@ export function TermsPage({ onBack, open }: SubRouteProps) {
 }
 
 export function PrivacyPage({ onBack }: SubRouteProps) {
-  const t = privacyMessages.useT();
+  const t = useAppPageText('page-privacy', privacyMessages.useT());
   const content: LegalContent = {
     title: t('title'),
     eyebrow: t('eyebrow'),
@@ -281,7 +282,7 @@ export function PrivacyPage({ onBack }: SubRouteProps) {
 }
 
 export function DeleteAccountPage({ onBack, open }: SubRouteProps) {
-  const t = deleteAccountMessages.useT();
+  const t = useAppPageText('page-delete-account', deleteAccountMessages.useT());
   const content: LegalContent = {
     title: t('title'),
     eyebrow: t('eyebrow'),
@@ -312,6 +313,9 @@ export function DeleteAccountPage({ onBack, open }: SubRouteProps) {
     />
   );
 }
+
+// Hermes không theo giờ của máy khi thiếu locale: luôn hiện 24 giờ như web.
+const clockTime = (at: Date) => [at.getHours(), at.getMinutes(), at.getSeconds()].map(n => String(n).padStart(2, '0')).join(':');
 
 export function StatusPage({ onBack }: SubRouteProps) {
   const t = pagesMessages.useT();
@@ -400,7 +404,7 @@ export function StatusPage({ onBack }: SubRouteProps) {
         })}
         {result ? (
           <Text style={styles.statusNote}>
-            {t('checkedAt', { time: result.at.toLocaleTimeString() })}
+            {t('checkedAt', { time: clockTime(result.at) })}
           </Text>
         ) : (
           <Text style={styles.statusNote}>{th('status')}</Text>

@@ -24,3 +24,16 @@
 - `d89096aa` và `31d97213`, cài đè: app giữ lại bản nâng cấp với mã `legacy-origin-unavailable`, chi tiết `page-origin`. Đây là **lỗi thật của app mới**, không phải của bài kiểm: trình đọc dữ liệu cũ chặn mọi yêu cầu của WebView, kể cả trang trống do chính nó nạp (Android đưa trang đó qua `shouldInterceptRequest` dưới dạng `data:`), nên người cài đè từ app cũ sẽ luôn kẹt ở màn "Tạm dừng nâng cấp". Đã cho riêng trang đó đi qua ở cả hai trình đọc, mọi thứ khác vẫn chặn. Nguyên nhân suy từ mã và mã lỗi, chờ lượt sau xác nhận.
 - `1502a210`, iOS: tắt gợi ý mật khẩu mạnh của Simulator thì ô mật khẩu đăng ký nhận đủ từng ký tự (toàn `append`, trước đó 42/43 lần bị thay). Đăng ký, tắt mở app, đọc phiên từ Keychain đều đạt lần đầu. Còn đỏ ở nút Đăng xuất, xem `2026-12-29-rn-khach-dang-nhap.md`. Trên iPhone thật, tự gõ mật khẩu khi iOS đang gợi ý mật khẩu mạnh vẫn cần thử tay.
 - `d89096aa`, Android (run 52457824793): **lần đầu chạy hết toàn bộ bài kiểm màn hình**. Micro ghi được tiếng thật (rms 0,657), đăng ký, đăng xuất, đăng nhập, giữ phiên, bài tập nạp động, 57 trên 59 màn đạt. Hai màn đỏ (`60-to-chu`, `65-chinh-ta`) vì bài kiểm vuốt trước khi bảng chọn chương hiện, làm trôi các chương đầu; đã cho bài kiểm đợi bảng hiện rồi mới tìm.
+- `d0f743bb`, cài đè (run 52461523126): **đạt cả 9 tình huống**, xác nhận nguyên nhân trang `data:` bị chặn. Người dùng app cũ cài đè lên bản React Native giữ được dữ liệu.
+- `1502a210`, Android (run 52458846808): mọi màn đạt, kể cả hai màn đỏ ở lượt trước. Lượt này bị hủy sau phần đó vì có bản mới đẩy lên.
+- `5ee2918e`, iOS (run 52463356644): **đạt lần đầu**, gồm đăng ký, tắt mở app vẫn còn phiên, đăng xuất, đăng nhập lại, nhập mật khẩu trực tiếp, ảnh và tin thoại. Xác nhận nút Đăng xuất kẹt là do lỗi chủ dữ liệu đã sửa.
+- `1d6b08b0` (#525, bản ghép đủ mọi phần): bài thử mã, kiểm kiểu và cài đè đạt.
+
+### Lượt ghép đủ mọi phần (`1d6b08b0`, #525)
+
+- Jest 710/710, kiểm kiểu, cài đè, gọi thoại đều đạt. Màn máy ảo: chỉ `53-chat-nhom` hỏng vì hộp thư không
+  tải xong trong 12 giây; `51` và `52` mở cùng hộp thư đó ngay trước thì đạt, các lượt trước `53` cũng đạt.
+- Log không cho biết app đang hiện gì lúc đó, nên **chưa rõ nguyên nhân** (chưa kết luận là chập chờn).
+  Kịch bản máy ảo nay in chữ đang hiện khi một màn hỏng, để lần sau đọc log là biết.
+- iPhone giả lập trên `1d6b08b0` đạt. Bản `c4e481fd` (#545, cùng phần hộp thư) đạt cả Android, cả `53-chat-nhom`, lẫn iPhone.
+- **`dcec49cd` (#525, gom đủ mọi phần và main tới #515): mọi kiểm thử đạt**, gồm Android, iPhone, cài đè, E2E web.

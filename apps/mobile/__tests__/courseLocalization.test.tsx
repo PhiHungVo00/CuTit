@@ -103,7 +103,9 @@ jest.mock('../src/more/deviceSettings', () => ({
   useReduceMotion: () => true,
 }));
 jest.mock('../src/ui/CuIcon', () => ({ CuIcon: 'CuIcon' }));
-jest.mock('../src/audio/playSample', () => ({ playSample: jest.fn() }));
+jest.mock('../src/audio/playSample', () => ({
+  playSample: jest.fn(), stopSample: jest.fn(), getSpeechPreferences: async () => ({ dialect: 'north' }),
+}));
 jest.mock('../src/more/MoreParts', () => ({
   MoreBackButton: () => null,
   MoreZoneHeader: () => null,
@@ -145,7 +147,7 @@ describe('course title localization', () => {
     mockLang = 'en';
     let renderer!: ReactTestRenderer;
     act(() => {
-      renderer = create(<HomeScreen onOpenRoute={jest.fn()} showBubble={false} />);
+      renderer = create(<HomeScreen onOpenRoute={jest.fn()} />);
     });
 
     act(() => { renderer.root.findByProps({ testID: 'home-chapter-picker' }).props.onPress(); });
@@ -178,7 +180,7 @@ describe('course title localization', () => {
     mockLang = 'vi';
     let renderer!: ReactTestRenderer;
     act(() => {
-      renderer = create(<HomeScreen onOpenRoute={jest.fn()} showBubble={false} />);
+      renderer = create(<HomeScreen onOpenRoute={jest.fn()} />);
     });
 
     act(() => { renderer.root.findByProps({ testID: 'home-chapter-picker' }).props.onPress(); });

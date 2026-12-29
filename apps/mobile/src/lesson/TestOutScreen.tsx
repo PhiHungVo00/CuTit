@@ -2,12 +2,14 @@ import { useEffect, useState } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { pathFullMessages } from '../i18n/lesson';
-import { settingsFullMessages } from '../i18n/learner';
 import { useUiLanguage } from '../i18n';
 import { theme } from '../theme';
 import { CuIcon } from '../ui/CuIcon';
+import { answerFeedback, celebrateFinish, currentStreak } from './answerFeedback';
 import { getCourse, testOutSupported } from './contentData';
-import { finishTestOut, loadLessonDraft, saveLessonDraft } from './learningStore';
+import { BadgeNotice } from './BadgeNotice';
+import { EarnedMoment, isFirstXpOfDay } from './EarnedMoment';
+import { finishTestOut, loadLessonDraft, saveLessonDraft, useLearningState } from './learningStore';
 import { refKey, resumePending, summarizeSession, validLegacyTestSeed, type SessionState } from './lessonSession';
 import { SessionRunner } from './SessionRunner';
 
@@ -19,7 +21,7 @@ type Phase =
   | { kind: 'loading' | 'intro' }
   | { kind: 'run'; draft?: SessionState }
   | { kind: 'pending'; draft: SessionState }
-  | { kind: 'result'; pct: number; complete: boolean; passed: boolean; xp: number };
+  | { kind: 'result'; pct: number; complete: boolean; passed: boolean; xp: number; firstXpToday: boolean };
 
 export function TestOutScreen({ unitId, onBack, onOpen }: {
   unitId: string;
@@ -27,12 +29,12 @@ export function TestOutScreen({ unitId, onBack, onOpen }: {
   onOpen(path: string): void;
 }) {
   const t = pathFullMessages.useT();
-  const ts = settingsFullMessages.useT();
   const lang = useUiLanguage();
   const unit = getCourse().units.find(item => item.id === unitId);
   const count = unit?.testOut.filter(ref => ref.type !== 'teach' && ref.type !== 'trace').length ?? 0;
   const visible = Boolean(unit && count && testOutSupported(unit.id) && (unit.group !== 'intro' || unit.reviewed));
   const saveKey = 'kiem-tra:' + unitId;
+  const { xpByDay } = useLearningState();
   const [phase, setPhase] = useState<Phase>({ kind: 'loading' });
   const [heroSize, setHeroSize] = useState({ width: 0, height: 0 });
 
@@ -64,7 +66,7 @@ export function TestOutScreen({ unitId, onBack, onOpen }: {
   const unitTitle = lang === 'en' ? unit.titleEn : unit.title;
   if (phase.kind === 'run') {
     return <SessionRunner refs={unit.testOut} seedKey={phase.draft?.legacySeedKey ?? saveKey} title={unitTitle} pack={unit.id}
-      maxRetries={0} initialState={phase.draft}
+      maxRetries={0} initialState={phase.draft} ranked={{ kind: 'test', target: unit.id }}
       onClose={onBack} onStateChange={draft => {
         if (!draft.done || draft.pending.length) saveLessonDraft(saveKey, draft);
       }}
@@ -77,8 +79,13 @@ export function TestOutScreen({ unitId, onBack, onOpen }: {
         const complete = expected > 0 && outcome.total === expected;
         const accuracy = expected > 0 ? outcome.firstTryCorrect / expected : 0;
         const passed = complete && accuracy >= PASS;
+        const streakBefore = currentStreak();
+        const firstXpToday = isFirstXpOfDay(xpByDay);
         const xp = finishTestOut(unitId, passed);
-        setPhase({ kind: 'result', complete, passed, xp, pct: Math.round(accuracy * 100) });
+        // Vượt lại unit đã vượt không cộng XP nên cũng không ăn mừng lần nữa.
+        if (!passed) answerFeedback(false);
+        else if (xp > 0) celebrateFinish(streakBefore);
+        setPhase({ kind: 'result', complete, passed, xp, firstXpToday, pct: Math.round(accuracy * 100) });
       }} />;
   }
   if (phase.kind === 'intro') {
@@ -145,9 +152,11 @@ export function TestOutScreen({ unitId, onBack, onOpen }: {
     <View style={[styles.panel, styles.result]}>
       <Image source={phase.kind === 'result' && phase.passed ? happy : coach} style={styles.mascot} />
       <Text accessibilityLiveRegion="polite" style={styles.resultText}>{message}</Text>
-      {pending && <Text style={styles.rules}>{lang === 'en' ? 'If you have no speaker or mic, turn off those exercises in ' : 'Nếu không dùng loa hoặc micro, bạn có thể tắt dạng bài trong '}<Text style={styles.link} onPress={() => onOpen('/cai-dat/hoc')}>{ts('settingsTitle')} › {ts('group.hoc')}</Text>.</Text>}
+      {pending && <Text style={styles.rules}>{t('pendingSettings')} <Text style={styles.link} onPress={() => onOpen('/cai-dat/hoc')}>{t('pendingSettingsLink')}</Text></Text>}
     </View>
     {phase.kind === 'pending' && <Action primary label={t('pendingResume')} onPress={() => setPhase({ kind: 'run', draft: resumePending(phase.draft) })} />}
+    {phase.kind === 'result' && phase.firstXpToday && phase.xp > 0 && <EarnedMoment />}
+    {phase.kind === 'result' && phase.passed && <BadgeNotice />}
     {phase.kind === 'result' && !phase.passed && <Action primary label={t('testOutAgain')} onPress={() => setPhase({ kind: 'run' })} />}
     <Action label={pending ? t('pendingLater') : t('backToPath')} onPress={onBack} />
   </ScrollView>;

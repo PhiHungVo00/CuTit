@@ -14,6 +14,7 @@ const CACHE_MS = 15_000;
 const table = schema.adminRuntimeSettings;
 type RuntimeValues = Required<AdminSettings['ceilings']>;
 export type RuntimeSettingsSnapshot = AdminSettings & { ceilings: RuntimeValues; effective: RuntimeValues };
+export type ProviderCapabilities = Omit<NonNullable<AdminSettings['providers']>, 'mailConfigured' | 'googleConfigured'>;
 
 export const AI_FEATURE_KEYS = ['tutor', 'stt', 'tts', 'vision'] as const satisfies readonly AdminFeatureKey[];
 
@@ -138,7 +139,8 @@ export class RuntimeSettings {
     private readonly warn: () => void,
     private readonly now: () => number = Date.now,
     private readonly appVersions?: AppVersionStore,
-    private readonly mailConfigured = false
+    private readonly mailConfigured = false,
+    private readonly providerCapabilities: () => ProviderCapabilities = () => ({})
   ) {
     this.lastGood = this.snapshot({});
   }
@@ -184,16 +186,22 @@ export class RuntimeSettings {
       ceilings: this.ceilings,
       effective,
       overrides,
-      providers: { mailConfigured: this.mailConfigured, googleConfigured: this.ceilings.googleSignIn },
+      providers: this.providerStatus(),
       appVersions: buildAppVersionsAdmin(this.fileVersions(), overrides.appVersions)
     };
   }
 
+  private providerStatus(): NonNullable<AdminSettings['providers']> {
+    return { ...this.providerCapabilities(), mailConfigured: this.mailConfigured, googleConfigured: this.ceilings.googleSignIn };
+  }
+
   private withLiveAppVersions(settings: RuntimeSettingsSnapshot): RuntimeSettingsSnapshot {
-    if (!this.appVersions) return settings;
+    // RuntimeSettings is constructed before all provider instances. Read the
+    // final booleans without reordering startup or caching an initial unknown.
     return {
       ...settings,
-      appVersions: buildAppVersionsAdmin(this.appVersions.get(), settings.overrides.appVersions)
+      providers: this.providerStatus(),
+      ...(this.appVersions ? { appVersions: buildAppVersionsAdmin(this.appVersions.get(), settings.overrides.appVersions) } : {})
     };
   }
 

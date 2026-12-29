@@ -1,4 +1,5 @@
-import { localizeText, type Dialect } from '../../../../packages/content/src/dialects/dialectMap';
+import { lessonDialectEntry, localizeText, type Dialect } from '../../../../packages/content/src/dialects/dialectMap';
+import { lessonHonorificPair } from '../../../../packages/content/src/honorifics/HonorificInterpreter';
 /**
  * Dựng bài tập cụ thể từ `ExerciseRef` (port từ `packages/exercises/src/build.ts`
  * và `apps/mfe-path/src/review/reviewModel.ts` + `teachCards.ts`).
@@ -38,6 +39,8 @@ import {
   type ToneId,
   type TraceGlyph,
 } from './contentData';
+import { exerciseMessages } from '../i18n/lesson';
+import { getUiLanguage, type UiLanguage } from '../i18n';
 import { refKey } from './lessonSession';
 
 export interface ExerciseResult {
@@ -46,7 +49,8 @@ export interface ExerciseResult {
   skipped: boolean;
   quality: number;
   answer: string;
-  selected?: string;
+  /** Đáp án lần đầu: chữ của lựa chọn, hoặc thứ tự mảnh từ của câu xếp. */
+  selected?: string | number[];
   selectedStory?: string[];
   storyScore?: { correct: number; total: number; passed: boolean };
   score?: number;
@@ -81,10 +85,14 @@ export type ExerciseItem =
       display?: string;
       hint?: string;
       speak?: string;
+      /** Tiếng, chữ, vần Nhập môn: đề tranh có thêm nút nghe thay cho nhìn. */
+      hearPicture?: boolean;
       image?: string;
       options: string[];
       answer: string;
       explanation: string;
+      /** Nghĩa của phương án nhiễu đã chọn nhầm, chỉ khi không mơ hồ. */
+      glosses?: Record<string, string>;
     }
   | {
       kind: 'tone';
@@ -269,6 +277,21 @@ function nearWords(id: string, count = 8) {
     .slice(0, count);
 }
 
+/** Chỉ đối chiếu khi đáp án chọn nhầm có đúng một nghĩa trong nhóm từ đã dùng. */
+function glossesOf(near: ReturnType<typeof nearWords>, english: boolean, loc: (text: string) => string): Record<string, string> {
+  const words = near.map(({ vi, en }) => ({ vi: loc(vi), en }));
+  const key = english ? 'en' : 'vi';
+  return Object.fromEntries(words
+    .filter(w => words.filter(other => other[key] === w[key]).length === 1)
+    .map(w => [w[key], `“${w.vi}” = ${w.en}.`]));
+}
+
+/** Phần nghĩa tiếng Anh trong ngoặc của mục phương ngữ, vd. "Bắp ngô (Corn)" => "Corn" */
+function meaningFor(meaning: string, lang: UiLanguage): string {
+  if (lang === 'vi') return meaning;
+  return /\(([^()]+)\)\s*$/.exec(meaning)?.[1] ?? meaning;
+}
+
 function* introFallback(kind: TeachTarget['kind'], dialect: Dialect): Iterable<string> {
   for (const unit of getCourse().units) {
     if (!isIntroUnit(unit)) continue;
@@ -291,6 +314,7 @@ function buildTeach(
   target: TeachTarget,
   key: string,
   dialect: Dialect = 'north',
+  lang: UiLanguage = 'vi',
 ): Extract<ExerciseItem, { kind: 'teach' }> {
   const content = findTeachContent(target);
   if (!content) {
@@ -304,7 +328,7 @@ function buildTeach(
       const onset = syl.onset ? findLetter(syl.onset)?.glyph : undefined;
       const rime = rimeText(syl.rime);
       if (rime) {
-        const tone = toneName(syl.tone).replace(/^thanh /, '');
+        const tone = toneName(syl.tone, lang).replace(/^thanh /, '');
         syllableInfo = `${onset ? `${onset} + ${rime}` : rime} + ${tone}`;
       }
     }
@@ -315,7 +339,7 @@ function buildTeach(
     text,
     sound: content.sound ?? text,
     meaning: content.meaning,
-    note: content.note,
+    note: lang === 'en' ? content.noteEn : content.note,
     image: content.image,
     syllableInfo,
   };
@@ -327,10 +351,11 @@ function buildIntroChoice(
   choices: number,
   r: () => number,
   dialect: Dialect,
+  lang: UiLanguage,
 ): ExerciseItem {
   const { kind, id } = ref.target;
   const loc = (text: string) => localizeText(text, dialect);
-  const card = buildTeach(ref.target, key, dialect);
+  const card = buildTeach(ref.target, key, dialect, lang);
   const asset = ref.type === 'pickImage' && card.image ? findMedia(card.image) : undefined;
   const image = asset?.id;
   const pools =
@@ -365,8 +390,9 @@ function buildIntroChoice(
     kind: 'choice',
     key,
     variant: image ? 'pickImage' : 'listenPick',
-    prompt: image ? 'Nhìn tranh và chọn' : 'Nghe và chọn',
+    prompt: exerciseMessages.in(lang, image ? 'pickImagePrompt' : 'listenPickPrompt'),
     image,
+    hearPicture: kind !== 'word',
     speak: card.sound,
     options: selected,
     answer: card.text,
@@ -406,11 +432,6 @@ function assemblePieces(syl: Syllable, r: () => number, dialect: Dialect) {
   };
 }
 
-const REGION_VI: Record<'central' | 'south', string> = {
-  central: 'Trung',
-  south: 'Nam',
-};
-
 const firstTerm = (s: string) => s.split('/')[0].trim();
 const pairLabel = (speaker: string, listener: string) =>
   `${firstTerm(speaker)} – ${firstTerm(listener)}`;
@@ -446,25 +467,28 @@ export function buildItem(
   seed: number,
   choices = 4,
   dialect: Dialect = 'north',
+  lang: UiLanguage = getUiLanguage(),
 ): ExerciseItem {
   const r = rng(seed);
+  const en = lang === 'en';
+  const t = (...args: Parameters<typeof exerciseMessages.t>) => exerciseMessages.in(lang, ...args);
   const loc = (text: string) => localizeText(text, dialect);
   const key = refKey(ref);
 
   switch (ref.type) {
     case 'teach':
-      return buildTeach(ref.target, key, dialect);
+      return buildTeach(ref.target, key, dialect, lang);
     case 'trace':
-      return { kind: 'trace', key, prompt: 'Tô theo nét', glyph: ref.glyph };
+      return { kind: 'trace', key, prompt: t('tracePrompt'), glyph: ref.glyph };
     case 'pickImage':
     case 'listenPick':
-      return buildIntroChoice(ref, key, choices, r, dialect);
+      return buildIntroChoice(ref, key, choices, r, dialect, lang);
     case 'tone':
       if (!getTone(ref.tone)) throw new Error(`Không có thanh ${ref.tone}`);
       return {
         kind: 'tone',
         key,
-        prompt: `Đọc to “${ref.word}” (${toneName(ref.tone)})`,
+        prompt: t('qTone', { word: ref.word, tone: toneName(ref.tone, lang) }),
         tone: ref.tone,
         word: ref.word,
       };
@@ -473,27 +497,30 @@ export function buildItem(
       if (!w) throw new Error(`Không có từ ${ref.word}`);
       const near = nearWords(w.id);
       const word = loc(w.vi);
-      const explanation = `“${word}” = ${w.en}.${w.note ? ` ${w.note}` : ''}`;
+      const note = en ? w.noteEn : w.note;
+      const explanation = `“${word}” = ${w.en}.${note ? ` ${note}` : ''}`;
       if (ref.dir === 'vi-en') {
         return {
           kind: 'choice',
           key,
           variant: 'meaning',
-          prompt: `“${word}” nghĩa là gì?`,
+          prompt: t('qMeaningViEn', { word }),
           speak: word,
           options: options(w.en, near.map(x => x.en), choices, r),
           answer: w.en,
           explanation,
+          glosses: glossesOf(near, true, loc),
         };
       }
       return {
         kind: 'choice',
         key,
         variant: 'meaning',
-        prompt: `Chọn từ tiếng Việt nghĩa là “${w.en}”`,
+        prompt: t('qMeaningEnVi', { meaning: w.en }),
         options: options(word, near.map(x => loc(x.vi)), choices, r),
         answer: word,
         explanation,
+        glosses: glossesOf(near, false, loc),
       };
     }
     case 'listen': {
@@ -505,7 +532,8 @@ export function buildItem(
         kind: 'choice',
         key,
         variant: 'listen',
-        prompt: 'Nghe và chọn từ bạn nghe được',
+        prompt: t('qListen'),
+        glosses: glossesOf(near, false, loc),
         speak: word,
         options: options(word, near.map(x => loc(x.vi)), choices, r),
         answer: word,
@@ -528,22 +556,22 @@ export function buildItem(
         kind: 'choice',
         key,
         variant: 'fill',
-        prompt: 'Điền vào chỗ trống',
+        prompt: t('qFill'),
         display: shown,
         hint: s.translation,
         options: options(loc(tok.text), pool.map(loc), choices, r),
         answer: loc(tok.text),
-        explanation: `Câu đầy đủ: “${full}” — ${s.translation}`,
+        explanation: t('exFill', { sentence: full, translation: s.translation }),
       };
     }
     case 'pronoun': {
-      const p = getHonorificPairs().find(x => x.id === ref.pair);
+      const p = lessonHonorificPair(getHonorificPairs(), ref.pair);
       if (!p) throw new Error(`Không có cặp ${ref.pair}`);
       return {
         kind: 'choice',
         key,
         variant: 'pronoun',
-        prompt: `${p.relationName}: bạn gọi người nghe là “${p.listener}”. Bạn tự xưng là gì?`,
+        prompt: t('qPronoun', { relation: en && p.relationNameEn ? p.relationNameEn : p.relationName, listener: p.listener }),
         options: options(
           p.speaker,
           pronounDistractors(p.speaker, p.listener),
@@ -551,11 +579,11 @@ export function buildItem(
           r,
         ),
         answer: p.speaker,
-        explanation: `${p.example} — ${p.explanation}`,
+        explanation: `${p.example} — ${en && p.explanationEn ? p.explanationEn : p.explanation}`,
       };
     }
     case 'dialect': {
-      const e = getDialectEntries().find(x => x.id === ref.entry);
+      const e = lessonDialectEntry(getDialectEntries(), ref.entry, ref.region);
       if (!e || e[ref.region] === e.north) {
         throw new Error(`Không có mục ${ref.entry}/${ref.region}`);
       }
@@ -568,10 +596,10 @@ export function buildItem(
         kind: 'choice',
         key,
         variant: 'dialect',
-        prompt: `Người miền ${REGION_VI[ref.region]} gọi “${e.north}” là gì?`,
+        prompt: t('qDialect', { region: t(`region.${ref.region}`), word: e.north }),
         options: options(answer, pool, choices, r),
         answer,
-        explanation: `${e.meaning}: Bắc “${e.north}”, Trung “${e.central}”, Nam “${e.south}”.`,
+        explanation: t('exDialect', { meaning: meaningFor(e.meaning, lang), north: e.north, central: e.central, south: e.south }),
       };
     }
     case 'situation': {
@@ -582,8 +610,9 @@ export function buildItem(
         kind: 'choice',
         key,
         variant: 'situation',
-        prompt: 'Bạn xưng là gì và gọi người kia là gì? (xưng – gọi)',
+        prompt: t('qSituation'),
         display: s.scene,
+        hint: en ? s.sceneEn : undefined,
         options: options(
           answer,
           situationDistractors(s.a6.speaker, s.a6.listener),
@@ -591,7 +620,7 @@ export function buildItem(
           r,
         ),
         answer,
-        explanation: s.a6.explanation,
+        explanation: en ? s.a6.explanationEn : s.a6.explanation,
       };
     }
     case 'build': {
@@ -600,7 +629,7 @@ export function buildItem(
       return {
         kind: 'build',
         key,
-        prompt: `Xếp thành câu: “${s.translation}”`,
+        prompt: t('qBuild', { translation: s.translation }),
         sentence: { ...s, tokens: s.tokens.map(token => ({ ...token, text: loc(token.text) })) },
       };
     }
@@ -611,7 +640,7 @@ export function buildItem(
       return {
         kind: 'assemble',
         key,
-        prompt: 'Ghép thành tiếng',
+        prompt: t('assemblePrompt'),
         text: syl.text,
         image: syl.image,
         onset: syl.onset,
@@ -626,7 +655,7 @@ export function buildItem(
       return {
         kind: 'speak',
         key,
-        prompt: 'Nghe rồi đọc to cả câu',
+        prompt: t('qSpeak'),
         text: loc(sentenceText(s)),
         translation: s.translation,
       };
@@ -637,7 +666,7 @@ export function buildItem(
       return {
         kind: 'story',
         key,
-        prompt: 'Nghe truyện rồi trả lời câu hỏi',
+        prompt: t('qStory'),
         title: loc(story.title),
         titleEn: story.titleEn,
         lines: story.lines.map(line => ({ ...line, text: loc(line.text) })),

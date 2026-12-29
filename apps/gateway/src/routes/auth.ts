@@ -12,6 +12,7 @@ import type { RouteDeps } from '../app.js';
 import { schema } from '../db/client.js';
 import { ipRateLimitKey } from '../lib/clientIp.js';
 import { parseOr400, respond } from '../lib/validate.js';
+import { appClientOf } from '../services/appVersion/updateGate.js';
 import { classifyRefreshFailure, formatRecoveryCode, issueTokens, newRecoveryCode, retryRotation, rotateRefreshToken, sha256 } from '../services/auth/tokens.js';
 import { AuditLog } from '../services/audit/audit.js';
 import { logoutByRefreshToken } from '../services/auth/lifecycle.js';
@@ -79,7 +80,7 @@ export const authRoutes: FastifyPluginAsync<RouteDeps> = async (server, deps) =>
     const d = await db.get();
     const code = newRecoveryCode();
     const [user] = await d.insert(schema.users).values({ isGuest: true, recoveryCodeHash: sha256(code) }).returning({ id: schema.users.id });
-    const tokens = await issueTokens(server, d, user.id);
+    const tokens = await issueTokens(server, d, user.id, undefined, undefined, appClientOf(req));
     audit.record('auth.guest_created', { outcome: 'success', userId: user.id, ctx: AuditLog.context(req) });
     return respond(AuthGuestResponseSchema, { ...tokens, recoveryCode: formatRecoveryCode(code) });
   });
@@ -89,7 +90,9 @@ export const authRoutes: FastifyPluginAsync<RouteDeps> = async (server, deps) =>
     const body = parseOr400(AuthRefreshRequestSchema, req.body, reply);
     if (!body) return reply;
     const d = await db.get();
-    const tokens = (await rotateRefreshToken(server, d, body.refreshToken)) ?? (await retryRotation(server, d, body.refreshToken));
+    const client = appClientOf(req);
+    const tokens =
+      (await rotateRefreshToken(server, d, body.refreshToken, undefined, client)) ?? (await retryRotation(server, d, body.refreshToken, undefined, client));
     if (!tokens) {
       const ctx = AuditLog.context(req);
       // Chủ token đang chờ xóa: báo riêng (client giữ dữ liệu, hỏi người dùng đăng nhập để khôi phục)
@@ -127,7 +130,7 @@ export const authRoutes: FastifyPluginAsync<RouteDeps> = async (server, deps) =>
       audit.noteAuthFailure(ctx, reason);
       return reply.status(401).send({ error: reason });
     }
-    const tokens = await issueTokens(server, d, user.id);
+    const tokens = await issueTokens(server, d, user.id, undefined, undefined, appClientOf(req));
     audit.record('auth.recover', { outcome: 'success', userId: user.id, ctx });
     return respond(AuthTokensSchema, tokens);
   });

@@ -10,7 +10,7 @@ import { ChatScreen } from '../src/chat/ChatScreen';
 import { conversationMessages } from '../src/i18n/tools';
 import { setUiLanguage } from '../src/i18n';
 
-jest.mock('react-native', () => ({ Modal: 'Modal', Pressable: 'Pressable', ScrollView: 'ScrollView', Text: 'Text', View: 'View', Image: 'Image', TextInput: 'TextInput', KeyboardAvoidingView: 'KeyboardAvoidingView', Platform: { OS: 'ios' }, Keyboard: { addListener: () => ({ remove() {} }), dismiss: jest.fn() }, useWindowDimensions: () => ({ width: 390 }), StyleSheet: { create: (styles: object) => styles } }));
+jest.mock('react-native', () => ({ Modal: 'Modal', Pressable: 'Pressable', ScrollView: 'ScrollView', Text: 'Text', View: 'View', Image: 'Image', TextInput: 'TextInput', KeyboardAvoidingView: 'KeyboardAvoidingView', Platform: { OS: 'ios' }, NativeModules: {}, Keyboard: { addListener: () => ({ remove() {} }), dismiss: jest.fn() }, useWindowDimensions: () => ({ width: 390 }), StyleSheet: { create: (styles: object) => styles } }));
 jest.mock('react-native-svg', () => ({ __esModule: true, default: 'Svg', Path: 'Path' }));
 jest.mock('react-native-safe-area-context', () => ({ SafeAreaInsetsContext: jest.requireActual('react').createContext(null) }));
 jest.mock('../src/shell/serviceStatus', () => ({ serviceMessages: { t: (key: string) => key } }));
@@ -47,8 +47,9 @@ jest.mock('../src/chat/chatGateway', () => ({
   sendTurn: (...args: unknown[]) => mockSend(...args),
   summarize: (...args: unknown[]) => mockSummary(...args),
 }));
+const mockDevice = { uiLanguage: 'vi', aiProvidersAck: 3, voiceConsent: true, cameraConsent: true };
 jest.mock('../src/more/deviceSettings', () => ({
-  getDeviceSettings: () => ({ uiLanguage: 'vi' }), useDeviceSettings: () => ({ uiLanguage: 'vi' }), updateDeviceSettings: async () => undefined, useReduceMotion: () => true,
+  getDeviceSettings: () => mockDevice, useDeviceSettings: () => ({ uiLanguage: 'vi' }), updateDeviceSettings: async (patch: object) => { Object.assign(mockDevice, patch); }, useReduceMotion: () => true,
 }));
 
 const yes = () => true;
@@ -225,4 +226,30 @@ test('new history conversation aborts pending prior-conversation photo capture i
   expect(signal.aborted).toBe(true);
   await act(async () => { finish({ base64: 'SYNTHETIC', uri: 'file:///synthetic' }); await tick(); });
   expect(mockSend).not.toHaveBeenCalled();
+});
+
+test('lần đầu bấm gọi: hỏi đồng ý dịch vụ AI trước, để sau thì không gọi, đồng ý thì không hỏi lại', async () => {
+  Object.assign(mockDevice, { aiProvidersAck: 0, voiceConsent: true, cameraConsent: false });
+  const onCall = jest.fn();
+  await act(async () => { renderer = create(<ChatScreen onCall={onCall} />); await tick(); });
+  const call = async () => {
+    await act(async () => {
+      renderer!.root.findAllByProps({ accessibilityLabel: conversationMessages.t('voiceCall') })
+        .find(n => typeof n.props.onPress === 'function')!.props.onPress();
+      await tick();
+    });
+  };
+  const byId = (testID: string) => renderer!.root.findAllByProps({ testID }).find(n => typeof n.props.onPress === 'function')!;
+  await call();
+  expect(renderer!.root.findAllByProps({ testID: 'ai-consent' }).length).toBeGreaterThan(0);
+  await act(async () => { byId('ai-consent-later').props.onPress(); await tick(); });
+  expect(onCall).not.toHaveBeenCalled();
+  await call();
+  await act(async () => { byId('ai-consent-camera').props.onPress(); });
+  await act(async () => { byId('ai-consent-ok').props.onPress(); await tick(); });
+  expect(onCall).toHaveBeenCalledWith(false);
+  expect(mockDevice).toMatchObject({ aiProvidersAck: 3, voiceConsent: true, cameraConsent: true });
+  await call();
+  expect(renderer!.root.findAllByProps({ testID: 'ai-consent' })).toHaveLength(0);
+  expect(onCall).toHaveBeenCalledTimes(2);
 });

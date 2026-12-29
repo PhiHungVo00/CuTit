@@ -1,6 +1,6 @@
 import React from 'react';
 import {act,create,type ReactTestRenderer} from 'react-test-renderer';
-import {Alert,NativeModules,PermissionsAndroid,Platform} from 'react-native';
+import {NativeModules,PermissionsAndroid,Platform} from 'react-native';
 import {request as httpRequest} from 'node:http';
 import {AuthGuestResponseSchema} from '@vietlearning/contracts/api/account';
 import {GatewayRequestError} from '@vietlearning/api-client';
@@ -9,6 +9,7 @@ import {buildItem,type ExerciseItem} from '../src/lesson/buildExercise';
 import {getCourse} from '../src/lesson/contentData';
 import type {PcmResult} from '../src/record/usePcmRecorder';
 import {playSample} from '../src/audio/playSample';
+import {updateDeviceSettings} from '../src/more/deviceSettings';
 
 const a={userId:'11111111-1111-4111-8111-111111111111',kind:'account' as const};
 const b={userId:'22222222-2222-4222-8222-222222222222',kind:'account' as const};
@@ -24,7 +25,7 @@ jest.mock('../src/auth/session',()=>({session:{
  onBeforeEnd:(cb:()=>Promise<void>)=>{mockBefore.add(cb);return()=>mockBefore.delete(cb);},
 },onAccountLocked:(cb:()=>void)=>{mockLocked.add(cb);return()=>mockLocked.delete(cb);}}));
 jest.mock('@vietlearning/api-client',()=>({...jest.requireActual('@vietlearning/api-client'),request:(...args:unknown[])=>mockRequest(...args)}));
-jest.mock('@vietlearning/shared/audio/focus',()=>({acquireAudio:()=>()=>{}}));
+jest.mock('@vietlearning/shared/audio/focus',()=>({acquireAudio:()=>()=>{},isRecording:()=>false,isAudioBusy:()=>false,onAudioBusyChange:()=>()=>{}}));
 jest.mock('../src/audio/playSample',()=>({stopSample:jest.fn(),playSample:jest.fn()}));
 jest.mock('../src/ui/CuIcon',()=>({CuIcon:'CuIcon'}));
 jest.mock('@react-native-async-storage/async-storage',()=>({__esModule:true,default:{getItem:async()=>null,setItem:async()=>undefined,removeItem:async()=>undefined}}));
@@ -36,7 +37,6 @@ const item:Extract<ExerciseItem,{kind:'speak'}>=actual;
 let renderer:ReactTestRenderer|undefined;
 let complete:(value:PcmResult)=>void;
 let sequence=0;
-let dialog:Parameters<typeof Alert.alert>[2];
 let done:jest.Mock,skip:jest.Mock;
 const nativeStart=(_id:string,started:()=>void)=>new Promise<PcmResult>(resolve=>{sequence++;complete=resolve;started();});
 const native={start:jest.fn(nativeStart),startWithSpeechEnd:jest.fn(nativeStart),stop:jest.fn(),discard:jest.fn()};
@@ -47,7 +47,7 @@ const clip=(reason?:PcmResult['endpointReason'],rms=.1,durationMs=1600):PcmResul
 const response=(score:number,mock=false,transcript=item.text)=>({score,mock,transcript,words:[],toneChecked:false,hints:[]});
 const flush=async()=>{for(let i=0;i<12;i++)await Promise.resolve();};
 const btn=(id:string)=>renderer!.root.findAll(n=>n.props.testID===id&&typeof n.props.onPress==='function')[0];
-const status=()=>renderer!.root.findAllByProps({testID:'lesson-speak-status'})[0]?.props.children;
+const status=()=>renderer!.root.findAllByProps({testID:'lesson-speak-error'})[0]?.props.children;
 async function render(){
  await act(async()=>{renderer=create(<SpeakExerciseView item={item} onDone={done} onSkip={skip}/>);await flush();});
 }
@@ -56,7 +56,7 @@ async function tap(id:string){
 }
 async function record(){
  await tap('lesson-speak-record');
- if(dialog){const buttons=dialog;dialog=undefined;await act(async()=>{buttons?.at(-1)?.onPress?.();await flush();});}
+ if(btn('lesson-speak-consent-yes'))await tap('lesson-speak-consent-yes');
 }
 async function finish(reason?:PcmResult['endpointReason'],rms=.1,duration=1600){
  await act(async()=>{complete(clip(reason,rms,duration));await flush();});await act(flush);
@@ -66,14 +66,14 @@ async function owner(value:typeof a|typeof b|null){
  mockInfo.mockResolvedValue(value);
  await act(async()=>{for(const cb of mockListeners)cb();await flush();});
 }
-beforeEach(()=>{
- jest.useFakeTimers();jest.clearAllMocks();sequence=0;dialog=undefined;
+beforeEach(async()=>{
+ await updateDeviceSettings({voiceConsent:false});
+ jest.useFakeTimers();jest.clearAllMocks();sequence=0;
  mockInfo.mockResolvedValue(a);mockToken.mockResolvedValue('fixture-token');
  mockRequest.mockResolvedValue(response(90));
  done=jest.fn();skip=jest.fn();
  NativeModules.CuTitRecord=native;(Platform as {OS:string}).OS='android';
  jest.spyOn(PermissionsAndroid,'request').mockResolvedValue(PermissionsAndroid.RESULTS.GRANTED);
- jest.spyOn(Alert,'alert').mockImplementation((_title,_message,buttons)=>{dialog=buttons;});
 });
 afterEach(async()=>{
  await act(async()=>{renderer?.unmount();renderer=undefined;await flush();});
@@ -147,9 +147,10 @@ test.each(['lock','before-end'] as const)('%s after true score hides pending cal
 test('no confirmed session or cancelled consent prevents microphone and upload',async()=>{
  mockInfo.mockResolvedValue(null);await render();await record();
  expect(native.startWithSpeechEnd).not.toHaveBeenCalled();expect(mockRequest).not.toHaveBeenCalled();
- mockInfo.mockResolvedValue(a);await tap('lesson-speak-record');const stale=dialog?.at(-1)?.onPress;
+ await act(async()=>{await updateDeviceSettings({voiceConsent:false});});
+ mockInfo.mockResolvedValue(a);await tap('lesson-speak-record');const stale=btn('lesson-speak-consent-yes').props.onPress;
  await owner(b);
- await act(async()=>{stale?.();await flush();});
+ await act(async()=>{stale();await flush();});
  expect(native.startWithSpeechEnd).not.toHaveBeenCalled();
 });
 test('permission denied never uploads; fallback old native has manual or 8s stop only and silence is not submitted',async()=>{
@@ -157,10 +158,28 @@ test('permission denied never uploads; fallback old native has manual or 8s stop
  await render();await record();expect(native.startWithSpeechEnd).not.toHaveBeenCalled();expect(mockRequest).not.toHaveBeenCalled();
  await act(async()=>{renderer!.unmount();renderer=undefined;await flush();});
  NativeModules.CuTitRecord={start:native.start,stop:native.stop,discard:native.discard};
- dialog=undefined;
  await render();await record();expect(native.start).toHaveBeenCalledTimes(1);expect(native.startWithSpeechEnd).not.toHaveBeenCalled();
  await advanceTimers(7999);expect(native.stop).not.toHaveBeenCalled();await advanceTimers(1);expect(native.stop).toHaveBeenCalledTimes(1);
  await finish(undefined,.001,8000);expect(mockRequest).not.toHaveBeenCalled();expect(done).not.toHaveBeenCalled();
+});
+
+test('đồng ý một lần thì câu sau không hỏi lại; Để sau thì không mở micro',async()=>{
+ await render();await tap('lesson-speak-record');await tap('lesson-speak-consent-no');
+ expect(btn('lesson-speak-consent-yes')).toBeUndefined();expect(native.startWithSpeechEnd).not.toHaveBeenCalled();
+ await tap('lesson-speak-record');await tap('lesson-speak-consent-yes');expect(native.startWithSpeechEnd).toHaveBeenCalledTimes(1);
+ await act(async()=>{renderer!.unmount();renderer=undefined;await flush();});
+ await render();await tap('lesson-speak-record');
+ expect(btn('lesson-speak-consent-yes')).toBeUndefined();expect(native.startWithSpeechEnd).toHaveBeenCalledTimes(2);
+});
+test('kết quả chấm tô riêng từng tiếng đúng, sai thanh, sai và thiếu',async()=>{
+ mockRequest.mockResolvedValueOnce({...response(40),transcript:'má la',words:[
+  {expected:'ma',heard:'má',status:'tone',expectedTone:'ngang',heardTone:'sac'},
+  {expected:'lá',heard:'la',status:'wrong'},{expected:'cà',heard:null,status:'missing'},
+  {expected:'ba',heard:'ba',status:'correct'},{expected:null,heard:'ơ',status:'extra'}]});
+ await render();await record();await finish('speech-end');
+ const text=JSON.stringify(renderer!.toJSON());
+ for(const status of ['tone','wrong','missing','correct'])expect(text).toContain('speak-word-'+status);
+ expect(text).toContain('Bạn nói thêm: ơ');expect(text).toContain('“ma”: cần');
 });
 
 const sampleButton=(label:string)=>renderer!.root.findAll(n=>n.props.accessibilityLabel===label&&typeof n.props.onPress==='function')[0];

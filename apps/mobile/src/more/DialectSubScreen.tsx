@@ -1,10 +1,10 @@
-import { playSample } from '../audio/playSample';
+import { getSpeechPreferences, playSample, stopSample } from '../audio/playSample';
 /**
  * Màn Phương ngữ (`/phuong-ngu`) — dựng theo web `DialectScreen.tsx` + `DialectCard.tsx`
  * (`apps/mfe-speech-lab/src/components/`, `packages/ui/src/cu/cu-lookup.css`)
  * và ảnh mẫu `_ref/02-phuong-ngu.png`.
  */
-import { useMemo, useState, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { getDialectEntries } from '../../../../packages/content/src/dialects/dialectMap';
 import { getCourse } from '../../../../packages/content/src/source';
 import { contentRevision, subscribeContent } from '../content/source';
@@ -42,7 +42,15 @@ export function DialectSubScreen({ onBack }: SubRouteProps) {
   const t = speechLabMessages.useT();
   const lang = useUiLanguage();
   const { srs } = useLearningState();
-  const [region, setRegion] = useState<Dialect>('north');
+  // Như web: mở ở miền người học đã chọn; đã tự bấm miền khác thì giữ nguyên.
+  const [mine, setMine] = useState<Dialect>('north');
+  const [picked, setRegion] = useState<Dialect>();
+  const region = picked ?? mine;
+  useEffect(() => {
+    let active = true;
+    void getSpeechPreferences().then(prefs => { if (active) setMine(prefs.dialect); });
+    return () => { active = false; };
+  }, []);
   const [query, setQuery] = useState('');
   const [onlyDifferent, setOnlyDifferent] = useState(false);
   const [compareOpen, setCompareOpen] = useState(false);
@@ -71,12 +79,29 @@ export function DialectSubScreen({ onBack }: SubRouteProps) {
       .filter((e): e is DialectEntry => Boolean(e));
   }, [chapter, dictionary]);
 
+  // Nút nghe có nhãn miền: chỉ phát bản thu đúng miền, thiếu thì báo ngay dưới từ đó, không thay bằng giọng máy.
+  const [speaking, setSpeaking] = useState<string | null>(null);
+  const [audioFailed, setAudioFailed] = useState<string | null>(null);
+  const audioTurn = useRef(0);
+  useEffect(() => () => {
+    audioTurn.current += 1;
+    stopSample();
+  }, []);
+  const speak = async (key: string, word: string, dialect: Dialect) => {
+    const turn = ++audioTurn.current;
+    const current = () => audioTurn.current === turn;
+    setSpeaking(key);
+    setAudioFailed(null);
+    await playSample(word, { dialect, pack: 'chung', onUnavailable: () => { if (current()) setAudioFailed(key); } });
+    if (current()) setSpeaking(null);
+  };
+
   const saveEntry = (e: DialectEntry) => {
     if (contentRevision() !== revision) return;
     addCard({
       itemRef: `dialect:${e.id}`,
-      front: e[region],
-      back: `Bắc: ${e.north} · Trung: ${e.central} · Nam: ${e.south} — ${e.meaning}`,
+      front: e[mine],
+      back: `${t('region.north')}: ${e.north} · ${t('region.central')}: ${e.central} · ${t('region.south')}: ${e.south} — ${meaningFor(e.meaning, lang)}`,
       source: 'dialect',
     });
   };
@@ -172,7 +197,7 @@ export function DialectSubScreen({ onBack }: SubRouteProps) {
               style={styles.compareSummary}
             >
               <Text style={styles.compareSummaryText}>
-                {compareOpen ? '▾' : '▸'} {t('dialectCard')}
+                {compareOpen ? '▼' : '▶'} {t('dialectCard')}
               </Text>
             </Pressable>
 
@@ -206,7 +231,7 @@ export function DialectSubScreen({ onBack }: SubRouteProps) {
                         key={r}
                         style={[
                           styles.tableHeadCell,
-                          r === region && styles.tableHeadActive,
+                          r === mine && styles.tableHeadActive,
                         ]}
                       >
                         {t(`region.${r}`).toUpperCase()}
@@ -220,7 +245,8 @@ export function DialectSubScreen({ onBack }: SubRouteProps) {
                           key={r}
                           accessibilityRole="button"
                           accessibilityLabel={t('dialectPlay', { word: e[r], region: t(`region.${r}`) })}
-                          onPress={() => void playSample(e[r], { dialect: r, pack: 'chung' })}
+                          testID={`dialect-compare-${e.id}-${r}`}
+                          onPress={() => void speak(`compare:${e.id}:${r}`, e[r], r)}
                           style={({ pressed }) => [
                             styles.tableCell,
                             pressed && styles.pressedSoft,
@@ -230,7 +256,7 @@ export function DialectSubScreen({ onBack }: SubRouteProps) {
                           <Text
                             style={[
                               styles.tableCellText,
-                              r === region && styles.tableCellActive,
+                              r === mine && styles.tableCellActive,
                             ]}
                             numberOfLines={2}
                           >
@@ -241,6 +267,11 @@ export function DialectSubScreen({ onBack }: SubRouteProps) {
                     </View>
                   ))}
                 </View>
+                {audioFailed?.startsWith('compare:') ? (
+                  <View accessibilityLiveRegion="polite" style={styles.lookupNote}>
+                    <Text style={styles.lookupNoteText}>{t('regionalAudioUnavailable')}</Text>
+                  </View>
+                ) : null}
               </View>
             ) : null}
           </View>
@@ -312,10 +343,12 @@ export function DialectSubScreen({ onBack }: SubRouteProps) {
                       accessibilityRole="button"
                       accessibilityState={{ selected: r === region }}
                       accessibilityLabel={`${t(`region.${r}`)} · ${e[r]}${t('listenTo')}`}
-                      onPress={() => void playSample(e[r], { dialect: r, pack: 'chung' })}
+                      testID={`dialect-play-${e.id}-${r}`}
+                      onPress={() => void speak(`${e.id}:${r}`, e[r], r)}
                       style={({ pressed }) => [
                         styles.otherBtn,
                         r === region && styles.quietPressed,
+                        speaking === `${e.id}:${r}` && styles.speaking,
                         pressed && styles.pressedSoft,
                       ]}
                     >
@@ -341,6 +374,11 @@ export function DialectSubScreen({ onBack }: SubRouteProps) {
                     </Text>
                   </Pressable>
                 </View>
+                {audioFailed?.startsWith(`${e.id}:`) ? (
+                  <View accessibilityLiveRegion="polite" style={styles.lookupNote}>
+                    <Text style={styles.lookupNoteText}>{t('regionalAudioUnavailable')}</Text>
+                  </View>
+                ) : null}
               </View>
             );
           })}
@@ -695,6 +733,7 @@ const styles = StyleSheet.create({
     color: theme.colors.ink,
     includeFontPadding: false,
   },
+  speaking: { outlineWidth: 2, outlineColor: theme.colors.accent, outlineStyle: 'solid' },
   footerNote: {
     marginTop: 12,
   },

@@ -68,7 +68,7 @@ export const FeedbackContextSchema = z
   .object({
     appVersion: z.string().min(1).max(32),
     build: z.string().min(1).max(64),
-    platform: z.enum(['android', 'web']),
+    platform: z.enum(['android', 'ios', 'web']),
     osVersion: z.string().min(1).max(64),
     locale: z.enum(['vi', 'en']),
     /** màn trước khi vào Góp ý */

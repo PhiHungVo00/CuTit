@@ -1,4 +1,5 @@
 import { playSample } from '../audio/playSample';
+import { playSfx } from '../audio/appAudio';
 /**
  * Màn Phát âm (`/phat-am`) — dựng theo web `ToneLabScreen.tsx`
  * (`apps/mfe-speech-lab/src/components/`, `packages/ui/src/cu/cu-know.css`)
@@ -73,6 +74,7 @@ export function ToneLabSubScreen({ onBack }: SubRouteProps) {
       const reference = getToneReference(captureTone);
       const score = value.targetScore.score;
       const verdict = toneVerdict(score, value.bestMatch === captureTone);
+      if (verdict !== 'ok') playSfx(verdict === 'good' ? 'dung' : 'sai');
       recordLearningAttempt({
         skill: 'tone', itemRef: `tone:${captureTone}`, front: reference.syllable,
         back: reference.name, correct: verdict !== 'bad', quality: verdict === 'good' ? 5 : verdict === 'ok' ? 3 : 1,
@@ -249,7 +251,7 @@ export function ToneLabSubScreen({ onBack }: SubRouteProps) {
                   {t('voiceStats', { hz: scored.medianHz, ms: scored.processingMs })}
                 </Text>
               </>
-            ) : <Text style={styles.oopsText}>{lang === 'en' ? 'Could not analyse your voice. Please try speaking again.' : 'Chưa phân tích được giọng. Hãy thử nói lại.'}</Text>}
+            ) : <Text style={styles.oopsText}>{t('err.no-voice')}</Text>}
           </View>
         ) : null}
       </View>

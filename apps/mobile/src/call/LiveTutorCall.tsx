@@ -4,15 +4,9 @@ import {
   Image,
   Modal,
   NativeEventEmitter,
-  NativeModules,
-  PermissionsAndroid,
-  Platform,
-  requireNativeComponent,
-  ScrollView,
   StyleSheet,
   Text,
   View,
-  type ViewProps,
 } from 'react-native';
 import { GatewayRequestError, request, send } from '@vietlearning/api-client';
 import {
@@ -26,8 +20,9 @@ import { acquireAudio } from '@vietlearning/shared/audio/focus';
 import { onAccountLocked, session } from '../auth/session';
 import { getSpeechPreferences } from '../audio/playSample';
 import { liveCallMessages } from '../i18n/messages';
+import { conversationMessages } from '../i18n/tools';
 import { useLearningState } from '../lesson/learningStore';
-import { DetailButton, DetailCard, DetailField, DetailText } from '../more/DetailParts';
+import { DetailButton, DetailCard, DetailText } from '../more/DetailParts';
 import {
   getDeviceSettings,
   readDeviceSettings,
@@ -36,7 +31,12 @@ import {
   useDeviceSettings,
 } from '../more/deviceSettings';
 import { flush } from '../sync/syncEngine';
+import { SessionSummary } from '../chat/SessionSummary';
+import { buildSummary } from '../chat/summaryItems';
 import { theme } from '../theme';
+import { CallPage } from './CallPage';
+import { CallView, callViewStyles } from './CallView';
+import { liveMedia as callMedia, requestCallPermission as requestPermission } from './liveMedia';
 import {
   audioBase64Message,
   audioEndMessage,
@@ -47,27 +47,9 @@ import {
   websocketUrl,
 } from './liveProtocol';
 
-const mascotListen = require('../assets/cutit/cutit-nghe.webp');
-const mascotSpeak = require('../assets/cutit/cutit-noi.webp');
+// Biến cục bộ để TypeScript giữ kết quả kiểm tra máy có hỗ trợ trong các hàm lồng nhau.
+const liveMedia = callMedia;
 const mascotWave = require('../assets/cutit/cutit-chao.webp');
-
-interface LiveMediaNative {
-  startMic(): Promise<boolean>;
-  stopMic(): void;
-  preparePlayer(): void;
-  enqueuePcm(base64Data: string): void;
-  stopPlayback(): void;
-  disposePlayer(): void;
-  startCamera(front: boolean): Promise<boolean>;
-  stopCamera(): void;
-  addListener(eventName: string): void;
-  removeListeners(count: number): void;
-}
-
-const liveMedia = NativeModules.CuTitLiveMedia as LiveMediaNative | undefined;
-const NativeCameraPreview = liveMedia
-  ? requireNativeComponent<ViewProps>('CuTitLiveCameraView')
-  : null;
 
 interface Caption {
   id: number;
@@ -134,20 +116,23 @@ const SETUP_TIMEOUT_MS = 4000;
 export function LiveTutorCall({
   video: initialVideo,
   onBack,
+  onHome,
   onFallback,
 }: {
   video: boolean;
   onBack(): void;
+  onHome(): void;
   onFallback(reason: string): void;
 }) {
   const t = liveCallMessages.useT();
+  const chat = conversationMessages.useT();
   const device = useDeviceSettings();
   const learning = useLearningState();
 
   const [cameraOn, setCameraOn] = useState(initialVideo);
   const [muted, setMuted] = useState(false);
   const [typing, setTyping] = useState(false);
-  const [text, setText] = useState('');
+  const [subtitles, setSubtitles] = useState(true);
   const [phase, setPhase] = useState<Phase>(() =>
     device.liveConsent && (!initialVideo || device.liveVideoConsent)
       ? 'connecting'
@@ -343,7 +328,6 @@ export function LiveTutorCall({
     setEndedByTime(false);
     setRemainingSeconds(0);
     setMicLevel(0);
-    setText('');
     setTyping(false);
     setAskVideo(false);
     setMuted(false);
@@ -445,12 +429,6 @@ export function LiveTutorCall({
       }
     }
   };
-
-  const requestPermission = async (kind: 'mic' | 'camera') =>
-    Platform.OS !== 'android' ||
-    (await PermissionsAndroid.request(
-      kind === 'mic' ? PermissionsAndroid.PERMISSIONS.RECORD_AUDIO : PermissionsAndroid.PERMISSIONS.CAMERA,
-    )) === PermissionsAndroid.RESULTS.GRANTED;
 
   useEffect(() => {
     if (!callActive) return;
@@ -643,7 +621,7 @@ export function LiveTutorCall({
         });
         if (!active() || !await owns(scope) || !active()) return;
         if (!status.enabled || status.remainingSeconds <= 0 || status.maxCallSeconds <= 0) {
-          fail(status.enabled ? 'quota_exceeded' : 'unavailable');
+          fail(status.enabled ? 'quota_exceeded' : 'live_disabled');
           return;
         }
         if (!(await requestPermission('mic'))) {
@@ -829,17 +807,16 @@ export function LiveTutorCall({
     }
   };
 
-  const sendTyped = () => {
-    if (!renderedScope || !activeScope(renderedScope)) return;
-    const clean = text.trim();
-    if (!clean || !sendFrameRef.current?.(textMessage(clean))) return;
-    appendCaption('user', clean, true);
-    setText('');
+  const sendTyped = (text: string) => {
+    if (renderedEpoch !== uiEpoch.current || !renderedScope || !activeScope(renderedScope)) return false;
+    if (!sendFrameRef.current?.(textMessage(text))) return false;
+    appendCaption('user', text, true);
+    return true;
   };
 
   if (phase === 'consent') {
     return (
-      <View style={styles.screen}>
+      <CallPage onBack={onBack}>
         <DetailCard>
           <Image source={mascotWave} style={styles.consentMascot} />
           <DetailText title>{t('title')}</DetailText>
@@ -895,28 +872,20 @@ export function LiveTutorCall({
             />
           </View>
         </DetailCard>
-      </View>
+      </CallPage>
     );
   }
 
   if (phase === 'ended') {
     return (
-      <ScrollView style={styles.screen} contentContainerStyle={styles.endedContent}>
-        <Image source={mascotWave} style={styles.consentMascot} />
-        <Text style={styles.title}>{t('endedTitle')}</Text>
+      <CallPage onBack={onBack}>
+        <Text accessibilityRole="header" style={styles.title}>{t('endedTitle')}</Text>
         <Text style={styles.caption}>{t('turnsCount', { n: turns })}</Text>
         {endedByTime && <Text style={styles.caption}>{t('time')}</Text>}
         <DetailCard>
-          <DetailText title>{t('newWordsTitle')}</DetailText>
           {newWords === 'loading' && <DetailText>{t('newWordsLoading')}</DetailText>}
           {newWords === 'none' && <DetailText>{t('newWordsNone')}</DetailText>}
-          {Array.isArray(newWords) &&
-            newWords.map((w, idx) => (
-              <View key={`${w.vi}-${idx}`} style={styles.wordRow}>
-                <DetailText title>{w.vi}</DetailText>
-                <DetailText>{w.en}</DetailText>
-              </View>
-            ))}
+          {Array.isArray(newWords) && <SessionSummary items={buildSummary([], newWords, text => text)} />}
         </DetailCard>
         <View style={styles.controls}>
           <DetailButton
@@ -935,9 +904,9 @@ export function LiveTutorCall({
               setPhase('connecting');
             }}
           />
-          <DetailButton label={t('backToChat')} onPress={onBack} />
+          <DetailButton label={chat('backHome')} onPress={onHome} />
         </View>
-      </ScrollView>
+      </CallPage>
     );
   }
 
@@ -971,142 +940,35 @@ export function LiveTutorCall({
           </DetailCard>
         </View>
       </Modal>
-      {cameraOn && NativeCameraPreview && (
-        <NativeCameraPreview style={StyleSheet.absoluteFill} />
-      )}
-      <View style={styles.topBar}>
-        <DetailButton label={t('backToChat')} onPress={() => { if (renderedEpoch === uiEpoch.current) void endCall(false); }} />
-        {remainingSeconds > 0 && (
-          <Text testID="live-time" style={styles.timer}>
-            {t('remaining', { time: timeStr })}
-          </Text>
-        )}
-      </View>
-
-      <View style={styles.stage}>
-        <Image
-          source={phase === 'speaking' ? mascotSpeak : online ? mascotListen : mascotWave}
-          style={[styles.mascot, cameraOn && styles.mascotCompact]}
-        />
-        <Text style={[styles.title, cameraOn && styles.lightText]}>{t('turnBasedTitle')}</Text>
-        <Text accessibilityLiveRegion="polite" style={[styles.caption, cameraOn && styles.lightText]}>
-          {statusText}
-        </Text>
-        <View style={styles.levelTrack}>
-          <View style={[styles.levelFill, { width: `${Math.round(micLevel * 100)}%` }]} />
-        </View>
-        {notice ? <Text testID="live-notice" style={[styles.caption, cameraOn && styles.lightText]}>{notice}</Text> : null}
-        {captions.length > 0 && (
-          <ScrollView style={styles.captionBox} contentContainerStyle={styles.captionContent}>
-            {captions.slice(-4).map(c => (
-              <Text key={c.id} style={c.role === 'tutor' ? styles.captionTutor : styles.captionUser}>
-                {c.text}
-              </Text>
-            ))}
-          </ScrollView>
-        )}
-      </View>
-
-      {typing && (
-        <View style={styles.inputRow}>
-          <DetailField
-            accessibilityLabel={t('typeToTutor')}
-            placeholder={t('typeToTutor')}
-            value={text}
-            onChangeText={value => { if (renderedEpoch === uiEpoch.current && renderedScope && activeScope(renderedScope)) setText(value); }}
-            maxLength={500}
-            returnKeyType="send"
-            onSubmitEditing={sendTyped}
-          />
-          <DetailButton primary label="➤" onPress={sendTyped} />
-        </View>
-      )}
-
-      <View style={styles.controlsBar}>
-        <DetailButton
-          testID="live-mute-btn"
-          label={muted ? t('unmuteMic') : t('muteMic')}
-          selected={muted}
-          onPress={toggleMute}
-        />
-        <DetailButton
-          testID="live-camera-btn"
-          label={cameraOn ? t('cameraOff') : t('cameraOn')}
-          selected={cameraOn}
-          onPress={toggleCamera}
-        />
-        {cameraOn && (
-          <DetailButton testID="live-flip-btn" label="⇄" onPress={switchFacing} />
-        )}
-        <DetailButton
-          label={typing ? t('hideKeyboard') : t('typeToTutor')}
-          onPress={() => { if (renderedEpoch === uiEpoch.current && renderedScope && activeScope(renderedScope)) setTyping(v => !v); }}
-        />
-        <DetailButton
-          primary
-          testID="live-hangup-btn"
-          label={t('hangUp')}
-          onPress={() => { if (renderedEpoch === uiEpoch.current) void endCall(false); }}
-        />
-      </View>
+      <CallView
+        testPrefix="live"
+        mood={phase === 'speaking' ? 'noi' : online ? 'nghe' : 'chao'}
+        status={statusText}
+        time={remainingSeconds > 0 ? { text: timeStr, label: t('remaining', { time: timeStr }), testID: 'live-time' } : null}
+        level={online ? micLevel : 0}
+        messages={captions}
+        subtitles={subtitles}
+        onSubtitles={() => setSubtitles(on => !on)}
+        camera={{ on: cameraOn, onToggle: toggleCamera, onFlip: switchFacing, disabled: !online }}
+        mic={{ on: !muted, onToggle: toggleMute }}
+        typing={typing}
+        onTyping={setTyping}
+        onSend={sendTyped}
+        sendDisabled={!online}
+        onHangup={() => { if (renderedEpoch === uiEpoch.current) void endCall(false); }}
+        onBack={() => { if (renderedEpoch === uiEpoch.current) void endCall(false); }}
+      >
+        {notice ? <Text testID="live-notice" accessibilityLiveRegion="polite" style={callViewStyles.note}>{notice}</Text> : null}
+      </CallView>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   consentBackdrop: { flex: 1, justifyContent: 'center', padding: 16, backgroundColor: '#24190d80' },
-  screen: { flex: 1, backgroundColor: theme.colors.canvas, padding: 16 },
-  endedContent: { alignItems: 'center', gap: 12, paddingVertical: 20 },
-  liveScreen: { flex: 1, backgroundColor: theme.colors.canvas, justifyContent: 'space-between', padding: 12 },
-  topBar: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
-  timer: {
-    fontFamily: theme.fonts.display,
-    fontSize: 16,
-    color: theme.colors.ink,
-    backgroundColor: theme.colors.surface,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: theme.radius.md,
-    borderWidth: 1,
-    borderColor: theme.colors.line,
-  },
-  stage: { flex: 1, justifyContent: 'center', alignItems: 'center', gap: 8, paddingHorizontal: 12 },
-  mascot: { width: 148, height: 148, resizeMode: 'contain' },
-  mascotCompact: { width: 92, height: 92 },
+  liveScreen: { flex: 1, backgroundColor: theme.colors.canvas },
   consentMascot: { width: 112, height: 112, resizeMode: 'contain', alignSelf: 'center' },
-  title: { fontFamily: theme.fonts.display, fontSize: 30, color: theme.colors.heading, textAlign: 'center' },
-  caption: { fontFamily: theme.fonts.body, fontSize: 14, color: theme.colors.inkMuted, textAlign: 'center' },
-  lightText: {
-    color: theme.colors.surface,
-    textShadowColor: 'rgba(0,0,0,0.65)',
-    textShadowRadius: 4,
-    textShadowOffset: { width: 0, height: 1 },
-  },
-  levelTrack: { width: 140, height: 6, borderRadius: 3, backgroundColor: theme.colors.line, overflow: 'hidden' },
-  levelFill: { height: '100%', backgroundColor: theme.colors.accent },
-  captionBox: {
-    maxHeight: 140,
-    width: '100%',
-    backgroundColor: 'rgba(255,253,248,0.88)',
-    borderRadius: theme.radius.md,
-    borderWidth: 1,
-    borderColor: theme.colors.line,
-  },
-  captionContent: { padding: 10, gap: 4 },
-  captionTutor: { fontFamily: theme.fonts.display, fontSize: 16, color: theme.colors.ink },
-  captionUser: { fontFamily: theme.fonts.body, fontSize: 14, color: theme.colors.inkMuted, textAlign: 'right' },
-  wordRow: { borderBottomWidth: 1, borderBottomColor: theme.colors.line, paddingVertical: 6 },
-  inputRow: { flexDirection: 'row', gap: 8, alignItems: 'center', marginBottom: 8 },
-  controlsBar: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'center',
-    gap: 8,
-    padding: 10,
-    backgroundColor: 'rgba(255,253,248,0.92)',
-    borderRadius: theme.radius.lg,
-    borderWidth: 1,
-    borderColor: theme.colors.line,
-  },
-  controls: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8 },
+  title: { fontFamily: theme.fonts.display, fontSize: 22, color: theme.colors.heading },
+  caption: { fontFamily: theme.fonts.body, fontSize: 14, color: theme.colors.inkMuted },
+  controls: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
 });
