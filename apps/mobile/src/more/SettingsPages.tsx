@@ -308,6 +308,10 @@ export function PrivacySettingsPage(props: SubRouteProps) {
   const [error, setError] = useState('');
   const [downloadBusy, setDownloadBusy] = useState(false);
   const [downloadMsg, setDownloadMsg] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
+  // Vừa rút lại thì mục đó vẫn đứng yên tại chỗ, đổi sang "Chưa đồng ý".
+  const [revoked, setRevoked] = useState<Partial<typeof settings>>({});
+  const liveAsked = settings.liveConsent || revoked.liveConsent === false;
+  const liveVideoAsked = settings.liveVideoConsent || revoked.liveVideoConsent === false;
 
   if (route && /[?&]muc=bang-diem(?:&|$)/.test(route)) {
     return <EventPrivacyPage {...props} />;
@@ -315,6 +319,7 @@ export function PrivacySettingsPage(props: SubRouteProps) {
 
   const revoke = (patch: Partial<typeof settings>) => {
     setError('');
+    setRevoked(current => ({ ...current, ...patch }));
     void updateDeviceSettings(patch).catch(() =>
       setError(lang === 'en' ? 'Could not save settings.' : 'Chưa lưu được cài đặt.'),
     );
@@ -376,17 +381,20 @@ export function PrivacySettingsPage(props: SubRouteProps) {
               hint={settings.cameraConsent ? tl('consentOn') : tl('consentOff')}
               checked={settings.cameraConsent}
               disabled={!settings.cameraConsent}
+              last={!liveAsked && !liveVideoAsked}
               onChange={() => revoke({ cameraConsent: false })}
             />
-            <SettingSwitchRow
+            {/* Web chỉ hiện hai mục gọi trực tiếp khi đã từng hỏi. */}
+            {liveAsked && <SettingSwitchRow
               icon="mic"
               label={tl('consent.live')}
               hint={settings.liveConsent ? tl('consentOn') : tl('consentOff')}
               checked={settings.liveConsent}
               disabled={!settings.liveConsent}
+              last={!liveVideoAsked}
               onChange={() => revoke({ liveConsent: false })}
-            />
-            <SettingSwitchRow
+            />}
+            {liveVideoAsked && <SettingSwitchRow
               icon="camera"
               label={tl('consent.liveVideo')}
               hint={settings.liveVideoConsent ? tl('consentOn') : tl('consentOff')}
@@ -394,7 +402,7 @@ export function PrivacySettingsPage(props: SubRouteProps) {
               disabled={!settings.liveVideoConsent}
               last
               onChange={() => revoke({ liveVideoConsent: false })}
-            />
+            />}
           </View>
         </View>
         <Text style={styles.note}>{tl('consentRevokeHint')}</Text>
