@@ -36,8 +36,10 @@
 
 - 29/12/2026 14:04 (giờ VN): chủ dự án đồng ý, #515 vào `main` thành `22626760`. #493, #501, #505, #507, #509 tự đóng theo. So với `311cfb9b` đã kiểm, `main` lúc gộp chỉ thêm tài liệu và công cụ dựng báo cáo (#530, #531).
 
+- CI `main` lượt 52469603319 xanh hết. Workflow "Phát hành" lượt 52473197254 xong 14:57: bản **1.0.80** (web, trang quản trị, trang giới thiệu, APK). Bước "Kiểm bản đã đăng" đạt.
+- Mở bằng trình duyệt sau khi đăng: `ban-dang-chay.txt` là `22626760`, `app-versions.json` và trang tải APK ghi 1.0.80, màn Phương ngữ có dòng chữ mới, bấm "Nam · heo" không báo thiếu bản thu.
+
 ## Còn lại và bước tiếp
 
-- Chờ CI của `main` (lượt 52469603319) xanh, rồi workflow "Phát hành" tự đăng web, trang quản trị và APK. Bản đang chạy trước đó là 1.0.79. Không gộp gì khác vào `main` trong lúc này vì sẽ hủy lượt đang chạy.
-- Phát hành xong thì xem bước "Kiểm bản đã đăng" trong nhật ký workflow và ghi số phiên bản vào đây.
-- Chưa cập nhật Gateway: cần chủ dự án đồng ý riêng.
+- Chưa cập nhật Gateway, cần chủ dự án đồng ý riêng. Tới khi đó #501, #505, #509 chưa có tác dụng trên máy chủ và trang quản trị ghi "Máy chủ chưa báo" ở 10 dòng mới (theo mã, chưa đăng nhập trang thật để xem).
+- Chưa nghe bằng tai trên điện thoại thật. Chưa đếm từ phương ngữ nào còn thiếu bản thu; cách kiểm: so `packages/content/src/data/dialects.json` với gói `audio/packs/chung-<miền>.json` của Gateway.
