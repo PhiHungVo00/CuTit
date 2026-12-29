@@ -1,6 +1,6 @@
 # 29/12/2026 · App React Native: âm và rung khi trả lời, khi xong bài
 
-- **Phiên:** Claude (kênh đồ-án-mobile). Nhánh `claude/rn-am-hieu-ung-20261229`, xếp trên #519.
+- **Phiên:** Claude (kênh đồ-án-mobile). Issue #524, nhánh `claude/rn-am-hieu-ung-20261229`, xếp trên #519.
 - **Vấn đề:** app mới có sẵn tệp âm và hàm phát, nhưng chỉ kêu khi đổi tab. Rung lại đến muộn, ở nút "Tiếp" thay vì lúc trả lời.
 - **Đã làm:** `src/lesson/answerFeedback.ts` gom âm và rung như web.
 
