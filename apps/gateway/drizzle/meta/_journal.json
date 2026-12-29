@@ -239,6 +239,13 @@
       "when": 1798526400000,
       "tag": "0033_session_app_version",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1798530000000,
+      "tag": "0034_profile_notices",
+      "breakpoints": true
     }
   ]
 }
