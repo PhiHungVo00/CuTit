@@ -44,7 +44,7 @@ describe('Tìm bạn bằng handle', () => {
   });
 
   it('nhập handle (chuẩn hóa chữ thường, bỏ @) ⇒ gửi lời mời', async () => {
-    const create = vi.fn(async () => undefined);
+    const create = vi.fn(async () => ({ status: 'pending' as const }));
     find({ createFriendRequest: create });
     fireEvent.change(await screen.findByLabelText('Tên bạn (handle)'), { target: { value: ' @Thu_Ha ' } });
     fireEvent.click(screen.getByRole('button', { name: 'Gửi lời mời' }));
