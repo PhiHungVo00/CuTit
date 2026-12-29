@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { loadConfig } from '../dist/config.js';
 import { buildApp } from '../dist/app.js';
-import { createAppVersionStore } from '../dist/services/appVersion/store.js';
+import { applyAppVersionOverrides, createAppVersionStore, findInvalidAppVersionUpdate } from '../dist/services/appVersion/store.js';
 import { computeStatus, updateGate } from '../dist/services/appVersion/updateGate.js';
 import { buildAllowed } from '../dist/services/realtime/auth.js';
 
@@ -280,4 +280,37 @@ test('kênh rn: nhận apkFile/downloadUrl, kiểm host APK_DOWNLOAD_HOSTS, ch�
   assert.equal(buildAllowed(store, 3, 'rn', NOW + 3_600_000), true); // = minBuild
   assert.equal(buildAllowed(store, 4, undefined, NOW), true); // rn chưa bị chặn
   assert.equal(buildAllowed(store, 2, undefined, NOW + 3_600_000), false); // cả 4 kênh đều chặn
+});
+
+
+test('admin minBuild requires a genuine configured APK asset; fallback landing alone does not raise or silently rebase file policy', () => {
+  const grace = '2099-01-01T00:00:00Z';
+  const baseline = channel({ latestBuild: 1002000, latestVersion: '1.2.0', minBuild: 1001000, minBuildEnforceAt: grace, downloadUrl: 'https://becutit.me/tai-apk' });
+  const receipt = { url: 'https://github.com/PhiHungVo00/CuTit/releases/download/rn-v1.2.0/becutit-rn-1.2.0.apk', sha256: SHA, sizeBytes: 1234 };
+  const raise = 1001500;
+  for (const [ch, asset] of [['apk', null], ['rn', null], ['rn', { ...receipt, url: 'https://github.com/PhiHungVo00/CuTit/releases/download/v1.2.0/becutit-1.2.0.apk' }], ['rn', { ...receipt, url: `${receipt.url}?other=1` }], ['apk', { ...apkFile, url: 'https://user:secret@dl.example.com/app.apk' }], ['apk', { ...apkFile, sha256: 'invalid' }]]) {
+    const cfg = makeCfg({ [ch]: { ...baseline, apkFile: asset } });
+    const update = { [ch]: { minBuild: raise } };
+    assert.equal(findInvalidAppVersionUpdate(cfg, update), `appVersions.${ch}.minBuild`);
+    const resulting = applyAppVersionOverrides(cfg, update)[ch];
+    assert.equal(resulting.minBuild, baseline.minBuild);
+    assert.equal(resulting.minBuildEnforceAt, grace);
+    assert.equal(findInvalidAppVersionUpdate(cfg, { [ch]: { minBuild: null } }), undefined);
+    assert.equal(findInvalidAppVersionUpdate(cfg, { [ch]: { minBuild: baseline.minBuild } }), undefined);
+    assert.equal(findInvalidAppVersionUpdate(cfg, { [ch]: { notes: { vi: 'Ghi chú', en: 'Note' } } }), undefined);
+  }
+  const wrongBuild = makeCfg({ rn: { ...baseline, latestBuild: 1002001, apkFile: receipt } });
+  assert.equal(findInvalidAppVersionUpdate(wrongBuild, { rn: { minBuild: raise } }), 'appVersions.rn.minBuild');
+  const good = makeCfg({ web: { ...baseline, downloadUrl: null }, play: { ...baseline, downloadUrl: null }, apk: { ...baseline, apkFile }, rn: { ...baseline, apkFile: receipt } });
+  for (const ch of ['web', 'play', 'apk', 'rn']) {
+    const update = { [ch]: { minBuild: raise } };
+    assert.equal(findInvalidAppVersionUpdate(good, update), undefined);
+    const resulting = applyAppVersionOverrides(good, update)[ch];
+    assert.equal(resulting.minBuild, raise);
+    assert.equal(resulting.minBuildEnforceAt, null);
+  }
+  // The deployed file's own minimum and grace are intentionally not changed by Admin guard.
+  const fileOnly = makeCfg({ rn: { ...baseline, apkFile: null } });
+  assert.equal(applyAppVersionOverrides(fileOnly).rn.minBuildEnforceAt, grace);
+  assert.equal(applyAppVersionOverrides(fileOnly).rn.minBuild, baseline.minBuild);
 });

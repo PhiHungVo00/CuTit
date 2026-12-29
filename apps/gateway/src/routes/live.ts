@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { FastifyPluginAsync } from 'fastify';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import { z } from 'zod';
 import {
   LiveEndResponseSchema,
@@ -133,6 +133,26 @@ export const liveRoutes: FastifyPluginAsync<LiveDeps> = async (server, { config,
     }
   }
 
+  // Consent is current server state, not a cached start-time flag or another user's grant.
+  // One read for both keys keeps audio/video eligibility tied to the same DB snapshot.
+  async function hasLiveConsent(userId: string, video = false): Promise<boolean> {
+    const keys: ('live' | 'liveVideo')[] = video ? ['live', 'liveVideo'] : ['live'];
+    const consents = schema.consents;
+    const rows = await (await db.get()).select({ key: consents.key, version: consents.version }).from(consents)
+      .where(and(eq(consents.userId, userId), inArray(consents.key, keys)));
+    return keys.every(key => rows.some(row => row.key === key && /^\d+$/.test(row.version) && Number(row.version) >= 1));
+  }
+  async function requireLiveConsent(userId: string, video = false): Promise<void> {
+    if (!(await hasLiveConsent(userId, video))) throw new GatewayError(403, 'live_consent_required');
+  }
+  async function requireSessionPermission(userId: string, video: boolean): Promise<void> {
+    if (!(await settings.enabled('liveCall'))) throw new GatewayError(404, 'live_disabled');
+    if (video && !(await settings.enabled('liveVideo'))) throw new GatewayError(404, 'live_video_disabled');
+    await requireLiveConsent(userId, video);
+  }
+  const isPermissionError = (error: unknown): error is GatewayError => error instanceof GatewayError &&
+    ['live_consent_required', 'live_disabled', 'live_video_disabled'].includes(error.code);
+
   server.get('/live/status', async (request) => {
     requireUserId(request);
     const { effective } = await settings.read();
@@ -146,20 +166,11 @@ export const liveRoutes: FastifyPluginAsync<LiveDeps> = async (server, { config,
 
     return serializeStart(userId, async () => {
       if (!(await settings.enabled('liveCall'))) throw new GatewayError(404, 'live_disabled');
-      const consents = schema.consents;
-      const connection = await db.get();
-      async function requireConsent(key: 'live' | 'liveVideo') {
-        const rows = await connection.select({ version: consents.version }).from(consents)
-          .where(and(eq(consents.userId, userId), eq(consents.key, key)));
-        if (!rows.some(({ version }) => /^\d+$/.test(version) && Number(version) >= 1)) {
-          throw new GatewayError(403, 'live_consent_required');
-        }
-      }
-      await requireConsent('live');
+      await requireLiveConsent(userId);
       const body = parseOr400(LiveSessionRequestSchema, request.body, reply);
       if (!body) return reply;
       if (body.video && !(await settings.enabled('liveVideo'))) throw new GatewayError(404, 'live_video_disabled');
-      if (body.video) await requireConsent('liveVideo');
+      if (body.video) await requireLiveConsent(userId, true);
 
       const previous = active.get(userId);
       if (previous) await finish(previous, automaticUsage(previous, pipeline.now().getTime()) ?? previous.reserved);
@@ -180,8 +191,12 @@ export const liveRoutes: FastifyPluginAsync<LiveDeps> = async (server, { config,
       }
       pendingStarts++;
       try {
+        // Quota/settings reads and a previous session's settlement may have raced revocation.
+        await requireSessionPermission(userId, body.video);
         const hold = await pipeline.reserve(request, [['live_session', 1], ['live', reserved]], day);
         try {
+          // Reservation is asynchronous. Never mint a token using an obsolete grant.
+          await requireSessionPermission(userId, body.video);
           const startedAt = pipeline.now().getTime();
           const expiresAt = startedAt + reserved * 1000;
           const session: Session = { id: randomUUID(), userId, day, limit, reserved, video: body.video, startedAt, lastBeatAt: startedAt, expiresAt };
@@ -197,6 +212,9 @@ export const liveRoutes: FastifyPluginAsync<LiveDeps> = async (server, { config,
             expiresAt: new Date(expiresAt),
             newSessionExpiresAt: new Date(Math.min(expiresAt, startedAt + LIVE_NEW_SESSION_SECONDS * 1000))
           });
+          // A revoke during mint must not expose the newly minted credential to the client.
+          // This cannot revoke an already issued vendor token; the heartbeat closes our session.
+          await requireSessionPermission(userId, body.video);
           const result = respond(LiveSessionResponseSchema, {
             ...minted, sessionId: session.id, maxSeconds: reserved, expiresAt: new Date(expiresAt).toISOString(), heartbeatSeconds
           });
@@ -204,8 +222,9 @@ export const liveRoutes: FastifyPluginAsync<LiveDeps> = async (server, { config,
           active.set(userId, session);
           reply.header('cache-control', 'no-store');
           return result;
-        } catch {
+        } catch (error) {
           await hold.refund();
+          if (isPermissionError(error)) throw error;
           throw unavailable();
         }
       } finally {
@@ -224,9 +243,13 @@ export const liveRoutes: FastifyPluginAsync<LiveDeps> = async (server, { config,
   server.post('/live/session/:id/heartbeat', async (request, reply) => {
     const session = ownSession(requireUserId(request), request.params);
     if (session.result) throw missing();
+    // A failure to verify current permission also fails closed, without extending the call.
+    const allowed = await (async () => (await settings.enabled('liveCall')) &&
+      (!session.video || await settings.enabled('liveVideo')) && await hasLiveConsent(session.userId, session.video))()
+      .catch(() => false);
     const now = pipeline.now().getTime();
     const used = automaticUsage(session, now);
-    if (!(await settings.enabled('liveCall')) || (session.video && !(await settings.enabled('liveVideo')))) {
+    if (!allowed) {
       await finish(session, used ?? clampUsed(session, now - session.startedAt));
       throw missing();
     }
@@ -245,8 +268,14 @@ export const liveRoutes: FastifyPluginAsync<LiveDeps> = async (server, { config,
   });
 
   server.post('/live/words', async (request, reply) => {
-    requireUserId(request);
-    if (live && !(await settings.enabled('liveCall'))) throw new GatewayError(404, 'live_disabled');
+    const userId = requireUserId(request);
+    async function requireWordsPermission() {
+      if (live && !(await settings.enabled('liveCall'))) throw new GatewayError(404, 'live_disabled');
+      // Text captions may be submitted after an audio call ends; require the current live grant,
+      // independent of whether this process has a live provider or a session ticket.
+      await requireLiveConsent(userId);
+    }
+    await requireWordsPermission();
     const body = parseOr400(LiveWordsRequestSchema, request.body, reply);
     if (!body) return reply;
     if (!llm) throw unavailable();
@@ -257,6 +286,8 @@ export const liveRoutes: FastifyPluginAsync<LiveDeps> = async (server, { config,
     let out;
     let candidates;
     try {
+      // A revoke while reserving tokens must prevent the provider call and release the hold.
+      await requireWordsPermission();
       out = await llm.generateJson({
         system: liveWordsPrompt(),
         turns: [{ role: 'user', parts: [{ text: JSON.stringify(body.turns) }] }],
@@ -266,11 +297,15 @@ export const liveRoutes: FastifyPluginAsync<LiveDeps> = async (server, { config,
         accept: (value) => WordsOutput.safeParse(value).success
       });
       candidates = WordsOutput.parse(out.json).newWords;
-    } catch {
+    } catch (error) {
       await hold.refund();
+      if (isPermissionError(error)) throw error;
       throw unavailable();
     }
     if (out.tokens > estimatedTokens) await pipeline.addUsage(request, 'llm', out.tokens - estimatedTokens).catch(() => undefined);
+    // Inference may already have happened if consent changed mid-call; do not return derived
+    // words or provider metadata once consent is withdrawn. Actual spent quota is retained.
+    await requireWordsPermission();
     if (out.provider) reply.header('x-ai-provider', out.provider);
 
     const assistant = body.turns.filter(({ role }) => role === 'assistant');
