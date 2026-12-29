@@ -12,10 +12,11 @@
 
 ## Tiến độ
 - [x] Contracts, migration, Gateway, client API
-- [ ] Web: thẻ nhắc và chấm ở tab Hồ sơ
-- [ ] Quản trị: nút nhắc, lý do, trạng thái
-- [ ] Test Gateway, web, quản trị, e2e chụp ảnh
-- [ ] App React Native (nhánh riêng vào `claude/rn-hoan-thien-20261229`)
+- [x] Web: thẻ nhắc và chấm ở tab Hồ sơ
+- [x] Quản trị: nút nhắc, lý do, trạng thái
+- [x] Test Gateway, web, quản trị, e2e chụp ảnh
+- [x] App React Native (nhánh `claude/rn-nhac-doi-ten-anh-20261229` vào `claude/rn-hoan-thien-20261229`)
+- [ ] CI xanh (PR #551)
 - [ ] Chủ dự án xem ảnh trước khi gộp
 
 ## Lưu ý
