@@ -1,0 +1,137 @@
+# Đặt màn app React Native cạnh màn web: hai job chụp cùng tài khoản thử, cùng tên ảnh, cùng cỡ Pixel 7.
+# Chỉ chạy trên nhánh so màn hình. Ảnh thu nhỏ được in ra nhật ký (máy cloud của Claude không tải được artifact).
+# Dữ liệu thử nằm trong PGlite RAM, không khóa AI, không dữ liệu thật; không chụp màn có mã khôi phục.
+name: So màn hình RN với web
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'apps/mobile/**'
+      - '.github/workflows/so-man-hinh-rn.yml'
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: so-man-hinh-rn-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  TURBO_TELEMETRY_DISABLED: '1'
+  COREPACK_ENABLE_AUTO_PIN: '0'
+
+jobs:
+  web:
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.head_ref, 'claude/rn-giong-web')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Dựng web và Gateway thử
+        env:
+          VITE_GATEWAY_URL: http://localhost:4030
+          VITE_CHAT_ENABLED: 'true'
+          VITE_DILIGENCE_ENABLED: 'true'
+          VITE_FRIEND_CHALLENGES_ENABLED: 'true'
+          VITE_PRIVATE_EVENTS_ENABLED: 'true'
+          VITE_PRIVATE_EVENT_SHARING_ENABLED: 'true'
+          VITE_MAIL_RESET: '1'
+        run: |
+          corepack enable pnpm
+          pnpm install --frozen-lockfile
+          pnpm exec turbo run build --filter=@vietlearning/host-shell... --filter=@vietlearning/gateway... --env-mode=loose
+      - name: Chụp web
+        run: |
+          node apps/mobile/scripts/smoke-gateway.mjs >"$RUNNER_TEMP/gateway.log" 2>&1 &
+          (cd apps/host-shell && npx vite preview --host localhost --port 5173 --strictPort >"$RUNNER_TEMP/vite.log" 2>&1) &
+          for url in http://127.0.0.1:4030/healthz/db http://localhost:5173/; do
+            for ((i = 0; i < 60; i++)); do curl -sf --max-time 2 "$url" >/dev/null && break; sleep 1; done
+            curl -sf --max-time 2 "$url" >/dev/null
+          done
+          SHOT_OUT_DIR="$RUNNER_TEMP/anh" node apps/mobile/scripts/web-shots.mjs
+      - name: In ảnh ra nhật ký
+        if: ${{ !cancelled() }}
+        run: python3 apps/mobile/scripts/in-anh.py "$RUNNER_TEMP/anh"
+
+  app:
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.head_ref, 'claude/rn-giong-web')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      ANDROID_SERIAL: emulator-5554
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Dựng Gateway thử
+        run: |
+          corepack enable pnpm
+          pnpm install --frozen-lockfile
+          pnpm exec turbo run build --filter=@vietlearning/api-client... --filter=@vietlearning/gateway... --filter=@vietlearning/shared... --env-mode=loose
+      - name: Kiểm kiểu
+        working-directory: apps/mobile
+        run: |
+          npm ci
+          npm run typecheck
+      - name: Dựng APK debug x86_64
+        working-directory: apps/mobile/android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug -PreactNativeArchitectures=x86_64 --no-daemon
+      - name: Khởi động Gateway và máy ảo
+        run: |
+          node apps/mobile/scripts/smoke-gateway.mjs >"$RUNNER_TEMP/cutit-rn-gateway.log" 2>&1 &
+          for ((i = 0; i < 60; i++)); do curl -sf --max-time 2 http://127.0.0.1:4030/healthz/db >/dev/null && break; sleep 1; done
+          curl -sf --max-time 2 http://127.0.0.1:4030/healthz/db >/dev/null
+          test -c /dev/kvm
+          if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then
+            sudo chown "$(id -u)" /dev/kvm
+            sudo chmod u+rw /dev/kvm
+          fi
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/so-man-avd"
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          mkdir -p "$ANDROID_AVD_HOME"
+          image='system-images;android-35;google_apis;x86_64'
+          sdkmanager --install emulator "$image" >/dev/null
+          avdmanager create avd --name cutit-so-man --device pixel_7 --package "$image" <<< no
+          emulator -avd cutit-so-man -port 5554 -accel on -gpu software -no-window -no-audio \
+            -no-snapshot -no-boot-anim -camera-back none -camera-front none -no-metrics >"$RUNNER_TEMP/emulator.log" 2>&1 &
+          for ((i = 0; i < 150; i++)); do
+            [[ "$(timeout 5s adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)" == 1 ]] && break
+            sleep 2
+          done
+          timeout 20s adb shell pm path android >/dev/null
+          # Đồng hồ đứng yên và không chuyển động để hai ảnh liên tiếp giống nhau khi hết chỗ cuộn.
+          adb shell settings put global sysui_demo_allowed 1
+          adb shell am broadcast -a com.android.systemui.demo -e command enter >/dev/null
+          adb shell am broadcast -a com.android.systemui.demo -e command clock -e hhmm 0900 >/dev/null
+          adb shell am broadcast -a com.android.systemui.demo -e command notifications -e visible false >/dev/null
+          for key in window_animation_scale transition_animation_scale animator_duration_scale; do adb shell settings put global $key 0; done
+      - name: Chụp app
+        timeout-minutes: 35
+        env:
+          CUTIT_SHOTS: '1'
+        run: node apps/mobile/scripts/emulator-smoke.mjs
+      - name: In ảnh ra nhật ký
+        if: ${{ !cancelled() }}
+        run: python3 apps/mobile/scripts/in-anh.py "$RUNNER_TEMP/cutit-rn-screenshots"
