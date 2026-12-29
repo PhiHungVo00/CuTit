@@ -314,6 +314,9 @@ export function DeleteAccountPage({ onBack, open }: SubRouteProps) {
   );
 }
 
+// Hermes không theo giờ của máy khi thiếu locale: luôn hiện 24 giờ như web.
+const clockTime = (at: Date) => [at.getHours(), at.getMinutes(), at.getSeconds()].map(n => String(n).padStart(2, '0')).join(':');
+
 export function StatusPage({ onBack }: SubRouteProps) {
   const t = pagesMessages.useT();
   const th = helpMessages.useT();
@@ -401,7 +404,7 @@ export function StatusPage({ onBack }: SubRouteProps) {
         })}
         {result ? (
           <Text style={styles.statusNote}>
-            {t('checkedAt', { time: result.at.toLocaleTimeString() })}
+            {t('checkedAt', { time: clockTime(result.at) })}
           </Text>
         ) : (
           <Text style={styles.statusNote}>{th('status')}</Text>

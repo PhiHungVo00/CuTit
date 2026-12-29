@@ -141,7 +141,7 @@ test('Phương ngữ mở ở miền đã chọn; thiếu bản thu đúng miề
   try{
     await show(DialectSubScreen);
     const entry=getDialectEntries().find(e=>node(`dialect-play-${e.id}-south`))!;
-    expect(node(`dialect-play-${entry.id}-south`).props.accessibilityState.selected).toBe(true);
+    expect(node(`dialect-play-${entry.id}-south`)!.props.accessibilityState.selected).toBe(true);
     const missing='Chưa phát được mẫu âm thanh đúng miền. Hãy thử lại sau.';
     expect(output()).not.toContain(missing);
     mockPlaySample.mockImplementationOnce(async(_text,options)=>{options?.onUnavailable?.();return undefined;});
