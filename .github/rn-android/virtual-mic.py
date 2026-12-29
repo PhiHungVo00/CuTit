@@ -79,8 +79,11 @@ def local_listener(text, pid, firewalled=False):
         # ss prints '*' for a dual-stack wildcard socket. Only the disposable runner whose
         # workflow already rejects every non-loopback packet to this port may use it.
         wildcard = address in ('*', '0.0.0.0', '[::]')
-        require(not wildcard or firewalled, 'listener-not-loopback')
+        require(not wildcard or firewalled, 'listener-wildcard-without-firewall')
         addr = ipaddress.ip_address('127.0.0.1' if wildcard else address.strip('[]'))
+        # gRPC binds 127.0.0.1 through a dual-stack socket, which ss prints as ::ffff:127.0.0.1.
+        # Python before 3.13 does not report that mapped address as loopback.
+        addr = getattr(addr, 'ipv4_mapped', None) or addr
         require(addr.is_loopback, 'listener-not-loopback')
         pids = set(re.findall(r'pid=(\d+)', parts[5]))
         require(pids == {str(pid)}, 'listener-owner')
@@ -105,8 +108,9 @@ def listener_summary(text, pid):
         parts = line.split(None, 5)
         if len(parts) == 6 and f'pid={pid},' in parts[5]:
             address, port = parts[3].rsplit(':', 1)
-            loopback = address in ('127.0.0.1', '[::1]')
-            rows.append(f"{port}:{'loopback' if loopback else 'other'}")
+            loopback = address in ('127.0.0.1', '[::1]', '[::ffff:127.0.0.1]')
+            wildcard = address in ('*', '0.0.0.0', '[::]')
+            rows.append(f"{port}:{'loopback' if loopback else 'wildcard' if wildcard else 'other'}")
     return ','.join(sorted(rows)) or 'none'
 
 
@@ -169,9 +173,8 @@ def ci_endpoint():
     require(uid.strip() == b'2000', 'guest-not-normal-shell')
     # Verify the exact owned loopback listener before ever opening its token file.
     listeners = subprocess.check_output(['ss', '-H', '-ltnp', f'sport = :{PORT}'], text=True, timeout=5, stderr=subprocess.DEVNULL)
-    if not listeners.strip():
-        every = subprocess.check_output(['ss', '-H', '-ltnp'], text=True, timeout=5, stderr=subprocess.DEVNULL)
-        print(f'SMOKE_VIRTUAL_MIC emulatorListeners={listener_summary(every, pid)}', flush=True)
+    every = subprocess.check_output(['ss', '-H', '-ltnp'], text=True, timeout=5, stderr=subprocess.DEVNULL)
+    print(f'SMOKE_VIRTUAL_MIC emulatorListeners={listener_summary(every, pid)}', flush=True)
     endpoint = local_listener(listeners, pid, loopback_only_firewall())
     print('SMOKE_VIRTUAL_MIC ownedLoopback=true', flush=True)
     try:
