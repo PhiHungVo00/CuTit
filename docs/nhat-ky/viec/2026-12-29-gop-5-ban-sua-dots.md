@@ -25,9 +25,19 @@
 - CI lượt 52452851536 trên `7afb4ea6` (đủ 5 bản, nền `71f08a29`): `verify` xanh, gồm core, Gateway trên Postgres, E2E admin, landing, pixel-7, android-nho-320; iOS Simulator và CodeQL xanh.
 - `performance` (không chặn) đỏ: phản hồi chạm 300 và 321 ms (trần dưới 300), LCP trang chủ 3928 ms (trần 3800). Lượt 52450521277 trên `main` + chỗ chụp ảnh, chưa có mã của Dots, cũng đỏ với LCP 3922 ms. Máy chạy hai lượt này dựng chậm hơn hẳn lượt xanh cùng ngày. Không nới trần. Đo lại ở lượt sau khi gộp `main` mới.
 - Ảnh trước lấy từ lượt 52450521277, ảnh sau từ lượt 52452851536 (nhật ký job E2E admin và E2E pixel-7).
-- Sau đó gộp `main` mới (#517, #523, #527, #529) vào nhánh, không xung đột; chờ CI của lượt mới.
+- Sau đó gộp `main` mới (#517, #523, #527, #529) vào nhánh, không xung đột. CI trên `311cfb9b`: `verify` xanh, `performance` cũng xanh.
 
 ## Chưa kiểm
 
 - Chưa nghe thử bằng tai trên điện thoại thật. Gateway của E2E không có bản thu nên ảnh Phương ngữ chỉ cho thấy trường hợp thiếu bản thu.
-- Chưa triển khai Gateway, chưa gộp vào `main`.
+- Chưa triển khai Gateway.
+
+## Đã gộp
+
+- 29/12/2026 14:04 (giờ VN): chủ dự án đồng ý, #515 vào `main` thành `22626760`. #493, #501, #505, #507, #509 tự đóng theo. So với `311cfb9b` đã kiểm, `main` lúc gộp chỉ thêm tài liệu và công cụ dựng báo cáo (#530, #531).
+
+## Còn lại và bước tiếp
+
+- Chờ CI của `main` (lượt 52469603319) xanh, rồi workflow "Phát hành" tự đăng web, trang quản trị và APK. Bản đang chạy trước đó là 1.0.79. Không gộp gì khác vào `main` trong lúc này vì sẽ hủy lượt đang chạy.
+- Phát hành xong thì xem bước "Kiểm bản đã đăng" trong nhật ký workflow và ghi số phiên bản vào đây.
+- Chưa cập nhật Gateway: cần chủ dự án đồng ý riêng.
