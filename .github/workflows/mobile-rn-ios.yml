@@ -268,7 +268,7 @@ jobs:
               try {
                 const rows = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
                 if (!Array.isArray(rows)) process.exit(1);
-                const pattern = /^SMOKE_IOS_INPUT (username|password) (begin|end|change|keyboardShow|keyboardHide) first=(true|false) secure=(true|false) nonempty=(true|false) content=(username|newPassword|password|other)$/;
+                const pattern = /^SMOKE_IOS_INPUT (username|password) (begin|end|change|keyboardShow|keyboardHide) first=(true|false) secure=(true|false) nonempty=(true|false) content=(username|newPassword|password|other) step=(none|append|shrink|replaced)$/;
                 const lines = rows.flatMap(row => typeof row?.eventMessage === "string" && pattern.test(row.eventMessage) ? [row.eventMessage] : []);
                 console.log("SMOKE_IOS_INPUT tracePresent=" + (lines.length > 0));
                 for (const line of lines.slice(-300)) console.log(line);
