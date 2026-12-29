@@ -483,6 +483,8 @@ async function openChapterLesson(chapter, lessonTitle) {
   const picker = await scrollToMatch('chọn chương', nodes => nodes.find(node =>
     node.clickable === 'true' && /^Chương \d+\/\d+:/.test(node['content-desc'])));
   await tapNode('chọn chương', picker);
+  // Bảng chương mở có hiệu ứng: vuốt trước khi nó hiện sẽ kéo trôi các chương đầu, mà vòng cuộn chỉ đi xuống.
+  await waitFor('bảng chọn chương', () => ui().some(node => /(?:^|:id\/)home-chapter-/.test(node['resource-id'] || '')), 10_000);
   await tapNode(chapter, await scrollToLabel(chapter));
   if (lessonTitle) {
     await tapNode(lessonTitle, await scrollToLabel(lessonTitle));

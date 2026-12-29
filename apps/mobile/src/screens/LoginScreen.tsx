@@ -46,7 +46,10 @@ import { accountMessages } from '../i18n/account';
 import { learnerFullMessages } from '../i18n/learner';
 import { spotlightMessages } from '../i18n/shell';
 import { useUiLanguage } from '../i18n';
-import { flush, getSyncStatus, pullAndReplace, requestSignOut } from '../sync/syncEngine';
+import {
+  finishRestoredSignIn, flush, getSyncStatus, needsLocalChoice, pullAndReplace, requestSignOut, signInKeepingLocal,
+  type LocalChoice,
+} from '../sync/syncEngine';
 import { theme } from '../theme';
 
 type Tab = 'login' | 'register';
@@ -110,6 +113,8 @@ export function LoginScreen({ initialTab = 'login', open, onBack }: {
   const [suggested, setSuggested] = useState(false);
   const [backupCode, setBackupCode] = useState<string>();
   const [mergeTicket, setMergeTicket] = useState<string>();
+  /** Máy đã có tiến độ của khách: hỏi gộp hay bỏ TRƯỚC khi đăng nhập bằng mật khẩu, như web. */
+  const [localLogin, setLocalLogin] = useState<{ username: string; password: string }>();
   const mergeGuest = useRef<string | undefined>(undefined);
   const [restoreAt, setRestoreAt] = useState<string>();
   const [usernameError, setUsernameError] = useState<string>();
@@ -205,7 +210,7 @@ export function LoginScreen({ initialTab = 'login', open, onBack }: {
         passwordInput.current?.focus();
       } else {
         setError(
-          action === 'login' || action === 'register'
+          action === 'login' || action === 'register' || localLogin
             ? signInError(err)
             : authErrorMessage(err),
         );
@@ -219,7 +224,7 @@ export function LoginScreen({ initialTab = 'login', open, onBack }: {
   const handleGoogleSignIn = () =>
     run('google', async () => {
       const source = await currentUser();
-      const result = await signInWithGoogle();
+      const result = await signInKeepingLocal(() => signInWithGoogle());
       if (result.status === 'needs_merge') {
         const active = await currentUser();
         if (source?.kind !== 'guest' || active?.kind !== 'guest' || active.userId !== source.userId) {
@@ -285,6 +290,25 @@ export function LoginScreen({ initialTab = 'login', open, onBack }: {
     });
   };
 
+  const passwordLogin = async (creds: { username: string; password: string }, choice?: LocalChoice) => {
+    const result = await signInKeepingLocal(() => login(creds.username, creds.password), choice);
+    setLocalLogin(undefined);
+    setPassword('');
+    if (result.restorable) {
+      setRestoreAt(result.restorable.deleteAt);
+      return;
+    }
+    setUser(await currentUser());
+    setNotice(lang === 'en' ? 'Signed in.' : 'Đăng nhập thành công.');
+    scroll.current?.scrollTo({ y: 0, animated: false });
+  };
+
+  const handleLocalChoice = (choice: LocalChoice) => {
+    if (!localLogin) return;
+    const creds = localLogin;
+    return run(choice === 'merge' ? 'merge' : 'discard', () => passwordLogin(creds, choice));
+  };
+
   const submit = () => {
     if (running.current) return;
     setError(undefined);
@@ -304,25 +328,23 @@ export function LoginScreen({ initialTab = 'login', open, onBack }: {
     }
     Keyboard.dismiss();
     return run(tab, async () => {
-      if (isRegister) {
-        const result = await register(name.data, password);
-        setBackupCode(result.backupCode);
-      } else {
-        const result = await login(name.data, password);
-        if (result.restorable) {
-          setPassword('');
-          setRestoreAt(result.restorable.deleteAt);
+      if (!isRegister) {
+        const creds = { username: name.data, password };
+        if (await needsLocalChoice()) {
+          setLocalLogin(creds);
+          scroll.current?.scrollTo({ y: 0, animated: false });
           return;
         }
+        await passwordLogin(creds);
+        return;
       }
+      // Khách được nâng cấp giữ nguyên mã; phiên khách đã mất thì tiến độ máy theo vào tài khoản mới.
+      const result = await signInKeepingLocal(() => register(name.data, password), 'merge');
+      setBackupCode(result.backupCode);
       setUser(await currentUser());
       setPassword('');
       setSuggested(false);
-      setNotice(
-        isRegister
-          ? lang === 'en' ? 'Account created and signed in.' : 'Đã tạo tài khoản và đăng nhập.'
-          : lang === 'en' ? 'Signed in.' : 'Đăng nhập thành công.',
-      );
+      setNotice(lang === 'en' ? 'Account created and signed in.' : 'Đã tạo tài khoản và đăng nhập.');
       scroll.current?.scrollTo({ y: 0, animated: false });
     });
   };
@@ -379,7 +401,7 @@ export function LoginScreen({ initialTab = 'login', open, onBack }: {
       keyboardDismissMode={Platform.OS === 'ios' ? 'on-drag' : 'none'}
       showsVerticalScrollIndicator={false}
     >
-      {mergeTicket ? (
+      {localLogin || mergeTicket ? (
         <>
           <AuthHero title={t('mergeTitle')} />
           <AuthCard>
@@ -387,17 +409,17 @@ export function LoginScreen({ initialTab = 'login', open, onBack }: {
             {error && <AuthMessage error>{error}</AuthMessage>}
             <AuthButton
               primary
-              testID="google-merge-keep"
+              testID={localLogin ? 'local-merge-keep' : 'google-merge-keep'}
               label={busyAction === 'merge' ? t('working') : t('mergeKeep')}
               disabled={isBusy}
-              onPress={() => void handleMergeChoice('merge')}
+              onPress={() => void (localLogin ? handleLocalChoice('merge') : handleMergeChoice('merge'))}
             />
             <Text style={authStyles.caption}>{t('mergeKeepHint')}</Text>
             <AuthButton
-              testID="google-merge-discard"
+              testID={localLogin ? 'local-merge-discard' : 'google-merge-discard'}
               label={busyAction === 'discard' ? t('working') : t('mergeDiscard')}
               disabled={isBusy}
-              onPress={() => void handleMergeChoice('discard_device')}
+              onPress={() => void (localLogin ? handleLocalChoice('replace') : handleMergeChoice('discard_device'))}
             />
             <Text style={authStyles.caption}>{t('mergeDiscardHint')}</Text>
             <AuthButton
@@ -406,6 +428,7 @@ export function LoginScreen({ initialTab = 'login', open, onBack }: {
               onPress={() => {
                 mergeGuest.current = undefined;
                 setMergeTicket(undefined);
+                setLocalLogin(undefined);
                 setError(undefined);
               }}
             />
@@ -419,6 +442,7 @@ export function LoginScreen({ initialTab = 'login', open, onBack }: {
             {error && <AuthMessage error>{error}</AuthMessage>}
             <AuthButton primary label={t('restoreYes')} disabled={isBusy} onPress={() => run('restore', async () => {
               await session.restore();
+              await finishRestoredSignIn();
               setUser(await currentUser());
               setRestoreAt(undefined);
               setNotice(lang === 'en' ? 'Account restored.' : 'Đã khôi phục tài khoản.');
@@ -650,7 +674,7 @@ export function LoginScreen({ initialTab = 'login', open, onBack }: {
           </AuthCard>
         </>
       )}
-      {onBack && !restoreAt && !mergeTicket && <AuthButton label={ts('back')} disabled={isBusy} onPress={onBack} />}
+      {onBack && !restoreAt && !mergeTicket && !localLogin && <AuthButton label={ts('back')} disabled={isBusy} onPress={onBack} />}
     </ScrollView>
   );
 }
