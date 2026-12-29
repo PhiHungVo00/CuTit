@@ -21,7 +21,7 @@ function makeAuth(initial: ChatOwner | null) {
     onUserChange:(cb:(event:UserChange)=>void)=>{listeners.add(cb);return()=>listeners.delete(cb);},
     onBeforeEnd:(cb:()=>Promise<void>)=>{ending.add(cb);return()=>ending.delete(cb);},
   } as unknown as AuthSession;
-  return {auth,switchOwner,getToken,getUserToken,beforeEnd:async()=>{for(const cb of ending) await cb();}};
+  return {auth,switchOwner,setOwnerSilently:(next:ChatOwner|null)=>{owner=next;write();},getToken,getUserToken,beforeEnd:async()=>{for(const cb of ending) await cb();}};
 }
 const tick=()=>Promise.resolve().then(()=>Promise.resolve());
 const A={userId:'owner-a',kind:'account'} as const;
@@ -87,4 +87,60 @@ describe('owner scope uses real identity binding interface, not default tokens',
       expect(f.getUserToken).not.toHaveBeenCalled();
     }finally{close();}
   });
+  it('a genuine first guest created by another same-session feature keeps the empty generation, without implicit guest creation',async()=>{
+    const f=makeAuth(null);const scope=new ChatOwnerScope(f.auth);const close=scope.start();
+    try{
+      await tick();const revision=scope.snapshot().revision;expect(scope.snapshot().owner).toBeNull();
+      f.switchOwner({userId:'external-guest',kind:'guest'},'guest');
+      await tick();await tick();
+      expect(scope.snapshot().owner).toEqual({userId:'external-guest',kind:'guest'});
+      expect(scope.snapshot().revision).toBe(revision);
+      const lease=await scope.acquire(revision);expect(lease.userId).toBe('external-guest');
+      expect(f.getToken).not.toHaveBeenCalled();
+    }finally{close();}
+  });
+  it('non-guest identity on a guest event cannot attach to the old empty generation',async()=>{
+    const f=makeAuth(null);const scope=new ChatOwnerScope(f.auth);const close=scope.start();
+    try{
+      await tick();const revision=scope.snapshot().revision;
+      f.switchOwner(B,'guest');
+      await tick();await tick();
+      expect(scope.snapshot().revision).not.toBe(revision);
+      await expect(scope.acquire(revision)).rejects.toThrow();
+      expect(f.getToken).not.toHaveBeenCalled();
+    }finally{close();}
+  });
+  it('same-session first guest immediately replaced by actual sign-in cannot reuse old blank generation',async()=>{
+    const f=makeAuth(null);const scope=new ChatOwnerScope(f.auth);const close=scope.start();
+    try{
+      await tick();const revision=scope.snapshot().revision;
+      f.switchOwner({userId:'external-guest',kind:'guest'},'guest');
+      f.switchOwner(B,'signed-in');
+      await tick();await tick();
+      expect(scope.snapshot().revision).not.toBe(revision);
+      await expect(scope.acquire(revision)).rejects.toThrow();
+      const lease=await scope.acquire(scope.snapshot().revision);expect(lease.userId).toBe(B.userId);
+    }finally{close();}
+  });
+  it('a new guest event with an already bound owner aborts the old lease and starts another generation',async()=>{
+    const f=makeAuth(A);const scope=new ChatOwnerScope(f.auth);const close=scope.start();
+    try{
+      const old=await scope.acquire(scope.snapshot().revision);
+      f.switchOwner({userId:'external-guest',kind:'guest'},'guest');await tick();
+      expect(old.signal.aborted).toBe(true);expect(scope.snapshot().revision).not.toBe(old.revision);
+      await expect(scope.token(old,new AbortController().signal)()).rejects.toThrow();
+    }finally{close();}
+  });
+
+  it('unobserved identity persisted before a cross-tab event cannot adopt an old unowned draft generation',async()=>{
+    const f=makeAuth(null);const scope=new ChatOwnerScope(f.auth);const close=scope.start();
+    try{
+      await tick();const revision=scope.snapshot().revision;expect(scope.snapshot().ready).toBe(true);
+      f.setOwnerSilently(B);
+      await expect(scope.acquire(revision)).rejects.toThrow();
+      expect(scope.snapshot().revision).not.toBe(revision);
+      expect(f.getToken).not.toHaveBeenCalled();expect(f.getUserToken).not.toHaveBeenCalled();
+    }finally{close();}
+  });
+
 });
