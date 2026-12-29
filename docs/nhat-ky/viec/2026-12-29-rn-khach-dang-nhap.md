@@ -2,7 +2,7 @@
 
 **Lỗi:** học thử (khách) có tiến độ, rồi đăng nhập bằng mật khẩu vào tài khoản có sẵn. Web hỏi "gộp hay chỉ dùng tiến độ của tài khoản"; app RN đăng nhập thẳng, sau đó thấy dữ liệu trên máy là của khách cũ nên báo `sync-owner` và dừng đồng bộ hẳn. Khách chưa học gì cũng kẹt. Google không kẹt ở đường có hộp gộp, nhưng kẹt nếu máy chủ cho vào thẳng.
 
-**Lỗi thứ hai, cùng gốc:** app RN không tự tạo phiên khách khi học, nên người học từ lúc cài rồi **đăng ký** cũng kẹt `sync-owner`, và bấm Đăng xuất không có tác dụng (đợi đồng bộ mãi). Bài iOS ở `1502a210` dừng đúng chỗ này: đăng ký, mở lại app, kiểm phiên đều đạt, rồi đăng xuất không về màn đăng nhập. Nguyên nhân suy từ mã, chờ lượt sau xác nhận.
+**Lỗi thứ hai, cùng gốc:** app RN không tự tạo phiên khách khi học, nên người học từ lúc cài rồi **đăng ký** cũng kẹt `sync-owner`, và bấm Đăng xuất không có tác dụng (đợi đồng bộ mãi). Bài iOS ở `1502a210` dừng đúng chỗ này: đăng ký, mở lại app, kiểm phiên đều đạt, rồi đăng xuất không về màn đăng nhập. Đồng hồ học cộng giây sau 15 giây chạm màn, nên chỉ cần gõ form đăng ký chậm hơn 15 giây là dính; Android gõ nhanh nên không gặp. Suy từ mã, chờ lượt iOS sau xác nhận.
 
 **Đã làm** (`syncEngine.ts`, `LoginScreen.tsx`):
 - Hỏi trước khi đăng nhập, cùng chữ và cùng luật "có tiến độ" với web. Không tính giây học.
