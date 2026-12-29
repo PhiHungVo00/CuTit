@@ -824,12 +824,27 @@ const captureLearning = (initial: LearningFixture) => {
   let applied: LearningFixture | undefined;
   mockLearning.mockResolvedValue(initial);
   mockApplySyncedLearningState.mockImplementationOnce(async updater => {
-    applied = updater(initial) as LearningFixture;
+    applied = updater(await mockLearning()) as LearningFixture;
     mockLearning.mockResolvedValue(applied);
     return applied;
   });
   return () => applied;
 };
+/** Accurate local disk adapter for destructive replacement cases: archive
+ * readback/reset are intentional product gates, not acknowledged no-op mocks. */
+function enableArchiveFixture(){
+  const disk=new Map<string,string>();
+  mockGet.mockImplementation(async(k:string)=>disk.get(k)??null);
+  mockSet.mockImplementation(async(k:string,v:string)=>{disk.set(k,v);});
+  mockResetLearningState.mockImplementation(async()=>{
+    const next=emptyLearning();mockLearning.mockResolvedValue(next);disk.set('cutit_rn_learning_v1',JSON.stringify(next));
+  });
+  mockConsentApply.mockImplementation(async(patch)=>{
+    mockConsentDevice={...mockConsentDevice,...patch};
+    disk.set('cutit_rn_device_settings',JSON.stringify(mockConsentDevice));
+  });
+  return disk;
+}
 const progressResponse = (dailyGoal: 5|10|15|20|null, frozen: string[] = [], goalMet: string[] = [], accepted: string[] = []) => {
   const res = consentResponse([], accepted);
   return {...res,snapshot:{...res.snapshot,dayFlags:{frozen,goalMet},progressState:dailyGoal===null?null:{lessonsDone:0,freezes:1,dailyGoal}}};
@@ -875,6 +890,7 @@ test('progress same owner pulls actual server goal and unions frozen days and sy
   expect(mockRequest.mock.calls[0][1].body.events).toEqual([]);
 });
 test('progress explicit owner replacement takes only destination frozen days and actual daily goal', async () => {
+  enableArchiveFixture();
   mockConsentDevice={...mockConsentDevice,dailyGoal:20};
   const saved=savedOwner('owner-a',[]);
   mockGet.mockResolvedValueOnce(JSON.stringify({
@@ -981,6 +997,7 @@ test('provenance same-owner snapshot retains exact known counts, partial coverag
   expect(mockRequest.mock.calls[0][1].body.events).toEqual([]);
 });
 test.each([true,false])('provenance explicit different owner clears prior local counts and quest dates; incoming history=%s', async (hasHistory) => {
+  enableArchiveFixture();
   const local={...emptyLearning(),lessonsDone:5,lessonsByDay:{'2026-12-24':2,'2026-12-26':3},
     lessonsByDaySince:'2026-12-24',lessonQuestDay:'2026-12-26',reviewedQuestDay:'2026-12-25',advancedQuestDay:'2026-12-26'};
   mockGet.mockResolvedValueOnce(JSON.stringify(savedOwner('owner-a',[])));
@@ -1003,6 +1020,7 @@ test.each([true,false])('provenance explicit different owner clears prior local 
   expect(mockRequest.mock.calls[0][1].body.events).toEqual([]);
 });
 test('provenance failed explicit owner switch never erases the known source ledger', async () => {
+  enableArchiveFixture();
   const local={...emptyLearning(),lessonsDone:3,lessonsByDay:{'2026-12-25':3},lessonQuestDay:'2026-12-25'};
   mockGet.mockResolvedValueOnce(JSON.stringify(savedOwner('owner-a',[])));
   mockLearning.mockResolvedValue(local);
@@ -1027,6 +1045,7 @@ test('provenance previous owner conflict cannot be reopened using a count covera
   expect(await mockLearning()).toMatchObject({lessonsByDaySince:'2026-12-25'});
 });
 test('provenance destination with real study activity but no per-day ledger is unknown, not fabricated zero', async () => {
+  enableArchiveFixture();
   const local={...emptyLearning(),lessonsByDay:{'2026-12-24':2}};
   mockGet.mockResolvedValueOnce(JSON.stringify(savedOwner('owner-a',[])));
   const observed=captureLearning(local);

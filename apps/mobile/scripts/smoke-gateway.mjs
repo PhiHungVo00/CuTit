@@ -24,6 +24,9 @@ const env = {
   TTS_AUDIO_DIR: join(isolated, 'audio'), MEDIA_DIR: join(isolated, 'media'),
   APP_VERSIONS_FILE: versionPath,
   CORS_ORIGIN: 'http://localhost:3000,http://localhost:5173',
+  // All Jest/native smoke synthetic users share this one loopback IP. Keep
+  // production auth limits unchanged; the isolated fixture has its own budget.
+  AUTH_RATE_LIMIT_PER_MINUTE: '100',
   CHAT_ENABLED: 'true', DILIGENCE_ENABLED: 'true', FRIEND_CHALLENGES_ENABLED: 'true',
   PRIVATE_EVENTS_ENABLED: 'true', PRIVATE_EVENT_SHARING_ENABLED: 'true',
   ADMIN_API_ENABLED: 'true', ADMIN_ORIGIN: 'http://localhost:5180',

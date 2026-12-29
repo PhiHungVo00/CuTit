@@ -28,6 +28,7 @@ const snapshot = (userId: string, accepted: string[] = []) => ({
 });
 let mockState = emptyLearning();
 let mockStored = JSON.stringify(original());
+const mockRetentionStorage=new Map<string,string>();
 let mockUser: { userId: string; kind: 'guest' | 'account'; recoveryCode: null; providers: [] } =
   { userId: 'guest-a', kind: 'guest', recoveryCode: null, providers: [] };
 const mockCurrent = jest.fn(async () => mockUser);
@@ -54,13 +55,13 @@ jest.mock('react-native', () => ({
 }));
 jest.mock('react-native-svg', () => ({ __esModule: true, default: 'Svg', Path: 'Path' }));
 jest.mock('@react-native-async-storage/async-storage', () => ({
-  getItem: async (k: string) => k === key ? mockStored : null,
-  setItem: async (k: string, value: string) => { if (k === key) mockStored = value; },
+  getItem: async (k: string) => k === key ? mockStored : mockRetentionStorage.get(k)??null,
+  setItem: async (k: string, value: string) => { if (k === key) mockStored = value; else mockRetentionStorage.set(k,value); },
 }));
 jest.mock('@vietlearning/api-client', () => ({ request: (...args: unknown[]) => mockRequest(...args) }));
 jest.mock('../src/more/deviceSettings', () => ({
   getDeviceSettings: () => device, useDeviceSettings: () => device,
-  readDeviceSettings: async () => device, applySyncedDeviceSettings: async () => {},
+  readDeviceSettings: async () => device, applySyncedDeviceSettings: async (patch:object) => {mockRetentionStorage.set('cutit_rn_device_settings',JSON.stringify({...device,...patch}));},
   subscribeDeviceSettingsChanges: () => () => {},
 }));
 jest.mock('../src/audio/playSample', () => ({
@@ -104,16 +105,7 @@ async function tap(id: string) {
     await new Promise<void>(r => setImmediate(r));
   });
 }
-beforeEach(async () => {
-  jest.clearAllMocks();
-  mockState = emptyLearning();
-  mockStored = JSON.stringify(original());
-  mockUser = { userId: 'guest-a', kind: 'guest', recoveryCode: null, providers: [] };
-  mockCurrent.mockImplementation(async () => mockUser);
-  mockRequest.mockImplementation(async (_path, options) => {
-    await options.getToken();
-    return snapshot(mockUser.userId, options.body.events.map((item: {clientEventId: string}) => item.clientEventId));
-  });
+async function mountGoogleMerge() {
   jest.doMock('react', () => React);
   jest.isolateModules(() => {
     LoginScreen = require('../src/screens/LoginScreen').LoginScreen;
@@ -122,6 +114,21 @@ beforeEach(async () => {
   await act(async () => { renderer = create(<LoginScreen />); await new Promise<void>(r => setImmediate(r)); });
   await tap('login-google');
   expect(renderer!.root.findAllByProps({ testID: 'google-merge-keep' }).length).toBeGreaterThan(0);
+}
+beforeEach(async () => {
+  jest.clearAllMocks();
+  mockState = emptyLearning();
+  mockStored = JSON.stringify(original());
+  mockRetentionStorage.clear();
+  mockReset.mockImplementation(async()=>{mockState=emptyLearning();mockRetentionStorage.set('cutit_rn_learning_v1',JSON.stringify(mockState));});
+  mockUser = { userId: 'guest-a', kind: 'guest', recoveryCode: null, providers: [] };
+  mockCurrent.mockImplementation(async () => mockUser);
+  mockRequest.mockImplementation(async (_path, options) => {
+    await options.getToken();
+    return snapshot(mockUser.userId, options.body.events.map((item: {clientEventId: string}) => item.clientEventId));
+  });
+  await mountGoogleMerge();
+
 });
 afterEach(async () => { await act(async () => { renderer?.unmount(); renderer = undefined; }); sync.stopAccountSync(); });
 
@@ -158,11 +165,25 @@ test('Giữ tiến độ: a different session before merge never uploads old own
 });
 
 test('Giữ tiến độ: failedEvents are still unsent; a successful pull cannot discard them', async () => {
+  // The initial Google action now calls signInKeepingLocal and loads storage.
+  // Seed before a fresh module/screen, matching an actual cold app start.
+  await act(async () => { renderer?.unmount(); renderer = undefined; });
+  sync.stopAccountSync();
   mockStored = JSON.stringify({ ...original(), outbox: [], failedEvents: [event] });
+  await mountGoogleMerge();
+  expect(sync.getSyncStatus()).toMatchObject({ ready: true, pending: 0, failed: 1 });
+  mockRequest.mockClear();
   await tap('google-merge-keep');
+  expect(mockRequest).toHaveBeenCalledTimes(1);
+  expect(mockRequest.mock.calls[0][1].body.events).toEqual([]);
   expect(mockMerge).not.toHaveBeenCalled();
-  expect(JSON.parse(mockStored)).toMatchObject({ owner: 'guest-a', failedEvents: [event] });
+  expect(JSON.parse(mockStored)).toMatchObject({ owner: 'guest-a', outbox: [], failedEvents: [event] });
   expect(renderer!.root.findAllByProps({ testID: 'google-merge-keep' }).length).toBeGreaterThan(0);
+  // The independent locked switch guard must also refuse a caller bypassing the UI.
+  await expect(sync.pullAndReplace(() => mockMerge('synthetic-ticket', 'merge'),
+    { expectedGuestId: 'guest-a', requireFlushed: true })).rejects.toMatchObject({ kind: 'sync-pending' });
+  expect(mockMerge).not.toHaveBeenCalled();
+  expect(JSON.parse(mockStored)).toMatchObject({ owner: 'guest-a', outbox: [], failedEvents: [event] });
 });
 
 test('Giữ tiến độ: local mutation between acknowledged pull and switch lock prevents merge', async () => {
@@ -221,9 +242,19 @@ test('mật khẩu: máy đã có tiến độ thì hỏi trước, chưa đăng
   expect(renderer!.root.findAllByProps({ testID: 'login-status' }).length).toBeGreaterThan(0);
 });
 
-test('mật khẩu: máy chưa có tiến độ thì đăng nhập thẳng, không hỏi', async () => {
+test('mật khẩu: máy chưa có tiến độ và hàng đợi đã ACK thì đăng nhập thẳng, không hỏi', async () => {
+  await expect(sync.flush({pull:true})).resolves.toBe(true);
+  expect(sync.getSyncStatus()).toMatchObject({pending:0,failed:0});
   await passwordLogin();
   expect(renderer!.root.findAllByProps({ testID: 'local-merge-keep' })).toHaveLength(0);
   expect(mockLogin).toHaveBeenCalledTimes(1);
   expect(JSON.parse(mockStored)).toMatchObject({ owner: 'account-b', outbox: [] });
+});
+
+test('mật khẩu: queue-only chưa gửi vẫn phải hỏi, không tự chọn bỏ', async()=>{
+  expect(sync.getSyncStatus()).toMatchObject({pending:1,failed:0});
+  await passwordLogin();
+  expect(mockLogin).not.toHaveBeenCalled();
+  expect(renderer!.root.findAllByProps({testID:'local-merge-keep'}).length).toBeGreaterThan(0);
+  expect(JSON.parse(mockStored)).toMatchObject({owner:'guest-a',outbox:[event]});
 });

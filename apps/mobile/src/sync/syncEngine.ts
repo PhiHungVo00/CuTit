@@ -35,6 +35,7 @@ import { markOwnerLearningCleanup } from '../auth/ownerDeletionCleanup';
 import { clearLocalAccountData } from '../auth/localAccountData';
 import { clearLocalChatHistory } from '../chat/historyStore';
 import { session } from '../auth/session';
+import { retainHandover, readRetainedHandover, validRetentionKey, type RetainedHandover } from './handoverQuarantine';
 import {
   applySyncedLearningState,
   resetLearningState,
@@ -55,6 +56,8 @@ import {
 } from '../more/deviceSettings';
 
 const SYNC_STORAGE_KEY = 'cutit_rn_sync_v1';
+const LEARNING_STORAGE_KEY = 'cutit_rn_learning_v1';
+const DEVICE_STORAGE_KEY = 'cutit_rn_device_settings';
 const BATCH = 200;
 const OUTBOX_MAX = 5000;
 const MAX_UNACKED_BATCH_ATTEMPTS = 3;
@@ -204,7 +207,9 @@ interface Persisted {
  * synced: dữ liệu đã được gộp trên máy chủ, chỉ gửi nốt hàng đợi với đúng mã cũ.
  */
 interface Handover {
-  how: 'upload' | 'replace' | 'synced';
+  how: 'upload' | 'replace' | 'synced' | 'quarantine';
+  /** Exact immutable archive pointer written and verified before credential change. */
+  retained?: string;
   /** Tài khoản đã đăng nhập cho lựa chọn này. Phiên khác thì luôn 'upload' để không mất dữ liệu trên máy. */
   to?: string;
 }
@@ -413,13 +418,104 @@ function pristineLearning(learning: LearningState, device: DeviceSettings): bool
 let heldUser: string | undefined;
 let takeover: Promise<void> | undefined;
 
+function unresolvedLocalQueue():boolean{
+  return rec.outbox.length>0||Boolean(rec.failedEvents?.length)||Boolean(rec.batchUnacked);
+}
+const retentionError=()=>Object.assign(new Error('Local events cannot yet be safely moved'),{kind:'sync-pending'});
+function sameSession(a:SessionUser,b:SessionUser):boolean{
+  return a?.userId===b?.userId&&a?.kind===b?.kind;
+}
+function verifiedSource(user:SessionUser):RetainedHandover['verifiedSource']{
+  return user&&user.userId===rec.owner&&!rec.ownerConflict&&(!rec.ownerKind||rec.ownerKind===user.kind)&&
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(user.userId)?{userId:user.userId,kind:user.kind}:null;
+}
+/** The old disk bytes and latest memory are separate evidence. Only the learner
+ * and sync storage keys are read; no credential/notification/chat stores. */
+async function captureRetention(source:RetainedHandover['verifiedSource']):Promise<string>{
+  await retryLearningSave();
+  await writeQueue;
+  const learning=await waitForLearningHydration();
+  const syncCurrent=JSON.stringify(rec), learningCurrent=JSON.stringify(learning);
+  const device=getDeviceSettings();
+  const deviceCurrent=JSON.stringify(device);
+  // The old draft namespace has no immutable owner. A mixed/legacy snapshot
+  // with unknown draft bytes or unverified learning cannot be deleted as A.
+  if(source&&(!pristineLearning(learning,device)&&
+     (rec.ownerStateFingerprint!==ownerFingerprint(learning,device)||Object.keys(learning.drafts??{}).length)))source=null;
+  const syncDisk=await AsyncStorage.getItem(SYNC_STORAGE_KEY);
+  if(source&&syncDisk!==null){
+    const disk=JSON.parse(syncDisk) as {owner?:unknown;ownerKind?:unknown};
+    if(disk.owner!==source.userId||(disk.ownerKind!==undefined&&disk.ownerKind!==source.kind))source=null;
+  }
+  let learningDisk=await AsyncStorage.getItem(LEARNING_STORAGE_KEY);
+  // Future RN owner-scoped draft envelopes stay in their original store on
+  // public reset. Never duplicate unrelated private envelopes into this archive.
+  if(learningDisk&&Object.hasOwn(JSON.parse(learningDisk),'ownedLessonDrafts'))learningDisk=null;
+  // A non-identical old disk representation is opaque until its ownership is
+  // proven; keep it in UNKNOWN rather than allowing deletion as a known owner.
+  const canonical=(raw:string)=>JSON.stringify(JSON.parse(raw),(_,v)=>v&&typeof v==='object'&&!Array.isArray(v)
+    ?Object.fromEntries(Object.entries(v).sort(([a],[b])=>a<b?-1:a>b?1:0)):v);
+  if(source&&learningDisk!==null&&canonical(learningDisk)!==canonical(learningCurrent))source=null;
+  const key=await retainHandover({version:1,recordedOwner:rec.owner,verifiedSource:source,
+    syncDisk,syncCurrent,learningDisk,learningCurrent,deviceCurrent});
+  if(syncCurrent!==JSON.stringify(rec)||learningCurrent!==JSON.stringify(await waitForLearningHydration())||
+     deviceCurrent!==JSON.stringify(getDeviceSettings()))throw retentionError();
+  return key;
+}
+/** Clear public learner state before importing any target data, even offline.
+ * Readback prevents an acknowledged no-op write from binding A's data to B. */
+async function isolateRetainedLearning(){
+  await resetLearningState();
+  const current=await waitForLearningHydration();
+  const saved=await AsyncStorage.getItem(LEARNING_STORAGE_KEY);
+  if(saved===null)throw retentionError();
+  const disk=JSON.parse(saved) as Record<string,unknown>;
+  const expected={...current} as Record<string,unknown>;
+  if(Object.hasOwn(disk,'ownedLessonDrafts')){
+    delete disk.ownedLessonDrafts;delete disk.drafts;delete expected.drafts;
+  }
+  if(JSON.stringify(disk)!==JSON.stringify(expected))throw retentionError();
+  await applySyncedDeviceSettings({voiceConsent:false,cameraConsent:false,liveConsent:false,liveVideoConsent:false,dailyGoal:10});
+  const raw=await AsyncStorage.getItem(DEVICE_STORAGE_KEY);
+  if(!raw)throw retentionError();
+  const device=JSON.parse(raw) as Record<string,unknown>;
+  if(device.voiceConsent!==false||device.cameraConsent!==false||device.liveConsent!==false||
+     device.liveVideoConsent!==false||device.dailyGoal!==10)throw retentionError();
+}
+
 async function takeOverLocal(user: { userId: string; kind: 'guest' | 'account' }, revision: number): Promise<void> {
   applying = true;
   try {
     const handover = rec.handover!;
-    const how = handover.to === user.userId ? handover.how : 'upload';
+    // A previously interrupted older handover may lack an archive pointer.
+    // Quarantine unresolved queues even in that case; never fall back to upload.
+    const quarantine=handover.how==='quarantine'||unresolvedLocalQueue();
+    const how = quarantine?'quarantine':handover.to === user.userId ? handover.how : 'upload';
+    if(quarantine){
+      const retained=handover.retained?await readRetainedHandover(handover.retained):undefined;
+      if(retained&&retained.recordedOwner!==rec.owner)throw retentionError();
+      // Re-capture latest old bytes after auth latency (e.g. a learner/time edit).
+      // The original pre-auth archive remains immutable. No B owner attribution.
+      const withoutHandover=(raw:string)=>{const parsed=JSON.parse(raw);delete parsed.handover;return JSON.stringify(parsed);};
+      const unchanged=retained&&withoutHandover(retained.syncCurrent)===withoutHandover(JSON.stringify(rec))&&
+        retained.learningCurrent===JSON.stringify(await waitForLearningHydration())&&
+        retained.deviceCurrent===JSON.stringify(getDeviceSettings());
+      // Any edit after auth started may be mixed-owner; preserve it as UNKNOWN,
+      // never attribute the new bytes to the earlier confirmed guest.
+      const key=unchanged?handover.retained!:await captureRetention(null);
+      rec.handover={how:'quarantine',retained:key,to:user.userId};
+      if(!(await save())||await AsyncStorage.getItem(SYNC_STORAGE_KEY)!==JSON.stringify(rec))throw retentionError();
+      const before=await session.info();
+      if(revision!==ownerRevision||before?.userId!==user.userId||before.kind!==user.kind)throw ownerError();
+      await isolateRetainedLearning();
+    }
+    // A permission granted by the former owner is never a decision of the
+    // target owner (including an otherwise authorized progress merge).
+    if(!quarantine&&Object.values(consentsOf(getDeviceSettings())).some(Boolean)){
+      await applySyncedDeviceSettings({voiceConsent:false,cameraConsent:false,liveConsent:false,liveVideoConsent:false});
+    }
     // Dấu dùng băng giữ chuỗi mang mã chủ cũ. Đổi trước khi đổi chủ: tắt app ở giữa thì lần sau làm lại được.
-    if (how !== 'replace') {
+    if (how !== 'replace'&&how!=='quarantine') {
       await applySyncedLearningState(current => current.pendingFreezeSpends?.length ? {
         ...current,
         pendingFreezeSpends: how === 'synced'
@@ -437,7 +533,7 @@ async function takeOverLocal(user: { userId: string; kind: 'guest' | 'account' }
     rec.ownerKind = user.kind;
     rec.ownerConflict = rec.signOut = rec.handover = rec.guestMerged = rec.freshUnowned = undefined;
     rec.ownerStateFingerprint = ownerFingerprint(learning, device);
-    if (how === 'replace') rec.replacePending = true;
+    if (how === 'replace'||how==='quarantine') rec.replacePending = true;
     if (how === 'upload') {
       rec.mergeCounts = true;
       const at = new Date().toISOString();
@@ -445,7 +541,7 @@ async function takeOverLocal(user: { userId: string; kind: 'guest' | 'account' }
         if (DAY_RE.test(day)) pushEvent({ type: 'day.mark', clientEventId: uuid(), at, day, freezeUsed: true });
       }
     }
-    if (!(await save())) {
+    if (!(await save())||(how==='quarantine'&&await AsyncStorage.getItem(SYNC_STORAGE_KEY)!==JSON.stringify(rec))) {
       rec = previous;
       throw Object.assign(new Error('Cannot save new owner'), { kind: 'storage-write' });
     }
@@ -458,6 +554,7 @@ async function confirmedOwner(): Promise<SyncOwner | null> {
   const revision = ownerRevision;
   const user = await session.info();
   if (revision !== ownerRevision) throw ownerError();
+  if(heldUser&&user?.userId===heldUser)return null;
   if (rec.handover) {
     // Dữ liệu trên máy đang chờ chủ mới: chưa có phiên hoặc chưa trả lời khôi phục thì giữ yên, không báo lỗi.
     if (!user || user.userId === heldUser) return null;
@@ -699,8 +796,9 @@ function schedule(ms: number) {
 
 function readHandover(value: unknown): Handover | undefined {
   const h = value as Partial<Handover> | null | undefined;
-  if (h?.how !== 'upload' && h?.how !== 'replace' && h?.how !== 'synced') return undefined;
-  return { how: h.how, to: typeof h.to === 'string' ? h.to : undefined };
+  if (h?.how !== 'upload' && h?.how !== 'replace' && h?.how !== 'synced'&&h?.how!=='quarantine') return undefined;
+  return { how: h.how, to: typeof h.to === 'string' ? h.to : undefined,
+    retained: validRetentionKey(h.retained)?h.retained:undefined };
 }
 
 function loadAll(): Promise<boolean> {
@@ -1590,6 +1688,7 @@ export async function pullAndReplace(
   if (!(await loadAll()) || switching) throw new Error('Cannot switch the local sync account');
   switching = true;
   clearTimeout(timer);
+  let preserveOriginalOnFailure=false;
   try {
     await inflight?.catch(() => undefined);
     let guardedFingerprint: string | undefined;
@@ -1612,7 +1711,28 @@ export async function pullAndReplace(
         }
       }
     }
-    await switchAccount?.();
+    const source=await session.info();
+    const priorHandover=rec.handover;
+    let retained:string|undefined;
+    const localBeforeSwitch=await waitForLearningHydration();
+    if(unresolvedLocalQueue()||(!guard?.requireFlushed&&!pristineLearning(localBeforeSwitch,getDeviceSettings()))){
+      // requireFlushed above must still refuse unresolved queue; only an
+      // explicit replacement can isolate retained data without transferring it.
+      if(guard?.requireFlushed)throw retentionError();
+      retained=await captureRetention(verifiedSource(source)).catch(()=>{
+        preserveOriginalOnFailure=true;lastError='sync-pending';throw retentionError();
+      });
+      if(!sameSession(source,await session.info()))throw ownerError();
+      rec.handover={how:'quarantine',retained};
+      if(!(await save())||await AsyncStorage.getItem(SYNC_STORAGE_KEY)!==JSON.stringify(rec)){
+        rec.handover=priorHandover;preserveOriginalOnFailure=true;lastError='sync-pending';throw retentionError();
+      }
+    }
+    try{await switchAccount?.();}
+    catch(err){
+      if(retained){rec.handover=priorHandover;await save();}
+      throw err;
+    }
     const revision = ownerRevision;
     const user = await session.info();
     const learning = await waitForLearningHydration();
@@ -1624,7 +1744,26 @@ export async function pullAndReplace(
       await markOwnerConflict();
       throw ownerError();
     }
+    if(retained){
+      if(user.userId===rec.owner){
+        // Same owner keeps both active queues. Only real acknowledgments can
+        // remove its unresolved rows; no reset for a same-owner recovery.
+        rec.handover=priorHandover;
+        await save();
+        return;
+      }
+      rec.handover={how:'quarantine',retained,to:user.userId};
+      if(!(await save()))throw retentionError();
+      await takeOverLocal(user,revision);
+      const scope={userId:user.userId,kind:user.kind,revision};
+      try{await replaceFromServer(scope);}
+      catch(err){lastError=(err as {kind?:string})?.kind??'error';backoff=5_000;schedule(backoff);throw err;}
+      lastError=null;return;
+    }
     // Chỉ đường đổi chủ có chủ đích mới được thay chủ. Lưu đích trước khi kéo.
+    if(rec.owner!==user.userId&&Object.values(consentsOf(getDeviceSettings())).some(Boolean)){
+      await applySyncedDeviceSettings({voiceConsent:false,cameraConsent:false,liveConsent:false,liveVideoConsent:false});
+    }
     rec.owner = user.userId;
     rec.ownerKind = user.kind;
     rec.handover = rec.guestMerged = rec.mergeCounts = undefined;
@@ -1651,7 +1790,9 @@ export async function pullAndReplace(
     lastError = null;
   } finally {
     switching = false;
-    save();
+    // A failed pre-auth archive must not even normalize/overwrite the old raw
+    // sync record in finally. Original bytes remain available to that owner.
+    if(!preserveOriginalOnFailure)save();
     notify();
     if (rec.outbox.length) schedule(2000);
   }
@@ -1680,7 +1821,9 @@ const guestOwnsLocal = (user: SessionUser) => rec.owner === null
 export async function needsLocalChoice(): Promise<boolean> {
   if (!(await loadAll()) || mergedElsewhere()) return false;
   const user = await session.info();
-  return guestOwnsLocal(user) && hasProgress(await waitForLearningHydration());
+  const learning=await waitForLearningHydration();
+  return (guestOwnsLocal(user)||rec.owner===null) &&
+    (hasProgress(learning)||unresolvedLocalQueue());
 }
 
 /**
@@ -1694,10 +1837,26 @@ export async function signInKeepingLocal<T extends object>(signIn: () => Promise
     heldUser = user && (result as { restorable?: unknown }).restorable ? user.userId : undefined;
     return user;
   };
-  if (!(await loadAll()) || switching || pausedReason || !guestOwnsLocal(await session.info())) {
-    const result = await signIn();
-    await holdFor(result);
-    return result;
+  if(!(await loadAll()))throw retentionError();
+  const source=await session.info();
+  const unresolvedOrUnknown=()=>unresolvedLocalQueue()||
+    (rec.owner===null&&!rec.freshUnowned&&!pristineLearning(learningForChoice,getDeviceSettings()));
+  let learningForChoice=await waitForLearningHydration();
+  if(switching||pausedReason){
+    if(unresolvedOrUnknown())throw retentionError();
+    const result=await signIn();await holdFor(result);return result;
+  }
+  // For a known current guest with only pending events, an explicit merge
+  // may first genuinely flush exact IDs. A quarantine is still required if
+  // even one unresolved/failed row survives. Never use B's token for this.
+  if(choice==='merge'&&source?.kind==='guest'&&rec.owner===source.userId&&!rec.ownerConflict&&
+    rec.outbox.length&&!rec.failedEvents?.length){
+    await flush({pull:true}).catch(()=>false);
+    if(!sameSession(source,await session.info()))throw ownerError();
+    learningForChoice=await waitForLearningHydration();
+  }
+  if(!guestOwnsLocal(source)&&!unresolvedOrUnknown()){
+    const result=await signIn();await holdFor(result);return result;
   }
   let result: T;
   let moved = false;
@@ -1706,13 +1865,22 @@ export async function signInKeepingLocal<T extends object>(signIn: () => Promise
   try {
     await inflight?.catch(() => undefined);
     await freezeFlight?.catch(() => undefined);
-    const how = choice === 'merge' ? 'upload' : choice ??
-      (mergedElsewhere() ? 'synced' : hasProgress(await waitForLearningHydration()) ? 'upload' : 'replace');
+    if(!sameSession(source,await session.info()))throw ownerError();
+    learningForChoice=await waitForLearningHydration();
+    const quarantine=unresolvedOrUnknown();
+    const how = quarantine?'quarantine':choice === 'merge' ? 'upload' : choice ??
+      (mergedElsewhere() ? 'synced' : hasProgress(learningForChoice) ? 'upload' : 'replace');
     const before = rec.handover;
-    rec.handover = { how };
-    if (!(await save())) {
+    let retained:string|undefined;
+    if(quarantine){
+      // Establish durable original retention before touching credentials.
+      retained=await captureRetention(verifiedSource(source)).catch(()=>{lastError='sync-pending';throw retentionError();});
+      if(!sameSession(source,await session.info()))throw ownerError();
+    }
+    rec.handover = { how, retained };
+    if (!(await save())||(quarantine&&await AsyncStorage.getItem(SYNC_STORAGE_KEY)!==JSON.stringify(rec))) {
       rec.handover = before;
-      throw Object.assign(new Error('Cannot save sign-in choice'), { kind: 'storage-write' });
+      throw quarantine?retentionError():Object.assign(new Error('Cannot save sign-in choice'), { kind: 'storage-write' });
     }
     try {
       result = await signIn();
@@ -1723,8 +1891,12 @@ export async function signInKeepingLocal<T extends object>(signIn: () => Promise
     }
     const user = await holdFor(result);
     moved = Boolean(user && user.userId !== rec.owner);
-    rec.handover = moved ? { how, to: user!.userId } : before;
+    rec.handover = moved ? { how, retained, to: user!.userId } : before;
     await save();
+    // Isolate even when a pending-deletion account has not approved a pull.
+    if(moved&&quarantine&&heldUser===user!.userId){
+      await takeOverLocal(user!,ownerRevision).catch(()=>{lastError='sync-pending';});
+    }
   } finally {
     switching = false;
     notify();
