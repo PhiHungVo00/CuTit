@@ -138,7 +138,7 @@ export function FriendDiscovery({ only, revision = 0, onFriendsChanged }: { only
         <SettingPaper>
           <Text testID="friend-requests-title" accessibilityRole="header" style={styles.title}>{t('requests')}</Text>
           {requests.map(r => (
-            <Person key={r.id} name={r.from.displayName} note={t('wants')}>
+            <Person key={r.id} name={r.from.displayName} note={t('wants')} wide>
               {marks[r.id] === 'accepted' ? (
                 <Text accessibilityLiveRegion="polite" style={styles.note}>{t('accepted')}</Text>
               ) : (
@@ -205,11 +205,12 @@ export function FriendDiscovery({ only, revision = 0, onFriendsChanged }: { only
   );
 }
 
-function Person({ name, note, children }: { name: string; note: string; children: ReactNode }) {
+/** `wide`: hàng có hai nút chữ, máy hẹp thì nút xuống dòng dưới thay vì bóp tên người (như web) */
+function Person({ name, note, wide = false, children }: { name: string; note: string; wide?: boolean; children: ReactNode }) {
   return (
-    <View style={styles.row}>
+    <View style={[styles.row, wide && styles.rowWide]}>
       <AvatarCircle name={name} />
-      <View style={styles.copy}>
+      <View style={[styles.copy, wide && styles.copyWide]}>
         <Text style={styles.name}>{name}</Text>
         <Text style={styles.note}>{note}</Text>
       </View>
@@ -317,9 +318,15 @@ const styles = StyleSheet.create({
     gap: 7,
     paddingVertical: 4,
   },
+  rowWide: {
+    flexWrap: 'wrap',
+  },
   copy: {
     flex: 1,
     minWidth: 0,
+  },
+  copyWide: {
+    flexBasis: 100,
   },
   name: {
     fontFamily: theme.fonts.display,
@@ -346,6 +353,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 8,
     flexShrink: 1,
+    marginLeft: 'auto',
   },
   rowButton: {
     flexDirection: 'row',
