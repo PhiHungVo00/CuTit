@@ -18,7 +18,7 @@ export function FriendsScreen({ api, messagingEnabled, requests, suggestions }: 
   return (
     <CuSocialScreen zone="friends" eyebrow={t('friendsEyebrow')} title={t('friendsScreenTitle')}>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-        <Link to="/ban-be/tim" className={friends === 0 ? 'quiet' : 'cta'} style={{ flex: '1 1 130px' }}>
+        <Link to="/ban-be/tim" className={friends === 0 ? 'quiet' : 'cta'} style={{ flex: '1 1 130px', gap: 8 }}>
           <CuIcon id="add-friend" className="size-5" />
           {t('rowAddFriend')}
         </Link>
