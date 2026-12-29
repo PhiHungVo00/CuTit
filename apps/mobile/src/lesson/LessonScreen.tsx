@@ -35,9 +35,11 @@ import {
   saveLessonDraft,
   useLearningState,
 } from './learningStore';
-import { refKey, resumePending, summarizeSession, type SessionState } from './lessonSession';
+import { refKey, resumePending, type SessionState } from './lessonSession';
 import { SessionRunner, type SessionOutcome } from './SessionRunner';
 import { DAILY_QUEST_PREVIEW } from './DailyQuestReview';
+import { BadgeNotice } from './BadgeNotice';
+import { EarnedMoment, isFirstXpOfDay } from './EarnedMoment';
 
 const cutitWave = require('../assets/cutit/cutit-chao.webp');
 const cutitHappy = require('../assets/cutit/cutit-an-mung.webp');
@@ -46,6 +48,8 @@ const cutitCoach = require('../assets/cutit/cutit-dong-vien.webp');
 interface Finished extends SessionOutcome {
   xp: number;
   freezeEarned: boolean;
+  /** Lần nhận XP đầu tiên trong ngày: có cảnh diều giấy như web. */
+  firstXpToday: boolean;
 }
 
 export interface LessonScreenProps {
@@ -146,6 +150,7 @@ function PendingCard({
           onPress={onLater}
           style={({ pressed }) => [
             styles.quietBtn,
+            styles.finishQuiet,
             pressed && styles.quietPressed,
           ]}
         >
@@ -185,9 +190,9 @@ export function LessonScreen({
       const lesson = findLesson(lessonId)?.lesson;
       if (draft && lesson && Array.isArray(draft.queue) &&
           withTeachCards(lesson).every((ref, slot) => refKey(ref) === draft.queue[slot]?.key)) {
+        // Vào lại bài còn câu nghe/nói thì làm nốt ngay, như web.
         if (draft.done && draft.pending.length) {
-          const summary = summarizeSession(draft);
-          setPaused({ pending: summary.pending, speak: summary.pendingSpeak, state: draft });
+          setResumedState(resumePending(draft));
         } else if (!draft.done && draft.queue[draft.pos]) {
           setResumedState(draft);
         }
@@ -248,9 +253,10 @@ export function LessonScreen({
     const quest = DAILY_QUEST_PREVIEW && unit.reviewed && !isIntroUnit(unit) && !lesson.roleplay
       ? { unitId: unit.id } : undefined;
     const streakBefore = currentStreak();
+    const firstXpToday = isFirstXpOfDay(learning.xpByDay);
     const saved = completeLesson(lessonId, outcome, undefined, quest);
     celebrateFinish(streakBefore);
-    setResult({ ...outcome, ...saved });
+    setResult({ ...outcome, ...saved, firstXpToday });
   };
 
   if (paused) {
@@ -411,6 +417,9 @@ export function LessonScreen({
           ) : null}
         </View>
 
+        {result.firstXpToday && result.xp > 0 ? <EarnedMoment /> : null}
+        <BadgeNotice />
+
         {words.length > 0 ? (
           <View style={styles.sumBlock}>
             <Text style={styles.sumBlockTitle}>{t('summaryWords')}</Text>
@@ -454,7 +463,7 @@ export function LessonScreen({
           <Pressable
             accessibilityRole="button"
             onPress={onBack}
-            style={showNext ? styles.quietWrap : styles.finishBtnFlex}
+            style={showNext ? styles.finishQuiet : styles.finishBtnFlex}
           >
             {({ pressed }) =>
               showNext ? (
@@ -578,6 +587,8 @@ const styles = StyleSheet.create({
     borderRadius: theme.radius.lg,
     padding: 16,
     gap: 12,
+    // Thẻ cuối bài cao hết màn, hai nút nằm dưới đáy như web.
+    flexGrow: 1,
   },
   celebrate: {
     alignItems: 'center',
@@ -697,14 +708,14 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 8,
-    marginTop: 4,
+    marginTop: 'auto',
+  },
+  finishQuiet: {
+    flex: 0.85,
   },
   finishBtnFlex: {
     flex: 1,
     minWidth: 140,
-  },
-  quietWrap: {
-    flexShrink: 0,
   },
   ctaEdge: {
     backgroundColor: theme.colors.btnEdge,
