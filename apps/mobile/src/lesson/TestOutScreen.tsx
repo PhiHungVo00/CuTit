@@ -64,7 +64,7 @@ export function TestOutScreen({ unitId, onBack, onOpen }: {
   const unitTitle = lang === 'en' ? unit.titleEn : unit.title;
   if (phase.kind === 'run') {
     return <SessionRunner refs={unit.testOut} seedKey={phase.draft?.legacySeedKey ?? saveKey} title={unitTitle} pack={unit.id}
-      maxRetries={0} initialState={phase.draft}
+      maxRetries={0} initialState={phase.draft} ranked={{ kind: 'test', target: unit.id }}
       onClose={onBack} onStateChange={draft => {
         if (!draft.done || draft.pending.length) saveLessonDraft(saveKey, draft);
       }}

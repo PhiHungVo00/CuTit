@@ -33,12 +33,14 @@ import {
   answerSession,
   currentEntry,
   isCard,
+  isComplete,
   startSession,
   summarizeSession,
   type HoldKind,
   type SessionState,
 } from './lessonSession';
 import { TraceExerciseView } from './TraceExerciseView';
+import { openLessonProof, type LessonProof, type Ranked, type VerifiedAnswer } from './verifiedProof';
 
 export interface SessionOutcome extends ReturnType<typeof summarizeSession> {
   weakTones: string[];
@@ -67,6 +69,8 @@ export interface SessionRunnerProps {
   review?: boolean;
   maxRetries?: number;
   initialState?: SessionState;
+  /** Bài học hoặc kiểm tra vượt được tính XP xác thực và chuỗi cùng bạn. */
+  ranked?: Ranked;
   onStateChange?: (state: SessionState) => void;
   onClose(): void;
   onFinish(outcome: SessionOutcome, finalState: SessionState): void;
@@ -80,6 +84,7 @@ export function SessionRunner({
   review = false,
   maxRetries,
   initialState,
+  ranked,
   onStateChange,
   onClose,
   onFinish,
@@ -103,6 +108,18 @@ export function SessionRunner({
   const finished = useRef(false);
   const submitted = useRef<number | undefined>(undefined);
   const [pictureListen, setPictureListen] = useState<number>();
+  const firstAnswers = useRef<VerifiedAnswer[]>([...(initialState?.proofAnswers ?? [])]);
+  const proofRun = useRef(initialState?.proofRun);
+  const proof = useRef<LessonProof | undefined>(undefined);
+  const rankedKind = ranked?.kind;
+  const rankedTarget = ranked?.target;
+  useEffect(() => {
+    if (review || !rankedKind || !rankedTarget || !dialect || proof.current) return;
+    proof.current = openLessonProof({
+      ranked: { kind: rankedKind, target: rankedTarget }, dialect, refs, saved: proofRun.current,
+      onRun: run => { proofRun.current = run; },
+    });
+  }, [dialect, rankedKind, rankedTarget, refs, review]);
 
   const entry = currentEntry(state);
 
@@ -141,13 +158,17 @@ export function SessionRunner({
     submitted.current = state.pos;
     stopSample();
     const answered = answerSession(state, r);
-    const next = state.legacyWeakTones === undefined
-      ? answered
-      : { ...answered, legacyWeakTones: [...weakTones.current] };
+    const next: SessionState = {
+      ...answered,
+      ...(state.legacyWeakTones === undefined ? {} : { legacyWeakTones: [...weakTones.current] }),
+      ...(ranked ? { proofAnswers: Array.from(firstAnswers.current, a => a ?? null), proofRun: proofRun.current } : {}),
+    };
     setState(next);
     onStateChange?.(next);
     if (next.done && !finished.current) {
       finished.current = true;
+      // Còn câu để dành thì bài chưa xong: vào lại làm nốt rồi mới nộp.
+      if (isComplete(next)) void proof.current?.finish(firstAnswers.current);
       onFinish(
         { ...summarizeSession(next), weakTones: [...weakTones.current] },
         next,
@@ -163,6 +184,7 @@ export function SessionRunner({
 
   const onDone = (r: ExerciseResult) => {
     if (!entry || !item || r.key !== entry.key || submitted.current === state.pos) return;
+    if (!retry) firstAnswers.current[entry.slot] ??= r.selectedStory ?? r.selected;
     if (isCard(entry.ref) || retry || r.skipped) {
       advance(r);
       return;
@@ -273,6 +295,7 @@ export function SessionRunner({
               pack={pack}
               key={state.pos}
               item={item}
+              xpTone={retry ? undefined : clip => proof.current?.tone(questionSlot, clip)}
               onDone={onDone}
               onSkip={() =>
                 advance({
@@ -312,6 +335,7 @@ export function SessionRunner({
           )}
           {item.kind === 'speak' && (
             <SpeakExerciseView key={state.pos} item={item} pack={pack} onDone={onDone}
+              xpSpeak={retry ? undefined : () => proof.current?.speak(questionSlot)}
               onSkip={why => advance({ key: entry.key, correct: false, skipped: true,
                 hold: why === 'unavailable' ? undefined : 'speak' })} />
           )}
