@@ -147,12 +147,17 @@ export async function createSuggestedRequest(db: Db, fromId: string, toId: strin
 
 /** Lời mời đang chờ gửi tới tôi: chỉ thấy tên hiển thị người gửi (không userId), bỏ người đang chờ xóa */
 export async function listIncomingRequests(db: Db, userId: string): Promise<FriendRequest[]> {
+  // Lời mời cũ còn chờ dù hai người đã kết bạn bằng mã mời
+  const notFriendsYet = sql`not exists (
+    select 1 from ${friendships} f
+    where f.user_a = least(${friendRequests.fromUserId}, ${friendRequests.toUserId}) and f.user_b = greatest(${friendRequests.fromUserId}, ${friendRequests.toUserId})
+  )`;
   const rows = await db
     .select({ id: friendRequests.id, displayName: socialProfiles.displayName, createdAt: friendRequests.createdAt })
     .from(friendRequests)
     .innerJoin(socialProfiles, eq(socialProfiles.userId, friendRequests.fromUserId))
     .innerJoin(users, eq(users.id, friendRequests.fromUserId))
-    .where(and(eq(friendRequests.toUserId, userId), eq(friendRequests.status, 'pending'), sql`${users.deleteAt} is null`))
+    .where(and(eq(friendRequests.toUserId, userId), eq(friendRequests.status, 'pending'), sql`${users.deleteAt} is null`, notFriendsYet))
     .orderBy(desc(friendRequests.createdAt))
     .limit(CHAT_LIMITS.pageMax);
   return rows.map((r) => ({ id: r.id, from: { displayName: r.displayName }, createdAt: r.createdAt.toISOString() }));

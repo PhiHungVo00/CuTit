@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState, type FormEvent } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { request } from '@vietlearning/api-client';
 import {
@@ -52,6 +52,9 @@ type Msg = { kind: 'ok' | 'error'; text: string } | null;
 const cta = 'cta block';
 const quiet = 'quiet block';
 const input = 'field';
+
+/** Có bạn mới từ lời mời, gợi ý hay mã mời: GIỮ TRÙNG TÊN với mfe-social/src/friends/Discovery.tsx */
+const CHANGED = 'becutit:friends-changed';
 
 /** Link mở thẳng màn nhập mã đã điền sẵn. Trong app Android origin là localhost nên dùng địa chỉ app web. */
 const inviteLink = (code: string) => `${location.host === 'localhost' ? 'https://app.becutit.me' : location.origin}/moi/${code}`;
@@ -149,7 +152,7 @@ function Quest({ f, t, busy, pending, messagingEnabled, onGoal, onRemove }: { f:
  * GĐ4c — Bạn học hợp tác (chunk lười, mở từ màn Tiến độ). Không có bảng xếp hạng (D7): mỗi cặp bạn một
  * nhiệm vụ tuần chung “chúng ta”, thành viên luôn theo thứ tự cố định (mình trước).
  */
-export function FriendsPanel({ api = gatewayApi, messagingEnabled = false }: { api?: FriendsApi; messagingEnabled?: boolean }) {
+export function FriendsPanel({ api = gatewayApi, messagingEnabled = false, suggestions }: { api?: FriendsApi; messagingEnabled?: boolean; suggestions?: ReactNode }) {
   const t = useT();
   const lang = useLearner((s) => s.preferences.uiLanguage);
   const [data, setData] = useState<FriendsResponse | null>(null);
@@ -182,12 +185,11 @@ export function FriendsPanel({ api = gatewayApi, messagingEnabled = false }: { a
   useEffect(() => {
     alive.current = true;
     void refresh();
-    // vừa chấp nhận lời mời ở mục phía trên (mfe-social/src/friends/Discovery.tsx, GIỮ TRÙNG TÊN sự kiện)
-    const changed = () => void refresh();
-    window.addEventListener('becutit:friends-changed', changed);
+    const changed = (e: Event) => (e as CustomEvent).detail !== 'panel' && void refresh();
+    window.addEventListener(CHANGED, changed);
     return () => {
       alive.current = false;
-      window.removeEventListener('becutit:friends-changed', changed);
+      window.removeEventListener(CHANGED, changed);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -231,6 +233,7 @@ export function FriendsPanel({ api = gatewayApi, messagingEnabled = false }: { a
     void run('accept', async () => {
       const f = await api.accept(code.trim(), today());
       setCode('');
+      window.dispatchEvent(new CustomEvent(CHANGED, { detail: 'panel' }));
       return { kind: 'ok', text: t('acceptOk', { name: f.displayName }) };
     });
   };
@@ -302,6 +305,7 @@ export function FriendsPanel({ api = gatewayApi, messagingEnabled = false }: { a
           />
         ))
       )}
+      {suggestions}
       {((diligenceEnabled && messagingEnabled) || data.verifiedXpShared) && (
         <Suspense fallback={null}>
           <VerifiedXpPanel name={data.displayName ?? ''} friends={data.friends} enabled={diligenceEnabled && messagingEnabled} />

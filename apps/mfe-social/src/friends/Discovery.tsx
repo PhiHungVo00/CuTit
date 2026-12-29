@@ -8,9 +8,12 @@ import { errCode, isOffline } from '../client/errors';
 import { Notice } from '../ui';
 import { useT } from './discoveryI18n';
 
-/** Danh sách bạn vừa đổi (chấp nhận lời mời, hoặc hai lời mời gặp nhau): mfe-learner nghe để tải lại, GIỮ TRÙNG TÊN. */
+/**
+ * Danh sách bạn vừa đổi. Bên phát ghi tên mình vào `detail` để không tự tải lại (hàng "Đã là bạn" còn đứng đó).
+ * mfe-learner/src/friends/FriendsPanel.tsx phát và nghe cùng sự kiện, GIỮ TRÙNG TÊN.
+ */
 export const FRIENDS_CHANGED_EVENT = 'becutit:friends-changed';
-const changed = () => window.dispatchEvent(new Event(FRIENDS_CHANGED_EVENT));
+export const friendsChanged = (from: object | string) => window.dispatchEvent(new CustomEvent(FRIENDS_CHANGED_EVENT, { detail: from }));
 
 /** Hai lý do tuổi là của Gateway cũ, không còn chặn (Gate.tsx hiểu y vậy) */
 const READY = new Set<SocialMe['ineligible']>([null, 'minor', 'age_unknown']);
@@ -18,12 +21,12 @@ const FIRST = 3;
 type Mark = 'busy' | 'invited' | 'accepted';
 
 /**
- * Lời mời đến + Gợi ý kết bạn, mỗi người một hàng, một lần bấm. Dùng ở tab Bạn bè (`quiet`: lỗi thì ẩn, tab còn nội dung
- * khác) và ở màn Thêm bạn. Không có gì để hiện thì không vẽ thẻ rỗng.
+ * Lời mời đến + Gợi ý kết bạn, mỗi người một hàng, một lần bấm. Màn Thêm bạn hiện cả hai. Tab Bạn bè hiện riêng từng
+ * mục (`only`): lời mời ở trên, gợi ý sau danh sách bạn; ở đó lỗi hay không có gì thì ẩn vì tab còn nội dung khác.
  */
-export function FriendDiscovery({ client, quiet = false }: { client: SocialClient; quiet?: boolean }) {
+export function FriendDiscovery({ client, only }: { client: SocialClient; only?: 'requests' | 'suggestions' }) {
   const t = useT();
-  const [requests, setRequests] = useState<FriendRequest[]>([]);
+  const [requests, setRequests] = useState<FriendRequest[] | null>(null);
   const [people, setPeople] = useState<FriendSuggestion[]>([]);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -31,30 +34,41 @@ export function FriendDiscovery({ client, quiet = false }: { client: SocialClien
   const [all, setAll] = useState(false);
   const [error, setError] = useState('');
   const running = useRef(new Set<string>());
+  /** mỗi lần dùng là một nguồn phát riêng */
+  const [self] = useState(() => ({}));
+  const changed = () => friendsChanged(self);
+
+  useEffect(() => {
+    const reload = (e: Event) => (e as CustomEvent).detail !== self && setAttempt((n) => n + 1);
+    window.addEventListener(FRIENDS_CHANGED_EVENT, reload);
+    return () => window.removeEventListener(FRIENDS_CHANGED_EVENT, reload);
+  }, [self]);
 
   useEffect(() => {
     let alive = true;
     setFailed(false);
     const load = () => {
       if (!alive) return;
-      client.rest.listFriendRequests().then(
-        (r) => alive && setRequests(r.requests),
-        () => alive && setFailed(true)
-      );
+      if (only !== 'suggestions')
+        client.rest.listFriendRequests().then(
+          (r) => alive && (setMarks({}), setRequests(r.requests)),
+          () => alive && setFailed(true)
+        );
       // Gateway cũ chưa có, hoặc chủ app tắt: im lặng, màn vẫn dùng được
-      client.rest.listFriendSuggestions().then(
-        (r) => alive && setPeople(r.suggestions),
-        () => undefined
-      );
+      if (only !== 'requests')
+        client.rest.listFriendSuggestions().then(
+          (r) => alive && setPeople(r.suggestions),
+          () => undefined
+        );
     };
     // Tab Bạn bè mở được cả khi còn là khách hay chưa đặt tên bạn bè: hỏi điều kiện trước, đừng gọi rồi nhận lỗi.
     // Màn Thêm bạn đã qua Gate nên gọi thẳng.
-    if (!quiet) load();
+    if (!only) load();
     else client.rest.me().then((me) => READY.has(me.ineligible) && load(), () => undefined);
     return () => {
       alive = false;
     };
-  }, [client, attempt, quiet]);
+  }, [client, attempt, only]);
 
   /** Khóa riêng từng hàng: chạm hai lần chỉ gửi một, còn hàng khác vẫn bấm được */
   const act = async (id: string, work: () => Promise<void>) => {
@@ -69,7 +83,7 @@ export function FriendDiscovery({ client, quiet = false }: { client: SocialClien
       setMarks(({ [id]: _drop, ...rest }) => rest);
       if (code === 'suggestion_gone' || code === 'request_not_found') {
         setPeople((l) => l.filter((p) => p.id !== id));
-        setRequests((l) => l.filter((r) => r.id !== id));
+        setRequests((l) => l && l.filter((r) => r.id !== id));
         setError(t('err.gone'));
       } else setError(t(code === 'request_limit' ? 'err.request_limit' : isOffline(e) ? 'err.offline' : 'err.other'));
     }
@@ -80,7 +94,7 @@ export function FriendDiscovery({ client, quiet = false }: { client: SocialClien
   const answer = (r: FriendRequest, accept: boolean) =>
     act(r.id, async () => {
       await client.rest.respondFriendRequest(r.id, accept);
-      if (!accept) return setRequests((l) => l.filter((x) => x.id !== r.id));
+      if (!accept) return setRequests((l) => l && l.filter((x) => x.id !== r.id));
       done(r.id, 'accepted');
       changed();
     });
@@ -102,7 +116,7 @@ export function FriendDiscovery({ client, quiet = false }: { client: SocialClien
 
   return (
     <>
-      {failed && !quiet && (
+      {failed && !only && (
         <div className="card stack">
           <Notice tone="error">{t('failed')}</Notice>
           <button type="button" className="quiet block" onClick={() => setAttempt((n) => n + 1)}>
@@ -111,7 +125,8 @@ export function FriendDiscovery({ client, quiet = false }: { client: SocialClien
         </div>
       )}
       {error && <Notice tone="error">{error}</Notice>}
-      {requests.length > 0 && (
+      {!only && !failed && requests?.length === 0 && <p className="note">{t('none')}</p>}
+      {!!requests?.length && (
         <section className="card friend-list" aria-labelledby="friend-requests-title">
           <h2 id="friend-requests-title" className="m-0">{t('requests')}</h2>
           <ul className="rows m-0 list-none p-0">

@@ -43,6 +43,8 @@ test('kết bạn: lời mời đến và người có thể quen', async ({ bro
     await expect(suggestions.getByRole('listitem')).toHaveCount(2);
     await expect(suggestions.getByText('1 bạn chung')).toHaveCount(2);
     await shot(page, '1-tab-ban-be');
+    await suggestions.scrollIntoViewIfNeeded();
+    await shot(page, '1b-goi-y-sau-danh-sach-ban');
 
     // một lần bấm là mời; bên kia thấy ngay ở tab Bạn bè, chấp nhận xong danh sách bạn tự cập nhật
     const namRow = suggestions.getByRole('listitem').filter({ hasText: 'Nam' });
