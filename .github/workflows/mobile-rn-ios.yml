@@ -137,6 +137,32 @@ jobs:
           echo 'Gateway thật chưa sẵn sàng trên localhost:4030.' >&2
           exit 1
 
+      - name: Tắt gợi ý mật khẩu mạnh của Simulator
+        run: |
+          # Simulator không có iCloud Keychain. Khi iOS đang chờ gợi ý mật khẩu mạnh cho ô newPassword,
+          # mỗi phím XCUITest gõ thay cả nội dung ô (log: 42/43 lần đổi là "replaced"), còn ô mật khẩu
+          # đăng nhập cùng mã thì nối đủ 43/43. Chỉ tắt AutoFill của Simulator dùng một lần này;
+          # app vẫn khai newPassword như bản thật.
+          UDID="${IOS_SIMULATOR_UDID:?Thiếu Simulator đã kiểm ở bước preflight}"
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl shutdown "$UDID"
+          DATA="$HOME/Library/Developer/CoreSimulator/Devices/$UDID/data"
+          KEY=':restrictedBool:allowPasswordAutoFill:value'
+          changed=0
+          for plist in \
+            "$DATA/Containers/Shared/SystemGroup/systemgroup.com.apple.configurationprofiles/Library/ConfigurationProfiles/UserSettings.plist" \
+            "$DATA/Library/UserConfigurationProfiles/EffectiveUserSettings.plist" \
+            "$DATA/Library/UserConfigurationProfiles/PublicInfo/PublicEffectiveUserSettings.plist"; do
+            if [[ ! -f "$plist" ]]; then echo "AutoFill: chưa có $(basename "$plist")"; continue; fi
+            /usr/libexec/PlistBuddy -c "Set $KEY false" "$plist" 2>/dev/null ||
+              /usr/libexec/PlistBuddy -c "Add $KEY bool false" "$plist"
+            test "$(/usr/libexec/PlistBuddy -c "Print $KEY" "$plist")" = false
+            changed=$((changed + 1))
+          done
+          echo "SMOKE_IOS_AUTOFILL disabledFiles=$changed"
+          test "$changed" -gt 0
+          xcrun simctl bootstatus "$UDID" -b
+
       - name: Dựng app React Native và chạy đăng ký/đăng nhập thật
         working-directory: apps/mobile/ios
         run: |
@@ -268,7 +294,7 @@ jobs:
               try {
                 const rows = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
                 if (!Array.isArray(rows)) process.exit(1);
-                const pattern = /^SMOKE_IOS_INPUT (username|password) (begin|end|change|keyboardShow|keyboardHide) first=(true|false) secure=(true|false) nonempty=(true|false) content=(username|newPassword|password|other)$/;
+                const pattern = /^SMOKE_IOS_INPUT (username|password) (begin|end|change|keyboardShow|keyboardHide) first=(true|false) secure=(true|false) nonempty=(true|false) content=(username|newPassword|password|other) step=(none|append|shrink|replaced)$/;
                 const lines = rows.flatMap(row => typeof row?.eventMessage === "string" && pattern.test(row.eventMessage) ? [row.eventMessage] : []);
                 console.log("SMOKE_IOS_INPUT tracePresent=" + (lines.length > 0));
                 for (const line of lines.slice(-300)) console.log(line);
