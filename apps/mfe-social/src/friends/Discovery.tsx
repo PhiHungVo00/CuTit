@@ -159,7 +159,7 @@ export function FriendDiscovery({ client, only }: { client: SocialClient; only?:
                   <span role="status" className="caption">{t(marks[p.id] === 'accepted' ? 'accepted' : 'invited')}</span>
                 ) : (
                   <>
-                    <button type="button" className="quiet" aria-describedby={`p-${p.id}`} disabled={marks[p.id] === 'busy'} onClick={() => void invite(p)}>
+                    <button type="button" className="quiet" style={{ gap: 6 }} aria-describedby={`p-${p.id}`} disabled={marks[p.id] === 'busy'} onClick={() => void invite(p)}>
                       <CuIcon id="people" />
                       {marks[p.id] === 'busy' ? t('working') : t('invite')}
                     </button>
