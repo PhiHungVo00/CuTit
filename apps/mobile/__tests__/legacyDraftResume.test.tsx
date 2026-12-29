@@ -5,6 +5,7 @@ const mockRecord=jest.fn();
 jest.mock('../src/lesson/learningStore',()=>({
   loadLessonDraft:(key:string)=>mockLoad(key),saveLessonDraft:(...args:unknown[])=>mockSave(...args),
   finishTestOut:(...args:unknown[])=>mockFinishTest(...args),recordLearningAttempt:(...args:unknown[])=>mockRecord(...args),
+  useLearningState:()=>({xpByDay:{}}),
 }));
 jest.mock('../src/audio/playSample',()=>({
   getSpeechPreferences:async()=>({dialect:'north'}),stopSample:jest.fn(),
@@ -24,6 +25,8 @@ jest.mock('../src/lesson/TraceExerciseView',()=>({TraceExerciseView:'TraceExerci
 const mockProof={speak:jest.fn(),tone:jest.fn(),finish:jest.fn(async()=>undefined)};
 const mockOpenProof=jest.fn((_options:{saved?:unknown;onRun(run:unknown):void})=>mockProof);
 jest.mock('../src/lesson/verifiedProof',()=>({openLessonProof:(options:{onRun(run:unknown):void})=>mockOpenProof(options)}));
+jest.mock('../src/lesson/EarnedMoment',()=>({EarnedMoment:'EarnedMoment',isFirstXpOfDay:()=>false}));
+jest.mock('../src/lesson/BadgeNotice',()=>({BadgeNotice:'BadgeNotice'}));
 jest.mock('../src/ui/CuIcon',()=>({CuIcon:'CuIcon'}));
 jest.mock('react-native-svg',()=>({__esModule:true,default:'Svg',Defs:'Defs',LinearGradient:'LinearGradient',Rect:'Rect',Stop:'Stop'}));
 
