@@ -1,6 +1,7 @@
-import { Alert, NativeModules, PermissionsAndroid, Platform } from 'react-native';
+import { NativeModules, PermissionsAndroid, Platform } from 'react-native';
 import { defineMessages } from '../i18n';
 import { getDeviceSettings, updateDeviceSettings } from '../more/deviceSettings';
+import { appAlert } from '../ui/appAlert';
 import type { ChatImage } from './useConversation';
 
 // Nguồn: apps/mfe-vision/src/i18n.ts
@@ -82,10 +83,15 @@ export async function pickStudyPhoto(camera: boolean, signal?: AbortSignal): Pro
   if (!getDeviceSettings().cameraConsent) {
     const { t } = studyPhotoMessages;
     const agreed = await new Promise<boolean>(resolve => {
-      Alert.alert(t('consentTitle'), t('consentShort'), [
+      appAlert(t('consentTitle'), t('consentShort'), [
         { text: t('consentNo'), style: 'cancel', onPress: () => resolve(false) },
         { text: t('consentAgree'), onPress: () => resolve(true) },
-      ], { cancelable: true, onDismiss: () => resolve(false) });
+      ], {
+        cancelable: true,
+        onDismiss: () => resolve(false),
+        details: { label: t('consentDetails'), text: t('consentBody') },
+        link: { label: t('privacyPolicy'), route: '/quyen-rieng-tu' },
+      });
     });
     if (!agreed || signal?.aborted) return null;
     await updateDeviceSettings({ cameraConsent: true });

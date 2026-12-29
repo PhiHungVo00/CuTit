@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { Alert, Platform } from 'react-native';
+import { Platform } from 'react-native';
+import { appAlert } from '../ui/appAlert';
 import { GatewayRequestError } from '@vietlearning/api-client';
 import { usePcmRecorder } from '../record/usePcmRecorder';
 import { transcribe } from './chatGateway';
@@ -87,7 +88,7 @@ export function useChatVoice(onTranscript: (text: string) => void) {
       void start();
       return;
     }
-    Alert.alert(
+    appAlert(
       t('voicePrivacyTitle'),
       t('voicePrivacyShort'),
       [
@@ -100,6 +101,12 @@ export function useChatVoice(onTranscript: (text: string) => void) {
           },
         },
       ],
+      {
+        cancelable: true,
+        lockIcon: true,
+        details: { label: t('consentDetails'), text: t('voicePrivacy') },
+        link: { label: t('privacyPolicy'), route: '/quyen-rieng-tu' },
+      },
     );
   }
 

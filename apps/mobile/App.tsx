@@ -69,6 +69,7 @@ import { socialCallMessages } from './src/i18n/social';
 import { spotlightMessages } from './src/i18n/shell';
 import { useUiLanguage } from './src/i18n';
 import { theme } from './src/theme';
+import { AppAlertHost } from './src/ui/AppAlertHost';
 
 const WELCOME_KEY = 'cutit_rn_welcome_seen';
 const LEGACY_ROUTES: Record<string, string> = {
@@ -658,6 +659,7 @@ function AppContent() {
         }
       />
     </Modal>}
+    <AppAlertHost open={route => { setPhotoStudy(false); openRoute(route); }} />
   </>;
 }
 
