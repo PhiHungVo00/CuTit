@@ -1125,6 +1125,18 @@ const checks = [
       await tapLabel('Học từ trong ảnh');
       await waitFor('Camera từ vựng', () => findLabel(ui(), 'Camera từ vựng'), 10_000);
     });
+    await captureStep('68-chon-chuong', async () => {
+      await home();
+      await tapNode('chọn chương', await scrollToMatch('chọn chương', nodes => nodes.find(node =>
+        node.clickable === 'true' && /^Chương \d+\/\d+:/.test(node['content-desc']))));
+      await waitFor('bảng chọn chương', () => ui().some(node => /(?:^|:id\/)home-chapter-/.test(node['resource-id'] || '')), 10_000);
+    });
+    await captureStep('69-lich-su-chat', async () => {
+      await home();
+      await tap('tab-cutit');
+      await tapNode('lịch sử trò chuyện', await waitFor('nút lịch sử', () =>
+        ui().find(node => node.clickable === 'true' && /lịch sử/i.test(node['content-desc']))));
+    });
     await captureStep('48-xoa-tai-khoan-huong-dan', async () => {
       await openSettings();
       await tapNode('Tài khoản', await scrollToId('settings-row-tai-khoan'));
