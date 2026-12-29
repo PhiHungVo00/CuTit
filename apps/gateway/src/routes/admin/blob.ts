@@ -1,4 +1,4 @@
-import type { FastifyPluginAsync } from 'fastify';
+import type { FastifyPluginAsync, FastifyReply } from 'fastify';
 import { and, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { AdminErrorCode } from '@vietlearning/contracts/api';
@@ -10,6 +10,7 @@ import type { BlobUrlSigner } from '../../services/admin/signedUrl.js';
 const UUID_RE = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
 const KEY_RE = new RegExp(`^feedback/${UUID_RE}/${UUID_RE}\\.(webp|jpg|jpeg|png|mp4|webm|mov)$`);
 const CHAT_KEY_RE = new RegExp(`^chat/${UUID_RE}/${UUID_RE}\\.(webp|jpg|jpeg|png|webm|ogg|m4a|mp4)$`);
+const AVATAR_KEY_RE = new RegExp(`^avatar/${UUID_RE}\\.(webp|jpg)$`);
 const EXT: Record<string, string> = { 'audio/webm': 'webm', 'audio/ogg': 'ogg', 'audio/mp4': 'm4a', 'image/webp': 'webp', 'image/jpeg': 'jpg', 'image/png': 'png', 'video/mp4': 'mp4', 'video/webm': 'webm', 'video/quicktime': 'mov' };
 const Query = z.object({ k: z.string().max(300), exp: z.string().max(16), sig: z.string().max(100) });
 
@@ -32,6 +33,15 @@ function parseRange(header: string | undefined, size: number): Parsed {
   return { start, end };
 }
 
+const safeHeaders = (reply: FastifyReply, contentType: string): FastifyReply =>
+  reply
+    .header('content-type', contentType)
+    .header('x-content-type-options', 'nosniff')
+    .header('content-disposition', `attachment; filename="tep-dinh-kem.${EXT[contentType] ?? 'bin'}"`)
+    .header('content-security-policy', "default-src 'none'; sandbox")
+    .header('cross-origin-resource-policy', 'cross-origin')
+    .header('cache-control', 'private, no-store');
+
 /**
  * `GET /admin/v1/blob?k&exp&sig` — NGOÀI requireAdmin: chữ ký HMAC (5 phút) là xác thực. Thẻ <img>/<video> của trang quản trị
  * (nguồn khác) không gửi được Bearer, nên phải đặt `Cross-Origin-Resource-Policy: cross-origin`.
@@ -47,6 +57,11 @@ export const adminBlobRoutes: FastifyPluginAsync<RouteDeps & { signer: BlobUrlSi
     if (!q.success || !signer.verifyBlobUrl(q.data.k, q.data.exp, q.data.sig)) return reply.status(403).send({ error: AdminErrorCode.forbidden });
     const key = q.data.k;
     const isChat = CHAT_KEY_RE.test(key);
+    if (AVATAR_KEY_RE.test(key)) {
+      const got = await blob.get(key);
+      if (!got) return reply.status(404).send({ error: 'not_found' });
+      return safeHeaders(reply, key.endsWith('.jpg') ? 'image/jpeg' : 'image/webp').status(200).header('content-length', String(got.bytes)).send(got.stream);
+    }
     if (!KEY_RE.test(key) && !isChat) return reply.status(404).send({ error: 'not_found' });
     const d = await db.get();
     // Tệp chat: CHỈ tệp đang được báo cáo ghim (bằng chứng) mới phục vụ qua đường quản trị
@@ -61,14 +76,7 @@ export const adminBlobRoutes: FastifyPluginAsync<RouteDeps & { signer: BlobUrlSi
     const got = await blob.get(key, range === 'ignore' ? undefined : range);
     if (!got) return reply.status(404).send({ error: 'not_found' });
 
-    reply
-      .header('content-type', f.contentType)
-      .header('x-content-type-options', 'nosniff')
-      .header('content-disposition', `attachment; filename="tep-dinh-kem.${EXT[f.contentType] ?? 'bin'}"`)
-      .header('content-security-policy', "default-src 'none'; sandbox")
-      .header('cross-origin-resource-policy', 'cross-origin')
-      .header('accept-ranges', 'bytes')
-      .header('cache-control', 'private, no-store');
+    safeHeaders(reply, f.contentType).header('accept-ranges', 'bytes');
     if (range === 'ignore') return reply.status(200).header('content-length', String(got.bytes)).send(got.stream);
     return reply
       .status(206)

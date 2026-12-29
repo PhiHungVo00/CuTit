@@ -57,7 +57,7 @@ Không thu thập: tên thật, email, số điện thoại, giấy tờ, vị t
 
 | # | Dữ liệu | Bảng / nơi lưu | Mục đích | Cơ sở xử lý | Thời gian lưu |
 |---|---|---|---|---|---|
-| 1 | Mã người dùng ngẫu nhiên (UUID); băm mã khôi phục; băm refresh token | `users`, `refresh_tokens` | Đăng nhập, khôi phục trên máy khác | Cung cấp dịch vụ người dùng yêu cầu | Tới khi xóa tài khoản; refresh token hết hạn 90 ngày không dùng |
+| 1 | Mã người dùng ngẫu nhiên (UUID); băm mã khôi phục; băm refresh token, kèm loại app và số bản dựng đang dùng | `users`, `refresh_tokens` | Đăng nhập, khôi phục trên máy khác; đếm bản app cũ trước khi buộc cập nhật | Cung cấp dịch vụ người dùng yêu cầu | Tới khi xóa tài khoản; refresh token hết hạn 90 ngày không dùng |
 | 2 | Hồ sơ học (trình độ, mục tiêu, ngôn ngữ mẹ đẻ, phương ngữ), tùy chỉnh | `users`, `preferences` | Cá nhân hóa lộ trình, giọng đọc | như trên | Tới khi xóa tài khoản |
 | 3 | Thẻ ôn SM-2, lượt làm bài, giây học & XP theo ngày, tiến độ bài, huy hiệu, sổ chống trùng đồng bộ | `srs_cards`, `attempts`, `daily_activity`, `xp_events`, `lesson_progress`, `learner_progress`, `achievements`, `sync_events` | Lặp lại ngắt quãng, thống kê cho chính người học, đồng bộ nhiều máy | như trên | Tới khi xóa tài khoản |
 | 4 | Tên hiển thị tự đặt, mã mời (có hạn), quan hệ bạn học, mục tiêu chung | `social_profiles`, `friend_invites`, `friendships`, `friend_suggestion_dismissals` (người đã bỏ qua trong Gợi ý) | Tính năng bạn học (người dùng tự bật) | như trên | Tới khi hủy kết bạn/xóa tài khoản; mã mời tới khi hết hạn |
