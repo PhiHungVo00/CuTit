@@ -19,11 +19,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: goc, args: '2 0 0' }
-          - { name: bon-nhan, args: '4 0 0' }
-          - { name: khoi-dong-lai-hal, args: '2 1 0' }
-          - { name: bon-nhan-khoi-dong-lai, args: '4 1 0' }
-          - { name: cho-may-ranh, args: '2 0 120' }
+          - { name: goc-1, args: '2 0 0' }
+          - { name: goc-2, args: '2 0 0' }
+          - { name: bien-qemu-1, args: '2 0 0', qemu: 1 }
+          - { name: bien-qemu-2, args: '2 0 0', qemu: 1 }
     steps:
       - uses: actions/checkout@v6
         with:
@@ -47,4 +46,8 @@ jobs:
           gh run download 52449307772 --repo "$GITHUB_REPOSITORY" -n cutit-rn-debug-x86_64 -D "$dir"
           ls -l "$dir"
       - name: Khởi động và đo
-        run: bash .github/rn-android/thu-mic.sh ${{ matrix.args }}
+        env:
+          QEMU_ENV: ${{ matrix.qemu }}
+        run: |
+          if [[ "$QEMU_ENV" == 1 ]]; then export QEMU_AUDIO_DRV=pa QEMU_PA_SINK=cutit-playback QEMU_PA_SOURCE=cutit.monitor; fi
+          bash .github/rn-android/thu-mic.sh ${{ matrix.args }}
