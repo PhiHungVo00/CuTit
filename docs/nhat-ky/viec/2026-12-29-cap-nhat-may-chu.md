@@ -14,6 +14,7 @@ Quy tắc: repo công khai, không chép khóa, mật khẩu, chuỗi kết nố
 |---|---|
 | Mới | tag `thu-ha-tang-19-debb4b11`, main `debb4b11`, có ghép #119 (không xung đột mã) |
 | Lấy ở | lượt "Đóng gói Gateway" `52479001651`, artifact `gateway-thu-ha-tang-19-debb4b11` (giữ 14 ngày) |
+| Mã băm | sha256 `d03c5f9f1305c7f09a2935b7602e6f36744273202d910f71fd4346626101355b`; đóng gói đã đạt lúc 15:22 |
 | Đang chạy | có lẽ `thu-ha-tang-18-90aacc7f`, suy từ gói đóng gần nhất. **Xác nhận bằng bước 1** |
 
 - Cơ sở dữ liệu (nhánh Neon `thu-ha-tang`) đang có 33 migration, mã mới có 34.
@@ -59,7 +60,7 @@ sudo cp -p /etc/becutit/gateway.env /etc/becutit/gateway.env.truoc-thu19-$T
 ```
 
 - c) Thêm một tệp `pg_dump` (định dạng custom) để trên máy chủ như lượt 27/12, quyền `600`, rồi `pg_restore --list <tệp>` phải đọc hết được và có đủ các bảng. Dùng host Neon trực tiếp, không phải `-pooler`, và đừng để chuỗi kết nối hiện ra màn hình.
-- d) Nên có thêm: snapshot Neon của nhánh `thu-ha-tang`. Phiên đám mây sẽ tạo và ghi vào mục "Kết quả" nếu làm được. Neon đã đủ 10 nhánh nên không tạo thêm nhánh.
+- d) Ghi lại giờ UTC ngay trước khi cài. Neon giữ lịch sử 6 giờ, nên trong 6 giờ đầu khôi phục được nhánh `thu-ha-tang` về đúng mốc này. Không dựa vào nhánh hay snapshot: đã đủ 10 nhánh, và gói miễn phí không cho chụp snapshot nhánh con (đã thử 15:25).
 - a, b hoặc c hỏng thì **dừng**, không cài.
 
 ## 3. Cài
