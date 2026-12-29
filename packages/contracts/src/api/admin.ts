@@ -496,6 +496,8 @@ export type AdminMetrics = z.infer<typeof AdminMetricsSchema>;
 /** Chi tiết (quản trị): như MyFeedback nhưng thêm ngữ cảnh, tệp có id để xin URL ký; KHÔNG email, chỉ mã người dùng rút gọn */
 export const AdminFeedbackDetailSchema = MyFeedbackSchema.omit({ files: true, unread: true }).extend({
   context: FeedbackContextSchema,
+  /** App đã gửi góp ý, máy chủ ghi theo header; null = app cũ không gửi. Gateway cũ không có trường này */
+  appChannel: GatewayAppChannelSchema.nullable().optional(),
   userIdShort: z.string().min(1).max(16),
   accountPendingDeletion: z.boolean(),
   doneAt: IsoDate.nullable(),
