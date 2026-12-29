@@ -1,5 +1,6 @@
-import { useState, type ComponentRef, type ReactNode, type Ref } from 'react';
+import { useRef, useState, type ComponentRef, type ReactNode, type Ref } from 'react';
 import {
+  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -96,6 +97,45 @@ type FieldProps = TextInputProps & {
   trailing?: ReactNode;
 };
 
+/**
+ * iOS: ô có `value` bị ghi đè bằng chữ cũ khi JS vẽ lại chậm hơn tay gõ, nên mất ký tự
+ * (XCUITest gõ 43 ký tự, ô báo đủ 43 lần đổi nhưng chỉ còn một phần). Ô tự giữ chữ;
+ * chỉ dựng lại khi màn chủ động đặt giá trị khác (gợi ý mật khẩu, xóa sau khi gửi).
+ */
+function AuthTextInput({
+  inputRef,
+  value,
+  onChangeText,
+  ...props
+}: TextInputProps & { inputRef?: Ref<ComponentRef<typeof TextInput>> }) {
+  const typed = useRef<string[]>([value ?? '']);
+  const mount = useRef({ epoch: 0, text: value ?? '' });
+  if (Platform.OS !== 'ios' || value === undefined) {
+    return <TextInput ref={inputRef} value={value} onChangeText={onChangeText} {...props} />;
+  }
+  // Các giá trị màn trả về muộn vẫn là chữ người dùng đã gõ, không phải lệnh đặt lại.
+  const echo = typed.current.lastIndexOf(value);
+  if (echo >= 0) {
+    typed.current = typed.current.slice(echo);
+  } else {
+    typed.current = [value];
+    mount.current = { epoch: mount.current.epoch + 1, text: value };
+  }
+  return (
+    <TextInput
+      key={mount.current.epoch}
+      ref={inputRef}
+      // Giữ nguyên suốt đời ô: đổi defaultValue theo từng phím sẽ ghi đè y như `value`.
+      defaultValue={mount.current.text}
+      onChangeText={text => {
+        typed.current.push(text);
+        onChangeText?.(text);
+      }}
+      {...props}
+    />
+  );
+}
+
 export function AuthField({
   label,
   inputRef,
@@ -110,8 +150,8 @@ export function AuthField({
     <View style={styles.field}>
       <Text style={styles.label}>{label}</Text>
       <View style={styles.row}>
-        <TextInput
-          ref={inputRef}
+        <AuthTextInput
+          inputRef={inputRef}
           accessibilityLabel={label}
           autoCapitalize="none"
           autoCorrect={false}

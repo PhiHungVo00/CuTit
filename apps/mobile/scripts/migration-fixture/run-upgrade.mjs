@@ -33,17 +33,19 @@ function verifiedFixtureSigner(sign){
 }
 function apkMeta(path){
   const badging=cmd(aapt,['dump','badging',path]);
-  const pkg=/^package: name='([^']+)' versionCode='(\d+)'/m.exec(badging);
+  // APK instrumentation do Android Gradle dựng không khai versionCode (aapt in chuỗi rỗng).
+  // Vẫn đọc được package để kiểm; app cũ/mới bắt buộc có versionCode ở guard bên dưới.
+  const pkg=/^package: name='([^']+)' versionCode='(\d*)'/m.exec(badging);
   // execFileSync also refuses nonzero signature verification before parsing its output.
   const sign=cmd(apksigner,['verify','--verbose','--print-certs',path]);
   if(!pkg)throw Error('Invalid fixture APK metadata/signature');
-  return {id:pkg[1],version:Number(pkg[2]),cert:verifiedFixtureSigner(sign)};
+  return {id:pkg[1],version:pkg[2]===''?null:Number(pkg[2]),cert:verifiedFixtureSigner(sign)};
 }
 const old=apkMeta(oldApk),next=apkMeta(newApk),test=apkMeta(testApk);
 const expectedFixtureCert=(process.env.CUTIT_FIXTURE_CERT_SHA256??'').trim().toLowerCase();
 const publicProductionCert=(process.env.CUTIT_PRODUCTION_CERT_SHA256??'').trim().toLowerCase();
 if(!/^[a-f0-9]{64}$/.test(expectedFixtureCert)||!/^[a-f0-9]{64}$/.test(publicProductionCert)||expectedFixtureCert===publicProductionCert)throw Error('Expected isolated ephemeral fixture certificate required');
-if(old.id!==FIXTURE||next.id!==FIXTURE||test.id!==TEST||old.version>=next.version||old.cert!==expectedFixtureCert||next.cert!==expectedFixtureCert||test.cert!==expectedFixtureCert)throw Error('Fixture package/certificate/version guard failed');
+if(old.id!==FIXTURE||next.id!==FIXTURE||test.id!==TEST||!Number.isSafeInteger(old.version)||!Number.isSafeInteger(next.version)||old.version>=next.version||old.cert!==expectedFixtureCert||next.cert!==expectedFixtureCert||test.cert!==expectedFixtureCert)throw Error('Fixture package/certificate/version guard failed');
 function verifyAvd(){if(adb('emu','avd','name').split(/\r?\n/)[0].trim()!==AVD)throw Error('Wrong disposable AVD');}
 verifyAvd();
 // No external traffic. Both fixture APKs are built with synthetic-only URLs/assets, and this AVD

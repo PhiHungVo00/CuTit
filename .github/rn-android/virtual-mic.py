@@ -69,20 +69,45 @@ def parse_discovery(text, expected_avd):
     return token
 
 
-def local_listener(text, pid):
+def local_listener(text, pid, firewalled=False):
     endpoints = set()
     for line in text.splitlines():
         parts = line.split(None, 5)
         require(len(parts) == 6 and parts[0] == 'LISTEN', 'listener-format')
         address, port = parts[3].rsplit(':', 1)
         require(port == str(PORT), 'listener-port')
-        addr = ipaddress.ip_address(address.strip('[]'))
+        # ss prints '*' for a dual-stack wildcard socket. Only the disposable runner whose
+        # workflow already rejects every non-loopback packet to this port may use it.
+        wildcard = address in ('*', '0.0.0.0', '[::]')
+        require(not wildcard or firewalled, 'listener-not-loopback')
+        addr = ipaddress.ip_address('127.0.0.1' if wildcard else address.strip('[]'))
         require(addr.is_loopback, 'listener-not-loopback')
         pids = set(re.findall(r'pid=(\d+)', parts[5]))
         require(pids == {str(pid)}, 'listener-owner')
         endpoints.add(f'[{addr}]:{PORT}' if addr.version == 6 else f'{addr}:{PORT}')
     require(bool(endpoints), 'listener-missing')
     return sorted(endpoints)[0]
+
+
+def loopback_only_firewall():
+    # Set by the workflow only after both REJECT rules exist; recheck them here.
+    if os.environ.get('CUTIT_GRPC_LOOPBACK_ONLY') != '1':
+        return False
+    rule = ['INPUT', '!', '-i', 'lo', '-p', 'tcp', '--dport', str(PORT), '-j', 'REJECT']
+    return all(subprocess.run(['sudo', '-n', tool, '-C', *rule], timeout=5, stdout=subprocess.DEVNULL,
+                              stderr=subprocess.DEVNULL).returncode == 0 for tool in ('iptables', 'ip6tables'))
+
+
+def listener_summary(text, pid):
+    # Port numbers and address class of this emulator only: no path, token or other process.
+    rows = []
+    for line in text.splitlines():
+        parts = line.split(None, 5)
+        if len(parts) == 6 and f'pid={pid},' in parts[5]:
+            address, port = parts[3].rsplit(':', 1)
+            loopback = address in ('127.0.0.1', '[::1]')
+            rows.append(f"{port}:{'loopback' if loopback else 'other'}")
+    return ','.join(sorted(rows)) or 'none'
 
 
 def discovery_path(reply, discovery, pid, uid_runtime=None):
@@ -144,7 +169,10 @@ def ci_endpoint():
     require(uid.strip() == b'2000', 'guest-not-normal-shell')
     # Verify the exact owned loopback listener before ever opening its token file.
     listeners = subprocess.check_output(['ss', '-H', '-ltnp', f'sport = :{PORT}'], text=True, timeout=5, stderr=subprocess.DEVNULL)
-    endpoint = local_listener(listeners, pid)
+    if not listeners.strip():
+        every = subprocess.check_output(['ss', '-H', '-ltnp'], text=True, timeout=5, stderr=subprocess.DEVNULL)
+        print(f'SMOKE_VIRTUAL_MIC emulatorListeners={listener_summary(every, pid)}', flush=True)
+    endpoint = local_listener(listeners, pid, loopback_only_firewall())
     print('SMOKE_VIRTUAL_MIC ownedLoopback=true', flush=True)
     try:
         reply = subprocess.check_output([str(sdk / 'platform-tools/adb'), '-s', 'emulator-5554',
