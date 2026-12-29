@@ -30,7 +30,7 @@ jobs:
           persist-credentials: false
       - name: PulseAudio
         run: |
-          sudo apt-get update -qq && sudo apt-get install -y -qq pulseaudio pulseaudio-utils xvfb xauth >/dev/null
+          sudo apt-get update -qq && sudo apt-get install -y -qq pulseaudio pulseaudio-utils libpulse0 xvfb xauth libxcb-cursor0 libxkbcommon-x11-0 >/dev/null
           pulseaudio --start --exit-idle-time=-1 || true
           for i in $(seq 20); do pactl info >/dev/null 2>&1 && break; sleep 1; done
           pactl load-module module-null-sink sink_name=cutit rate=44100 channels=2
