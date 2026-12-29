@@ -706,7 +706,6 @@ const styles = StyleSheet.create({
   },
   finishBar: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
     gap: 8,
     marginTop: 'auto',
   },
@@ -715,7 +714,6 @@ const styles = StyleSheet.create({
   },
   finishBtnFlex: {
     flex: 1,
-    minWidth: 140,
   },
   ctaEdge: {
     backgroundColor: theme.colors.btnEdge,
