@@ -35,7 +35,7 @@ jest.mock('react-native',()=>{
     AppState:{currentState:'active',addEventListener:()=>({remove:()=>{}})},
     Pressable:({children,...props}: any)=>createElement('Pressable',props,typeof children==='function'?children({pressed:false}):children),
     Text:'Text',View:'View',Image:'Image',ScrollView:'ScrollView',TextInput:'TextInput',Modal:'Modal',
-    StyleSheet:{create:(value:object)=>value},Platform:{OS:'android'},
+    StyleSheet:{create:(value:object)=>value},Platform:{OS:'android'},NativeModules:{},Vibration:{vibrate:()=>{}},
   };
 });
 jest.mock('react-native-svg',()=>({__esModule:true,default:'Svg',Path:'Path'}));
