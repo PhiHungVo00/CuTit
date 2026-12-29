@@ -23,6 +23,8 @@ export interface OpenAiCompatConfig {
   jsonMode?: JsonMode;
   /** nhận ảnh (message có image_url); false => chuỗi bỏ qua nguồn này với yêu cầu có ảnh */
   vision?: boolean;
+  /** trường riêng của nguồn, gửi kèm mọi yêu cầu (vd. tắt bước suy nghĩ) */
+  extraBody?: Record<string, unknown>;
 }
 
 /** Lấy đối tượng JSON từ chữ model trả về: JSON thuần, có rào ```json, có khối <think>, hoặc chữ thừa quanh. Không được thì null. */
@@ -153,6 +155,7 @@ export class OpenAiCompatLlmProvider implements LlmProvider {
   async generateJson(req: JsonRequest): Promise<JsonResult> {
     const schema = toJsonSchema(req.schema);
     const base: Record<string, unknown> = {
+      ...this.cfg.extraBody,
       model: this.cfg.model,
       messages: this.buildMessages(req, schema),
       max_tokens: req.maxOutputTokens ?? 1024,

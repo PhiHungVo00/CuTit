@@ -1,7 +1,8 @@
-import { PushPayloadSchema } from '@vietlearning/contracts/api';
+import { PushPayloadSchema, type AnnouncementTargetPathSchema } from '@vietlearning/contracts/api';
+import type { z } from 'zod';
 
 export type PushLocale = 'vi' | 'en';
-export type PushChannel = 'messages' | 'calls' | 'friends';
+export type PushChannel = 'messages' | 'calls' | 'friends' | 'announcements';
 
 /** Gói đưa cho nhà cung cấp: hiển thị + dữ liệu (deep link becutit://chat/<cid>, becutit://call/<callId>). */
 export interface PushMessage {
@@ -19,7 +20,7 @@ export interface PushMessage {
 }
 
 /** callEnd = thời gian đổ chuông tối đa: sau đó thông báo đã tự hết */
-export const PUSH_TTL = { message: 4 * 3600, call: 30, callEnd: 45 } as const;
+export const PUSH_TTL = { message: 4 * 3600, call: 30, callEnd: 45, announcement: 24 * 3600 } as const;
 const APP_TITLE = 'Bé Cu Tít';
 const PREVIEW_MAX = 100;
 const NAME_MAX = 100;
@@ -59,6 +60,7 @@ export interface MsgForPush {
 
 /**
  * Nội dung thông báo tin mới. MẶC ĐỊNH KHÔNG lộ nội dung ở màn khóa (spec 5.7): chỉ "Tin nhắn mới từ <tên>".
+ * Ưu tiên cao: tin NORMAL bị Android giữ lại khi máy ngủ (Doze); app luôn hiện thông báo cho mỗi tin nên không bị FCM hạ ưu tiên.
  * `showPreview` chỉ mở chữ của tin văn bản; ảnh/giọng nói LUÔN chỉ "đã gửi ảnh / tin nhắn thoại".
  */
 export function buildPayload(msg: MsgForPush, opts: { showPreview: boolean; locale: PushLocale }): PushMessage {
@@ -73,7 +75,7 @@ export function buildPayload(msg: MsgForPush, opts: { showPreview: boolean; loca
           ? `${from}: ${clean(msg.body, PREVIEW_MAX)}`
           : t.newFrom(from);
   const data = PushPayloadSchema.parse({ type: 'msg', cid: msg.cid, fromName: from });
-  return { title: APP_TITLE, body, data: data as Record<string, string>, channel: 'messages', priority: 'normal', ttlSec: PUSH_TTL.message, collapseKey: `cid:${msg.cid}` };
+  return { title: APP_TITLE, body, data: data as Record<string, string>, channel: 'messages', priority: 'high', ttlSec: PUSH_TTL.message, collapseKey: `cid:${msg.cid}` };
 }
 
 /**
@@ -95,4 +97,28 @@ export function buildCallPayload(call: { callId: string; cid?: string; kind: 'vo
 export function buildCallEndPayload(callId: string): PushMessage {
   const data = PushPayloadSchema.parse({ type: 'call_end', callId });
   return { title: APP_TITLE, body: '', data: data as Record<string, string>, channel: 'calls', priority: 'high', ttlSec: PUSH_TTL.callEnd, collapseKey: `call:${callId}` };
+}
+
+/**
+ * Thông báo đẩy hàng loạt do chủ app soạn: gửi tin chỉ-dữ-liệu (qua map consents riêng của announcements)
+ * để APK mới tự kiểm cờ đồng ý trên máy trước khi vẽ lên kênh `announcements`.
+ */
+export function buildAnnouncementPayload(a: {
+  broadcastId: string;
+  title: string;
+  body: string;
+  path: z.infer<typeof AnnouncementTargetPathSchema>;
+}): PushMessage {
+  const title = clean(a.title, 65) || APP_TITLE;
+  const body = clean(a.body, 180);
+  const data = PushPayloadSchema.parse({ type: 'announcement', broadcastId: a.broadcastId, path: a.path });
+  return {
+    title,
+    body,
+    data: data as Record<string, string>,
+    channel: 'announcements',
+    priority: 'normal',
+    ttlSec: PUSH_TTL.announcement,
+    collapseKey: `ann:${a.broadcastId}`
+  };
 }

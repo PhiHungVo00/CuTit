@@ -97,9 +97,8 @@ describe('VideoCallView', () => {
     openPreview.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
     const onCameraOff = vi.fn();
     const onVideo = vi.fn();
-    render(<VideoCallView onVideo={onVideo} onCameraOff={onCameraOff} />);
-    fireEvent.click(screen.getByRole('button', { name: /Tắt camera|Turn camera off/ }));
-    expect(onCameraOff).toHaveBeenCalledWith('user');
+    const { unmount } = render(<VideoCallView onVideo={onVideo} onCameraOff={onCameraOff} />);
+    unmount(); // nút Tắt camera ở thanh gọi gỡ khung này
     expect(openPreview.mock.calls[0][3]?.aborted).toBe(true);
     const close = vi.fn();
     await act(async () => finish(close));
@@ -123,18 +122,7 @@ describe('VideoCallView', () => {
     expect(onCameraOff).toHaveBeenCalledWith('failed');
   });
 
-  it('người dùng bấm tắt camera ⇒ đóng stream và báo "user"', async () => {
-    const stop = vi.fn();
-    openPreview.mockResolvedValue(stop);
-    const onCameraOff = vi.fn();
-    render(<VideoCallView onVideo={vi.fn()} onCameraOff={onCameraOff} />);
-    await act(async () => undefined);
-    await act(async () => screen.getByRole('button', { name: /Tắt camera|Turn camera off/ }).click());
-    expect(stop).toHaveBeenCalled();
-    expect(onCameraOff).toHaveBeenCalledWith('user');
-  });
-
-  it('nút tắt có nhãn theo ngôn ngữ (không rỗng)', async () => {
+  it('nút có nhãn theo ngôn ngữ (không rỗng)', async () => {
     openPreview.mockResolvedValue(vi.fn());
     render(<VideoCallView onVideo={vi.fn()} onCameraOff={vi.fn()} />);
     await act(async () => undefined);

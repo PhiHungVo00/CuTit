@@ -164,7 +164,7 @@ export async function accountUsable(db: Db | Tx, adminId: string): Promise<boole
 }
 
 /** Phiên (theo id + chủ) còn dùng được không: chưa thu hồi, chưa quá 12 giờ, chưa rảnh quá 30 phút */
-export async function isSessionActive(db: Db, sessionId: string, userId: string, now: Date): Promise<boolean> {
+export async function isSessionActive(db: Db | Tx, sessionId: string, userId: string, now: Date): Promise<boolean> {
   const t = schema.adminSessions;
   const [row] = await db
     .select({ id: t.id })

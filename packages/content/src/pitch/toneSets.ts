@@ -5,6 +5,9 @@
 import data from '../data/toneSets.json' with { type: 'json' };
 import type { ToneId } from './PitchReferenceFlyweight.js';
 
+import { getContentSource } from '../source.js';
+import { withPublished } from '../withPublished.js';
+
 export interface ToneSet {
   id: string;
   base: string;
@@ -13,3 +16,8 @@ export interface ToneSet {
 }
 
 export const TONE_SETS: readonly ToneSet[] = data as ToneSet[];
+
+export function getToneSets(): readonly ToneSet[] {
+  const source = getContentSource();
+  return withPublished(TONE_SETS, source.toneSets, source.deprecatedLearnerIds?.toneSets);
+}

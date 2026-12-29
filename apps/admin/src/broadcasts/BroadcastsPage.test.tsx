@@ -1,0 +1,105 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { expect, it, vi } from 'vitest';
+import type { BroadcastItem, BroadcastPreviewResponse } from '@vietlearning/contracts/api/broadcasts';
+import { I18nProvider } from '../i18n';
+import { BroadcastsPage } from './BroadcastsPage';
+
+const draft: BroadcastItem = {
+  id: '11111111-1111-1111-1111-111111111111',
+  status: 'draft',
+  titleVi: 'Tin thử',
+  bodyVi: 'Nội dung thử tiếng Việt',
+  titleEn: 'Test news',
+  bodyEn: 'Test message in English',
+  targetPath: '/',
+  localeFilter: 'all',
+  scheduledAt: null,
+  confirmedAt: null,
+  startedAt: null,
+  sentAt: null,
+  cancelledAt: null,
+  previewedAt: null,
+  targetCount: 0,
+  sentCount: 0,
+  failedCount: 0,
+  invalidTokenCount: 0,
+  skippedCount: 0,
+  createdAt: '2026-12-26T00:00:00.000Z',
+  updatedAt: '2026-12-26T00:00:00.000Z'
+};
+
+const previewRes: BroadcastPreviewResponse = {
+  broadcast: { ...draft, previewedAt: '2026-12-26T00:01:00.000Z' },
+  audienceEstimate: 5,
+  byLocale: { vi: 3, en: 2 },
+  preview: {
+    vi: { title: draft.titleVi, body: draft.bodyVi, path: '/' },
+    en: { title: draft.titleEn, body: draft.bodyEn, path: '/' }
+  }
+};
+
+it('hiện số liệu gộp, tạo nháp → xem trước → xác nhận kèm TOTP 6 số và hủy chiến dịch', async () => {
+  const scheduled: BroadcastItem = { ...draft, status: 'scheduled', scheduledAt: '2026-12-27T01:00:00.000Z', targetCount: 5 };
+  const client = {
+    broadcasts: vi.fn().mockResolvedValue({
+      items: [scheduled],
+      stats: {
+        providerReady: true,
+        pushEnabled: true,
+        broadcastEnabled: true,
+        minAppBuild: 0,
+        optedInDevices: { total: 5, vi: 3, en: 2 },
+        sentLast24h: 0,
+        maxPerDay: 1,
+        lastSentAt: null
+      }
+    }),
+    createBroadcast: vi.fn().mockResolvedValue(draft),
+    updateBroadcast: vi.fn().mockResolvedValue(draft),
+    previewBroadcast: vi.fn().mockResolvedValue(previewRes),
+    confirmBroadcast: vi.fn().mockResolvedValue(scheduled),
+    cancelBroadcast: vi.fn().mockResolvedValue({ ...scheduled, status: 'cancelled' })
+  };
+
+  render(
+    <I18nProvider initial="vi">
+      <BroadcastsPage client={client} />
+    </I18nProvider>
+  );
+
+  await waitFor(() => expect(screen.getByText(/5 \(3 \/ 2\)/)).toBeTruthy());
+
+  // Hủy chiến dịch đã lên lịch
+  fireEvent.click(screen.getByRole('button', { name: 'Hủy chiến dịch' }));
+  await waitFor(() => expect(client.cancelBroadcast).toHaveBeenCalledWith(scheduled.id));
+
+  // Soạn nháp mới
+  fireEvent.change(screen.getByLabelText(/Tiêu đề tiếng Việt/), { target: { value: 'Tin thử' } });
+  fireEvent.change(screen.getByLabelText(/Nội dung tiếng Việt/), { target: { value: 'Nội dung thử tiếng Việt' } });
+  fireEvent.change(screen.getByLabelText(/Tiêu đề tiếng Anh/), { target: { value: 'Test news' } });
+  fireEvent.change(screen.getByLabelText(/Nội dung tiếng Anh/), { target: { value: 'Test message in English' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Lưu bản nháp' }));
+  await waitFor(() => expect(client.createBroadcast).toHaveBeenCalled());
+
+  // Xem trước
+  fireEvent.click(screen.getAllByRole('button', { name: 'Xem trước' })[0]);
+  await waitFor(() => expect(client.previewBroadcast).toHaveBeenCalledWith(draft.id));
+
+  // Mở hộp thoại xác nhận, bắt buộc TOTP 6 số
+  fireEvent.click(screen.getByRole('button', { name: /Xác nhận gửi/ }));
+  const totp = screen.getByLabelText(/Mã xác thực 6 số/);
+  fireEvent.change(totp, { target: { value: '123' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Xác nhận gửi ngay' }));
+  expect(screen.getByText(/đúng 6 chữ số/)).toBeTruthy();
+  expect(client.confirmBroadcast).not.toHaveBeenCalled();
+
+  fireEvent.change(totp, { target: { value: '123456' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Xác nhận gửi ngay' }));
+  await waitFor(() =>
+    expect(client.confirmBroadcast).toHaveBeenCalledWith(draft.id, {
+      mode: 'now',
+      expectedCount: 5,
+      code: '123456'
+    })
+  );
+});

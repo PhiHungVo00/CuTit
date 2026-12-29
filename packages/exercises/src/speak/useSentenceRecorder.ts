@@ -1,117 +1,133 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import type { AudioCaptureBridge } from '@vietlearning/audio-dsp';
-import { learnerStore, VOICE_CONSENT_VERSION } from '@vietlearning/state';
+import { learnerStore } from '@vietlearning/state';
 import type { AssessResponse } from '@vietlearning/contracts/api';
+import type { AssessFn, SentenceRecording, SpeakError, SpeakStatus } from './sentenceRecording';
+export type { AssessFn, SpeakError, SpeakStatus } from './sentenceRecording';
 
-export type SpeakStatus = 'idle' | 'starting' | 'recording' | 'sending' | 'done';
-export type SpeakError = 'permission-denied' | 'no-microphone' | 'unsupported' | 'too-short' | 'network' | 'quota' | 'failed';
-
-/** Một câu A1 đọc chậm hiếm khi quá 8 giây: tự dừng để tiết kiệm dữ liệu và hạn mức STT */
+/** The display and mic-action hard limit use one value; the engine receives it on start. */
 export const MAX_SENTENCE_MS = 8000;
-const MIN_SENTENCE_MS = 500;
-
-export type AssessFn = (wav: ArrayBuffer, expectedText: string, signal: AbortSignal) => Promise<AssessResponse>;
-
-/** Gửi WAV (PCM16 16 kHz) + câu mẫu lên /v1/speech/assess (A3); tải api-client/contracts lúc cần */
-export async function assessOnGateway(wav: ArrayBuffer, expectedText: string, signal: AbortSignal, xp?: { run: string; slot: number }, guardVoice = Boolean(xp)): Promise<AssessResponse> {
-  const [{ request }, { AssessResponseSchema }] = await Promise.all([import('@vietlearning/api-client'), import('@vietlearning/contracts/api')]);
-  const form = new FormData();
-  form.append('audio', new Blob([wav], { type: 'audio/wav' }), 'sentence.wav');
-  form.append('expectedText', expectedText);
-  const voiceConsented = learnerStore.getState().consents.voice === true;
-  if (voiceConsented) form.append('voiceConsent', String(VOICE_CONSENT_VERSION));
-  if (!guardVoice) return request('/v1/speech/assess', { body: form, schema: AssessResponseSchema, signal });
-  if (!voiceConsented) throw new DOMException('Voice consent revoked', 'AbortError');
-  if (xp) {
-    form.append('run', xp.run);
-    form.append('slot', String(xp.slot));
-  }
-  const revoked = new AbortController();
-  const unsubscribe = learnerStore.subscribe(s => { if (s.consents.voice !== true) revoked.abort(); });
-  try {
-    return await request('/v1/speech/assess', { body: form, schema: AssessResponseSchema, signal: AbortSignal.any([signal, revoked.signal]) });
-  } finally {
-    unsubscribe();
-  }
+export async function assessOnGateway(...args: Parameters<typeof import('./sentenceRecording').assessOnGateway>) {
+  return (await import('./sentenceRecording')).assessOnGateway(...args);
 }
 
-const defaultBridge = () =>
-  import('@vietlearning/audio-dsp').then(({ AudioCaptureBridge, WebAudioDriver }) => new AudioCaptureBridge(new WebAudioDriver(16000, true)));
+type Pending = {
+  abort: AbortController;
+  engine?: SentenceRecording;
+  result?: AssessResponse;
+  claimed?: boolean;
+  offConsent?: () => void;
+  offOwner?: () => void;
+};
 
-/** Ghi một câu → mã hóa WAV → chấm ở Gateway. State machine giống useVoiceInput của M1. */
-export function useSentenceRecorder(expectedText: string, assess: AssessFn = assessOnGateway, createBridge: () => Promise<AudioCaptureBridge> = defaultBridge) {
+function dispose(op: Pending) {
+  op.abort.abort();
+  op.engine?.cancel();
+  op.offConsent?.();
+  op.offOwner?.();
+  op.offOwner = undefined;
+}
+
+/** The exercise can render, listen or skip without loading recording/auth handling.
+ * Capture code loads on the explicit mic action, and remains abortable while it loads. */
+export function useSentenceRecorder(
+  expectedText: string, assess?: AssessFn,
+  createBridge?: () => Promise<AudioCaptureBridge>, questionKey = expectedText
+) {
   const [status, setStatus] = useState<SpeakStatus>('idle');
   const [error, setError] = useState<SpeakError | null>(null);
   const [result, setResult] = useState<AssessResponse | null>(null);
   const [level, setLevel] = useState(0);
-  const bridgeRef = useRef<AudioCaptureBridge | null>(null);
-  const timerRef = useRef<number | undefined>(undefined);
-  const startedRef = useRef(0);
-  const abortRef = useRef<AbortController | null>(null);
-
-  const stop = useCallback(async () => {
-    const bridge = bridgeRef.current;
-    if (!bridge) return;
-    bridgeRef.current = null;
-    window.clearTimeout(timerRef.current);
-    setLevel(0);
-    if (performance.now() - startedRef.current < MIN_SENTENCE_MS) {
-      bridge.cancel();
-      setError('too-short');
-      setStatus('idle');
-      return;
-    }
-    setStatus('sending');
-    const ac = new AbortController();
-    abortRef.current = ac;
-    try {
-      const [rec, { encodeWav }] = await Promise.all([bridge.finish(), import('@vietlearning/audio-dsp')]);
-      const r = await assess(encodeWav(rec.pcm, rec.sampleRate), expectedText, ac.signal);
-      if (ac.signal.aborted) return;
-      setResult(r);
-      setStatus('done');
-    } catch (err) {
-      if (ac.signal.aborted) return;
-      const kind = (err as { kind?: string }).kind;
-      setError(kind === 'offline' || kind === 'timeout' ? 'network' : kind === 'quota' ? 'quota' : 'failed');
-      setStatus('idle');
-    }
-  }, [assess, expectedText]);
+  const active = useRef<Pending | null>(null);
+  const live = useCallback((op: Pending) => active.current === op && !op.abort.signal.aborted, []);
+  const end = useCallback((op: Pending, why: SpeakError | null = null) => {
+    if (active.current !== op) return;
+    active.current = null;
+    dispose(op);
+    setLevel(0); setResult(null); setError(why); setStatus('idle');
+  }, []);
 
   const start = useCallback(async () => {
-    if (bridgeRef.current) return;
-    setError(null);
-    setResult(null);
-    setStatus('starting');
-    let bridge: AudioCaptureBridge | null = null;
+    if (active.current || learnerStore.getState().consents.voice !== true) return;
+    const op: Pending = { abort: new AbortController() };
+    active.current = op;
+    op.offConsent = learnerStore.subscribe(s => { if (s.consents.voice !== true) end(op); });
+    setError(null); setResult(null); setStatus('starting');
     try {
-      bridge = await createBridge();
-      bridgeRef.current = bridge;
-      let n = 0;
-      await bridge.record((rms) => {
-        if (++n % 8 === 0) setLevel(Math.min(1, rms * 6));
+      // Start the mic-only download together with session identity; cancel a stale tap
+      // even if the larger recording chunk has not finished loading yet.
+      const downloading = import('./sentenceRecording');
+      void downloading.catch(() => undefined);
+      const { getAuthSession, AUTH_STORAGE_KEY } = await import('@vietlearning/api-client/session');
+      if (!live(op)) return;
+      const auth = getAuthSession();
+      let owner: { userId: string; kind: 'guest' | 'account' } | null | undefined;
+      const changed = () => end(op);
+      const offUser = auth.onUserChange(changed);
+      const offEnd = auth.onBeforeEnd(async () => changed());
+      const storage = (e: StorageEvent) => {
+        if (e.key !== AUTH_STORAGE_KEY && e.key !== null) return;
+        if (owner === undefined) { changed(); return; }
+        void auth.info().then(info => {
+          if (live(op) && (info?.userId !== owner?.userId || info?.kind !== owner?.kind)) changed();
+        }).catch(changed);
+      };
+      window.addEventListener('storage', storage);
+      op.offOwner = () => { offUser(); offEnd(); window.removeEventListener('storage', storage); };
+      const info = await auth.info();
+      if (!live(op)) return;
+      owner = info ? { userId: info.userId, kind: info.kind } : null;
+      const { createSentenceRecording } = await downloading;
+      if (!live(op)) return;
+      const engine = op.engine = createSentenceRecording({
+        text: expectedText, maxMs: MAX_SENTENCE_MS, assess, createBridge, signal: op.abort.signal,
+        auth, authStorageKey: AUTH_STORAGE_KEY, owner,
+        onStatus: s => { if (live(op)) setStatus(s); },
+        onLevel: v => { if (live(op)) setLevel(v); },
+        onResult: r => { if (live(op)) { op.result = r; setResult(r); } },
+        onIdle: why => end(op, why)
       });
-      startedRef.current = performance.now();
-      setStatus('recording');
-      timerRef.current = window.setTimeout(() => void stop(), MAX_SENTENCE_MS);
-    } catch (err) {
-      bridgeRef.current = null;
-      bridge?.cancel();
-      const code = (err as { code?: string }).code;
-      setError(code === 'permission-denied' || code === 'no-microphone' || code === 'unsupported' ? code : 'failed');
-      setStatus('idle');
+      // start() installs the engine owner guard synchronously before its first await.
+      const starting = engine.start();
+      op.offOwner?.();
+      op.offOwner = undefined;
+      await starting;
+    } catch {
+      if (live(op)) end(op, 'failed');
     }
-  }, [createBridge, stop]);
+  }, [assess, createBridge, end, expectedText, live]);
 
-  useEffect(
-    () => () => {
-      window.clearTimeout(timerRef.current);
-      bridgeRef.current?.cancel();
-      bridgeRef.current = null;
-      abortRef.current?.abort();
-    },
-    []
-  );
+  const stop = useCallback(async () => { await active.current?.engine?.stop(); }, []);
 
-  return { status, error, result, level, start, stop, reset: () => (setResult(null), setStatus('idle')) };
+  // Manual Next and the brief success timer share an exact result/owner one-shot.
+  const advanceResult = useCallback(async (scored: AssessResponse, consume: () => void) => {
+    const op = active.current;
+    if (!op?.engine || !live(op) || op.result !== scored || op.claimed) return false;
+    op.claimed = true;
+    let accepted = false;
+    try {
+      if (!await op.engine.confirmResult() || !live(op) || op.result !== scored || learnerStore.getState().consents.voice !== true) return false;
+      accepted = true;
+      consume(); // same turn as the final live-attempt check
+      return true;
+    } finally {
+      if (!accepted && live(op)) op.claimed = false;
+    }
+  }, [live]);
+
+  // Dispose the old question before displaying the next, including another item with identical text.
+  useLayoutEffect(() => {
+    setResult(null); setError(null); setStatus('idle'); setLevel(0);
+    return () => {
+      const op = active.current;
+      active.current = null;
+      if (op) dispose(op);
+    };
+  }, [expectedText, questionKey]);
+
+  const reset = () => {
+    if (active.current) end(active.current);
+    else { setResult(null); setError(null); setStatus('idle'); }
+  };
+  return { status, error, result, level, start, stop, reset, advanceResult };
 }

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { ACCOUNT_DELETE_GRACE_DAYS, EmailSchema, PASSWORD_MIN } from '@vietlearning/contracts/api';
 import type { SyncStatus } from '@vietlearning/state/sync';
 import { BusyLabel, card, secondaryBtn } from '../common/ui';
@@ -25,6 +25,7 @@ export function AccountPanel({ deps = defaultDeps }: { deps?: AuthDeps }) {
   const navigate = useNavigate();
   const [ids, setIds] = useState<Identity[] | null>(null);
   const [status, setStatus] = useState<SyncStatus | null>(null);
+  const [locked, setLocked] = useState(false);
   const [busy, setBusy] = useState<Busy>(null);
   const [msg, setMsg] = useState<Msg>(null);
   const busyRef = useRef(false);
@@ -52,7 +53,11 @@ export function AccountPanel({ deps = defaultDeps }: { deps?: AuthDeps }) {
       .session()
       .then((s) => s.identities())
       .then((l) => mounted.current && setIds(l))
-      .catch(() => mounted.current && setIds([]));
+      .catch((err: { code?: string }) => {
+        if (!mounted.current) return;
+        if (err?.code === 'account_locked') setLocked(true);
+        else setIds([]);
+      });
     void deps.engine().then((e) => {
       if (!e || !mounted.current) return;
       setStatus(e.status());
@@ -147,6 +152,15 @@ export function AccountPanel({ deps = defaultDeps }: { deps?: AuthDeps }) {
         navigate('/', { replace: true });
       },
       'auth'
+    );
+
+  // Bị khóa: mọi thao tác ở đây đều bị 403, dẫn thẳng tới màn khóa
+  if (locked)
+    return (
+      <section className={card}>
+        <p role="status" className="m-0 text-[15px] text-ink">{t('errLocked')}</p>
+        <Link className="quiet" to="/tai-khoan-bi-khoa">{t('lockedOpen')}</Link>
+      </section>
     );
 
   if (newCode) return <BackupCodeScreen code={newCode} fresh onContinue={() => setNewCode(null)} />;

@@ -13,7 +13,7 @@ import {
   type FeedbackCreateResponse,
   type MyFeedbackList
 } from '@vietlearning/contracts/api';
-import { APP_BUILD_HEADER, APP_CHANNEL_HEADER } from '@vietlearning/contracts/api';
+import { APP_BUILD_HEADER, APP_CHANNEL_HEADER } from '@vietlearning/contracts/api/appVersion';
 import { gatewayConfig } from './config.js';
 import { GatewayRequestError, kindForStatus, request, send } from './index.js';
 import { getAuthSession } from './session.js';

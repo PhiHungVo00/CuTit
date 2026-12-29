@@ -5,13 +5,14 @@ import { render } from '@testing-library/react';
 import type { AuthDeps } from './deps';
 
 /** Bản giả của phiên + engine cho test màn tài khoản (không mạng) */
-export function makeDeps(over: { google?: boolean; mail?: boolean; progress?: boolean; kind?: 'guest' | 'account' | null; blocked?: 'signed_out' | 'merged_elsewhere' | null; providers?: string[] } = {}) {
+export function makeDeps(over: { google?: boolean; mail?: boolean; emailResetAvailable?: (signal: AbortSignal) => Promise<boolean>; progress?: boolean; kind?: 'guest' | 'account' | null; blocked?: 'signed_out' | 'merged_elsewhere' | null; providers?: string[] } = {}) {
   const calls: string[] = [];
   const signedIn = (extra = {}) => ({ status: 'signed_in', isGuest: false, providers: ['password'], accessToken: 'a'.repeat(12), refreshToken: 'r'.repeat(24), expiresIn: 900, userId: '00000000-0000-4000-8000-000000000001', ...extra });
   const kind = over.kind === undefined ? 'guest' : over.kind;
   const session = {
     info: vi.fn(async () => (kind ? { userId: 'u1', recoveryCode: kind === 'guest' ? 'ABCD-EFGH-JKMN-PQRS' : null, kind, providers: over.providers ?? (kind === 'account' ? ['password'] : []) } : null)),
     getToken: vi.fn(async () => 'tok'),
+    exportData: vi.fn(async () => (calls.push('export'), '{"format":"becutit-account-export"}')),
     blockedReason: vi.fn(() => over.blocked ?? null),
     login: vi.fn(async () => (calls.push('login'), signedIn())),
     register: vi.fn(async () => (calls.push('register'), { ...signedIn(), backupCode: 'ABCD-EFGH-JKMN-PQRS' })),
@@ -54,16 +55,23 @@ export function makeDeps(over: { google?: boolean; mail?: boolean; progress?: bo
       return 'done' as const;
     }),
     cancelSignOut: vi.fn(() => true),
+    signOutKeepLocal: vi.fn(async (fn: () => Promise<unknown>) => {
+      await fn();
+      calls.push('signOutKeepLocal');
+    }),
     stop: () => undefined
   };
+  const emailResetAvailable = vi.fn(over.emailResetAvailable ?? (async (_signal: AbortSignal) => over.mail ?? false));
   const deps = {
     session: async () => session,
     engine: async () => engine,
     googleAvailable: () => over.google ?? true,
+    beginGoogleSignIn: vi.fn(() => vi.fn()),
     mailReset: () => over.mail ?? false,
+    emailResetAvailable,
     hasLocalProgress: () => over.progress ?? false
   } as unknown as AuthDeps;
-  return { deps, session, engine, calls, status, statusListeners };
+  return { deps, session, engine, calls, status, statusListeners, emailResetAvailable };
 }
 
 function Where() {
@@ -72,7 +80,7 @@ function Where() {
 
 export function renderAt(ui: ReactElement, path = '/dang-nhap') {
   return render(
-    <MemoryRouter initialEntries={[path]}>
+    <MemoryRouter initialEntries={[path]} useTransitions={false}>
       <Routes>
         <Route path="*" element={ui} />
       </Routes>
