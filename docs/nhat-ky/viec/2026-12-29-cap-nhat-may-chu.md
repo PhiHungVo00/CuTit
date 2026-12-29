@@ -1,40 +1,117 @@
-# Cập nhật máy chủ thử lên main `debb4b11` (29/12)
+# Cập nhật máy chủ thử `becutit-kr` lên main `debb4b11` (29/12)
 
-Chủ dự án đồng ý ngày 29/12 lúc 15:04: cập nhật máy chủ cho các phần đã gộp (#515, #523, #527, #529, #537). Phần kết bạn (#533, #535) cập nhật lượt sau, khi đã gộp. Không gồm #551, #554, #555, #557.
+Chủ dự án đồng ý ngày 29/12 lúc 15:04: cập nhật máy chủ cho các phần đã gộp (#515, #523, #527, #529, #537). Phần kết bạn (#533, #535) cập nhật lượt sau, khi đã gộp. **Không** gồm #551, #554, #555, #557.
 
 ## Trạng thái: chưa cài
 
-Phiên đám mây không có khóa SSH của `becutit-kr` (khóa nằm trên máy tính chủ dự án, cổng 22 chỉ mở cho IP nhà). Bước cài phải chạy từ máy đó.
+Phiên đám mây không có khóa SSH của máy chủ (khóa nằm trên máy tính chủ dự án, cổng 22 chỉ mở cho IP nhà), nên bước cài chạy từ máy đó. Tệp này đủ để phiên trên máy tính làm một mình. Làm xong ghi kết quả vào mục "Kết quả" cuối tệp rồi commit và đẩy lên nhánh `claude/cap-nhat-may-chu-20261229` (`git pull` trước khi sửa).
 
-## Đã chuẩn bị
+Quy tắc: repo công khai, không chép khóa, mật khẩu, chuỗi kết nối, IP hay dữ liệu người dùng vào tệp này, nhật ký hay chat. Không in nội dung `/etc/becutit/*.env`. Không bật thêm cờ. Không xóa nhánh Neon hay bản sao lưu cũ.
 
-- Đối chiếu mã: máy chủ đang chạy gói mới nhất đã đóng trước đó là `thu-ha-tang-18-90aacc7f` (suy từ lượt đóng gói gần nhất, **kiểm lại bằng `readlink -f /opt/becutit/current`**).
-- Gói mới: `thu-ha-tang-19-debb4b11`, lượt đóng gói `52479001651`, artifact `gateway-thu-ha-tang-19-debb4b11`. Ghép #119 không xung đột mã.
-- Cơ sở dữ liệu đang có 33 migration, mã mới có 34. Migration `0033` chỉ thêm ba cột cho phép trống (`refresh_tokens.app_channel`, `refresh_tokens.app_build`, `feedback_reports.app_channel`), nên bản cũ vẫn chạy được sau khi migration đã áp: quay lui không cần khôi phục dữ liệu.
-- Không cần biến môi trường mới. `local` là giá trị thêm cho `TTS_PROVIDER` và `CONTENT_TTS_PROVIDER`, không đặt.
-- Web, app và trang quản trị bản cũ lẫn mới đều chạy được với máy chủ cũ và mới; trường mới đều không bắt buộc.
-- Neon đã đủ 10 nhánh nên có thể không tạo thêm nhánh sao lưu được. Không xóa nhánh cũ. Dùng `becutit-backup.service` và `pg_dump` như lượt 27/12, hoặc một snapshot Neon của nhánh `thu-ha-tang`.
+## Bản nào
 
-## Chỉ cài khi
+| | Bản |
+|---|---|
+| Mới | tag `thu-ha-tang-19-debb4b11`, main `debb4b11`, có ghép #119 (không xung đột mã) |
+| Lấy ở | lượt "Đóng gói Gateway" `52479001651`, artifact `gateway-thu-ha-tang-19-debb4b11` (giữ 14 ngày) |
+| Đang chạy | có lẽ `thu-ha-tang-18-90aacc7f`, suy từ gói đóng gần nhất. **Xác nhận bằng bước 1** |
 
-1. CI của `debb4b11` xanh (lượt `52477197166`) và "Phát hành" của cùng commit xong.
-2. Lượt đóng gói `52479001651` xanh, `sha256sum -c` đạt.
-3. Không ai đang cập nhật hay phát hành nội dung trên máy chủ.
+- Cơ sở dữ liệu (nhánh Neon `thu-ha-tang`) đang có 33 migration, mã mới có 34.
+- Migration `0033` chỉ thêm ba cột cho phép trống: `refresh_tokens.app_channel`, `refresh_tokens.app_build`, `feedback_reports.app_channel`. Bản cũ vẫn chạy được sau khi đã áp, nên quay lui không cần khôi phục dữ liệu.
+- Gateway tự áp migration ở lần đầu mở DB (gọi `/healthz/db` là đủ).
+- Không cần biến môi trường mới, chỉ đổi `SENTRY_RELEASE`.
+- Web, app và trang quản trị bản cũ hay mới đều chạy được với máy chủ cũ hay mới, vì trường mới không bắt buộc. Thứ tự cập nhật nào cũng được.
 
-## Các bước trên máy chủ
+## Được cài khi đủ cả ba (thiếu một thì dừng)
 
-1. Ghi lại bản đang chạy: `readlink -f /opt/becutit/current`.
-2. Sao lưu: `sudo systemctl start becutit-backup.service` rồi xem nhật ký báo đạt; thêm một tệp `pg_dump` và chạy `pg_restore --list` đọc hết được; chép `/etc/becutit/gateway.env` thành `gateway.env.truoc-thu19-<giờ UTC>`. Không in nội dung tệp này.
-3. Tải gói (`gh run download 52479001651 -n gateway-thu-ha-tang-19-debb4b11`), chép lên và cài bằng `update.sh` theo `2026-12-25-may-ao-dong-goi.md`.
-4. Đổi `SENTRY_RELEASE` như lượt trước. Không bật thêm cờ.
+```bash
+R=PhiHungVo00/CuTit
+gh api repos/$R/actions/runs/52477197166 --jq '[.name,.head_sha,.conclusion]'   # CI của main: success
+gh api "repos/$R/actions/workflows/phat-hanh.yml/runs?per_page=5" --jq '.workflow_runs[]|[.head_sha[0:8],.status,.conclusion]'   # debb4b11: completed, success
+gh api repos/$R/actions/runs/52479001651 --jq '[.name,.head_sha,.conclusion]'   # đóng gói: success
+```
 
-## Kiểm sau khi cài
+1. CI của `debb4b11` là `success`.
+2. "Phát hành" của `debb4b11` đã xong.
+3. Lượt đóng gói là `success`, và không có ai đang cập nhật hay phát hành nội dung trên máy chủ (`who`, `ps`).
 
-- `/healthz`, `/healthz/db` 200; `drizzle.__drizzle_migrations` có 34 dòng; dịch vụ không khởi động lại, nhật ký không có lỗi mới.
-- Khách mới, làm mới token, đồng bộ, xuất và xóa tài khoản như lượt 27/12, dùng tài khoản thử rồi xóa.
-- Trang quản trị: đủ 12 dòng dịch vụ, bảng "Người học đang dùng app nào" (cần chủ app đăng nhập).
-- Ba bản sửa của Dots ở máy chủ (#501, #505, #509) có tác dụng, theo `2026-12-29-gop-5-ban-sua-dots.md`.
+Lượt CI còn chạy thì chờ, đừng cài sớm. Lượt đỏ thì không cài, ghi lại rồi báo chủ dự án.
 
-## Quay lại
+## 1. Ghi lại bản đang chạy
 
-Chạy `update.sh` với đúng gói cũ ở bước 1, trả `gateway.env` từ bản sao. Không cần khôi phục cơ sở dữ liệu.
+```bash
+readlink -f /opt/becutit/current
+ls -1t /opt/becutit/releases
+systemctl show becutit-gateway -p ActiveState -p NRestarts
+df -h /opt /var/lib/becutit
+```
+
+## 2. Sao lưu (bắt buộc, xong mới được đi tiếp)
+
+```bash
+# a) DB và kho tệp lên kho Azure ngoài máy chủ
+sudo systemctl start becutit-backup.service
+systemctl show becutit-backup.service -p Result -p ExecMainStatus       # Result=success, 0
+sudo journalctl -u becutit-backup.service -n 10 --no-pager             # có hai dòng "Đã sao lưu ..." của hôm nay
+# b) cấu hình
+T=$(date -u +%Y%m%d%H%M%S)
+sudo cp -p /etc/becutit/gateway.env /etc/becutit/gateway.env.truoc-thu19-$T
+```
+
+- c) Thêm một tệp `pg_dump` (định dạng custom) để trên máy chủ như lượt 27/12, quyền `600`, rồi `pg_restore --list <tệp>` phải đọc hết được và có đủ các bảng. Dùng host Neon trực tiếp, không phải `-pooler`, và đừng để chuỗi kết nối hiện ra màn hình.
+- d) Nên có thêm: snapshot Neon của nhánh `thu-ha-tang`. Phiên đám mây sẽ tạo và ghi vào mục "Kết quả" nếu làm được. Neon đã đủ 10 nhánh nên không tạo thêm nhánh.
+- a, b hoặc c hỏng thì **dừng**, không cài.
+
+## 3. Cài
+
+Trên máy tính:
+
+```bash
+TAG=thu-ha-tang-19-debb4b11
+gh run download 52479001651 -R PhiHungVo00/CuTit -n gateway-$TAG -D ./$TAG
+scp -r ./$TAG <user>@<may-chu>:/tmp/becutit-goi-$TAG
+```
+
+Trên máy chủ:
+
+```bash
+TAG=thu-ha-tang-19-debb4b11
+DIR=$(mktemp -d /tmp/becutit-release.XXXXXX)
+mv /tmp/becutit-goi-$TAG "$DIR/$TAG"
+(cd "$DIR/$TAG" && sha256sum -c gateway-$TAG.tar.gz.sha256)            # phải OK
+# đổi SENTRY_RELEASE trong /etc/becutit/gateway.env sang mã debb4b11 theo đúng dạng đang có
+sudo BECUTIT_RELEASE_BASE_URL="file://$DIR" /opt/becutit/update.sh "$TAG"   # "OK: đang chạy ..."
+```
+
+`update.sh` tự quay về bản cũ nếu `/healthz` không lên trong 60 giây. Nó giữ 3 bản mới nhất, nên gói cũ vẫn còn trong `releases`. Giữ lại `$DIR` tới khi kiểm xong.
+
+## 4. Kiểm
+
+- [ ] `curl -fsS https://api-thu.becutit.me/healthz` và `/healthz/db`: 200.
+- [ ] `drizzle.__drizzle_migrations` có 34 dòng.
+- [ ] `systemctl show becutit-gateway -p NRestarts` không tăng; `journalctl -u becutit-gateway` từ lúc cài không có lỗi mới, không có 500.
+- [ ] Khách mới, làm mới token, đăng xuất; `/v1/sync` một lô rồi đọc lại; `/v1/me/export`; xóa tài khoản thử. Không để lại tài khoản thử.
+- [ ] CORS: `app.becutit.me` và `admin.becutit.me` được, nguồn lạ không.
+- [ ] #505: khách chưa đồng ý `live` gọi `POST /v1/live/words` bị từ chối, không phải 200 hay 500.
+- [ ] #529: khách mới gọi các đường luyện tập không còn nhận dữ liệu mẫu (xem PR #529).
+- [ ] #537: khách gọi với đầu `x-app-channel: web` và `x-app-build` thì dòng phiên có `app_channel`, `app_build`.
+- [ ] Cần chủ dự án tự đăng nhập: trang quản trị có đủ 12 dòng dịch vụ không còn ghi "Máy chủ chưa báo" (#507); mục Số liệu có bảng "Người học đang dùng app nào"; ép nâng APK khi chưa có tệp bị từ chối (#509, chỉ xem, đừng lưu thật).
+- #501 (AI nhập tài liệu trùng mã tạm) chỉ gặp khi AI trả sai; đã có kiểm thử tự động, không cần thử trên máy chủ.
+
+## 5. Quay lui
+
+Khi `/healthz/db` lỗi, có 500 mới, hoặc dịch vụ khởi động lại liên tục:
+
+```bash
+OLD=<tag ghi ở bước 1>
+sudo cp -p /etc/becutit/gateway.env.truoc-thu19-<T> /etc/becutit/gateway.env
+sudo ln -sfn /opt/becutit/releases/$OLD /opt/becutit/.current.tmp && sudo mv -T /opt/becutit/.current.tmp /opt/becutit/current
+sudo systemctl restart becutit-gateway
+curl -fsS https://api-thu.becutit.me/healthz/db
+```
+
+Giữ nguyên ba cột mới, không cần khôi phục cơ sở dữ liệu. Chỉ khôi phục dữ liệu khi có mất mát thật, theo `docs/van-hanh/BACKUP.md` mục 5, và hỏi chủ dự án trước.
+
+## Kết quả
+
+Chưa có.
