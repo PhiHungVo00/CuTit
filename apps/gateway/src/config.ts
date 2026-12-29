@@ -139,8 +139,8 @@ const EnvSchema = z
     /** Ngôn ngữ gợi ý cho STT kiểu Whisper */
     STT_LANGUAGE: z.string().regex(/^[a-z]{2,3}$/).default('vi'),
     // GĐ2 — TTS theo miền (D9). Mặc định TẮT kể cả khi có khóa: chỉ bật rõ ràng (vd. lúc chạy script dựng sẵn)
-    // 'openai-compatible' = máy chủ kiểu OpenAI /v1/audio/speech (vd. tools/tts-local chạy VieNeu-TTS trên máy, miễn phí)
-    TTS_PROVIDER: z.enum(['none', 'gemini', 'openai-compatible']).default('none'),
+    // 'local' = VieNeu-TTS chạy trên máy qua tools/tts-local (không khóa); 'openai-compatible' = máy chủ kiểu OpenAI /v1/audio/speech
+    TTS_PROVIDER: z.enum(['none', 'gemini', 'openai-compatible', 'local']).default('none'),
     GEMINI_TTS_MODEL: z.string().regex(/^[a-z0-9.-]+$/).default('gemini-3.8-flash-tts'),
     GEMINI_TTS_VOICE: z.string().regex(/^[A-Za-z]{2,30}$/).default('Kore'),
     /** Gốc API kiểu OpenAI (có /v1). Cùng máy chủ cung cấp /audio/transcriptions để script dựng sẵn kiểm lời đọc */
@@ -242,9 +242,10 @@ const EnvSchema = z
     /**
      * Nút "Tạo âm thanh" trong trang soạn (Task 14 làm lại), RIÊNG với TTS_PROVIDER của người học (/v1/speech/synthesize
      * vẫn tắt mặc định). Không đặt => `gemini` nếu có GEMINI_API_KEY, ngược lại tắt. Tắt hẳn: CONTENT_TTS_PROVIDER=none.
-     * `same` = dùng đúng TTS_PROVIDER (vd. VieNeu trên máy qua openai-compatible).
+     * `local` = VieNeu-TTS chạy trên máy, không cần khóa: phải đặt rõ vì máy chủ đọc không tự chạy cùng Gateway.
+     * `same` = dùng đúng TTS_PROVIDER.
      */
-    CONTENT_TTS_PROVIDER: z.enum(['none', 'gemini', 'same']).optional(),
+    CONTENT_TTS_PROVIDER: z.enum(['none', 'gemini', 'same', 'local']).optional(),
     /**
      * Task 15: nhập .docx/.pdf/văn bản dán qua LLM. Không đặt => BẬT khi có nguồn LLM thật (LLM_CHAIN hoặc
      * GEMINI_API_KEY), tắt khi chỉ có bộ giả lập. Tắt hẳn: CONTENT_AI_IMPORT_ENABLED=false (503 ai_import_disabled).
