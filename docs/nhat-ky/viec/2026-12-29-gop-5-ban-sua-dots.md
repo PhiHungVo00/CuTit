@@ -19,3 +19,15 @@
 - Phương ngữ: gói tiếng chung còn vài chục câu chưa có bản thu (số đo 27/12 ở nhánh `docs/nhat-ky-het-giong-may`: Bắc 5, Trung 40, Nam 14 trên 523 câu, gồm cả câu ngoài từ điển phương ngữ). Từ nào thiếu thì nút nghe báo chưa phát được, trước đây đọc bằng giọng máy. Chưa đếm riêng số từ phương ngữ bị thiếu.
 - `POST /v1/live/words` nay đòi đồng ý `live` còn hiệu lực, kể cả khi cuộc gọi đã kết thúc.
 - Bài học trên web: câu chưa nằm trong gói đã tải sẽ hỏi gói chung trên mạng rồi mới đọc bằng giọng máy. Mất mạng thì chuyển ngay; mạng rất chậm thì lần nghe đầu có thể trễ, vì lượt tải gói chung không có hạn chờ (`packages/exercises/src/packStorage.ts`). Chưa đo trên máy thật.
+
+## Đã kiểm
+
+- CI lượt 52452851536 trên `7afb4ea6` (đủ 5 bản, nền `71f08a29`): `verify` xanh, gồm core, Gateway trên Postgres, E2E admin, landing, pixel-7, android-nho-320; iOS Simulator và CodeQL xanh.
+- `performance` (không chặn) đỏ: phản hồi chạm 300 và 321 ms (trần dưới 300), LCP trang chủ 3928 ms (trần 3800). Lượt 52450521277 trên `main` + chỗ chụp ảnh, chưa có mã của Dots, cũng đỏ với LCP 3922 ms. Máy chạy hai lượt này dựng chậm hơn hẳn lượt xanh cùng ngày. Không nới trần. Đo lại ở lượt sau khi gộp `main` mới.
+- Ảnh trước lấy từ lượt 52450521277, ảnh sau từ lượt 52452851536 (nhật ký job E2E admin và E2E pixel-7).
+- Sau đó gộp `main` mới (#517, #523, #527, #529) vào nhánh, không xung đột; chờ CI của lượt mới.
+
+## Chưa kiểm
+
+- Chưa nghe thử bằng tai trên điện thoại thật. Gateway của E2E không có bản thu nên ảnh Phương ngữ chỉ cho thấy trường hợp thiếu bản thu.
+- Chưa triển khai Gateway, chưa gộp vào `main`.
