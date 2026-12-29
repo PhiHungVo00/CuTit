@@ -11,7 +11,7 @@ import {
   MyFeedbackSchema
 } from './feedback.js';
 import { CHAT_LIMITS, ReportActionSchema, ReportReasonSchema, ReportStatusSchema } from './chat-social.js';
-import { AppVersionNotesSchema, MAINTENANCE_MESSAGE_MAX } from './appVersion.js';
+import { AppVersionNotesSchema, GatewayAppChannelSchema, MAINTENANCE_MESSAGE_MAX } from './appVersion.js';
 
 /**
  * Dự án 5a — Trang quản trị `/admin/v1` (spec §5.4–5.6). KHÔNG dùng Bearer của app: access JWT `typ:'admin'`
@@ -427,6 +427,12 @@ export const AdminSettingsSchema = z.object({
 });
 export type AdminSettings = z.infer<typeof AdminSettingsSchema>;
 export type AdminSettingsUpdate = z.infer<typeof AdminSettingsUpdateSchema>;
+/** App mà máy người học đang dùng, theo header lúc cấp phiên. `unknown` = bản app cũ không gửi hoặc phiên có từ trước khi đo */
+export const AdminAppClientSchema = z.object({
+  channel: z.enum([...GatewayAppChannelSchema.options, 'unknown']),
+  build: Count.nullable()
+});
+export type AdminAppClient = z.infer<typeof AdminAppClientSchema>;
 const ContentStatusCountsSchema = z.object({
   draft: Count,
   in_review: Count,
@@ -459,6 +465,8 @@ export const AdminMetricsSchema = z.object({
     highestGuestUse: Count
   }).optional(),
   pushDevices: Count,
+  /** Số phiên còn sống có hoạt động trong 30 ngày, theo kênh và bản dựng. Gateway cũ không gửi */
+  appClients30d: z.array(AdminAppClientSchema.extend({ sessions: Count })).optional(),
   storage: z.object({
     feedbackFiles: Count,
     feedbackBytes: Count,
@@ -571,7 +579,11 @@ export const AdminUserDetailSchema = AdminUserItemSchema.extend({
   feedbackCount: z.number().int().min(0),
   reportsAgainst: z.number().int().min(0),
   chatRestricted: z.boolean(),
-  chatRestriction: AdminChatRestrictionSchema.nullable().optional()
+  chatRestriction: AdminChatRestrictionSchema.nullable().optional(),
+  /** Các app còn phiên sống của người này, dùng gần nhất trước. Gateway cũ không gửi */
+  apps: z.array(AdminAppClientSchema.extend({ lastUsedAt: IsoDate })).max(8).optional(),
+  /** Có ảnh đại diện hay không; xem ảnh qua `GET /admin/v1/users/:id/avatar/url` */
+  hasAvatar: z.boolean().optional()
 });
 export type AdminUserDetail = z.infer<typeof AdminUserDetailSchema>;
 
@@ -603,6 +615,9 @@ export const AUDIT_ACTIONS = [
   'user.view',
   'user.lock',
   'user.unlock',
+  'user.avatar_view',
+  'user.avatar_remove',
+  'user.name_reset',
   'content.create',
   'content.update',
   'content.submit',

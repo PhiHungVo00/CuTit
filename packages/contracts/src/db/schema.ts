@@ -250,7 +250,10 @@ export const refreshTokens = pgTable(
      * cả họ. Token có từ trước migration này: mỗi cái một họ riêng (gen_random_uuid() tính theo từng dòng).
      */
     familyId: uuid('family_id').notNull().defaultRandom(),
-    lastUsedAt: ts('last_used_at')
+    lastUsedAt: ts('last_used_at'),
+    /** Kênh và bản dựng của app lúc cấp token (header x-app-channel, x-app-build); NULL = app cũ không gửi hoặc token có từ trước */
+    appChannel: text('app_channel').$type<'web' | 'play' | 'apk' | 'rn'>(),
+    appBuild: integer('app_build')
   },
   (t) => [index('refresh_tokens_user_idx').on(t.userId), index('refresh_tokens_family_idx').on(t.familyId)]
 );
