@@ -190,6 +190,9 @@ export interface AdminClient {
   user(id: string): Promise<AdminUserDetail>;
   lockUser(id: string, reason: string): Promise<AdminUserDetail>;
   unlockUser(id: string): Promise<AdminUserDetail>;
+  userAvatarUrl(id: string): Promise<SignedUrl>;
+  removeUserAvatar(id: string): Promise<AdminUserDetail>;
+  resetUserName(id: string): Promise<AdminUserDetail>;
   audit(q?: AdminAuditQuery): Promise<AuditListResponse>;
   contentJobs(q?: AdminContentJobsQuery): Promise<AdminContentJobsResponse>;
   retryContentJob(jobId: string, file: File): Promise<{ jobId: string }>;
@@ -419,6 +422,9 @@ export function createAdminClient(baseUrl: string, opts: AdminClientOptions = {}
     user: (id) => authed(`/admin/v1/users/${encodeURIComponent(id)}`, 'GET', undefined, AdminUserDetailSchema),
     lockUser: (id, reason) => authed(`/admin/v1/users/${encodeURIComponent(id)}/lock`, 'POST', { reason }, AdminUserDetailSchema),
     unlockUser: (id) => authed(`/admin/v1/users/${encodeURIComponent(id)}/unlock`, 'POST', undefined, AdminUserDetailSchema),
+    userAvatarUrl: async (id) => checkedUrl(await authed(`/admin/v1/users/${encodeURIComponent(id)}/avatar/url`, 'GET', undefined, SignedUrlSchema)),
+    removeUserAvatar: (id) => authed(`/admin/v1/users/${encodeURIComponent(id)}/avatar/remove`, 'POST', undefined, AdminUserDetailSchema),
+    resetUserName: (id) => authed(`/admin/v1/users/${encodeURIComponent(id)}/name/reset`, 'POST', undefined, AdminUserDetailSchema),
     audit: (q = {}) => authed(`/admin/v1/audit${qs({ action: q.action, from: q.from, to: q.to, cursor: q.cursor, limit: q.limit })}`, 'GET', undefined, AuditListResponseSchema),
     contentJobs: (q = {}) => authed(`/admin/v1/jobs${qs({ kind: q.kind, status: q.status, cursor: q.cursor, limit: q.limit })}`, 'GET', undefined, AdminContentJobsResponseSchema),
     retryContentJob: (jobId, file) => {

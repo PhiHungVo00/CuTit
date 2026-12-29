@@ -3,6 +3,7 @@ import { Button } from '@vietlearning/ui';
 import type { AdminClient } from '@vietlearning/api-client/admin';
 import { FEEDBACK_LIMITS, type AdminFeedbackDetail, type FeedbackStatus, type StaffRoleValue } from '@vietlearning/contracts/api';
 import { useI18n } from '../i18n.js';
+import { appChannelLabel } from '../appClients.js';
 import { localeLabel, platformLabel, screenLabel } from '../friendly.js';
 import { OpsGlyph } from '../ops.js';
 import { can, errorText } from '../session.js';
@@ -57,7 +58,7 @@ export function DetailPanel({ client, id, roles, onUpdated }: { client: AdminCli
         <h3 id="ctx-h"><OpsGlyph name="book" />{t('context')}</h3>
         <dl className="ctx">
           <dt>{t('ctxVersion')}</dt>
-          <dd>{ctx.appVersion}</dd>
+          <dd>{detail.appChannel ? `${appChannelLabel(t, detail.appChannel)} · ` : ''}{ctx.appVersion}</dd>
           {platformLabel(t, ctx.platform, ctx.osVersion) ? (
             <>
               <dt>{t('ctxPlatform')}</dt>

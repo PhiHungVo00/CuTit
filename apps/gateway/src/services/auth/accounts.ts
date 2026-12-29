@@ -3,6 +3,7 @@ import type { FastifyInstance } from 'fastify';
 import { EmailSchema, UsernameSchema, type AuthProvider, type AuthSignedIn } from '@vietlearning/contracts/api';
 import type { DeletedReason } from '@vietlearning/contracts/db';
 import { schema, type Db } from '../../db/client.js';
+import type { AppClient } from '../appVersion/updateGate.js';
 import { issueTokens, lockUserSessions } from './tokens.js';
 
 /**
@@ -31,9 +32,9 @@ export async function providersOf(db: Db, userId: string): Promise<AuthProvider[
 }
 
 /** Phản hồi `signed_in`: token mới + phương thức đã gắn + `restorable` nếu tài khoản đang chờ xóa (Task 4 dùng) */
-export async function signedIn(app: FastifyInstance, db: Db, userId: string, now: Date): Promise<AuthSignedIn> {
+export async function signedIn(app: FastifyInstance, db: Db, userId: string, now: Date, client?: AppClient | null): Promise<AuthSignedIn> {
   const [user] = await db.select({ deleteAt: schema.users.deleteAt }).from(schema.users).where(eq(schema.users.id, userId));
-  const tokens = await issueTokens(app, db, userId, now);
+  const tokens = await issueTokens(app, db, userId, now, undefined, client);
   return {
     status: 'signed_in',
     ...tokens,
