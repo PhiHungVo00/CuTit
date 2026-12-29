@@ -11,6 +11,7 @@ import { theme } from '../theme';
 import { loadFriendActivityFlags, type FriendsApi } from './friendsApi';
 import { LetterNoteIcon } from './FriendParts';
 import { FriendsPanel } from './FriendsPanel';
+import { ChatSetup, FriendDiscovery } from './FriendDiscovery';
 import { type FriendActivityFlags } from './featureFlags';
 import { useSocialChatAvailable } from './SocialRoutes';
 import { useUnreadBadge } from '../push/useUnreadBadge';
@@ -41,6 +42,8 @@ export function FriendsScreen({
   const canMessage = messagingEnabled ?? available === true;
   const actualUnread = useUnreadBadge('messages', canMessage && unread === undefined);
   const hasUnread = unread ?? actualUnread;
+  /** Tăng khi vừa có bạn mới từ lời mời hoặc gợi ý, để danh sách bạn tải lại */
+  const [friendsRevision, setFriendsRevision] = useState(0);
   const [gatewayFlags, setGatewayFlags] = useState<FriendActivityFlags>();
   useEffect(() => {
     if (flags || api || !canMessage) {
@@ -131,10 +134,14 @@ export function FriendsScreen({
           </Pressable>
         </View>
 
+        {api ? null : <FriendDiscovery quiet onFriendsChanged={() => setFriendsRevision(n => n + 1)} />}
+
         <FriendsPanel
           api={api}
           messagingEnabled={canMessage}
           flags={flags ?? gatewayFlags}
+          revision={friendsRevision}
+          messagingNotice={api ? null : <ChatSetup onOpen={onOpenMessages} />}
           onOpenProfile={onOpenProfile}
           onMessageFriend={onMessageFriend}
         />

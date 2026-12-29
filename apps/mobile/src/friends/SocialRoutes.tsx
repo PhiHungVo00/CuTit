@@ -4,7 +4,6 @@ import { GatewayRequestError } from '@vietlearning/api-client';
 import { createSocialRest } from '@vietlearning/api-client/social';
 import { AgeDeclareRequestSchema, HandleSchema } from '@vietlearning/contracts/api/account';
 import type { SocialMeSchema } from '@vietlearning/contracts/api/chat-social';
-import type { FriendRequest } from '@vietlearning/contracts/api/friends';
 import type { z } from 'zod';
 import { authErrorMessage, session } from '../auth/session';
 import { socialFullMessages } from '../i18n/social';
@@ -15,6 +14,7 @@ import { MockHeroArt, PrimaryButton, QuietButton, SettingPaper, WebField } from 
 import type { SubRouteProps } from '../more';
 import { theme } from '../theme';
 import { dayKey, friendsApi } from './friendsApi';
+import { FriendDiscovery, SuggestMeSwitch } from './FriendDiscovery';
 import { ConversationPage, InboxPage, CreateGroupPage, OpenDirectPage } from './SocialChat';
 
 export const social = createSocialRest();
@@ -341,136 +341,74 @@ function Gate({
   );
 }
 
-function FindFriendPage({ onBack, open, route }: SocialProps) {
+function FindFriendPage({ onBack, open }: SocialProps) {
   const t = socialFullMessages.useT();
   const ts = settingsFullMessages.useT();
   const [handle, setHandle] = useState('');
-  const [requests, setRequests] = useState<FriendRequest[]>();
-  const [error, setError] = useState('');
-  const [revision, setRevision] = useState(0);
+  const [me, setMe] = useState<Me>();
   const action = useSocialAction();
-  const showRequests = route === '/ban-be/tim/loi-moi';
   const eyebrow = ts('friendsEyebrow').toUpperCase();
   useEffect(() => {
+    // Chỉ để hiện tên bạn bè của mình và công tắc riêng tư; lỗi thì hai mục đó ẩn, màn vẫn dùng được
     const controller = new AbortController();
-    void social
-      .listFriendRequests(controller.signal)
-      .then(result => {
-        if (!controller.signal.aborted) setRequests(result.requests);
-      })
-      .catch(err => {
-        if (!controller.signal.aborted) setError(authErrorMessage(err));
-      });
+    social.getSocialMe(controller.signal).then(
+      data => { if (!controller.signal.aborted) setMe(data); },
+      () => {},
+    );
     return () => controller.abort();
-  }, [revision]);
-  const respond = (item: FriendRequest, accepted: boolean) =>
-    void action.run(async signal => {
-      await (accepted
-        ? social.acceptFriendRequest(item.id, signal)
-        : social.declineFriendRequest(item.id, signal));
-      setRequests(list => list?.filter(entry => entry.id !== item.id));
-      return accepted ? t('req.accepted', { name: item.from.displayName }) : t('req.declined');
-    });
+  }, []);
 
   return (
     <DetailPage
-      title={showRequests ? t('req.title') : t('find.title')}
+      title={t('find.title')}
       eyebrow={eyebrow}
       zone="friends"
       withArrowIcon
       onBack={onBack}
     >
-      {showRequests ? (
-        <>
-          {!requests && !error ? <Text style={styles.note}>{t('loading')}</Text> : null}
-          {error ? (
-            <GateEmpty
-              image={cutitSad}
-              title={error}
-              action={
-                <QuietButton
-                  fullWidth
-                  label={t('retry')}
-                  onPress={() => {
-                    setError('');
-                    setRevision(n => n + 1);
-                  }}
-                />
-              }
-            />
-          ) : null}
-          {requests?.length === 0 ? <GateEmpty image={cutitSleep} title={t('req.empty')} /> : null}
-          {requests?.map(item => (
-            <SettingPaper key={item.id}>
-              <Text style={styles.body}>
-                {item.from.displayName} · {t('req.wants')}
-              </Text>
-              <View style={styles.rowActions}>
-                <PrimaryButton
-                  label={t('req.accept')}
-                  disabled={action.busy}
-                  onPress={() => respond(item, true)}
-                />
-                <QuietButton
-                  label={t('req.decline')}
-                  disabled={action.busy}
-                  onPress={() => respond(item, false)}
-                />
-              </View>
-            </SettingPaper>
-          ))}
-        </>
-      ) : (
-        <SettingPaper>
-          <Text style={styles.label}>{t('find.label')}</Text>
-          <WebField
-            accessibilityLabel={t('find.label')}
-            autoCapitalize="none"
-            autoCorrect={false}
-            value={handle}
-            onChangeText={setHandle}
-            editable={!action.busy}
-            maxLength={24}
-          />
-          <Text style={styles.note}>{t('find.hint')}</Text>
-          <PrimaryButton
-            fullWidth
-            label={action.busy ? t('find.sending') : t('find.submit')}
-            disabled={action.busy || !handle.trim()}
-            onPress={() =>
-              void action.run(
-                async signal => {
-                  const parsed = HandleSchema.safeParse(handle.trim());
-                  if (!parsed.success) return t('find.badHandle');
-                  await social.sendFriendRequest(parsed.data, signal);
-                  setHandle('');
-                  return t('find.sent');
-                },
-                err => {
-                  if (err instanceof GatewayRequestError) {
-                    if (err.code === 'handle_not_found') return t('find.err.handle_not_found');
-                    if (err.code === 'request_limit') return t('find.err.request_limit');
-                    if (err.code === 'already_friends') return t('find.err.already_friends');
-                    if (err.kind === 'offline' || err.kind === 'timeout') return t('offline');
-                  }
-                  return authErrorMessage(err);
-                },
-              )
-            }
-          />
-          <QuietButton
-            fullWidth
-            label={
-              requests?.length
-                ? t('find.viewRequests', { n: requests.length })
-                : t('find.viewRequestsNone')
-            }
-            onPress={() => open('/ban-be/tim/loi-moi')}
-          />
-          <QuietButton fullWidth label={t('find.enterCode')} onPress={() => open('/moi')} />
-        </SettingPaper>
-      )}
-      {action.notice ? <Text style={styles.notice}>{action.notice}</Text> : null}
+      <FriendDiscovery />
+      <SettingPaper>
+        <Text style={styles.label}>{t('find.label')}</Text>
+        <WebField
+          accessibilityLabel={t('find.label')}
+          autoCapitalize="none"
+          autoCorrect={false}
+          value={handle}
+          onChangeText={setHandle}
+          editable={!action.busy}
+          maxLength={24}
+        />
+        <Text style={styles.note}>{t('find.hint')}</Text>
+        <PrimaryButton
+          fullWidth
+          label={action.busy ? t('find.sending') : t('find.submit')}
+          disabled={action.busy || !handle.trim()}
+          onPress={() =>
+            void action.run(
+              async signal => {
+                const parsed = HandleSchema.safeParse(handle.trim());
+                if (!parsed.success) return t('find.badHandle');
+                const { status } = await social.sendFriendRequest(parsed.data, signal);
+                setHandle('');
+                return t(status === 'accepted' ? 'find.matched' : 'find.sent');
+              },
+              err => {
+                if (err instanceof GatewayRequestError) {
+                  if (err.code === 'handle_not_found') return t('find.err.handle_not_found');
+                  if (err.code === 'request_limit') return t('find.err.request_limit');
+                  if (err.code === 'already_friends') return t('find.err.already_friends');
+                  if (err.kind === 'offline' || err.kind === 'timeout') return t('offline');
+                }
+                return authErrorMessage(err);
+              },
+            )
+          }
+        />
+        {action.notice ? <Text style={styles.notice}>{action.notice}</Text> : null}
+      </SettingPaper>
+      {me?.handle ? <Text style={styles.note}>{t('find.mine', { handle: me.handle })}</Text> : null}
+      <QuietButton fullWidth label={t('find.enterCode')} onPress={() => open('/moi')} />
+      {me ? <SuggestMeSwitch initial={me.settings.suggestible} /> : null}
     </DetailPage>
   );
 }
@@ -479,6 +417,8 @@ function InvitePage({ route, onBack, open }: SocialProps) {
   const t = socialFullMessages.useT();
   const ts = settingsFullMessages.useT();
   const [code, setCode] = useState(route.slice('/moi/'.length));
+  /** null = chưa cần; Gateway báo thiếu tên hiển thị thì hỏi ngay tại đây, không bắt rời màn rồi nhập lại mã */
+  const [name, setName] = useState<string | null>(null);
   const [done, setDone] = useState(false);
   const action = useSocialAction();
   const eyebrow = ts('friendsEyebrow').toUpperCase();
@@ -507,6 +447,20 @@ function InvitePage({ route, onBack, open }: SocialProps) {
           autoCorrect={false}
         />
         <Text style={styles.note}>{t('invite.hint')}</Text>
+        {name !== null && !done ? (
+          <>
+            <Text style={styles.label}>{t('invite.name')}</Text>
+            <WebField
+              testID="invite-name"
+              value={name}
+              onChangeText={setName}
+              accessibilityLabel={t('invite.name')}
+              maxLength={24}
+              editable={!action.busy}
+            />
+            <Text style={styles.note}>{t('invite.nameHint')}</Text>
+          </>
+        ) : null}
         {done ? (
           <QuietButton
             fullWidth
@@ -517,10 +471,11 @@ function InvitePage({ route, onBack, open }: SocialProps) {
           <PrimaryButton
             fullWidth
             label={action.busy ? t('invite.working') : t('invite.submit')}
-            disabled={action.busy || code.trim().length !== 8}
+            disabled={action.busy || code.trim().length !== 8 || (name !== null && !name.trim())}
             onPress={() =>
               void action.run(
                 async signal => {
+                  if (name !== null) await social.setDisplayName(name.trim(), signal);
                   const friend = await friendsApi.accept(code.trim(), dayKey(), signal);
                   setDone(true);
                   return t('invite.ok', { name: friend.displayName });
@@ -531,8 +486,12 @@ function InvitePage({ route, onBack, open }: SocialProps) {
                     if (error.code === 'self_invite') return t('invite.err.self_invite');
                     if (error.code === 'already_friends') return t('invite.err.already_friends');
                     if (error.code === 'friend_limit') return t('invite.err.friend_limit');
-                    if (error.code === 'display_name_required') return t('invite.err.display_name_required');
+                    if (error.code === 'display_name_required') {
+                      setName(value => value ?? '');
+                      return t('invite.err.display_name_required');
+                    }
                     if (error.kind === 'offline' || error.kind === 'timeout') return t('offline');
+                    if (name !== null && error.status === 400) return t('invite.nameBad');
                   }
                   return authErrorMessage(error);
                 },
@@ -646,11 +605,6 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     paddingHorizontal: 12,
     paddingVertical: 10,
-  },
-  rowActions: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
   },
   inviteHeroShadow: {
     backgroundColor: theme.colors.bookLayer,

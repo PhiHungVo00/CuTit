@@ -1,0 +1,188 @@
+import React from 'react';
+import { act, create, type ReactTestRenderer } from 'react-test-renderer';
+
+const mockSocial = {
+  getSocialMe: jest.fn(),
+  listFriendRequests: jest.fn(),
+  listFriendSuggestions: jest.fn(),
+  acceptFriendRequest: jest.fn(),
+  declineFriendRequest: jest.fn(),
+  inviteSuggestion: jest.fn(),
+  dismissSuggestion: jest.fn(),
+  updateSettings: jest.fn(),
+};
+const mockUserListeners = new Set<() => void>();
+
+jest.mock('react-native', () => ({
+  Pressable: 'Pressable',
+  StyleSheet: { create: (styles: object) => styles },
+  Text: 'Text',
+  View: 'View',
+}));
+jest.mock('@vietlearning/api-client', () => ({
+  GatewayRequestError: class GatewayRequestError extends Error {
+    constructor(public kind: string, message: string, public status?: number, public code?: string) {
+      super(message);
+    }
+  },
+}));
+jest.mock('../src/auth/session', () => ({
+  session: {
+    onUserChange: (fn: () => void) => {
+      mockUserListeners.add(fn);
+      return () => mockUserListeners.delete(fn);
+    },
+  },
+}));
+jest.mock('../src/more/deviceSettings', () => ({
+  useDeviceSettings: () => ({ uiLanguage: 'vi' }),
+  getDeviceSettings: () => ({ uiLanguage: 'vi' }),
+  updateDeviceSettings: jest.fn(),
+}));
+jest.mock('../src/more/WebControls', () => ({
+  QuietButton: 'QuietButton',
+  SettingPaper: 'SettingPaper',
+  SettingSwitchRow: 'SettingSwitchRow',
+}));
+jest.mock('../src/ui/CuIcon', () => ({ CuIcon: 'CuIcon' }));
+jest.mock('../src/friends/FriendParts', () => ({ AvatarCircle: 'AvatarCircle' }));
+jest.mock('../src/friends/SocialRoutes', () => ({ get social() { return mockSocial; } }));
+
+import { GatewayRequestError } from '@vietlearning/api-client';
+import { ChatSetup, FriendDiscovery, SuggestMeSwitch } from '../src/friends/FriendDiscovery';
+
+const person = (n: number, over = {}) => ({ id: String(n).padStart(32, '0'), displayName: `Người ${n}`, mutualFriends: 2, sharedGroup: null, ...over });
+const request = (id: string, displayName: string) => ({ id, from: { displayName }, createdAt: '2026-12-29T09:00:00.000Z' });
+const gatewayError = (status: number, code: string) => new GatewayRequestError('server', code, status, code);
+
+let tree: ReactTestRenderer | undefined;
+const show = async (element: React.ReactElement) => {
+  await act(async () => { tree = create(element); });
+};
+const text = () =>
+  tree!.root.findAllByType('Text' as never).map(node => [node.props.children].flat().join('')).join('\n');
+const button = (label: string) =>
+  tree!.root.findAll(node => typeof node.type === 'string' && (node.props.accessibilityLabel === label || node.props.label === label))[0];
+const press = async (label: string) => {
+  const target = button(label);
+  if (!target) throw new Error(`Không thấy nút ${label}`);
+  await act(async () => { target.props.onPress(); });
+};
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  mockUserListeners.clear();
+  mockSocial.getSocialMe.mockResolvedValue({ chatAvailable: true, ineligible: null });
+  mockSocial.listFriendRequests.mockResolvedValue({ requests: [] });
+  mockSocial.listFriendSuggestions.mockResolvedValue({ suggestions: [] });
+  mockSocial.acceptFriendRequest.mockResolvedValue(undefined);
+  mockSocial.declineFriendRequest.mockResolvedValue(undefined);
+  mockSocial.inviteSuggestion.mockResolvedValue({ status: 'pending' });
+  mockSocial.dismissSuggestion.mockResolvedValue(undefined);
+  mockSocial.updateSettings.mockResolvedValue({});
+});
+afterEach(async () => {
+  await act(async () => { tree?.unmount(); });
+  tree = undefined;
+});
+
+describe('Gợi ý kết bạn (app)', () => {
+  it('nêu lý do như web, mời bằng một lần bấm, chạm hai lần chỉ gửi một', async () => {
+    mockSocial.listFriendSuggestions.mockResolvedValue({
+      suggestions: [person(1, { sharedGroup: 'Nhóm sáu thanh' }), person(2, { mutualFriends: 1 }), person(3), person(4)],
+    });
+    await show(<FriendDiscovery />);
+    expect(text()).toContain('2 bạn chung · Cùng nhóm Nhóm sáu thanh');
+    expect(text()).toContain('1 bạn chung');
+    expect(text()).not.toContain('Người 4');
+    const target = button('Mời Người 1');
+    await act(async () => { target!.props.onPress(); target!.props.onPress(); });
+    expect(mockSocial.inviteSuggestion).toHaveBeenCalledTimes(1);
+    expect(mockSocial.inviteSuggestion).toHaveBeenCalledWith(person(1).id, expect.anything());
+    expect(text()).toContain('Đã gửi lời mời');
+    await press('Xem thêm (1)');
+    expect(text()).toContain('Người 4');
+  });
+
+  it('bỏ gợi ý thì hàng biến mất; gợi ý hết hạn thì bỏ hàng và nói ngắn', async () => {
+    mockSocial.listFriendSuggestions.mockResolvedValue({ suggestions: [person(1), person(2)] });
+    mockSocial.inviteSuggestion.mockRejectedValue(gatewayError(404, 'suggestion_gone'));
+    await show(<FriendDiscovery />);
+    await press('Bỏ gợi ý Người 1');
+    expect(text()).not.toContain('Người 1');
+    await press('Mời Người 2');
+    expect(text()).not.toContain('Người 2');
+    expect(text()).toContain('Mục này không còn nữa.');
+  });
+
+  it('chấp nhận lời mời ngay tại hàng và báo danh sách bạn tải lại; từ chối thì hàng biến mất', async () => {
+    const changed = jest.fn();
+    mockSocial.listFriendRequests.mockResolvedValue({ requests: [request('r1', 'Minh'), request('r2', 'Lan')] });
+    await show(<FriendDiscovery quiet onFriendsChanged={changed} />);
+    await press('Chấp nhận Minh');
+    expect(mockSocial.acceptFriendRequest).toHaveBeenCalledWith('r1', expect.anything());
+    expect(changed).toHaveBeenCalledTimes(1);
+    expect(text()).toContain('Đã là bạn');
+    await press('Từ chối Lan');
+    expect(mockSocial.declineFriendRequest).toHaveBeenCalledWith('r2', expect.anything());
+    expect(text()).not.toContain('Lan');
+  });
+
+  it.each(['guest', 'no_handle', 'restricted', 'pending_deletion'])('tab Bạn bè, %s: không gọi lời mời hay gợi ý', async ineligible => {
+    mockSocial.getSocialMe.mockResolvedValue({ chatAvailable: true, ineligible });
+    await show(<FriendDiscovery quiet />);
+    expect(mockSocial.listFriendRequests).not.toHaveBeenCalled();
+    expect(mockSocial.listFriendSuggestions).not.toHaveBeenCalled();
+  });
+
+  it('lỗi tải: màn Thêm bạn có Thử lại, tab Bạn bè thì ẩn', async () => {
+    mockSocial.listFriendRequests.mockRejectedValue(new Error('mạng'));
+    await show(<FriendDiscovery quiet />);
+    expect(text()).toBe('');
+    await act(async () => { tree!.unmount(); });
+    await show(<FriendDiscovery />);
+    expect(text()).toContain('Chưa tải được lời mời');
+    mockSocial.listFriendRequests.mockResolvedValue({ requests: [request('r1', 'Minh')] });
+    await press('Thử lại');
+    expect(text()).toContain('Minh');
+  });
+
+  it('đổi tài khoản thì bỏ người cũ và tải lại', async () => {
+    mockSocial.listFriendSuggestions.mockResolvedValueOnce({ suggestions: [person(1)] });
+    await show(<FriendDiscovery />);
+    expect(text()).toContain('Người 1');
+    await act(async () => { [...mockUserListeners].forEach(fn => fn()); });
+    expect(text()).not.toContain('Người 1');
+    expect(mockSocial.listFriendSuggestions).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('Quyền riêng tư và lời nhắc bật nhắn tin', () => {
+  it('công tắc lưu ngay, lỗi thì trả về chỗ cũ; Gateway cũ thì không hiện', async () => {
+    await show(<SuggestMeSwitch initial />);
+    const row = () => tree!.root.findByType('SettingSwitchRow' as never);
+    await act(async () => { row().props.onChange(false); });
+    expect(mockSocial.updateSettings).toHaveBeenCalledWith({ suggestible: false });
+    expect(row().props.checked).toBe(false);
+    mockSocial.updateSettings.mockRejectedValueOnce(new Error('mạng'));
+    await act(async () => { row().props.onChange(true); });
+    expect(row().props.checked).toBe(false);
+    expect(text()).toContain('Chưa lưu được');
+    await act(async () => { tree!.unmount(); });
+    await show(<SuggestMeSwitch initial={undefined} />);
+    expect(tree!.toJSON()).toBeNull();
+  });
+
+  it('chưa đặt tên bạn bè thì nhắc và mở Tin nhắn; đủ điều kiện thì không hiện', async () => {
+    const open = jest.fn();
+    mockSocial.getSocialMe.mockResolvedValue({ chatAvailable: true, ineligible: 'no_handle' });
+    await show(<ChatSetup onOpen={open} />);
+    expect(text()).toContain('Còn một bước nữa');
+    await press('Bật nhắn tin');
+    expect(open).toHaveBeenCalledTimes(1);
+    await act(async () => { tree!.unmount(); });
+    mockSocial.getSocialMe.mockResolvedValue({ chatAvailable: true, ineligible: null });
+    await show(<ChatSetup onOpen={open} />);
+    expect(tree!.toJSON()).toBeNull();
+  });
+});
