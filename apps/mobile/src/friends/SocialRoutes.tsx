@@ -15,6 +15,7 @@ import type { SubRouteProps } from '../more';
 import { theme } from '../theme';
 import { dayKey, friendsApi } from './friendsApi';
 import { FriendDiscovery, SuggestMeSwitch } from './FriendDiscovery';
+import { shareInvite } from './InviteCard';
 import { ConversationPage, InboxPage, CreateGroupPage, OpenDirectPage } from './SocialChat';
 
 export const social = createSocialRest();
@@ -341,13 +342,23 @@ function Gate({
   );
 }
 
+/** 'https://…/moi/ABCD2345' | 'abcd-2345' => mã mời; còn lại là tên bạn bè (tên không bao giờ có gạch ngang hay '/') */
+function readInviteCode(typed: string): string | null {
+  const text = typed.trim();
+  const code = /\/moi\/([a-z0-9-]+)/i.exec(text)?.[1] ?? (/^[a-z0-9]{4}[-\s][a-z0-9]{4}$/i.test(text) ? text : null);
+  return code && code.replace(/[\s-]/g, '').toUpperCase();
+}
+
+const errorCode = (error: unknown) => (error instanceof GatewayRequestError ? error.code : undefined);
+
 function FindFriendPage({ onBack, open }: SocialProps) {
   const t = socialFullMessages.useT();
   const ts = settingsFullMessages.useT();
-  const [handle, setHandle] = useState('');
+  const [typed, setTyped] = useState('');
   const [me, setMe] = useState<Me>();
   const [revision, setRevision] = useState(0);
   const action = useSocialAction();
+  const link = useSocialAction();
   const eyebrow = ts('friendsEyebrow').toUpperCase();
   useEffect(() => {
     // Chỉ để hiện tên bạn bè của mình và công tắc riêng tư; lỗi thì hai mục đó ẩn, màn vẫn dùng được
@@ -359,6 +370,39 @@ function FindFriendPage({ onBack, open }: SocialProps) {
     return () => controller.abort();
   }, []);
 
+  const joinByCode = async (code: string, signal: AbortSignal) => {
+    const friend = await friendsApi.accept(code, dayKey(), signal);
+    setRevision(n => n + 1);
+    return t('invite.ok', { name: friend.displayName });
+  };
+  const add = async (signal: AbortSignal): Promise<string> => {
+    const code = readInviteCode(typed);
+    if (code) return joinByCode(code, signal);
+    const parsed = HandleSchema.safeParse(typed.trim().replace(/^@/, ''));
+    if (!parsed.success) return t('find.badHandle');
+    try {
+      const { status } = await social.sendFriendRequest(parsed.data, signal);
+      if (status === 'accepted') setRevision(n => n + 1);
+      return t(status === 'accepted' ? 'find.matched' : 'find.sent');
+    } catch (error) {
+      // Mã mời gõ liền không gạch trông y như một tên: không có ai tên vậy thì thử như mã
+      if (errorCode(error) !== 'handle_not_found' || !/^[a-z0-9]{8}$/.test(parsed.data)) throw error;
+      return joinByCode(parsed.data.toUpperCase(), signal).catch(second => Promise.reject(errorCode(second) === 'invite_invalid' ? error : second));
+    }
+  };
+  const problem = (error: unknown): string => {
+    switch (errorCode(error)) {
+      case 'handle_not_found': return t('find.err.handle_not_found');
+      case 'request_limit': return t('find.err.request_limit');
+      case 'already_friends': return t('find.err.already_friends');
+      case 'invite_invalid': return t('invite.err.invite_invalid');
+      case 'self_invite': return t('invite.err.self_invite');
+      case 'display_name_required': return t('invite.err.display_name_required');
+    }
+    if (error instanceof GatewayRequestError && (error.kind === 'offline' || error.kind === 'timeout')) return t('offline');
+    return authErrorMessage(error);
+  };
+
   return (
     <DetailPage
       title={t('find.title')}
@@ -367,49 +411,46 @@ function FindFriendPage({ onBack, open }: SocialProps) {
       withArrowIcon
       onBack={onBack}
     >
-      <FriendDiscovery revision={revision} />
+      <FriendDiscovery
+        revision={revision}
+        onMessage={me && me.chatAvailable !== false ? id => open(`/tin-nhan/ban-be/${id}`) : undefined}
+      />
       <SettingPaper>
+        <Text accessibilityRole="header" style={styles.findTitle}>{t('find.missing')}</Text>
         <Text style={styles.label}>{t('find.label')}</Text>
         <WebField
+          testID="find-friend-input"
           accessibilityLabel={t('find.label')}
           autoCapitalize="none"
           autoCorrect={false}
-          value={handle}
-          onChangeText={setHandle}
+          value={typed}
+          onChangeText={setTyped}
           editable={!action.busy}
-          maxLength={24}
+          maxLength={80}
         />
         <Text style={styles.note}>{t('find.hint')}</Text>
         <PrimaryButton
           fullWidth
           label={action.busy ? t('find.sending') : t('find.submit')}
-          disabled={action.busy || !handle.trim()}
+          disabled={action.busy || !typed.trim()}
+          onPress={() => void action.run(add, problem)}
+        />
+        {action.notice ? <Text accessibilityLiveRegion="polite" style={styles.notice}>{action.notice}</Text> : null}
+        <QuietButton
+          fullWidth
+          disabled={link.busy}
+          label={link.busy ? t('find.sending') : t('find.link')}
           onPress={() =>
-            void action.run(
-              async signal => {
-                const parsed = HandleSchema.safeParse(handle.trim());
-                if (!parsed.success) return t('find.badHandle');
-                const { status } = await social.sendFriendRequest(parsed.data, signal);
-                setHandle('');
-                if (status === 'accepted') setRevision(n => n + 1);
-                return t(status === 'accepted' ? 'find.matched' : 'find.sent');
-              },
-              err => {
-                if (err instanceof GatewayRequestError) {
-                  if (err.code === 'handle_not_found') return t('find.err.handle_not_found');
-                  if (err.code === 'request_limit') return t('find.err.request_limit');
-                  if (err.code === 'already_friends') return t('find.err.already_friends');
-                  if (err.kind === 'offline' || err.kind === 'timeout') return t('offline');
-                }
-                return authErrorMessage(err);
-              },
-            )
+            void link.run(async signal => {
+              const { code } = (await friendsApi.list(dayKey(), signal)).invite ?? await friendsApi.invite(signal);
+              await shareInvite(code, t('find.linkText'));
+            }, problem)
           }
         />
-        {action.notice ? <Text style={styles.notice}>{action.notice}</Text> : null}
+        <Text style={styles.note}>{t('find.linkHint')}</Text>
+        {link.notice ? <Text accessibilityLiveRegion="polite" style={styles.notice}>{link.notice}</Text> : null}
+        {me?.handle ? <Text selectable style={styles.note}>{t('find.mine', { handle: me.handle })}</Text> : null}
       </SettingPaper>
-      {me?.handle ? <Text style={styles.note}>{t('find.mine', { handle: me.handle })}</Text> : null}
-      <QuietButton fullWidth label={t('find.enterCode')} onPress={() => open('/moi')} />
       {me ? <SuggestMeSwitch initial={me.settings.suggestible} /> : null}
     </DetailPage>
   );
@@ -543,6 +584,12 @@ export function SocialRoutes(props: SocialProps) {
 }
 
 const styles = StyleSheet.create({
+  findTitle: {
+    fontFamily: theme.fonts.display,
+    fontSize: 20,
+    lineHeight: 24,
+    color: theme.colors.ink,
+  },
   emptyWrap: {
     alignItems: 'center',
     paddingHorizontal: 16,
