@@ -10,7 +10,7 @@ import { ChatScreen } from '../src/chat/ChatScreen';
 import { conversationMessages } from '../src/i18n/tools';
 import { setUiLanguage } from '../src/i18n';
 
-jest.mock('react-native', () => ({ Modal: 'Modal', Pressable: 'Pressable', ScrollView: 'ScrollView', Text: 'Text', View: 'View', Image: 'Image', TextInput: 'TextInput', KeyboardAvoidingView: 'KeyboardAvoidingView', Platform: { OS: 'ios' }, Keyboard: { addListener: () => ({ remove() {} }), dismiss: jest.fn() }, useWindowDimensions: () => ({ width: 390 }), StyleSheet: { create: (styles: object) => styles } }));
+jest.mock('react-native', () => ({ Modal: 'Modal', Pressable: 'Pressable', ScrollView: 'ScrollView', Text: 'Text', View: 'View', Image: 'Image', TextInput: 'TextInput', KeyboardAvoidingView: 'KeyboardAvoidingView', Platform: { OS: 'ios' }, NativeModules: {}, Keyboard: { addListener: () => ({ remove() {} }), dismiss: jest.fn() }, useWindowDimensions: () => ({ width: 390 }), StyleSheet: { create: (styles: object) => styles } }));
 jest.mock('react-native-svg', () => ({ __esModule: true, default: 'Svg', Path: 'Path' }));
 jest.mock('react-native-safe-area-context', () => ({ SafeAreaInsetsContext: jest.requireActual('react').createContext(null) }));
 jest.mock('../src/shell/serviceStatus', () => ({ serviceMessages: { t: (key: string) => key } }));
