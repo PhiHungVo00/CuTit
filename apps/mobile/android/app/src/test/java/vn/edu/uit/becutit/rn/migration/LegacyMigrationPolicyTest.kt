@@ -76,4 +76,10 @@ class LegacyMigrationPolicyTest {
         assertEquals(TargetState.CONFLICT, LegacyMigrationPolicy.targetState(true, false, other, a, true))
         assertEquals(TargetState.CONFLICT, LegacyMigrationPolicy.targetState(true, false, a, a, false))
     }
+
+    @Test fun onlyTheReadersOwnMainFrameDocumentPassesTheRequestBlock() {
+        assertTrue(LegacyMigrationPolicy.ownDocument(true, "data"))
+        for (scheme in listOf("https", "http", "file", "content", "blob", null)) assertFalse(LegacyMigrationPolicy.ownDocument(true, scheme))
+        assertFalse(LegacyMigrationPolicy.ownDocument(false, "data"))
+    }
 }
