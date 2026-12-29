@@ -32,7 +32,6 @@ import {
 } from '@vietlearning/contracts/api/chat';
 import { session, type AuthUser } from '../auth/session';
 import { handleUpdateRequiredBody } from '../update/bridge';
-import { ChatIcon } from '../chat/ChatIcon';
 import { chatFailure } from '../chat/chatFailure';
 import { chatOwner } from '../chat/chatGateway';
 import { appendRealChatTurn, listChatHistory, type HistoryThread } from '../chat/historyStore';
@@ -251,9 +250,12 @@ function RoleplaySession({
   onExit,
   lessonId,
   archived,
+  onScrollEnd,
 }: {
   scenario: RoleplayScenario;
   onExit: () => void;
+  /** Cuộn cả màn tới lời mới nhất, như web. */
+  onScrollEnd: (animated: boolean) => void;
   lessonId?: string;
   archived?: { thread: HistoryThread; owner: RoleplayOwner };
 }) {
@@ -278,7 +280,6 @@ function RoleplaySession({
   const endedRef = useRef(false);
   const seqRef = useRef(Math.max(0, ...(archived?.thread.messages.map(m => m.id) ?? [])));
   const abortRef = useRef<AbortController | null>(null);
-  const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
   const scrollTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(scrollTimer.current), []);
 
@@ -428,7 +429,7 @@ function RoleplaySession({
       if (!leaving.current) {
         setBusy(false);
         clearTimeout(scrollTimer.current);
-        scrollTimer.current = setTimeout(() => scrollRef.current?.scrollToEnd({ animated: !reduceMotion }), 80);
+        scrollTimer.current = setTimeout(() => onScrollEnd(!reduceMotion), 80);
       }
     }
   };
@@ -506,39 +507,34 @@ function RoleplaySession({
 
       {/* Khung hội thoại */}
       <View style={styles.chatBox}>
-        <ScrollView
-          ref={scrollRef}
-          style={styles.chatMessages}
-          contentContainerStyle={styles.chatMessagesContent}
-          nestedScrollEnabled
-        >
+        <View accessibilityRole="list" accessibilityLabel={t('log')} style={styles.chatMessages}>
           {messages.length === 0 ? (
-            <Text style={styles.emptyHint}>
-              {t('rpEmpty', { place: scenarioLocation, task: scenarioTasks[0] })}
-            </Text>
+            <View style={styles.emptyBox}>
+              <Text style={styles.emptyHint}>
+                {t('rpEmpty', { place: scenarioLocation, task: scenarioTasks[0] })}
+              </Text>
+            </View>
           ) : (
             messages.map(m => (
-              <View
-                key={m.id}
-                style={[
-                  styles.bubble,
-                  m.role === 'user' ? styles.bubbleUser : styles.bubbleTutor,
-                ]}
-              >
-                <Text style={styles.bubbleRole}>
-                  {t(m.role === 'user' ? 'you' : 'npc')}
-                  {m.mock ? t('mockLabel') : ''}
-                </Text>
-                <Text style={styles.bubbleText}>
-                  {m.pending && !m.text ? t('state.STREAMING') : m.text}
-                </Text>
+              <View key={m.id} style={[styles.turn, m.role === 'user' ? styles.turnUser : styles.turnTutor]}>
+                <View style={[styles.bubble, m.role === 'user' ? styles.bubbleUser : styles.bubbleTutor]}>
+                  {m.role !== 'user' ? (
+                    <Text style={styles.bubbleRole}>
+                      {t('npc')}
+                      {m.mock ? t('mockLabel') : ''}
+                    </Text>
+                  ) : null}
+                  <Text style={[styles.bubbleText, m.role === 'user' && styles.bubbleTextUser]}>
+                    {m.pending && !m.text ? t('state.STREAMING') : m.text}
+                  </Text>
+                </View>
                 {m.role !== 'user' && !m.pending && !m.error && m.text ? (
-                  <View style={{ flexDirection: 'row', gap: 12 }}>
-                    <Pressable accessibilityRole="button" onPress={() => void playSample(m.text, { dialect: targetDialect })}>
-                      <Text style={styles.correctionTitle}>{t('listen')}</Text>
+                  <View style={styles.listenRow}>
+                    <Pressable accessibilityRole="button" onPress={() => void playSample(m.text, { dialect: targetDialect })} style={styles.quietBtn}>
+                      <Text style={styles.quietText}>{t('listen')}</Text>
                     </Pressable>
-                    <Pressable accessibilityRole="button" onPress={() => void playSample(m.text, { dialect: targetDialect, slow: true })}>
-                      <Text style={styles.correctionTitle}>{t('listenSlow')}</Text>
+                    <Pressable accessibilityRole="button" onPress={() => void playSample(m.text, { dialect: targetDialect, slow: true })} style={styles.quietBtn}>
+                      <Text style={styles.quietText}>{t('listenSlow')}</Text>
                     </Pressable>
                   </View>
                 ) : null}
@@ -558,13 +554,25 @@ function RoleplaySession({
               </View>
             ))
           )}
-        </ScrollView>
+        </View>
 
         {voice.note ? (
           <Text style={styles.voiceNote}>{voice.note}</Text>
         ) : null}
 
         <View style={styles.composerRow}>
+          <TextInput
+            testID="roleplay-input"
+            accessibilityLabel={t('messageLabel')}
+            value={draft}
+            onChangeText={setDraft}
+            placeholder={t(voice.recording ? 'listening' : 'npcPlaceholder')}
+            maxLength={500}
+            placeholderTextColor={theme.colors.inkMuted}
+            returnKeyType="send"
+            onSubmitEditing={() => void sendMessage()}
+            style={styles.composerInput}
+          />
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={t(voice.recording ? 'stopRec' : 'speak')}
@@ -574,19 +582,10 @@ function RoleplaySession({
               voice.recording && styles.micBtnRecording,
             ]}
           >
-            <ChatIcon name="mic" />
+            <Text style={[styles.composerBtnText, voice.recording && styles.composerBtnTextOn]}>
+              {t(voice.recording ? 'stop' : 'micShort')}
+            </Text>
           </Pressable>
-          <TextInput
-            testID="roleplay-input"
-            accessibilityLabel={t('messageLabel')}
-            value={draft}
-            onChangeText={setDraft}
-            placeholder={t('npcPlaceholder')}
-            placeholderTextColor={theme.colors.inkMuted}
-            returnKeyType="send"
-            onSubmitEditing={() => void sendMessage()}
-            style={styles.composerInput}
-          />
           <Pressable
             testID="roleplay-send"
             accessibilityRole="button"
@@ -598,7 +597,7 @@ function RoleplaySession({
               (busy || !draft.trim()) && styles.sendBtnDisabled,
             ]}
           >
-            <ChatIcon name="send" />
+            <Text style={[styles.composerBtnText, styles.composerBtnTextOn]}>{t('send')}</Text>
           </Pressable>
         </View>
       </View>
@@ -638,6 +637,7 @@ export function RoleplaySubScreen({ open, onBack, route, scenarioId, lessonId }:
   const [scenario, setScenario] = useState<RoleplayScenario | null>(
     () => getRoleplayScenarios().find(item => item.id === scenarioId) ?? null,
   );
+  const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
   const archiveId = !lessonId && route ? new URLSearchParams(route.split('?')[1] ?? '').get('cuoc') : null;
   const [archived, setArchived] = useState<{ thread: HistoryThread; owner: RoleplayOwner }>();
   const [archiveStatus, setArchiveStatus] = useState<'loading' | 'missing' | 'ready'>(archiveId ? 'loading' : 'ready');
@@ -675,6 +675,7 @@ export function RoleplaySubScreen({ open, onBack, route, scenarioId, lessonId }:
 
   return (
     <ScrollView
+      ref={scrollRef}
       testID="roleplay-scroll"
       style={styles.scroll}
       contentContainerStyle={styles.content}
@@ -711,6 +712,7 @@ export function RoleplaySubScreen({ open, onBack, route, scenarioId, lessonId }:
           scenario={scenario}
           lessonId={archived ? undefined : lessonId}
           archived={archived}
+          onScrollEnd={animated => scrollRef.current?.scrollToEnd({ animated })}
           onExit={lessonId || archived ? onBack : () => setScenario(null)}
         />
       ) : archiveId && archiveStatus !== 'ready' ? (
@@ -1036,73 +1038,90 @@ const styles = StyleSheet.create({
     includeFontPadding: false,
   },
   chatBox: {
-    borderRadius: theme.radius.lg,
-    borderWidth: 1,
-    borderColor: theme.colors.line,
-    backgroundColor: theme.colors.surface,
-    overflow: 'hidden',
+    gap: 12,
   },
   chatMessages: {
-    minHeight: 180,
-    maxHeight: 340,
+    minHeight: 160,
+    gap: 12,
   },
-  chatMessagesContent: {
+  emptyBox: {
+    borderRadius: 12,
     padding: 12,
-    gap: 10,
+    backgroundColor: theme.colors.surface2,
   },
   emptyHint: {
     fontFamily: theme.fonts.body,
-    fontSize: 14,
-    lineHeight: 20,
-    color: theme.colors.inkMuted,
-    textAlign: 'center',
-    paddingVertical: 20,
+    fontSize: 15,
+    lineHeight: 23,
+    color: theme.colors.inkSoft,
   },
   bubble: {
-    borderRadius: 14,
+    borderRadius: 16,
     paddingHorizontal: 12,
-    paddingVertical: 9,
-    maxWidth: '88%',
-    gap: 3,
+    paddingVertical: 8,
   },
   bubbleUser: {
+    borderBottomRightRadius: 6,
+    backgroundColor: theme.colors.accent,
+  },
+  turn: {
+    gap: 6,
+  },
+  turnUser: {
     alignSelf: 'flex-end',
-    backgroundColor: theme.colors.surface2,
-    borderWidth: 1,
-    borderColor: theme.colors.line,
+    alignItems: 'flex-end',
+    maxWidth: '85%',
+  },
+  turnTutor: {
+    alignSelf: 'flex-start',
+    alignItems: 'flex-start',
+    maxWidth: '90%',
+  },
+  listenRow: {
+    flexDirection: 'row',
+    gap: 8,
   },
   bubbleTutor: {
-    alignSelf: 'flex-start',
-    backgroundColor: theme.colors.sunken,
+    borderBottomLeftRadius: 6,
+    borderWidth: 1,
+    borderColor: theme.colors.lineStrong,
+    backgroundColor: theme.colors.surface,
   },
   bubbleRole: {
-    fontFamily: theme.fonts.bodyExtraBold,
-    fontSize: 10,
+    fontFamily: theme.fonts.bodyBold,
+    fontSize: 12,
     color: theme.colors.inkMuted,
     includeFontPadding: false,
   },
   bubbleText: {
     fontFamily: theme.fonts.body,
-    fontSize: 15,
-    lineHeight: 21,
+    fontSize: 16,
+    lineHeight: 24,
     color: theme.colors.ink,
     includeFontPadding: false,
   },
+  bubbleTextUser: {
+    color: theme.colors.accentInk,
+  },
   correctionBox: {
-    marginTop: 4,
-    paddingTop: 4,
-    borderTopWidth: 1,
-    borderTopColor: theme.colors.line,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: theme.colors.line,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    backgroundColor: theme.colors.surface,
   },
   correctionTitle: {
     fontFamily: theme.fonts.bodyBold,
-    fontSize: 13,
-    color: theme.colors.accentText,
+    fontSize: 14,
+    lineHeight: 20,
+    color: theme.colors.ink,
   },
   correctionDesc: {
     fontFamily: theme.fonts.body,
-    fontSize: 12.5,
-    color: theme.colors.inkSoft,
+    fontSize: 14,
+    lineHeight: 20,
+    color: theme.colors.inkMuted,
   },
   bubbleError: {
     fontFamily: theme.fonts.bodyBold,
@@ -1110,53 +1129,62 @@ const styles = StyleSheet.create({
     color: theme.colors.dangerInk,
   },
   voiceNote: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
     fontFamily: theme.fonts.body,
-    fontSize: 12,
+    fontSize: 14,
+    lineHeight: 20,
     color: theme.colors.inkMuted,
-    borderTopWidth: 1,
-    borderTopColor: theme.colors.line,
   },
   composerRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
     padding: 8,
-    borderTopWidth: 1,
-    borderTopColor: theme.colors.line,
-    backgroundColor: theme.colors.canvas,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: theme.colors.lineStrong,
+    backgroundColor: theme.colors.surface,
   },
   micBtn: {
-    width: 44,
-    height: 44,
-    borderRadius: 12,
+    minWidth: 48,
+    minHeight: 48,
+    borderRadius: 14,
     borderWidth: 1,
-    borderColor: theme.colors.line,
-    backgroundColor: theme.colors.surface,
+    borderColor: theme.colors.lineStrong,
+    paddingHorizontal: 12,
+    backgroundColor: theme.colors.surface2,
     alignItems: 'center',
     justifyContent: 'center',
   },
   micBtnRecording: {
     borderColor: theme.colors.danger,
-    backgroundColor: theme.colors.dangerSoft,
+    backgroundColor: theme.colors.danger,
+  },
+  composerBtnText: {
+    fontFamily: theme.fonts.display,
+    fontSize: 16,
+    color: theme.colors.ink,
+    includeFontPadding: false,
+  },
+  composerBtnTextOn: {
+    color: theme.colors.accentInk,
   },
   composerInput: {
     flex: 1,
-    minHeight: 44,
+    minWidth: 0,
+    minHeight: 48,
     paddingHorizontal: 12,
     borderRadius: 12,
     borderWidth: 1,
     borderColor: theme.colors.line,
-    backgroundColor: theme.colors.surface,
+    backgroundColor: theme.colors.surface2,
     fontFamily: theme.fonts.body,
-    fontSize: 15,
+    fontSize: 16,
     color: theme.colors.ink,
   },
   sendBtn: {
-    width: 44,
-    height: 44,
-    borderRadius: 12,
+    minHeight: 48,
+    borderRadius: 14,
+    paddingHorizontal: 16,
     backgroundColor: theme.colors.accent,
     alignItems: 'center',
     justifyContent: 'center',
