@@ -68,6 +68,7 @@ export const EXPORTED: Readonly<Record<string, (db: Reader, me: string) => Promi
   ai_usage: (d, me) => d.select().from(s.aiUsage).where(eq(s.aiUsage.userId, me)),
   social_profiles: (d, me) => d.select().from(s.socialProfiles).where(eq(s.socialProfiles.userId, me)),
   profile_chibis: (d, me) => d.select().from(s.profileChibis).where(eq(s.profileChibis.userId, me)),
+  profile_notices: (d, me) => d.select().from(s.profileNotices).where(eq(s.profileNotices.userId, me)),
   friend_invites: (d, me) => d.select().from(s.friendInvites).where(eq(s.friendInvites.userId, me)),
   // Quan hệ với người khác: chỉ phần của mình, không id hay tên người kia
   friendships: (d, me) =>
