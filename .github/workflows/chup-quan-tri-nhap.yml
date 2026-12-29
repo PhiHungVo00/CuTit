@@ -1,0 +1,26 @@
+name: NHÁP chụp trang quản trị
+on:
+  push:
+    branches: [claude/anh-truoc-quan-tri-20261229]
+permissions:
+  contents: read
+jobs:
+  chup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with: { version: 12.9.1 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec turbo run build --filter=@vietlearning/gateway... --filter=@vietlearning/admin... --filter=@vietlearning/host-shell...
+        env: { VITE_GATEWAY_URL: "http://localhost:4617" }
+      - run: pnpm --filter @vietlearning/admin exec playwright test admin.spec
+        env: { E2E_SHOTS: "${{ github.workspace }}/apps/admin/shots/chinh" }
+      - if: always()
+        run: |
+          find apps/admin/shots -name '*.png' | sort | while read -r f; do
+            echo "ANH-BAT-DAU $f"; base64 -w 0 "$f"; echo; echo "ANH-KET-THUC $f"
+          done

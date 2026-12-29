@@ -25,6 +25,7 @@ const SENDER = 'nguoi.gop.y';
 const MODERATOR = 'chu.chat.thu';
 const SUPPORT = 'ho.tro.thu';
 const ACCOUNT_OWNER = 'chu.taikhoan.thu';
+const IDENTITY_OWNER = 'chu.anhten.thu';
 const ACCOUNT_SUPPORT = 'hotro.taikhoan.thu';
 const EDITOR = 'bien.tap.thu';
 const IMPORT_EDITOR = 'nhap.bang.thu';
@@ -34,6 +35,8 @@ const REPORTED = 'nguoi.bi.bao';
 const REPORTED_MESSAGE = 'Tin nhắn cần quản trị xem xét.';
 const LATER_MESSAGE = 'Tin nhắn gửi sau khi đã báo cáo.';
 const SHOTS = process.env.E2E_SHOTS;
+/** Hình vẽ người đơn giản 96x96 tự tạo cho test */
+const AVATAR = 'UklGRnwBAABXRUJQVlA4IHABAACwDACdASpgAGAAPxGCulUsKKYjJXgK8YAiCUAaXL8HqxLPbVnk17AZQQTNkBKgh6fvGPiCqxqOMx8hLb/pyCM8nyQvZVr75EiLvfwVg8pFn5hPQnqHGkpVdXxIiMQRG33hIfoofuPO0/PRq2mwAAD+7OMvEV9Vwv5mQkISAAAywJnN7pZg9UbOj/Yz30zBtB0fcUZRMM4t5DaAHGTAOgLuqxBY1E02jwJfyj5r56kvCRUeNAHh7Z3iiSkueHFlETqwZB2UC+KaqW3DqT8QpGNlfEoY1lvT97nm91hEqGOnoEz3fvqShrniDIXMLXxCGMy7NcXQ/WX28HBILPm6AyjtlppVr/nTcDHCaZKKgl3DW2rsDD94OyOY6MEjC7GGf8bE4ULn+tOijdMsu+KodDq1UaC24x9wygM20ovXW4C0iDP9mTnQBeuLwJm+FHXYcoNEcBTEuT8apx2YDsIHcGe35CLndgwreAGeKl8V3vcwAA==';
 
 const env: Record<string, string | undefined> = {
   // Chỉ chuyển biến hệ điều hành cần thiết, tránh dùng DB và dịch vụ của máy chạy test.
@@ -87,10 +90,10 @@ async function waitFor(url: string): Promise<void> {
   throw new Error(`Không lên được: ${url}`);
 }
 
-async function api(path: string, method: string, body?: unknown, token?: string): Promise<Response> {
+async function api(path: string, method: string, body?: unknown, token?: string, extra: Record<string, string> = {}): Promise<Response> {
   return fetch(GW + path, {
     method,
-    headers: { ...(body === undefined ? {} : { 'content-type': 'application/json' }), ...(token ? { authorization: `Bearer ${token}` } : {}) },
+    headers: { ...(body === undefined ? {} : { 'content-type': 'application/json' }), ...(token ? { authorization: `Bearer ${token}` } : {}), ...extra },
     body: body === undefined ? undefined : JSON.stringify(body)
   });
 }
@@ -254,6 +257,7 @@ test.beforeAll(async () => {
   grant(MODERATOR, 'owner');
   grant(SUPPORT, 'support');
   grant(ACCOUNT_OWNER, 'owner');
+  grant(IDENTITY_OWNER, 'owner');
   grant(ACCOUNT_SUPPORT, 'support');
   grant(EDITOR, 'editor');
   grant(IMPORT_EDITOR, 'editor');
@@ -518,6 +522,40 @@ test('tài khoản người học: chủ app tìm, khóa có lý do rồi mở k
   const refused = await api(`/admin/v1/users/${learner.userId}/lock`, 'POST', { reason: 'không được phép' }, auth!.slice(7));
   expect(refused.status).toBe(403);
   await other.close();
+});
+
+test.only('chủ app thấy người học dùng app nào, gỡ ảnh đại diện và đặt lại tên', async ({ page }) => {
+  const guest = async (channel: string, build: string) =>
+    (await (await api('/v1/auth/guest', 'POST', {}, undefined, { 'x-app-channel': channel, 'x-app-build': build })).json()) as { userId: string; accessToken: string };
+  const learner = await guest('rn', '2000001');
+  await guest('apk', '1000078');
+  await guest('web', '1000078');
+  await fixture('/v1/friends/profile', 'PUT', { displayName: 'Tên cần đổi' }, learner.accessToken);
+  expect((await api('/v1/me/avatar', 'PUT', { image: AVATAR }, learner.accessToken)).status).toBe(204);
+  const both = async (name: string) => {
+    await noA11yViolations(page);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+    await shot(page, `${name}-may-tinh`);
+    const size = page.viewportSize()!;
+    await page.setViewportSize({ width: 390, height: 844 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+    await shot(page, `${name}-dien-thoai`);
+    await page.setViewportSize(size);
+  };
+
+  await page.goto(ADMIN_ORIGIN + '/');
+  await enrollStaff(page, IDENTITY_OWNER);
+  await page.getByRole('navigation').getByRole('button', { name: 'Số liệu' }).click();
+  await expect(page.getByRole('region', { name: 'Dung lượng lưu trữ' })).toBeVisible();
+  await page.getByRole('region', { name: 'Dung lượng lưu trữ' }).scrollIntoViewIfNeeded();
+  await both('app-dang-dung');
+
+  await page.getByRole('navigation').getByRole('button', { name: 'Tài khoản' }).click();
+  await page.getByRole('searchbox').fill(learner.userId);
+  await page.getByRole('button', { name: 'Tìm', exact: true }).click();
+  await page.getByRole('button', { name: /Tên cần đổi/ }).click();
+  await expect(page.getByText('Mã người dùng')).toBeVisible();
+  await both('tai-khoan-anh-dai-dien');
 });
 
 test('support xử lý góp ý được, nhưng không thấy và bị Gateway từ chối báo cáo chat, nhật ký', async ({ page }) => {
