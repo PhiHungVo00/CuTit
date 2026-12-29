@@ -1,5 +1,5 @@
 {
-  "id": "fc4af0df-8a57-4ce6-917a-77df49c3bb74",
+  "id": "4b54b799-e485-4951-8443-924f9fde35d4",
   "prevId": "7f191857-227f-47dc-b749-ff83e255c1b3",
   "version": "7",
   "dialect": "postgresql",
@@ -3855,6 +3855,12 @@
           "primaryKey": false,
           "notNull": true
         },
+        "app_channel": {
+          "name": "app_channel",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "status": {
           "name": "status",
           "type": "text",
@@ -4334,94 +4340,6 @@
         "friend_requests_resolved_ck": {
           "name": "friend_requests_resolved_ck",
           "value": "(\"friend_requests\".\"status\" = 'pending') = (\"friend_requests\".\"resolved_at\" is null)"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.friend_suggestion_dismissals": {
-      "name": "friend_suggestion_dismissals",
-      "schema": "",
-      "columns": {
-        "user_id": {
-          "name": "user_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "dismissed_id": {
-          "name": "dismissed_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "friend_suggestion_dismissals_dismissed_idx": {
-          "name": "friend_suggestion_dismissals_dismissed_idx",
-          "columns": [
-            {
-              "expression": "dismissed_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "friend_suggestion_dismissals_user_id_users_id_fk": {
-          "name": "friend_suggestion_dismissals_user_id_users_id_fk",
-          "tableFrom": "friend_suggestion_dismissals",
-          "tableTo": "users",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "friend_suggestion_dismissals_dismissed_id_users_id_fk": {
-          "name": "friend_suggestion_dismissals_dismissed_id_users_id_fk",
-          "tableFrom": "friend_suggestion_dismissals",
-          "tableTo": "users",
-          "columnsFrom": [
-            "dismissed_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "friend_suggestion_dismissals_user_id_dismissed_id_pk": {
-          "name": "friend_suggestion_dismissals_user_id_dismissed_id_pk",
-          "columns": [
-            "user_id",
-            "dismissed_id"
-          ]
-        }
-      },
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "friend_suggestion_dismissals_not_self_ck": {
-          "name": "friend_suggestion_dismissals_not_self_ck",
-          "value": "\"friend_suggestion_dismissals\".\"user_id\" <> \"friend_suggestion_dismissals\".\"dismissed_id\""
         }
       },
       "isRLSEnabled": false
@@ -6236,6 +6154,18 @@
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
+        },
+        "app_channel": {
+          "name": "app_channel",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "app_build": {
+          "name": "app_build",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {
@@ -6448,13 +6378,6 @@
         },
         "discoverable": {
           "name": "discoverable",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": true
-        },
-        "suggestible": {
-          "name": "suggestible",
           "type": "boolean",
           "primaryKey": false,
           "notNull": true,

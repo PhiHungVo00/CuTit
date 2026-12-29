@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Button } from '@vietlearning/ui';
 import { AdminRequestError, type AdminClient } from '@vietlearning/api-client/admin';
-import type { AdminMetrics } from '@vietlearning/contracts/api';
+import type { AdminFeatureKey, AdminMetrics } from '@vietlearning/contracts/api';
 import { useI18n, type T } from '../i18n.js';
 import { OpsGlyph } from '../ops.js';
 import { errorText } from '../session.js';
+import { AppClientsSection } from './AppClientsSection.js';
 import { StatsSection } from './StatsSection.js';
 import { statsText } from './statsMessages.js';
 
@@ -33,7 +34,7 @@ const CAP_KEYS: Record<string, I18nKey> = {
   mail: 'cap_mail'
 };
 
-const FEATURE_KEYS: Record<string, I18nKey> = {
+const FEATURE_KEYS: Record<AdminFeatureKey, I18nKey> = {
   chat: 'feat_chat',
   liveCall: 'feat_liveCall',
   privateEvents: 'feat_privateEvents',
@@ -56,6 +57,11 @@ const FEATURE_KEYS: Record<string, I18nKey> = {
   chatImages: 'feat_chatImages',
   chatVoice: 'feat_chatVoice',
   googleSignIn: 'feat_googleSignIn',
+  liveVideo: 'feat_liveVideo',
+  friendVoiceCalls: 'feat_friendVoiceCalls',
+  friendVideoCalls: 'feat_friendVideoCalls',
+  visionCamera: 'feat_visionCamera',
+  visionChatImage: 'feat_visionChatImage',
   friendSuggestions: 'feat_friendSuggestions'
 };
 
@@ -63,7 +69,7 @@ const capLabel = (t: T, capability: string) =>
   Object.prototype.hasOwnProperty.call(CAP_KEYS, capability) ? t(CAP_KEYS[capability]!) : capability;
 
 const featureLabel = (t: T, key: string) =>
-  Object.prototype.hasOwnProperty.call(FEATURE_KEYS, key) ? t(FEATURE_KEYS[key]!) : key;
+  Object.prototype.hasOwnProperty.call(FEATURE_KEYS, key) ? t(FEATURE_KEYS[key as AdminFeatureKey]) : key;
 
 /** Số liệu vận hành (chỉ owner): chỉ số đếm gộp toàn ứng dụng, không có định danh hay nội dung riêng của người học. */
 export function MetricsPage({ client }: { client: AdminClient }) {
@@ -236,6 +242,8 @@ export function MetricsPage({ client }: { client: AdminClient }) {
                 {row(t('metricsStoragePendingDeletes'), fmt(data.storage.pendingBlobDeletions))}
               </dl>
             </section>
+
+            {data.appClients30d ? <AppClientsSection rows={data.appClients30d} /> : null}
 
             <section className="ops-block metrics-wide" aria-labelledby="metrics-ai-h">
               <h3 id="metrics-ai-h"><OpsGlyph name="chart" />{t('metricsSectionAi')}</h3>

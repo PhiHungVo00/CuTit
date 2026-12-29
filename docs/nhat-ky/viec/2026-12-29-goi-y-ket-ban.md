@@ -19,8 +19,8 @@
 - API mới: `GET /v1/friends/suggestions`, `POST …/:id/invite`, `DELETE …/:id`.
 
 ## Lưu ý
-- **Phải cập nhật máy chủ** (migration `0033_friend_suggestions`: một bảng, một cột) thì gợi ý mới hiện. Web gặp Gateway cũ thì ẩn mục gợi ý và công tắc, phần còn lại vẫn chạy.
-- Snapshot `0033` viết tay vì máy làm việc không cài được gói, và CI không kiểm lệch schema. Ai có máy đủ gói nên chạy `pnpm --filter gateway db:generate` một lần, phải ra "No schema changes".
+- **Phải cập nhật máy chủ** (migration `0034_friend_suggestions`: một bảng, một cột; đứng sau `0033_session_app_version` của #537, nên #537 phải vào main trước) thì gợi ý mới hiện. Web gặp Gateway cũ thì ẩn mục gợi ý và công tắc, phần còn lại vẫn chạy.
+- Snapshot `0034` viết tay vì máy làm việc không cài được gói, và CI không kiểm lệch schema. Ai có máy đủ gói nên chạy `pnpm --filter gateway db:generate` một lần, phải ra "No schema changes".
 - Chưa có bạn và chưa vào nhóm nào thì không có gợi ý (cố ý, spec 25/11 cấm liệt kê người dùng). Người mới dùng link mời.
 - Mặc định bật nên tên hiển thị của người học sẽ hiện với bạn của bạn bè và người cùng nhóm. Đã sửa `DATA-SAFETY.md`, `DANH-GIA-TAC-DONG.md`; chủ dự án quyết có giữ mặc định này không.
 - Chưa có thông báo đẩy khi có lời mời kết bạn.
