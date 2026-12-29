@@ -17,6 +17,7 @@ import { ExplainCache, explainAnswer, explainKey, mockExplain } from '../service
 import { BUNDLED, isSentenceInBuilder, type SentenceBank } from '@vietlearning/content';
 import type { RouteDeps } from '../app.js';
 import { desc, eq, sql } from 'drizzle-orm';
+import { buildDrills, gradeDrill, isServerDrillType, type DrillWord } from '../services/practice/drills.js';
 import { AdaptivePlacement, PlacementError, type PlacementSession } from '../services/placement/adaptivePlacement.js';
 import { readPlacementBank } from '../services/placement/placementBank.js';
 import { schema, type Db } from '../db/client.js';
@@ -33,7 +34,16 @@ async function readSentenceBank(d: Db): Promise<readonly SentenceBank[]> {
   return all.filter(isSentenceInBuilder);
 }
 
-/** Các route luyện tập. Hiện vẫn trả dữ liệu MOCK nhưng đã xác thực đầu vào/đầu ra. */
+/** Kho từ của bản phát hành mới nhất; chưa phát hành thì dùng bản đóng gói. */
+async function readWordBank(d: Db): Promise<readonly DrillWord[]> {
+  const [row] = await d.select({
+    words: sql<DrillWord[] | null>`${schema.contentReleases.snapshot} -> 'words'`,
+  }).from(schema.contentReleases)
+    .orderBy(desc(schema.contentReleases.version)).limit(1);
+  return Array.isArray(row?.words) ? row.words : BUNDLED.words;
+}
+
+/** Các route luyện tập. */
 export const practiceRoutes: FastifyPluginAsync<RouteDeps> = async (server, { pipeline, db, llm, settings }) => {
   const explainCache = new ExplainCache();
 
@@ -51,33 +61,23 @@ export const practiceRoutes: FastifyPluginAsync<RouteDeps> = async (server, { pi
     explainCache.set(key, out);
     return respond(ExplainResponseSchema, { ...out, mock: false, cached: false, remaining: await pipeline.remaining(req) });
   });
-  // POST /v1/practice/generate (LLM sinh bài tập)
+  // POST /v1/practice/generate: ra đề từ kho từ đã duyệt, không gọi AI nên không trừ hạn mức
   server.post('/practice/generate', async (req, reply) => {
     const body = parseOr400(DrillGenerateRequestSchema, req.body, reply);
     if (!body) return reply;
-    await pipeline.consume(req, 'llm', body.count * 200, { providerCall: false });
-
-    return respond(DrillListResponseSchema, [
-      {
-        id: 'drill-1',
-        type: 'quiz',
-        question: 'Từ nào dưới đây là từ chỉ quả bắp trong phương ngữ miền Bắc?',
-        options: ['Ngô', 'Bắp', 'Khóm', 'Thơm'],
-        correctIndex: 0,
-        explanation: 'Người miền Bắc gọi "bắp" là "ngô".'
-      }
-    ]);
+    if (!isServerDrillType(body.type)) {
+      return reply.status(422).send({ error: 'drill_type_unavailable', message: 'Dạng bài này làm trên máy, máy chủ chỉ ra đề trắc nghiệm và điền từ' });
+    }
+    return respond(DrillListResponseSchema, buildDrills(await readWordBank(await db.get()), body.type, body.count));
   });
 
-  // POST /v1/practice/grade
+  // POST /v1/practice/grade: chấm theo đúng từ trong mã đề
   server.post('/practice/grade', async (req, reply) => {
     const body = parseOr400(DrillGradeRequestSchema, req.body, reply);
     if (!body) return reply;
-    return respond(DrillGradeResponseSchema, {
-      correct: true,
-      feedback: 'Chính xác! Bạn làm rất tốt.',
-      explanation: 'Người miền Bắc dùng từ "ngô" trong hầu hết mọi ngữ cảnh giao tiếp.'
-    });
+    const grade = gradeDrill(await readWordBank(await db.get()), body.drillId, body.userAnswer);
+    if (!grade) return reply.status(404).send({ error: 'unknown_drill', message: 'Không có đề với mã này' });
+    return respond(DrillGradeResponseSchema, grade);
   });
 
   // POST /v1/sentence/check (A8)
