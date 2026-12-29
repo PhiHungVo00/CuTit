@@ -820,11 +820,22 @@ export function withTeachCards(lesson: Lesson): ExerciseRef[] {
 
 export function nextLessonAfter(
   lessonsDoneMap: Record<string, unknown>,
+  testedOut: Readonly<Record<string, string>> = {},
+  skipIntro = false,
 ): Lesson | undefined {
-  for (const unit of getCourse().units) {
-    for (const lesson of unit.lessons) {
-      if (dialogueContentVisible(unit, lesson) && lessonSupported(lesson.id) && !lessonsDoneMap[lesson.id]) return lesson;
-    }
+  const units = getCourse().units.map(unit => ({
+    unit,
+    lessons: unit.lessons.filter(lesson => dialogueContentVisible(unit, lesson) && lessonSupported(lesson.id)),
+  }));
+  const introSkipped = skipIntro || units.some(({ unit, lessons }) =>
+    !isIntroUnit(unit) && lessons.length > 0 &&
+      (Boolean(testedOut[unit.id]) || lessons.some(lesson => Boolean(lessonsDoneMap[lesson.id]))),
+  );
+
+  for (const { unit, lessons } of units) {
+    if (testedOut[unit.id] || (introSkipped && isIntroUnit(unit))) continue;
+    const next = lessons.find(lesson => !lessonsDoneMap[lesson.id]);
+    if (next) return next;
   }
   return undefined;
 }

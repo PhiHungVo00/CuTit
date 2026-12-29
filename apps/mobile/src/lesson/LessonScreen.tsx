@@ -427,7 +427,7 @@ export function LessonScreen({
   const next = nextLessonAfter({
     ...learning.lessons,
     [lessonId]: { best: result.accuracy, times: 1, at: '' },
-  });
+  }, learning.testedOut, learning.onboarding?.skipIntro);
   const showNext = Boolean(next && next.id !== lessonId);
 
   return (
@@ -526,6 +526,7 @@ export function LessonScreen({
           {showNext && next ? (
             <Pressable
               accessibilityRole="button"
+              testID="lesson-summary-next"
               onPress={() => onOpen(`/bai-hoc/${next.id}`)}
               style={styles.finishBtnFlex}
             >
@@ -542,7 +543,8 @@ export function LessonScreen({
           ) : null}
           <Pressable
             accessibilityRole="button"
-            onPress={onBack}
+            testID="lesson-summary-path"
+            onPress={() => onOpen('/')}
             style={showNext ? styles.finishQuiet : styles.finishBtnFlex}
           >
             {({ pressed }) =>
