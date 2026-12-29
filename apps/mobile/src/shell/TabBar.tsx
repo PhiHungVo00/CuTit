@@ -36,7 +36,7 @@ export interface TabBarProps {
 export function TabBar({ active, onSelect, bottomInset = 0, highlightedTab }: TabBarProps) {
   const t = shellMessages.useT();
   const lang = useUiLanguage();
-  const feedbackUnread = useUnreadBadge('feedback', true, active === 'ho-so' ? 'profile' : undefined);
+  const feedbackUnread = useUnreadBadge('profile', true, active === 'ho-so' ? 'profile' : undefined);
   return (
     <View
       accessibilityRole="tablist"
@@ -53,7 +53,7 @@ export function TabBar({ active, onSelect, bottomInset = 0, highlightedTab }: Ta
               testID={tab.testID}
               // Native iOS không ánh xạ role tab sang trait tương tác; giữ selected trên nút.
               accessibilityRole={Platform.OS === 'ios' ? 'button' : 'tab'}
-              accessibilityLabel={unread ? `${label}, ${lang === 'en' ? 'New reply' : 'Có tin mới'}` : label}
+              accessibilityLabel={unread ? `${label}, ${lang === 'en' ? 'New message' : 'Có tin mới'}` : label}
               accessibilityState={{ selected: isActive }}
               onPress={() => onSelect(tab.id)}
               style={({ pressed }) => [
