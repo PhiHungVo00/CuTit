@@ -35,6 +35,7 @@ import { handleUpdateRequiredBody } from '../update/bridge';
 import { chatFailure } from '../chat/chatFailure';
 import { chatOwner } from '../chat/chatGateway';
 import { appendRealChatTurn, listChatHistory, type HistoryThread } from '../chat/historyStore';
+import { ListenControls } from '../chat/ListenControls';
 import { SessionSummary } from '../chat/SessionSummary';
 import { buildSummary } from '../chat/summaryItems';
 import { useChatVoice } from '../chat/useChatVoice';
@@ -529,14 +530,7 @@ function RoleplaySession({
                   </Text>
                 </View>
                 {m.role !== 'user' && !m.pending && !m.error && m.text ? (
-                  <View style={styles.listenRow}>
-                    <Pressable accessibilityRole="button" onPress={() => void playSample(m.text, { dialect: targetDialect })} style={styles.quietBtn}>
-                      <Text style={styles.quietText}>{t('listen')}</Text>
-                    </Pressable>
-                    <Pressable accessibilityRole="button" onPress={() => void playSample(m.text, { dialect: targetDialect, slow: true })} style={styles.quietBtn}>
-                      <Text style={styles.quietText}>{t('listenSlow')}</Text>
-                    </Pressable>
-                  </View>
+                  <ListenControls label={t('listen')} slowLabel={t('listenSlow')} onListen={slow => void playSample(m.text, { dialect: targetDialect, slow })} />
                 ) : null}
                 {m.correction ? (
                   <View style={styles.correctionBox}>
@@ -1077,10 +1071,6 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
     maxWidth: '90%',
   },
-  listenRow: {
-    flexDirection: 'row',
-    gap: 8,
-  },
   bubbleTutor: {
     borderBottomLeftRadius: 6,
     borderWidth: 1,
@@ -1226,17 +1216,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingHorizontal: 16,
     paddingVertical: 8,
-  },
-  quietBtn: {
-    alignSelf: 'flex-start',
-    minHeight: 44,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: theme.colors.line,
-    backgroundColor: theme.colors.surface,
-    justifyContent: 'center',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
   },
   quietText: {
     fontFamily: theme.fonts.display,

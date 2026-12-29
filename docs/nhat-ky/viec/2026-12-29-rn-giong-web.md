@@ -20,7 +20,8 @@
 | Gọi Cu Tít theo lượt | Màn gọi đơn giản, tắt gọi trực tiếp thì không vào được | Có màn chờ, phụ đề, gõ thay nói, camera, đổi camera, nghe lại chậm và tổng kết; quản trị tắt gọi trực tiếp thì tự về gọi theo lượt |
 | Đồng ý dịch vụ AI | Vào thẳng micro, ảnh, cuộc gọi | Hỏi một lần cho giọng nói và camera, lưu trên máy, hỏi lại khi đổi phiên bản dịch vụ như web |
 | Tổng kết chat, nhập vai, cuộc gọi | Chỉ có chữ | Thẻ tổng kết, thêm lỗi sai và từ mới vào ôn tập, cùng khóa thẻ như web |
-| Góp ý | Không đính kèm được | Đính kèm tối đa 3 ảnh |
+| Góp ý | Không đính kèm được | Đính kèm tối đa 3 ảnh và 1 video 60 giây (bộ chọn video do nhánh nền thêm), có thanh tiến độ, hạn tải lên 5 phút như web |
+| Nút nghe dưới câu của Cu Tít, ở Luyện câu, Ghép câu | Hai nút chữ "Nghe", "Nghe chậm" | Nút loa và 0.75×, nút 🐢 như web |
 | Phương ngữ (#517) | Thiếu bản thu thì đọc bằng giọng khác | Báo ngay dưới từ, không thay giọng khác |
 | Thử thách 1–1 (#493) | Thiếu thanh tiến độ, thẻ kết quả | Có như web |
 | Trang do quản trị soạn | 5 trang dùng chữ có sẵn trong app | Dùng bản quản trị đã phát hành |
@@ -57,10 +58,9 @@ App đọc cùng cấu hình qua Gateway như web: tắt tính năng, hạn mứ
 ## Còn lại
 
 - Bài học (nói, luyện thanh, thẻ kết quả nói, nút 🐢, "Giải thích thêm", màn huy hiệu) đã viết xong ở máy, chờ #513, #519, #525 vào nhánh nền để khỏi đụng cùng tệp.
-- Góp ý chưa đính kèm video: cần thêm phần chọn video ở mã native (mảng lõi).
+- Góp ý trên iOS chưa gửi được (đã khóa từ trước), nên chưa có ảnh và video ở đó.
 - Mất mạng giữa cuộc gọi trực tiếp thì cuộc gọi theo lượt mở mới, không mang theo lời thoại cũ.
 - Vạch mức tiếng khi gọi theo lượt là hiệu ứng, chưa theo độ to thật.
-- **Lỗi cần mảng lõi sửa (đọc mã, chưa chạy thử):** học thử rồi đăng nhập bằng mật khẩu vào tài khoản có sẵn. Web hỏi gộp hay thay tiến độ trước (`apps/mfe-learner/src/account/flows.ts`), app thì đăng nhập thẳng. `syncEngine.confirmedOwner` thấy chủ dữ liệu là khách cũ nên báo `sync-owner` và dừng đồng bộ. Đăng nhập Google không bị vì đã có hộp gộp. Cách sửa: hỏi trước ở `LoginScreen`, "thay" gọi `pullAndReplace` có sẵn, "gộp" cần thêm đường đổi chủ ở `syncEngine` như `mergeInto` của web.
 - `MainApplication.kt` có thêm phần đăng ký chữ nghiêng (mảng lõi lưu ý khi gộp). iOS chưa có, chữ nghiêng vẫn đứng.
 
 ## Kiểm và lưu ý
