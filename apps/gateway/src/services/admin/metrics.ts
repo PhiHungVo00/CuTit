@@ -1,4 +1,4 @@
-import { and, count, countDistinct, eq, gt, gte, isNotNull, isNull, lte, ne, or, sql } from 'drizzle-orm';
+import { and, between, count, countDistinct, eq, gt, gte, isNotNull, isNull, lte, ne, or, sql } from 'drizzle-orm';
 import { AdminFeatureKeySchema, AdminMetricsSchema, type AdminMetrics } from '@vietlearning/contracts/api';
 import { schema, type Db } from '../../db/client.js';
 import { respond } from '../../lib/validate.js';
@@ -30,7 +30,7 @@ export async function loadMetrics(db: Db, effective: RuntimeSettingsSnapshot['ef
     })
     .from(users);
   const [activeToday] = await db.select({ n: countDistinct(dailyActivity.userId) }).from(dailyActivity).where(eq(dailyActivity.day, today));
-  const [active7d] = await db.select({ n: countDistinct(dailyActivity.userId) }).from(dailyActivity).where(gte(dailyActivity.day, firstDay));
+  const [active7d] = await db.select({ n: countDistinct(dailyActivity.userId) }).from(dailyActivity).where(between(dailyActivity.day, firstDay, today));
   const dailyLimits: Partial<Record<string, number>> = {
     turn: effective.GLOBAL_MAX_TURNS_PER_DAY,
     llm: effective.GLOBAL_MAX_LLM_TOKENS_PER_DAY,
