@@ -49,8 +49,9 @@ const mockMedia = {
 
 jest.mock('react-native', () => ({
   AppState: { addEventListener: (_event:string,cb:(state:string)=>void) => ({ remove: mockSubscribe(mockAppListeners,cb) }) },
-  Image: 'Image', Modal: 'Modal', ScrollView: 'ScrollView', Text: 'Text', View: 'View',
+  Image: 'Image', Modal: 'Modal', Pressable: 'Pressable', ScrollView: 'ScrollView', Text: 'Text', TextInput: 'TextInput', View: 'View',
   StyleSheet: { create: (styles: object) => styles },
+  useWindowDimensions: () => ({ width: 390, height: 844 }),
   NativeModules: { CuTitLiveMedia: mockMedia },
   NativeEventEmitter: class {
     addListener(event: string, cb: (payload?: unknown) => void) {
@@ -67,6 +68,10 @@ jest.mock('react-native', () => ({
   },
   Platform: { OS: 'android' },
   requireNativeComponent: () => 'CameraPreview',
+}));
+jest.mock('react-native-svg', () => ({
+  __esModule: true, default: 'Svg', Defs: 'Defs', Ellipse: 'Ellipse', LinearGradient: 'LinearGradient',
+  Path: 'Path', RadialGradient: 'RadialGradient', Rect: 'Rect', Stop: 'Stop',
 }));
 jest.mock('@vietlearning/api-client', () => ({
   GatewayRequestError: Error,
@@ -90,7 +95,11 @@ jest.mock('../src/auth/session',()=>({
 }));
 jest.mock('../src/audio/playSample', () => ({ getSpeechPreferences: async () => ({ dialect: 'north' }) }));
 jest.mock('../src/i18n/messages', () => ({ liveCallMessages: { useT: () => (key: string) => key } }));
-jest.mock('../src/lesson/learningStore', () => ({ useLearningState: () => ({}) }));
+jest.mock('../src/i18n/tools', () => ({
+  convCallMessages: { useT: () => (key: string) => key },
+  conversationMessages: { useT: () => (key: string) => key },
+}));
+jest.mock('../src/lesson/learningStore', () => ({ addCard: jest.fn(), useLearningState: () => ({}) }));
 jest.mock('../src/more/DetailParts', () => ({
   DetailButton: 'DetailButton', DetailCard: 'DetailCard',
   DetailText: 'DetailText', DetailField: 'DetailField',
@@ -376,7 +385,8 @@ test('real status disabled or exhausted blocks before OS permission, mint and so
   expect(mockPermission).not.toHaveBeenCalled();
   expect(requests('/v1/live/session')).toHaveLength(0);
   expect(TestSocket.all).toHaveLength(0);
-  expect(fallback).toHaveBeenCalledWith('unavailable');
+  // Quản trị tắt gọi trực tiếp: báo đúng lý do để màn gọi chuyển cách cũ mà không nói "chưa nối được".
+  expect(fallback).toHaveBeenCalledWith('live_disabled');
 });
 test('failed consent sync cannot mint a session',async()=>{
   mockFlush.mockResolvedValueOnce(false);
@@ -504,4 +514,19 @@ test('failed old voice close blocks new video ticket',async()=>{
   expect(voice.close).toHaveBeenCalledTimes(1);
   expect(TestSocket.all).toHaveLength(1);
   expect(mockMedia.startCamera).not.toHaveBeenCalled();
+});
+
+test('typed text stays in the box until the socket accepts it, and subtitles can be hidden',async()=>{
+  const socket=await start();
+  await tutorCaption(socket);
+  expect(JSON.stringify(renderer!.toJSON())).toContain('synthetic tutor caption');
+  await press('live-subtitles-btn');
+  expect(JSON.stringify(renderer!.toJSON())).not.toContain('synthetic tutor caption');
+  await press('live-type-btn');
+  await act(async()=>{renderer!.root.findByProps({testID:'live-input'}).props.onChangeText(' xin chào ');});
+  const sent=socket.send.mock.calls.length;
+  await press('live-send-btn');
+  expect(socket.send).toHaveBeenCalledTimes(sent+1);
+  expect(String(socket.send.mock.calls.at(-1)?.[0])).toContain('xin chào');
+  expect(renderer!.root.findByProps({testID:'live-input'}).props.value).toBe('');
 });
