@@ -23,6 +23,7 @@ import { CuIcon } from '../ui/CuIcon';
 import { conversationMessages } from '../i18n/tools';
 import { useUiLanguage } from '../i18n';
 import { ChatIcon, type ChatIconName } from './ChatIcon';
+import { ListenControls } from './ListenControls';
 import { styles } from './styles';
 import {
   useConversation,
@@ -415,14 +416,7 @@ function Bubble({
           </Text>
         </View>
         {!message.pending && !!message.text && onListen && (
-          <View style={styles.listen}>
-            <Chip shortcut onPress={() => onListen(message.text, false)}>
-              <Text style={styles.shortcutText}>{t('listen')}</Text>
-            </Chip>
-            <Chip shortcut onPress={() => onListen(message.text, true)}>
-              <Text style={styles.shortcutText}>{t('listenSlow')}</Text>
-            </Chip>
-          </View>
+          <ListenControls label={t('listen')} slowLabel={t('listenSlow')} onListen={slow => onListen(message.text, slow)} />
         )}
         {message.blocks?.map(block =>
           block.type !== 'quick_replies' && block.type !== 'quiz_choice' ? (
