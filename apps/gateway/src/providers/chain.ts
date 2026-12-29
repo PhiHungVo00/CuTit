@@ -30,9 +30,22 @@ export interface BreakerOptions {
 /** Mã HTTP của nhà cung cấp cho biết lỗi nằm ở yêu cầu, không phải ở nguồn */
 const REQUEST_FAULT = new Set([400, 413, 415, 422]);
 
+/** Modern voice-v4 disclosure permits fallback only when Google is
+ * temporarily busy/unavailable: actual 429/503 or a typed provider timeout.
+ * Invalid input/config/auth, malformed output, quota exhaustion and unknown
+ * errors are not a permission to send the same recording to another service. */
+function disclosedVoiceTemporary(err: unknown): boolean {
+  if (!(err instanceof LlmProviderError)) return false;
+  if (err.upstreamStatus === 429) return err.code === 'llm_busy';
+  if (err.upstreamStatus === 503) return err.code === 'llm_unavailable' || err.code === 'llm_busy';
+  return err.upstreamStatus === undefined && err.statusCode === 504 && err.code === 'llm_timeout';
+}
+
 export class CircuitBreaker {
   private openUntil = new Map<string, number>();
+  private openCause = new Map<string, 'voice-temporary' | 'other'>();
   private failures = new Map<string, number>();
+  private failureCause = new Map<string, 'voice-temporary' | 'other'>();
   private readonly now: () => number;
 
   constructor(private readonly opts: BreakerOptions) {
@@ -43,11 +56,19 @@ export class CircuitBreaker {
     const until = this.openUntil.get(id);
     if (until === undefined) return false;
     if (until <= this.now()) {
+      const prior = this.openCause.get(id);
+      if (prior) this.failureCause.set(id, prior);
+      this.openCause.delete(id);
       this.openUntil.delete(id); // nửa mở: cho thử lại một lần; lỗi tiếp thì lại ngắt
       this.failures.set(id, this.opts.failureThreshold - 1);
       return false;
     }
     return true;
+  }
+
+  /** Explicit reason, not an unexplained open breaker, licenses v4 fallback. */
+  modernVoiceTemporaryOpen(id: string): boolean {
+    return this.isOpen(id) && this.openCause.get(id) === 'voice-temporary';
   }
 
   /** mili giây còn lại của nguồn đang ngắt (0 nếu không) */
@@ -58,6 +79,7 @@ export class CircuitBreaker {
 
   recordSuccess(id: string): void {
     this.failures.delete(id);
+    this.failureCause.delete(id);
   }
 
   recordFailure(id: string, err: unknown): void {
@@ -73,14 +95,20 @@ export class CircuitBreaker {
       const hinted = e?.retryAfterMs;
       const ms = hinted ? Math.min(Math.max(hinted, 30_000), this.opts.openMs * 4) : this.opts.openMs;
       this.openUntil.set(id, this.now() + ms);
+      this.openCause.set(id, disclosedVoiceTemporary(err) ? 'voice-temporary' : 'other');
       this.failures.delete(id);
+      this.failureCause.delete(id);
       return;
     }
+    const cause = disclosedVoiceTemporary(err) && this.failureCause.get(id) !== 'other' ? 'voice-temporary' : 'other';
+    this.failureCause.set(id, cause);
     const n = (this.failures.get(id) ?? 0) + 1;
     this.failures.set(id, n);
     if (n >= this.opts.failureThreshold) {
       this.openUntil.set(id, this.now() + this.opts.transientOpenMs);
+      this.openCause.set(id, cause);
       this.failures.delete(id);
+      this.failureCause.delete(id);
     }
   }
 }
@@ -100,6 +128,10 @@ export interface ChainOptions {
   log?: ChainLog;
   /** Chỉ bật cho chuỗi nhập nội dung. */
   retryContentImport?: boolean;
+  /** Only the validated modern voice-v4 transcribe adapter may set this. */
+  disclosedVoiceV4?: boolean;
+  /** Exact request-local denial must not poison a shared provider breaker. */
+  modernVoiceAuthorityError?: () => unknown;
 }
 
 interface Source<T> {
@@ -135,6 +167,7 @@ async function runChain<T, R>(
     const s = sources[idx];
     if (!usable(s.item)) continue; // thiếu năng lực (vd. không nhận ảnh): bỏ qua, không phải lỗi
     if (opts.breaker.isOpen(s.id)) {
+      if (opts.disclosedVoiceV4 && !opts.breaker.modernVoiceTemporaryOpen(s.id)) throw new ChainExhaustedError(providerCalls);
       failed.push(`${s.id}:open`);
       const left = opts.breaker.remainingMs(s.id);
       retryAfterMs = retryAfterMs === undefined ? left : Math.min(retryAfterMs, left);
@@ -154,6 +187,7 @@ async function runChain<T, R>(
     try {
       const { result, ok } = await call(s.item, attemptMs, correctingOutput);
       if (!ok) {
+        if (opts.disclosedVoiceV4) throw new ChainExhaustedError(providerCalls, undefined, true);
         allRequestFault = false;
         failed.push(`${s.id}:llm_bad_output`);
         opts.log?.warn({ chain: label, source: s.id, code: 'llm_bad_output' }, 'AI source returned invalid output, trying next');
@@ -163,9 +197,16 @@ async function runChain<T, R>(
       opts.log?.info({ chain: label, source: s.id, ms: now() - t0, skipped: failed }, 'AI source answered');
       return { result, source: s.id };
     } catch (err) {
+      const authority = opts.disclosedVoiceV4 && opts.modernVoiceAuthorityError?.();
+      if (authority) throw authority;
       const code = (err as { code?: string })?.code ?? 'unknown';
       if (code === 'llm_blocked' || (err instanceof GatewayError && !RETRYABLE.has(code) && !(err instanceof LlmProviderError))) throw err;
       const up = (err as Partial<LlmProviderError>)?.upstreamStatus;
+      if (opts.disclosedVoiceV4 && !disclosedVoiceTemporary(err)) {
+        opts.breaker.recordFailure(s.id, err);
+        if (up !== undefined && REQUEST_FAULT.has(up)) throw new RequestRejectedError(providerCalls);
+        throw new ChainExhaustedError(providerCalls, undefined, code === 'llm_bad_output');
+      }
       if (up === undefined || !REQUEST_FAULT.has(up)) allRequestFault = false;
       failed.push(`${s.id}:${code}`);
       lastCode = code;
