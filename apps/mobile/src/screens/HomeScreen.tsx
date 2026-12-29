@@ -2,7 +2,7 @@
  * Màn Học — dựng lại giống `_ref/01-hoc.png` và bản web
  * (`apps/host-shell/src/screens/hoc/Home.tsx` + `apps/mfe-path/src/screens/PathHome.tsx`).
  */
-import { useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import {
   Alert,
   Image,
@@ -26,9 +26,11 @@ import { pathFullMessages } from '../i18n/lesson';
 import { pathMessages, shellMessages } from '../i18n/messages';
 import { useUiLanguage } from '../i18n';
 import { BubbleIntro } from '../shell/BubbleIntro';
+import { ChapterSheet, EarlyLessonDialog } from '../shell/PathSheets';
 import { getCourseUnits, type CourseLesson, type CourseUnit } from '../shell/courseData';
 import { findLesson, lessonSupported } from '../lesson/contentData';
 import { MoreIcon } from '../more/MoreParts';
+import { setTourLesson, tourTarget } from '../shell/tourTargets';
 import { theme } from '../theme';
 import { useDeviceSettings, useReduceMotion } from '../more/deviceSettings';
 import { CuIcon } from '../ui/CuIcon';
@@ -301,6 +303,7 @@ export function HomeScreen({ onAskCuTit, onOpenRoute, showBubble = true, onDismi
   }, [learningReady]);
   const [pickedChapter, setChapterIndex] = useState<number>();
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [early, setEarly] = useState<CourseLesson>();
   const [more, setMore] = useState<'menu' | 'goal' | null>(null);
   const [bubbleVisible, setBubbleVisible] = useState(true);
   const [mapWidth, setMapWidth] = useState(380);
@@ -370,14 +373,47 @@ export function HomeScreen({ onAskCuTit, onOpenRoute, showBubble = true, onDismi
   const dotWidth = stops.length >= 10 ? 7 : stops.length >= 7 ? 10 : 15;
   const dotGap = stops.length >= 10 ? 2 : 4;
 
+  // Như web (PathHome): mở màn thì cuộn ngay tới bài đang học nếu nút còn nằm dưới khung nhìn.
+  const viewport = useRef<ComponentRef<typeof View>>(null);
+  const scroller = useRef<ComponentRef<typeof ScrollView>>(null);
+  const missionCard = useRef<ComponentRef<typeof View>>(null);
+  const scrollY = useRef(0);
+  const settled = useRef(false);
+  const revealMission = useCallback((force: boolean) => {
+    const card = missionCard.current;
+    const view = viewport.current;
+    if (!card || !view) return;
+    view.measureInWindow((_x, top, _w, height) => card.measureInWindow((_cx, cardTop, _cw, cardHeight) => {
+      if (!height || !cardHeight) return;
+      if (!force && (settled.current || cardTop + cardHeight <= top + height - 12)) return;
+      scroller.current?.scrollTo({
+        y: Math.max(0, scrollY.current + cardTop - top - (height - cardHeight) / 2), animated: false,
+      });
+    }));
+  }, []);
+  useEffect(() => {
+    // Hàng bản đồ còn đo lại vài nhịp sau khi mở; sau đó người học tự cuộn.
+    const timer = setTimeout(() => { settled.current = true; }, 700);
+    return () => clearTimeout(timer);
+  }, []);
+  const missionId = activeLesson?.id;
+  useEffect(() => {
+    setTourLesson(missionId ? { path: `/bai-hoc/${missionId}`, reveal: () => revealMission(true) } : undefined);
+    return () => setTourLesson(undefined);
+  }, [missionId, revealMission]);
+
   const notifyUnavailable = (title: string, message: string) => {
     Alert.alert(title, message, [{ text: tp('closeInfo') }]);
   };
 
   return (
-    <View style={styles.root}>
+    <View ref={viewport} collapsable={false} style={styles.root}>
       <ScrollView
+        ref={scroller}
         style={styles.scroll}
+        onScroll={event => { scrollY.current = event.nativeEvent.contentOffset.y; }}
+        onScrollBeginDrag={() => { settled.current = true; }}
+        scrollEventThrottle={32}
         contentContainerStyle={[
           styles.content,
           showBubble && bubbleVisible && styles.contentWithBubble,
@@ -436,6 +472,7 @@ export function HomeScreen({ onAskCuTit, onOpenRoute, showBubble = true, onDismi
                   </View>
 
                   <Pressable
+                    testID="home-chapter-picker"
                     accessibilityRole="button"
                     accessibilityLabel={`${tp('chapterPicker', { n: chapterNo, total: visibleUnits.length })}: ${unitName(chapter)}`}
                     onPress={() => setPickerOpen(true)}
@@ -553,7 +590,8 @@ export function HomeScreen({ onAskCuTit, onOpenRoute, showBubble = true, onDismi
                           paddingBottom={10}
                           onRowWidth={setMapWidth}
                         >
-                          <View style={styles.missionShadow}>
+                          <View ref={missionCard} collapsable={false} style={styles.missionShadow}
+                            onLayout={() => requestAnimationFrame(() => revealMission(false))}>
                             <View style={styles.mission}>
                               <MissionKicker
                                 text={tracing ? (lang === 'en'
@@ -575,6 +613,7 @@ export function HomeScreen({ onAskCuTit, onOpenRoute, showBubble = true, onDismi
                               </Text>}
 
                               <Pressable
+                                ref={tourTarget('lesson')}
                                 testID="start-first-lesson"
                                 accessibilityRole="button"
                                 accessibilityLabel={missionLabel}
@@ -644,17 +683,7 @@ export function HomeScreen({ onAskCuTit, onOpenRoute, showBubble = true, onDismi
                               onOpenRoute(`/bai-hoc/${lesson.id}`);
                               return;
                             }
-                            Alert.alert(
-                              tp('studyEarly'),
-                              lang === 'en' ? `“${lessonName(lesson)}” is ahead of your current lesson.` : `Chặng “${lessonName(lesson)}” nằm sau bài bạn đang học.`,
-                              [
-                                { text: tp('studyLater'), style: 'cancel' },
-                                {
-                                  text: tp('studyAnyway'),
-                                  onPress: () => onOpenRoute(`/bai-hoc/${lesson.id}`),
-                                },
-                              ],
-                            );
+                            setEarly(lesson);
                           }}
                           style={[
                             styles.stopBtn,
@@ -883,71 +912,40 @@ export function HomeScreen({ onAskCuTit, onOpenRoute, showBubble = true, onDismi
         </View>
       </Modal>}
 
-      {/* Bảng chọn chương */}
-      <Modal
-        visible={pickerOpen}
-        transparent
-        animationType={reduceMotion ? 'none' : 'fade'}
-        onRequestClose={() => setPickerOpen(false)}
-      >
-        <View style={styles.modalBackdrop}>
-          <Pressable
-            style={StyleSheet.absoluteFill}
-            onPress={() => setPickerOpen(false)}
-          />
-          <View style={styles.sheet}>
-            <View style={styles.sheetHeader}>
-              <Text style={styles.sheetTitle}>{tp('chapters')}</Text>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={tp('closeInfo')}
-                onPress={() => setPickerOpen(false)}
-                style={styles.sheetClose}
-              >
-                <Text style={styles.sheetCloseText}>{tp('closeInfo')}</Text>
-              </Pressable>
-            </View>
-            <ScrollView style={styles.sheetList}>
-              {visibleUnits.map((unit, idx) => {
-                const selected = idx === chapterIndex;
-                const supported = unit.lessons.filter(l => lessonSupported(l.id));
-                const supportedCount = supported.length;
-                const finished = supported.filter(l => Boolean(learning.lessons[l.id])).length;
-                const passed = Boolean(learning.testedOut[unit.id]);
-                const cleared = passed || (supportedCount > 0 && finished === supportedCount);
-                return (
-                  <Pressable
-                    key={unit.id}
-                    accessibilityRole="button"
-                    testID={`home-chapter-${unit.id}`}
-                    onPress={() => {
-                      setChapterIndex(idx);
-                      setPickerOpen(false);
-                    }}
-                    style={[
-                      styles.sheetRow,
-                      selected && styles.sheetRowSelected,
-                    ]}
-                  >
-                    <View style={[styles.sheetRowBadge, cleared && styles.pinDone]}>
-                      <Text style={[styles.sheetRowBadgeText, cleared && styles.chapterBadgeDoneText]}>
-                        {pad2(idx + 1)}
-                      </Text>
-                    </View>
-                    <View style={styles.sheetRowBody}>
-                      <Text style={styles.sheetRowTitle}>{unitName(unit)}</Text>
-                      <Text style={styles.sheetRowMeta}>
-                        {passed ? tpf('unitPassed') : tp('stepsCount', { done: finished, total: supportedCount })}
-                        {idx === currentChapter ? ` · ${tp('currentChapter')}` : ''}
-                      </Text>
-                    </View>
-                  </Pressable>
-                );
-              })}
-            </ScrollView>
-          </View>
-        </View>
-      </Modal>
+      {/* Bảng chọn chương (ChapterList trong PathInfo.tsx của web) */}
+      {pickerOpen && (
+        <ChapterSheet
+          rows={visibleUnits.map(unit => {
+            const supported = unit.lessons.filter(l => lessonSupported(l.id));
+            return {
+              id: unit.id,
+              name: unitName(unit),
+              intro: unit.group === 'intro',
+              done: supported.filter(l => Boolean(learning.lessons[l.id])).length,
+              total: supported.length,
+              passed: Boolean(learning.testedOut[unit.id]),
+            };
+          })}
+          currentId={visibleUnits[currentChapter]?.id}
+          viewedId={chapter.id}
+          onSelect={id => {
+            const index = visibleUnits.findIndex(unit => unit.id === id);
+            setChapterIndex(index === currentChapter ? undefined : index);
+            setPickerOpen(false);
+          }}
+          onClose={() => setPickerOpen(false)}
+        />
+      )}
+      {early && (
+        <EarlyLessonDialog
+          title={lessonName(early)}
+          onClose={() => setEarly(undefined)}
+          onStart={() => {
+            setEarly(undefined);
+            onOpenRoute?.(`/bai-hoc/${early.id}`);
+          }}
+        />
+      )}
     </View>
   );
 }
@@ -1572,53 +1570,5 @@ const styles = StyleSheet.create({
     fontFamily: theme.fonts.display,
     fontSize: 14,
     color: theme.colors.ink,
-  },
-  sheetList: {
-    paddingHorizontal: 8,
-  },
-  sheetRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    minHeight: 54,
-    paddingHorizontal: 8,
-    paddingVertical: 8,
-    borderBottomWidth: 1,
-    borderBottomColor: theme.colors.line,
-  },
-  sheetRowSelected: {
-    backgroundColor: theme.colors.surface2,
-  },
-  sheetRowBadge: {
-    width: 30,
-    height: 30,
-    borderRadius: 10,
-    backgroundColor: theme.colors.bookTape,
-    borderWidth: 1,
-    borderColor: theme.colors.bookRim,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  chapterBadgeDoneText: { color: theme.colors.accentInk },
-  sheetRowBadgeText: {
-    fontFamily: theme.fonts.display,
-    fontSize: 12,
-    color: theme.colors.ink,
-  },
-  sheetRowBody: {
-    flex: 1,
-    minWidth: 0,
-  },
-  sheetRowTitle: {
-    fontFamily: theme.fonts.bodyBold,
-    fontSize: 14,
-    lineHeight: 19,
-    color: theme.colors.ink,
-  },
-  sheetRowMeta: {
-    fontFamily: theme.fonts.body,
-    fontSize: 12,
-    lineHeight: 16,
-    color: theme.colors.inkMuted,
   },
 });
