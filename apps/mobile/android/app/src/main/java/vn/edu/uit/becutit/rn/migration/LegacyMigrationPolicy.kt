@@ -17,6 +17,11 @@ internal object LegacyMigrationPolicy {
     const val MAX_RETAINED_DRAFT_COUNT = Int.MAX_VALUE
     private val ownerPattern = Regex("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
 
+    // loadDataWithBaseURL reaches shouldInterceptRequest as a main-frame data: request. Answering it
+    // with the blocked response replaces our own document, so its origin check can never pass and
+    // every upgrade would be held back. Everything else stays blocked.
+    fun ownDocument(mainFrame: Boolean, scheme: String?) = mainFrame && scheme.equals("data", ignoreCase = true)
+
     fun validOwner(owner: String) = ownerPattern.matches(owner)
     fun allowedKey(key: String) = key in fixedKeys
     fun retainedDraftKey(key: String) = key.startsWith(DRAFT_PREFIX)
