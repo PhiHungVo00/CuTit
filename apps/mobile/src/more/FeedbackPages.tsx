@@ -73,6 +73,9 @@ export function FeedbackPage({ onBack, open, previousRoute }: SubRouteProps) {
   const active=useRef<AbortController|null>(null);
   const value=useRef<FeedbackInput>({kind:'bug',body:''});
   const readyRef=useRef(false);
+  // Chưa có phiên mà bấm Gửi: app tạo khách như web. Bài đang viết và tệp đính kèm đi theo đúng khách vừa tạo.
+  const creatingGuest=useRef(false);
+  const loading=useRef<Promise<void>>(Promise.resolve());
   const route = previousRoute === '/tro-giup' ? '/tro-giup' : '/ho-so';
   const version=getAppVersion();
   const build=getNativeAppBuild();
@@ -88,17 +91,18 @@ export function FeedbackPage({ onBack, open, previousRoute }: SubRouteProps) {
 
   useEffect(()=>{
     let mounted=true;
-    const invalidate=()=>{
+    const invalidate=(carry=false)=>{
       generation.current++;
       active.current?.abort();active.current=null;
       scope.current=null;readyRef.current=false;
+      if(carry){setReady(false);return generation.current;}
       value.current={kind:'bug',body:''};
       dropFiles();
       setKind('bug');setBody('');setStatus('idle');setError('');setUncertain(false);setReady(false);
       return generation.current;
     };
-    const load=async()=>{
-      const revision=invalidate();
+    const load=async(carry=false)=>{
+      const revision=invalidate(carry);
       const current=()=>mounted&&generation.current===revision;
       try{
         const owner=await session.info();
@@ -108,7 +112,8 @@ export function FeedbackPage({ onBack, open, previousRoute }: SubRouteProps) {
           const confirmed=await session.info();
           if(!current()||confirmed?.userId!==owner.userId||confirmed?.kind!==owner.kind)return;
           scope.current={userId:owner.userId,kind:owner.kind};
-          if(draft){
+          if(carry)await saveFeedbackDraft(owner.userId,value.current);
+          else if(draft){
             value.current={kind:draft.kind,body:draft.body};
             setKind(draft.kind);setBody(draft.body);setUncertain(Boolean(draft.attempt));
           }
@@ -118,10 +123,10 @@ export function FeedbackPage({ onBack, open, previousRoute }: SubRouteProps) {
         if(current())setError(authErrorMessage(new Error('feedback-draft-unavailable')));
       }
     };
-    const off=session.onUserChange(()=>void load());
+    const off=session.onUserChange(event=>{loading.current=load(creatingGuest.current&&event?.reason==='guest');});
     const before=session.onBeforeEnd(async()=>{if(mounted)invalidate();});
     const locked=onAccountLocked(()=>{if(mounted)invalidate();});
-    void load();
+    loading.current=load();
     return()=>{mounted=false;generation.current++;photosRef.current.forEach(dropFeedbackPhoto);photosRef.current=[];if(videoRef.current)dropFeedbackVideo(videoRef.current);videoRef.current=undefined;scope.current=null;readyRef.current=false;active.current?.abort();active.current=null;off();before();locked();};
   // The selected owner, not a locale rerender, defines the whole draft lifecycle.
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -176,6 +181,16 @@ export function FeedbackPage({ onBack, open, previousRoute }: SubRouteProps) {
 
   const send = async () => {
     if (!readyRef.current||active.current||Platform.OS!=='android') return;
+    if(!scope.current&&!creatingGuest.current){
+      creatingGuest.current=true;setStatus('sending');setError('');
+      try{
+        await session.getToken();
+        await loading.current;
+      }catch(err){
+        const key=sendErrorKey(err);
+        setError(key?t(key):sessionError);return;
+      }finally{creatingGuest.current=false;setStatus('idle');}
+    }
     const owner=scope.current, revision=generation.current, input={...value.current};
     if(!owner){setError(sessionError);return;}
     if(!build||version==='0.0.0'){setError(t('fbErrOther'));return;}

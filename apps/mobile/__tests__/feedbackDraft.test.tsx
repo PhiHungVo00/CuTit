@@ -6,7 +6,8 @@ import { AuthGuestResponseSchema, FeedbackCreateResponseSchema, MyFeedbackListSc
 const a='11111111-1111-4111-8111-111111111111', b='22222222-2222-4222-8222-222222222222';
 type Owner={userId:string;kind:'guest'|'account'};
 let mockOwner:Owner|null={userId:a,kind:'guest'};
-const mockChange=new Set<()=>void>();
+const mockChange=new Set<(event?:{reason:string})=>void>();
+const mockCreateGuest=jest.fn(async():Promise<string>=>{throw Error('signed-out');});
 const mockBefore=new Set<()=>Promise<void>>();
 const mockLocked=new Set<()=>void>();
 const mockValues=new Map<string,string>();
@@ -43,8 +44,8 @@ jest.mock('../src/auth/session',()=>({
  authErrorMessage:()=> 'Chưa xác nhận gửi.',
  onAccountLocked:(cb:()=>void)=>{mockLocked.add(cb);return()=>mockLocked.delete(cb);},
  session:{
-  info:()=>mockSessionInfo(),getUserToken:(owner:Owner,rejected?:string)=>mockGetToken(owner,rejected),
-  onUserChange:(cb:()=>void)=>{mockChange.add(cb);return()=>mockChange.delete(cb);},
+  info:()=>mockSessionInfo(),getToken:()=>mockCreateGuest(),getUserToken:(owner:Owner,rejected?:string)=>mockGetToken(owner,rejected),
+  onUserChange:(cb:(event?:{reason:string})=>void)=>{mockChange.add(cb);return()=>mockChange.delete(cb);},
   onBeforeEnd:(cb:()=>Promise<void>)=>{mockBefore.add(cb);return()=>mockBefore.delete(cb);},
  },
 }));
@@ -88,11 +89,25 @@ test('actual Compose saves and reloads only its owner; new owner cannot see old 
  expect(mockRequest).not.toHaveBeenCalled();
 });
 
-test('no session preserves volatile input on attempted send; no token creation or owner attribution',async()=>{
+test('no session and no way to get one: typed input stays, nothing is sent or attributed',async()=>{
  mockOwner=null;await mount();await edit(bodyA);await send();
  expect(field().props.value).toBe(bodyA);expect(mockRequest).not.toHaveBeenCalled();expect(mockGetToken).not.toHaveBeenCalled();
  expect(mockValues.size).toBe(0);
  await switchTo({userId:b,kind:'guest'});expect(field().props.value).toBe('');expect(mockValues.size).toBe(0);
+});
+
+test('chưa có phiên: bấm Gửi thì tạo khách như web, bài đang viết và ảnh đi theo khách đó, gửi đúng một lần',async()=>{
+ mockOwner=null;
+ mockCreateGuest.mockImplementationOnce(async()=>{mockOwner={userId:b,kind:'guest'};for(const cb of mockChange)cb({reason:'guest'});return 'fixture-bearer';});
+ await mount();await edit(bodyA);
+ mockPicker.pickImage.mockResolvedValueOnce({uri:'file:///cache/g.jpg',name:'g.jpg',type:'image/jpeg',width:10,height:10,size:1000});
+ await act(async()=>{renderer!.root.findByProps({testID:'feedback-photo-add'}).props.onPress();await tick();});
+ await send();await act(async()=>{await tick();await tick();});
+ expect(mockCreateGuest).toHaveBeenCalledTimes(1);expect(mockRequest).toHaveBeenCalledTimes(1);
+ const parts=mockRequest.mock.calls[0][1].body.parts;
+ expect(JSON.parse(parts[0][1]).body).toBe(bodyA);expect(parts).toHaveLength(2);
+ expect(mockGetToken.mock.calls[0][0]).toEqual({userId:b,kind:'guest'});
+ expect(JSON.stringify(renderer!.toJSON())).toContain('Cảm ơn bạn!');
 });
 
 test('real version/build, durable attempt before request, 401 owner callback and exact ACK',async()=>{
