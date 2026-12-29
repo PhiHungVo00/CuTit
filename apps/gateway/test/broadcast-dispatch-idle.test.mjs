@@ -2,8 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { eq } from 'drizzle-orm';
+import Fastify from 'fastify';
 import { schema } from '../dist/db/client.js';
 import { createBroadcastDispatchJob } from '../dist/jobs/broadcastDispatch.js';
+import { adminSettingsRoutes } from '../dist/routes/admin/settings.js';
 import { purgeOldBroadcastDeliveries } from '../dist/services/push/broadcasts.js';
 import { bearer, codeFor, createAdmin, enrollFully, makeAdminApp, registerUser } from './admin-helpers.mjs';
 import { testDbProvider } from './helpers.mjs';
@@ -127,7 +129,15 @@ async function setup(t, opts = {}) {
   }
 
   const row = async (id) => (await db.select().from(schema.pushBroadcasts).where(eq(schema.pushBroadcasts.id, id)))[0];
-  return { ctx, db, fake, job, counter, flags, addLearner, confirmBroadcast, row };
+  return { ctx, db, fake, job, counter, flags, headers, addLearner, confirmBroadcast, row };
+}
+
+/** Bản đọc cài đặt thật, đúng hợp đồng, để dựng riêng route cài đặt */
+async function settingsSnapshot(t) {
+  const { ctx, headers } = await setup(t);
+  const res = await ctx.app.inject({ method: 'GET', url: '/admin/v1/settings', headers });
+  assert.equal(res.statusCode, 200, res.body);
+  return res.json();
 }
 
 test('Worker rảnh chỉ chạm DB một lần khi khởi động', async (t) => {
@@ -242,7 +252,7 @@ test('Lỗi DB giữ worker thức để thử lại', async (t) => {
 });
 
 test('Cờ tắt khi có việc đến hạn không quay vòng sát 0ms', async (t) => {
-  const { flags, job, counter, confirmBroadcast, addLearner } = await setup(t, { memory: true });
+  const { flags, fake, job, counter, confirmBroadcast, addLearner } = await setup(t, { memory: true });
   await addLearner('idle_flag', '04');
   await confirmBroadcast({ mode: 'now' });
   flags.broadcast = false;
@@ -262,12 +272,43 @@ test('Cờ tắt khi có việc đến hạn không quay vòng sát 0ms', async 
     await flush();
     assert.equal(counter.calls, 1);
 
-    // Tới backoff 30 giây mới thử lại
-    t.mock.timers.tick(25_000);
+    // Suốt lúc tắt không đánh thức DB mỗi 30 giây (Neon cần 5 phút rảnh để ngủ)
+    t.mock.timers.tick(29 * 60_000);
+    await flush();
+    assert.equal(counter.calls, 1);
+
+    // Lưới đỡ: 30 phút thử lại một lần
+    t.mock.timers.tick(60_000);
     await flush();
     assert.equal(counter.calls, 2);
+
+    // Bật lại công tắc: gửi ngay, không đợi mốc 30 phút
+    flags.broadcast = true;
+    job.wake();
+    t.mock.timers.tick(0);
+    for (let i = 0; i < 200 && fake.sent.length === 0; i++) await flush();
+    assert.equal(fake.sent.length, 1);
   } finally {
     await stop();
+  }
+});
+
+test('Đổi công tắc thông báo ở trang quản trị thì đánh thức job; đổi mục khác thì không', async (t) => {
+  let kicks = 0;
+  const server = Fastify();
+  t.after(() => server.close());
+  const snapshot = await settingsSnapshot(t);
+  await server.register(adminSettingsRoutes, {
+    settings: { read: async () => snapshot, invalidKey: () => undefined, update: async () => snapshot },
+    guard: () => async (req) => { req.admin = { userId: 'owner' }; },
+    audit: { hashIp: () => 'x' },
+    kickBroadcasts: () => { kicks += 1; }
+  });
+  const put = (payload) => server.inject({ method: 'PUT', url: '/settings', payload });
+  for (const [payload, expected] of [[{ broadcastPush: null }, 1], [{ push: false }, 2], [{ tutor: false }, 2]]) {
+    const res = await put(payload);
+    assert.equal(res.statusCode, 200, res.body);
+    assert.equal(kicks, expected);
   }
 });
 
