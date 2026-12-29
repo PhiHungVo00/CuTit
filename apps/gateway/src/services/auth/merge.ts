@@ -69,6 +69,7 @@ export const USER_TABLE_RULES = {
   profile_chibis: 'cascade',
   diligence_runs: 'cascade',
   friendships: 'move',
+  friend_suggestion_dismissals: 'move',
   verified_xp_choices: 'cascade',
   consents: 'cascade',
   refresh_tokens: 'cascade',
@@ -82,7 +83,6 @@ export const USER_TABLE_RULES = {
   // `users.is_adult` của khách cũng KHÔNG ghi đè tài khoản đích (merge không đụng bảng users ngoài cờ khách).
   friend_requests: 'cascade',
   user_blocks: 'cascade',
-  friend_suggestion_dismissals: 'cascade',
   conversation_members: 'cascade',
   chat_restrictions: 'cascade',
   push_tokens: 'cascade',
@@ -271,4 +271,12 @@ async function moveLearnerData(tx: Tx, b: string, a: string, now: Date): Promise
     on conflict (user_a, user_b) do update set
       goal_minutes = case when excluded.created_at < friendships.created_at then excluded.goal_minutes else friendships.goal_minutes end,
       created_at = least(friendships.created_at, excluded.created_at)`);
+
+  // Khách kết bạn được bằng mã nên cũng hủy kết bạn được: giữ điều đó để không gợi ý lại người vừa hủy
+  await tx.execute(sql`
+    insert into friend_suggestion_dismissals (user_id, dismissed_id, created_at)
+    select case when user_id = ${B} then ${A} else user_id end, case when dismissed_id = ${B} then ${A} else dismissed_id end, created_at
+    from friend_suggestion_dismissals
+    where (user_id = ${B} and dismissed_id <> ${A}) or (dismissed_id = ${B} and user_id <> ${A})
+    on conflict (user_id, dismissed_id) do nothing`);
 }
