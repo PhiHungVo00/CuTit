@@ -26,3 +26,5 @@
 - `d89096aa`, Android (run 52457824793): **lần đầu chạy hết toàn bộ bài kiểm màn hình**. Micro ghi được tiếng thật (rms 0,657), đăng ký, đăng xuất, đăng nhập, giữ phiên, bài tập nạp động, 57 trên 59 màn đạt. Hai màn đỏ (`60-to-chu`, `65-chinh-ta`) vì bài kiểm vuốt trước khi bảng chọn chương hiện, làm trôi các chương đầu; đã cho bài kiểm đợi bảng hiện rồi mới tìm.
 - `d0f743bb`, cài đè (run 52461523126): **đạt cả 9 tình huống**, xác nhận nguyên nhân trang `data:` bị chặn. Người dùng app cũ cài đè lên bản React Native giữ được dữ liệu.
 - `1502a210`, Android (run 52458846808): mọi màn đạt, kể cả hai màn đỏ ở lượt trước. Lượt này bị hủy sau phần đó vì có bản mới đẩy lên.
+- `5ee2918e`, iOS (run 52463356644): **đạt lần đầu**, gồm đăng ký, tắt mở app vẫn còn phiên, đăng xuất, đăng nhập lại, nhập mật khẩu trực tiếp, ảnh và tin thoại. Xác nhận nút Đăng xuất kẹt là do lỗi chủ dữ liệu đã sửa.
+- `1d6b08b0` (#525, bản ghép đủ mọi phần): bài thử mã, kiểm kiểu và cài đè đạt.
