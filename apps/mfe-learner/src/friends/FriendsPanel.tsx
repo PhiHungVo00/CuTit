@@ -11,7 +11,7 @@ import {
   type FriendQuest,
   type FriendsResponse
 } from '@vietlearning/contracts/api';
-import { dayKey, useLearner } from '@vietlearning/state';
+import { dayKey } from '@vietlearning/state';
 import { AvatarCircle, EmptyState } from '@vietlearning/ui';
 import { CuIcon } from '@vietlearning/ui/cu';
 import { BusyLabel, Spinner } from '../common/ui';
@@ -19,6 +19,7 @@ import { useT } from './i18n';
 
 const DiligencePanel = lazy(() => import('./DiligencePanel'));
 const VerifiedXpPanel = lazy(() => import('./VerifiedXpPanel'));
+const InviteCode = lazy(() => import('./InviteCode'));
 const ChatSetup = lazy(() => import('./ChatSetup'));
 const Portrait = lazy(() => import('./FriendAvatar'));
 const diligenceEnabled = (import.meta as ImportMeta & { env: { VITE_CHAT_ENABLED?: string; VITE_DILIGENCE_ENABLED?: string } }).env.VITE_CHAT_ENABLED === 'true'
@@ -55,9 +56,6 @@ const input = 'field';
 
 /** Có bạn mới từ lời mời, gợi ý hay mã mời: GIỮ TRÙNG TÊN với mfe-social/src/friends/Discovery.tsx */
 const CHANGED = 'becutit:friends-changed';
-
-/** Link mở thẳng màn nhập mã đã điền sẵn. Trong app Android origin là localhost nên dùng địa chỉ app web. */
-const inviteLink = (code: string) => `${location.host === 'localhost' ? 'https://app.becutit.me' : location.origin}/moi/${code}`;
 
 /** Mã lỗi Gateway => câu dễ hiểu (không lộ chi tiết kỹ thuật) */
 function errText(e: unknown, t: T): string {
@@ -154,7 +152,6 @@ function Quest({ f, t, busy, pending, messagingEnabled, onGoal, onRemove }: { f:
  */
 export function FriendsPanel({ api = gatewayApi, messagingEnabled = false, suggestions }: { api?: FriendsApi; messagingEnabled?: boolean; suggestions?: ReactNode }) {
   const t = useT();
-  const lang = useLearner((s) => s.preferences.uiLanguage);
   const [data, setData] = useState<FriendsResponse | null>(null);
   const [load, setLoad] = useState<'loading' | 'ok' | 'error'>('loading');
   const [loadErr, setLoadErr] = useState('');
@@ -164,7 +161,6 @@ export function FriendsPanel({ api = gatewayApi, messagingEnabled = false, sugge
   const [busy, setBusyState] = useState<string | null>(null);
   const busyRef = useRef(false);
   const [msg, setMsg] = useState<Msg>(null);
-  const [copied, setCopied] = useState<'code' | 'link' | null>(null);
   const alive = useRef(true);
   const today = () => dayKey(new Date());
 
@@ -236,20 +232,6 @@ export function FriendsPanel({ api = gatewayApi, messagingEnabled = false, sugge
       window.dispatchEvent(new CustomEvent(CHANGED, { detail: 'panel' }));
       return { kind: 'ok', text: t('acceptOk', { name: f.displayName }) };
     });
-  };
-
-  /** Có bảng chia sẻ của máy thì mở (một chạm tới Zalo, Messenger…); không có thì chép link */
-  const shareInvite = async () => {
-    const url = inviteLink(data.invite!.code);
-    try {
-      if (navigator.share) await navigator.share({ title: t('inviteTitle'), text: t('shareText'), url });
-      else {
-        await navigator.clipboard.writeText(url);
-        if (alive.current) setCopied('link');
-      }
-    } catch {
-      /* đóng bảng chia sẻ hoặc trình duyệt chặn chép: mã vẫn hiện để chép tay */
-    }
   };
 
   const full = data.friends.length >= data.maxFriends;
@@ -333,27 +315,11 @@ export function FriendsPanel({ api = gatewayApi, messagingEnabled = false, sugge
               </span>
             </header>
             {data.invite && (
-              <div className="stack">
-                <span className="lbl">{t('inviteCode')}</span>
-                <span data-testid="friend-invite-code" className="invite-code">
-                  {data.invite.code}
-                </span>
-                <span className="note">
-                  {t('inviteExpires', { when: new Date(data.invite.expiresAt).toLocaleString(lang === 'vi' ? 'vi-VN' : 'en-GB', { dateStyle: 'short', timeStyle: 'short' }) })}
-                </span>
-                <button type="button" className={cta} onClick={() => void shareInvite()}>
-                  {copied === 'link' ? t('linkCopied') : t('share')}
-                </button>
-                <button
-                  type="button"
-                  className={quiet}
-                  onClick={() => void navigator.clipboard?.writeText(data.invite!.code).then(() => alive.current && setCopied('code'), () => undefined)}
-                >
-                  {copied === 'code' ? t('copied') : t('copy')}
-                </button>
-              </div>
+              <Suspense fallback={null}>
+                <InviteCode key={data.invite.code} invite={data.invite} title={t('inviteTitle')} />
+              </Suspense>
             )}
-            <button type="button" className={data.invite ? quiet : cta} disabled={busy !== null} onClick={() => void run('invite', async () => (setCopied(null), await api.invite(), null))}>
+            <button type="button" className={data.invite ? quiet : cta} disabled={busy !== null} onClick={() => void run('invite', async () => (await api.invite(), null))}>
               <BusyLabel busy={busy === 'invite'} label={data.invite ? t('inviteNew') : t('inviteCreate')} busyLabel={t('working')} />
             </button>
           </section>

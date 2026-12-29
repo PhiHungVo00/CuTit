@@ -2,7 +2,18 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { request } from '@vietlearning/api-client';
 import { SocialMeSchema } from '@vietlearning/contracts/api';
-import { useT } from './i18n';
+import { defineMessages } from '@vietlearning/state';
+
+const { useT } = defineMessages(
+  {
+    chatSetup: 'Còn một bước nữa để bạn học nhắn tin được cho bạn.',
+    chatSetupLink: 'Bật nhắn tin'
+  },
+  {
+    chatSetup: 'One more step before your study buddies can message you.',
+    chatSetupLink: 'Turn on messages'
+  }
+);
 
 /**
  * Đã có bạn học nhưng CHÍNH MÌNH chưa tạo tài khoản hoặc chưa chọn tên bạn bè: bạn học bấm Nhắn tin sẽ bị từ chối mà mình
