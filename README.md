@@ -120,7 +120,7 @@ adb install -r apps/host-shell/android/app/build/outputs/apk/apk/debug/app-apk-d
 ---
 
 ## 📚 4. Tài Liệu Kỹ Thuật Tham Khảo (Trong thư mục `docs/`)
-- `docs/bao-cao/Bao_Cao_Thiet_Ke_Kien_Truc_Toan_Dien_TDD_UIT.docx`: Báo cáo thiết kế kỹ thuật 3.0, 16 mục, khớp với mã trên main ngày 23/12/2026. Dựng và kiểm bằng `tools/tai-lieu-tdd/`.
+- `docs/bao-cao/Bao_Cao_Thiet_Ke_Kien_Truc_Toan_Dien_TDD_UIT.docx`: Báo cáo thiết kế kỹ thuật 3.1, 16 mục, khớp với mã trên main ngày 29/12/2026. Dựng và kiểm bằng `tools/tai-lieu-tdd/`.
 - `docs/bao-cao/so-do-kien-truc.png`, `docs/bao-cao/so-do-the-ai.png`: Sơ đồ kiến trúc và đường đi của một thẻ AI.
 - `docs/bao-cao/interactive_architecture.html`: Trang mô phỏng của đợt đầu dự án (F0, SM-2, Voice Turn). Phần kiến trúc trong đó đã lỗi thời.
 - `docs/bao-cao/02_Bao_cao_ky_thuat_TDD_UIT.pdf`: Báo cáo kỹ thuật gốc đồ án SE405.R11.

@@ -1,6 +1,6 @@
 # Kịch bản dựng báo cáo thiết kế kỹ thuật
 
-## Đang dùng (báo cáo 3.0)
+## Đang dùng (báo cáo 3.1)
 
 | Tệp | Việc |
 |---|---|
