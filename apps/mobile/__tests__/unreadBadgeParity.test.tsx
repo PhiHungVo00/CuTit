@@ -37,6 +37,7 @@ jest.mock('../src/i18n/messages', () => ({
 jest.mock('../src/ui/CuIcon', () => ({ CuIcon: 'CuIcon' }));
 jest.mock('../src/friends/FriendParts', () => ({ LetterNoteIcon: 'LetterNoteIcon' }));
 jest.mock('../src/friends/FriendsPanel', () => ({ FriendsPanel: 'FriendsPanel' }));
+jest.mock('../src/friends/FriendDiscovery', () => ({ ChatSetup: 'ChatSetup', FriendDiscovery: 'FriendDiscovery' }));
 jest.mock('../src/friends/SocialRoutes', () => ({ useSocialChatAvailable: () => true }));
 jest.mock('../src/friends/friendsApi', () => ({ loadFriendActivityFlags: jest.fn(async () => ({})) }));
 jest.mock('../src/push/nativePush', () => ({
