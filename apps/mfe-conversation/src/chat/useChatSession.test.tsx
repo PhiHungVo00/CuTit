@@ -1,10 +1,12 @@
+import './chatOwner.fixture';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { learnerStore } from '@vietlearning/state';
 
 const sendTurn = vi.hoisted(() => vi.fn());
 const summarizeConversation = vi.hoisted(() => vi.fn());
-vi.mock('./chatClient', async (orig) => ({ ...(await orig<typeof import('./chatClient')>()), sendTurn, summarizeConversation }));
+vi.mock('./chatClient', async (orig) => ({ ...(await orig<typeof import('./chatClient')>()), sendTurn }));
+vi.mock('./chatSummary', () => ({ summarizeConversation }));
 
 import { useChatSession, type ChatMessage } from './useChatSession';
 import { createChatPersistence, type ChatHistoryWriter } from './persistence';

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { AI_PROVIDERS_VERSION, defineMessages, learnerStore, useLearner } from '@vietlearning/state';
 import { CU_CAST, CuFrame, CuIcon } from '@vietlearning/ui/cu';
@@ -6,16 +6,20 @@ import '@vietlearning/ui/cu-chat.css';
 import { AiConsentDialog, aiConsentKey } from './AiConsentDialog';
 import { ChatHeader, useTutorCall } from './ChatHeader';
 import { Composer } from './Composer';
-import type { ConversationRow } from './HistorySheet';
 import { MessageBubble } from './MessageBubble';
 import { useChatSession, type ChatMessage } from './useChatSession';
-import { createChatPersistence, type ChatPersistence } from './persistence';
+import type { ChatOwnerLease } from './chatOwnerScope';
+import { useChatOwnerScope, type ChatOwnerBinding } from './useChatOwnerScope';
+import type { ChatPersistence } from './persistence';
 import { useFollowReply } from './useFollowReply';
 import { useT } from '../i18n';
 
 /** Kho lịch sử: import LƯỜI để gói đầu không tăng (subpath riêng của @vietlearning/state) */
-type HistoryModule = typeof import('@vietlearning/state/chat-history');
-const loadHistory = () => import('@vietlearning/state/chat-history');
+const loadHistory = async () => {
+  const [history, persistence] = await Promise.all([import('@vietlearning/state/chat-history'), import('./persistence')]);
+  return { ...history, readOwnedHistory: persistence.readOwnedHistory, bindHistoryPersistence: persistence.bindHistoryPersistence };
+};
+type HistoryModule = Awaited<ReturnType<typeof loadHistory>>;
 
 /** Số tin cuối đọc khi mở lại cuộc cũ (cuộc 100+ tin vẫn mở nhanh; chỉ 10 lượt + tóm tắt được gửi đi) */
 const OPEN_LIMIT = 50;
@@ -26,6 +30,7 @@ const { useT: useShortcutT } = defineMessages(
 
 interface Opened {
   key: string;
+  revision: number;
   conversationId?: string;
   scenarioId?: string;
   summary?: string;
@@ -40,6 +45,8 @@ interface Opened {
 type PhotoStudy = (close: () => void) => ReactNode;
 
 export function ChatScreen({ photoStudy }: { photoStudy?: PhotoStudy } = {}) {
+  const ownerScope = useChatOwnerScope();
+  const ownerState = useSyncExternalStore(ownerScope.subscribe, ownerScope.snapshot);
   const [params] = useSearchParams();
   const navigate = useNavigate();
   const cuoc = params.get('cuoc') ?? undefined;
@@ -62,36 +69,31 @@ export function ChatScreen({ photoStudy }: { photoStudy?: PhotoStudy } = {}) {
 
   // Mở cuộc theo URL (chạy lại khi đổi ?cuoc / ?tinh-huong)
   useEffect(() => {
-    if (mod === null) return;
+    if (mod === null || !ownerState.ready) return;
     let off = false;
-    const blank = (): Opened => ({ key: `new-${tinhHuong ?? ''}-${++fresh.current}`, scenarioId: tinhHuong, turnsSince: 0, messages: [] });
-    if (mod === 'failed' || !cuoc) return void setOpened(blank());
+    const revision = ownerState.revision;
+    const blank = (): Opened => ({ key: `new-${tinhHuong ?? ''}-${++fresh.current}`, revision, scenarioId: tinhHuong, turnsSince: 0, messages: [] });
+    const lease = ownerScope.lease();
+    if (mod === 'failed' || !cuoc || !lease || !ownerScope.current(lease)) return void setOpened(blank());
+    const live = () => !off && ownerScope.current(lease);
+    const scoped = mod.forOwner(lease.userId, live, lease.signal);
     (async () => {
-      const list = await mod.listConversations();
-      const c = list.find((x) => x.id === cuoc);
-      if (!c) return !off && setOpened(blank());
-      const saved = await mod.recentMessages(c.id, OPEN_LIMIT);
-      if (off) return;
-      setOpened({
-        key: `conv-${c.id}`,
-        conversationId: c.id,
-        scenarioId: c.scenarioId,
-        summary: c.summary,
-        turnsSince: c.userTurnsSinceSummary,
-        messages: saved.map((m) => ({ id: m.id, role: m.role, kind: m.kind, text: m.text, status: m.status, uiAction: m.uiAction, blocks: m.blocks }))
-      });
-    })().catch(() => !off && setOpened(blank()));
+      const saved = await mod.readOwnedHistory(scoped, cuoc, OPEN_LIMIT);
+      if (!live()) return;
+      setOpened(saved ? { ...saved, key: `conv-${saved.conversationId}`, revision } : blank());
+    })().catch(() => live() && setOpened(blank()));
     return () => {
       off = true;
     };
-  }, [mod, cuoc, tinhHuong, nonce]);
+    // A lazy first guest binds the existing blank generation; do not remount its pending turn.
+  }, [mod, cuoc, tinhHuong, nonce, ownerState.revision, ownerState.ready, ownerScope]);
 
-  if (!opened) return <div style={{ minHeight: '100%' }} aria-busy="true" />;
-  return <ChatSession photoStudy={photoStudy} key={opened.key} opened={opened} mod={mod === 'failed' ? null : mod} onNavigate={(to) => navigate(to)} onNewChat={() => { navigate('/hoi-thoai'); setNonce((n) => n + 1); }} />;
+  if (!opened || !ownerState.ready || opened.revision !== ownerState.revision) return <div style={{ minHeight: '100%' }} aria-busy="true" />;
+  return <ChatSession photoStudy={photoStudy} key={`${opened.revision}:${opened.key}`} opened={opened} mod={mod === 'failed' ? null : mod} ownerScope={ownerScope} onNewChat={() => { navigate('/hoi-thoai'); setNonce((n) => n + 1); }} />;
 }
 
 const ChatAside = lazy(() => import('./ChatAside'));
-const HistorySheet = lazy(() => import('./HistorySheet').then((m) => ({ default: m.HistorySheet })));
+const StoredHistorySheet = lazy(() => import('./HistorySheet').then((m) => ({ default: m.StoredHistorySheet })));
 
 function ChatAsideIfWide() {
   const [wide, setWide] = useState(() => window.matchMedia?.('(min-width:1180px)').matches ?? false);
@@ -104,7 +106,7 @@ function ChatAsideIfWide() {
   return wide && <Suspense fallback={null}><ChatAside /></Suspense>;
 }
 
-function ChatSession({ opened, mod, onNavigate, onNewChat, photoStudy }: { photoStudy?: PhotoStudy; opened: Opened; mod: HistoryModule | null; onNavigate: (to: string) => void; onNewChat: () => void }) {
+function ChatSession({ opened, mod, ownerScope, onNewChat, photoStudy }: { photoStudy?: PhotoStudy; opened: Opened; mod: HistoryModule | null; ownerScope: ChatOwnerBinding; onNewChat: () => void }) {
   const t = useT();
   const shortcut = useShortcutT();
   const persona = useLearner((s) => s.preferences.persona);
@@ -115,22 +117,24 @@ function ChatSession({ opened, mod, onNavigate, onNewChat, photoStudy }: { photo
 
   // Cuộc được tạo ở tin đầu tiên (không để lại cuộc rỗng khi người học chỉ mở màn rồi thoát)
   const convId = useRef(opened.conversationId);
-  const creating = useRef<Promise<string>>();
-  const persistence = useMemo<ChatPersistence | undefined>(() => {
-    if (!mod) return undefined;
-    const ensure = async () => {
-      if (convId.current) return convId.current;
-      return (creating.current ??= mod.createConversation({ scenarioId: opened.scenarioId })
-        .then((c) => (convId.current = c.id)).finally(() => { creating.current = undefined; }));
-    };
-    return createChatPersistence({
-      appendMessage: async (m) => mod.appendMessage({ ...m, conversationId: await ensure() }),
-      promoteFailedUser: async (id) => mod.promoteFailedUser(await ensure(), id),
-      setSummary: async (s) => mod.setSummary(await ensure(), s)
-    }, opened.messages);
-  }, [mod, opened.scenarioId]);
+  const persistence = useRef<{ userId: string; revision: number; value: ChatPersistence }>();
+  const storeForOwner = useCallback((lease: ChatOwnerLease): ChatPersistence | undefined => {
+    if (!mod || lease.revision !== opened.revision || !ownerScope.current(lease)) return undefined;
+    const cached = persistence.current;
+    if (cached?.userId === lease.userId && cached.revision === lease.revision) return cached.value;
+    const live = () => ownerScope.current(lease);
+    const scoped = mod.forOwner(lease.userId, live, lease.signal);
+    const value = mod.bindHistoryPersistence(scoped, opened.scenarioId, opened.messages,
+      () => convId.current, id => { convId.current = id; }, live);
+    persistence.current = { userId: lease.userId, revision: lease.revision, value };
+    return value;
+  }, [mod, opened, ownerScope]);
+  const lease = ownerScope.lease();
+  const historyStore = useMemo(() => mod && lease && ownerScope.current(lease)
+    ? mod.forOwner(lease.userId, () => ownerScope.current(lease), lease.signal) : null,
+    [mod, ownerScope, lease?.userId, lease?.revision]);
 
-  const session = useChatSession({ scenarioId: opened.scenarioId, initialMessages: opened.messages, initialSummary: opened.summary, initialTurnsSinceSummary: opened.turnsSince, store: persistence, interactive: true });
+  const session = useChatSession({ scenarioId: opened.scenarioId, initialMessages: opened.messages, initialSummary: opened.summary, initialTurnsSinceSummary: opened.turnsSince, storeForOwner, ownerScope, interactive: true });
   const { messages, busy, remaining, send, resend, cancel } = session;
 
   // --- hộp đồng ý AI ---
@@ -151,12 +155,6 @@ function ChatSession({ opened, mod, onNavigate, onNewChat, photoStudy }: { photo
 
   // --- lịch sử ---
   const [historyOpen, setHistoryOpen] = useState(false);
-  const [rows, setRows] = useState<ConversationRow[]>([]);
-  const refresh = useCallback(async () => setRows(mod ? await mod.listConversations() : []), [mod]);
-  const openHistory = () => {
-    setHistoryOpen(true);
-    void refresh();
-  };
   const toNewChat = () => {
     setHistoryOpen(false);
     onNewChat();
@@ -178,7 +176,7 @@ function ChatSession({ opened, mod, onNavigate, onNewChat, photoStudy }: { photo
     <>
       <CuFrame fill zone="story" eyebrow={t('chatEyebrow')} title={t('chatHero', { name: tutorName })} folio={{ prop: 'letter-note', label: t('chatFolio') }}>
         <section className="card chat-card" aria-label={tutorName}>
-          <ChatHeader remaining={remaining} tutorName={tutorName} avatar={avatar} onHistory={openHistory} ensureConsent={ensureConsent} />
+          <ChatHeader remaining={remaining} tutorName={tutorName} avatar={avatar} onHistory={() => setHistoryOpen(true)} ensureConsent={ensureConsent} />
           <div role="log" aria-label={t('log')} tabIndex={0} className="chat-log">
             <div className="chat-shortcuts" role="group" aria-label={shortcut('label')}>
               <Link to="/nhap-vai" className="chat-chip">{t('roleplayLink')}</Link>
@@ -238,23 +236,11 @@ function ChatSession({ opened, mod, onNavigate, onNewChat, photoStudy }: { photo
       </CuFrame>
       {studyOpen && photoStudy?.(closePhotoStudy)}
       {historyOpen && <Suspense fallback={null}>
-        <HistorySheet
-          conversations={rows}
+        <StoredHistorySheet
+          store={historyStore}
+          currentId={() => convId.current}
           onClose={() => setHistoryOpen(false)}
           onNew={toNewChat}
-          onOpen={(id) => {
-            setHistoryOpen(false);
-            onNavigate(`/hoi-thoai?cuoc=${encodeURIComponent(id)}`);
-          }}
-          onDelete={async (id) => {
-            await mod?.deleteConversation(id);
-            if (id === convId.current) return toNewChat();
-            await refresh();
-          }}
-          onDeleteAll={async () => {
-            await mod?.deleteAll();
-            toNewChat();
-          }}
         />
       </Suspense>}
       {consentAsk && (
