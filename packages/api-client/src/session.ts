@@ -16,7 +16,7 @@
  *   (không tạo khách mới trong cùng lần gọi — request đang chờ gửi lại sẽ không rơi vào tài khoản mới).
  *   App xóa dữ liệu trên máy; lần gọi sau mới tạo khách mới như người dùng mới.
  */
-import { z, type ZodTypeAny } from 'zod';
+import { z, type ZodType } from 'zod';
 import {
   AuthGuestResponseSchema,
   AuthNonceResponseSchema,
@@ -27,6 +27,7 @@ import {
   BackupCodeResponseSchema,
   DeleteMeResultSchema,
   IdentityListResponseSchema,
+  PasswordRecoveryOptionsResponseSchema,
   formatRecoveryCode,
   type AuthProvider,
   type AuthRegisterResponse,
@@ -34,12 +35,44 @@ import {
   type AuthTokens
 } from '@vietlearning/contracts/api';
 import { GatewayRequestError, gatewayBaseUrl, gatewayStorage, type KeyValue } from './index.js';
+import { gatewayConfig } from './config.js';
 
 import { AUTH_STORAGE_KEY, localStorageKV } from './session/storage.js';
 import type { AuthSession, SessionOptions, SignInResult, StoredAuth, UserChange } from './session/types.js';
 
 export { AUTH_STORAGE_KEY };
 export type { AuthSession, SessionOptions, SignInResult, UserChange, UserChangeReason } from './session/types.js';
+
+/**
+ * Năng lực đặt lại qua email đã cấu hình (không bảo đảm thư sẽ đến). Không cần phiên:
+ * không tạo khách, không đọc/gửi token, cookie hay định danh. Gateway cũ, mạng lỗi hoặc
+ * phản hồi không đúng contract ⇒ chỉ dùng mã dự phòng. Màn được phép hủy lúc rời đi.
+ */
+export async function fetchEmailResetAvailable(signal?: AbortSignal): Promise<boolean> {
+  if (signal?.aborted) return false;
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  signal?.addEventListener('abort', abort, { once: true });
+  const timer = setTimeout(abort, 4000);
+  try {
+    const res = await fetch(`${gatewayBaseUrl()}/v1/auth/recovery-options`, {
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+      cache: 'no-store',
+      credentials: 'omit',
+      redirect: 'error',
+      signal: controller.signal
+    });
+    if (!res.ok || controller.signal.aborted) return false;
+    const parsed = PasswordRecoveryOptionsResponseSchema.safeParse(await res.json());
+    return !controller.signal.aborted && parsed.success && parsed.data.emailResetAvailable;
+  } catch {
+    return false;
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener('abort', abort);
+  }
+}
 
 let defaultGoogle: ((nonce: string) => Promise<string>) | undefined;
 /** Host đăng ký một lần lúc khởi động (api-client không phụ thuộc native) */
@@ -60,6 +93,27 @@ export function createAuthSession(opts: SessionOptions = {}): AuthSession {
   const baseUrl = opts.baseUrl ?? gatewayBaseUrl;
   const now = opts.now ?? Date.now;
   const googleToken = () => opts.getGoogleIdToken ?? defaultGoogle;
+
+  async function readError(res: Response): Promise<string | undefined> {
+    try {
+      return ((await res.json()) as { error?: string }).error;
+    } catch {
+      return undefined;
+    }
+  }
+
+  async function googleNonce() {
+    let res: Response;
+    try {
+      res = await fetch(`${baseUrl()}/v1/auth/nonce`, { headers: { Accept: 'application/json' }, cache: 'no-store' });
+    } catch (err) {
+      throw new GatewayRequestError('offline', err instanceof Error ? err.message : 'Lỗi mạng');
+    }
+    if (!res.ok) failCoded({ status: res.status, error: await readError(res) }, '/v1/auth/nonce');
+    const nonce = AuthNonceResponseSchema.safeParse(await res.json());
+    if (!nonce.success) throw new GatewayRequestError('contract', 'Phản hồi /v1/auth/nonce lệch contract');
+    return nonce.data;
+  }
   const listeners = new Set<(e: UserChange) => void>();
   const beforeEnd = new Set<() => Promise<void>>();
   const runBeforeEnd = async (): Promise<void> => {
@@ -94,7 +148,7 @@ export function createAuthSession(opts: SessionOptions = {}): AuthSession {
   const save = (v: StoredAuth) => storage().set(AUTH_STORAGE_KEY, JSON.stringify(v));
 
   /** POST tới /v1/*: lỗi mạng => 'offline' ngay (không treo các request phía sau) */
-  async function post<S extends ZodTypeAny>(path: string, body: unknown, schema: S, bearer?: string): Promise<{ status: number; data?: z.infer<S>; error?: string }> {
+  async function post<S extends ZodType>(path: string, body: unknown, schema: S, bearer?: string): Promise<{ status: number; data?: z.infer<S>; error?: string }> {
     let res: Response;
     try {
       res = await fetch(`${baseUrl()}${path}`, {
@@ -105,15 +159,7 @@ export function createAuthSession(opts: SessionOptions = {}): AuthSession {
     } catch (err) {
       throw new GatewayRequestError('offline', err instanceof Error ? err.message : 'Lỗi mạng');
     }
-    if (!res.ok) {
-      let error: string | undefined;
-      try {
-        error = ((await res.json()) as { error?: string }).error;
-      } catch {
-        /* thân lỗi không phải JSON */
-      }
-      return { status: res.status, error };
-    }
+    if (!res.ok) return { status: res.status, error: await readError(res) };
     const parsed = schema.safeParse(res.status === 204 ? undefined : await res.json());
     if (!parsed.success) throw new GatewayRequestError('contract', `Phản hồi ${path} lệch contract`);
     return { status: res.status, data: parsed.data };
@@ -283,11 +329,8 @@ export function createAuthSession(opts: SessionOptions = {}): AuthSession {
     }
   }
 
-  /**
-   * Gọi /v1/me/* có Bearer, gửi lại MỘT lần khi 401 (access token hết hạn).
-   * 401 `invalid_credentials` (sai mật khẩu hiện tại) KHÔNG gửi lại: gửi lại là tự đốt thêm một lần thử sai.
-   */
-  async function authed<S extends ZodTypeAny>(method: 'GET' | 'POST' | 'DELETE', path: string, body: unknown, schema: S): Promise<z.infer<S>> {
+  /** fetch có Bearer, gửi lại MỘT lần khi 401 (access token hết hạn). Lỗi HTTP => ném GatewayRequestError. */
+  async function authedFetch(method: 'GET' | 'POST' | 'DELETE', path: string, body: unknown): Promise<Response> {
     for (let attempt = 0; ; attempt++) {
       const token = await getToken();
       let res: Response;
@@ -300,23 +343,31 @@ export function createAuthSession(opts: SessionOptions = {}): AuthSession {
       } catch (err) {
         throw new GatewayRequestError('offline', err instanceof Error ? err.message : 'Lỗi mạng');
       }
-      if (!res.ok) {
-        let error: string | undefined;
-        try {
-          error = ((await res.json()) as { error?: string }).error;
-        } catch {
-          /* không phải JSON */
-        }
-        if (res.status === 401 && attempt === 0 && error !== 'invalid_credentials') {
-          access = null;
-          continue;
-        }
-        failCoded({ status: res.status, error }, path);
+      if (res.ok) return res;
+      let error: string | undefined;
+      try {
+        error = ((await res.json()) as { error?: string }).error;
+      } catch {
+        /* không phải JSON */
       }
-      const parsed = schema.safeParse(res.status === 204 ? undefined : await res.json());
-      if (!parsed.success) throw new GatewayRequestError('contract', `Phản hồi ${path} lệch contract`);
-      return parsed.data;
+      if (res.status === 401 && attempt === 0 && error !== 'invalid_credentials') {
+        access = null;
+        continue;
+      }
+      if (error === 'account_locked') gatewayConfig().onAccountLocked?.();
+      failCoded({ status: res.status, error }, path);
     }
+  }
+
+  /**
+   * Gọi /v1/me/* và kiểm thân trả về theo contract.
+   * 401 `invalid_credentials` (sai mật khẩu hiện tại) KHÔNG gửi lại: gửi lại là tự đốt thêm một lần thử sai.
+   */
+  async function authed<S extends ZodType>(method: 'GET' | 'POST' | 'DELETE', path: string, body: unknown, schema: S): Promise<z.infer<S>> {
+    const res = await authedFetch(method, path, body);
+    const parsed = schema.safeParse(res.status === 204 ? undefined : await res.json());
+    if (!parsed.success) throw new GatewayRequestError('contract', `Phản hồi ${path} lệch contract`);
+    return parsed.data;
   }
 
   return {
@@ -407,24 +458,17 @@ export function createAuthSession(opts: SessionOptions = {}): AuthSession {
     async signInWithGoogle() {
       const getIdToken = googleToken();
       if (!getIdToken) throw new GatewayRequestError('unavailable', 'Đăng nhập Google chưa được cấu hình', undefined, 'google_not_configured');
-      // nonce một lần do server cấp (Google ký vào ID token); lấy trước để cửa sổ chọn tài khoản không làm nonce hết hạn lâu
-      let res: Response;
+      const { nonce } = await googleNonce();
+      let credential: { idToken: string; nonce: string };
       try {
-        res = await fetch(`${baseUrl()}/v1/auth/nonce`, { headers: { Accept: 'application/json' }, cache: 'no-store' });
+        credential = { idToken: await getIdToken(nonce), nonce };
       } catch (err) {
-        throw new GatewayRequestError('offline', err instanceof Error ? err.message : 'Lỗi mạng');
-      }
-      if (!res.ok) failCoded({ status: res.status }, '/v1/auth/nonce');
-      const nonce = AuthNonceResponseSchema.safeParse(await res.json());
-      if (!nonce.success) throw new GatewayRequestError('contract', 'Phản hồi /v1/auth/nonce lệch contract');
-      let idToken: string;
-      try {
-        idToken = await getIdToken(nonce.data.nonce);
-      } catch (err) {
-        throw new GatewayRequestError('invalid-request', err instanceof Error ? err.message : 'Đã hủy đăng nhập Google', undefined, 'google_cancelled');
+        const code = (err as { code?: string } | null)?.code;
+        const mapped = code === 'cancelled' ? 'google_cancelled' : code === 'no_account' ? 'google_no_account' : code === 'popup_blocked' ? 'google_popup_blocked' : 'google_failed';
+        throw new GatewayRequestError('invalid-request', err instanceof Error ? err.message : 'Lỗi đăng nhập Google', undefined, mapped);
       }
       const bearer = await guestBearer();
-      const r = await post(bearer ? '/v1/me/identities/google' : '/v1/auth/google', { idToken, nonce: nonce.data.nonce }, AuthSignInResponseSchema, bearer);
+      const r = await post(bearer ? '/v1/me/identities/google' : '/v1/auth/google', credential, AuthSignInResponseSchema, bearer);
       if (!r.data) failCoded(r, bearer ? '/v1/me/identities/google' : '/v1/auth/google');
       if (r.data.status === 'needs_merge') return r.data;
       await adoptAccount(r.data, 'signed-in');
@@ -518,6 +562,11 @@ export function createAuthSession(opts: SessionOptions = {}): AuthSession {
       blocked = null;
       await storage().remove(AUTH_STORAGE_KEY);
       emit({ reason: 'signed-out', userId: null });
+    },
+
+    async exportData() {
+      // Trả NGUYÊN VĂN tệp máy chủ gửi: không parse để tệp tải về không mất trường nào
+      return (await authedFetch('GET', '/v1/me/export', undefined)).text();
     },
 
     async identities() {

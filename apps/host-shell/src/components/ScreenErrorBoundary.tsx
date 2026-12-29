@@ -1,6 +1,7 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { t } from '../i18n';
+import { reportError } from '../monitoring/reportError';
 
 interface Props {
   children: ReactNode;
@@ -41,6 +42,7 @@ export class ScreenErrorBoundary extends Component<Props, State> {
 
   componentDidCatch(error: Error, info: ErrorInfo) {
     console.error('[Shell] Màn hình gặp lỗi', error, info.componentStack);
+    reportError(error, 'screen');
   }
 
   render() {

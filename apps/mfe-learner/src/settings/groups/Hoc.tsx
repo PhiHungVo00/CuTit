@@ -25,7 +25,7 @@ const DIALECTS: Dialect[] = ['north', 'central', 'south'];
 const CORRECTION: CorrectionLevel[] = ['gentle', 'strict', 'off'];
 
 async function fetchVoices(): Promise<Voice[] | null> {
-  const [{ request }, { VoiceListResponseSchema }] = await Promise.all([import('@vietlearning/api-client'), import('@vietlearning/contracts/api')]);
+  const [{ request }, { VoiceListResponseSchema }] = await Promise.all([import('@vietlearning/api-client'), import('@vietlearning/contracts/api/endpoints')]);
   try {
     const list = await request('/v1/speech/voices', { schema: VoiceListResponseSchema });
     return list.length ? (list as Voice[]) : null;

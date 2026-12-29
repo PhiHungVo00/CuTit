@@ -74,7 +74,7 @@ test.describe('Dự án 3 — đăng nhập tài khoản', () => {
     await p2.goto('/');
     await expect(p2.getByTestId('xp')).toHaveText(String(xp), { timeout: 15_000 });
     const chapters = await openChapters(p2);
-    await expect(chapters.getByRole('button', { name: /^Nguyên âm/ }).getByText('1 / 6 chặng')).toBeVisible();
+    await expect(chapters.getByRole('button', { name: /^Nguyên âm/ }).getByText('1 / 7 chặng')).toBeVisible();
     await other.close();
   });
 

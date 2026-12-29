@@ -1,15 +1,17 @@
 import test, { afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { Readable } from 'node:stream';
 import { and, eq } from 'drizzle-orm';
-import { BUNDLED, findMedia, findSyllable, findWord, getCourse, setContentSource } from '@vietlearning/content';
+import { BUNDLED, findMedia, findSyllable, findWord, getCourse, setContentSource, speakableTexts } from '@vietlearning/content';
 import { ContentManifestSchema, MIN_APP_BUILD_BY_TYPE, UnitPackSchema, SharedPackSchema } from '@vietlearning/contracts/course';
 import { createDbProvider, schema } from '../dist/db/client.js';
 import { FsBlobStore } from '../dist/services/blob/fsBlobStore.js';
 import { publish, rollback, stableStringify } from '../dist/services/content/publish.js';
+import { releasedAudioPack } from '../dist/services/content/audioPacks.js';
 import { seedAndPublish } from '../dist/services/content/bootstrap.js';
 import { seedFromBundled } from '../dist/services/content/seed.js';
 import { makeApp } from './helpers.mjs';
@@ -51,33 +53,31 @@ test('seed rồi phát hành: bản 1, manifest hợp lệ, số unit = số uni
       assert.deepEqual(Object.keys(u.lessons), pack.unit.lessons.map((l) => l.id));
     }
     SharedPackSchema.parse(JSON.parse(await readBlobJson(s.blob, manifest.shared.hash)));
-    assert.equal(manifest.units.u0a.order, 0);
+    assert.deepEqual(Object.fromEntries(Object.entries(manifest.units).map(([id, { order }]) => [id, order])), {
+      u0a: 0, u0b: 1, u0c: 2, u0d: 3, u0e: 4, u0f: 5, u0g: 6, u1: 7, u2: 8, u3: 9,
+    });
     const intro = UnitPackSchema.parse(JSON.parse(await readBlobJson(s.blob, manifest.units.u0a.hash)));
     assert.equal(intro.unit.lessons[0].id, 'u0al1');
-    assert.equal(intro.unit.lessons.length, 6);
+    assert.equal(intro.unit.lessons.length, 7);
     assert.equal(intro.unit.testOut.length, 8);
-    assert.equal(manifest.units.u0c.order, 1);
-    assert.equal(manifest.units.u1.order, 2);
     const consonants = UnitPackSchema.parse(JSON.parse(await readBlobJson(s.blob, manifest.units.u0c.hash)));
-    assert.equal(consonants.unit.lessons.length, 10);
+    assert.equal(consonants.unit.lessons.length, 12);
     assert.equal(consonants.unit.testOut.length, 12);
     assert.equal(findSyllable('y6')?.text, 'dê');
     assert.equal(findSyllable('y6').image, 'm3');
     for (const { id, file } of BUNDLED.media) {
       assert.equal(findMedia(id)?.file, file, id);
     }
-    const mediaPack = await s.blob.get('content/media/packs/u0c.json');
-    const chunks = [];
-    for await (const chunk of mediaPack.stream) chunks.push(chunk);
-    assert.deepEqual(JSON.parse(Buffer.concat(chunks)).items,
+    assert.equal(await s.blob.exists('content/media/packs/u0c.json'), false);
+    const { releasedMediaPack } = await import('../dist/services/content/publish.js');
+    assert.deepEqual((await releasedMediaPack(s.db, 'u0c', 1)).items,
       Object.fromEntries(BUNDLED.media.map(({ id, file }) => [id, file])));
-    assert.ok(!('u0b' in manifest.units), 'chủ đề Nhập môn chưa duyệt vẫn ẩn');
   } finally {
     await s.close();
   }
 });
 
-test('tranh chỉ có bản nháp thì giữ câu và tiếng để học bằng âm thanh', async () => {
+test('chương nháp vẫn ẩn, tranh nháp giữ câu và tiếng để học bằng âm thanh', async () => {
   const s = await setup();
   try {
     const draft = {
@@ -87,12 +87,15 @@ test('tranh chỉ có bản nháp thì giữ câu và tiếng để học bằng
     const target = { kind: 'syllable', id: 'y9001' };
     const ref = { type: 'pickImage', target };
     const bundle = structuredClone(BUNDLED);
+    const draftUnit = bundle.course.units.find(({ id }) => id === 'u0b');
+    draftUnit.reviewed = false;
     bundle.media.push(draft);
     bundle.syllables.push({ id: target.id, text: 'dê', onset: 'l16', rime: 'l7', tone: 'ngang', image: draft.id, reviewed: true });
     bundle.course.units.find(({ id }) => id === 'u0c').lessons[0].exercises.push(ref);
     await seedFromBundled(s.db, { bundle, now: NOW });
     const out = await publish(s.db, s.blob, { actorUserId: null, now: NOW });
     assert.ok(out.ok);
+    assert.ok(!('u0b' in out.manifest.units), 'chủ đề Nhập môn chưa duyệt vẫn ẩn');
     const pack = UnitPackSchema.parse(JSON.parse(await readBlobJson(s.blob, out.manifest.units.u0c.hash)));
     assert.deepEqual(pack.unit.lessons[0].exercises.at(-1), ref);
     assert.equal(findSyllable(target.id)?.text, 'dê');
@@ -294,11 +297,235 @@ test('GET /v1/content/manifest và /packs: 404 khi chưa có bản, 200 + ETag +
     assert.equal(sha(p.body), hash);
     assert.match(p.headers['cache-control'], /immutable/);
     assert.equal(p.headers['cross-origin-resource-policy'], 'cross-origin');
+    const orphan = '0'.repeat(64);
+    await s.blob.put(`content/packs/${orphan}.json`, Readable.from(['{}']), { contentType: 'application/json', maxBytes: 2 });
     for (const bad of ['xyz.json', `${hash.slice(1)}.json`, `${hash.toUpperCase()}.json`, `${'0'.repeat(64)}.json`]) {
       assert.equal((await app.inject({ method: 'GET', url: `/v1/content/packs/${bad}` })).statusCode, 404, bad);
     }
   } finally {
     await app.close();
+    await s.close();
+  }
+});
+
+test('phát hành lỗi giữa lúc ghi gói dọn tệp đã ghi, lần sau vẫn cấp bản 1', async (t) => {
+  const s = await setup();
+  try {
+    await seedFromBundled(s.db, { now: NOW });
+    const put = s.blob.put.bind(s.blob);
+    let writes = 0;
+    const mock = t.mock.method(s.blob, 'put', async (...args) => {
+      if (++writes === 2) throw new Error('write failed');
+      return put(...args);
+    });
+    await assert.rejects(publish(s.db, s.blob, { actorUserId: null, now: NOW }), /write failed/);
+    assert.equal(await s.blob.totalBytes('content/packs/'), 0);
+    assert.equal((await s.db.select().from(contentReleases)).length, 0);
+    mock.mock.restore();
+    assert.equal((await publish(s.db, s.blob, { actorUserId: null, now: NOW })).version, 1);
+  } finally {
+    await s.close();
+  }
+});
+
+test('đọc nội dung để chuẩn bị phát hành trong giao dịch giữ khóa', async (t) => {
+  const s = await setup();
+  try {
+    await seedFromBundled(s.db, { now: NOW });
+    t.mock.method(s.db, 'selectDistinct', () => assert.fail('chuẩn bị ngoài giao dịch'));
+    assert.equal((await publish(s.db, s.blob, { actorUserId: null, now: NOW })).version, 1);
+  } finally {
+    await s.close();
+  }
+});
+
+test('bản đồ âm thanh chỉ đổi sau khi phát hành và giữ được bản cũ', async () => {
+  const s = await setup();
+  const audio = schema.contentAudio;
+  const text = speakableTexts('u0a', 'north')[0];
+  const name = 'u0a-north';
+  const first = 'a'.repeat(64);
+  const second = 'b'.repeat(64);
+  const entry = (sha256) => ({ sha256, blobKey: 'content/audio/' + sha256 + '.wav',
+    text, dialect: 'north', status: 'approved', origin: 'seed' });
+  try {
+    assert.equal(await releasedAudioPack(s.db, name), undefined);
+    await seedFromBundled(s.db, { now: NOW });
+    await s.db.insert(audio).values(entry(first));
+    await publish(s.db, s.blob, { actorUserId: null, now: NOW });
+    await s.db.update(audio).set({ status: 'superseded' }).where(eq(audio.sha256, first));
+    await s.db.insert(audio).values(entry(second));
+    assert.equal((await releasedAudioPack(s.db, name)).items[text], first);
+    await publish(s.db, s.blob, { actorUserId: null, now: NOW });
+    assert.equal((await releasedAudioPack(s.db, name, 1)).items[text], first);
+    assert.equal((await releasedAudioPack(s.db, name)).items[text], second);
+    assert.equal(await releasedAudioPack(s.db, name, 3), null);
+    assert.equal(await s.blob.exists('content/audio/packs/u0a-north.json'), false);
+  } finally {
+    await s.close();
+  }
+});
+
+test('HTTP /audio/packs và /media/packs đọc theo bản đã chốt, bỏ gói ghi đè cũ trong kho và hỗ trợ ?v=', async () => {
+  const s = await setup();
+  const audioDir = join(s.dir, 'local-audio');
+  const mediaDir = join(s.dir, 'local-media');
+  mkdirSync(join(audioDir, 'packs'), { recursive: true });
+  mkdirSync(join(mediaDir, 'packs'), { recursive: true });
+  const localAudio = { version: 1, pack: 'u0a', dialect: 'north', model: 'bundled', voice: 'bundled', items: { local: 'c'.repeat(64) } };
+  const localMedia = { items: { local: `${'c'.repeat(64)}.svg` } };
+  writeFileSync(join(audioDir, 'packs', 'u0a-north.json'), JSON.stringify(localAudio));
+  writeFileSync(join(mediaDir, 'packs', 'u0a.json'), JSON.stringify(localMedia));
+  await s.blob.put('content/audio/packs/u0a-north.json', Readable.from([JSON.stringify({ stale: true })]), {
+    contentType: 'application/json', maxBytes: 128,
+  });
+  await s.blob.put('content/media/packs/u0a.json', Readable.from([JSON.stringify({ stale: true })]), {
+    contentType: 'application/json', maxBytes: 128,
+  });
+  const app = await makeApp({ TTS_AUDIO_DIR: audioDir, MEDIA_DIR: mediaDir }, { db: s.provider, blob: s.blob });
+  try {
+    // Chưa có bản phát hành: bỏ qua gói ghi đè cũ trong BlobStore, dùng tài nguyên mang sẵn.
+    const preAudio = await app.inject({ method: 'GET', url: '/audio/packs/u0a-north.json' });
+    assert.equal(preAudio.statusCode, 200, preAudio.body);
+    assert.deepEqual(preAudio.json(), localAudio);
+    const preMedia = await app.inject({ method: 'GET', url: '/media/packs/u0a.json' });
+    assert.equal(preMedia.statusCode, 200, preMedia.body);
+    assert.deepEqual(preMedia.json(), localMedia);
+
+    const audio = schema.contentAudio;
+    const text = speakableTexts('u0a', 'north')[0];
+    const first = 'a'.repeat(64);
+    const second = 'b'.repeat(64);
+    const audioRow = (sha256) => ({
+      sha256, blobKey: `content/audio/${sha256}.wav`, text, dialect: 'north', status: 'approved', origin: 'seed',
+    });
+    await seedFromBundled(s.db, { now: NOW });
+    await s.db.insert(audio).values(audioRow(first));
+    assert.equal((await publish(s.db, s.blob, { actorUserId: null, now: NOW })).version, 1);
+
+    const a1 = await app.inject({ method: 'GET', url: '/audio/packs/u0a-north.json' });
+    assert.equal(a1.statusCode, 200, a1.body);
+    assert.equal(a1.json().items[text], first);
+    const m1 = await app.inject({ method: 'GET', url: '/media/packs/u0c.json' });
+    assert.equal(m1.statusCode, 200, m1.body);
+    assert.deepEqual(m1.json().items, Object.fromEntries(BUNDLED.media.map(({ id, file }) => [id, file])));
+
+    // Đổi bản âm thanh và tranh rồi phát hành v2.
+    await s.db.update(audio).set({ status: 'superseded' }).where(eq(audio.sha256, first));
+    await s.db.insert(audio).values(audioRow(second));
+    const media = BUNDLED.media[0];
+    const updatedFile = `${'d'.repeat(64)}.svg`;
+    await s.blob.put(`content/media/${updatedFile}`, Readable.from(['<svg/>']), { contentType: 'image/svg+xml', maxBytes: 16 });
+    await s.db.update(contentEntries).set({ doc: { ...media, file: updatedFile } })
+      .where(and(eq(contentEntries.id, media.id), eq(contentEntries.status, 'approved')));
+    assert.equal((await publish(s.db, s.blob, { actorUserId: null, now: NOW })).version, 2);
+
+    const a2 = await app.inject({ method: 'GET', url: '/audio/packs/u0a-north.json' });
+    assert.equal(a2.statusCode, 200, a2.body);
+    assert.equal(a2.json().items[text], second);
+    const aV1 = await app.inject({ method: 'GET', url: '/audio/packs/u0a-north.json?v=1' });
+    assert.equal(aV1.statusCode, 200, aV1.body);
+    assert.equal(aV1.json().items[text], first);
+    const m2 = await app.inject({ method: 'GET', url: '/media/packs/u0c.json' });
+    assert.equal(m2.statusCode, 200, m2.body);
+    assert.equal(m2.json().items[media.id], updatedFile);
+    const mV1 = await app.inject({ method: 'GET', url: '/media/packs/u0c.json?v=1' });
+    assert.equal(mV1.statusCode, 200, mV1.body);
+    assert.equal(mV1.json().items[media.id], media.file);
+
+    // Gói thiếu ở bản đã chốt: không đọc kho ghi đè cũ. Hỏi số bản không có gói thì 404.
+    await s.blob.put('content/audio/packs/u99-north.json', Readable.from([JSON.stringify({ stale: true })]), {
+      contentType: 'application/json', maxBytes: 128,
+    });
+    await s.blob.put('content/media/packs/u99.json', Readable.from([JSON.stringify({ stale: true })]), {
+      contentType: 'application/json', maxBytes: 128,
+    });
+    writeFileSync(join(audioDir, 'packs', 'u99-north.json'), JSON.stringify(localAudio));
+    writeFileSync(join(mediaDir, 'packs', 'u99.json'), JSON.stringify(localMedia));
+    // Không kèm số bản thì gói mang sẵn vẫn phục vụ được, như trước khi phát hành.
+    for (const [url, bundled] of [['/audio/packs/u99-north.json', localAudio], ['/media/packs/u99.json', localMedia]]) {
+      const res = await app.inject({ method: 'GET', url });
+      assert.equal(res.statusCode, 200, url);
+      assert.deepEqual(res.json(), bundled);
+    }
+    for (const url of [
+      '/audio/packs/u99-north.json?v=1',
+      '/media/packs/u99.json?v=1',
+      '/audio/packs/u0a-north.json?v=3',
+      '/media/packs/u0c.json?v=3',
+    ]) {
+      assert.equal((await app.inject({ method: 'GET', url })).statusCode, 404, url);
+    }
+    for (const url of [
+      '/audio/packs/u0a-north.json?v=0',
+      '/media/packs/u0c.json?v=bad',
+    ]) {
+      assert.equal((await app.inject({ method: 'GET', url })).statusCode, 400, url);
+    }
+
+    // Quay lại v1 -> đường dẫn mặc định trả lại bản 1.
+    assert.deepEqual(await rollback(s.db, s.blob, 1, { actorUserId: null, now: NOW }), { ok: true, version: 3 });
+    const a3 = await app.inject({ method: 'GET', url: '/audio/packs/u0a-north.json' });
+    assert.equal(a3.statusCode, 200, a3.body);
+    assert.equal(a3.json().items[text], first);
+    const m3 = await app.inject({ method: 'GET', url: '/media/packs/u0c.json' });
+    assert.equal(m3.statusCode, 200, m3.body);
+    assert.equal(m3.json().items[media.id], media.file);
+  } finally {
+    await app.close();
+    await s.close();
+  }
+});
+
+test('chương/bài inactive bị lọc khỏi gói phát hành, snapshot giữ nguyên, XP/chuyên cần/preview không vỡ', async () => {
+  const s = await setup();
+  try {
+    const bundle = structuredClone(BUNDLED);
+    const u1 = bundle.course.units.find(({ id }) => id === 'u1');
+    const u2 = bundle.course.units.find(({ id }) => id === 'u2');
+    const u3 = bundle.course.units.find(({ id }) => id === 'u3');
+    const inactiveLessonId = u1.lessons[0].id;
+    const activeLessonId = u1.lessons[1].id;
+    u1.lessons[0] = { ...u1.lessons[0], inactive: true };
+    u2.inactive = true;
+    u3.lessons = u3.lessons.map((l) => ({ ...l, inactive: true }));
+    await seedFromBundled(s.db, { bundle, now: NOW });
+
+    const out = await publish(s.db, s.blob, { actorUserId: null, now: NOW });
+    assert.ok(out.ok);
+    assert.equal('u2' in out.manifest.units, false);
+    assert.equal('u3' in out.manifest.units, false);
+    assert.ok('u1' in out.manifest.units);
+    assert.equal(inactiveLessonId in out.manifest.units.u1.lessons, false);
+    assert.ok(activeLessonId in out.manifest.units.u1.lessons);
+
+    const u1Pack = UnitPackSchema.parse(JSON.parse(await readBlobJson(s.blob, out.manifest.units.u1.hash)));
+    assert.equal(u1Pack.unit.lessons.some((l) => l.id === inactiveLessonId), false);
+    assert.ok(u1Pack.unit.lessons.some((l) => l.id === activeLessonId));
+    assert.equal(getCourse().units.some((u) => u.id === 'u2' || u.id === 'u3'), false);
+    assert.equal(getCourse().units.find((u) => u.id === 'u1').lessons.some((l) => l.id === inactiveLessonId), false);
+
+    // Snapshot trong DB vẫn giữ nguyên bản đã duyệt (kèm cờ inactive).
+    const [row] = await s.db.select().from(contentReleases).where(eq(contentReleases.version, 1));
+    assert.equal(row.snapshot.course.units.find((u) => u.id === 'u2').inactive, true);
+    assert.equal(row.snapshot.course.units.find((u) => u.id === 'u3').lessons.every((l) => l.inactive === true), true);
+    assert.equal(row.snapshot.course.units.find((u) => u.id === 'u1').lessons.find((l) => l.id === inactiveLessonId).inactive, true);
+
+    const { previewRelease, releasedMediaPack } = await import('../dist/services/content/publish.js');
+    assert.equal(await releasedMediaPack(s.db, 'u2', 1), null);
+    const preview = await previewRelease(s.db, { blob: s.blob });
+    assert.deepEqual(preview.changedUnits, []);
+
+    const { gradingPlan: diligencePlan } = await import('../dist/services/social/diligenceScore.js');
+    const { gradingPlan: xpPlan } = await import('../dist/services/social/verifiedXpQuestions.js');
+    assert.equal(await diligencePlan(s.db, inactiveLessonId, 'north', NOW, 1), null);
+    assert.ok(await diligencePlan(s.db, activeLessonId, 'north', NOW, 1));
+    assert.equal(await xpPlan(s.db, 'lesson', inactiveLessonId, 'north', NOW, 1), null);
+    assert.ok(await xpPlan(s.db, 'lesson', activeLessonId, 'north', NOW, 1));
+    assert.equal(await xpPlan(s.db, 'test', 'u2', 'north', NOW, 1), null);
+    assert.equal(await xpPlan(s.db, 'test', 'u3', 'north', NOW, 1), null);
+    assert.ok(await xpPlan(s.db, 'test', 'u1', 'north', NOW, 1));
+  } finally {
     await s.close();
   }
 });

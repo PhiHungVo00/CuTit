@@ -1,7 +1,9 @@
-import type { FastifyRequest } from 'fastify';
+import type { FastifyReply, FastifyRequest } from 'fastify';
 import { AUDIO_UPLOAD_MIME_TYPES, AudioUploadFieldsSchema, type AudioUploadFields } from '@vietlearning/contracts';
 import { readWavInfo } from '@vietlearning/audio-dsp';
 import { GatewayError } from '../pipeline/RequestPipeline.js';
+import { validationIssues } from './validationIssues.js';
+import { multipartParts, MULTIPART_OVERHEAD_BYTES } from './multipartBody.js';
 
 export interface AudioUpload {
   bytes: Buffer;
@@ -19,12 +21,12 @@ const MAX_DURATION_SEC = 60;
  * Đọc âm thanh tải lên dạng multipart/form-data (phần file tên "audio" + các trường text).
  * Từ chối sớm: sai định dạng (415), thiếu file/trường sai (400), WAV hỏng (400), quá dài (413).
  */
-export async function readAudioUpload(req: FastifyRequest): Promise<AudioUpload> {
+export async function readAudioUpload(req: FastifyRequest, reply: FastifyReply, fileLimit: number): Promise<AudioUpload> {
   if (!req.isMultipart()) throw new GatewayError(415, 'expected_multipart', 'Gửi âm thanh dạng multipart/form-data');
 
   let file: { bytes: Buffer; mimetype: string } | null = null;
   const rawFields: Record<string, string> = {};
-  for await (const part of req.parts()) {
+  for await (const part of multipartParts(req, reply, fileLimit + MULTIPART_OVERHEAD_BYTES)) {
     if (part.type === 'file') {
       if (part.fieldname !== 'audio' || file) {
         await part.toBuffer(); // tiêu thụ luồng thừa
@@ -41,8 +43,8 @@ export async function readAudioUpload(req: FastifyRequest): Promise<AudioUpload>
   }
   if (!file || file.bytes.length === 0) throw new GatewayError(400, 'missing_audio', 'Thiếu phần file "audio"');
 
-  const parsed = AudioUploadFieldsSchema.safeParse(rawFields);
-  if (!parsed.success) throw new GatewayError(400, 'invalid_request', parsed.error.issues.map((i) => i.message).join('; '));
+  const parsed = AudioUploadFieldsSchema.safeParse(rawFields, { reportInput: true });
+  if (!parsed.success) throw new GatewayError(400, 'invalid_request', validationIssues(parsed.error).map((i) => i.message).join('; '));
 
   let durationSec: number;
   if (file.mimetype.includes('wav') || file.mimetype === 'audio/wave') {

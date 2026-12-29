@@ -15,6 +15,12 @@ const show = () =>
     </MemoryRouter>
   );
 
+const { speak } = vi.hoisted(() => ({ speak: vi.fn(async () => undefined) }));
+vi.mock('@vietlearning/native', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@vietlearning/native')>()),
+  getDeviceSpeech: () => ({ speak })
+}));
+
 beforeEach(() => {
   learnerStore.getState().reset();
   learnerStore.getState().setPreferences({ uiLanguage: 'vi' });
@@ -23,6 +29,37 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('Ôn tập rỗng (P1-3)', () => {
+  it.each([
+    ['vi', 'Ghép thành tiếng', 'Ôn 1 thẻ', 'Nghe mặt trước thẻ', 'Lật thẻ'],
+    ['en', 'Ghép thành tiếng', 'Review 1 cards', 'Listen to the card front', 'Show answer']
+  ] as const)('thẻ Chính tả cũ đọc đề bằng tiếng Việt và giấu chữ đến khi lật (%s)', (uiLanguage, front, start, listen, flip) => {
+    learnerStore.getState().setPreferences({ uiLanguage });
+    learnerStore.getState().addCard({
+      itemRef: 'path:assemble:c1', front, back: 'cân', source: 'drill'
+    }, new Date(2020, 1, 1));
+    show();
+    fireEvent.click(screen.getByRole('button', { name: start }));
+    expect(screen.queryByText('cân')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: listen }));
+    expect(speak).toHaveBeenLastCalledWith('cân', expect.objectContaining({ lang: 'vi-VN' }));
+    fireEvent.click(screen.getByRole('button', { name: flip }));
+    expect(screen.getByText('cân')).toBeTruthy();
+  });
+
+  it.each([
+    ['sentence:s4', 'My mother cooks rice.', 'en-US'],
+    ['path:situation-a', 'Bạn (nam, 22 tuổi) mới quen Mai.', 'vi-VN'],
+    ['path:listen-w2', 'anh', 'vi-VN']
+  ])('đọc mặt trước của thẻ %s bằng đúng ngôn ngữ', (itemRef, front, lang) => {
+    learnerStore.setState({ srs: {
+      [itemRef]: { itemRef, front, back: 'Đáp án', source: 'drill', ease: 250, intervalDays: 0, repetitions: 0, dueAt: new Date(Date.now() - 1000).toISOString() }
+    } });
+    show();
+    fireEvent.click(screen.getByRole('button', { name: 'Ôn 1 thẻ' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Nghe mặt trước thẻ' }));
+    expect(speak).toHaveBeenLastCalledWith(front, expect.objectContaining({ lang }));
+  });
+
   it('shows review progress, moves focus with the card, and offers a path return when done', () => {
     learnerStore.setState({
       srs: {

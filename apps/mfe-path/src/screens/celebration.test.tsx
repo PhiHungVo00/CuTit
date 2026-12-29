@@ -19,8 +19,8 @@ vi.mock('@vietlearning/exercises', () => ({
 vi.mock('../motivation/reminders', () => ({ syncReminders: vi.fn(async () => undefined), startGoalWatch: vi.fn() }));
 // phiên giả: bấm “xong” là kết thúc ngay với kết quả cho trước
 vi.mock('../session/SessionRunner', () => ({
-  SessionRunner: ({ onFinish }: { onFinish(o: unknown): void }) => (
-    <button type="button" onClick={() => onFinish(outcome.value)}>
+  SessionRunner: ({ onFinish, toneVoice }: { onFinish(o: unknown): void; toneVoice?: string }) => (
+    <button type="button" data-tone-voice={toneVoice} onClick={() => onFinish(outcome.value)}>
       xong
     </button>
   )
@@ -50,13 +50,16 @@ const renderLesson = (id = 'u1l1') =>
     </MemoryRouter>
   );
 
-it.each([['u0a', 'u0al1'], ['u0c', 'u0cl2']])('bài Nhập môn %s tải gói tranh và âm thanh Bắc', (unit, lesson) => {
+it.each([
+  ['u0a', 'u0al1', 'central'], ['u0c', 'u0cl2', 'south'], ['u0a', 'u0al1', 'north'],
+] as const)('bài Nhập môn %s (%s) dùng gói và giọng thanh điệu %s', (unit, lesson, dialect) => {
   vi.mocked(prefetchPack).mockClear();
   vi.mocked(prefetchMediaPack).mockClear();
-  learnerStore.getState().setPreferences({ dialect: 'south' });
+  learnerStore.getState().setPreferences({ dialect });
   renderLesson(lesson);
-  expect(prefetchPack).toHaveBeenCalledExactlyOnceWith(unit, 'north');
+  expect(prefetchPack).toHaveBeenCalledExactlyOnceWith(unit, dialect);
   expect(prefetchMediaPack).toHaveBeenCalledExactlyOnceWith(unit);
+  expect(screen.getByRole('button', { name: 'xong' }).getAttribute('data-tone-voice')).toBe(dialect);
 });
 
 describe('ăn mừng cuối bài', () => {
@@ -186,5 +189,26 @@ describe('còn câu nghe để dành', () => {
     renderLesson();
     fireEvent.click(screen.getByRole('button', { name: 'xong' }));
     expect(screen.getByRole('heading', { level: 1, name: 'Còn 2 câu nghe và nói chưa làm' })).toBeTruthy();
+  });
+});
+
+describe('mọi câu chấm điểm đều bị bỏ qua (tắt Bài nghe/Bài nói)', () => {
+  it('không ghi bài xong, không ăn mừng; nhắc bật lại trong Cài đặt', () => {
+    outcome.value = { total: 0, firstTryCorrect: 0, accuracy: 0, mistakes: [], skipped: 5, pending: 0, pendingSpeak: 0, weakTones: [] };
+    renderLesson();
+    fireEvent.click(screen.getByRole('button', { name: 'xong' }));
+    expect(screen.getByRole('heading', { level: 1, name: 'Bài này chưa tính là xong' })).toBeTruthy();
+    expect(screen.queryByTestId('xp-final')).toBeNull();
+    expect(progressStore.getState().lessons).toEqual({});
+    expect(sfx.playSfx).not.toHaveBeenCalledWith('hoan-thanh');
+    expect(screen.getByRole('link', { name: 'Mở Cài đặt học' }).getAttribute('href')).toBe('/cai-dat/hoc');
+    expect(screen.getByRole('link', { name: 'Về lộ trình' }).getAttribute('href')).toBe('/');
+  });
+
+  it('bài chỉ có thẻ dạy / tô chữ (không có câu nào để bỏ) vẫn tính là xong', () => {
+    outcome.value = { total: 0, firstTryCorrect: 0, accuracy: 0, mistakes: [], skipped: 0, pending: 0, pendingSpeak: 0, weakTones: [] };
+    renderLesson();
+    fireEvent.click(screen.getByRole('button', { name: 'xong' }));
+    expect(Object.keys(progressStore.getState().lessons)).toEqual(['u1l1']);
   });
 });

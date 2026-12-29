@@ -5,13 +5,13 @@
     "aiScenarioId": "sc5",
     "title": "Gặp hàng xóm mới",
     "titleEn": "Meeting a new neighbour",
-    "reviewed": false,
+    "reviewed": true,
     "start": "n1",
     "nodes": [
       {
         "id": "n1",
-        "cutit": "Ở hành lang, một bác hàng xóm lớn tuổi mỉm cười với bạn. Bạn chào bác thế nào?",
-        "cutitEn": "In the hallway, an older neighbour smiles at you. How do you greet them?",
+        "cutit": "Bạn 20 tuổi. Ở hành lang, một phụ nữ hàng xóm khoảng 50 tuổi mỉm cười với bạn. Bạn chào thế nào?",
+        "cutitEn": "You are 20. In the hallway, a neighbour, a woman of about 50, smiles at you. How do you greet her?",
         "context": {
           "speakerAge": 20,
           "listenerAge": 50,
@@ -25,15 +25,6 @@
         },
         "options": [
           {
-            "text": "Cháu chào bác ạ!",
-            "textEn": "Hello, auntie/uncle! (polite, as a young relative)",
-            "next": "n2",
-            "a6": {
-              "speaker": "cháu",
-              "listener": "bác"
-            }
-          },
-          {
             "text": "Tôi chào bà.",
             "textEn": "I greet you, madam. (too distant)",
             "next": "n2",
@@ -43,9 +34,18 @@
             }
           },
           {
+            "text": "Cháu chào bác ạ!",
+            "textEn": "Hello! (polite, to someone about your parents’ age)",
+            "next": "n2",
+            "a6": {
+              "speaker": "cháu",
+              "listener": "bác"
+            }
+          },
+          {
             "text": "Tao chào mày.",
             "textEn": "Hi, you. (very rude)",
-            "next": "n2",
+            "next": "end-retry",
             "a6": {
               "speaker": "tao",
               "listener": "mày"
@@ -73,7 +73,7 @@
       {
         "id": "n3",
         "cutit": "Bác cười: “Cháu ngoan quá.” Bạn hỏi thăm bác nhé!",
-        "cutitEn": "The neighbour smiles: “What a nice child.” Ask how they are!",
+        "cutitEn": "The neighbour smiles: “How well-mannered you are.” Ask how she is!",
         "context": {
           "speakerAge": 20,
           "listenerAge": 50,
@@ -87,21 +87,21 @@
         },
         "options": [
           {
-            "text": "Bác có khỏe không ạ?",
-            "textEn": "Are you well? (polite)",
-            "next": "n4",
-            "a6": {
-              "speaker": "cháu",
-              "listener": "bác"
-            }
-          },
-          {
             "text": "Bà có khỏe không?",
             "textEn": "Are you well, madam? (wrong pronouns)",
             "next": "n4",
             "a6": {
               "speaker": "tôi",
               "listener": "bà"
+            }
+          },
+          {
+            "text": "Bác có khỏe không ạ?",
+            "textEn": "Are you well? (polite)",
+            "next": "n4",
+            "a6": {
+              "speaker": "cháu",
+              "listener": "bác"
             }
           }
         ]
@@ -112,8 +112,8 @@
         "cutitEn": "The neighbour says: “I am fine, thank you.” Time to say goodbye.",
         "options": [
           {
-            "text": "Cháu chào bác ạ, tạm biệt bác!",
-            "textEn": "Goodbye, auntie/uncle!",
+            "text": "Cháu chào bác, tạm biệt bác ạ!",
+            "textEn": "Goodbye! (polite)",
             "next": "end-ok"
           },
           {
@@ -131,13 +131,13 @@
     "aiScenarioId": "sc6",
     "title": "Mua trái cây ở chợ",
     "titleEn": "Buying fruit at the market",
-    "reviewed": false,
+    "reviewed": true,
     "start": "n1",
     "nodes": [
       {
         "id": "n1",
-        "cutit": "Ở sạp trái cây, một chị bán hàng trạc ba mươi tuổi hỏi bạn: “Em mua gì?” Bạn nói thế nào?",
-        "cutitEn": "At the fruit stall, a woman in her thirties asks you what you want. What do you say?",
+        "cutit": "Bạn 20 tuổi. Ở sạp trái cây, một phụ nữ bán hàng khoảng 30 tuổi hỏi: “Em mua gì?” Bạn nói thế nào?",
+        "cutitEn": "You are 20. At the fruit stall, the seller, a woman of about 30, asks: “What would you like?” What do you say?",
         "context": {
           "speakerAge": 20,
           "listenerAge": 30,
@@ -151,17 +151,8 @@
         },
         "options": [
           {
-            "text": "Em chào chị ạ. Em muốn mua dứa.",
-            "textEn": "Hello. I would like to buy a pineapple.",
-            "next": "n2",
-            "a6": {
-              "speaker": "em",
-              "listener": "chị"
-            }
-          },
-          {
-            "text": "Tôi muốn mua dứa, bà.",
-            "textEn": "I want to buy a pineapple, madam. (wrong pronouns)",
+            "text": "Bà ơi, bán cho tôi quả dứa.",
+            "textEn": "Madam, sell me a pineapple. (wrong pronouns)",
             "next": "n2",
             "a6": {
               "speaker": "tôi",
@@ -169,12 +160,21 @@
             }
           },
           {
-            "text": "Cho tao dứa.",
+            "text": "Cho tao quả dứa.",
             "textEn": "Give me a pineapple. (rude)",
-            "next": "n2",
+            "next": "end-retry",
             "a6": {
               "speaker": "tao",
               "listener": "mày"
+            }
+          },
+          {
+            "text": "Em chào chị ạ. Em muốn mua dứa.",
+            "textEn": "Hello. I would like to buy a pineapple.",
+            "next": "n2",
+            "a6": {
+              "speaker": "em",
+              "listener": "chị"
             }
           }
         ]
@@ -202,14 +202,14 @@
         "cutitEn": "She says it is twenty thousand each. You want two.",
         "options": [
           {
-            "text": "Cho em hai quả ạ.",
-            "textEn": "Two, please.",
-            "next": "n4"
-          },
-          {
             "text": "Em không mua.",
             "textEn": "I am not buying.",
             "next": "end-retry"
+          },
+          {
+            "text": "Cho em hai quả ạ.",
+            "textEn": "Two, please.",
+            "next": "n4"
           }
         ]
       },
@@ -257,13 +257,13 @@
     "aiScenarioId": "sc7",
     "title": "Ăn trưa rồi hỏi đường",
     "titleEn": "Lunch, then asking the way",
-    "reviewed": false,
+    "reviewed": true,
     "start": "n1",
     "nodes": [
       {
         "id": "n1",
-        "cutit": "Ở quán cơm, chị chủ quán trạc ba mươi tuổi hỏi: “Em dùng gì?” Bạn gọi món thế nào?",
-        "cutitEn": "At the eatery, the owner, a woman in her thirties, asks what you would like. How do you order?",
+        "cutit": "Bạn 20 tuổi. Ở quán cơm, chủ quán là một phụ nữ khoảng 30 tuổi hỏi: “Em dùng gì?” Bạn gọi món thế nào?",
+        "cutitEn": "You are 20. At the eatery, the owner, a woman of about 30, asks: “What would you like?” How do you order?",
         "context": {
           "speakerAge": 20,
           "listenerAge": 30,
@@ -277,21 +277,21 @@
         },
         "options": [
           {
+            "text": "Bà cho tôi đĩa cơm gà.",
+            "textEn": "Madam, give me a plate of chicken rice. (wrong pronouns)",
+            "next": "n2",
+            "a6": {
+              "speaker": "tôi",
+              "listener": "bà"
+            }
+          },
+          {
             "text": "Cho em một đĩa cơm gà ạ.",
             "textEn": "One plate of chicken rice, please.",
             "next": "n2",
             "a6": {
               "speaker": "em",
               "listener": "chị"
-            }
-          },
-          {
-            "text": "Cho tôi cơm gà, bà.",
-            "textEn": "Chicken rice for me, madam. (wrong pronouns)",
-            "next": "n2",
-            "a6": {
-              "speaker": "tôi",
-              "listener": "bà"
             }
           },
           {
@@ -328,21 +328,21 @@
         "cutitEn": "You finished eating and want to pay.",
         "options": [
           {
-            "text": "Chị ơi, tính tiền giúp em ạ.",
-            "textEn": "Excuse me, the bill please.",
-            "next": "n4"
-          },
-          {
             "text": "Chị ơi, cơm gà.",
             "textEn": "Excuse me, chicken rice.",
             "next": "end-retry"
+          },
+          {
+            "text": "Chị ơi, tính tiền giúp em ạ.",
+            "textEn": "Excuse me, the bill please.",
+            "next": "n4"
           }
         ]
       },
       {
         "id": "n4",
-        "cutit": "Bạn hỏi đường đến bưu điện với một anh trạc tuổi hai mươi tám đứng ngoài quán.",
-        "cutitEn": "You ask a man in his late twenties outside the way to the post office.",
+        "cutit": "Ngoài quán có một người đàn ông khoảng 28 tuổi. Bạn hỏi người ấy đường đến bưu điện.",
+        "cutitEn": "Outside there is a man of about 28. Ask him the way to the post office.",
         "context": {
           "speakerAge": 20,
           "listenerAge": 28,
@@ -356,21 +356,21 @@
         },
         "options": [
           {
+            "text": "Mày ơi, bưu điện ở đâu?",
+            "textEn": "Hey you, where is the post office? (rude)",
+            "next": "end-retry",
+            "a6": {
+              "speaker": "tao",
+              "listener": "mày"
+            }
+          },
+          {
             "text": "Anh ơi, bưu điện ở đâu ạ?",
             "textEn": "Excuse me, where is the post office?",
             "next": "end-ok",
             "a6": {
               "speaker": "em",
               "listener": "anh"
-            }
-          },
-          {
-            "text": "Mày ơi, bưu điện ở đâu?",
-            "textEn": "Hey you, where is the post office? (rude)",
-            "next": "end-ok",
-            "a6": {
-              "speaker": "tao",
-              "listener": "mày"
             }
           }
         ]

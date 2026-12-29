@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { getCourse } from '@vietlearning/content';
+import { BUNDLED, getCourse, setContentSource } from '@vietlearning/content';
+import { EventBus } from '@vietlearning/shared';
 import { dayKey, learnerStore } from '@vietlearning/state';
-import { progressStore } from '@vietlearning/state/progress';
+import { badgeStatuses, progressStore } from '@vietlearning/state/progress';
 import { badgeFacts } from './facts';
 import { BadgeNotice, MotivationPanel } from './Motivation';
 
@@ -22,6 +23,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  setContentSource(BUNDLED);
   vi.useRealTimers();
 });
 
@@ -32,6 +34,42 @@ describe('badgeFacts (dữ liệu khóa học => luật huy hiệu)', () => {
     expect(f.units.map((u) => u.id)).toEqual(['u1', 'u2', 'u3']);
     expect(f.units[0].lessonIds).toContain('u1l1');
     expect(f.units[0].roleplayIds).toEqual(['u1l5']);
+  });
+
+  it('bỏ qua chương/bài inactive và không tự trao huy hiệu cho chương rỗng hoặc bài nhập vai inactive', () => {
+    const [u1, u2, u3] = BUNDLED.course.units.filter((u) => !u.group);
+    const course = {
+      id: 'vi-a1',
+      units: [
+        { ...u1, lessons: u1.lessons.map((l) => (l.roleplay ? { ...l, inactive: true as const } : l)) },
+        { ...u2, inactive: true as const },
+        { ...u3, lessons: u3.lessons.map((l) => ({ ...l, inactive: true as const })) },
+      ],
+    };
+    const f = badgeFacts(course, () => true);
+    expect(f.units.map((u) => u.id)).toEqual(['u1']);
+    expect(f.units[0].roleplayIds).toEqual([]);
+    const statuses = badgeStatuses({
+      toneStats: {},
+      srs: {},
+      lessons: { u1l5: { best: 1 } },
+      testedOut: {},
+    }, f);
+    expect(statuses.find((s) => s.key === 'roleplay')?.met).toBe(false);
+    expect(statuses.some((s) => s.key === 'unit:u2' || s.key === 'unit:u3')).toBe(false);
+  });
+
+  it('BadgeNotice cập nhật facts khi content:updated phát ra', () => {
+    const [u1, u2, u3] = BUNDLED.course.units.filter((u) => !u.group);
+    setContentSource({ ...BUNDLED, course: { id: 'vi-a1', units: [{ ...u1, inactive: true as const }, u2, u3] } });
+    progressStore.setState({ testedOut: { u1: NOW.toISOString() } });
+    render(<BadgeNotice />);
+    expect(progressStore.getState().badges['unit:u1']).toBeUndefined();
+    act(() => {
+      setContentSource(BUNDLED);
+      EventBus.getInstance().emit('content:updated', undefined);
+    });
+    expect(progressStore.getState().badges['unit:u1']).toBeDefined();
   });
 });
 

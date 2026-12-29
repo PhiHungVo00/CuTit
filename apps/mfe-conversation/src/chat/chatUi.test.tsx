@@ -244,7 +244,7 @@ describe('AiConsentDialog', () => {
     wrap(<AiConsentDialog version={2} wants="voice" onDone={onDone} />);
     fireEvent.click(screen.getByRole('switch', { name: /camera/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Đã hiểu, tiếp tục' }));
-    expect(learnerStore.getState().consents.camera).toBeUndefined();
+    expect(learnerStore.getState().consents.camera).toBe(false);
     expect(learnerStore.getState().consents.voice).toBe(true);
     cleanup();
     learnerStore.getState().reset();

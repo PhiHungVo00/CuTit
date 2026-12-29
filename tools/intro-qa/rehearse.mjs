@@ -90,7 +90,10 @@ async function rehearse() {
   const draft = { ...unit, reviewed: false };
   const doc = chapter ? draft : { ...draft, lessons: [lesson], testOut: [] };
   bundle.course.units[index] = doc;
+  // Giữ phạm vi gói đối chiếu u0a đã duyệt, kể cả khi khóa có thêm chương và vần.
+  bundle.course.units = bundle.course.units.filter(({ id, group }) => id === 'u0a' || group !== 'intro');
   bundle.letters = bundle.letters.map(letter => ({ ...letter, reviewed: false }));
+  bundle.rimes = bundle.rimes.map(rime => ({ ...rime, reviewed: false }));
   bundle.syllables = bundle.syllables.map(syllable => ({ ...syllable, reviewed: false }));
   bundle.media = bundle.media.map(({ file: _file, ...asset }) => ({ ...asset, reviewed: false }));
   await seedFromBundled(await ctx.db(), { now: ctx.clock(), bundle });
@@ -100,6 +103,8 @@ async function rehearse() {
   assert.equal(baseline.version, 1);
   const first = (await readPublic('/v1/content/manifest')).json();
   assert(!first.units.u0a, 'draft visible in baseline');
+  assert.deepEqual(Object.fromEntries(Object.entries(first.units).map(([id, unit]) => [id, unit.order])),
+    { u1: 0, u2: 1, u3: 2 });
 
   // The generic upload handler recompresses images. Preserve these exact
   // reviewed bytes through the existing file store before editing m1/m2.
@@ -163,12 +168,14 @@ async function rehearse() {
   assert.deepEqual(next.excluded, []);
   const manifest = (await readPublic('/v1/content/manifest')).json();
   assert.equal(manifest.units.u0a.hash, chapter
-    ? 'f179590ee4b3a38b2b93a59e3b42ddc77d6d7fe8c7a872f3bc33db1cfa0e13cc'
-    : '6bfa2f5ea03410bc0e3dcf528b4c70aa8e95f85939ab80539095bcf4bd557f8b', 'approved lesson differs');
+    ? '5a62b5331a54d9e2c144f21b00ee417b696693d840232e85368a6b6fa10ee8b5'
+    : 'dd1efa94c73be22d9847ef8dc9a5b5babbf22ebae5a8deaf7279faec59d2c613', 'approved lesson differs');
   assert.equal(manifest.shared.hash, chapter
     ? '2f99202b5f212394dd4ad55c2ceb0bd5873f1173bc31888445eb8c575c0b24f6'
     : 'f26668510ccddbbcc402358eb069beeb2f328930b9d675ecc63826a31ae7f91e', 'shared distractor pool differs');
   assert.equal(manifest.units.u0a.order, 0);
+  assert.deepEqual(Object.fromEntries(Object.entries(manifest.units).map(([id, unit]) => [id, unit.order])),
+    { u0a: 0, u1: 1, u2: 2, u3: 3 });
   assert.deepEqual(Object.keys(manifest.units.u0a.lessons), doc.lessons.map(l => l.id));
   for (const [id,u] of Object.entries(first.units)) assert.equal(manifest.units[id].hash, u.hash, id);
   let intro,shared;

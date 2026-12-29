@@ -15,7 +15,8 @@ test('khách mới thấy Nguyên âm đầu danh sách chương và học hết
   await page.getByRole('button', { name: 'Bỏ qua', exact: true }).click();
   const chapters = await openChapters(page);
   await expect(chapters.getByRole('listitem').first().getByRole('button')).toContainText('Nguyên âm');
-  await expect(chapters.getByRole('listitem').nth(1)).toContainText('Phụ âm');
+  await expect(chapters.getByRole('listitem').nth(1)).toContainText('Dấu thanh');
+  await expect(chapters.getByRole('listitem').nth(2)).toContainText('Phụ âm');
   await page.keyboard.press('Escape');
   const start = page.getByRole('link', { name: 'Bắt đầu bài đầu tiên' });
   await expect(start).toHaveAttribute('href', '/bai-hoc/u0al1');

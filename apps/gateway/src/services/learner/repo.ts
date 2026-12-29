@@ -230,11 +230,13 @@ async function applyOne(tx: Tx, userId: string, e: SyncEvent): Promise<void> {
       await tx.delete(consents).where(and(eq(consents.userId, userId), eq(consents.key, e.key)));
       return;
     case 'xp.add':
-      await tx.insert(xpEvents).values({ userId, clientEventId: e.clientEventId, source: e.source, amount: e.amount, lessonId: e.lessonId ?? null, day: e.day, createdAt: at });
-      await tx
-        .insert(dailyActivity)
-        .values({ userId, day: e.day, xp: e.amount, updatedAt: at })
-        .onConflictDoUpdate({ target: [dailyActivity.userId, dailyActivity.day], set: { xp: sql`${dailyActivity.xp} + excluded.xp`, updatedAt: at } });
+      await Promise.all([
+        tx.insert(xpEvents).values({ userId, clientEventId: e.clientEventId, source: e.source, amount: e.amount, lessonId: e.lessonId ?? null, day: e.day, createdAt: at }),
+        tx
+          .insert(dailyActivity)
+          .values({ userId, day: e.day, xp: e.amount, updatedAt: at })
+          .onConflictDoUpdate({ target: [dailyActivity.userId, dailyActivity.day], set: { xp: sql`${dailyActivity.xp} + excluded.xp`, updatedAt: at } })
+      ]);
       return;
     case 'lesson.progress': {
       const completed = e.status === 'completed';
@@ -284,27 +286,53 @@ async function applyOne(tx: Tx, userId: string, e: SyncEvent): Promise<void> {
 }
 
 /**
- * Áp dụng lô sự kiện. Mỗi sự kiện: ghi sổ chống trùng (sync_events) + tác dụng của nó trong CÙNG một
- * transaction => gửi lại lô (mạng chập chờn) không cộng XP/attempt lần hai, và lỗi giữa chừng không để
- * lại sổ “đã nhận” mà không có dữ liệu.
+ * Áp dụng lô sự kiện: ghi sổ chống trùng (sync_events) + tác dụng của từng sự kiện trong CÙNG một transaction => gửi lại
+ * lô (mạng chập chờn) không cộng XP/attempt lần hai, và lỗi giữa chừng không để lại sổ “đã nhận” mà không có dữ liệu.
  * Sắp theo `at` để các thay đổi offline được áp đúng thứ tự.
+ *
+ * Cả lô đi trong một transaction, câu lệnh gửi nối đuôi nhau không chờ từng câu: DB ở vùng khác (~70 ms mỗi lượt), mỗi sự
+ * kiện một transaction thì lô 200 mất hơn một phút. Lô hỏng (một sự kiện sai, hoặc hai máy khóa chéo nhau) thì làm lại từng
+ * sự kiện một, để sự kiện hỏng không kéo mất những sự kiện đứng trước nó.
  */
 export async function applyEvents(db: Db, userId: string, events: SyncEvent[]): Promise<{ accepted: string[]; duplicates: string[] }> {
+  const ordered = [...events].sort((a, b) => a.at.localeCompare(b.at));
+  if (ordered.length > 1) {
+    try {
+      return await applyBatch(db, userId, ordered);
+    } catch {
+      /* transaction đã hủy trọn vẹn, chưa ghi gì */
+    }
+  }
   const accepted: string[] = [];
   const duplicates: string[] = [];
-  const ordered = [...events].sort((a, b) => a.at.localeCompare(b.at));
   for (const e of ordered) {
-    const applied = await db.transaction(async (tx) => {
-      const ledger = await tx
-        .insert(syncEvents)
-        .values({ userId, clientEventId: e.clientEventId, type: e.type })
-        .onConflictDoNothing()
-        .returning({ id: syncEvents.clientEventId });
-      if (!ledger.length) return false;
-      await applyOne(tx, userId, e);
-      return true;
-    });
-    (applied ? accepted : duplicates).push(e.clientEventId);
+    const r = await applyBatch(db, userId, [e]);
+    accepted.push(...r.accepted);
+    duplicates.push(...r.duplicates);
   }
   return { accepted, duplicates };
+}
+
+function applyBatch(db: Db, userId: string, ordered: SyncEvent[]): Promise<{ accepted: string[]; duplicates: string[] }> {
+  return db.transaction(async (tx) => {
+    const rows = await tx
+      .insert(syncEvents)
+      .values(ordered.map((e) => ({ userId, clientEventId: e.clientEventId, type: e.type })))
+      .onConflictDoNothing()
+      .returning({ id: syncEvents.clientEventId });
+    const fresh = new Set(rows.map((r) => r.id));
+    const accepted: string[] = [];
+    const duplicates: string[] = [];
+    const work: Promise<void>[] = [];
+    for (const e of ordered) {
+      if (!fresh.delete(e.clientEventId)) {
+        duplicates.push(e.clientEventId);
+        continue;
+      }
+      accepted.push(e.clientEventId);
+      work.push(applyOne(tx, userId, e)); // một kết nối nên DB chạy đúng thứ tự gửi
+    }
+    await Promise.all(work);
+    return { accepted, duplicates };
+  });
 }

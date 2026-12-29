@@ -43,6 +43,8 @@ export type SignInResult =
   | { status: 'needs_merge'; mergeTicket: string; target: { createdAt: string; hasProgress: true } };
 
 export interface AuthSession {
+  /** S4.1: toàn bộ dữ liệu của chính người đang dùng máy, dạng chữ JSON đúng như máy chủ gửi */
+  exportData(): Promise<string>;
   /** Access token hợp lệ (tạo khách / làm mới nếu cần). Mất mạng => GatewayRequestError('offline') */
   getToken(): Promise<string | null>;
   /** Bearer của tài khoản đã chọn. Nếu Gateway từ chối token, chỉ bỏ đúng token đó. */

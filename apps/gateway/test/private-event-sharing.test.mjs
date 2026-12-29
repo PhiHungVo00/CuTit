@@ -12,7 +12,7 @@ import { bearer, enrollFully, grant, makeAdminApp, registerUser } from './admin-
 import { member } from './social-helpers.mjs';
 
 const group = randomUUID();
-const env = { PRIVATE_EVENT_SHARING_ENABLED: "true", CHAT_ENABLED: 'true', PRIVATE_EVENTS_ENABLED: 'true', PRIVATE_EVENTS_GROUP_ID: group };
+const env = { PRIVATE_EVENT_SHARING_ENABLED: "true", CHAT_ENABLED: 'true', PRIVATE_EVENTS_ENABLED: 'true' };
 const words = (name) => Array.from({ length: 7 }, (_, i) => ({ vi: name + i, en: 'word' + i, reviewed: true }));
 const release = (version) => ({ version, snapshot: { words: words('v' + version) }, manifest: {} });
 const admin = '/admin/v1/private-events', learner = '/v1/private-events';

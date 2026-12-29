@@ -16,6 +16,7 @@ export const SLOW_RATE = SLOW_FACTOR;
 
 export interface PlayOptions {
   slow?: boolean;
+  signal?: AbortSignal;
 }
 
 interface Pack {
@@ -119,7 +120,7 @@ function endHold(): void {
 }
 
 // Chỉ nút nghe thay tranh truyền tín hiệu: không dùng URL chưa kiểm tra hoặc giọng máy.
-async function playFile(key: string, rate: number, picture?: AbortSignal): Promise<boolean> {
+async function playFile(key: string, rate: number, picture?: AbortSignal, signal = picture): Promise<boolean> {
   try {
     const { url, cached } = await audioFile(key);
     if (picture) {
@@ -128,7 +129,7 @@ async function playFile(key: string, rate: number, picture?: AbortSignal): Promi
       if (Array.from(new Uint8Array(digest), n => n.toString(16).padStart(2, '0')).join('') !== key) return false;
     }
     const blob = await cached?.blob();
-    if (picture?.aborted) return false;
+    if (signal?.aborted) return false;
     const src = blob ? URL.createObjectURL(blob) : url;
     current?.pause();
     endHold();
@@ -139,15 +140,17 @@ async function playFile(key: string, rate: number, picture?: AbortSignal): Promi
     current = audio;
     const mine = acquireAudio('lesson-audio');
     release = mine;
+    let abort: (() => void) | undefined;
     try {
       await new Promise<void>((resolve, reject) => {
-        if (picture) picture.onabort = () => { audio.pause(); reject(); };
+        abort = () => { audio.pause(); reject(); };
+        signal?.addEventListener('abort', abort);
         audio.onended = () => resolve();
-        audio.onerror = () => reject(new Error('audio'));
+        audio.onerror = reject;
         audio.play().catch(reject);
       });
     } finally {
-      if (picture) picture.onabort = null;
+      if (abort) signal?.removeEventListener('abort', abort);
       mine();
       if (release === mine) release = null;
       if (cached) URL.revokeObjectURL(src);
@@ -158,31 +161,36 @@ async function playFile(key: string, rate: number, picture?: AbortSignal): Promi
   }
 }
 
-/** Riêng tranh Nhập môn: chỉ nghe tệp đã tải, khớp khóa của gói Nguyên âm hoặc Phụ âm miền Bắc. */
-export async function playIntroPicture(text: string, signal: AbortSignal): Promise<boolean> {
-  const normalized = normalizeText(text);
-  const key = packs.get('u0a-north')?.items[normalized] ?? packs.get('u0c-north')?.items[normalized];
+/** Riêng tranh Nhập môn: chỉ nghe tệp đã tải, khớp khóa của gói miền người học chọn. */
+export async function playIntroPicture(
+  text: string,
+  signal: AbortSignal,
+  dialect: Dialect = learnerStore.getState().preferences.dialect,
+): Promise<boolean> {
+  const key = findAudioKey(text, dialect);
   return !!key && playFile(key, 1, signal);
 }
 
 /** Mỗi lần nhấn là một yêu cầu riêng, không để phản hồi cũ ghi đè lần thử mới. */
-export function requestIntroPicture(text: string, setUnavailable: (failed: boolean) => void) {
+export function requestIntroPicture(text: string, setUnavailable: (failed: boolean) => void, dialect?: Dialect) {
   const request = new AbortController();
   setUnavailable(false);
-  void playIntroPicture(text, request.signal).then(played => {
+  void playIntroPicture(text, request.signal, dialect).then(played => {
     if (!request.signal.aborted) setUnavailable(!played);
   });
   return request;
 }
 
 /** Đọc một từ/câu của khóa học theo miền đang chọn (tệp dựng sẵn) hoặc bằng TTS của máy. */
-export async function playText(text: string, dialect: Dialect = learnerStore.getState().preferences.dialect, opts: PlayOptions = {}): Promise<void> {
+export async function playText(text: string, dialect: Dialect = learnerStore.getState().preferences.dialect, opts: PlayOptions = {}): Promise<boolean> {
+  const { signal } = opts;
+  if (signal?.aborted) return false;
   const slow = opts.slow ? SLOW_RATE : 1;
   const key = findAudioKey(text, dialect);
-  if (key && (await playFile(key, slow))) return;
-  await getDeviceSpeech()
+  if (key && (await playFile(key, slow, undefined, signal))) return true;
+  return !signal?.aborted && getDeviceSpeech()
     .speak(text, { rate: speechRate(0.85 * slow) })
-    .catch(() => undefined);
+    .then(() => true, () => false);
 }
 
 /** Dừng âm thanh đang phát (rời bài truyện giữa chừng) */

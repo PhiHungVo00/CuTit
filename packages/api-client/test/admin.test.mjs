@@ -20,6 +20,71 @@ function mock(...responses) {
   return { fn, calls };
 }
 
+test('healthProbe: gọi có xác thực, refresh khi 401 và phân biệt DB hỏng với mất kết nối', async () => {
+  const ts = '2026-12-27T10:00:00.000Z';
+  const dbDown = { gateway: 'healthy', database: 'db_unavailable', timestamp: ts };
+  const m = mock(
+    json(200, SESSION),
+    json(401, { error: 'invalid_token' }),
+    json(200, { accessToken: 'acc-2', expiresIn: 600 }),
+    json(200, dbDown),
+    new TypeError('fetch failed'),
+    json(403, { error: 'forbidden' })
+  );
+  const client = createAdminClient('http://gw.test', { fetch: m.fn });
+  assert.deepEqual(await client.healthProbe(), dbDown);
+  assert.equal(m.calls[1].url, 'http://gw.test/admin/v1/metrics/health');
+  assert.equal(m.calls[1].init.headers.Authorization, 'Bearer acc-1');
+  assert.equal(m.calls[2].url, 'http://gw.test/admin/v1/auth/refresh');
+  assert.equal(m.calls[3].init.headers.Authorization, 'Bearer acc-2');
+  await assert.rejects(client.healthProbe(), (e) => e instanceof AdminRequestError && e.kind === 'offline');
+  await assert.rejects(client.healthProbe(), (e) => e instanceof AdminRequestError && e.kind === 'forbidden' && e.status === 403);
+  assert.equal(client.hasAccess(), true);
+});
+
+test('nhân viên, số liệu và quản lý sự kiện đi qua phiên quản trị', async () => {
+  const update = { title: 'Lịch mới', startsAt: '2026-12-26T01:00:00Z', endsAt: '2026-12-26T02:00:00Z' };
+  const event = { ...update, id: UUID, mine: true, state: 'draft', version: 1,
+    questions: Array.from({ length: 5 }, () => ({ prompt: 'Từ', options: ['a', 'b', 'c', 'd'], correct: 0 })) };
+  const m = mock(json(200, SESSION), json(200, { items: [] }), json(404, { error: 'not_found' }),
+    json(200, { version: 1, events: [] }), json(200, event), json(200, event));
+  const client = createAdminClient('http://gw.test', { fetch: m.fn });
+  assert.deepEqual(await client.staff.list(), { items: [] });
+  await assert.rejects(client.stats(), { status: 404 });
+  assert.deepEqual(await client.managedPrivateEvents(), { version: 1, events: [] });
+  assert.deepEqual(await client.updatePrivateEventDraft(UUID, update), event);
+  assert.deepEqual(await client.rejectPrivateEvent(UUID, { reason: 'Sửa lịch' }), event);
+  assert.deepEqual(m.calls.slice(1).map(({ url, init }) => [new URL(url).pathname, init.method, init.headers.Authorization]), [
+    ['/admin/v1/staff', 'GET', 'Bearer acc-1'],
+    ['/admin/v1/stats', 'GET', 'Bearer acc-1'],
+    ['/admin/v1/private-events/management', 'GET', 'Bearer acc-1'],
+    [`/admin/v1/private-events/${UUID}`, 'PUT', 'Bearer acc-1'],
+    [`/admin/v1/private-events/${UUID}/reject`, 'POST', 'Bearer acc-1']
+  ]);
+});
+
+test('client soạn nội dung người học dùng chung phiên và route soạn bài', async () => {
+  const hash = 'a'.repeat(64);
+  const current = {
+    id: 'cc-1', kind: 'culture_card', rev: 1, status: 'draft', origin: 'manual', hash,
+    doc: { title: 'Thẻ mới' }, editedByShort: null, editedAt: '2026-12-25T00:00:00.000Z',
+    reviewedByShort: null, reviewedAt: null, rejectReason: null, deprecated: false,
+  };
+  const detail = { current, approved: null, revisions: [current] };
+  const m = mock(json(200, SESSION), json(200, { items: [], total: 0 }), json(200, detail), json(200, detail));
+  const client = createAdminClient('http://gw.test', { fetch: m.fn });
+  await client.restore();
+  await client.learnerContent.list({ kind: 'culture_card' });
+  const body = { kind: 'culture_card', doc: { title: 'Thẻ mới' } };
+  assert.deepEqual(await client.learnerContent.create(body), detail);
+  await client.learnerContent.transition('cc-1', 'submit', { baseHash: hash });
+  assert.equal(m.calls[1].url, 'http://gw.test/admin/v1/content/items?kind=culture_card');
+  assert.deepEqual(JSON.parse(m.calls[2].init.body), body);
+  assert.equal(m.calls[3].url, 'http://gw.test/admin/v1/content/items/cc-1/submit');
+  assert.deepEqual(JSON.parse(m.calls[3].init.body), { baseHash: hash });
+  assert.equal(m.calls[3].init.headers.Authorization, 'Bearer acc-1');
+});
+
 test('tải mẫu CSV có Bearer và giữ nguyên dữ liệu nhị phân sau khi làm mới phiên', async () => {
   const file = Buffer.from('\uFEFFvi,en\r\ncà,eggplant\r\n');
   const m = mock(json(200, SESSION), json(401, {}), json(200, { ...SESSION, accessToken: 'acc-2' }),
@@ -58,11 +123,28 @@ test('restore: khởi động lại client gọi refresh bằng cookie, không h
   assert.deepEqual(s.roles, ['owner']);
 });
 
+test('restore: bỏ mọi dấu gạch chéo cuối URL mà không đổi phần đường dẫn bên trong', async () => {
+  for (const [base, root] of [
+    ['http://gw.test', 'http://gw.test'],
+    ['http://gw.test/', 'http://gw.test'],
+    ['http://gw.test///', 'http://gw.test'],
+    ['https://gw.test/inner//path////', 'https://gw.test/inner//path'],
+    ['', ''],
+    ['////', ''],
+  ]) {
+    const m = mock(json(200, SESSION));
+    const c = createAdminClient(base, { fetch: m.fn });
+    assert.equal(await c.restore(), true);
+    assert.equal(m.calls[0].url, `${root}/admin/v1/auth/refresh`);
+    assert.equal(m.calls[0].init.credentials, 'include');
+  }
+});
+
 test('tải tranh chỉ gửi tệp và hai mô tả, nhận ngay bản đã duyệt', async () => {
   const at = '2026-12-13T00:00:00.000Z';
   const alt = { altVi: 'Con bò', altEn: 'A cow' };
   const current = {
-    id: 'm42', kind: 'media', rev: 1, status: 'approved', origin: 'manual',
+    id: 'm42', kind: 'media', rev: 1, status: 'approved', origin: 'manual', hash: 'b'.repeat(64),
     doc: { id: 'm42', kind: 'image', reviewed: true, ...alt },
     editedByShort: 'editor01', editedAt: at, reviewedByShort: 'editor01', reviewedAt: at,
     rejectReason: null, deprecated: false,
@@ -227,4 +309,91 @@ test('đăng xuất: gọi /logout rồi xóa access dù mạng lỗi', async ()
   await c.restore();
   await assert.rejects(c.logout());
   assert.equal(c.hasAccess(), false);
+});
+
+const USER_ITEM = {
+  id: UUID,
+  kind: 'account',
+  status: 'active',
+  username: 'minh',
+  handle: 'minh_vn',
+  displayName: 'Minh',
+  createdAt: '2026-12-01T00:00:00.000Z',
+  lastActiveAt: '2026-12-20T00:00:00.000Z',
+};
+const USER_DETAIL = {
+  ...USER_ITEM,
+  deleteAt: null,
+  lock: null,
+  identities: [{ provider: 'password', display: 'minh', createdAt: '2026-12-01T00:00:00.000Z', lastUsedAt: null }],
+  level: 2,
+  activeSessions: 1,
+  xp: 120,
+  lessonsCompleted: 5,
+  activeDays: 3,
+  friends: 2,
+  feedbackCount: 1,
+  reportsAgainst: 0,
+  chatRestricted: false,
+};
+
+test('users: gửi đúng đường dẫn + query và kiểm tra schema phản hồi', async () => {
+  const m = mock(
+    json(200, SESSION),
+    json(200, { items: [USER_ITEM], nextCursor: 'cur-2' }),
+    json(200, { items: [], nextCursor: null }),
+    json(200, { items: 'sai-dang' })
+  );
+  const c = createAdminClient('http://gw.test', { fetch: m.fn });
+  await c.restore();
+  const r = await c.users({ q: 'tên', status: 'locked', kind: 'account', cursor: 'c1', limit: 15 });
+  assert.equal(r.nextCursor, 'cur-2');
+  assert.equal(r.items[0].id, UUID);
+  assert.equal(m.calls[1].init.method, 'GET');
+  assert.equal(m.calls[1].url, 'http://gw.test/admin/v1/users?q=t%C3%AAn&status=locked&kind=account&cursor=c1&limit=15');
+  assert.equal(m.calls[1].init.headers.Authorization, 'Bearer acc-1');
+
+  await c.users();
+  assert.equal(m.calls[2].url, 'http://gw.test/admin/v1/users');
+  await assert.rejects(c.users(), (e) => e instanceof AdminRequestError && e.kind === 'contract');
+});
+
+test('user: mã hóa id trên đường dẫn, kiểm tra schema và lỗi 404', async () => {
+  const m = mock(json(200, SESSION), json(200, USER_DETAIL), json(404, { error: 'not_found' }));
+  const c = createAdminClient('http://gw.test', { fetch: m.fn });
+  await c.restore();
+  const d = await c.user('u/1?a=b');
+  assert.equal(d.username, 'minh');
+  assert.equal(m.calls[1].init.method, 'GET');
+  assert.equal(m.calls[1].url, 'http://gw.test/admin/v1/users/u%2F1%3Fa%3Db');
+  await assert.rejects(c.user(UUID), (e) => e instanceof AdminRequestError && e.kind === 'not-found' && e.status === 404);
+});
+
+test('lockUser và unlockUser: đúng đường dẫn, thân và xử lý lỗi 403/404', async () => {
+  const locked = { ...USER_DETAIL, status: 'locked', lock: { at: '2026-12-21T00:00:00.000Z', reason: 'Vi phạm quy tắc' } };
+  const m = mock(
+    json(200, SESSION),
+    json(200, locked),
+    json(200, USER_DETAIL),
+    json(403, { error: 'forbidden' }),
+    json(404, { error: 'not_found' })
+  );
+  const c = createAdminClient('http://gw.test', { fetch: m.fn });
+  await c.restore();
+
+  const rLock = await c.lockUser('u/1', 'Vi phạm quy tắc');
+  assert.equal(rLock.status, 'locked');
+  assert.equal(m.calls[1].init.method, 'POST');
+  assert.equal(m.calls[1].url, 'http://gw.test/admin/v1/users/u%2F1/lock');
+  assert.deepEqual(JSON.parse(m.calls[1].init.body), { reason: 'Vi phạm quy tắc' });
+
+  const rUnlock = await c.unlockUser('u/1');
+  assert.equal(rUnlock.status, 'active');
+  assert.equal(m.calls[2].init.method, 'POST');
+  assert.equal(m.calls[2].url, 'http://gw.test/admin/v1/users/u%2F1/unlock');
+  assert.equal(m.calls[2].init.body, undefined);
+  assert.equal(m.calls[2].init.headers['Content-Type'], undefined);
+
+  await assert.rejects(c.lockUser(UUID, 'lý do'), (e) => e instanceof AdminRequestError && e.kind === 'forbidden' && e.status === 403);
+  await assert.rejects(c.unlockUser(UUID), (e) => e instanceof AdminRequestError && e.kind === 'not-found' && e.status === 404);
 });
