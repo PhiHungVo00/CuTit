@@ -1,0 +1,42 @@
+# TẠM THỜI, chỉ chạy ở nhánh thử: tìm vì sao âm thanh của máy ảo Android hỏng trên runner.
+# Không dựng app, không có khóa hay token. Không gộp tệp này vào nhánh nào khác.
+name: Thử micro máy ảo
+on:
+  push:
+    branches: ['claude/thu-mic-may-ao-20261229']
+permissions:
+  contents: read
+concurrency:
+  group: thu-mic-may-ao
+  cancel-in-progress: true
+jobs:
+  boot:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: goc, api: 35, flags: '-feature VirtioSndCard' }
+          - { name: hda, api: 35, flags: '-feature -VirtioSndCard' }
+          - { name: hai-nhan, api: 35, flags: '-feature VirtioSndCard -cores 2' }
+          - { name: khong-pa, api: 35, flags: '-feature VirtioSndCard', audio: none }
+          - { name: api34, api: 34, flags: '-feature VirtioSndCard' }
+          - { name: api36, api: 36, flags: '-feature VirtioSndCard' }
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: PulseAudio
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq pulseaudio pulseaudio-utils xvfb xauth >/dev/null
+          pulseaudio --start --exit-idle-time=-1 || true
+          for i in $(seq 20); do pactl info >/dev/null 2>&1 && break; sleep 1; done
+          pactl load-module module-null-sink sink_name=cutit rate=44100 channels=2
+          pactl load-module module-null-sink sink_name=cutit-playback rate=44100 channels=2
+          pactl set-default-sink cutit-playback
+          pactl set-default-source cutit.monitor
+          pactl load-module module-sine sink=cutit frequency=440
+      - name: Khởi động và đo
+        run: bash .github/rn-android/thu-mic.sh '${{ matrix.api }}' '${{ matrix.audio || 'pa' }}' ${{ matrix.flags }}
