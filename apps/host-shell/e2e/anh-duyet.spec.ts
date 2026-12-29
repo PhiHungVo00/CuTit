@@ -138,3 +138,17 @@ test('ảnh bài học: bỏ qua câu nghe, thoát giữa bài rồi vào lại'
   await page.getByRole('switch', { name: 'Bài nói' }).scrollIntoViewIfNeeded();
   await shot(page, 'bai-7-cai-dat-hoc', false);
 });
+
+test('ảnh Phương ngữ: trước và sau khi bấm nghe một từ', async ({ page }, info) => {
+  test.skip(!SHOTS || info.project.name !== 'pixel-7', 'chỉ chụp khi đặt E2E_SHOTS, ở pixel-7');
+  mkdirSync(SHOTS!, { recursive: true });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/phuong-ngu');
+  await page.getByRole('searchbox').fill('heo');
+  const listen = page.getByRole('listitem').filter({ hasText: 'Con lợn' }).getByRole('button', { name: /^Nam heo/ });
+  await expect(listen).toBeVisible();
+  await shot(page, 'phuong-ngu-1');
+  await listen.click();
+  await page.waitForTimeout(2_000);
+  await shot(page, 'phuong-ngu-2-da-bam-nghe');
+});
