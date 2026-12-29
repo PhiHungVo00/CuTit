@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentRef } from 'react';
 import {
-  Alert,
   AppState,
   Image,
   Keyboard,
@@ -29,6 +28,7 @@ import { useUiLanguage } from '../i18n';
 import { DetailButton, DetailCard, DetailField, DetailPage, DetailText } from '../more/DetailParts';
 import { SocialPushCard } from '../push/PushPromptCard';
 import { theme } from '../theme';
+import { appAlert } from '../ui/appAlert';
 import { CuIcon } from '../ui/CuIcon';
 import { AvatarCircle } from './FriendParts';
 import {
@@ -339,10 +339,12 @@ export function OpenDirectPage({ onBack, open, replace, friendshipId }: SocialPr
   const start = () => void action.run(async signal => {
     const conversation = await social.createDm(friendshipId, signal);
     if (!signal.aborted) (replace ?? open)(`/tin-nhan/${conversation.id}`);
-  });
+  }, error => error instanceof GatewayRequestError && error.code === 'peer_unavailable' ? t('dm.peerUnavailable') : authErrorMessage(error));
+  // Gateway cố ý không nói lý do ở phía bạn kia, nên chỉ gợi ý việc hai người làm được.
+  const peer = action.notice === t('dm.peerUnavailable');
   useEffect(() => { start(); }, []); // Chỉ mở một lần theo quan hệ đang xem.
   return <DetailPage title={t('list.title')} zone="friends" eyebrow={ts('friendsScreenTitle')} onBack={onBack}>
-    {action.notice ? <DetailCard><DetailText>{action.notice}</DetailText><DetailButton label={t('retry')} onPress={start} /></DetailCard>
+    {action.notice ? <DetailCard><DetailText title={peer}>{action.notice}</DetailText>{peer ? <DetailText>{t('dm.peerHint')}</DetailText> : null}<DetailButton label={t('retry')} onPress={start} /></DetailCard>
       : <DetailText>{lang === 'en' ? 'Opening conversation…' : 'Đang mở cuộc trò chuyện…'}</DetailText>}
   </DetailPage>;
 }
@@ -1062,7 +1064,7 @@ function ConversationSession({ cid, onBack, open, owner, ownerError, retryOwner 
   };
 
   const confirmBlock = (target: Target, targetName?: string) =>
-    Alert.alert(
+    appAlert(
       t('safety.block'),
       targetName
         ? t('safety.blockConfirm', { name: targetName })
@@ -1153,7 +1155,7 @@ function ConversationSession({ cid, onBack, open, owner, ownerError, retryOwner 
           voice.current = null;
           setPreparingVoice(false);
           const denied = err instanceof Error && err.message === 'mic-permission-denied';
-          Alert.alert(tSocial('media.hold'), denied ? tl('micPermissionDenied') : tSocial('media.badFile'));
+          appAlert(tSocial('media.hold'), denied ? tl('micPermissionDenied') : tSocial('media.badFile'));
         });
     } else if (!current.started) {
       voice.current = null;

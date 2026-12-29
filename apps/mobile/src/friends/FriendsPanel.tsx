@@ -2,7 +2,7 @@
  * Bảng Bạn học hợp tác — chuyển từ `apps/mfe-learner/src/friends/FriendsPanel.tsx`.
  * Không bịa dữ liệu: mọi trạng thái lấy trực tiếp từ Gateway qua `friendsApi`.
  */
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   Platform,
   Pressable,
@@ -33,12 +33,23 @@ import {
   type FriendActivityFlags,
 } from './featureFlags';
 
+/** Mở thẳng màn nhập mã đã điền sẵn trên web (cùng link với nút Gửi link mời của web) */
+const INVITE_LINK = 'https://app.becutit.me/moi/';
+
 type Msg = { kind: 'ok' | 'error'; text: string } | null;
 
 export interface FriendsPanelProps {
   api?: FriendsApi;
   messagingEnabled?: boolean;
   flags?: FriendActivityFlags;
+  /** Đổi số thì tải lại danh sách bạn */
+  revision?: number;
+  /** Vừa kết bạn bằng mã mời */
+  onFriendAdded?: () => void;
+  /** Gợi ý kết bạn, nằm sau danh sách bạn như web */
+  suggestions?: ReactNode;
+  /** Nhắc việc còn thiếu để bạn học nhắn tin được; chỉ hiện khi đã có bạn */
+  messagingNotice?: ReactNode;
   onOpenProfile?: () => void;
   onMessageFriend?: (friendshipId: string) => void;
 }
@@ -47,6 +58,10 @@ export function FriendsPanel({
   api = friendsApi,
   messagingEnabled = false,
   flags,
+  revision = 0,
+  onFriendAdded,
+  suggestions,
+  messagingNotice,
   onOpenProfile,
   onMessageFriend,
 }: FriendsPanelProps) {
@@ -112,6 +127,10 @@ export function FriendsPanel({
       unsubscribe();
     };
   }, [refresh]);
+
+  useEffect(() => {
+    if (revision) void refresh();
+  }, [refresh, revision]);
 
   const run = async (what: string, fn: () => Promise<Msg>) => {
     if (busyRef.current) return;
@@ -190,7 +209,7 @@ export function FriendsPanel({
 
   const handleShareCode = async (inviteCode: string) => {
     try {
-      await Share.share({ message: inviteCode });
+      await Share.share({ message: `${t('shareText')}\n${INVITE_LINK}${encodeURIComponent(inviteCode)}` });
     } catch {
       // Người dùng huỷ hoặc thiết bị không chia sẻ được.
     }
@@ -201,6 +220,7 @@ export function FriendsPanel({
     void run('accept', async () => {
       const added = await api.accept(code.trim(), dayKey());
       setCode('');
+      onFriendAdded?.();
       return { kind: 'ok', text: t('acceptOk', { name: added.displayName }) };
     });
   };
@@ -223,6 +243,8 @@ export function FriendsPanel({
           </Text>
         </View>
       </View>
+
+      {messagingEnabled && friends.length > 0 ? messagingNotice : null}
 
       {messagingEnabled && hasActivities ? (
         <FriendActivities
@@ -268,6 +290,8 @@ export function FriendsPanel({
           />
         ))
       )}
+
+      {suggestions}
 
       {diligenceActive || data.verifiedXpShared ? (
         <ConnectedVerifiedXp
@@ -342,16 +366,14 @@ export function FriendsPanel({
                 </Text>
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel={t('shareInviteCode')}
+                  accessibilityLabel={t('share')}
                   onPress={() => void handleShareCode(data.invite!.code)}
                   style={({ pressed }) => [
-                    styles.quietBlock,
-                    pressed && styles.pressedSoft,
+                    styles.ctaBlock,
+                    pressed && styles.ctaPressed,
                   ]}
                 >
-                  <Text style={styles.quietBtnText}>
-                    {t('shareInviteCode')}
-                  </Text>
+                  <Text style={styles.ctaText}>{t('share')}</Text>
                 </Pressable>
               </View>
             ) : null}

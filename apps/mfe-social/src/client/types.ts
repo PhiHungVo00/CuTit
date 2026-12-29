@@ -51,7 +51,8 @@ export interface SocialRest {
   recall(messageId: string): Promise<void>;
   restore(messageId: string): Promise<void>;
   listFriendRequests(): Promise<{ requests: FriendRequest[] }>;
-  createFriendRequest(handle: string): Promise<void>;
+  /** `accepted` = bên kia cũng đang mời mình nên thành bạn ngay */
+  createFriendRequest(handle: string): Promise<{ status: 'pending' | 'accepted' }>;
   respondFriendRequest(id: string, accept: boolean): Promise<void>;
   /** Mã mời (luồng hiện có): kết bạn ngay. Dùng được cả với khách. */
   acceptInvite(code: string): Promise<{ friend: { displayName: string } }>;
