@@ -17,7 +17,7 @@ const mockGetToken=jest.fn(async(owner:Owner,rejected?:string):Promise<string>=>
 const mockRequest=jest.fn();
 const mockSessionInfo=jest.fn(async()=>mockOwner);
 let mockVersion='1.0.71',mockBuild=117;
-const mockPicker={pickImage:jest.fn(),cleanup:jest.fn()};
+const mockPicker={pickImage:jest.fn(),pickVideoFile:jest.fn(),cleanup:jest.fn()};
 jest.mock('react-native',()=>({
  Platform:{OS:'android',Version:35},NativeModules:{get CuTitMediaPicker(){return mockPicker;}},
  Image:'Image',View:'View',Text:'Text',Pressable:'Pressable',StyleSheet:{create:(s:object)=>s},
@@ -155,6 +155,20 @@ test('ảnh quá nặng thì báo và không giữ lại; đổi tài khoản x�
  await switchTo({userId:b,kind:'guest'});
  expect(mockPicker.cleanup).toHaveBeenCalledWith('file:///cache/a.jpg');
  expect(renderer!.root.findAllByProps({testID:'feedback-photo-remove-0'})).toHaveLength(0);
+});
+
+test('video đính kèm đi sau ảnh, tối đa 1 video, báo đúng lỗi, đổi tài khoản thì xóa',async()=>{
+ await mount();await edit(bodyA);
+ const add=()=>renderer!.root.findByProps({testID:'feedback-video-add'});
+ mockPicker.pickVideoFile.mockRejectedValueOnce(Object.assign(Error('x'),{code:'E_VIDEO_LONG'}));
+ await act(async()=>{add().props.onPress();await tick();});
+ expect(JSON.stringify(renderer!.toJSON())).toContain('Video dài hơn 60 giây');
+ mockPicker.pickVideoFile.mockResolvedValueOnce({uri:'file:///cache/v.mp4',name:'video.mp4',type:'video/mp4',size:1000,durationMs:24500});
+ await act(async()=>{add().props.onPress();await tick();});
+ expect(add().props.disabled).toBe(true);expect(JSON.stringify(renderer!.toJSON())).toContain('Video 0:24');
+ await send();
+ expect(mockRequest.mock.calls[0][1].body.parts.slice(1)).toEqual([['files',{uri:'file:///cache/v.mp4',name:'video.mp4',type:'video/mp4'}]]);
+ expect(mockPicker.cleanup).toHaveBeenCalledWith('file:///cache/v.mp4');
 });
 
 test('missing actual native build does not make up metadata or send',async()=>{
