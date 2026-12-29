@@ -3,7 +3,7 @@
  * `apps/mfe-conversation/src/call/CallParts.tsx` và `packages/ui/src/cu/cu-live.css`:
  * Cu Tít ở giữa, câu mới nhất chữ lớn, một thanh dưới cùng gồm camera, ô gõ, micro và gác máy.
  */
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import {
   Image,
   Pressable,
@@ -164,8 +164,8 @@ export function CallView({
   const [menuOpen, setMenuOpen] = useState(false);
   const [transcript, setTranscript] = useState(false);
   const [draft, setDraft] = useState('');
-  const input = useRef<TextInput>(null);
-  const log = useRef<ScrollView>(null);
+  const input = useRef<ComponentRef<typeof TextInput>>(null);
+  const log = useRef<ComponentRef<typeof ScrollView>>(null);
   const focusInput = useRef(false);
   const said = messages.filter(m => m.text);
   const last = said[said.length - 1];

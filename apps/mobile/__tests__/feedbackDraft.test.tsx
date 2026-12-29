@@ -17,9 +17,10 @@ const mockGetToken=jest.fn(async(owner:Owner,rejected?:string):Promise<string>=>
 const mockRequest=jest.fn();
 const mockSessionInfo=jest.fn(async()=>mockOwner);
 let mockVersion='1.0.71',mockBuild=117;
+const mockPicker={pickImage:jest.fn(),cleanup:jest.fn()};
 jest.mock('react-native',()=>({
- Platform:{OS:'android',Version:35},NativeModules:{},
- View:'View',Text:'Text',Pressable:'Pressable',StyleSheet:{create:(s:object)=>s},
+ Platform:{OS:'android',Version:35},NativeModules:{CuTitMediaPicker:mockPicker},
+ Image:'Image',View:'View',Text:'Text',Pressable:'Pressable',StyleSheet:{create:(s:object)=>s},
 }));
 jest.mock('../src/more/DetailParts',()=>({DetailPage:'DetailPage'}));
 jest.mock('../src/more/WebControls',()=>({
@@ -50,8 +51,8 @@ jest.mock('../src/auth/session',()=>({
 import {FeedbackPage} from '../src/more/FeedbackPages';
 import {feedbackDraftKey,readFeedbackDraft,saveFeedbackDraft,beginFeedbackSend,acknowledgeFeedbackSend,clearLocalFeedbackDraft} from '../src/more/feedbackDraftStore';
 class FixtureFormData{
- parts:Array<[string,string]>=[];
- append(name:string,value:string){this.parts.push([name,value]);}
+ parts:Array<[string,unknown]>=[];
+ append(name:string,value:unknown){this.parts.push([name,value]);}
 }
 const original=globalThis.FormData;
 let renderer:ReactTestRenderer|undefined;
@@ -125,6 +126,35 @@ test('owner change during in-flight send aborts response and rejects refresh, ne
  await edit(bodyB);await act(async()=>{release(ack);await tick();});
  expect(field().props.value).toBe(bodyB);expect(await readFeedbackDraft(a)).toMatchObject({body:bodyA,attempt:expect.any(String)});
  expect(await readFeedbackDraft(b)).toMatchObject({body:bodyB});expect(mockGetToken).toHaveBeenCalledTimes(1);
+});
+
+test('ảnh đính kèm đi sau phần chữ, tối đa 3 ảnh, gửi xong thì xóa bản tạm',async()=>{
+ await mount();await edit(bodyA);
+ const add=()=>renderer!.root.findByProps({testID:'feedback-photo-add'});
+ for(let i=0;i<3;i++){
+  mockPicker.pickImage.mockResolvedValueOnce({uri:`file:///cache/p${i}.jpg`,name:`p${i}.jpg`,type:'image/jpeg',width:10,height:10,size:1000});
+  await act(async()=>{add().props.onPress();await tick();});
+ }
+ expect(mockPicker.pickImage).toHaveBeenCalledWith(1920);expect(add().props.disabled).toBe(true);
+ await act(async()=>{renderer!.root.findByProps({testID:'feedback-photo-remove-1'}).props.onPress();await tick();});
+ expect(mockPicker.cleanup).toHaveBeenCalledWith('file:///cache/p1.jpg');
+ await send();
+ expect(mockRequest.mock.calls[0][1].body.parts.slice(1)).toEqual([0,2].map(i=>['files',{uri:`file:///cache/p${i}.jpg`,name:`p${i}.jpg`,type:'image/jpeg'}]));
+ expect(mockPicker.cleanup).toHaveBeenCalledTimes(3);
+});
+
+test('ảnh quá nặng thì báo và không giữ lại; đổi tài khoản xóa ảnh của người trước',async()=>{
+ await mount();
+ const add=()=>renderer!.root.findByProps({testID:'feedback-photo-add'});
+ mockPicker.pickImage.mockResolvedValueOnce({uri:'file:///cache/big.jpg',name:'big.jpg',type:'image/jpeg',width:10,height:10,size:6*2**20});
+ await act(async()=>{add().props.onPress();await tick();});
+ expect(mockPicker.cleanup).toHaveBeenCalledWith('file:///cache/big.jpg');
+ expect(JSON.stringify(renderer!.toJSON())).toContain('Ảnh này vẫn quá nặng');
+ mockPicker.pickImage.mockResolvedValueOnce({uri:'file:///cache/a.jpg',name:'a.jpg',type:'image/jpeg',width:10,height:10,size:1000});
+ await act(async()=>{add().props.onPress();await tick();});
+ await switchTo({userId:b,kind:'guest'});
+ expect(mockPicker.cleanup).toHaveBeenCalledWith('file:///cache/a.jpg');
+ expect(renderer!.root.findAllByProps({testID:'feedback-photo-remove-0'})).toHaveLength(0);
 });
 
 test('missing actual native build does not make up metadata or send',async()=>{
