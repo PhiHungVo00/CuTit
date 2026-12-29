@@ -666,7 +666,7 @@ function ChatSessionScreen({
               disabled={busy || noPhoto}
               onPress={capturePhoto && takePhoto}
             >
-              <Text style={styles.shortcutText}>{lang === 'en' ? 'Send photo' : 'Gửi ảnh'}</Text>
+              <Text style={styles.shortcutText}>{lang === 'en' ? 'Send a photo' : 'Gửi ảnh'}</Text>
             </Chip>
           </View>
 
