@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { deflateSync } from 'node:zlib';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { ADMIN_PORT, GATEWAY_PORT, LEARNER_ORIGIN } from '../playwright.config';
 
@@ -532,13 +532,15 @@ test('chủ app thấy người học dùng app nào, gỡ ảnh đại diện v
   await guest('web', '1000078');
   await fixture('/v1/friends/profile', 'PUT', { displayName: 'Tên cần đổi' }, learner.accessToken);
   expect((await api('/v1/me/avatar', 'PUT', { image: AVATAR }, learner.accessToken)).status).toBe(204);
-  const both = async (name: string) => {
+  const both = async (name: string, focus: Locator) => {
     await noA11yViolations(page);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+    await focus.scrollIntoViewIfNeeded();
     await shot(page, `${name}-may-tinh`);
     const size = page.viewportSize()!;
     await page.setViewportSize({ width: 390, height: 844 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+    await focus.scrollIntoViewIfNeeded();
     await shot(page, `${name}-dien-thoai`);
     await page.setViewportSize(size);
   };
@@ -548,8 +550,7 @@ test('chủ app thấy người học dùng app nào, gỡ ảnh đại diện v
   await page.getByRole('navigation').getByRole('button', { name: 'Số liệu' }).click();
   const apps = page.getByRole('region', { name: 'Người học đang dùng app nào' });
   await expect(apps.getByRole('row', { name: /App React Native 2\.0\.1/ })).toBeVisible();
-  await apps.scrollIntoViewIfNeeded();
-  await both('app-dang-dung');
+  await both('app-dang-dung', apps);
 
   await page.getByRole('navigation').getByRole('button', { name: 'Tài khoản' }).click();
   await page.getByRole('searchbox').fill(learner.userId);
@@ -558,10 +559,9 @@ test('chủ app thấy người học dùng app nào, gỡ ảnh đại diện v
   await page.getByRole('button', { name: 'Xem ảnh' }).click();
   const picture = page.getByRole('img', { name: 'Ảnh đại diện của Tên cần đổi' });
   await expect.poll(() => picture.evaluate((e: HTMLImageElement) => e.naturalWidth)).toBe(96);
-  await both('tai-khoan-anh-dai-dien');
+  await both('tai-khoan-anh-dai-dien', picture);
   await page.getByRole('button', { name: 'Gỡ ảnh đại diện' }).click();
-  await page.getByRole('button', { name: 'Gỡ ảnh', exact: true }).scrollIntoViewIfNeeded();
-  await both('tai-khoan-xac-nhan-go-anh');
+  await both('tai-khoan-xac-nhan-go-anh', page.getByRole('button', { name: 'Gỡ ảnh', exact: true }));
   await page.getByRole('button', { name: 'Gỡ ảnh', exact: true }).click();
   await expect(page.getByText('Đã gỡ ảnh đại diện.')).toBeVisible();
   expect((await api('/v1/me/avatar', 'GET', undefined, learner.accessToken)).status).toBe(404);
