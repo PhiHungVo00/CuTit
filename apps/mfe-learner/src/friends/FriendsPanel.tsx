@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { request } from '@vietlearning/api-client';
 import {
@@ -6,7 +6,6 @@ import {
   FriendQuestSchema,
   FriendRemoveResponseSchema,
   FriendsResponseSchema,
-  QUEST_GOAL_OPTIONS,
   type FriendInvite,
   type FriendQuest,
   type FriendsResponse
@@ -14,12 +13,12 @@ import {
 import { dayKey } from '@vietlearning/state';
 import { AvatarCircle, EmptyState } from '@vietlearning/ui';
 import { CuIcon } from '@vietlearning/ui/cu';
-import { BusyLabel, Spinner } from '../common/ui';
 import { useT } from './i18n';
 
 const DiligencePanel = lazy(() => import('./DiligencePanel'));
 const VerifiedXpPanel = lazy(() => import('./VerifiedXpPanel'));
-const InviteCode = lazy(() => import('./InviteCode'));
+const InviteCard = lazy(() => import('./InviteCard'));
+const FriendDetail = lazy(() => import('./FriendDetail'));
 const ChatSetup = lazy(() => import('./ChatSetup'));
 const Portrait = lazy(() => import('./FriendAvatar'));
 const diligenceEnabled = (import.meta as ImportMeta & { env: { VITE_CHAT_ENABLED?: string; VITE_DILIGENCE_ENABLED?: string } }).env.VITE_CHAT_ENABLED === 'true'
@@ -48,119 +47,77 @@ const gatewayApi: FriendsApi = {
 };
 
 type T = ReturnType<typeof useT>;
-type Msg = { kind: 'ok' | 'error'; text: string } | null;
-/** Lớp của giao diện mới (cu-social.css): nút chính/phụ, ô nhập */
-const cta = 'cta block';
-const quiet = 'quiet block';
-const input = 'field';
+/** Danh sách dài hơn mức này thì gập lại; dài hơn mức sau thì có ô lọc tên */
+const FIRST = 5;
+const FILTER_FROM = 9;
 
 /** Có bạn mới từ lời mời, gợi ý hay mã mời: GIỮ TRÙNG TÊN với mfe-social/src/friends/Discovery.tsx */
 const CHANGED = 'becutit:friends-changed';
 
-/** Mã lỗi Gateway => câu dễ hiểu (không lộ chi tiết kỹ thuật) */
 function errText(e: unknown, t: T): string {
-  const x = e as { kind?: string; code?: string; status?: number };
+  const x = e as { kind?: string; status?: number };
   if (x?.kind === 'offline' || x?.kind === 'timeout') return t('offline');
-  if (x?.status === 429) return t('err.rate');
-  const known = ['invite_invalid', 'self_invite', 'already_friends', 'friend_limit', 'display_name_required'];
-  return x?.code && known.includes(x.code) ? t(`err.${x.code}` as Parameters<T>[0]) : t('err.other');
+  return t(x?.status === 429 ? 'err.rate' : 'err.other');
 }
 
-/** `busy` = đang có yêu cầu bất kỳ (khóa mọi nút gây thay đổi); `pending` = yêu cầu đang chạy là của thẻ này */
-function Quest({ f, t, busy, pending, messagingEnabled, onGoal, onRemove }: { f: FriendQuest; t: T; busy: boolean; pending: 'goal' | 'remove' | null; messagingEnabled: boolean; onGoal: (g: number) => void; onRemove: () => void }) {
-  const [confirm, setConfirm] = useState(false);
-  const q = f.quest;
-  const pct = Math.min(100, Math.round((q.totalMinutes / q.goalMinutes) * 100));
-  const goalId = `goal-${f.id}`;
+/** "Hòa" tìm được bằng "hoa" */
+const plain = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/đ/g, 'd');
+
+/** Một người bạn, một hàng: ảnh, tên, tiến độ chung, nhắn tin. Việc ít dùng (đổi mục tiêu, hủy kết bạn) nằm sau ⋯. */
+function Friend({ f, t, messagingEnabled, children }: { f: FriendQuest; t: T; messagingEnabled: boolean; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const { totalMinutes: total, goalMinutes: goal } = f.quest;
+  const we = t('questWe', { total, goal });
   return (
-    <section className="card friend-list" aria-label={t('questTitle', { name: f.displayName })}>
-      <p className="eyebrow">
-        <CuIcon id="people" />
-        {t('friendEyebrow')}
-      </p>
-      <div className="rows">
-        <article className="row">
-          <div className="profile-meta">
-            <Suspense fallback={<AvatarCircle cls="avatar" name={f.displayName} />}>
-              <Portrait kind="friend" id={f.id} name={f.displayName} />
-            </Suspense>
-            <div style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
-              <h3>{t('questTitle', { name: f.displayName })}</h3>
-              <p>{t('questWe', { total: q.totalMinutes, goal: q.goalMinutes })}</p>
-            </div>
-          </div>
-          {messagingEnabled && (
-            <Link to={`/tin-nhan/ban-be/${f.id}`} className="quiet" aria-label={t('messageFriend', { name: f.displayName })}>
-              {t('messageShort')}
-            </Link>
+    <section className="row" aria-label={t('questTitle', { name: f.displayName })}>
+      <div className="profile-meta" style={{ flex: '1 1 0' }}>
+        <Suspense fallback={<AvatarCircle cls="avatar" name={f.displayName} />}>
+          <Portrait kind="friend" id={f.id} name={f.displayName} />
+        </Suspense>
+        <div style={{ flex: 1, minWidth: 0, overflowWrap: 'anywhere' }}>
+          <h3>{f.displayName}</h3>
+          {f.questActive !== false && (
+            <>
+              <p>{we}</p>
+              {/* Một thanh “chúng ta” — không tách màu theo người để không thành so sánh ai hơn ai */}
+              <div className="qbar" style={{ height: 6, marginTop: 4 }} role="progressbar" aria-valuenow={total} aria-valuemin={0} aria-valuemax={goal} aria-label={we}>
+                <div style={{ width: `${Math.min(100, Math.round((total / goal) * 100))}%` }} />
+              </div>
+            </>
           )}
-        </article>
-      </div>
-      {/* Một thanh “chúng ta” — không tách màu theo người để không thành so sánh ai hơn ai */}
-      <div className="qbar" role="progressbar" aria-valuenow={q.totalMinutes} aria-valuemin={0} aria-valuemax={q.goalMinutes} aria-label={t('questWe', { total: q.totalMinutes, goal: q.goalMinutes })}>
-        <div style={{ width: `${pct}%` }} />
-      </div>
-      <div className="quest-detail">
-        <p>{q.completed ? t('questDone') : t('questLeft', { n: q.goalMinutes - q.totalMinutes })}</p>
-        {q.streakWeeks > 0 && <p>{t('streak', { n: q.streakWeeks })}</p>}
-        <ul className="m-0 flex list-none flex-wrap gap-x-4 p-0">
-          {q.members.map((m) => (
-            <li key={m.me ? 'me' : 'friend'}>{`${m.me ? t('you') : m.displayName}: ${t('mins', { n: m.minutes })}`}</li>
-          ))}
-        </ul>
-      </div>
-      <div className="goal-row">
-      <label htmlFor={goalId} className="lbl">
-        {t('goalLabel')}
-      </label>
-      <select id={goalId} className={`${input} disabled:opacity-60`} value={q.goalMinutes} disabled={busy} aria-busy={pending === 'goal'} onChange={(e) => onGoal(Number(e.target.value))}>
-        {QUEST_GOAL_OPTIONS.map((n) => (
-          <option key={n} value={n}>
-            {t('goalOpt', { n })}
-          </option>
-        ))}
-      </select>
-      </div>
-      {pending === 'goal' && (
-        <p role="status" className="note flex items-center gap-2">
-          <Spinner />
-          {t('working')}
-        </p>
-      )}
-      {confirm ? (
-        <div className="stack" role="group">
-          <p className="m-0">{t('removeConfirm', { name: f.displayName })}</p>
-          <button type="button" className={cta} disabled={busy} onClick={onRemove}>
-            <BusyLabel busy={pending === 'remove'} label={t('removeYes')} busyLabel={t('working')} />
-          </button>
-          <button type="button" className={quiet} disabled={busy} onClick={() => setConfirm(false)}>
-            {t('cancel')}
-          </button>
         </div>
-      ) : (
-        <button type="button" className={quiet} disabled={busy} onClick={() => setConfirm(true)}>
-          {t('remove')}
-        </button>
+      </div>
+      {messagingEnabled && (
+        <Link to={`/tin-nhan/ban-be/${f.id}`} className="quiet icon-btn" aria-label={t('messageFriend', { name: f.displayName })}>
+          <CuIcon id="letter-note-prop" viewBox="0 0 100 82" className="size-5" />
+        </Link>
       )}
+      <button type="button" className="quiet icon-btn" aria-label={t('options', { name: f.displayName })} aria-expanded={open} onClick={() => setOpen((v) => !v)}>
+        <span aria-hidden="true">⋯</span>
+      </button>
+      {open && <Suspense fallback={null}>{children}</Suspense>}
     </section>
   );
 }
 
 /**
- * GĐ4c — Bạn học hợp tác (chunk lười, mở từ màn Tiến độ). Không có bảng xếp hạng (D7): mỗi cặp bạn một
- * nhiệm vụ tuần chung “chúng ta”, thành viên luôn theo thứ tự cố định (mình trước).
+ * GĐ4c — Bạn học hợp tác (tab Bạn bè). Người trước, việc sau: danh sách bạn, gợi ý, rồi hoạt động chung và thẻ mời.
+ * Không có bảng xếp hạng (D7): mỗi cặp bạn một nhiệm vụ tuần chung “chúng ta”.
  */
-export function FriendsPanel({ api = gatewayApi, messagingEnabled = false, suggestions }: { api?: FriendsApi; messagingEnabled?: boolean; suggestions?: ReactNode }) {
+export function FriendsPanel({ api = gatewayApi, messagingEnabled = false, suggestions, onCount }: { api?: FriendsApi; messagingEnabled?: boolean; suggestions?: ReactNode; onCount?: (friends: number) => void }) {
   const t = useT();
   const [data, setData] = useState<FriendsResponse | null>(null);
   const [load, setLoad] = useState<'loading' | 'ok' | 'error'>('loading');
   const [loadErr, setLoadErr] = useState('');
   const [loadOffline, setLoadOffline] = useState(false);
-  const [code, setCode] = useState('');
+  const [all, setAll] = useState(false);
+  const [filter, setFilter] = useState('');
   /** Thao tác đang chờ server (null = rảnh). Ref chặn đồng bộ: hai lần chạm trước khi kịp vẽ lại vẫn chỉ gửi một yêu cầu */
   const [busy, setBusyState] = useState<string | null>(null);
   const busyRef = useRef(false);
-  const [msg, setMsg] = useState<Msg>(null);
+  const [error, setError] = useState('');
+  /** Tên người vừa kết bạn bằng mã. Giữ ở đây vì thẻ mời đổi chỗ khi tab có người bạn đầu tiên */
+  const [added, setAdded] = useState('');
   const alive = useRef(true);
   const today = () => dayKey(new Date());
 
@@ -169,6 +126,7 @@ export function FriendsPanel({ api = gatewayApi, messagingEnabled = false, sugge
       const d = await api.list(today());
       if (!alive.current) return;
       setData(d);
+      onCount?.(d.displayName ? d.friends.length : 0);
       setLoad('ok');
     } catch (e) {
       if (!alive.current) return;
@@ -190,16 +148,15 @@ export function FriendsPanel({ api = gatewayApi, messagingEnabled = false, sugge
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const run = async (what: string, fn: () => Promise<Msg>) => {
+  const run = async (what: string, fn: () => Promise<unknown>) => {
     if (busyRef.current) return;
     busyRef.current = true;
     setBusyState(what);
-    setMsg(null);
+    setError('');
     try {
-      const m = await fn();
-      if (alive.current) setMsg(m);
+      await fn();
     } catch (e) {
-      if (alive.current) setMsg({ kind: 'error', text: errText(e, t) });
+      if (alive.current) setError(errText(e, t));
     } finally {
       // giữ khóa tới khi danh sách mới về, để nút không bật lại trên dữ liệu cũ
       await refresh();
@@ -217,29 +174,12 @@ export function FriendsPanel({ api = gatewayApi, messagingEnabled = false, sugge
         size={80}
         title={loadErr}
         action={
-          <button type="button" className={quiet} onClick={() => (setLoad('loading'), void refresh())}>
+          <button type="button" className="quiet block" onClick={() => (setLoad('loading'), void refresh())}>
             {t('retry')}
           </button>
         }
       />
     );
-
-  const acceptCode = (e: FormEvent) => {
-    e.preventDefault();
-    void run('accept', async () => {
-      const f = await api.accept(code.trim(), today());
-      setCode('');
-      window.dispatchEvent(new CustomEvent(CHANGED, { detail: 'panel' }));
-      return { kind: 'ok', text: t('acceptOk', { name: f.displayName }) };
-    });
-  };
-
-  const full = data.friends.length >= data.maxFriends;
-  const status = msg && (
-    <p role={msg.kind === 'error' ? 'alert' : 'status'} className={`msg ${msg.kind}`}>
-      {msg.text}
-    </p>
-  );
 
   if (!data.displayName) return (
     <section className="card stack">
@@ -248,93 +188,82 @@ export function FriendsPanel({ api = gatewayApi, messagingEnabled = false, sugge
     </section>
   );
 
+  const { friends } = data;
+  const wanted = plain(filter.trim());
+  const found = wanted ? friends.filter((f) => plain(f.displayName).includes(wanted)) : friends;
+  const shown = all || wanted ? found : found.slice(0, FIRST);
+  const invite = (
+    <Suspense fallback={null}>
+      <InviteCard
+        invite={data.invite}
+        api={api}
+        today={today}
+        lead={friends.length === 0}
+        onChanged={refresh}
+        onAdded={(name) => {
+          setAdded(name);
+          window.dispatchEvent(new CustomEvent(CHANGED, { detail: 'panel' }));
+        }}
+      />
+    </Suspense>
+  );
+
   return (
     <div className="stack friends-stack">
-      <section className="card friend-event notice-board" aria-label={t('profileEyebrow')}>
-        <span aria-hidden="true" className="paper-pin" />
-        <Suspense fallback={<AvatarCircle cls="avatar" name={data.displayName} />}>
-          <Portrait kind="own" name={data.displayName} />
-        </Suspense>
-        <div style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
-          <p className="eyebrow">{t('profileEyebrow')}</p>
-          <h2>{t('youAre', { name: data.displayName })}</h2>
-        </div>
-      </section>
-
-      {messagingEnabled && data.friends.length > 0 && (
+      {added && <p role="status" className="msg ok">{t('acceptOk', { name: added })}</p>}
+      {messagingEnabled && friends.length > 0 && (
         <Suspense fallback={null}>
           <ChatSetup />
         </Suspense>
       )}
-      {messagingEnabled && FriendActivities && (
-        <Suspense fallback={null}>
-          <FriendActivities friends={data.friends} />
-        </Suspense>
-      )}
-      {data.friends.length === 0 ? (
-        <EmptyState mood="chao" size={112} title={t('empty')} />
+      {friends.length === 0 ? (
+        <>
+          <EmptyState mood="chao" size={112} title={t('empty')} />
+          {invite}
+        </>
       ) : (
-        data.friends.map((f) => (
-          <Quest
-            key={f.id}
-            f={f}
-            t={t}
-            busy={busy !== null}
-            messagingEnabled={messagingEnabled}
-            pending={busy === `goal:${f.id}` ? 'goal' : busy === `remove:${f.id}` ? 'remove' : null}
-            onGoal={(g) => void run(`goal:${f.id}`, async () => (await api.setGoal(f.id, g, today()), null))}
-            onRemove={() => void run(`remove:${f.id}`, async () => (await api.remove(f.id), null))}
-          />
-        ))
+        <section className="card friend-list" aria-labelledby="friends-title">
+          <h2 id="friends-title" className="m-0">{t('friends', { n: friends.length })}</h2>
+          {friends.length >= FILTER_FROM && (
+            <input type="search" className="field" aria-label={t('filter')} placeholder={t('filter')} value={filter} onChange={(e) => setFilter(e.target.value)} />
+          )}
+          <div className="rows">
+            {shown.map((f) => (
+              <Friend key={f.id} f={f} t={t} messagingEnabled={messagingEnabled}>
+                <FriendDetail
+                  f={f}
+                  busy={busy !== null}
+                  pending={busy === `goal:${f.id}` ? 'goal' : busy === `remove:${f.id}` ? 'remove' : null}
+                  onGoal={(g) => void run(`goal:${f.id}`, () => api.setGoal(f.id, g, today()))}
+                  onRemove={() => void run(`remove:${f.id}`, () => api.remove(f.id))}
+                />
+              </Friend>
+            ))}
+          </div>
+          {found.length === 0 && <p role="status" className="note m-0">{t('filterNone')}</p>}
+          {found.length > shown.length && (
+            <button type="button" className="quiet block" onClick={() => setAll(true)}>{t('all', { n: found.length })}</button>
+          )}
+          {error && <p role="alert" className="msg error">{error}</p>}
+        </section>
       )}
       {suggestions}
+      {messagingEnabled && FriendActivities && (
+        <Suspense fallback={null}>
+          <FriendActivities friends={friends} />
+        </Suspense>
+      )}
       {((diligenceEnabled && messagingEnabled) || data.verifiedXpShared) && (
         <Suspense fallback={null}>
-          <VerifiedXpPanel name={data.displayName ?? ''} friends={data.friends} enabled={diligenceEnabled && messagingEnabled} />
+          <VerifiedXpPanel name={data.displayName} friends={friends} enabled={diligenceEnabled && messagingEnabled} />
         </Suspense>
       )}
       {((diligenceEnabled && messagingEnabled) || data.diligenceShared) && (
         <Suspense fallback={null}>
-          <DiligencePanel friends={data.friends} enabled={diligenceEnabled && messagingEnabled} />
+          <DiligencePanel friends={friends} enabled={diligenceEnabled && messagingEnabled} />
         </Suspense>
       )}
-      {status}
-
-      {full ? (
-        <p className="card note">{t('full', { n: data.maxFriends })}</p>
-      ) : (
-        <>
-          <section className="card invite-card" aria-labelledby="friend-invite-title">
-            <header className="inset-head">
-              <div>
-                <p className="eyebrow">{t('inviteEyebrow')}</p>
-                <h2 id="friend-invite-title">{t('inviteTitle')}</h2>
-              </div>
-              <span className="prop mini-detail" aria-hidden="true">
-                <CuIcon id="letter-note-prop" viewBox="0 0 100 82" />
-              </span>
-            </header>
-            {data.invite && (
-              <Suspense fallback={null}>
-                <InviteCode key={data.invite.code} invite={data.invite} title={t('inviteTitle')} />
-              </Suspense>
-            )}
-            <button type="button" className={data.invite ? quiet : cta} disabled={busy !== null} onClick={() => void run('invite', async () => (await api.invite(), null))}>
-              <BusyLabel busy={busy === 'invite'} label={data.invite ? t('inviteNew') : t('inviteCreate')} busyLabel={t('working')} />
-            </button>
-          </section>
-
-          <form className="card stack" onSubmit={acceptCode}>
-            <label htmlFor="friend-code" className="lbl">
-              {t('acceptLabel')}
-            </label>
-            <input id="friend-code" className={`${input} font-mono uppercase`} value={code} maxLength={20} autoComplete="off" autoCapitalize="characters" spellCheck={false} placeholder="XXXX-XXXX" onChange={(e) => setCode(e.target.value)} />
-            <button type="submit" className={cta} disabled={busy !== null || code.trim().length < 8}>
-              <BusyLabel busy={busy === 'accept'} label={t('acceptBtn')} busyLabel={t('working')} />
-            </button>
-          </form>
-        </>
-      )}
+      {friends.length > 0 && invite}
     </div>
   );
 }
