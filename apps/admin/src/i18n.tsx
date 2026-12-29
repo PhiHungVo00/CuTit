@@ -1,3 +1,4 @@
+import { appClientsEn, appClientsVi } from './appClients.js';
 import { appVersionRnEn, appVersionRnVi } from './settings/appVersionMessages.js';
 import { runtimeSettingsEn, runtimeSettingsVi } from './settings/runtimeMessages.js';
 /**
@@ -9,6 +10,7 @@ import { createContext, useContext, useMemo, useState, type ReactNode } from 're
 const vi = {
   ...runtimeSettingsVi,
   ...appVersionRnVi,
+  ...appClientsVi,
   navGroupLearning: "Nội dung học",
   navGroupEvents: "Sự kiện",
   navGroupOperations: "Vận hành",
@@ -946,6 +948,7 @@ type Key = keyof typeof vi;
 const en: Record<Key, string> = {
   ...runtimeSettingsEn,
   ...appVersionRnEn,
+  ...appClientsEn,
   navGroupLearning: "Learning content",
   navGroupEvents: "Events",
   navGroupOperations: "Operations",

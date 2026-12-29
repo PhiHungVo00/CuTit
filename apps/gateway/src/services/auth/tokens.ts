@@ -3,6 +3,7 @@ import { and, eq, gt, gte, isNotNull, isNull, ne } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { RECOVERY_ALPHABET, RECOVERY_CODE_LENGTH, formatRecoveryCode, type AuthTokens } from '@vietlearning/contracts/api';
 import { schema, type Db } from '../../db/client.js';
+import type { AppClient } from '../appVersion/updateGate.js';
 import { forgetAccessSessions } from './accessSession.js';
 
 /**
@@ -19,6 +20,8 @@ export const REFRESH_TTL_MS = 90 * 24 * 3600 * 1000;
  *  Điện thoại có thể mất mạng hàng giờ nên để 24 giờ. Đánh đổi: token đã xoay mà bị lộ thì đổi được lâu hơn,
  *  tới khi máy thật làm mới lần kế tiếp, lúc đó cả họ bị thu hồi. */
 export const REFRESH_RETRY_MS = 24 * 60 * 60 * 1000;
+/** Trần của cột integer: header do máy khách gửi nên số lớn hơn thì bỏ qua, không để hỏng việc đăng nhập */
+const MAX_APP_BUILD = 2_147_483_647;
 
 type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
 
@@ -34,8 +37,9 @@ export { formatRecoveryCode };
 /**
  * `familyId`: khi XOAY VÒNG phải truyền họ của token cũ (tường minh). Bỏ trống = đăng nhập mới => họ mới (mặc định DB).
  * Quên truyền khi xoay vòng sẽ âm thầm tạo họ mới và làm hỏng việc thu hồi theo họ.
+ * `client`: app đang xin token (header x-app-channel, x-app-build), để trang quản trị biết còn ai dùng bản cũ.
  */
-export async function issueTokens(app: FastifyInstance, db: Db | Tx, userId: string, now = new Date(), familyId?: string): Promise<AuthTokens> {
+export async function issueTokens(app: FastifyInstance, db: Db | Tx, userId: string, now = new Date(), familyId?: string, client?: AppClient | null): Promise<AuthTokens> {
   const refreshToken = randomBytes(32).toString('base64url');
   const [row] = await db
     .insert(schema.refreshTokens)
@@ -43,7 +47,8 @@ export async function issueTokens(app: FastifyInstance, db: Db | Tx, userId: str
       userId,
       tokenHash: sha256(refreshToken),
       expiresAt: new Date(now.getTime() + REFRESH_TTL_MS),
-      ...(familyId ? { familyId } : {})
+      ...(familyId ? { familyId } : {}),
+      ...(client && client.build <= MAX_APP_BUILD ? { appChannel: client.channel, appBuild: client.build } : {})
     })
     .returning({ familyId: schema.refreshTokens.familyId });
   const accessToken = app.jwt.sign({ sub: userId, typ: 'access', fam: row!.familyId }, { expiresIn: ACCESS_TTL_S });
@@ -103,7 +108,7 @@ export async function classifyRefreshFailure(db: Db, refreshToken: string, now =
 /**
  * Đổi refresh token hợp lệ lấy cặp token mới CÙNG HỌ; token cũ bị thu hồi. Thu hồi và chèn nằm trong MỘT giao dịch:
  * không có lúc nào họ "không còn token sống", chèn lỗi thì token cũ vẫn dùng được. null = không hợp lệ/hết hạn/đã dùng/chủ đang chờ xóa. */
-export async function rotateRefreshToken(app: FastifyInstance, db: Db, refreshToken: string, now = new Date()): Promise<AuthTokens | null> {
+export async function rotateRefreshToken(app: FastifyInstance, db: Db, refreshToken: string, now = new Date(), client?: AppClient | null): Promise<AuthTokens | null> {
   const hash = sha256(refreshToken);
   return db.transaction(async (tx) => {
     // Kiểm CHỦ TOKEN trước khi thu hồi: người đang chờ xóa không được làm "cháy" token (sau khôi phục token vẫn dùng được)
@@ -130,7 +135,7 @@ export async function rotateRefreshToken(app: FastifyInstance, db: Db, refreshTo
       .set({ revokedAt: now, lastUsedAt: now })
       .where(and(eq(schema.refreshTokens.tokenHash, hash), isNull(schema.refreshTokens.revokedAt)))
       .returning({ id: schema.refreshTokens.id });
-    return won.length ? issueTokens(app, tx, live.userId, now, live.familyId) : null;
+    return won.length ? issueTokens(app, tx, live.userId, now, live.familyId, client) : null;
   });
 }
 
@@ -142,7 +147,7 @@ export async function rotateRefreshToken(app: FastifyInstance, db: Db, refreshTo
  * Điện thoại có thể mất mạng hàng giờ nên cửa sổ là 24 giờ. Đánh đổi: token đã xoay mà bị lộ thì đổi được lâu hơn,
  * tới khi máy thật làm mới lần kế tiếp, lúc đó cả họ bị thu hồi.
  */
-export async function retryRotation(app: FastifyInstance, db: Db, refreshToken: string, now = new Date()): Promise<AuthTokens | null> {
+export async function retryRotation(app: FastifyInstance, db: Db, refreshToken: string, now = new Date(), client?: AppClient | null): Promise<AuthTokens | null> {
   const hash = sha256(refreshToken);
   const t = schema.refreshTokens;
   const [hint] = await db.select({ userId: t.userId }).from(t).where(eq(t.tokenHash, hash));
@@ -171,6 +176,6 @@ export async function retryRotation(app: FastifyInstance, db: Db, refreshToken: 
       .set({ revokedAt: now })
       .where(and(eq(t.familyId, old.familyId), isNull(t.revokedAt)))
       .returning({ id: t.id });
-    return lost.length ? issueTokens(app, tx, hint.userId, now, old.familyId) : null;
+    return lost.length ? issueTokens(app, tx, hint.userId, now, old.familyId, client) : null;
   });
 }
