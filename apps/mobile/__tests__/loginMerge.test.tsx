@@ -36,6 +36,10 @@ const mockMerge = jest.fn(async (_ticket: string, _strategy: string) => {
   mockUser = { userId: 'account-b', kind: 'account', recoveryCode: null, providers: [] };
   return { userId: mockUser.userId };
 });
+const mockLogin = jest.fn(async (_username: string, _password: string) => {
+  mockUser = { userId: 'account-b', kind: 'account', recoveryCode: null, providers: [] };
+  return { userId: mockUser.userId };
+});
 const mockGetToken = jest.fn(async (owner: { userId: string; kind: string }) => {
   if (owner.userId !== mockUser.userId || owner.kind !== mockUser.kind) throw new Error('wrong owner');
   return 'fixture-token';
@@ -82,10 +86,10 @@ jest.mock('../src/auth-ui/AuthParts', () => ({
 jest.mock('../src/auth-ui/ForgotPasswordForm', () => ({ BackupCode: 'BackupCode', ForgotPasswordForm: 'ForgotPasswordForm' }));
 jest.mock('../src/auth/session', () => ({
   AuthError: Error, authErrorMessage: () => 'Error', currentUser: () => mockCurrent(),
-  isGoogleSignInAvailable: () => true, register: jest.fn(), login: jest.fn(),
+  isGoogleSignInAvailable: () => true, register: jest.fn(), login: (...args: [string,string]) => mockLogin(...args),
   checkAuth: jest.fn(), logout: jest.fn(), mergeAccount: (...args: [string,string]) => mockMerge(...args),
   signInWithGoogle: async () => ({ status: 'needs_merge', mergeTicket: 'synthetic-ticket' }),
-  session: { info: async () => mockUser, getUserToken: (owner: { userId: string; kind: string }) => mockGetToken(owner),
+  session: { info: async () => mockUser, blockedReason: () => null, getUserToken: (owner: { userId: string; kind: string }) => mockGetToken(owner),
     onUserChange: () => () => {}, logout: async () => {}, getToken: jest.fn() },
 }));
 
@@ -194,4 +198,32 @@ test('a local edit while the merge is in flight is quarantined instead of overwr
   expect(JSON.parse(mockStored)).toMatchObject({ owner: 'guest-a', ownerConflict: true, outbox: [] });
   expect(mockState.xpByDay).toEqual({ '2026-12-28': 15 });
   expect(renderer!.root.findAllByProps({ testID: 'google-merge-keep' }).length).toBeGreaterThan(0);
+});
+
+async function passwordLogin() {
+  // Rời hộp gộp của Google (beforeEach mở sẵn) rồi đăng nhập bằng mật khẩu.
+  const cancel = renderer!.root.findAll(n => String(n.type) === 'AuthButton' && n.props.label === 'Hủy')[0];
+  await act(async () => { cancel.props.onPress(); });
+  await act(async () => { renderer!.root.findAllByProps({ testID: 'login-username' })[0].props.onChangeText('ban_hoc'); });
+  await act(async () => { renderer!.root.findAllByProps({ testID: 'login-password' })[0].props.onChangeText('mat-khau-dai-1'); });
+  await tap('login-submit');
+}
+
+test('mật khẩu: máy đã có tiến độ thì hỏi trước, chưa đăng nhập; chọn gộp mới đăng nhập và mang tiến độ theo', async () => {
+  mockState = { ...mockState, xpByDay: { '2026-12-28': 25 } };
+  await passwordLogin();
+  expect(mockLogin).not.toHaveBeenCalled();
+  expect(renderer!.root.findAllByProps({ testID: 'local-merge-discard' }).length).toBeGreaterThan(0);
+  await tap('local-merge-keep');
+  expect(mockLogin).toHaveBeenCalledWith('ban_hoc', 'mat-khau-dai-1');
+  expect(mockRequest.mock.calls.flatMap(call => call[1].body.events)).toContainEqual(expect.objectContaining({ type: 'xp.add', amount: 25, day: '2026-12-28' }));
+  expect(JSON.parse(mockStored)).toMatchObject({ owner: 'account-b' });
+  expect(renderer!.root.findAllByProps({ testID: 'login-status' }).length).toBeGreaterThan(0);
+});
+
+test('mật khẩu: máy chưa có tiến độ thì đăng nhập thẳng, không hỏi', async () => {
+  await passwordLogin();
+  expect(renderer!.root.findAllByProps({ testID: 'local-merge-keep' })).toHaveLength(0);
+  expect(mockLogin).toHaveBeenCalledTimes(1);
+  expect(JSON.parse(mockStored)).toMatchObject({ owner: 'account-b', outbox: [] });
 });
