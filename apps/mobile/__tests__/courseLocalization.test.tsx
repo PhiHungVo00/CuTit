@@ -55,6 +55,9 @@ jest.mock('react-native-svg', () => ({
   Path: 'Path',
 }));
 
+jest.mock('react-native-safe-area-context', () => ({
+  useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
+}));
 jest.mock('../src/i18n', () => ({
   useUiLanguage: () => mockLang,
 }));
@@ -100,7 +103,9 @@ jest.mock('../src/more/deviceSettings', () => ({
   useReduceMotion: () => true,
 }));
 jest.mock('../src/ui/CuIcon', () => ({ CuIcon: 'CuIcon' }));
-jest.mock('../src/audio/playSample', () => ({ playSample: jest.fn() }));
+jest.mock('../src/audio/playSample', () => ({
+  playSample: jest.fn(), stopSample: jest.fn(), getSpeechPreferences: async () => ({ dialect: 'north' }),
+}));
 jest.mock('../src/more/MoreParts', () => ({
   MoreBackButton: () => null,
   MoreZoneHeader: () => null,
@@ -142,9 +147,10 @@ describe('course title localization', () => {
     mockLang = 'en';
     let renderer!: ReactTestRenderer;
     act(() => {
-      renderer = create(<HomeScreen onOpenRoute={jest.fn()} showBubble={false} />);
+      renderer = create(<HomeScreen onOpenRoute={jest.fn()} />);
     });
 
+    act(() => { renderer.root.findByProps({ testID: 'home-chapter-picker' }).props.onPress(); });
     const texts = collectText(renderer);
     expect(texts).toContain('Vowels');
     expect(texts).toContain('a and o');
@@ -166,20 +172,18 @@ describe('course title localization', () => {
     act(() => {
       traceStop!.props.onPress();
     });
-    expect(mockAlert).toHaveBeenCalledWith(
-      'studyEarly',
-      '“Trace the vowels” is ahead of your current lesson.',
-      expect.any(Array),
-    );
+    expect(collectText(renderer)).toEqual(expect.arrayContaining(['studyEarly', 'studyLater', 'studyAnyway']));
+    expect(mockAlert).not.toHaveBeenCalled();
   });
 
   test('HomeScreen shows Vietnamese unit/lesson titles when lang is vi', () => {
     mockLang = 'vi';
     let renderer!: ReactTestRenderer;
     act(() => {
-      renderer = create(<HomeScreen onOpenRoute={jest.fn()} showBubble={false} />);
+      renderer = create(<HomeScreen onOpenRoute={jest.fn()} />);
     });
 
+    act(() => { renderer.root.findByProps({ testID: 'home-chapter-picker' }).props.onPress(); });
     const texts = collectText(renderer);
     expect(texts).toContain('Nguyên âm');
     expect(texts).toContain('a và o');
