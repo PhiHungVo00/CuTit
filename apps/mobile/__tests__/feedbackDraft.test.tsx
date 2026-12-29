@@ -15,12 +15,19 @@ const mockGetToken=jest.fn(async(owner:Owner,rejected?:string):Promise<string>=>
   return rejected?'fixture-refresh':'fixture-bearer';
 });
 const mockRequest=jest.fn();
+const mockUpload=jest.fn();
+const mockVideo={pick:jest.fn(),drop:jest.fn()};
 const mockSessionInfo=jest.fn(async()=>mockOwner);
 let mockVersion='1.0.71',mockBuild=117;
 const mockPicker={pickImage:jest.fn(),cleanup:jest.fn()};
 jest.mock('react-native',()=>({
  Platform:{OS:'android',Version:35},NativeModules:{get CuTitMediaPicker(){return mockPicker;}},
  Image:'Image',View:'View',Text:'Text',Pressable:'Pressable',StyleSheet:{create:(s:object)=>s},
+}));
+jest.mock('../src/more/uploadFeedback',()=>({uploadFeedback:(...args:unknown[])=>mockUpload(...args)}));
+jest.mock('../src/more/feedbackVideo',()=>({
+ ...jest.requireActual('../src/more/feedbackVideo'),canPickFeedbackVideo:true,
+ pickFeedbackVideo:()=>mockVideo.pick(),dropFeedbackVideo:(video:unknown)=>mockVideo.drop(video),
 }));
 jest.mock('../src/more/DetailParts',()=>({DetailPage:'DetailPage'}));
 jest.mock('../src/more/WebControls',()=>({
@@ -74,6 +81,7 @@ async function switchTo(owner:Owner|null){
 beforeEach(()=>{
  jest.clearAllMocks();mockValues.clear();mockOwner={userId:a,kind:'guest'};mockVersion='1.0.71';mockBuild=117;
  mockGetToken.mockImplementation(async(owner,rejected)=>{if(mockOwner?.userId!==owner.userId||mockOwner.kind!==owner.kind)throw Error('session-changed');return rejected?'fixture-refresh':'fixture-bearer';});
+ mockUpload.mockResolvedValue(undefined);
  mockRequest.mockImplementation(async(_path,opts)=>{await opts.getToken();return opts.schema.parse(ack);});
  (globalThis as unknown as {FormData:typeof FixtureFormData}).FormData=FixtureFormData;
 });
@@ -139,8 +147,29 @@ test('ảnh đính kèm đi sau phần chữ, tối đa 3 ảnh, gửi xong thì
  await act(async()=>{renderer!.root.findByProps({testID:'feedback-photo-remove-1'}).props.onPress();await tick();});
  expect(mockPicker.cleanup).toHaveBeenCalledWith('file:///cache/p1.jpg');
  await send();
- expect(mockRequest.mock.calls[0][1].body.parts.slice(1)).toEqual([0,2].map(i=>['files',{uri:`file:///cache/p${i}.jpg`,name:`p${i}.jpg`,type:'image/jpeg'}]));
+ expect(mockRequest).not.toHaveBeenCalled();
+ expect(mockUpload.mock.calls[0][0].parts.slice(1)).toEqual([0,2].map(i=>['files',{uri:`file:///cache/p${i}.jpg`,name:`p${i}.jpg`,type:'image/jpeg'}]));
  expect(mockPicker.cleanup).toHaveBeenCalledTimes(3);
+});
+
+test('một video gửi kèm, báo phần trăm tải lên, gửi lỗi thì giữ video để gửi lại',async()=>{
+ await mount();await edit(bodyA);
+ const add=()=>renderer!.root.findByProps({testID:'feedback-video-add'});
+ mockVideo.pick.mockRejectedValueOnce(Object.assign(Error('x'),{code:'E_VIDEO_LONG'}));
+ await act(async()=>{add().props.onPress();await tick();});
+ expect(JSON.stringify(renderer!.toJSON())).toContain('Video dài hơn 60 giây');
+ const video={uri:'file:///cache/v.mp4',name:'v.mp4',type:'video/mp4',size:10,durationMs:24_500};
+ mockVideo.pick.mockResolvedValueOnce(video);
+ await act(async()=>{add().props.onPress();await tick();});
+ expect(JSON.stringify(renderer!.toJSON())).toContain('Video 0:24');expect(add().props.disabled).toBe(true);
+ let fail!:(err:Error)=>void;
+ mockUpload.mockImplementationOnce((_form,opts)=>{opts.onProgress(.4);return new Promise((_ok,no)=>{fail=no;});});
+ await send();
+ expect(mockUpload.mock.calls[0][0].parts[1]).toEqual(['files',{uri:video.uri,name:'v.mp4',type:'video/mp4'}]);
+ expect(renderer!.root.findByProps({accessibilityRole:'progressbar'}).props.accessibilityLabel).toBe('Đã tải lên 40%');
+ await act(async()=>{fail(Object.assign(Error('x'),{kind:'offline'}));await tick();});
+ expect(mockVideo.drop).not.toHaveBeenCalled();
+ await send();expect(mockUpload).toHaveBeenCalledTimes(2);expect(mockVideo.drop).toHaveBeenCalledWith(video);
 });
 
 test('ảnh quá nặng thì báo và không giữ lại; đổi tài khoản xóa ảnh của người trước',async()=>{

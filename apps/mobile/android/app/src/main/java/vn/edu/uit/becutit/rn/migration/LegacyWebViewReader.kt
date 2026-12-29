@@ -3,6 +3,8 @@ package vn.edu.uit.becutit.rn.migration
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
+import android.util.Log
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.ServiceWorkerClient
 import android.webkit.ServiceWorkerController
@@ -23,6 +25,7 @@ internal class LegacyWebViewReader(private val context: Context) {
         main.post {
             var view: WebView? = null
             var finished = false
+            val began = SystemClock.elapsedRealtime()
             var started = false
             var workers: ServiceWorkerController? = null
             var previousWorkerBlock = false
@@ -39,6 +42,13 @@ internal class LegacyWebViewReader(private val context: Context) {
                 runCatching { workers?.serviceWorkerWebSettings?.blockNetworkLoads = previousWorkerBlock }
                 callback(payload)
             }
+            // Fixed codes only, never a key, value, owner or exception message: support must be able to
+            // tell why an upgrade was held back.
+            fun fail(code: String) {
+                if (finished) return
+                Log.w(TAG, "reader $code ms=${SystemClock.elapsedRealtime() - began}")
+                finish(null)
+            }
             fun blockedResponse() = WebResourceResponse(
                 "text/plain", "UTF-8", 403, "Blocked", emptyMap(), ByteArrayInputStream(ByteArray(0)),
             )
@@ -51,15 +61,22 @@ internal class LegacyWebViewReader(private val context: Context) {
                                 if (encoded == "null") { main.postDelayed({ poll(web) }, 100) }
                                 else {
                                     val raw = JSONTokener(encoded).nextValue() as? String
-                                    if (raw == null || raw.length > LegacyMigrationPolicy.MAX_TOTAL_CHARS * 6) finish(null)
-                                    else finish(JSONObject(raw))
+                                    if (raw == null || raw.length > LegacyMigrationPolicy.MAX_TOTAL_CHARS * 6) fail("result-size")
+                                    else {
+                                        val payload = JSONObject(raw)
+                                        if (payload.opt("ok") != true) {
+                                            val at = payload.optString("at").takeIf { CODE.matches(it) } ?: "unknown"
+                                            Log.w(TAG, "reader page-$at ms=${SystemClock.elapsedRealtime() - began}")
+                                        }
+                                        finish(payload)
+                                    }
                                 }
-                            } catch (_: Exception) { finish(null) }
+                            } catch (_: Exception) { fail("result-json") }
                         }
                     }
-                } catch (_: Exception) { finish(null) }
+                } catch (_: Exception) { fail("poll") }
             }
-            main.postDelayed({ finish(null) }, 15_000)
+            main.postDelayed({ fail(if (started) "timeout-script" else "timeout-page") }, 15_000)
             try {
                 val controller = ServiceWorkerController.getInstance()
                 workers = controller
@@ -85,12 +102,13 @@ internal class LegacyWebViewReader(private val context: Context) {
                     override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = true
                     @Suppress("DEPRECATION")
                     override fun shouldOverrideUrlLoading(view: WebView, url: String) = true
-                    override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest) = blockedResponse()
+                    override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
+                        if (LegacyMigrationPolicy.ownDocument(request.isForMainFrame, request.url.scheme)) null else blockedResponse()
                     override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
-                        if (request.isForMainFrame) finish(null)
+                        if (request.isForMainFrame) fail("page-error")
                     }
                     override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
-                        finish(null)
+                        fail("renderer-gone")
                         return true
                     }
                     override fun onPageFinished(view: WebView, url: String) {
@@ -99,11 +117,11 @@ internal class LegacyWebViewReader(private val context: Context) {
                         // The fixed document has no script or subresource. Verify its own marker
                         // and origin inside the isolated JS evaluation before touching any data.
                         try { view.evaluateJavascript(readScript(owner)) { if (!finished) poll(view) } }
-                        catch (_: Exception) { finish(null) }
+                        catch (_: Exception) { fail("script") }
                     }
                 }
                 web.loadDataWithBaseURL(LegacyMigrationPolicy.BASE_URL, HTML, "text/html", "UTF-8", LegacyMigrationPolicy.BASE_URL)
-            } catch (_: Exception) { finish(null) }
+            } catch (_: Exception) { fail("webview") }
         }
     }
 
@@ -117,8 +135,9 @@ internal class LegacyWebViewReader(private val context: Context) {
           const maxValue = ${LegacyMigrationPolicy.MAX_VALUE_CHARS};
           const maxTotal = ${LegacyMigrationPolicy.MAX_TOTAL_CHARS};
           const output = (value) => { window.__cutitLegacyMigrationResult = JSON.stringify(value); };
-          if (location.origin !== origin || location.href !== ${JSONObject.quote(LegacyMigrationPolicy.BASE_URL)} ||
-              !document.getElementById('cutit-legacy-migration-v1')) { output({ok:false}); return; }
+          if (location.origin !== origin) { output({ok:false, at:'origin-' + location.protocol.replace(':','')}); return; }
+          if (location.href !== ${JSONObject.quote(LegacyMigrationPolicy.BASE_URL)} ||
+              !document.getElementById('cutit-legacy-migration-v1')) { output({ok:false, at:'document'}); return; }
           // Never create a database if absent; abort an attempted initial create. Readonly transactions
           // only. The generic/unknown-owner outbox is never loaded, only checked for retained rows.
           function readDatabase(name, stores, ownerKey) {
@@ -180,12 +199,14 @@ internal class LegacyWebViewReader(private val context: Context) {
               output({ok:true, values, any, retainedSocialPending:social.pending,
                 retainedUnownedSocial:generic || social.unowned, retainedChatHistory:chats.unowned,
                 retainedFeedbackDraft, retainedUnownedDraftCount});
-            } catch (_) { output({ok:false}); }
+            } catch (err) { output({ok:false, at: err && err.name === 'Error' ? err.message : err && err.name}); }
           })();
         })(); true;
     """.trimIndent()
 
     private companion object {
+        const val TAG = "CuTitLegacy"
+        val CODE = Regex("^[A-Za-z-]{1,40}$")
         const val HTML = """<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'none'; connect-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'"></head><body><div id="cutit-legacy-migration-v1"></div></body></html>"""
     }
 }
