@@ -44,5 +44,6 @@ Giữ nguyên ai được tìm thấy. Người được gợi ý nay hiện th�
 ## Tiến độ
 - [x] Nghiên cứu, chốt bố cục
 - [x] Hợp đồng dữ liệu, máy chủ, api-client, test (chờ CI)
-- [ ] Web, test, ảnh trước và sau
+- [x] Web và test đã viết (chờ CI)
+- [ ] Ảnh trước và sau, sửa theo ảnh
 - [ ] App React Native
