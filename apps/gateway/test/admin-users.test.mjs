@@ -25,7 +25,10 @@ test('phân quyền: biên tập, duyệt 403; token người học và không t
       ['GET', '/admin/v1/users'],
       ['GET', `/admin/v1/users/${u.userId}`],
       ['POST', `/admin/v1/users/${u.userId}/lock`, { reason: 'thử quyền' }],
-      ['POST', `/admin/v1/users/${u.userId}/unlock`]
+      ['POST', `/admin/v1/users/${u.userId}/unlock`],
+      ['GET', `/admin/v1/users/${u.userId}/avatar/url`],
+      ['POST', `/admin/v1/users/${u.userId}/avatar/remove`],
+      ['POST', `/admin/v1/users/${u.userId}/name/reset`]
     ];
     const tokens = [[undefined, 401], [u.appAccessToken, 401]];
     for (const role of ['editor', 'reviewer']) {
@@ -245,6 +248,108 @@ test('lọc đang bị khóa chat và chi tiết trả hạn khóa + lý do (b�
     const oldDetail = (await get(ctx, `/admin/v1/users/${uOld.userId}`, owner)).json();
     assert.equal(oldDetail.chatRestricted, false);
     assert.equal(oldDetail.chatRestriction, null);
+  } finally {
+    await ctx.close();
+  }
+});
+
+const WEBP = Buffer.concat([Buffer.from('RIFF'), Buffer.from([0, 0, 0, 0]), Buffer.from('WEBP'), Buffer.alloc(300, 1)]);
+
+test('ảnh đại diện: chỉ owner xem và gỡ, có nhật ký; người học tải ảnh khác lên được; gỡ lần nữa không ghi thêm', async () => {
+  const { mkdtemp, rm } = await import('node:fs/promises');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const dir = await mkdtemp(join(tmpdir(), 'cutit-admin-avatar-'));
+  const { ctx, owner } = await setup({ ADMIN_BLOB_URL_SECRET: 'k'.repeat(40), BLOB_DIR: dir });
+  try {
+    const d = await ctx.db();
+    const u = await registerUser(ctx, 'lan.anh');
+    const base = `/admin/v1/users/${u.userId}`;
+    const upload = () => ctx.app.inject({ method: 'PUT', url: '/v1/me/avatar', headers: bearer(u.appAccessToken), payload: { image: WEBP.toString('base64') } });
+    assert.equal((await get(ctx, base, owner)).json().hasAvatar, false);
+    assert.equal((await get(ctx, `${base}/avatar/url`, owner)).statusCode, 404, 'chưa có ảnh');
+    assert.equal((await upload()).statusCode, 204);
+    assert.equal((await get(ctx, base, owner)).json().hasAvatar, true);
+
+    await createAdmin(ctx, 'nv.hotro', 'support');
+    const { accessToken: support } = await enrollFully(ctx, 'nv.hotro');
+    assert.equal((await get(ctx, `${base}/avatar/url`, support)).statusCode, 403);
+    assert.equal((await send(ctx, `${base}/avatar/remove`, support)).statusCode, 403);
+    assert.equal((await send(ctx, `${base}/name/reset`, support)).statusCode, 403);
+
+    const signed = await get(ctx, `${base}/avatar/url`, owner);
+    assert.equal(signed.statusCode, 200, signed.body);
+    const link = new URL(signed.json().url);
+    const img = await ctx.app.inject({ url: link.pathname + link.search });
+    assert.equal(img.statusCode, 200);
+    assert.equal(img.headers['content-type'], 'image/webp');
+    assert.equal(img.headers['x-content-type-options'], 'nosniff');
+    assert.equal(img.headers['cache-control'], 'no-store');
+    assert.deepEqual(img.rawPayload, WEBP);
+
+    const removed = await send(ctx, `${base}/avatar/remove`, owner);
+    assert.equal(removed.statusCode, 200, removed.body);
+    assert.equal(removed.json().hasAvatar, false);
+    assert.equal((await ctx.app.inject({ url: '/v1/me/avatar', headers: bearer(u.appAccessToken) })).statusCode, 404);
+    assert.equal((await ctx.app.inject({ url: link.pathname + link.search })).statusCode, 404, 'địa chỉ đã cấp cũng hết ảnh');
+    assert.equal((await send(ctx, `${base}/avatar/remove`, owner)).statusCode, 200);
+    assert.equal((await send(ctx, `/admin/v1/users/${crypto.randomUUID()}/avatar/remove`, owner)).statusCode, 404);
+    assert.equal((await upload()).statusCode, 204, 'người học vẫn đổi ảnh khác được');
+
+    const logs = (await d.select().from(s.adminAuditLog)).filter((l) => l.action.startsWith('user.avatar_'));
+    assert.deepEqual(logs.map((l) => [l.action, l.targetId]).sort(), [['user.avatar_remove', u.userId], ['user.avatar_view', u.userId]]);
+  } finally {
+    await ctx.close();
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('đặt lại tên hiển thị: về tên bạn bè, chưa có thì về "Người học"; người học đổi lại được; id lạ 404', async () => {
+  const { ctx, owner } = await setup();
+  try {
+    const d = await ctx.db();
+    const u = await registerUser(ctx, 'lan.anh');
+    const reset = () => send(ctx, `/admin/v1/users/${u.userId}/name/reset`, owner);
+    const rename = (displayName) => ctx.app.inject({ method: 'PUT', url: '/v1/friends/profile', headers: bearer(u.appAccessToken), payload: { displayName } });
+    assert.equal((await rename('Tên không hay')).statusCode, 200);
+    assert.equal((await reset()).json().displayName, 'Người học');
+    await reset();
+    assert.equal((await rename('Tên không hay')).statusCode, 200);
+    await d.update(s.socialProfiles).set({ handle: 'lananh' }).where(eq(s.socialProfiles.userId, u.userId));
+    assert.equal((await reset()).json().displayName, 'lananh');
+    assert.equal((await send(ctx, `/admin/v1/users/${crypto.randomUUID()}/name/reset`, owner)).statusCode, 404);
+    const logs = (await d.select().from(s.adminAuditLog)).filter((l) => l.action === 'user.name_reset');
+    assert.equal(logs.length, 2, 'lần không đổi gì không ghi nhật ký');
+    assert.ok(!JSON.stringify(logs).includes('Tên không hay'), 'nhật ký không chép tên cũ');
+  } finally {
+    await ctx.close();
+  }
+});
+
+test('app đang dùng: ghi lúc cấp và làm mới phiên; hiện ở chi tiết và số liệu; header lạ hoặc quá lớn không làm hỏng đăng nhập', async () => {
+  const { ctx, owner } = await setup();
+  try {
+    const app = (channel, build) => ({ headers: { 'x-app-channel': channel, 'x-app-build': build } });
+    const metrics = async () => (await get(ctx, '/admin/v1/metrics', owner)).json().appClients30d;
+    const byName = (rows) => rows.map((r) => [r.channel, r.build, r.sessions]).sort();
+
+    const first = (await post(ctx, '/v1/auth/guest', {}, app('apk', '1000078'))).json();
+    assert.deepEqual((await metrics()), [{ channel: 'apk', build: 1000078, sessions: 1 }]);
+    // Cùng một phiên, máy vừa chuyển sang app mới: chỉ còn tính bản mới
+    const next = await post(ctx, '/v1/auth/refresh', { refreshToken: first.refreshToken }, app('rn', '2000001'));
+    assert.equal(next.statusCode, 200, next.body);
+    const body = (await get(ctx, `/admin/v1/users/${first.userId}`, owner)).json();
+    assert.deepEqual(body.apps.map((a) => [a.channel, a.build]), [['rn', 2000001]]);
+    assert.ok(body.apps[0].lastUsedAt);
+
+    for (const extra of [{}, app('khac', '1'), app('web', 'abc'), app('web', '9999999999')])
+      assert.equal((await post(ctx, '/v1/auth/guest', {}, extra)).statusCode, 200);
+    assert.equal((await post(ctx, '/v1/auth/guest', {}, app('rn', '2000001'))).statusCode, 200);
+    assert.deepEqual(byName(await metrics()), [['rn', 2000001, 2], ['unknown', null, 4]]);
+
+    ctx.advance(31 * 86_400_000);
+    const { accessToken: later } = await enrollFully(ctx, (await createAdmin(ctx, 'chu.hai')).username);
+    assert.deepEqual((await get(ctx, '/admin/v1/metrics', later)).json().appClients30d, [], 'quá 30 ngày không dùng thì không tính');
   } finally {
     await ctx.close();
   }
