@@ -72,6 +72,7 @@ function tapText(xml,text){
 function hasPackage(id){return adb('shell','pm','list','packages',id).split(/\r?\n/).includes(`package:${id}`);}
 function clean(){verifyAvd();for(const id of [TEST,FIXTURE])if(hasPackage(id))adb('uninstall',id);}
 function instrument(scenario,phase){
+  adb('logcat','-b','crash','-c');
   const args=['-s',serial,'shell','am','instrument','-w','-r','-e','class',CLASS,'-e','scenario',scenario,'-e','phase',phase,RUNNER];
   let output='';try{output=cmd('adb',args,180_000)}catch(err){output=String(err.stdout??'');}
   const ok=/OK \(1 test\)/.test(output)&&!/(FAILURES!!!|INSTRUMENTATION_FAILED)/.test(output);
@@ -81,7 +82,11 @@ function instrument(scenario,phase){
     if(ok)throw Error('Expected process interruption did not occur');
   }else if(!ok){
     // Only synthetic test diagnostics; never emit the seeded auth secret, even on failed assertions.
-    console.error(output.replaceAll('synthetic-offline-test-refresh-000000','[redacted fixture credential]').split(/\r?\n/).slice(-30).join('\n'));
+    const redact=text=>text.replaceAll('synthetic-offline-test-refresh-000000','[redacted fixture credential]');
+    console.error(redact(output).split(/\r?\n/).slice(-30).join('\n'));
+    // Tiến trình chết trước khi JUnit báo kết quả thì am chỉ in "Process crashed": đọc stack của riêng gói thử.
+    let crash='';try{crash=adb('logcat','-b','crash','-d','-v','brief')}catch{}
+    console.error(redact(crash).split(/\r?\n/).filter(line=>/AndroidRuntime|DEBUG/.test(line)).slice(0,60).map(line=>line.slice(0,400)).join('\n')||'No crash buffer');
     throw Error(`Fixture instrumentation assertions failed (${scenario}/${phase})`);
   }
 }
