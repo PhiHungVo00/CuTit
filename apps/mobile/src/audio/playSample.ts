@@ -28,11 +28,11 @@ const native = NativeModules.CuTitPlayback as Playback | undefined;
 const preferenceKey = 'cutit_rn_speech_preferences';
 export const speechVoices = {
   north: [
-    { id: 'vi-VN-Standard-A', name: 'Giọng nữ Bắc (Hà Nội)' },
-    { id: 'vi-VN-Standard-B', name: 'Giọng nam Bắc (Hà Nội)' },
+    { id: 'vi-VN-Standard-A', name: 'Giọng Nữ Bắc (Hà Nội)' },
+    { id: 'vi-VN-Standard-B', name: 'Giọng Nam Bắc (Hà Nội)' },
   ],
-  central: [{ id: 'vi-VN-Standard-D', name: 'Giọng nữ Trung (Huế)' }],
-  south: [{ id: 'vi-VN-Standard-C', name: 'Giọng nữ Nam (Sài Gòn)' }],
+  central: [{ id: 'vi-VN-Standard-D', name: 'Giọng Nữ Trung (Huế)' }],
+  south: [{ id: 'vi-VN-Standard-C', name: 'Giọng Nữ Nam (Sài Gòn)' }],
 };
 
 export interface SpeechPreferences {

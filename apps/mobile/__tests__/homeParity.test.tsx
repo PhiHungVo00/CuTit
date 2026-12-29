@@ -66,7 +66,7 @@ const record = { best: 1, times: 1, at: '2026-12-28T00:00:00Z' };
 
 function render(open = jest.fn()) {
   let tree!: ReactTestRenderer;
-  act(() => { tree = create(<HomeScreen onOpenRoute={open} showBubble={false} />); });
+  act(() => { tree = create(<HomeScreen onOpenRoute={open} />); });
   const press = (testID: string) => {
     const node = tree.root.findAllByType('Pressable' as never).find(n => n.props.testID === testID);
     expect(node).toBeDefined();
@@ -192,7 +192,7 @@ test('valid hydration triggers genuine freeze notice once and revokes it on owne
   expect(mockSettleHomeFreezes).not.toHaveBeenCalled();
   mockReady = true;
   mockSettleHomeFreezes.mockResolvedValueOnce(1);
-  await act(async () => { tree.update(<HomeScreen onOpenRoute={jest.fn()} showBubble={false} />); });
+  await act(async () => { tree.update(<HomeScreen onOpenRoute={jest.fn()} />); });
   expect(mockSettleHomeFreezes).toHaveBeenCalledTimes(1);
   expect(tree.root.findByProps({testID:'home-freeze-used'}).children.join('')).toContain('freezeUsed:{"n":1}');
   act(() => mockOwnerChange?.());

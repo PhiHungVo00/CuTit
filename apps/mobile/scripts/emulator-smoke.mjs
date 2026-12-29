@@ -152,7 +152,39 @@ async function home() {
   shell('am', 'force-stop', appId);
   const result = shell('am', 'start', '-W', '-n', appId + '/.MainActivity');
   assert(result.includes('Status: ok'), 'Không mở được MainActivity');
+  await finishIntro();
   await element('tab-profile');
+  // Lần mở sau có lời nhắc mỗi ngày một lần, nằm đè lên góc dưới của lộ trình.
+  const reminder = findId(ui({ fresh: true }), 'bubble-dismiss');
+  if (reminder) await tapNode('Đã hiểu', reminder);
+}
+
+// Máy mới hiện màn chào, rồi hướng dẫn, rồi bong bóng như web. Màn chào có thể lên sau thanh tab
+// một nhịp (chờ đọc cờ và dữ liệu học), nên chỉ coi là xong khi đã qua bong bóng hoặc thanh tab đứng yên.
+let introDone = false;
+async function finishIntro() {
+  if (introDone) return;
+  let quiet = 0;
+  await waitFor('qua phần giới thiệu lần đầu', async () => {
+    const nodes = ui();
+    const welcome = findLabel(nodes, 'Học thử, chưa cần tài khoản');
+    const skip = findId(nodes, 'learner-tour') && findLabel(nodes, 'Bỏ qua');
+    const bubble = findId(nodes, 'bubble-dismiss');
+    if (welcome || skip) {
+      quiet = 0;
+      if (SHOTS_ONLY) await capturePng(welcome ? '00-man-chao' : '00-huong-dan-1');
+      await tapNode(welcome ? 'học thử' : 'bỏ qua hướng dẫn', welcome || skip);
+      return undefined;
+    }
+    if (bubble) {
+      if (SHOTS_ONLY) await capturePng('00-bong-bong');
+      await tapNode('Đã hiểu', bubble);
+      return true;
+    }
+    quiet = findId(nodes, 'tab-profile') ? quiet + 1 : 0;
+    return quiet >= 4;
+  }, 60_000);
+  introDone = true;
 }
 
 function parseBounds(node) {
@@ -384,21 +416,6 @@ async function openExperiments(targetId, stage = () => {}) {
 
 async function openPathMore() {
   await home();
-  const bubble = findId(ui(), 'bubble-dismiss');
-  if (bubble) {
-    await tapNode('Đã hiểu', bubble);
-    // Trên máy mới, đóng bong bóng sẽ mở màn chào và phần giới thiệu.
-    const next = await waitFor('sau khi đóng bong bóng', () => {
-      const nodes = ui();
-      const welcome = findLabel(nodes, 'Học thử, chưa cần tài khoản');
-      if (welcome) return { welcome };
-      if (!findId(nodes, 'bubble-dismiss') && findId(nodes, 'tab-learn')) return {};
-    });
-    if (next.welcome) {
-      await tapNode('bắt đầu hướng dẫn', next.welcome);
-      await tapLabel('Bỏ qua');
-    }
-  }
   await tapNode('Thêm', await scrollToLabel('Thêm'));
   return waitFor('menu Thêm', () => {
     const nodes = ui();
@@ -715,6 +732,7 @@ async function microphonePreflight() {
       try {
         shell('am', 'force-stop', appId);
         assert(shell('pm', 'clear', appId).trim() === 'Success');
+        introDone = false;
         assert(adb('uninstall', appId).toString().trim() === 'Success');
         shell('rm', '-f', dumpPath);
         // Đã ghi số liệu preflight ra stdout; xóa log thiết bị trước smoke chính.
@@ -1392,6 +1410,7 @@ for (const [name, check] of checks) {
 try {
   shell('rm', '-f', dumpPath);
   assert(shell('pm', 'clear', appId).trim() === 'Success', 'Không xóa được phiên thử');
+  introDone = false;
   await home();
 } catch {
   console.error('Không đưa được app về màn chính sau smoke.');

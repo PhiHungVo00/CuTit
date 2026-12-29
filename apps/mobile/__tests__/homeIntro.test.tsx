@@ -1,0 +1,80 @@
+import { act, create, type ReactTestRenderer } from 'react-test-renderer';
+import { useHomeIntro } from '../src/shell/useHomeIntro';
+
+const mockStore = new Map<string, string>();
+jest.mock('@react-native-async-storage/async-storage', () => ({
+  __esModule: true,
+  default: {
+    getItem: async (key: string) => mockStore.get(key) ?? null,
+    setItem: async (key: string, value: string) => { mockStore.set(key, value); },
+  },
+}));
+
+type Intro = ReturnType<typeof useHomeIntro>;
+let intro: Intro;
+let tree: ReactTestRenderer | undefined;
+
+function Probe(props: Parameters<typeof useHomeIntro>[0]) {
+  intro = useHomeIntro(props);
+  return null;
+}
+
+async function open(props: Partial<Parameters<typeof useHomeIntro>[0]> = {}) {
+  await act(async () => { tree = create(<Probe ready hasProgress={false} onHome {...props} />); });
+}
+
+async function reopen(props?: Partial<Parameters<typeof useHomeIntro>[0]>) {
+  await act(async () => tree?.unmount());
+  await open(props);
+}
+
+const shown = () => ({ welcome: intro.welcome, tour: intro.tour, bubble: intro.bubble });
+
+beforeEach(() => mockStore.clear());
+afterEach(async () => { await act(async () => tree?.unmount()); tree = undefined; });
+
+test('khách mới thấy màn chào, rồi hướng dẫn, rồi bong bóng như web', async () => {
+  await open();
+  expect(shown()).toEqual({ welcome: true, tour: undefined, bubble: null });
+  await act(async () => intro.startTour());
+  expect(shown()).toEqual({ welcome: false, tour: 0, bubble: null });
+  await act(async () => intro.finishTour());
+  expect(shown()).toEqual({ welcome: false, tour: undefined, bubble: 'intro' });
+  await act(async () => intro.closeBubble());
+  expect(shown()).toEqual({ welcome: false, tour: undefined, bubble: null });
+});
+
+test('lần mở sau chỉ còn lời nhắc, mỗi ngày một lần', async () => {
+  await open();
+  await act(async () => intro.startTour());
+  await act(async () => intro.finishTour());
+  await act(async () => intro.closeBubble());
+  await reopen();
+  expect(shown()).toEqual({ welcome: false, tour: undefined, bubble: 'reminder' });
+  await reopen();
+  expect(intro.bubble).toBeNull();
+});
+
+test('chọn đăng nhập ở màn chào thì lần sau mới hiện hướng dẫn', async () => {
+  await open();
+  await act(async () => intro.leaveWelcome());
+  expect(intro.tour).toBeUndefined();
+  await reopen();
+  expect(shown()).toEqual({ welcome: false, tour: 0, bubble: null });
+});
+
+test('người đã học hoặc đã dùng bản trước không gặp lại phần giới thiệu', async () => {
+  await open({ hasProgress: true });
+  expect(intro.welcome).toBe(false);
+  expect(intro.tour).toBeUndefined();
+  mockStore.clear();
+  mockStore.set('cutit_rn_welcome_seen', '1');
+  await reopen();
+  expect(shown()).toEqual({ welcome: false, tour: undefined, bubble: 'reminder' });
+});
+
+test('xem lại hướng dẫn mở được cả khi đã có tiến độ', async () => {
+  await open({ hasProgress: true });
+  await act(async () => intro.replayTour());
+  expect(intro.tour).toBe(0);
+});

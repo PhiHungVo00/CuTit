@@ -37,6 +37,7 @@ import { chatFailure } from '../chat/chatFailure';
 import { chatOwner } from '../chat/chatGateway';
 import { appendRealChatTurn, listChatHistory, type HistoryThread } from '../chat/historyStore';
 import { useChatVoice } from '../chat/useChatVoice';
+import { findLesson } from '../lesson/contentData';
 import { addCard, completeLesson, useLearningState } from '../lesson/learningStore';
 import { conversationMessages } from '../i18n/tools';
 import { useUiLanguage } from '../i18n';
@@ -435,6 +436,9 @@ function RoleplaySession({
   const scenarioLocation = lang === 'en' ? scenario.locationEn || scenario.location : scenario.location;
   const scenarioTasks = lang === 'en' && scenario.tasksEn?.length ? scenario.tasksEn : scenario.tasks;
 
+  const lesson = lessonId ? findLesson(lessonId)?.lesson : undefined;
+  const lessonTitle = (lang === 'en' ? lesson?.titleEn : lesson?.title) ?? scenarioTitle;
+
   if (ended) {
     const nothingToReview = corrections.length === 0 && words.length === 0;
     return (
@@ -443,7 +447,9 @@ function RoleplaySession({
           {t('summary', { done: done.length, total: scenarioTasks.length })}
         </Text>
         {lessonId ? (
-          <Text style={styles.caption}>{xp === undefined ? (lang === 'en' ? t('lessonNotCounted') : 'Hoàn thành một lượt hội thoại để tính bài học.') : (lang === 'en' ? `Lesson done · +${xp} XP` : `Xong bài · +${xp} XP`)}</Text>
+          <Text style={xp === undefined ? styles.caption : styles.lessonDone}>
+            {xp === undefined ? t('lessonNotCounted') : t('lessonDoneXp', { lesson: lessonTitle, xp })}
+          </Text>
         ) : null}
         <View style={styles.tasksList}>
           {scenarioTasks.map((task, i) => (
@@ -1298,6 +1304,7 @@ const styles = StyleSheet.create({
     lineHeight: 26,
     color: theme.colors.ink,
   },
+  lessonDone: { marginTop: 8, fontFamily: theme.fonts.bodyExtraBold, fontSize: 15, lineHeight: 23, color: theme.colors.ink },
   caption: {
     fontFamily: theme.fonts.body,
     fontSize: 13,

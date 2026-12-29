@@ -78,8 +78,10 @@ function suggestPassword() {
   return Array.from(bytes, byte => alphabet[byte % alphabet.length]).join('');
 }
 
-export function LoginScreen({ initialTab = 'login', open, onBack }: {
+export function LoginScreen({ initialTab = 'login', open, onBack, onDone }: {
   initialTab?: Tab;
+  /** Đăng nhập xong thì rời màn như web; bỏ trống (mục Debug QA) thì ở lại xem phiên. */
+  onDone?(): void;
   open?(path: string): void;
   onBack?(): void;
 } = {}) {
@@ -216,6 +218,13 @@ export function LoginScreen({ initialTab = 'login', open, onBack }: {
     }
   };
 
+  const showSession = async (message: string) => {
+    setUser(await currentUser());
+    setNotice(message);
+    scroll.current?.scrollTo({ y: 0, animated: false });
+  };
+  const finish = (message: string) => onDone ? onDone() : showSession(message);
+
   const handleGoogleSignIn = () =>
     run('google', async () => {
       const source = await currentUser();
@@ -234,9 +243,7 @@ export function LoginScreen({ initialTab = 'login', open, onBack }: {
         setRestoreAt(result.restorable.deleteAt);
         return;
       }
-      setUser(await currentUser());
-      setNotice(lang === 'en' ? 'Signed in.' : 'Đăng nhập thành công.');
-      scroll.current?.scrollTo({ y: 0, animated: false });
+      await finish(lang === 'en' ? 'Signed in.' : 'Đăng nhập thành công.');
     });
 
   const handleMergeChoice = (strategy: 'merge' | 'discard_device') => {
@@ -279,9 +286,7 @@ export function LoginScreen({ initialTab = 'login', open, onBack }: {
         setRestoreAt(signedInRestorable);
         return;
       }
-      setUser(await currentUser());
-      setNotice(lang === 'en' ? 'Signed in.' : 'Đăng nhập thành công.');
-      scroll.current?.scrollTo({ y: 0, animated: false });
+      await finish(lang === 'en' ? 'Signed in.' : 'Đăng nhập thành công.');
     });
   };
 
@@ -315,15 +320,10 @@ export function LoginScreen({ initialTab = 'login', open, onBack }: {
           return;
         }
       }
-      setUser(await currentUser());
       setPassword('');
       setSuggested(false);
-      setNotice(
-        isRegister
-          ? lang === 'en' ? 'Account created and signed in.' : 'Đã tạo tài khoản và đăng nhập.'
-          : lang === 'en' ? 'Signed in.' : 'Đăng nhập thành công.',
-      );
-      scroll.current?.scrollTo({ y: 0, animated: false });
+      if (isRegister) await showSession(lang === 'en' ? 'Account created and signed in.' : 'Đã tạo tài khoản và đăng nhập.');
+      else await finish(lang === 'en' ? 'Signed in.' : 'Đăng nhập thành công.');
     });
   };
 
@@ -419,9 +419,8 @@ export function LoginScreen({ initialTab = 'login', open, onBack }: {
             {error && <AuthMessage error>{error}</AuthMessage>}
             <AuthButton primary label={t('restoreYes')} disabled={isBusy} onPress={() => run('restore', async () => {
               await session.restore();
-              setUser(await currentUser());
               setRestoreAt(undefined);
-              setNotice(lang === 'en' ? 'Account restored.' : 'Đã khôi phục tài khoản.');
+              await finish(lang === 'en' ? 'Account restored.' : 'Đã khôi phục tài khoản.');
             })} />
             <AuthButton label={t('restoreNo')} disabled={isBusy} onPress={() => run('restore', async () => {
               await logout();
@@ -429,6 +428,11 @@ export function LoginScreen({ initialTab = 'login', open, onBack }: {
               setRestoreAt(undefined);
             })} />
           </AuthCard>
+        </>
+      ) : onDone && backupCode ? (
+        <>
+          <AuthHero title={t('authTitle')} />
+          <AuthCard><BackupCode code={backupCode} onContinue={onDone} /></AuthCard>
         </>
       ) : signedIn ? (
         <>
