@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Image, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { request } from '@vietlearning/api-client';
 import { markFeedbackRead } from '@vietlearning/api-client/feedback';
 import {
@@ -16,6 +16,7 @@ import { useUiLanguage } from '../i18n';
 import { theme } from '../theme';
 import { getAppVersion, getNativeAppBuild } from '../update/appInfo';
 import { readFeedbackDraft, saveFeedbackDraft, beginFeedbackSend, acknowledgeFeedbackSend, type FeedbackInput } from './feedbackDraftStore';
+import { canPickFeedbackPhoto, dropFeedbackPhoto, pickFeedbackPhoto, type FeedbackPhoto } from './feedbackPhotos';
 import { DetailPage } from './DetailParts';
 import {
   MockHeroArt,
@@ -28,6 +29,23 @@ import {
 } from './WebControls';
 import type { SubRouteProps } from './index';
 
+type FeedbackKey = Parameters<ReturnType<typeof learnerFullMessages.useT>>[0];
+
+/** Mã lỗi Gateway → câu dễ hiểu, cùng bảng với `errorKey` của web. */
+const SEND_ERRORS: Record<string, FeedbackKey> = {
+  feedback_limit: 'fbErrLimit',
+  file_too_large: 'fbErrBig',
+  file_type: 'fbErrFileType',
+  too_many_files: 'fbErrTooMany',
+  storage_full: 'fbErrStorage',
+};
+
+function sendErrorKey(err: unknown): FeedbackKey | undefined {
+  const { code, kind } = (err ?? {}) as { code?: string; kind?: string };
+  if (code && Object.hasOwn(SEND_ERRORS, code)) return SEND_ERRORS[code];
+  return kind === 'offline' || kind === 'timeout' ? 'fbErrOffline' : undefined;
+}
+
 export function FeedbackPage({ onBack, open, previousRoute }: SubRouteProps) {
   const t = learnerFullMessages.useT();
   const lang = useUiLanguage();
@@ -37,6 +55,12 @@ export function FeedbackPage({ onBack, open, previousRoute }: SubRouteProps) {
   const [error, setError] = useState('');
   const [ready, setReady] = useState(false);
   const [uncertain, setUncertain] = useState(false);
+  const [photos, setPhotos] = useState<FeedbackPhoto[]>([]);
+  const [picking, setPicking] = useState(false);
+  // Ảnh chỉ ở trên màn này: đổi tài khoản, gửi xong hay rời màn là xóa bản tạm.
+  const photosRef = useRef<FeedbackPhoto[]>([]);
+  const keepPhotos = (next: FeedbackPhoto[]) => { photosRef.current = next; setPhotos(next); };
+  const dropPhotos = () => { photosRef.current.forEach(dropFeedbackPhoto); keepPhotos([]); };
   const scope = useRef<{ userId:string;kind:'guest'|'account' }|null>(null);
   const generation=useRef(0);
   const active=useRef<AbortController|null>(null);
@@ -51,7 +75,7 @@ export function FeedbackPage({ onBack, open, previousRoute }: SubRouteProps) {
     Platform.OS === 'android' && ready &&
     length >= FEEDBACK_LIMITS.bodyMin &&
     length <= FEEDBACK_LIMITS.bodyMax && body.length<=FEEDBACK_LIMITS.bodyMax &&
-    status !== 'sending';
+    status !== 'sending' && !picking;
   const sessionError=lang==='en'?'Your session expired. Please sign in again.':'Phiên đăng nhập đã hết hạn, hãy đăng nhập lại.';
   const ambiguous=lang==='en'?'The previous submission was not confirmed. Check My feedback before sending again.':'Chưa xác nhận lần gửi trước. Kiểm tra Góp ý của tôi trước khi gửi lại.';
 
@@ -62,6 +86,7 @@ export function FeedbackPage({ onBack, open, previousRoute }: SubRouteProps) {
       active.current?.abort();active.current=null;
       scope.current=null;readyRef.current=false;
       value.current={kind:'bug',body:''};
+      dropPhotos();
       setKind('bug');setBody('');setStatus('idle');setError('');setUncertain(false);setReady(false);
       return generation.current;
     };
@@ -90,7 +115,7 @@ export function FeedbackPage({ onBack, open, previousRoute }: SubRouteProps) {
     const before=session.onBeforeEnd(async()=>{if(mounted)invalidate();});
     const locked=onAccountLocked(()=>{if(mounted)invalidate();});
     void load();
-    return()=>{mounted=false;generation.current++;scope.current=null;readyRef.current=false;active.current?.abort();active.current=null;off();before();locked();};
+    return()=>{mounted=false;generation.current++;photosRef.current.forEach(dropFeedbackPhoto);photosRef.current=[];scope.current=null;readyRef.current=false;active.current?.abort();active.current=null;off();before();locked();};
   // The selected owner, not a locale rerender, defines the whole draft lifecycle.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   },[]);
@@ -105,6 +130,24 @@ export function FeedbackPage({ onBack, open, previousRoute }: SubRouteProps) {
       if(generation.current===revision)setError(authErrorMessage(new Error('feedback-draft-unavailable')));
     });
     // No session: input remains volatile. Never acquire/attach a new guest implicitly.
+  };
+
+  const addPhoto = async () => {
+    if (picking || active.current || photosRef.current.length >= FEEDBACK_LIMITS.images) return;
+    const revision = generation.current;
+    setError('');
+    setPicking(true);
+    try {
+      const photo = await pickFeedbackPhoto();
+      if (!photo) return;
+      if (generation.current === revision) keepPhotos([...photosRef.current, photo]);
+      else dropFeedbackPhoto(photo);
+    } catch (err) {
+      if (generation.current === revision)
+        setError(t(err instanceof Error && err.message === 'image_too_large' ? 'fbErrImageBig' : 'fbErrImageRead'));
+    } finally {
+      setPicking(false);
+    }
   };
 
   const send = async () => {
@@ -140,6 +183,7 @@ export function FeedbackPage({ onBack, open, previousRoute }: SubRouteProps) {
       setUncertain(true);
       const form=new FormData();
       form.append('meta',JSON.stringify(meta.data));
+      for(const {uri,name,type} of photosRef.current)form.append('files',{uri,name,type});
       await request('/v1/feedback',{
         method:'POST',body:form,schema:FeedbackCreateResponseSchema,signal:controller.signal,
         getToken:async rejected=>{
@@ -153,9 +197,9 @@ export function FeedbackPage({ onBack, open, previousRoute }: SubRouteProps) {
       // durable attempt in that case; reopening warns, never auto-resends.
       try{await acknowledgeFeedbackSend(pending);}catch{/* no fabricated clear */}
       if(!current())return;
-      setStatus('done');setUncertain(false);value.current={kind:input.kind,body:''};setBody('');
+      setStatus('done');setUncertain(false);value.current={kind:input.kind,body:''};setBody('');dropPhotos();
     } catch (err) {
-      if(current()){setError(authErrorMessage(err));setStatus('idle');}
+      if(current()){const key=sendErrorKey(err);setError(key?t(key):authErrorMessage(err));setStatus('idle');}
     } finally {
       if(active.current===controller)active.current=null;
     }
@@ -198,6 +242,7 @@ export function FeedbackPage({ onBack, open, previousRoute }: SubRouteProps) {
         ) : (
           <View style={styles.form}>
             <PrefRadioGroup<FeedbackKind>
+              tint
               legend={t('fbKindLegend')}
               value={kind}
               disabled={!ready || status === 'sending'}
@@ -227,8 +272,46 @@ export function FeedbackPage({ onBack, open, previousRoute }: SubRouteProps) {
             </View>
 
             <View style={styles.fieldGroup}>
-              <Text style={styles.fieldLabel}>{t('fbAttachLegend')}</Text>
-              <Text style={styles.note}>{t('fbVideoNote')}</Text>
+              <Text style={styles.fieldLabel}>{t('fbAttachPhotos')}</Text>
+              {photos.length > 0 ? (
+                <View style={styles.photoRow}>
+                  {photos.map((photo, i) => (
+                    <View key={photo.uri} style={styles.photo}>
+                      <Image source={{ uri: photo.uri }} accessibilityLabel={t('fbImageAlt', { n: i + 1 })} style={styles.photoImage} />
+                      <Pressable
+                        testID={`feedback-photo-remove-${i}`}
+                        accessibilityRole="button"
+                        accessibilityLabel={t('fbRemoveImage', { n: i + 1 })}
+                        disabled={status === 'sending'}
+                        hitSlop={10}
+                        onPress={() => {
+                          dropFeedbackPhoto(photo);
+                          keepPhotos(photosRef.current.filter(item => item !== photo));
+                        }}
+                        style={styles.photoRemove}
+                      >
+                        <Text style={styles.photoRemoveText}>✕</Text>
+                      </Pressable>
+                    </View>
+                  ))}
+                </View>
+              ) : null}
+              {canPickFeedbackPhoto() ? (
+                <Pressable
+                  testID="feedback-photo-add"
+                  accessibilityRole="button"
+                  disabled={!ready || picking || status === 'sending' || photos.length >= FEEDBACK_LIMITS.images}
+                  onPress={() => void addPhoto()}
+                  style={[
+                    styles.attachButton,
+                    (picking || status === 'sending' || photos.length >= FEEDBACK_LIMITS.images) && styles.attachDisabled,
+                  ]}
+                >
+                  <Text style={styles.attachButtonText}>＋ {t('fbAddImage')}</Text>
+                </Pressable>
+              ) : null}
+              {picking ? <Text accessibilityLiveRegion="polite" style={styles.note}>{t('fbPreparing')}</Text> : null}
+              <Text style={styles.note}>{t('fbVideoOnWeb')}</Text>
             </View>
 
             <View style={styles.attachedBox}>
@@ -386,6 +469,20 @@ const styles = StyleSheet.create({
     lineHeight: 18,
     color: theme.colors.inkMuted,
   },
+  photoRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, paddingVertical: 6 },
+  photo: { width: 64, height: 64 },
+  photoImage: { width: 64, height: 64, borderRadius: 12, resizeMode: 'cover' },
+  photoRemove: {
+    position: 'absolute', top: -8, right: -8, width: 24, height: 24, borderRadius: 12,
+    alignItems: 'center', justifyContent: 'center', backgroundColor: theme.colors.heading,
+  },
+  photoRemoveText: { fontFamily: theme.fonts.bodyBold, fontSize: 12, lineHeight: 16, color: theme.colors.canvas },
+  attachButton: {
+    alignSelf: 'flex-start', minHeight: 44, justifyContent: 'center', borderRadius: 12, borderWidth: 2, borderStyle: 'dashed',
+    borderColor: theme.colors.lineStrong, paddingHorizontal: 12, backgroundColor: theme.colors.surface,
+  },
+  attachDisabled: { opacity: 0.5 },
+  attachButtonText: { fontFamily: theme.fonts.bodyBold, fontSize: 14, color: theme.colors.ink },
   attachedBox: {
     backgroundColor: theme.colors.surface2,
     borderRadius: 12,

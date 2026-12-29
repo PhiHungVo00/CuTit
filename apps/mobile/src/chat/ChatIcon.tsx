@@ -13,6 +13,7 @@ const paths = {
   mic: ['M5 11a7 7 0 0 0 14 0 M12 18v3'],
   send: ['m4 12 16-8-6 16-3-7z'],
   chevron: ['m9 6 6 6-6 6'],
+  'cai-dat': ICON_PATHS['cai-dat'],
   hoc: ICON_PATHS.hoc,
   'ban-be': ICON_PATHS['ban-be'],
   loa: ICON_PATHS.loa,

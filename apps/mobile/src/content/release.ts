@@ -84,6 +84,9 @@ export function assembleRelease(manifest: ContentManifest, packs: ReadonlyMap<st
     rimes: items('rimes'), syllables: items('syllables'), media: items('media'),
     situations: items('situations'), stories: items('stories'), dialogues: items('dialogues'),
   };
+  // Trang do quản trị soạn nằm ở hai trường (cũ và mới thêm); ghép lại như web, trùng mã thì lấy mục đầu.
+  const pages = [...(shared.appPages ?? []), ...(shared.extraAppPages ?? [])].filter(page => page.reviewed);
+  if (pages.length) bundle.appPages = pages.filter((page, index) => pages.findIndex(other => other.id === page.id) === index);
   for (const sentence of bundle.sentences) {
     if (!sentence.accepted[0]?.length ||
         sentence.accepted.some(order => order.some(index => index >= sentence.tokens.length))) {

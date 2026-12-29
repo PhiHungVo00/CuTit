@@ -2,14 +2,13 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { AppState, Image, StyleSheet, Text, View, type ImageSourcePropType } from 'react-native';
 import { GatewayRequestError } from '@vietlearning/api-client';
 import { createSocialRest } from '@vietlearning/api-client/social';
-import { AgeDeclareRequestSchema, HandleSchema } from '@vietlearning/contracts/api/account';
+import { HandleSchema } from '@vietlearning/contracts/api/account';
 import type { SocialMeSchema } from '@vietlearning/contracts/api/chat-social';
 import type { FriendRequest } from '@vietlearning/contracts/api/friends';
 import type { z } from 'zod';
 import { authErrorMessage, session } from '../auth/session';
 import { socialFullMessages } from '../i18n/social';
 import { settingsFullMessages } from '../i18n/learner';
-import { useUiLanguage } from '../i18n';
 import { DetailPage } from '../more/DetailParts';
 import { MockHeroArt, PrimaryButton, QuietButton, SettingPaper, WebField } from '../more/WebControls';
 import type { SubRouteProps } from '../more';
@@ -140,7 +139,6 @@ function Gate({
 }) {
   const t = socialFullMessages.useT();
   const ts = settingsFullMessages.useT();
-  const lang = useUiLanguage();
   const [me, setMe] = useState<Me>();
   const [failed, setFailed] = useState(false);
   const [revision, setRevision] = useState(0);
@@ -160,11 +158,7 @@ function Gate({
         .then(data => {
           if (active) {
             setMe(data);
-            setInput(
-              data.ineligible === 'age_unknown' && !friendsOnly
-                ? ''
-                : (data.suggestedHandle ?? ''),
-            );
+            setInput(data.suggestedHandle ?? '');
           }
         })
         .catch(() => {
@@ -185,14 +179,16 @@ function Gate({
     };
   }, [revision, friendsOnly]);
 
-  const reason = me?.ineligible;
+  // Như web: đã bỏ giới hạn tuổi, máy chủ cũ còn trả lý do tuổi thì chỉ cần đã có tên bạn bè.
+  const reason = me?.ineligible === 'minor' || me?.ineligible === 'age_unknown'
+    ? (me.handle ? null : 'no_handle')
+    : me?.ineligible;
   const blocked = !friendsOnly && me?.chatAvailable === false;
   if (
     !failed &&
     me &&
     !blocked &&
-    (reason === null ||
-      (friendsOnly && Boolean(me.handle) && (reason === 'minor' || reason === 'age_unknown')))
+    reason === null
   ) {
     return <>{children}</>;
   }
@@ -240,52 +236,6 @@ function Gate({
           title={t('gate.pendingTitle')}
           body={t('gate.pendingBody')}
         />
-      ) : reason === 'minor' && !friendsOnly ? (
-        <GateEmpty
-          image={cutitThink}
-          title={
-            lang === 'en'
-              ? 'This account does not meet the age requirement for messaging.'
-              : 'Tài khoản chưa đủ tuổi để sử dụng tin nhắn.'
-          }
-        />
-      ) : reason === 'age_unknown' && !friendsOnly ? (
-        <SettingPaper>
-          <Text style={styles.formTitle}>
-            {lang === 'en' ? 'Confirm your age' : 'Xác nhận độ tuổi'}
-          </Text>
-          <Text style={styles.body}>
-            {lang === 'en'
-              ? 'Enter your birth year to check messaging eligibility.'
-              : 'Nhập năm sinh để kiểm tra điều kiện nhắn tin.'}
-          </Text>
-          <WebField
-            accessibilityLabel={lang === 'en' ? 'Birth year' : 'Năm sinh'}
-            placeholder={lang === 'en' ? 'Birth year' : 'Năm sinh'}
-            keyboardType="number-pad"
-            value={input}
-            onChangeText={setInput}
-            maxLength={4}
-            editable={!action.busy}
-          />
-          <PrimaryButton
-            fullWidth
-            label={lang === 'en' ? 'Continue' : 'Tiếp tục'}
-            disabled={action.busy || !/^\d{4}$/.test(input)}
-            onPress={() =>
-              void action.run(async signal => {
-                const parsed = AgeDeclareRequestSchema.safeParse({ birthYear: Number(input) });
-                if (!parsed.success) {
-                  return lang === 'en' ? 'Invalid birth year.' : 'Năm sinh chưa hợp lệ.';
-                }
-                await social.declareAge(parsed.data.birthYear, signal);
-                setInput('');
-                reload();
-              })
-            }
-          />
-          {action.notice ? <Text style={styles.notice}>{action.notice}</Text> : null}
-        </SettingPaper>
       ) : (
         <SettingPaper>
           <Text style={styles.formTitle}>{t('handle.title')}</Text>
