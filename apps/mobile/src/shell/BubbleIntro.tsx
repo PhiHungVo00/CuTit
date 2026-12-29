@@ -16,11 +16,13 @@ import { theme } from '../theme';
 const cutitPortrait = require('../assets/cutit/cutit-chan-dung.webp');
 
 export interface BubbleIntroProps {
+  /** Lời nhắc mỗi ngày; không có thì là lời giới thiệu lần đầu. */
+  reminder?: boolean;
   onClose: () => void;
   onAsk?: () => void;
 }
 
-export function BubbleIntro({ onClose, onAsk }: BubbleIntroProps) {
+export function BubbleIntro({ reminder, onClose, onAsk }: BubbleIntroProps) {
   const t = bubbleIntroMessages.useT();
   const { width } = useWindowDimensions();
   const bubbleWidth = Math.min(296, Math.max(220, width - 24));
@@ -28,7 +30,7 @@ export function BubbleIntro({ onClose, onAsk }: BubbleIntroProps) {
   return (
     <View style={[styles.bubble, { width: bubbleWidth }]} testID="bubble-intro">
       <Text style={styles.text} accessibilityLiveRegion="polite">
-        {t('reminder')}
+        {t(reminder ? 'reminder' : 'intro')}
       </Text>
       <View style={styles.footer}>
         <Pressable

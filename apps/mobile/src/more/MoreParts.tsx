@@ -411,6 +411,7 @@ const styles = StyleSheet.create({
     fontSize: 8.5,
     lineHeight: 11,
     letterSpacing: 0.72,
+    textTransform: 'uppercase',
     color: theme.colors.headerInk,
     includeFontPadding: false,
   },

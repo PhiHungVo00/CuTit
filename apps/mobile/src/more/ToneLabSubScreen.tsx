@@ -251,7 +251,7 @@ export function ToneLabSubScreen({ onBack }: SubRouteProps) {
                   {t('voiceStats', { hz: scored.medianHz, ms: scored.processingMs })}
                 </Text>
               </>
-            ) : <Text style={styles.oopsText}>{lang === 'en' ? 'Could not analyse your voice. Please try speaking again.' : 'Chưa phân tích được giọng. Hãy thử nói lại.'}</Text>}
+            ) : <Text style={styles.oopsText}>{t('err.no-voice')}</Text>}
           </View>
         ) : null}
       </View>

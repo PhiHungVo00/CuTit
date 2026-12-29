@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
-import { Alert, Platform } from 'react-native';
+import { Platform } from 'react-native';
+import { appAlert } from '../ui/appAlert';
 import { GatewayRequestError } from '@vietlearning/api-client';
 import { usePcmRecorder } from '../record/usePcmRecorder';
 import { transcribe } from './chatGateway';
-import { updateDeviceSettings, useDeviceSettings } from '../more/deviceSettings';
+import { getDeviceSettings, updateDeviceSettings } from '../more/deviceSettings';
 import { conversationMessages } from '../i18n/tools';
 import { getUiLanguage } from '../i18n';
 import { serviceMessages } from '../shell/serviceStatus';
@@ -14,7 +15,6 @@ export function useChatVoice(onTranscript: (text: string) => void) {
   const { start, stop, result, state, error } = recorder;
   const [note, setNote] = useState('');
   const [uploading, setUploading] = useState(false);
-  const { voiceConsent } = useDeviceSettings();
   const request = useRef<AbortController | null>(null);
   const receive = useRef(onTranscript);
   receive.current = onTranscript;
@@ -83,11 +83,11 @@ export function useChatVoice(onTranscript: (text: string) => void) {
       setNote(t('voice.unsupported'));
       return;
     }
-    if (voiceConsent) {
+    if (getDeviceSettings().voiceConsent) {
       void start();
       return;
     }
-    Alert.alert(
+    appAlert(
       t('voicePrivacyTitle'),
       t('voicePrivacyShort'),
       [
@@ -100,6 +100,12 @@ export function useChatVoice(onTranscript: (text: string) => void) {
           },
         },
       ],
+      {
+        cancelable: true,
+        lockIcon: true,
+        details: { label: t('consentDetails'), text: t('voicePrivacy') },
+        link: { label: t('privacyPolicy'), route: '/quyen-rieng-tu' },
+      },
     );
   }
 
