@@ -184,6 +184,10 @@ android {
             manifestPlaceholders["usesCleartextTraffic"] = "false"
             minifyEnabled enableProguardInReleaseBuilds
             proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"
+            if (migrationFixture) {
+                proguardFile "proguard-migration-fixture.pro"
+                testProguardFiles "proguard-migration-fixture-test.pro"
+            }
         }
     }
 }
