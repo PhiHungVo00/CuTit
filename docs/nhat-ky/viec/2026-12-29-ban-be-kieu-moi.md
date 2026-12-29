@@ -47,3 +47,4 @@ Giữ nguyên ai được tìm thấy. Người được gợi ý nay hiện th�
 - [x] Web và test đã viết (chờ CI)
 - [ ] Ảnh trước và sau, sửa theo ảnh
 - [ ] App React Native
+- 15:20 E2E pixel-7 của `b45f5d45` đạt, đã xem 11 ảnh. Sửa ba chỗ: nút trong thẻ gợi ý bị kéo cao gấp đôi, "Thêm bạn" xuống dòng ở 320 px (bỏ biểu tượng), biểu tượng dính chữ ở nút Thêm bạn khi chưa có bạn. Test ảnh iOS tìm chữ "Tìm bạn và lời mời" cũ, đổi sang "Thêm bạn".

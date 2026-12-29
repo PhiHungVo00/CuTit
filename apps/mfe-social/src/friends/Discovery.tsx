@@ -201,7 +201,6 @@ export function FriendDiscovery({ client, only, chat: chatReady = false }: { cli
                   ) : (
                     <>
                       <button type="button" className="quiet" style={main} aria-describedby={`p-${p.id}`} disabled={!!mark} onClick={() => void invite(p)}>
-                        {!strip && <CuIcon id="add-friend" className="size-5" />}
                         {t(mark ? 'working' : 'invite')}
                       </button>
                       <button type="button" className="quiet" style={side} aria-label={t('dismiss', { name: p.displayName })} disabled={!!mark} onClick={() => void dismiss(p)}>
@@ -244,7 +243,7 @@ function Person({ client, kind, id, name, note, card = false, children }: { clie
         {photo}
         <h3 id={`p-${id}`} style={{ margin: 0, maxWidth: '100%', overflowWrap: 'anywhere', font: '800 16px/1.2 var(--display)' }}>{name}</h3>
         <p className="caption m-0" style={{ maxWidth: '100%', overflowWrap: 'anywhere' }}>{note}</p>
-        <div style={{ ...buttons, width: '100%', flexDirection: 'column', alignItems: 'stretch', textAlign: 'center' }}>{children}</div>
+        <div style={{ display: 'grid', gap: 8, width: '100%', marginTop: 6, textAlign: 'center' }}>{children}</div>
       </li>
     );
   return (
