@@ -133,3 +133,37 @@ test('Người bị khóa chat hoặc chưa có handle vẫn chặn/bỏ chặn 
   assert.equal((await unblock(a, b)).statusCode, 200);
   assert.equal((await block(noHandle, b)).statusCode, 200);
 });
+
+const list = (u) => ctx.call(u, 'GET', '/v1/chat/blocks');
+
+test('Danh sách đã chặn (#608): chỉ người TÔI chặn, mới nhất trước, không lộ chiều ngược lại; bỏ chặn thì rời danh sách', async () => {
+  const a = await member(ctx, 'DsA');
+  const b = await member(ctx, 'DsB');
+  const c = await member(ctx, 'DsC');
+  await block(a, b);
+  ctx.clock.now = new Date(ctx.clock.now.getTime() + 60_000);
+  await block(a, c);
+
+  const r = await list(a);
+  assert.equal(r.statusCode, 200, r.body);
+  assert.match(r.headers['cache-control'], /no-store/);
+  assert.deepEqual(r.json().blocked.map((x) => [x.userId, x.displayName]), [[c.userId, 'DsC'], [b.userId, 'DsB']]);
+  assert.deepEqual((await list(b)).json(), { blocked: [] }, 'người bị chặn không biết ai chặn mình');
+
+  await unblock(a, c);
+  assert.deepEqual((await list(a)).json().blocked.map((x) => x.userId), [b.userId]);
+});
+
+test('Danh sách đã chặn: người không có hồ sơ vẫn hiện; người bị khóa chat vẫn xem được; khách 403, chưa đăng nhập 401', async () => {
+  const a = await member(ctx, 'DsKhoa');
+  const bare = await member(ctx, 'DsTron', { display: false });
+  const g = await member(ctx, 'DsKhach', { guest: true });
+  await block(a, bare);
+  await (await ctx.db()).insert(schema.chatRestrictions).values({ userId: a.userId, reason: 'x' });
+  clearChatEligibilityCache();
+  const r = await list(a);
+  assert.equal(r.statusCode, 200, r.body);
+  assert.deepEqual(r.json().blocked.map((x) => [x.userId, x.displayName]), [[bare.userId, null]]);
+  assert.equal((await list(g)).statusCode, 403);
+  assert.equal((await ctx.app.inject({ method: 'GET', url: '/v1/chat/blocks' })).statusCode, 401);
+});
