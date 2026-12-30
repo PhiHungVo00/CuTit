@@ -188,3 +188,12 @@ export async function resetDisplayName(tx: Tx, id: string, now: Date): Promise<L
   await tx.update(socialProfiles).set({ displayName: next, updatedAt: now }).where(eq(socialProfiles.userId, id));
   return 'changed';
 }
+
+/** Bỏ tên bạn bè và thời điểm đổi để người học đặt tên mới ngay. */
+export async function resetHandle(tx: Tx, id: string, now: Date): Promise<LockChange> {
+  const [changed] = await tx.update(socialProfiles)
+    .set({ handle: null, handleChangedAt: null, updatedAt: now })
+    .where(and(eq(socialProfiles.userId, id), isNotNull(socialProfiles.handle)))
+    .returning({ userId: socialProfiles.userId });
+  return changed ? 'changed' : 'unchanged';
+}

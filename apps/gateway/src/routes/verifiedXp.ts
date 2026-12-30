@@ -13,7 +13,7 @@ import { gradeVerifiedTone } from '../services/social/verifiedXpTone.js';
 
 export const verifiedXpRoutes: FastifyPluginAsync<RouteDeps> = async (server, { db, config, clock, settings }) => {
   const live = config.CHAT_ENABLED && config.DILIGENCE_ENABLED;
-  const limits = { rateLimit: { max: config.FRIEND_INVITE_RATE_LIMIT_PER_MINUTE, timeWindow: '1 minute' } };
+  const limits = { rateLimit: { max: async () => (await settings.read()).effective.FRIEND_INVITE_RATE_LIMIT_PER_MINUTE, timeWindow: '1 minute' } };
   server.addHook('onRequest', async (_req, reply) => { reply.header('Cache-Control', 'private, no-store'); });
   // Cho chủ dữ liệu rút chia sẻ cả khi tạm tắt ghi nhận, không mở tính XP.
   server.get('/diligence/xp', async req =>
