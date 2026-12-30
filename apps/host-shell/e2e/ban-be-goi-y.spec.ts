@@ -97,7 +97,7 @@ test('kết bạn: lời mời đến và người có thể quen', async ({ bro
     await hoa.page.setViewportSize({ width: 320, height: 640 });
     expect(await fits(hoa.page), 'không tràn ngang ở 320 px').toBe(true);
     await shot(hoa.page, '7-them-ban-320');
-    await hoa.page.getByLabel('Tên bạn bè hoặc mã mời').scrollIntoViewIfNeeded();
+    await hoa.page.getByLabel('Tìm bạn', { exact: true }).scrollIntoViewIfNeeded();
     await shot(hoa.page, '8-tim-bang-ten-hoac-ma-320');
 
     await suggestions.getByRole('button', { name: 'Bỏ gợi ý Hoa' }).click();
@@ -108,7 +108,7 @@ test('kết bạn: lời mời đến và người có thể quen', async ({ bro
     await expect(nam.page.getByRole('region', { name: 'Bạn và Lan' })).toBeVisible();
 
     await page.goto('/ban-be/tim');
-    await expect(page.getByLabel('Tên bạn bè hoặc mã mời')).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByLabel('Tìm bạn', { exact: true })).toBeVisible({ timeout: 15_000 });
     await expect(page.getByText(/Chưa có ai để gợi ý/), 'đã mời và đã bỏ thì không gợi ý lại').toBeVisible();
 
     // Lan đã bỏ Hoa thì Hoa cũng không còn thấy Lan; công tắc riêng tư nằm cùng màn
