@@ -76,17 +76,14 @@ Riêng `apps/mobile` không nằm trong workspace pnpm: nó dùng **npm** và `p
 
 ---
 
-## 👥 2. Phân Công Thành Viên & Màn Hình Phụ Trách
+## 👥 2. Phân Công Thành Viên
 
-> Bảng dưới là **phân công ban đầu theo TDD** (5 vai M1–M5). Nhóm hiện có 4 người.
-
-| Thành viên | Vai trò chính | Màn hình MVP phụ trách |
-| :--- | :--- | :--- |
-| **M1** | Tech Lead & Core Backend | M1 (Chat SSE), M4 (Vision Backend), M7 (Roleplay), M12 (AI Preferences) |
-| **M2** | Backend AI & Knowledge Content | M3 (Xưng hô), M5 (Drill Gen), M6 (Phương ngữ), M8 (Câu ghép), M10 (Văn hóa) |
-| **M3** | Frontend Lead (Shell & Voice) | M1 (Chat Canvas), Host Shell, ghép MFE lúc build, SSE Streaming, UI Blocks |
-| **M4** | Frontend Logic (Practice & Learner)| M5 (Adaptive Drill), M8 (Sentence Builder), M9 (Dashboard), M11 (Onboarding) |
-| **M5** | DSP Audio & Visual FX | M2 (Pitch Visualizer F0/DTW), M4 (AR Camera), M6 (Dialect Audio Player) |
+| Thành viên | Vai trò |
+| :--- | :--- |
+| **Võ Phi Hùng** | **Tech Lead.** host-shell, gateway lõi (auth/db/sync/security), admin, landing, mobile (RN), hạ tầng/CI/docs, merge |
+| **Đỗ Hoàng Hiếu** | mfe-learner, mfe-path, mfe-practice, mfe-social, packages/exercises, onboarding/đăng nhập/bạn bè/lộ trình |
+| **Trịnh Ngọc Ánh** | mfe-conversation, mfe-speech-lab, mfe-vision, packages/audio-dsp, chat/call/consent/A1–A3 |
+| **Huỳnh Anh Quốc** | packages/content, mfe-knowledge |
 
 ---
 
