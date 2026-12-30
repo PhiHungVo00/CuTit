@@ -123,6 +123,12 @@ function androidNode(id, label = '') {
 async function tapAndroid(id, label, scroll = false) {
   let swipes = 0;
   const node = await waitFor(() => {
+    // Hướng dẫn chiếu sáng hiện lần đầu ở mỗi màn và che thao tác: bỏ qua rồi tìm tiếp.
+    const skip = androidNode('tour-skip')?.bounds?.match(/^\[(\d+),(\d+)\]\[(\d+),(\d+)\]$/)?.slice(1).map(Number);
+    if (skip) {
+      adb('shell', 'input', 'tap', String((skip[0] + skip[2]) >> 1), String((skip[1] + skip[3]) >> 1));
+      return undefined;
+    }
     const target = androidNode(id, label);
     if (!scroll) return target;
     // Mục cần bấm nằm cuối trang Hồ sơ: cuộn tới khi nút nằm trọn phía trên thanh tab.
