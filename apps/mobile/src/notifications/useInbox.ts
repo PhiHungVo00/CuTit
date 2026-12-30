@@ -84,10 +84,15 @@ export function useInbox(refreshKey?: string): InboxState {
         setInbox({ items: [], status: 'ready' });
         return;
       }
-      const items = await cachedInbox(userId).catch(() => null);
+      let offline = false;
+      const items = await cachedInbox(userId).catch((err: unknown) => {
+        const kind = (err as { kind?: string } | null)?.kind;
+        offline = kind === 'offline' || kind === 'timeout';
+        return null;
+      });
       if (!alive || op.signal.aborted) return;
       if (!items) {
-        setInbox({ userId, items: [], status: 'error' });
+        setInbox({ userId, items: [], status: offline ? 'offline' : 'error' });
         return;
       }
       const afterInfo = await session.info().catch(() => null);
