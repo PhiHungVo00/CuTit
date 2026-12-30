@@ -84,7 +84,7 @@ describe('Hướng dẫn cho người học', () => {
     learnerStore.getState().setPreferences({ uiLanguage: 'en' });
     show();
     search('vietnamese reference');
-    const link = screen.getByRole('link', { name: 'Forms of address', exact: true });
+    const link = screen.getByRole('link', { name: 'Forms of address' });
     expect(link.getAttribute('href')).toBe('/xung-ho');
     expect(link.parentElement?.querySelectorAll('ol li')).toHaveLength(0);
     expect(document.querySelectorAll('.guide-inset ol li').length).toBeGreaterThan(0);
