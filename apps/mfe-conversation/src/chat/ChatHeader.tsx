@@ -5,7 +5,7 @@ import { CU_CAST } from '@vietlearning/ui/cu';
 import { useT } from '../i18n';
 import { HistoryIcon, VideoIcon } from './icons';
 
-export function useTutorCall(ensureConsent: (cap: 'voice' | 'camera') => Promise<boolean>) {
+function useTutorCall(ensureConsent: (cap: 'voice' | 'camera') => Promise<boolean>) {
   const navigate = useNavigate();
   return async (video: 0 | 1) => {
     if (await ensureConsent(video ? 'camera' : 'voice')) navigate(`/goi-thoai?video=${video}`);
@@ -49,13 +49,13 @@ export function ChatHeader({
         {noVideo && <p className="low">{t('noPhotoLeft')}</p>}
       </div>
       <div className="chat-tools">
-        <button type="button" className="chat-btn icon" aria-label={t('voiceCall')} title={t('voiceCall')} onClick={() => void call(0)}>
+        <button type="button" className="chat-btn" aria-label={t('voiceCall')} title={t('voiceCall')} onClick={() => void call(0)}>
           <Icon name="goi" size={22} />
         </button>
-        <button type="button" className="chat-btn icon" aria-label={t('videoCall')} title={t('videoCall')} disabled={noVideo} onClick={() => void call(1)}>
+        <button type="button" className="chat-btn" aria-label={t('videoCall')} title={t('videoCall')} disabled={noVideo} onClick={() => void call(1)}>
           <VideoIcon />
         </button>
-        <button type="button" className="chat-btn icon" aria-label={t('openHistory')} title={t('openHistory')} onClick={onHistory}>
+        <button type="button" className="chat-btn" aria-label={t('openHistory')} title={t('openHistory')} onClick={onHistory}>
           <HistoryIcon />
         </button>
       </div>

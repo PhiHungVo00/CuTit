@@ -669,9 +669,9 @@ test('owner xem snapshot, xác nhận khóa chat và thấy nhật ký xử lý'
   await enrollStaff(page, MODERATOR);
   await expect(page.getByText(/vai trò Chủ app/)).toBeVisible();
   await page.getByRole('button', { name: 'Báo cáo chat' }).click();
-  await expect(page.getByRole('heading', { name: 'Báo cáo tin nhắn' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Báo cáo an toàn' })).toBeVisible();
   await expect(page.getByText('1 báo cáo chưa xử lý')).toBeVisible();
-  await page.getByRole('button', { name: /Mới Quấy rối/ }).click();
+  await page.getByRole('button', { name: /Mới Tin nhắn Quấy rối/ }).click();
   const detail = page.getByRole('article', { name: 'Chi tiết báo cáo' });
   await expect(detail.getByText('Đang xem', { exact: true })).toBeVisible();
   const target = detail.getByRole('listitem').filter({ hasText: 'tin bị báo' });
@@ -749,7 +749,7 @@ test('owner xem snapshot, xác nhận khóa chat và thấy nhật ký xử lý'
   await page.reload();
   await page.getByRole('button', { name: 'Báo cáo chat' }).click();
   await expect(page.getByText('0 báo cáo chưa xử lý')).toBeVisible();
-  await page.getByRole('button', { name: /Đã xử lý Quấy rối/ }).click();
+  await page.getByRole('button', { name: /Đã xử lý Tin nhắn Quấy rối/ }).click();
   await expect(detail.getByText('Báo cáo đã đóng: Khóa chat.')).toBeVisible();
   await closeCase(page);
   await page.getByRole('button', { name: 'Nhật ký quản trị' }).click();

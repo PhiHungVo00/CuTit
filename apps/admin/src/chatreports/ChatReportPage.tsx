@@ -2,23 +2,35 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Button } from '@vietlearning/ui';
 import type { AdminClient } from '@vietlearning/api-client/admin';
 import type { AdminChatReportDetail, ChatReportQueueItem, ChatReportSnapshotItem, StaffRoleValue } from '@vietlearning/contracts/api';
-import { useI18n } from '../i18n.js';
+import { useI18n, type T } from '../i18n.js';
 import { CaseDialog } from '../ops.js';
 import { errorText } from '../session.js';
 
 type Status = ChatReportQueueItem['status'];
+type TargetType = NonNullable<ChatReportQueueItem['targetType']>;
 const STATUSES: Status[] = ['open', 'reviewing', 'actioned', 'dismissed'];
+const TARGET_TYPES: TargetType[] = ['message', 'profile', 'group', 'call'];
 const DAY = 86_400_000;
 /** thời hạn khóa: số ngày, null = vĩnh viễn (BUỘC chọn rõ, có xác nhận) */
 const DURATIONS: Array<number | null> = [1, 7, 30, null];
 
+function queueSummaryText(t: T, item: ChatReportQueueItem): string {
+  const target = item.targetType ?? 'message';
+  if (target === 'profile') return item.targetField ? `${t('chatTarget_profile')} · ${t(`chatField_${item.targetField}`)}` : t('chatMetaProfile');
+  if (target === 'group') return t('chatMetaGroup');
+  if (target === 'call') return t('chatMetaCall');
+  return t('chatCounts', { m: item.messageCount, f: item.fileCount });
+}
+
 /**
- * Hàng chờ báo cáo chat: danh sách + chi tiết. Chủ app CHỈ thấy snapshot (≤ 30 tin chụp lúc báo cáo), không có chỗ duyệt cuộc trò chuyện.
- * Nội dung tin là văn bản thuần; ảnh/giọng nói lấy bằng URL ký 5 phút (mỗi lần xin ghi một dòng nhật ký).
+ * Hàng chờ báo cáo an toàn: tin nhắn, hồ sơ, nhóm chat và cuộc gọi. Chủ app CHỈ thấy snapshot trong báo cáo (≤ 30 tin
+ * chụp lúc báo cáo hoặc thông tin công khai của đối tượng), không có chỗ duyệt cuộc trò chuyện hay dữ liệu riêng khác.
+ * Nội dung là văn bản thuần; ảnh/giọng nói lấy bằng URL ký 5 phút (mỗi lần xin ghi một dòng nhật ký).
  */
 export function ChatReportPage({ client, roles }: { client: AdminClient; roles: readonly StaffRoleValue[] }) {
   const { t } = useI18n();
   const [status, setStatus] = useState<Status | ''>('');
+  const [targetType, setTargetType] = useState<TargetType | ''>('');
   const [items, setItems] = useState<ChatReportQueueItem[]>([]);
   const [cursor, setCursor] = useState<string | null>(null);
   const [pending, setPending] = useState<number | null>(null);
@@ -35,7 +47,7 @@ export function ChatReportPage({ client, roles }: { client: AdminClient; roles: 
       setLoading(true);
       setError(null);
       try {
-        const r = await client.chatQueue({ status: status || undefined, cursor: after ?? undefined });
+        const r = await client.chatQueue({ status: status || undefined, targetType: targetType || undefined, cursor: after ?? undefined });
         if (mine !== seq.current) return;
         setItems((prev) => (after ? [...prev, ...r.items.filter((i) => !prev.some((p) => p.id === i.id))] : r.items));
         setCursor(r.nextCursor);
@@ -46,7 +58,7 @@ export function ChatReportPage({ client, roles }: { client: AdminClient; roles: 
         if (mine === seq.current) setLoading(false);
       }
     },
-    [client, status]
+    [client, status, targetType]
   );
   useEffect(() => {
     setItems([]);
@@ -73,6 +85,15 @@ export function ChatReportPage({ client, roles }: { client: AdminClient; roles: 
             ))}
           </select>
         </label>
+        <label>
+          {t('chatTargetFilter')}
+          <select value={targetType} onChange={(e) => setTargetType(e.target.value as TargetType | '')}>
+            <option value="">{t('all')}</option>
+            {TARGET_TYPES.map((k) => (
+              <option key={k} value={k}>{t(`chatTarget_${k}`)}</option>
+            ))}
+          </select>
+        </label>
         {error ? (
           <p role="alert" className="error">
             {error} <button type="button" className="linklike" onClick={() => void load(null)}>{t('retry')}</button>
@@ -85,10 +106,11 @@ export function ChatReportPage({ client, roles }: { client: AdminClient; roles: 
               <button type="button" className="item" aria-current={selected === i.id ? 'true' : undefined} onClick={() => setSelected(i.id)}>
                 <span className="row gap">
                   <span className={`chip st-${i.status === 'open' ? 'received' : i.status === 'reviewing' ? 'in_progress' : 'done'}`}>{t(`chatStatus_${i.status}`)}</span>{' '}
+                  <span className="chip">{t(`chatTarget_${i.targetType ?? 'message'}`)}</span>{' '}
                   <strong className="excerpt">{t(`reason_${i.reason}`)}</strong>
                 </span>
                 <span className="muted small">
-                  {t('chatCounts', { m: i.messageCount, f: i.fileCount })} · {new Date(i.createdAt).toLocaleString()}
+                  {queueSummaryText(t, i)} · {new Date(i.createdAt).toLocaleString()}
                 </span>
               </button>
             </li>
@@ -141,20 +163,29 @@ function ReportDetail({ client, id, canAct, onChanged }: { client: AdminClient; 
       <p className="eyebrow">{t('panelChatEyebrow')}</p>
       <h2 id="chatd-h">{t('chatDetailTitle')}</h2>
       <p className="row gap">
+        <span className="chip">{t(`chatTarget_${detail.targetType ?? 'message'}`)}</span>
+        {detail.targetField ? <span className="chip">{t(`chatField_${detail.targetField}`)}</span> : null}
         <span className="chip">{t(`reason_${detail.reason}`)}</span>
         <span className="chip">{t(`chatStatus_${detail.status}`)}</span>
         {detail.reportedRestricted ? <span className="chip st-warn">{t('chatRestrictedNow')}</span> : null}
         <span className="muted small">
-          {t('chatReporter', { id: detail.reporterIdShort ?? '—' })} · {t('chatReported', { id: detail.reportedUserIdShort ?? '—' })} · {new Date(detail.createdAt).toLocaleString()}
+          {t('chatReporter')}: {detail.reporterIdShort ?? '—'} · {t('chatReported')}: {detail.reportedUserIdShort ?? '—'} · {new Date(detail.createdAt).toLocaleString()}
         </span>
       </p>
       {detail.note ? <p className="body-text">{detail.note}</p> : null}
-      <h3>{t('chatSnapshot')}</h3>
-      <ol className="timeline">
-        {detail.snapshot.map((m) => (
-          <SnapshotRow key={m.seq} client={client} reportId={detail.id} m={m} />
-        ))}
-      </ol>
+      {detail.targetInfo ? <TargetInfoBlock detail={detail} /> : null}
+      {(detail.targetType ?? 'message') === 'message' || detail.snapshot.length > 0 ? (
+        <>
+          <h3>{t('chatSnapshot')}</h3>
+          <ol className="timeline">
+            {detail.snapshot.map((m) => (
+              <SnapshotRow key={m.seq} client={client} reportId={detail.id} m={m} />
+            ))}
+          </ol>
+        </>
+      ) : (
+        <p className="muted small">{t('chatNoSnapshot')}</p>
+      )}
       <ResolveForm
         client={client}
         detail={detail}
@@ -165,6 +196,39 @@ function ReportDetail({ client, id, canAct, onChanged }: { client: AdminClient; 
         }}
       />
     </article>
+  );
+}
+
+function TargetInfoBlock({ detail }: { detail: AdminChatReportDetail }) {
+  const { t } = useI18n();
+  const info = detail.targetInfo;
+  if (!info) return null;
+  return (
+    <section aria-labelledby="chat-ti-h">
+      <h3 id="chat-ti-h">{t('chatTargetInfoTitle')}</h3>
+      {info.kind === 'profile' ? (
+        <dl className="muted small">
+          {info.displayName ? (<><dt>{t('chatInfoDisplayName')}</dt><dd>{info.displayName}</dd></>) : null}
+          {info.handle ? (<><dt>{t('chatInfoHandle')}</dt><dd>@{info.handle}</dd></>) : null}
+          <dt>{t('chatField_photo')}</dt>
+          <dd>{info.hasAvatar ? t('chatInfoHasAvatar') : t('chatInfoNoAvatar')}</dd>
+        </dl>
+      ) : info.kind === 'group' ? (
+        <dl className="muted small">
+          <dt>{t('chatInfoGroupTitle')}</dt><dd>{info.title ?? '—'}</dd>
+          <dt>{t('chatInfoGroupMembers')}</dt><dd>{info.memberCount}</dd>
+        </dl>
+      ) : (
+        <dl className="muted small">
+          {detail.callIdShort ? (<><dt>{t('chatInfoCallId')}</dt><dd>{detail.callIdShort}</dd></>) : null}
+          <dt>{t('chatInfoCallKind')}</dt><dd>{info.callKind === 'video' ? t('chatInfoCallVideo') : t('chatInfoCallVoice')}</dd>
+          <dt>{t('chatInfoCallTime')}</dt><dd>{new Date(info.startedAt).toLocaleString()}</dd>
+          {info.endedAt ? (<><dt>{t('chatInfoCallEnd')}</dt><dd>{new Date(info.endedAt).toLocaleString()}</dd></>) : null}
+          {info.endReason ? (<><dt>{t('chatInfoCallEndReason')}</dt><dd>{info.endReason}</dd></>) : null}
+          <dt>{t('chatInfoCallParticipants')}</dt><dd>{info.participantCount}</dd>
+        </dl>
+      )}
+    </section>
   );
 }
 
@@ -245,13 +309,15 @@ function ResolveForm({ client, detail, canAct, onDone }: { client: AdminClient; 
   }
 
   if (closed) return <p className="muted">{t('chatClosed', { action: detail.action ? t(`chatAction_${detail.action}`) : '—' })}</p>;
+  const hasReportedUser = Boolean(detail.reportedUserIdShort);
   const durationLabel = days === null ? t('chatForever') : t('chatDays', { n: days });
   return (
     <div className="status-form">
       {!canAct ? <p className="muted">{t('readOnly')}</p> : null}
+      {!hasReportedUser ? <p className="muted small">{t('chatNoTargetUser')}</p> : null}
       <label>
         {t('chatRestrictFor')}
-        <select value={days === null ? 'x' : String(days)} onChange={(e) => (setDays(e.target.value === 'x' ? null : Number(e.target.value)), setConfirming(false))} disabled={!canAct || busy}>
+        <select value={days === null ? 'x' : String(days)} onChange={(e) => (setDays(e.target.value === 'x' ? null : Number(e.target.value)), setConfirming(false))} disabled={!canAct || busy || !hasReportedUser}>
           {DURATIONS.map((d) => (
             <option key={String(d)} value={d === null ? 'x' : String(d)}>{d === null ? t('chatForever') : t('chatDays', { n: d })}</option>
           ))}
@@ -259,7 +325,7 @@ function ResolveForm({ client, detail, canAct, onDone }: { client: AdminClient; 
       </label>
       <label>
         {t('chatReasonNote')}
-        <input value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} disabled={!canAct || busy} />
+        <input value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} disabled={!canAct || busy || !hasReportedUser} />
       </label>
       {error ? <p role="alert" className="error">{error}</p> : null}
       {confirming ? (
@@ -271,8 +337,8 @@ function ResolveForm({ client, detail, canAct, onDone }: { client: AdminClient; 
       ) : (
         <p className="row gap">
           <Button disabled={!canAct || busy} onClick={() => void run('dismiss')}>{t('chatDismiss')}</Button>
-          <Button disabled={!canAct || busy} onClick={() => void run('warn')}>{t('chatWarn')}</Button>
-          <Button disabled={!canAct || busy || !detail.reportedUserIdShort} onClick={() => setConfirming(true)}>{t('chatRestrict')}</Button>
+          <Button disabled={!canAct || busy || ((detail.targetType ?? 'message') !== 'message' && !hasReportedUser)} onClick={() => void run('warn')}>{t('chatWarn')}</Button>
+          <Button disabled={!canAct || busy || !hasReportedUser} onClick={() => setConfirming(true)}>{t('chatRestrict')}</Button>
         </p>
       )}
     </div>
