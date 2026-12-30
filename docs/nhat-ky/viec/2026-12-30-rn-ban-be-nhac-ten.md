@@ -53,3 +53,12 @@
 ## Dọn dẹp
 
 - Đã dừng emulator `emulator-5554`, gateway cô lập cổng `4030` và `vite preview` cổng `5173`.
+
+## Bổ sung 30/12/2026 — Sửa `@handle` Hồ sơ & xác minh `Thử thách từ vựng` / `Sự kiện nhóm`
+
+- **Người thực hiện:** Phiên Antigravity (Gemini Helium High).
+- **1. Hồ sơ (`apps/mobile/src/profile/ProfileScreen.tsx`):** Trước đây dòng dưới tên người học với tài khoản (`kind === 'account'`) luôn hiện `t('group.tai-khoan')` ("Tài khoản"). Đã thêm gọi `GET /v1/chat/settings` (`SocialMeSchema` từ `@vietlearning/contracts/api/chat-social`, gắn `getUserToken` theo chủ phiên và `signal`, xóa khi đổi người dùng/đăng xuất/khách) để hiện `@${handle}` giống web (`AvatarEditor.tsx` + `profileIdentity.ts`), ẩn nếu chưa có `handle`, giữ nguyên `profileGuest` cho khách. Đã thêm test trong `apps/mobile/__tests__/profileHeaderParity.test.tsx` (kiểm `@handle`, hủy request & xóa khi đổi tài khoản, ẩn khi `handle: null`, không gọi API cho khách).
+- **2. Trang Bạn bè (`Thử thách từ vựng` vs `Sự kiện nhóm`) — KHÔNG sửa mã:**
+  - Thứ tự và điều kiện hiển thị giữa web và RN **giống nhau**: `FriendActivities.tsx` ở cả hai đều đặt `PrivateEventsPanel` ("Sự kiện nhóm") trước `ChallengePanel` ("Thử thách từ vựng", khi `friends.length > 0`), và `PrivateEventsPanel.tsx` ở cả hai đều trả `null` khi `!failed && !events.length`.
+  - Khác nhau do **cơ chế cờ cấu hình** (và dữ liệu fixture lúc chụp): web đọc cờ build-time `VITE_PRIVATE_EVENTS_ENABLED` / `VITE_FRIEND_CHALLENGES_ENABLED` (`apps/mfe-learner/src/friends/FriendActivities.tsx`, `FriendsPanel.tsx`); còn RN dò trực tiếp Gateway qua `loadFriendActivityFlags()` (`apps/mobile/src/friends/friendsApi.ts`) nên khi Gateway bật `PRIVATE_EVENTS_ENABLED=true` và có sự kiện `Chung sức ôn từ` thì app hiện `Sự kiện nhóm` trước. (Trong ảnh `01-danh-sach-ban-be.png`, app có `1/60 phút` + sự kiện `Chung sức ôn từ`, còn web có `0/60 phút`.)
+- **Kiểm tra:** Chạy `npm ci` (do thiếu `apps/mobile/node_modules`), `npx tsc --noEmit -p .` sạch (exit 0), `npx jest` lần đầu pass 62/63 (731 passed, 5 skipped; `speakAutoEndpoint.test.tsx` timeout 5000 ms do tải CPU song song), chạy lại `npx jest __tests__/speakAutoEndpoint.test.tsx` pass 21/21 (1 skipped, 2.05s). Chưa dựng APK/emulator, không commit/push.

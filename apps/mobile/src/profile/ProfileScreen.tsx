@@ -16,6 +16,7 @@ import {
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { request } from '@vietlearning/api-client';
 import { FriendsResponseSchema } from '@vietlearning/contracts/api';
+import { SocialMeSchema } from '@vietlearning/contracts/api/chat-social';
 import { session, type AuthUser } from '../auth/session';
 import { settingsMessages } from '../i18n/messages';
 import { settingsFullMessages } from '../i18n/learner';
@@ -100,6 +101,7 @@ export function ProfileScreen({ onOpen, onOpenRoute }: ProfileScreenProps) {
   const learning = useLearningState();
   const [user, setUser] = useState<AuthUser | null>(null);
   const [displayName, setDisplayName] = useState<string | null>(null);
+  const [handle, setHandle] = useState<string | null>(null);
   const [avatar, setAvatar] = useState<string>();
   const [editOpen, setEditOpen] = useState(false);
   const [qaOpen, setQaOpen] = useState(false);
@@ -129,6 +131,7 @@ export function ProfileScreen({ onOpen, onOpenRoute }: ProfileScreenProps) {
           setUser(info);
           if (!info) {
             setDisplayName(null);
+            setHandle(null);
             setAvatar(undefined);
             return;
           }
@@ -137,8 +140,13 @@ export function ProfileScreen({ onOpen, onOpenRoute }: ProfileScreenProps) {
             getToken: rejected => session.getUserToken(info, rejected),
           }).then(profile => { if (active && !signal.aborted) setDisplayName(profile.displayName); }).catch(() => undefined);
           if (info.kind === 'account') {
+            void request('/v1/chat/settings', {
+              schema: SocialMeSchema, signal,
+              getToken: rejected => session.getUserToken(info, rejected),
+            }).then(social => { if (active && !signal.aborted) setHandle(social.handle ?? null); }).catch(() => undefined);
             void ownAvatar(info, signal).then(image => { if (active && !signal.aborted) setAvatar(image); }).catch(() => undefined);
           } else {
+            setHandle(null);
             setAvatar(undefined);
           }
         })
@@ -147,6 +155,7 @@ export function ProfileScreen({ onOpen, onOpenRoute }: ProfileScreenProps) {
     loadProfile();
     const offUser = session.onUserChange(() => {
       setDisplayName(null);
+      setHandle(null);
       setAvatar(undefined);
       loadProfile();
     });
@@ -251,9 +260,11 @@ export function ProfileScreen({ onOpen, onOpenRoute }: ProfileScreenProps) {
 
             <View style={styles.identityText}>
               <Text style={styles.profileName}>{displayName ?? t('passportName')}</Text>
-              <Text style={styles.profileStatus}>
-                {isGuest ? t('profileGuest') : t('group.tai-khoan')}
-              </Text>
+              {isGuest ? (
+                <Text style={styles.profileStatus}>{t('profileGuest')}</Text>
+              ) : handle ? (
+                <Text testID="profile-handle" style={styles.profileStatus}>{`@${handle}`}</Text>
+              ) : null}
             </View>
 
             <View style={[styles.meadowWrap, { width: meadowWidth, height: meadowWidth * .82 }]} pointerEvents="none">
