@@ -22,6 +22,7 @@ import {
   View,
 } from 'react-native';
 import { usePcmRecorder, type PcmResult } from '../record/usePcmRecorder';
+import { useRecordLevel } from '../record/useRecordLevel';
 import { analyzeRecording } from '../record/analyzeRecording';
 import { exerciseMessages } from '../i18n/lesson';
 import { useUiLanguage } from '../i18n';
@@ -543,6 +544,7 @@ export function ToneExerciseView({
   const tone = getTone(item.tone);
   const recorder = usePcmRecorder({ discardAfterUse: true });
   const recording = recorder.state === 'recording';
+  const level = useRecordLevel(recording);
 
   const [analysis, setAnalysis] = useState<ToneAnalysisResult | null>(null);
   const [analysisError, setAnalysisError] = useState(false);
@@ -618,6 +620,7 @@ export function ToneExerciseView({
         testID="lesson-tone-mic"
         label={t(recording ? 'stopRec' : 'startRec')}
         recording={recording}
+        level={level}
         disabled={busy || Boolean(result)}
         status={statusText}
         onPress={() => {
@@ -657,9 +660,10 @@ export function ToneExerciseView({
 }
 
 /** Nút micro tròn và dòng trạng thái, khớp `.mic-box` của web. */
-function MicBox({ testID, statusID, label, recording, disabled, status, onPress }: {
-  testID: string; statusID?: string; label: string; recording: boolean; disabled: boolean; status: string; onPress(): void;
+function MicBox({ testID, statusID, label, recording, level = 0, disabled, status, onPress }: {
+  testID: string; statusID?: string; label: string; recording: boolean; level?: number; disabled: boolean; status: string; onPress(): void;
 }) {
+  const clamped = Math.min(1, Math.max(0, Number.isFinite(level) ? level : 0));
   return (
     <View style={styles.micBox}>
       <Pressable
@@ -677,6 +681,20 @@ function MicBox({ testID, statusID, label, recording, disabled, status, onPress 
         ]}
       >
         <View style={[styles.micBtn, recording && styles.micBtnRecording]}>
+          {recording ? (
+            <View
+              testID={`${testID}-ring`}
+              pointerEvents="none"
+              accessible={false}
+              style={[
+                styles.micRing,
+                {
+                  transform: [{ scale: 1 + clamped * 0.35 }],
+                  opacity: 0.35 + clamped * 0.5,
+                },
+              ]}
+            />
+          ) : null}
           <Text style={styles.micIcon}>{recording ? '⏹️' : '🎙️'}</Text>
         </View>
       </Pressable>
@@ -1236,6 +1254,7 @@ function SpeakQuestion({ item, pack, retryAtEnd, onDone, onSkip, xpSpeak }: Spea
   const onDoneRef = useRef(onDone);
   onDoneRef.current = onDone;
   const recording = recorder.state === 'recording';
+  const level = useRecordLevel(recording);
   // Event handlers from a previous render must not operate a later recording.
   const renderEpoch = epoch.current;
   const controlsBusy = () => !mounted.current || epoch.current !== renderEpoch ||
@@ -1506,6 +1525,7 @@ function SpeakQuestion({ item, pack, retryAtEnd, onDone, onSkip, xpSpeak }: Spea
           statusID="lesson-speak-status"
           label={t(recording ? 'speakStop' : 'speakRecord')}
           recording={recording}
+          level={level}
           disabled={sending || starting}
           status={sending ? t('speak.sending') : starting ? t('status.starting')
             : recording ? t('speak.recording', { s: 8 }) : t('speak.idle')}
@@ -1954,6 +1974,16 @@ const styles = StyleSheet.create({
   },
   micBtnRecording: {
     backgroundColor: theme.colors.dangerInk,
+  },
+  micRing: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    borderRadius: 32,
+    borderWidth: 4,
+    borderColor: theme.colors.danger,
   },
   micIcon: {
     fontSize: 24,

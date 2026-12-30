@@ -25,6 +25,7 @@ import {
 } from '@vietlearning/contracts/a8';
 import Svg, { Path } from 'react-native-svg';
 import { theme } from '../theme';
+import { tourTarget, useTourScroll } from '../shell/tourTargets';
 import { practiceMessages } from '../i18n/lesson';
 import { useUiLanguage } from '../i18n';
 import { MoreBackButton, MoreZoneHeader } from './MoreParts';
@@ -160,7 +161,7 @@ function SentenceExercise({
       <Text style={styles.eyebrow}>
         {t('levelTag', { topic: lang === 'en' ? TOPIC_EN[item.topic] ?? item.topic : item.topic, level: item.level }).toUpperCase()}
       </Text>
-      <Text style={styles.question}>{item.translation}</Text>
+      <Text ref={tourTarget('sentence-prompt')} style={styles.question}>{item.translation}</Text>
       {!item.reviewed && <Text style={styles.eyebrow}>{t('unreviewed')}</Text>}
 
       {/* Khối lời nhắn Bà Năm (.encounter) */}
@@ -189,6 +190,8 @@ function SentenceExercise({
         </Text>
       </View>
       <View
+        ref={tourTarget('sentence-build')}
+        collapsable={false}
         accessibilityLabel={t('yourSentence')}
         style={styles.phraseTray}
       >
@@ -227,7 +230,7 @@ function SentenceExercise({
 
       {/* Kho từ để ghép */}
       <Text style={styles.bankLabel}>{t('wordBank')}</Text>
-      <View accessibilityLabel={t('wordBank')} style={styles.bankRow}>
+      <View ref={tourTarget('sentence-words')} collapsable={false} accessibilityLabel={t('wordBank')} style={styles.bankRow}>
         {pool.map(tokIdx => {
           const used = placed.includes(tokIdx);
           return (
@@ -378,6 +381,7 @@ export function buildSentenceQueue(learning: LearningState, items = getSentenceI
 
 export function SentenceSubScreen({ onBack }: SubRouteProps) {
   const t = practiceMessages.useT();
+  const tourScroll = useTourScroll(['sentence-prompt', 'sentence-words', 'sentence-build']);
   const language = useUiLanguage();
   const ready = useLearningReady();
   const level = useLearningState().onboarding?.level;
@@ -390,6 +394,9 @@ export function SentenceSubScreen({ onBack }: SubRouteProps) {
 
   return (
     <ScrollView
+      ref={tourScroll.scrollRef}
+      onScroll={tourScroll.onScroll}
+      scrollEventThrottle={32}
       testID="sentence-scroll"
       style={styles.scroll}
       contentContainerStyle={styles.content}
