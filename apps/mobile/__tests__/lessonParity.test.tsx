@@ -309,6 +309,7 @@ describe('AssembleExerciseView', () => {
     act(() => playBtn.props.onPress());
     expect(mockPlaySample).toHaveBeenCalledWith(baseAssemble.text, {
       pack: undefined,
+      onUnavailable: expect.any(Function),
     });
 
     const skipBtn = tree.root.findByProps({

@@ -10,6 +10,10 @@ import { useEffect, useState, useSyncExternalStore } from 'react';
 import type { Dialect } from '../audio/playSample';
 import { getCourse, isIntroUnit, TONES, type ToneId } from './contentData';
 import type { SessionState } from './lessonSession';
+import { queueXpArrival } from './xpArrival';
+
+const sumXp = (xpByDay: Record<string, number>) =>
+  Object.values(xpByDay).reduce((sum, v) => sum + v, 0);
 
 const STORAGE_KEY = 'cutit_rn_learning_v1';
 const MAX_MISTAKES = 30;
@@ -742,6 +746,7 @@ export function finishTestOut(unitId: string, passed: boolean, now = new Date())
         testedOut: { ...state.testedOut, [unitId]: at },
         xpByDay: { ...state.xpByDay, [today]: (state.xpByDay[today] ?? 0) + xp },
       };
+      queueXpArrival(xp, sumXp(state.xpByDay));
     } else {
       state = { ...state, drafts };
     }
@@ -927,6 +932,7 @@ export function completeLesson(
         [today]: (state.xpByDay[today] ?? 0) + xp,
       },
     };
+    queueXpArrival(xp, sumXp(state.xpByDay));
     return freezeEarned;
   };
   if (!hydrated) {
@@ -949,6 +955,21 @@ export function completeLesson(
   emit();
   persist();
   return { xp, freezeEarned };
+}
+
+export function recordAttempt(
+  skill: string,
+  correct: boolean,
+  score?: number,
+  now = new Date(),
+): void {
+  const at = now.toISOString();
+  runMutation(() => {
+    state = {
+      ...state,
+      attempts: [...state.attempts, { skill, itemRef: skill, correct, score, at }].slice(-MAX_ATTEMPTS),
+    };
+  });
 }
 
 export function recordMistake(key: string, now = new Date()): void {

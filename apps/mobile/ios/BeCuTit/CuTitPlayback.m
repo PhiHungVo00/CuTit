@@ -91,10 +91,16 @@ RCT_EXPORT_METHOD(play:(NSString *)url rate:(double)rate
 
 RCT_EXPORT_METHOD(speak:(NSString *)text rate:(double)rate
                   resolve:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject) {
+  [self speakWithLang:text rate:rate lang:@"vi-VN" resolve:resolve reject:reject];
+}
+
+RCT_EXPORT_METHOD(speakWithLang:(NSString *)text rate:(double)rate lang:(NSString *)lang
+                  resolve:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject) {
   [self start:resolve reject:reject];
-  AVSpeechSynthesisVoice *voice = [AVSpeechSynthesisVoice voiceWithLanguage:@"vi-VN"];
+  NSString *tag = [lang isEqualToString:@"en-US"] ? @"en-US" : @"vi-VN";
+  AVSpeechSynthesisVoice *voice = [AVSpeechSynthesisVoice voiceWithLanguage:tag];
   if (!voice) {
-    [self finish:@"no-vietnamese-voice"];
+    [self finish:[tag isEqualToString:@"vi-VN"] ? @"no-vietnamese-voice" : @"no-voice-available"];
     return;
   }
   if (!_speech) {

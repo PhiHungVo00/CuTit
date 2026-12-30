@@ -3,7 +3,7 @@ import { AppState, NativeEventEmitter, NativeModules } from 'react-native';
 import { request } from '@vietlearning/api-client';
 import { QuotaStatusSchema, type NewWord } from '@vietlearning/contracts/api/chat';
 import { acquireAudio } from '@vietlearning/shared/audio/focus';
-import { playSample, stopSample } from '../audio/playSample';
+import { getSpeechPreferences, playSample, stopSample } from '../audio/playSample';
 import { session } from '../auth/session';
 import { useConversation, type ChatImage } from '../chat/useConversation';
 import { callReducer, initialCall, type CameraOffReason } from './callMachine';
@@ -100,7 +100,10 @@ export function useTurnCall() {
     now.send(state.pendingText, failed ? { existing: failed } : { image });
     const filler = setTimeout(() => {
       const playback = NativeModules.CuTitPlayback as { speak?(text: string, rate: number): Promise<void> } | undefined;
-      void playback?.speak?.('ừm', 1)?.catch(() => undefined);
+      if (!playback?.speak) return;
+      void Promise.resolve(getSpeechPreferences?.())
+        .then(prefs => playback.speak?.('ừm', prefs?.speed ?? 1))
+        .catch(() => undefined);
     }, FILLER_DELAY_MS);
     return () => clearTimeout(filler);
   }, [state.phase, state.pendingText, state.retry]);

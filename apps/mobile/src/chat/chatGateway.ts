@@ -22,8 +22,10 @@ import {
 import { TranscribeResponseSchema } from '@vietlearning/contracts/api/endpoints';
 import { session, type AuthUser } from '../auth/session';
 import { getUiLanguage } from '../i18n';
-import { readDeviceSettings } from '../more/deviceSettings';
+import { getLearningState } from '../lesson/learningStore';
+import { getDeviceSettings, readDeviceSettings } from '../more/deviceSettings';
 import { getSpeechPreferences } from '../audio/playSample';
+import { flush } from '../sync/syncEngine';
 import { handleUpdateRequiredBody } from '../update/bridge';
 
 export type Done = Extract<ChatEvent, { type: 'done' }>;
@@ -47,6 +49,7 @@ export async function sendTurn(
     userText: string;
     history: ChatHistoryItem[];
     summary?: string;
+    scenarioId?: string;
     imageBase64?: string;
     uiAction?: UiAction;
     /** 'call' = gọi theo lượt: gia sư trả lời văn nói ngắn. */
@@ -56,11 +59,13 @@ export async function sendTurn(
   signal: AbortSignal,
 ): Promise<Done> {
   const [settings, speech] = await Promise.all([readDeviceSettings(), getSpeechPreferences()]);
+  const learnerLevel = Math.max(1, Math.min(6, getLearningState().onboarding?.level ?? 1));
   const parsed = VoiceTurnRequestSchema.safeParse({
     ...input,
     persona: settings.persona,
     correctionLevel: settings.correctionLevel,
-    dialect: speech.dialect,
+    targetDialect: speech.dialect,
+    learnerLevel,
     explanationLanguage: getUiLanguage(),
     // Cuộc gọi chỉ đọc lời, không hiện thẻ tương tác.
     ...(input.mode === 'call' ? {} : { supportedBlocks: AgentUIBlockType.options }),
@@ -237,12 +242,27 @@ export async function transcribe(path: string, signal: AbortSignal) {
     name: 'cu-tit.wav',
     type: 'audio/wav',
   });
-  // Phiên bản nội dung đồng ý trong màn thu âm, cùng bản web gửi.
-  body.append('voiceConsent', '4');
-  return request('/v1/speech/transcribe', {
-    body,
-    signal,
-    schema: TranscribeResponseSchema,
-    getToken: rejected => session.getUserToken(owner, rejected),
-  });
+  const consented = getDeviceSettings().voiceConsent === true;
+  if (consented) {
+    // Đồng ý cục bộ được đưa vào hàng đợi đồng bộ bất đồng bộ; phải flush trước khi gắn nhãn v4.
+    const synced = await flush();
+    if (!synced) {
+      throw new GatewayRequestError('offline', 'Chưa đồng bộ được quyền ghi âm', undefined, 'voice_consent_required');
+    }
+    body.append('voiceConsent', '4');
+  }
+  const sendRequest = () =>
+    request('/v1/speech/transcribe', {
+      body,
+      signal,
+      schema: TranscribeResponseSchema,
+      getToken: rejected => session.getUserToken(owner, rejected),
+    });
+  try {
+    return await sendRequest();
+  } catch (error) {
+    if (!consented || !(error instanceof GatewayRequestError) || error.code !== 'voice_consent_required') throw error;
+    if (!(await flush())) throw error;
+    return sendRequest();
+  }
 }

@@ -6,7 +6,8 @@ import { useUiLanguage } from '../i18n';
 import { theme } from '../theme';
 import { CuIcon } from '../ui/CuIcon';
 import { answerFeedback, celebrateFinish, currentStreak } from './answerFeedback';
-import { getCourse, testOutSupported } from './contentData';
+import { getSpeechPreferences, type Dialect } from '../audio/playSample';
+import { getCourse, isIntroUnit, packDialect, testOutSupported } from './contentData';
 import { BadgeNotice } from './BadgeNotice';
 import { EarnedMoment, isFirstXpOfDay } from './EarnedMoment';
 import { finishTestOut, loadLessonDraft, saveLessonDraft, useLearningState } from './learningStore';
@@ -36,7 +37,16 @@ export function TestOutScreen({ unitId, onBack, onOpen }: {
   const saveKey = 'kiem-tra:' + unitId;
   const { xpByDay } = useLearningState();
   const [phase, setPhase] = useState<Phase>({ kind: 'loading' });
+  const [attempt, setAttempt] = useState(0);
+  const [dialect, setDialect] = useState<Dialect>('north');
   const [heroSize, setHeroSize] = useState({ width: 0, height: 0 });
+  useEffect(() => {
+    let active = true;
+    void getSpeechPreferences().then(prefs => {
+      if (active) setDialect(prefs.dialect);
+    });
+    return () => { active = false; };
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -65,7 +75,8 @@ export function TestOutScreen({ unitId, onBack, onOpen }: {
   if (phase.kind === 'loading') return null;
   const unitTitle = lang === 'en' ? unit.titleEn : unit.title;
   if (phase.kind === 'run') {
-    return <SessionRunner refs={unit.testOut} seedKey={phase.draft?.legacySeedKey ?? saveKey} title={unitTitle} pack={unit.id}
+    const toneVoice = isIntroUnit(unit) ? packDialect(unit, dialect) : undefined;
+    return <SessionRunner key={attempt} refs={unit.testOut} toneVoice={toneVoice} seedKey={phase.draft?.legacySeedKey ?? `${unit.id}-test-${attempt}`} title={unitTitle} pack={unit.id}
       maxRetries={0} initialState={phase.draft} ranked={{ kind: 'test', target: unit.id }}
       onClose={onBack} onStateChange={draft => {
         if (!draft.done || draft.pending.length) saveLessonDraft(saveKey, draft);
@@ -129,7 +140,7 @@ export function TestOutScreen({ unitId, onBack, onOpen }: {
             <View style={[styles.stat, styles.divider]}><Text style={styles.label}>{t('testOutPass')}</Text><Text style={styles.value}>{PASS * 100}%</Text></View>
           </View>
           <Text style={styles.rules}>{t('testOutRules')}</Text>
-          <Action primary play label={t('testOutStart')} onPress={() => setPhase({ kind: 'run' })} />
+          <Action primary play label={t('testOutStart')} onPress={() => { setAttempt(a => a + 1); setPhase({ kind: 'run' }); }} />
           <Action label={t('backToPath')} onPress={onBack} />
         </View>
       </View>
@@ -157,7 +168,7 @@ export function TestOutScreen({ unitId, onBack, onOpen }: {
     {phase.kind === 'pending' && <Action primary label={t('pendingResume')} onPress={() => setPhase({ kind: 'run', draft: resumePending(phase.draft) })} />}
     {phase.kind === 'result' && phase.firstXpToday && phase.xp > 0 && <EarnedMoment />}
     {phase.kind === 'result' && phase.passed && <BadgeNotice />}
-    {phase.kind === 'result' && !phase.passed && <Action primary label={t('testOutAgain')} onPress={() => setPhase({ kind: 'run' })} />}
+    {phase.kind === 'result' && !phase.passed && <Action primary label={t('testOutAgain')} onPress={() => { setAttempt(a => a + 1); setPhase({ kind: 'run' }); }} />}
     <Action label={pending ? t('pendingLater') : t('backToPath')} onPress={onBack} />
   </ScrollView>;
 }

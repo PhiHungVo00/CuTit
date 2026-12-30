@@ -16,6 +16,8 @@ type Options = {
   pack?: string;
   slow?: boolean;
   baseRate?: number;
+  /** Ngôn ngữ đọc cho TTS (mặc định tiếng Việt). */
+  lang?: 'vi-VN' | 'en-US';
   /** Màn tự báo tại chỗ khi không phát được, thay cho hộp báo chung. */
   onUnavailable?: () => void;
 };
@@ -24,6 +26,7 @@ type Playback = {
   stop(): Promise<void>;
   play(url: string, rate: number): Promise<void>;
   speak(text: string, rate: number): Promise<void>;
+  speakWithLang?(text: string, rate: number, lang: string): Promise<void>;
 };
 
 const native = NativeModules.CuTitPlayback as Playback | undefined;
@@ -211,6 +214,11 @@ export async function playSample(input: string | readonly string[], options: Opt
         return native.play(`${base}/audio/${key}.wav`, speed).then(() => true, () => false);
       };
 
+      if (options.lang && options.lang !== 'vi-VN') {
+        if (!native.speakWithLang) throw new Error('lang-tts-unavailable');
+        await native.speakWithLang(text, speechRate, options.lang);
+        continue;
+      }
       // Bài học ưu tiên bản thu đúng miền trong unit, rồi gói chung đúng miền.
       // M6 có nhãn miền cụ thể nên không được phát giọng máy hoặc miền khác thay thế.
       if (options.pack && await playPack(options.pack, dialect, rate)) continue;

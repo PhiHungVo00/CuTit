@@ -6,6 +6,7 @@ const TEXT = {
   vi: {
     busy: 'Cu Tít đang bận, thử lại sau ít giây',
     quota: 'Hết lượt hôm nay, có lượt mới lúc 0 giờ',
+    quotaAt: 'Bạn đã dùng hết lượt trò chuyện AI hôm nay. Có lượt mới lúc {time}.',
     globalQuota: 'Hôm nay nhiều bạn học quá, Cu Tít nghỉ một chút',
     rate: 'Bạn gửi hơi nhanh. Chờ vài giây rồi thử lại nhé.',
     network: 'Không kết nối được máy chủ',
@@ -17,6 +18,7 @@ const TEXT = {
   en: {
     busy: 'Cu Tít is busy, try again in a few seconds',
     quota: 'No turns left today — new turns arrive at midnight',
+    quotaAt: 'You’ve used all of today’s AI conversation turns. New turns start at {time}.',
     globalQuota: 'So many learners today — Cu Tít is taking a short rest',
     rate: 'You’re sending a bit fast. Wait a few seconds and try again.',
     network: 'Can’t reach the server',
@@ -35,10 +37,15 @@ export function chatFailure(error: unknown): { text: string; retry: boolean } {
       return { text: serviceMessages.t('aiPaused'), retry: true };
     if (code === 'llm_busy') return { text: s.busy, retry: true };
     if (code === 'quota_exceeded' || (kind === 'quota' && !code)) {
-      return {
-        text: details?.scope === 'global' ? s.globalQuota : s.quota,
-        retry: false,
-      };
+      if (details?.scope === 'global') return { text: s.globalQuota, retry: false };
+      if (typeof details?.resetAt === 'string') {
+        const d = new Date(details.resetAt);
+        if (!Number.isNaN(d.getTime())) {
+          const time = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+          return { text: s.quotaAt.replace('{time}', time), retry: false };
+        }
+      }
+      return { text: s.quota, retry: false };
     }
     if (kind === 'quota') return { text: s.rate, retry: true };
     if (kind === 'offline' || kind === 'timeout')

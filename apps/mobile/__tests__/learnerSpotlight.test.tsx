@@ -121,7 +121,8 @@ const sampleTour: Tour = {
 };
 
 beforeEach(() => {
-  jest.useFakeTimers();
+  // Giữ lịch xử lý của React khi dùng timer giả cho hướng dẫn.
+  jest.useFakeTimers({ doNotFake: ['queueMicrotask', 'setImmediate'] });
   mockStore.clear();
   mockStorageThrow = false;
   // MockNativeMethods.measureInWindow trong @react-native/jest-preset là jest.fn() không gọi callback.
@@ -227,7 +228,6 @@ test('TourOverlay bỏ qua bước thiếu đích, đếm đúng, điều hướ
   await act(async () => {
     tree = create(<TourOverlay tour={sampleTour} onClose={onClose} open={jest.fn()} />);
   });
-  await flush();
 
   expect(findByTestID(tree!.root, 'learner-tour')).toBeTruthy();
   const path = tree!.root.findByType('Path' as never);
@@ -239,12 +239,10 @@ test('TourOverlay bỏ qua bước thiếu đích, đếm đúng, điều hướ
   expect(addBack).toHaveBeenCalledWith('hardwareBackPress', expect.any(Function));
 
   await act(async () => findByTestID(tree!.root, 'tour-next')!.props.onPress());
-  await flush();
   expect(textOf(findByTestID(tree!.root, 'spotlight-tip'))).toContain('Bước 2 / 2');
   expect(textOf(findByTestID(tree!.root, 'spotlight-tip'))).toContain('Tin nhắn');
 
   await act(async () => findByTestID(tree!.root, 'tour-back')!.props.onPress());
-  await flush();
   expect(textOf(findByTestID(tree!.root, 'spotlight-tip'))).toContain('Bước 1 / 2');
 
   let handled = false;

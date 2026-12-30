@@ -390,6 +390,18 @@ export function CallView({
   );
 }
 
+/** Hiển thị phụ đề đã có (ví dụ khi gọi trực tiếp chuyển về gọi thường). */
+export function CallCaptions({ messages }: { messages: readonly CallLine[] }) {
+  if (!messages.length) return null;
+  return (
+    <View style={styles.captions}>
+      {messages.map(line => (
+        <Line key={line.id} line={line} />
+      ))}
+    </View>
+  );
+}
+
 /** Một dòng bấm được trong bảng "Thêm". */
 export function menuItem(label: string, onPress: () => void, opts: { testID?: string; disabled?: boolean; selected?: boolean } = {}) {
   return (
@@ -457,6 +469,7 @@ const styles = StyleSheet.create({
     borderWidth: 1, borderColor: theme.colors.line, backgroundColor: theme.colors.surface,
   },
   logContent: { padding: 16, gap: 10 },
+  captions: { alignSelf: 'stretch', gap: 10, borderRadius: 16, borderWidth: 1, borderColor: theme.colors.line, padding: 12, backgroundColor: theme.colors.surface2 },
   mine: { alignSelf: 'flex-end', borderRadius: 16, paddingHorizontal: 14, paddingVertical: 8, backgroundColor: theme.colors.surface2 },
   speaker: { fontFamily: theme.fonts.bodyBold, fontSize: 12, color: theme.colors.inkMuted },
   lineText: { fontFamily: theme.fonts.body, fontSize: 16, lineHeight: 23, color: theme.colors.ink },

@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react';
-import { Platform } from 'react-native';
 import { appAlert } from '../ui/appAlert';
 import { GatewayRequestError } from '@vietlearning/api-client';
 import { usePcmRecorder } from '../record/usePcmRecorder';
@@ -9,20 +8,41 @@ import { conversationMessages } from '../i18n/tools';
 import { getUiLanguage } from '../i18n';
 import { serviceMessages } from '../shell/serviceStatus';
 
+export const MAX_VOICE_MS = 15_000;
+export const COUNTDOWN_FROM_MS = 10_000;
+
 export function useChatVoice(onTranscript: (text: string) => void) {
   const t = conversationMessages.useT();
   const recorder = usePcmRecorder({ discardAfterUse: true });
-  const { start, stop, result, state, error } = recorder;
+  const { start, stop, result, state, error, errorCode } = recorder;
   const [note, setNote] = useState('');
   const [uploading, setUploading] = useState(false);
+  const [secondsLeft, setSecondsLeft] = useState<number | null>(null);
+  const [hitLimit, setHitLimit] = useState(false);
+  const startedAt = useRef(0);
   const request = useRef<AbortController | null>(null);
   const receive = useRef(onTranscript);
   receive.current = onTranscript;
 
   useEffect(() => {
     if (state !== 'recording') return;
-    const timer = setTimeout(() => void stop(), 15_000);
-    return () => clearTimeout(timer);
+    startedAt.current = Date.now();
+    setHitLimit(false);
+    const countdown = setInterval(() => {
+      const elapsed = Date.now() - startedAt.current;
+      setSecondsLeft(
+        elapsed >= COUNTDOWN_FROM_MS
+          ? Math.max(0, Math.ceil((MAX_VOICE_MS - elapsed) / 1000))
+          : null,
+      );
+    }, 250);
+    const timer = setTimeout(() => void stop(), MAX_VOICE_MS);
+    return () => {
+      clearTimeout(timer);
+      clearInterval(countdown);
+      setSecondsLeft(null);
+      if (Date.now() - startedAt.current >= MAX_VOICE_MS - 500) setHitLimit(true);
+    };
   }, [state, stop]);
 
   useEffect(() => {
@@ -79,10 +99,6 @@ export function useChatVoice(onTranscript: (text: string) => void) {
       return;
     }
     setNote('');
-    if (Platform.OS !== 'android') {
-      setNote(t('voice.unsupported'));
-      return;
-    }
     if (getDeviceSettings().voiceConsent) {
       void start();
       return;
@@ -113,7 +129,26 @@ export function useChatVoice(onTranscript: (text: string) => void) {
     recording: state === 'recording',
     uploading,
     note: error ?? note,
-    clearNote: () => setNote(''),
+    errorCode,
+    secondsLeft,
+    hitLimit,
+    clearNote: () => {
+      setNote('');
+      setHitLimit(false);
+    },
+    start: () => {
+      if (uploading || state === 'recording') return;
+      setNote('');
+      setHitLimit(false);
+      if (getDeviceSettings().voiceConsent) {
+        void start();
+        return;
+      }
+      toggle();
+    },
+    stop: () => {
+      if (state === 'recording') void stop();
+    },
     toggle,
   };
 }

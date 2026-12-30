@@ -11,6 +11,7 @@ import { useUiLanguage } from '../i18n';
 import { PrimaryButton, QuietButton, WebField } from '../more/WebControls';
 import { theme } from '../theme';
 import { CuIcon } from '../ui/CuIcon';
+import { FriendAvatar } from './FriendAvatar';
 import { GroupIcon, GroupSheet, type GroupIconName } from './GroupSheet';
 import { social, useSocialAction } from './SocialRoutes';
 import { ReportForm } from './ReportForm';
@@ -271,7 +272,7 @@ export function GroupInfoScreen({
             ) : null}
             <QuickAction
               testID="group-action-mute"
-              icon={muted ? 'bell' : 'bellOff'}
+              icon={muted ? 'bellOff' : 'bell'}
               label={tg(muted ? 'group.muteOff' : 'group.muteOn')}
               active={muted}
               disabled={action.busy}
@@ -325,11 +326,7 @@ export function GroupInfoScreen({
                       canChangeRole(myRole, member.role) || canRemove(myRole, member.role);
                     const content = (
                       <>
-                        <View style={styles.memberAvatar} accessible={false}>
-                          <Text style={styles.memberAvatarText}>
-                            {initialOf(member.displayName)}
-                          </Text>
-                        </View>
+                        <FriendAvatar kind="user" id={member.id} name={member.displayName} px={40} />
                         <View style={styles.memberCopy}>
                           <Text style={styles.memberName}>{member.displayName}</Text>
                           <Text style={styles.memberRole}>{roleText}</Text>
@@ -655,11 +652,7 @@ export function GroupInfoScreen({
                           pressed && !selected && styles.rowPressed,
                         ]}
                       >
-                        <View style={styles.memberAvatar} accessible={false}>
-                          <Text style={styles.memberAvatarText}>
-                            {initialOf(member.displayName)}
-                          </Text>
-                        </View>
+                        <FriendAvatar kind="user" id={member.id} name={member.displayName} px={40} />
                         <Text style={styles.heirName}>{member.displayName}</Text>
                         <View
                           style={[styles.radioOuter, selected && styles.radioOuterActive]}

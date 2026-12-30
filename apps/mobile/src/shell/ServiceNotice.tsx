@@ -8,6 +8,7 @@ import { useUiLanguage } from '../i18n';
 import { shellFullMessages } from '../i18n/shell';
 import { useSyncStatus } from '../sync/syncEngine';
 import { theme } from '../theme';
+import { setOnlineStatus } from './networkStatus';
 import { readServiceStatus, serviceMessages, serviceNoticeAt, serviceStatusSchema, type ServiceStatus } from './serviceStatus';
 
 function useServiceNotice() {
@@ -38,6 +39,7 @@ function useServiceNotice() {
         latest = true;
         setStatus(next);
         setOffline(false);
+        setOnlineStatus(true);
         setNow(Date.now());
         delay = next.checkAfterSec * 1000;
         void AsyncStorage.setItem(key, JSON.stringify(next)).catch(() => undefined);
@@ -45,6 +47,7 @@ function useServiceNotice() {
         if (signal.aborted) return;
         if (error instanceof GatewayRequestError && error.kind === 'offline') {
           setOffline(true);
+          setOnlineStatus(false);
           delay = 15_000;
         }
         // Giữ thông báo gần nhất khi mất mạng. Lịch bảo trì vẫn kết thúc theo giờ đã lưu.
@@ -77,7 +80,12 @@ function useServiceNotice() {
     return () => clearTimeout(timer);
   }, [notice.nextChange, now]);
 
-  useEffect(() => { if (syncOffline) check.current?.(); }, [syncOffline]);
+  useEffect(() => {
+    if (syncOffline) {
+      setOnlineStatus(false);
+      check.current?.();
+    }
+  }, [syncOffline]);
 
   return { ...notice, offline };
 }
