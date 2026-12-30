@@ -223,7 +223,8 @@ export class GeminiProvider implements LlmProvider {
       throw new LlmProviderError(status, res.status === 429 ? 'llm_busy' : 'llm_unavailable', `Dịch vụ AI lỗi (${res.status})`, res.status, parseRetryAfter(res.headers.get('retry-after')));
     }
 
-    const data = req.outputIssues ? await readImportEnvelope<GeminiResponse>(res) : (await res.json()) as GeminiResponse;
+    // Lỗi phân tích JSON của Node chép lại một đoạn thân phản hồi: luôn đổi thành lỗi chỉ có độ dài.
+    const data = await readImportEnvelope<GeminiResponse>(res);
     if (data?.promptFeedback?.blockReason) throw new GatewayError(422, 'llm_blocked', 'Nội dung bị bộ lọc an toàn từ chối');
     const candidate = data?.candidates?.[0];
     const parts = candidate?.content?.parts;

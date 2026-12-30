@@ -76,7 +76,7 @@ export interface SocialRest {
   report(req: ReportCreate): Promise<{ id: string }>;
   // ----- nhóm học (Task 14) -----
   /** Bạn bè (id = id QUAN HỆ bạn bè, không phải id người dùng; xem `createDm`). */
-  listFriends(): Promise<{ friends: { id: string; displayName: string }[] }>;
+  listFriends(): Promise<{ displayName: string | null; friends: { id: string; displayName: string }[] }>;
   /** Tạo/lấy cuộc trò chuyện 1-1 theo quan hệ bạn bè; trả `peer.id` = id người dùng, cần để thêm vào nhóm. */
   createDm(friendshipId: string): Promise<Conversation>;
   createGroup(input: { title: string; memberIds: string[] }): Promise<Conversation>;

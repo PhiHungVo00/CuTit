@@ -238,12 +238,22 @@ describe('AuthScreen', () => {
   it('đăng nhập đúng => về Hồ sơ và đồng bộ', async () => {
     const f = makeDeps();
     renderAt(<AuthScreen deps={f.deps} />);
+    expect(screen.getByRole('heading', { level: 1, name: 'Đăng nhập' })).toBeTruthy();
     type('Tên đăng nhập', 'mai.le');
     type('Mật khẩu', 'dung-mat-khau-1');
     fireEvent.submit(screen.getByLabelText('Tên đăng nhập').closest('form')!);
     await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/ho-so'));
     expect(f.calls).toContain('login');
     expect(f.calls).toContain('flush');
+  });
+
+  it('hiện tiêu đề Account created sau khi đăng ký bằng tiếng Anh', async () => {
+    learnerStore.getState().setPreferences({ uiLanguage: 'en' });
+    renderAt(<AuthScreen deps={makeDeps().deps} />, registerPath);
+    type('Username', 'mai.le');
+    type('Password', 'mat-khau-du-dai');
+    fireEvent.submit(screen.getByLabelText('Username').closest('form')!);
+    expect(await screen.findByRole('heading', { level: 1, name: 'Account created' })).toBeTruthy();
   });
 
   it('tạo tài khoản: gửi ngay với tên và mật khẩu; xong => màn mã dự phòng, nút tiếp tục chỉ bật sau khi tick "Tôi đã lưu mã"', async () => {
@@ -256,6 +266,7 @@ describe('AuthScreen', () => {
     expect(form.querySelector('input[type="checkbox"]')).toBeNull();
     fireEvent.submit(form);
     expect((await screen.findByTestId('backup-code')).textContent).toBe('ABCD-EFGH-JKMN-PQRS');
+    expect(screen.getByRole('heading', { level: 1, name: 'Đã tạo tài khoản' })).toBeTruthy();
     const go = screen.getByRole('button', { name: 'Tiếp tục' }) as HTMLButtonElement;
     expect(go.disabled).toBe(true);
     fireEvent.click(screen.getByLabelText('Tôi đã lưu mã'));

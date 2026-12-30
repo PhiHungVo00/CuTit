@@ -219,6 +219,7 @@ test('new history conversation aborts pending prior-conversation photo capture i
   });
   await act(async () => { renderer = create(<ChatScreen capturePhoto={capturePhoto} />); await tick(); });
   const press = (label: string) => renderer!.root.findAllByProps({ accessibilityLabel: label }).find(n => typeof n.props.onPress === 'function')!.props.onPress();
+  await act(async () => { press(conversationMessages.t('moreActions')); await tick(); });
   await act(async () => { press(conversationMessages.t('takePhoto')); await tick(); });
   expect(capturePhoto).toHaveBeenCalledTimes(1);
   await act(async () => { press(conversationMessages.t('openHistory')); await tick(); });

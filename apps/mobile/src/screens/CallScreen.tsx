@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -9,10 +10,13 @@ import {
 import { RTCView } from 'react-native-webrtc';
 import { avatarLetter, CallCtl, CallIcon, CallStage } from '../call/CallStage';
 import { useTrialCall, type CallTarget } from '../call/useTrialCall';
-import { socialCallMessages } from '../i18n/social';
+import { ReportForm } from '../friends/ReportForm';
+import { socialCallMessages, socialFullMessages } from '../i18n/social';
 import { shellFullMessages, spotlightMessages } from '../i18n/shell';
 import { useUiLanguage } from '../i18n';
 import { DetailButton } from '../more/DetailParts';
+import { MoreZoneHeader } from '../more/MoreParts';
+import { PrimaryButton, QuietButton } from '../more/WebControls';
 import { theme } from '../theme';
 
 type CallStatus = ReturnType<typeof useTrialCall>['status'];
@@ -26,9 +30,11 @@ const ACTIVE_STATUSES: readonly CallStatus[] = [
 
 export function CallScreen({ target, onBack }: { target?: CallTarget; onBack?(): void } = {}) {
   const tc = socialCallMessages.useT();
+  const tf = socialFullMessages.useT();
   const ts = shellFullMessages.useT();
   const tsp = spotlightMessages.useT();
   const lang = useUiLanguage();
+  const [reportingCall, setReportingCall] = useState(false);
   const STATUS_LABELS: Record<CallStatus, string> = {
     'signed-out': lang === 'en' ? 'Not signed in' : 'Chưa đăng nhập',
     loading: lang === 'en' ? 'Loading friends…' : 'Đang tải danh sách bạn…',
@@ -45,6 +51,8 @@ export function CallScreen({ target, onBack }: { target?: CallTarget; onBack?():
     detail,
     friends,
     peerName,
+    peerId,
+    lastCallId,
     muted,
     camOn,
     camAvailable,
@@ -194,6 +202,41 @@ export function CallScreen({ target, onBack }: { target?: CallTarget; onBack?():
     );
   }
 
+  if ((status === 'ended' || status === 'error') && (target || lastCallId)) {
+    return (
+      <ScrollView
+        style={styles.scroll}
+        contentContainerStyle={styles.endedContent}
+        keyboardShouldPersistTaps="handled"
+      >
+        <MoreZoneHeader zone="friends" eyebrow={tf('frame.eyebrow')} title={tc('call.title')} marginBottom={0} />
+        <Text testID="call-status" accessibilityRole="text" accessibilityLiveRegion="polite" style={styles.endedNotice}>
+          {detail || STATUS_LABELS[status]}
+        </Text>
+        {lastCallId && reportingCall ? (
+          <ReportForm
+            key={lastCallId}
+            target={{
+              type: 'call',
+              callId: lastCallId,
+              reportedUserId: peerId ?? undefined,
+              name: peerName?.trim() || tc('call.title'),
+            }}
+            onClose={() => setReportingCall(false)}
+          />
+        ) : (
+          <>
+            <PrimaryButton fullWidth label={tc('call.back')} onPress={onBack ?? refresh} />
+            {lastCallId && (
+              <QuietButton fullWidth testID="call-report-open" label={tf('safety.reportCall')}
+                onPress={() => setReportingCall(true)} />
+            )}
+          </>
+        )}
+      </ScrollView>
+    );
+  }
+
   return (
     <ScrollView
       style={styles.scroll}
@@ -308,6 +351,12 @@ export function CallScreen({ target, onBack }: { target?: CallTarget; onBack?():
 }
 
 const styles = StyleSheet.create({
+  endedContent: { paddingTop: 14, paddingHorizontal: 13, paddingBottom: 24, gap: 13 },
+  endedNotice: {
+    borderRadius: 12, paddingVertical: 10, paddingHorizontal: 12,
+    backgroundColor: theme.colors.surface2, color: theme.colors.ink,
+    fontFamily: theme.fonts.body, fontSize: 14, lineHeight: 22, includeFontPadding: false,
+  },
   scroll: {
     flex: 1,
     backgroundColor: theme.colors.canvas,
