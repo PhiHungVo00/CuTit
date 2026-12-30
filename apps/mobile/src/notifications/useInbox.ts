@@ -97,8 +97,11 @@ export function useInbox(refreshKey?: string): InboxState {
       });
       if (!alive || op.signal.aborted) return;
       if (!items) {
+        const failureKind = (failure as { kind?: string } | null)?.kind;
         const offline =
           !isOnlineNow() ||
+          failureKind === 'offline' ||
+          failureKind === 'timeout' ||
           (failure instanceof GatewayRequestError &&
             (failure.kind === 'offline' || failure.kind === 'timeout'));
         if (offline) setOnlineStatus(false);

@@ -58,6 +58,7 @@ jest.mock('../src/more/WebControls', () => ({
   WebField: 'WebField',
 }));
 jest.mock('../src/ui/CuIcon', () => ({ CuIcon: 'CuIcon' }));
+jest.mock('../src/friends/FriendAvatar', () => ({ FriendAvatar: 'FriendAvatar' }));
 jest.mock('../src/friends/SocialRoutes', () => ({
   get social() {
     return mockSocial;

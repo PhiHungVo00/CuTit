@@ -13,6 +13,7 @@ import {
   View,
 } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
+import { FriendAvatar } from '../friends/FriendAvatar';
 import { theme } from '../theme';
 
 const CALL_ICON_PATHS = {
@@ -155,6 +156,7 @@ export function CallStage({
   detail,
   pill = false,
   avatar,
+  avatarId,
   blue = false,
   ring = false,
   topInset = 0,
@@ -173,6 +175,7 @@ export function CallStage({
   detail?: string | null;
   pill?: boolean;
   avatar?: string;
+  avatarId?: string | null;
   blue?: boolean;
   ring?: boolean;
   topInset?: number;
@@ -241,9 +244,15 @@ export function CallStage({
         {avatar !== undefined ? (
           <View style={styles.avWrap}>
             <PulseRings active={ring} />
-            <View style={[styles.av, blue && styles.avBlue]}>
-              <Text style={styles.avText}>{avatarLetter(avatar)}</Text>
-            </View>
+            {avatarId ? (
+              <View style={[styles.av, blue && styles.avBlue, styles.avClip]}>
+                <FriendAvatar kind="user" id={avatarId} name={avatar} px={AVATAR_SIZE - 10} />
+              </View>
+            ) : (
+              <View style={[styles.av, blue && styles.avBlue]}>
+                <Text style={styles.avText}>{avatarLetter(avatar)}</Text>
+              </View>
+            )}
           </View>
         ) : null}
       </View>
@@ -404,6 +413,9 @@ const styles = StyleSheet.create({
   },
   avBlue: {
     backgroundColor: theme.colors.zoneFriends,
+  },
+  avClip: {
+    overflow: 'hidden',
   },
   avText: {
     fontFamily: theme.fonts.display,
