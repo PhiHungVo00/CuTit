@@ -266,7 +266,7 @@ export function Composer({ busy, remaining, placeholder, ensureConsent, onSend, 
           <MicIcon />
         </button>
         {busy ? (
-          <Button variant="secondary" onClick={cancel}>
+          <Button variant="secondary" onClick={onCancel}>
             {t('stop')}
           </Button>
         ) : (
