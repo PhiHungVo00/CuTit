@@ -8,6 +8,10 @@ Phiên: Claude project-thread "CI kiểm thử tự động"; code do agy viết
 - `thu-emulator.yml`: chạy thêm hằng đêm và khi đổi mã native.
 - Spec mới: `apps/admin/e2e/phu-man-chua-kiem.spec.ts` (6 ca), `apps/host-shell/e2e/phu-test-tab-luyen-tap-cai-dat-tro-giup.spec.ts`.
 
+## Sửa sau lượt rà trước khi gộp
+- Thêm `phu-su-kien-nhom-nguoi-hoc.spec.ts` (agy Gemini viết) và job CI cho nó; `start-e2e-gateway.mjs` chuyển tiếp cờ sự kiện nhóm (trước đó bị bỏ, job bật cờ phía người học không có tác dụng ở Gateway). Trên máy: 4/4 lần đạt (`--repeat-each=4`); 1 lần đỏ khi chạy chung 5 spec vì chờ ẩn tên quá 5 giây, đã nới lên 20 giây.
+- `kiem-phu` quét cả thành phần trong admin và MFE; `kiem-co-chay` yêu cầu đúng tên ca (không xanh giả nhờ ca cờ tắt).
+
 ## Đã kiểm
 - `node --test tools/phu-test/*.test.mjs`: 19/19. `kiem-phu`, `kiem-co`: xanh.
 - Trên máy, `--repeat-each=3`: spec quản trị 18/18; spec app (pixel-7, android-nho-320) 42/42.

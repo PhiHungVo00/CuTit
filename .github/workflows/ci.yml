@@ -287,6 +287,7 @@ jobs:
             filters: --filter=@vietlearning/host-shell... --filter=@vietlearning/gateway...
             node_tests: packages/state/test/daily-quest.test.mjs packages/state/test/sync-progress.test.mjs
             specs: e2e/daily-quest.spec.ts
+            must_run: '["daily-quest.spec.ts::actual lesson and skill review"]'
             extra_env: VITE_DAILY_QUEST_PREVIEW=true
             size: 'true'
             shots: nhiem-vu-moi-3-390.png
@@ -297,6 +298,7 @@ jobs:
             kind: host
             filters: --filter=@vietlearning/host-shell... --filter=@vietlearning/gateway...
             specs: e2e/diligence.spec.ts e2e/diligence-list.spec.ts
+            must_run: '["diligence.spec.ts::chuỗi chung","diligence-list.spec.ts::Friend Streak"]'
             extra_env: FRIEND_INVITE_RATE_LIMIT_PER_MINUTE=120 E2E_VERIFIED_XP_SEED_CONTENT=true
             size: 'true'
             shots: verified-test-390.png verified-days-320.png compact-after-390.png
@@ -308,6 +310,7 @@ jobs:
             filters: --filter=@vietlearning/host-shell... --filter=@vietlearning/gateway...
             node_tests: apps/gateway/test/verified-xp*.test.mjs
             specs: e2e/verified-xp.spec.ts
+            must_run: '["verified-xp.spec.ts::học thật"]'
             extra_env: E2E_VERIFIED_XP_SEED_CONTENT=true
             shots: verified-test-390.png verified-days-320.png
             port: 44261
@@ -317,10 +320,19 @@ jobs:
             kind: host
             filters: --filter=@vietlearning/host-shell... --filter=@vietlearning/gateway...
             specs: e2e/friend-challenges.spec.ts
+            must_run: '["friend-challenges.spec.ts::hai người chơi"]'
             extra_env: E2E_VERIFIED_XP_SEED_CONTENT=true
             shots: result-390.png
             port: 44281
             gateway_port: 44280
+          - id: su-kien-nhom-nguoi-hoc
+            name: Sự kiện nhóm · người học
+            kind: host
+            filters: --filter=@vietlearning/host-shell... --filter=@vietlearning/gateway...
+            specs: e2e/phu-su-kien-nhom-nguoi-hoc.spec.ts
+            must_run: '["phu-su-kien-nhom-nguoi-hoc.spec.ts::Sự kiện nhóm người học"]'
+            port: 44291
+            gateway_port: 44290
           - id: su-kien-nhom
             name: Quản trị · Sự kiện nhóm
             kind: admin
@@ -363,6 +375,9 @@ jobs:
           VITE_GATEWAY_URL: http://localhost:${{ matrix.gateway_port }}
           PLAYWRIGHT_JSON_OUTPUT_NAME: ${{ runner.temp }}/pw-${{ matrix.id }}.json
           SPECS: ${{ matrix.specs }}
+          MUST_RUN: ${{ matrix.must_run }}
+          # DSN giả như job core để ngân sách đo cả chunk báo lỗi.
+          VITE_SENTRY_DSN: https://0@sentry.invalid/1
           SHOTS: ${{ matrix.shots }}
           RUN_SIZE: ${{ matrix.size }}
           EXTRA_ENV: ${{ matrix.extra_env }}
@@ -375,7 +390,8 @@ jobs:
           if [ "${RUN_SIZE:-}" = true ]; then pnpm size; fi
           pnpm exec playwright test $SPECS --project=pixel-7 --retries=0 --trace off --reporter=list,json
           # Không chấp nhận ca bị bỏ qua hoặc nhầm luồng OFF.
-          node ../../tools/phu-test/kiem-co-chay.mjs --json "$PLAYWRIGHT_JSON_OUTPUT_NAME" $SPECS
+          mapfile -t must < <(node -e 'JSON.parse(process.env.MUST_RUN).forEach(x=>console.log(x))')
+          node ../../tools/phu-test/kiem-co-chay.mjs --json "$PLAYWRIGHT_JSON_OUTPUT_NAME" "${must[@]}"
           for f in $SHOTS; do test -s test-results/*/"$f"; done
 
       - name: Dựng trang quản trị bật cờ và kiểm màn Sự kiện, menu, hướng dẫn

@@ -330,7 +330,7 @@ test('Số liệu: số liệu vận hành, sức khỏe dịch vụ, thống k�
 
   // Đổi ngôn ngữ không gọi lại API và không làm mất khối thống kê.
   await page.getByRole('button', { name: 'English', exact: true }).click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Metrics' }).or(page.locator('h1[data-admin-guide="view"]'))).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Metrics', exact: true })).toBeVisible();
   await expect(stats).toHaveCount(0);
   await page.getByRole('button', { name: 'Tiếng Việt', exact: true }).click();
   await expect(stats).toBeVisible();
