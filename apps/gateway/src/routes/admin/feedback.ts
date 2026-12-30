@@ -98,7 +98,7 @@ export const adminFeedbackRoutes: FastifyPluginAsync<RouteDeps & { guard: Guard;
       if (!hasRole(req.admin!.roles, 'owner')) return reply.status(403).send({ error: AdminErrorCode.forbidden });
       const st = q.status === undefined ? { success: true as const, data: undefined } : ReportStatusSchema.safeParse(q.status);
       if (!st.success) return reply.status(400).send({ error: 'invalid_request', message: 'status không hợp lệ cho chat_report' });
-      return listChatReportQueue(await db.get(), { status: st.data, cursor: q.cursor, limit: q.limit });
+      return listChatReportQueue(await db.get(), { status: st.data, targetType: q.targetType, cursor: q.cursor, limit: q.limit });
     }
     const fst = q.status === undefined ? { success: true as const, data: undefined } : FeedbackStatusSchema.safeParse(q.status);
     if (!fst.success) return reply.status(400).send({ error: 'invalid_request', message: 'status không hợp lệ cho feedback' });

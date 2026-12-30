@@ -1075,13 +1075,17 @@ export const chatReports = pgTable(
   'chat_reports',
   {
     id: uuid('id').primaryKey().defaultRandom(),
+    targetType: text('target_type').$type<'message' | 'profile' | 'group' | 'call'>().notNull().default('message'),
+    targetField: text('target_field').$type<'photo' | 'display_name' | 'handle'>(),
     reporterId: uuid('reporter_id').references(() => users.id, { onDelete: 'set null' }),
     reportedUserId: uuid('reported_user_id').references(() => users.id, { onDelete: 'set null' }),
     conversationId: uuid('conversation_id').references(() => conversations.id, { onDelete: 'set null' }),
     messageId: uuid('message_id').references(() => chatMessages.id, { onDelete: 'set null' }),
+    callId: uuid('call_id').references(() => calls.id, { onDelete: 'set null' }),
     reason: text('reason').$type<'spam' | 'harassment' | 'sexual' | 'minor_safety' | 'scam' | 'other'>().notNull(),
     note: text('note'),
     snapshot: jsonb('snapshot').$type<unknown[]>().notNull().default(sql`'[]'::jsonb`),
+    targetInfo: jsonb('target_info').$type<Record<string, unknown> | null>(),
     status: text('status').$type<'open' | 'reviewing' | 'actioned' | 'dismissed'>().notNull().default('open'),
     createdAt: ts('created_at').notNull().defaultNow(),
     resolvedAt: ts('resolved_at'),
@@ -1089,6 +1093,11 @@ export const chatReports = pgTable(
     action: text('action').$type<'dismiss' | 'warn' | 'restrict'>()
   },
   (t) => [
+    check('chat_reports_target_type_ck', sql`${t.targetType} in ('message', 'profile', 'group', 'call')`),
+    check(
+      'chat_reports_target_field_ck',
+      sql`${t.targetField} is null or (${t.targetType} = 'profile' and ${t.targetField} in ('photo', 'display_name', 'handle'))`
+    ),
     check('chat_reports_reason_ck', sql`${t.reason} in ('spam', 'harassment', 'sexual', 'minor_safety', 'scam', 'other')`),
     check('chat_reports_status_ck', sql`${t.status} in ('open', 'reviewing', 'actioned', 'dismissed')`),
     check('chat_reports_action_ck', sql`${t.action} is null or ${t.action} in ('dismiss', 'warn', 'restrict')`),
@@ -1327,7 +1336,7 @@ export const contentEntries = pgTable(
     check('content_entries_status_ck', sql`${t.status} in ${CONTENT_STATUS_SQL}`),
     check(
       'content_entries_kind_ck',
-      sql`${t.kind} in ('course', 'unit', 'word', 'sentence', 'letter', 'rime', 'syllable', 'media', 'situation', 'story', 'dialogue', 'roleplay_scenario', 'culture_card', 'honorific_pair', 'dialect_entry', 'app_page', 'placement_question', 'tone_set')`
+      sql`${t.kind} in ('course', 'unit', 'word', 'sentence', 'letter', 'rime', 'syllable', 'media', 'situation', 'story', 'dialogue', 'roleplay_scenario', 'culture_card', 'honorific_pair', 'dialect_entry', 'app_page', 'placement_question', 'tone_set', 'pitch_reference')`
     ),
     check(
       'content_entries_origin_ck',
