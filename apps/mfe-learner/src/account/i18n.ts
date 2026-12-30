@@ -5,6 +5,7 @@ export const { useT, t } = defineMessages(
   {
     // Màn đăng nhập
     authTitle: 'Đăng nhập',
+    accountCreated: 'Đã tạo tài khoản',
     termsLink: 'Điều khoản sử dụng',
     privacyLink: 'Quyền riêng tư',
     errLocked: 'Tài khoản này đang bị khóa.',
@@ -168,6 +169,7 @@ export const { useT, t } = defineMessages(
     errLocked: 'This account is locked.',
     lockedOpen: 'See what you can still do',
     authTitle: 'Sign in',
+    accountCreated: 'Account created',
     authEyebrow: 'VILLAGE GATE',
     authBack: '← Back',
     authIntro: 'Keep your learning progress and continue on another device.',

@@ -21,7 +21,7 @@ afterEach(() => {
   learnerStore.getState().reset();
 });
 
-const friends = { friends: [{ id: ids.f1, displayName: 'Lan' }, { id: ids.f2, displayName: 'Tom' }] };
+const friends = { displayName: 'Minh', friends: [{ id: ids.f1, displayName: 'Lan' }, { id: ids.f2, displayName: 'Tom' }] };
 const peerOf = (fid: string) => (fid === ids.f1 ? ids.u2 : ids.u3);
 const dm = async (fid: string) => conv({ id: ids.c3, peer: { id: peerOf(fid), displayName: 'x' } });
 

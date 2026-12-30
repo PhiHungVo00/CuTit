@@ -15,6 +15,8 @@ import { socialCallMessages, socialFullMessages } from '../i18n/social';
 import { shellFullMessages, spotlightMessages } from '../i18n/shell';
 import { useUiLanguage } from '../i18n';
 import { DetailButton } from '../more/DetailParts';
+import { MoreZoneHeader } from '../more/MoreParts';
+import { PrimaryButton, QuietButton } from '../more/WebControls';
 import { theme } from '../theme';
 
 type CallStatus = ReturnType<typeof useTrialCall>['status'];
@@ -200,6 +202,41 @@ export function CallScreen({ target, onBack }: { target?: CallTarget; onBack?():
     );
   }
 
+  if ((status === 'ended' || status === 'error') && (target || lastCallId)) {
+    return (
+      <ScrollView
+        style={styles.scroll}
+        contentContainerStyle={styles.endedContent}
+        keyboardShouldPersistTaps="handled"
+      >
+        <MoreZoneHeader zone="friends" eyebrow={tf('frame.eyebrow')} title={tc('call.title')} marginBottom={0} />
+        <Text testID="call-status" accessibilityRole="text" accessibilityLiveRegion="polite" style={styles.endedNotice}>
+          {detail || STATUS_LABELS[status]}
+        </Text>
+        {lastCallId && reportingCall ? (
+          <ReportForm
+            key={lastCallId}
+            target={{
+              type: 'call',
+              callId: lastCallId,
+              reportedUserId: peerId ?? undefined,
+              name: peerName?.trim() || tc('call.title'),
+            }}
+            onClose={() => setReportingCall(false)}
+          />
+        ) : (
+          <>
+            <PrimaryButton fullWidth label={tc('call.back')} onPress={onBack ?? refresh} />
+            {lastCallId && (
+              <QuietButton fullWidth testID="call-report-open" label={tf('safety.reportCall')}
+                onPress={() => setReportingCall(true)} />
+            )}
+          </>
+        )}
+      </ScrollView>
+    );
+  }
+
   return (
     <ScrollView
       style={styles.scroll}
@@ -263,25 +300,6 @@ export function CallScreen({ target, onBack }: { target?: CallTarget; onBack?():
         </View>
       ) : null}
 
-      {(status === 'ended' || status === 'error') && lastCallId ? (
-        reportingCall ? (
-          <ReportForm
-            target={{
-              type: 'call',
-              callId: lastCallId,
-              reportedUserId: peerId ?? undefined,
-              name: peerName?.trim() || tc('call.title'),
-            }}
-            onClose={() => setReportingCall(false)}
-          />
-        ) : (
-          <DetailButton
-            label={tf('safety.reportCall')}
-            onPress={() => setReportingCall(true)}
-          />
-        )
-      ) : null}
-
       {status === 'signed-out' ? (
         <View style={styles.emptyCard}>
           <Text style={styles.emptyText}>
@@ -333,6 +351,12 @@ export function CallScreen({ target, onBack }: { target?: CallTarget; onBack?():
 }
 
 const styles = StyleSheet.create({
+  endedContent: { paddingTop: 14, paddingHorizontal: 13, paddingBottom: 24, gap: 13 },
+  endedNotice: {
+    borderRadius: 12, paddingVertical: 10, paddingHorizontal: 12,
+    backgroundColor: theme.colors.surface2, color: theme.colors.ink,
+    fontFamily: theme.fonts.body, fontSize: 14, lineHeight: 22, includeFontPadding: false,
+  },
   scroll: {
     flex: 1,
     backgroundColor: theme.colors.canvas,
