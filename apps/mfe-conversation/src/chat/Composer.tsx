@@ -24,15 +24,13 @@ export interface ComposerProps {
   photoStudy?: { label: string; open: () => void };
   /** Đường dẫn màn nhập vai */
   roleplayTo?: string;
-  /** Bật/tắt góc kể chuyện mẫu khi chưa có tin nhắn */
-  sampleToggle?: { expanded: boolean; label: string; toggle: () => void };
 }
 
 /**
- * Ô soạn kiểu app nhắn tin: menu "+" gom tiện ích phụ (chụp ảnh, học từ trong ảnh, nhập vai, mẫu),
+ * Ô soạn kiểu app nhắn tin: menu "+" gom tiện ích phụ (chụp ảnh, học từ trong ảnh, nhập vai),
  * ô chữ, nút giữ để nói, nút gửi. Chữ nghe được đưa vào ô để người học xem/sửa rồi mới gửi.
  */
-export function Composer({ busy, remaining, placeholder, ensureConsent, onSend, onCancel, menuLabel, photoStudy, roleplayTo, sampleToggle }: ComposerProps) {
+export function Composer({ busy, remaining, placeholder, ensureConsent, onSend, onCancel, menuLabel, photoStudy, roleplayTo }: ComposerProps) {
   const t = useT();
   const [draft, setDraft] = useState('');
   const [note, setNote] = useState('');
@@ -203,27 +201,13 @@ export function Composer({ busy, remaining, placeholder, ensureConsent, onSend, 
               <span>{t('roleplayLink')}</span>
             </Link>
           )}
-          {sampleToggle && (
-            <button
-              type="button"
-              className="chat-menu-item"
-              aria-pressed={sampleToggle.expanded}
-              onClick={() => {
-                sampleToggle.toggle();
-                setMenuOpen(false);
-              }}
-            >
-              <Icon name="chat" size={20} />
-              <span>{sampleToggle.label}</span>
-            </button>
-          )}
         </div>
       )}
       <form onSubmit={submit}>
         <button
           ref={moreRef}
           type="button"
-          className="chat-btn icon plus"
+          className="chat-btn plus"
           aria-label={t('moreActions')}
           title={t('moreActions')}
           aria-expanded={menuOpen}
@@ -248,7 +232,7 @@ export function Composer({ busy, remaining, placeholder, ensureConsent, onSend, 
         />
         <button
           type="button"
-          className="chat-btn icon"
+          className="chat-btn"
           aria-label={t('holdToTalk')}
           title={t('holdToTalk')}
           aria-pressed={recording}

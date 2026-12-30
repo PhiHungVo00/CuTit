@@ -4,8 +4,6 @@ import { defineMessages } from '@vietlearning/state';
 export const { useT, t } = defineMessages(
   {
     roleplayLink: 'Nhập vai',
-    sampleEyebrow: 'HỘI THOẠI MẪU',
-    sampleTitle: 'Góc kể chuyện đầu ngõ',
     sampleHello: 'Chào bạn! Thử nói một câu tiếng Việt cùng mình nhé.',
     samplePick: 'Chọn một câu để hỏi Cu Tít',
     sampleQ1: 'Chào người lớn thế nào?',
@@ -22,7 +20,6 @@ export const { useT, t } = defineMessages(
     teacherName: 'Cô giáo Lan',
     chatPlaceholder: 'Viết tiếng Việt, vd. Xin chào!',
     composerPlaceholder: 'Nhắn…',
-    chatEmpty: '{name} sẵn sàng trò chuyện. Hãy chào một câu bằng tiếng Việt (nói hoặc gõ) — gõ thiếu dấu cũng được, mình sẽ chỉ cách viết đúng. Cần kết nối mạng.',
     log: 'Hội thoại',
     mockLabel: ' · trả lời mẫu (chưa nối AI)',
     shouldWrite: 'Nên viết:',
@@ -170,8 +167,6 @@ export const { useT, t } = defineMessages(
   },
   {
     roleplayLink: 'Role-play',
-    sampleEyebrow: 'SAMPLE CHAT',
-    sampleTitle: 'Storytelling corner',
     sampleHello: 'Hi! Try saying a sentence in Vietnamese with me.',
     samplePick: 'Pick a question to ask Cu Tít',
     sampleQ1: 'How do I greet an elder?',
@@ -188,7 +183,6 @@ export const { useT, t } = defineMessages(
     teacherName: 'Teacher Lan',
     chatPlaceholder: 'Write in Vietnamese, e.g. Xin chào!',
     composerPlaceholder: 'Type…',
-    chatEmpty: '{name} is ready to chat. Say hello in Vietnamese (speak or type) — missing tone marks are fine, you’ll be shown the correct spelling. Needs an internet connection.',
     log: 'Conversation',
     mockLabel: ' · sample reply (AI not connected)',
     shouldWrite: 'Better:',
