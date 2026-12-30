@@ -5,7 +5,7 @@ import { expect, test, type Page } from '@playwright/test';
  * (chào => gợi ý trả lời; "đố vui" => trắc nghiệm).
  */
 const say = async (page: Page, text: string) => {
-  await page.getByPlaceholder('Nhắn…').fill(text);
+  await page.getByRole('textbox', { name: 'Tin nhắn' }).fill(text);
   await page.getByRole('button', { name: 'Gửi', exact: true }).click();
 };
 
