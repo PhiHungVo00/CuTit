@@ -417,6 +417,8 @@ export const socialProfiles = pgTable(
     discoverable: boolean('discoverable').notNull().default(true),
     /** false: không hiện trong Gợi ý kết bạn của ai, và cũng không làm cầu nối "bạn chung" */
     suggestible: boolean('suggestible').notNull().default(true),
+    /** true: người chưa quen tìm được mình theo tên hiển thị. Mặc định tắt vì app không biết tuổi người dùng */
+    findableByName: boolean('findable_by_name').notNull().default(false),
     showOnline: boolean('show_online').notNull().default(true),
     showReadReceipts: boolean('show_read_receipts').notNull().default(true),
     showPushPreview: boolean('show_push_preview').notNull().default(false)
