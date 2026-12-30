@@ -1194,6 +1194,7 @@ export const pushBroadcasts = pgTable(
     startedAt: ts('started_at'),
     sentAt: ts('sent_at'),
     cancelledAt: ts('cancelled_at'),
+    hiddenAt: ts('hidden_at'),
     previewedAt: ts('previewed_at'),
     createdBy: adminActor('created_by'),
     confirmedBy: adminActor('confirmed_by'),

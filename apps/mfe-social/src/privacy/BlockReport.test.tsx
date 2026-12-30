@@ -68,4 +68,44 @@ describe('ReportForm', () => {
       })
     );
   });
+
+  it('báo cáo nhóm chat: chọn thành viên thì gửi reportedUserId, để "Cả nhóm" thì không gửi', async () => {
+    const report = vi.fn(async () => ({ id: '00000000-0000-4000-8000-000000000001' }));
+    const target = {
+      type: 'group' as const,
+      conversationId: '33333333-3333-4333-8333-333333333333',
+      name: 'Nhóm A',
+      members: [
+        { id: '11111111-1111-4111-8111-111111111111', displayName: 'Lan' },
+        { id: '44444444-4444-4444-8444-444444444444', displayName: 'Tom' }
+      ]
+    };
+    const { unmount } = render(<ReportForm client={makeClient(report)} target={target} onClose={vi.fn()} />);
+    const picker = screen.getByLabelText('Báo cáo ai?') as HTMLSelectElement;
+    expect(picker.value).toBe('');
+    fireEvent.change(picker, { target: { value: '44444444-4444-4444-8444-444444444444' } });
+    fireEvent.click(screen.getByLabelText('Quấy rối, xúc phạm'));
+    fireEvent.click(screen.getByRole('button', { name: 'Gửi báo cáo' }));
+    await waitFor(() =>
+      expect(report).toHaveBeenCalledWith({
+        targetType: 'group',
+        conversationId: '33333333-3333-4333-8333-333333333333',
+        reportedUserId: '44444444-4444-4444-8444-444444444444',
+        reason: 'harassment'
+      })
+    );
+    unmount();
+
+    report.mockClear();
+    render(<ReportForm client={makeClient(report)} target={target} onClose={vi.fn()} />);
+    fireEvent.click(screen.getByLabelText('Làm phiền, quảng cáo'));
+    fireEvent.click(screen.getByRole('button', { name: 'Gửi báo cáo' }));
+    await waitFor(() =>
+      expect(report).toHaveBeenCalledWith({
+        targetType: 'group',
+        conversationId: '33333333-3333-4333-8333-333333333333',
+        reason: 'spam'
+      })
+    );
+  });
 });

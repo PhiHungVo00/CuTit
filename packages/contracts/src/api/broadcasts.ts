@@ -121,6 +121,9 @@ export const BroadcastConfirmSchema = z
   });
 export type BroadcastConfirm = z.infer<typeof BroadcastConfirmSchema>;
 
+export const BroadcastVisibilitySchema = z.object({ hidden: z.boolean() }).strict();
+export type BroadcastVisibility = z.infer<typeof BroadcastVisibilitySchema>;
+
 export const BroadcastItemSchema = z
   .object({
     id: Uuid,
@@ -136,6 +139,7 @@ export const BroadcastItemSchema = z
     startedAt: Iso.nullable(),
     sentAt: Iso.nullable(),
     cancelledAt: Iso.nullable(),
+    hiddenAt: Iso.nullable().optional(),
     previewedAt: Iso.nullable(),
     targetCount: Count,
     sentCount: Count,

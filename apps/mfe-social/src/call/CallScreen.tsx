@@ -226,6 +226,7 @@ function CallInner({ client, selfId, callId: callIdProp, invitedConversationId, 
       s.sessionGone = true;
       setPeer('');
       setPeerId(undefined);
+      setPeople([]);
       setLastCallId(null);
       setReportingCall(false);
       s.reported = s.relay; // không gửi gì thêm bằng phiên mới (có thể tự tạo tài khoản khách)
@@ -446,8 +447,14 @@ function CallInner({ client, selfId, callId: callIdProp, invitedConversationId, 
   };
 
   const hangup = () => {
+    const connected = r.current.joinedServer && !!r.current.callId;
     teardown(true);
-    navigate(backTo);
+    if (connected) {
+      setEndMsg(cMsg('call.endedHangup'));
+      setPhase('ended');
+    } else {
+      navigate(backTo);
+    }
   };
   const hangupRef = useRef(hangup);
   hangupRef.current = hangup;
@@ -516,7 +523,10 @@ function CallInner({ client, selfId, callId: callIdProp, invitedConversationId, 
 
   const title = wantVideo ? t('call.prepareVideo') : t('call.prepareVoice');
 
-  if (phase === 'ended')
+  if (phase === 'ended') {
+    const otherPeople = people.filter((p) => p.userId !== selfId);
+    const endedPeerId = peerId && peerId !== selfId ? peerId : otherPeople.length === 1 ? otherPeople[0]!.userId : undefined;
+    const endedPeerName = peer || otherPeople.map((p) => p.displayName).join(', ') || t('call.title');
     return (
       <ScreenFrame title={t('call.title')}>
         <Notice>{endMsg}</Notice>
@@ -524,7 +534,7 @@ function CallInner({ client, selfId, callId: callIdProp, invitedConversationId, 
           <Suspense fallback={<Notice>{ts('loading')}</Notice>}>
             <ReportForm
               client={client}
-              target={{ type: 'call', callId: lastCallId, reportedUserId: peerId && peerId !== selfId ? peerId : undefined, name: peer || t('call.title') }}
+              target={{ type: 'call', callId: lastCallId, reportedUserId: endedPeerId, name: endedPeerName }}
               onClose={() => setReportingCall(false)}
             />
           </Suspense>
@@ -542,6 +552,7 @@ function CallInner({ client, selfId, callId: callIdProp, invitedConversationId, 
         )}
       </ScreenFrame>
     );
+  }
 
   if (phase === 'denied')
     return (
