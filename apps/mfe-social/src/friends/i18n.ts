@@ -6,7 +6,8 @@ import { defineMessages } from '@vietlearning/state';
  */
 export const { useT } = defineMessages(
   {
-    'find.label': 'Tên bạn bè hoặc mã mời',
+    'find.label': 'Tìm bạn',
+    'find.placeholder': 'Gõ tên, @tên, mã mời hoặc dán link',
     'find.hint': 'Hỏi bạn ấy tên bạn bè (như thu.ha) hoặc mã mời (như ABCD-2345).',
     'find.submit': 'Kết bạn',
     'find.sending': 'Đang gửi…',
@@ -42,7 +43,8 @@ export const { useT } = defineMessages(
     'invite.toFriends': 'Về màn Bạn bè'
   },
   {
-    'find.label': 'Friend name or invite code',
+    'find.label': 'Find a friend',
+    'find.placeholder': 'Type a name, @username, invite code or paste a link',
     'find.hint': 'Ask for their friend name (like thu.ha) or an invite code (like ABCD-2345).',
     'find.submit': 'Add friend',
     'find.sending': 'Sending…',
