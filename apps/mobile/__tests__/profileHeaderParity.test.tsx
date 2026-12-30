@@ -13,7 +13,7 @@ const mockPushListeners = new Set<(event: { type: string }) => void>();
 const mockToken = jest.fn(async () => 'test-owner-token');
 const mockRequest = jest.fn();
 const mockSend = jest.fn();
-const mockAvatar = jest.fn(async () => undefined);
+const mockAvatar = jest.fn<Promise<string | undefined>, []>(async () => undefined);
 const mockLearning = {
   xpByDay: {}, frozenDays: [], studySecondsByDay: {}, srs: {}, badges: [],
 } as unknown as LearningState;
@@ -80,6 +80,7 @@ jest.mock('../src/lesson/learningStore', () => ({
 }));
 
 import { ProfileScreen } from '../src/profile/ProfileScreen';
+import { rememberProfileSave } from '../src/profile/profileChanges';
 import { TabStudyBar } from '../src/shell/TabStudyBar';
 import { TabBar } from '../src/shell/TabBar';
 
@@ -223,6 +224,33 @@ test('profile row and tab share one current-owner unread request and foreground 
   expect(reads()).toHaveLength(2);
   expect(nodes('tab-profile-feedback-unread')).toHaveLength(0);
   expect(nodes('profile-feedback-unread')).toHaveLength(0);
+});
+
+test('removes the current picture from Edit profile and confirms the save', async () => {
+  mockOwner = { userId: 'user-a', kind: 'account', recoveryCode: null, providers: [] };
+  mockAvatar.mockResolvedValueOnce('data:image/jpeg;base64,AA==');
+  mockSend.mockResolvedValueOnce({ status: 204 });
+  await act(async () => { tree = create(<ProfileScreen onOpen={jest.fn()} />); });
+  expect(action('Xóa ảnh')).toBeUndefined();
+  const edit = tree.root.findAllByType('Pressable' as never).find(node => node.props.accessibilityState?.expanded === false)!;
+  await act(async () => { edit.props.onPress(); });
+  await act(async () => { action('Xóa ảnh').props.onPress(); });
+  expect(mockSend).toHaveBeenCalledWith('/v1/me/avatar', 'DELETE', undefined, expect.any(AbortSignal), undefined, false, expect.any(Object));
+  expect(action('Xóa ảnh')).toBeUndefined();
+  expect(text()).toContain('Đã lưu thay đổi ảnh đại diện.');
+});
+
+test.each([
+  ['avatarSaved', 'Đã lưu thay đổi ảnh đại diện.'],
+  ['displayNameSaved', 'Đã lưu tên hiển thị.'],
+] as const)('shows a successful %s once when returning to Profile', async (change, message) => {
+  mockOwner = { userId: 'user-a', kind: 'account', recoveryCode: null, providers: [] };
+  rememberProfileSave(mockOwner.userId, change);
+  await act(async () => { tree = create(<ProfileScreen onOpen={jest.fn()} />); });
+  expect(text()).toContain(message);
+  await act(async () => { tree.unmount(); });
+  await act(async () => { tree = create(<ProfileScreen onOpen={jest.fn()} />); });
+  expect(text()).not.toContain(message);
 });
 
 test('profile notices: same words as web, own badge, open the change screens, dismiss clears the tab dot', async () => {
