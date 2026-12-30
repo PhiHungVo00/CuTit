@@ -38,7 +38,7 @@ export interface FriendsApi {
   remove(id: string): Promise<void>;
 }
 
-const gatewayApi: FriendsApi = {
+export const gatewayApi: FriendsApi = {
   list: (today) => request(`/v1/friends?today=${today}`, { schema: FriendsResponseSchema }),
   invite: () => request('/v1/friends/invite', { method: 'POST', schema: FriendInviteResponseSchema }),
   accept: (code, today) => request(`/v1/friends/accept?today=${today}`, { body: { code }, schema: FriendQuestSchema }),

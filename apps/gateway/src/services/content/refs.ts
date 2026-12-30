@@ -77,6 +77,7 @@ export function collectRefs(kind: AuthoringContentKind, doc: unknown): Ref[] {
     case 'honorific_pair':
     case 'placement_question':
     case 'tone_set':
+    case 'pitch_reference':
     case 'dialect_entry':
     case 'app_page':
     case 'sentence':
@@ -105,6 +106,7 @@ export const BUNDLE_FIELDS = {
   app_page: 'appPages',
   placement_question: 'placementQuestions',
   tone_set: 'toneSets',
+  pitch_reference: 'pitchReferences',
 } as const satisfies Record<Exclude<AuthoringContentKind, 'course' | 'unit'>, keyof Omit<AuthoringBundle, 'course'>>;
 
 /** Mọi mục của bundle theo loại (course là một mục duy nhất, dựng từ thứ tự unit). */

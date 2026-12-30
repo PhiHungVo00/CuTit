@@ -107,7 +107,10 @@ export const EXPORTED: Readonly<Record<string, (db: Reader, me: string) => Promi
       .where(eq(s.chatAttachments.uploaderId, me)),
   // Báo cáo do mình gửi. Báo cáo của người khác về mình không xuất (lộ người báo cáo).
   chat_reports: (d, me) =>
-    d.select({ reason: s.chatReports.reason, note: s.chatReports.note, status: s.chatReports.status, createdAt: s.chatReports.createdAt, resolvedAt: s.chatReports.resolvedAt }).from(s.chatReports).where(eq(s.chatReports.reporterId, me)),
+    d
+      .select({ targetType: s.chatReports.targetType, targetField: s.chatReports.targetField, reason: s.chatReports.reason, note: s.chatReports.note, status: s.chatReports.status, createdAt: s.chatReports.createdAt, resolvedAt: s.chatReports.resolvedAt })
+      .from(s.chatReports)
+      .where(eq(s.chatReports.reporterId, me)),
   chat_restrictions: (d, me) =>
     d.select({ kind: s.chatRestrictions.kind, until: s.chatRestrictions.until, createdAt: s.chatRestrictions.createdAt, liftedAt: s.chatRestrictions.liftedAt }).from(s.chatRestrictions).where(eq(s.chatRestrictions.userId, me)),
   calls: (d, me) =>

@@ -1,0 +1,32 @@
+# Thu gọn màn chat Cu Tít khi chưa có tin nhắn: chỉ giữ phần mẫu (30/12/2026, #574)
+
+- **Yêu cầu:** Màn `/hoi-thoai` khi chưa có tin nhắn bị đầy; chủ app chốt "giữ phần mẫu thôi" (thẻ chào, dòng "Chọn một câu để hỏi Cu Tít", chip câu mẫu). Bỏ thanh `.chat-sample` ("Hội thoại mẫu · Góc kể chuyện đầu ngõ"), lưới 4 thẻ `.chat-actions` (Gửi ảnh / Học từ trong ảnh / Nhập vai / Gọi Cu Tít), và mục bật/tắt mẫu trong menu `+`. Giữ kiểu nút nổi khối và mọi lối tắt sẵn có ở thanh đầu + menu `+`.
+- **Đã làm:**
+  - `apps/mfe-conversation/src/chat/ChatScreen.tsx`:
+    - Khi `messages.length === 0`, luôn hiện `.chat-hello-card`, `.chat-pick` và 2 chip câu hỏi mẫu `.chat-chips`.
+    - Bỏ thanh `.chat-sample`, lưới `.chat-actions`, trạng thái `samples`, nhánh rỗng cũ `chatEmpty`, `photoRef`, `useTutorCall`/`call`, các import thừa (`Link`, `Icon`) và khóa `actions`/`photo` trong `useShortcutT`.
+    - Bỏ truyền `photoRef` và `sampleToggle` xuống `Composer`.
+  - `apps/mfe-conversation/src/chat/Composer.tsx`:
+    - Bỏ prop `sampleToggle`, `photoRef`, `useEffect` gán `photoRef`, import `MutableRefObject` và nút bật/tắt mẫu trong menu `+`.
+    - Giữ nguyên 3 mục trong menu `+`: `Chụp ảnh gửi Cu Tít`, `Học từ trong ảnh`, `Nhập vai`.
+  - `apps/mfe-conversation/src/chat/ChatHeader.tsx`: bỏ `export` thừa ở `useTutorCall` (chỉ còn dùng nội bộ trong tệp).
+  - `apps/mfe-conversation/src/i18n.ts`: xóa các khóa vi+en không còn dùng (`sampleEyebrow`, `sampleTitle`, `chatEmpty`).
+  - `packages/ui/src/cu/cu-chat.css`: không thêm CSS mới; dọn các selector/luật thừa (`.chat-sample*`, `.chat-actions*`, `.chat-menu-item[aria-pressed=true]`). Giữ nguyên kiểu nút nổi khối trên `:is(.chat-btn, .chat-chip)`.
+  - Kiểm thử: cập nhật `apps/mfe-conversation/src/chat/ChatScreen.test.tsx`, `apps/mfe-conversation/src/chat/chatUi.test.tsx`, `apps/host-shell/e2e/chat-the-bam.spec.ts`, `apps/host-shell/e2e/luong-moi.spec.ts`.
+- **Đã kiểm:**
+  - `git grep`: không còn tham chiếu cũ tới `chat-sample`, `chat-actions`, `sampleToggle`, `photoRef`, `sampleEyebrow`, `sampleTitle`, `chatEmpty` ngoài các khẳng định phủ định trong test và định nghĩa nội bộ `useTutorCall`.
+  - `pnpm --filter @vietlearning/mfe-conversation test`: 30/30 tệp, 267/267 test xanh.
+  - `pnpm --filter @vietlearning/mfe-conversation exec tsc --noEmit`: xanh.
+  - `pnpm --filter @vietlearning/host-shell exec vite build`: xanh.
+  - `pnpm --filter @vietlearning/host-shell size`:
+    - `CSS lười màn chat Cu Tít (cu-chat)`: **1.85 kB** gzip (giảm từ 1994 B, dưới trần 2 kB).
+    - `M1 Trò chuyện (lazy)` (`ChatRoute-*.js`): **6.11 kB** gzip (giảm từ 6491 B, dưới trần 6.5 kB).
+    - Ghi nhận lỗi có sẵn **ngoài phạm vi**: `CSS lười theo nhóm màn` hiện **17.81 kB** / trần 15.2 kB (do các tệp khác trong worktree như `NotificationsRoute-5f_8i5b8.css` 10.05 kB và `ChibiAvatarBuilder-BbTa2Rdd.css` 4.88 kB — không sửa).
+  - Playwright e2e (dựng lại trỏ cổng riêng `4009`/`4179` do `4000`/`4173` đang bận, chạy trên `pixel-7` và `android-nho-320`):
+    - `e2e/chat-the-bam.spec.ts` + `e2e/camera-layout.spec.ts`: 8/8 xanh.
+    - `e2e/luong-moi.spec.ts -g "Cu Tít"`: 2/2 xanh (đã kiểm 320px không tràn ngang, vùng chạm ≥44px, nút nổi khối, hỏi đồng ý camera/micro, đủ lối tắt trong menu `+` và thanh đầu).
+- **Chưa kiểm:**
+  - Chưa chụp ảnh màn hình duyệt trực quan desktop 3 cột / mobile.
+  - Chưa kiểm trên điện thoại thật / bàn phím ảo iOS/Android.
+  - Chưa chạy các ca khác trong `luong-moi.spec.ts` (như ca `.tab-study` có lỗi sẵn ngoài phạm vi) và chưa chạy toàn bộ suite e2e hoặc build toàn repo.
+  - Không thực hiện git commit/push/merge/branch/stash hay deploy theo quy tắc việc.
