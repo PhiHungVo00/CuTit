@@ -13,7 +13,7 @@ export const emitUnread = (n: number) => {
 
 export type Load<T> = { status: 'loading' } | { status: 'ready'; data: T } | { status: 'error'; offline: boolean; unavailable: boolean };
 
-function useLoad<T>(fetcher: () => Promise<T>, deps: unknown[]): { state: Load<T>; reload: () => void; set: (d: T) => void } {
+export function useLoad<T>(fetcher: () => Promise<T>, deps: unknown[]): { state: Load<T>; reload: () => void; set: (d: T) => void } {
   const [state, setState] = useState<Load<T>>({ status: 'loading' });
   const [n, setN] = useState(0);
   useEffect(() => {

@@ -199,7 +199,7 @@ export function AuthScreen({ deps = defaultDeps, onDone }: { deps?: AuthDeps; on
   };
 
   const frame = (children: React.ReactNode) => (
-    <CuFrame zone="passport" eyebrow={t('authEyebrow')} title={view.name === 'forgot' ? t('forgotTitle') : t('authTitle')}>
+    <CuFrame zone="passport" eyebrow={t('authEyebrow')} title={t(view.name === 'backup' ? 'accountCreated' : view.name === 'forgot' ? 'forgotTitle' : 'authTitle')}>
       {children}
     </CuFrame>
   );
