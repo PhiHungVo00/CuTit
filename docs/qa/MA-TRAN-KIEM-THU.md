@@ -322,6 +322,7 @@ Dòng bên dưới dùng phương thức và URL đầy đủ. Các route `HEAD`
 | Gateway | `GET /admin/v1/users/:id/avatar/url` | `admin-users.test.mjs` |
 | Gateway | `POST /admin/v1/users/:id/avatar/remove` | `admin-users.test.mjs` |
 | Gateway | `POST /admin/v1/users/:id/name/reset` | `admin-users.test.mjs` |
+| Gateway | `POST /admin/v1/users/:id/handle/reset` | `admin-users.test.mjs` |
 | Gateway | `POST /admin/v1/users/:id/lock` | `admin-users.test.mjs` |
 | Gateway | `POST /admin/v1/users/:id/unlock` | `admin-users.test.mjs` |
 
