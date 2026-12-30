@@ -1562,6 +1562,22 @@ export const profileChibis = pgTable('profile_chibis', {
   check('profile_chibis_design_ck', sql`${t.design} ~ '^[0-7][0-3][0-4][0-2][0-3][01]{3}$'`)
 ]);
 
+/** Lời nhắc của chủ app về ảnh đại diện hoặc tên hiển thị; mỗi mục giữ một dòng mới nhất. Người học tự đổi thì `done_at` được đặt. */
+export const profileNotices = pgTable('profile_notices', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  userId: userRef(),
+  target: text('target').$type<'avatar' | 'name'>().notNull(),
+  kind: text('kind').$type<'change' | 'removed'>().notNull(),
+  reason: text('reason').$type<'offensive' | 'impersonation' | 'personal_info' | 'advertising' | 'other'>().notNull(),
+  createdAt: ts('created_at').notNull().defaultNow(),
+  seenAt: ts('seen_at'),
+  doneAt: ts('done_at')
+}, (t) => [
+  uniqueIndex('profile_notices_user_target_uq').on(t.userId, t.target),
+  check('profile_notices_target_ck', sql`${t.target} in ('avatar', 'name')`),
+  check('profile_notices_kind_ck', sql`${t.kind} in ('change', 'removed')`)
+]);
+
 /** Đồng ý riêng từng sự kiện. Không sao chép tên, ảnh thật hoặc danh tính đăng nhập. */
 export const privateEventSharing = pgTable('private_event_sharing', {
   eventId: uuid('event_id').notNull(),

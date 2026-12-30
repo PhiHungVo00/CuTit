@@ -11,7 +11,7 @@ vi.mock('@vietlearning/api-client/feedback', () => ({
   submitFeedback: vi.fn(),
   listMyFeedback: (...a: unknown[]) => listMyFeedback(...a),
   markFeedbackRead: (id: string) => markFeedbackRead(id),
-  unreadFeedbackCount: () => unreadFeedbackCount()
+  unreadCounts: async () => ({ count: await unreadFeedbackCount(), profile: 0 })
 }));
 
 import { MyFeedback } from './MyFeedback';
