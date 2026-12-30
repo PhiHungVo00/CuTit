@@ -18,8 +18,20 @@ export function DisplayNameScreen({ onBack }: SubRouteProps) {
   const [revision, setRevision] = useState(0);
   const binding = useRef<{ getToken: RequestTokenProvider; signal: AbortSignal } | null>(null);
   useEffect(() => {
+    const off = session.onUserChange(() => {
+      binding.current = null;
+      setName('');
+      setSaving(false);
+      setReady(false);
+      setErrorKey('');
+      setRevision(n => n + 1);
+    });
+    return off;
+  }, []);
+  useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
+    setReady(false);
     const load = async () => {
       if (!(await session.info())) await session.getToken();
       const owner = await session.info();
@@ -63,8 +75,10 @@ export function DisplayNameScreen({ onBack }: SubRouteProps) {
         schema: FriendProfileResponseSchema,
       });
       if (!options.signal.aborted) onBack();
-    } catch {
-      if (!options.signal.aborted) setErrorKey('saveFailed');
+    } catch (err) {
+      if (!options.signal.aborted) {
+        setErrorKey((err as { status?: number } | null)?.status === 400 ? 'bad' : 'saveFailed');
+      }
     } finally {
       if (!options.signal.aborted) setSaving(false);
     }

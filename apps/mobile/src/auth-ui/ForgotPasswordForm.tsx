@@ -83,7 +83,7 @@ export function BackupCode({
   );
 }
 
-function PasswordStrength({ password }: { password: string }) {
+export function PasswordStrength({ password }: { password: string }) {
   const t = accountMessages.useT();
   const kinds = [/[a-z]/, /[A-Z]/, /\d/, /[^A-Za-z0-9]/].filter(pattern =>
     pattern.test(password),
