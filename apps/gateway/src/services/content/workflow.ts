@@ -47,8 +47,14 @@ export function labelOf(id: string, doc: unknown): string {
   const d = (doc ?? {}) as Record<string, unknown>;
   const page = APP_PAGES.find((item) => item.id === id);
   if (page) return page.vi.title ?? page.vi.termsTitle ?? id;
-  for (const k of ['vi', 'title', 'text', 'translation', 'syllable', 'ipa', 'altVi', 'relationName', 'north', 'prompt', 'base', 'name']) if (typeof d[k] === 'string' && d[k]) return d[k] as string;
-  if (Array.isArray(d.tokens)) return (d.tokens as { text?: string }[]).map((t) => t.text ?? '').join(' ').trim() || id;
+  // Câu: ghép từ theo đáp án đầu (tiếng Việt), đừng rơi xuống `translation` tiếng Anh.
+  if (Array.isArray(d.tokens)) {
+    const tokens = d.tokens as { text?: string }[];
+    const order = (d.accepted as number[][] | undefined)?.[0];
+    const joined = (order ? order.map((i) => tokens[i]) : tokens).map((t) => t?.text ?? '').join(' ').trim();
+    if (joined) return joined;
+  }
+  for (const k of ['vi', 'title', 'scene', 'text', 'translation', 'syllable', 'ipa', 'altVi', 'relationName', 'north', 'prompt', 'base', 'name']) if (typeof d[k] === 'string' && d[k]) return d[k] as string;
   return id;
 }
 
