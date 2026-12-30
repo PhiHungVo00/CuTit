@@ -127,8 +127,10 @@ export function PrefRadioGroup<T extends string>({
                 >
                   {option.label}
                 </Text>
-                {option.hint && !centered ? (
-                  <Text style={styles.radioHint}>{option.hint}</Text>
+                {option.hint ? (
+                  <Text style={[styles.radioHint, centered && styles.radioHintCentered]}>
+                    {option.hint}
+                  </Text>
                 ) : null}
               </View>
             </Pressable>
@@ -620,6 +622,9 @@ const styles = StyleSheet.create({
     lineHeight: 17,
     color: theme.colors.inkMuted,
     includeFontPadding: false,
+  },
+  radioHintCentered: {
+    textAlign: 'center',
   },
   switchRow: {
     flexDirection: 'row',
