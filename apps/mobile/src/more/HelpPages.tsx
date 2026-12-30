@@ -25,6 +25,7 @@ type GuideKey = Parameters<ReturnType<typeof guideMessages.useT>>[0];
 type GuideTopic = {
   key: Extract<GuideKey, `topic${string}`>;
   to?: string;
+  replay?: true | 'home';
   requiresChat?: boolean;
   dailyQuestPreview?: boolean;
 };
@@ -32,35 +33,35 @@ type GuideTopic = {
 // Khớp apps/host-shell/src/screens/ho-so/LearnerGuideRoute.tsx
 const GUIDE_GROUPS: ReadonlyArray<{ title: GuideKey; topics: readonly GuideTopic[] }> = [
   { title: 'learn', topics: [
-    { key: 'topicPath', to: '/' },
-    { key: 'topicLesson', to: '/bai-hoc/u0al1' },
+    { key: 'topicPath', to: '/', replay: 'home' },
+    { key: 'topicLesson', to: '/bai-hoc/u0al1', replay: true },
     { key: 'topicTestOut', to: '/' },
     { key: 'topicPlacement', to: '/bat-dau' },
     { key: 'topicProgress', to: '/tien-do' },
     { key: 'topicDailyQuest', to: '/on-tap/nhiem-vu', dailyQuestPreview: true },
   ] },
   { title: 'practice', topics: [
-    { key: 'topicPracticeHub', to: '/luyen-tap-chung' },
-    { key: 'topicReview', to: '/on-tap' },
-    { key: 'topicToneLab', to: '/phat-am' },
+    { key: 'topicPracticeHub', to: '/luyen-tap-chung', replay: true },
+    { key: 'topicReview', to: '/on-tap', replay: true },
+    { key: 'topicToneLab', to: '/phat-am', replay: true },
     { key: 'topicToneGym', to: '/phong-thanh' },
-    { key: 'topicSentence', to: '/ghep-cau' },
+    { key: 'topicSentence', to: '/ghep-cau', replay: true },
     { key: 'topicDrill', to: '/luyen-tap' },
   ] },
   { title: 'groupLookup', topics: [
     { key: 'topicDialect', to: '/phuong-ngu' },
-    { key: 'topicHonorific', to: '/xung-ho' },
+    { key: 'topicHonorific', to: '/xung-ho', replay: true },
     { key: 'topicCulture', to: '/van-hoa' },
   ] },
   { title: 'helper', topics: [
-    { key: 'topicChat', to: '/hoi-thoai' },
-    { key: 'topicRoleplay', to: '/nhap-vai' },
+    { key: 'topicChat', to: '/hoi-thoai', replay: true },
+    { key: 'topicRoleplay', to: '/nhap-vai', replay: true },
     { key: 'topicVoice', to: '/hoi-thoai' },
     { key: 'topicVideo', to: '/hoi-thoai' },
     { key: 'topicPhoto', to: '/hoi-thoai' },
   ] },
   { title: 'friends', topics: [
-    { key: 'topicInvite', to: '/ban-be' },
+    { key: 'topicInvite', to: '/ban-be', replay: true },
     { key: 'topicFind', to: '/ban-be/tim' },
     { key: 'topicEnterCode', to: '/moi' },
     { key: 'topicMessages', to: '/tin-nhan', requiresChat: true },
@@ -73,7 +74,7 @@ const GUIDE_GROUPS: ReadonlyArray<{ title: GuideKey; topics: readonly GuideTopic
     { key: 'topicEvents', to: '/ban-be' },
   ] },
   { title: 'profile', topics: [
-    { key: 'topicProfile', to: '/ho-so' },
+    { key: 'topicProfile', to: '/ho-so', replay: true },
     { key: 'topicAvatar', to: '/ho-so/nhan-vat' },
     { key: 'topicName', to: '/ho-so/ten-hien-thi' },
     { key: 'topicSignIn', to: '/dang-nhap' },
@@ -154,6 +155,7 @@ export function GuidePage({ onBack, open, previousRoute, replace, route }: SubRo
     });
     return { ...group, label, topics };
   }).filter(group => group.topics.length > 0);
+  const tours = groups.flatMap(({ topics }) => topics.filter(topic => topic.replay));
 
   return (
     <DetailPage
@@ -202,6 +204,30 @@ export function GuidePage({ onBack, open, previousRoute, replace, route }: SubRo
       </View>
 
       <View style={styles.guideList}>
+        {tours.length > 0 ? (
+          <View testID="guide-tours" style={styles.guideTours}>
+            <Text accessibilityRole="header" style={styles.guideToursTitle}>
+              {t('tourList')}
+            </Text>
+            {tours.map(({ key, name, to, replay }) => (
+              <Pressable
+                key={key}
+                testID={`guide-tour-${key}`}
+                accessibilityRole="button"
+                accessibilityLabel={key === 'topicInvite' ? t('friends') : name}
+                onPress={() => open(replay === 'home' ? '/?learnerTour=1' : `${to ?? '/'}?screenTour=1`)}
+                style={({ pressed }) => [styles.guideTourRow, pressed && styles.pressed]}
+              >
+                <Text style={styles.guideTourLabel}>
+                  {key === 'topicInvite' ? t('friends') : name}
+                </Text>
+                <View style={styles.guideOpenArrow}>
+                  <CuIcon id="back" size={16} color={theme.colors.ink} />
+                </View>
+              </Pressable>
+            ))}
+          </View>
+        ) : null}
         {groups.map(({ title, label, topics }) => {
           const expanded = openGroups[title] ?? searching;
           return (
@@ -284,14 +310,6 @@ export function GuidePage({ onBack, open, previousRoute, replace, route }: SubRo
           style={({ pressed }) => [styles.leadPrimary, pressed && styles.leadPrimaryPressed]}
         >
           <Text style={styles.leadPrimaryText}>{t('start')}</Text>
-        </Pressable>
-        <Pressable
-          testID="guide-tour"
-          accessibilityRole="button"
-          onPress={() => open('/?learnerTour=1')}
-          style={({ pressed }) => [styles.leadQuiet, pressed && styles.leadQuietPressed]}
-        >
-          <Text style={styles.leadQuietText}>{t('tour')}</Text>
         </Pressable>
       </View>
     </DetailPage>
@@ -674,6 +692,33 @@ const styles = StyleSheet.create({
     color: theme.colors.ink,
   },
   guideList: { gap: 0 },
+  guideTours: { marginBottom: 16 },
+  guideToursTitle: {
+    fontFamily: theme.fonts.bodyExtraBold,
+    fontSize: 15,
+    lineHeight: 23.25,
+    color: theme.colors.ink,
+    marginBottom: 8,
+    includeFontPadding: false,
+  },
+  guideTourRow: {
+    minHeight: 48,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    paddingHorizontal: 8,
+    borderTopWidth: 1,
+    borderTopColor: theme.colors.line,
+  },
+  guideTourLabel: {
+    flex: 1,
+    fontFamily: theme.fonts.bodyBold,
+    fontSize: 15,
+    lineHeight: 22,
+    color: theme.colors.ink,
+    includeFontPadding: false,
+  },
   guideGroup: {
     borderTopWidth: 1,
     borderTopColor: theme.colors.line,

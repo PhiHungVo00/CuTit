@@ -286,6 +286,25 @@ test('cancels voice recording while it is still preparing', async () => {
   expect(mockAlert).not.toHaveBeenCalled();
 });
 
+test.each([true, false])('holding the mic and releasing with swipe cancellation %s', async cancel => {
+  mockStartVoice.mockResolvedValueOnce(true);
+  await mountRoute('voice-gesture');
+  const mic = () => renderer!.root.findByProps({ testID: 'chat-record-voice' }).props;
+  const event = (pageY: number) => ({ nativeEvent: { identifier: 1, pageY } });
+  await act(async () => { mic().onTouchStart(event(200)); });
+  expect(mic().accessibilityState.selected).toBe(true);
+  await act(async () => { mic().onTouchMove(event(125)); });
+  expect(renderedText()).toContain('media.releaseToCancel');
+  if (!cancel) {
+    await act(async () => { mic().onTouchMove(event(180)); });
+    expect(renderedText()).toContain('media.releaseToSend');
+  }
+  await act(async () => { mic().onTouchEnd(event(cancel ? 125 : 180)); });
+  expect(mockStopVoice).toHaveBeenCalledTimes(1);
+  expect(mockStopVoice).toHaveBeenCalledWith(cancel);
+  expect(mic().accessibilityState.selected).toBe(false);
+});
+
 test('shows pending bubble, failure error with resend/discard, and clears on resend', async () => {
   let rejectFirst!: (err: unknown) => void;
   mockSendMessage

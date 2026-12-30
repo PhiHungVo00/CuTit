@@ -3,7 +3,7 @@
  * (`apps/mfe-learner/src/profile/`, `packages/ui/src/cu/cu-profile.css`)
  * và ảnh Web đã duyệt. Công cụ QA độc lập chỉ có trong bản Debug.
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Image,
   Pressable,
@@ -21,15 +21,18 @@ import { session, type AuthUser } from '../auth/session';
 import { settingsMessages } from '../i18n/messages';
 import { settingsFullMessages } from '../i18n/learner';
 import { debugNetwork } from '../networkUrls';
+import { useOnlineStatus } from '../shell/networkStatus';
 import { useUiLanguage } from '../i18n';
 import { getCurrentStreak, useLearningState } from '../lesson/learningStore';
 import type { SubScreen } from '../screens/HomeScreen';
 import { theme } from '../theme';
+import { tourTarget, useTourScroll } from '../shell/tourTargets';
 import { CuIcon, type CuIconId } from '../ui/CuIcon';
 import { MoreIcon } from '../more/MoreParts';
 import { ProfileInsights } from './ProfileInsights';
 import { ProfileNotices } from './ProfileNotices';
 import { ownAvatar } from './AvatarPage';
+import { removeProfileAvatar, takeProfileSave } from './profileChanges';
 import { useUnreadBadge } from '../push/useUnreadBadge';
 
 const cutitWave = require('../assets/cutit/cutit-chao.webp');
@@ -93,17 +96,23 @@ export interface ProfileScreenProps {
 
 export function ProfileScreen({ onOpen, onOpenRoute }: ProfileScreenProps) {
   const t = settingsMessages.useT();
+  const tourScroll = useTourScroll(['profile-settings', 'profile-progress']);
   const ts = settingsFullMessages.useT();
   const lang = useUiLanguage();
   const { width } = useWindowDimensions();
   const titleSize = Math.max(23, Math.min(31, width * .065));
   const meadowWidth = Math.max(36, Math.min(104, width * .14));
   const learning = useLearningState();
+  const online = useOnlineStatus();
   const [user, setUser] = useState<AuthUser | null>(null);
   const [displayName, setDisplayName] = useState<string | null>(null);
   const [handle, setHandle] = useState<string | null>(null);
   const [avatar, setAvatar] = useState<string>();
   const [editOpen, setEditOpen] = useState(false);
+  const [saved, setSaved] = useState<ReturnType<typeof takeProfileSave>>();
+  const [removeFailed, setRemoveFailed] = useState(false);
+  const [removing, setRemoving] = useState(false);
+  const removal = useRef<AbortController | null>(null);
   const [qaOpen, setQaOpen] = useState(false);
   const feedbackUnread = useUnreadBadge('feedback');
   const hasNotices = useUnreadBadge('notices');
@@ -120,6 +129,7 @@ export function ProfileScreen({ onOpen, onOpenRoute }: ProfileScreenProps) {
 
   useEffect(() => {
     let active = true;
+    let firstLoad = true;
     let controller = new AbortController();
     const loadProfile = () => {
       controller.abort();
@@ -129,6 +139,10 @@ export function ProfileScreen({ onOpen, onOpenRoute }: ProfileScreenProps) {
         .then(info => {
           if (!active || signal.aborted) return;
           setUser(info);
+          if (firstLoad) {
+            firstLoad = false;
+            setSaved(takeProfileSave(info?.userId));
+          }
           if (!info) {
             setDisplayName(null);
             setHandle(null);
@@ -154,6 +168,13 @@ export function ProfileScreen({ onOpen, onOpenRoute }: ProfileScreenProps) {
     };
     loadProfile();
     const offUser = session.onUserChange(() => {
+      firstLoad = false;
+      takeProfileSave(undefined);
+      removal.current?.abort();
+      removal.current = null;
+      setRemoving(false);
+      setRemoveFailed(false);
+      setSaved(undefined);
       setDisplayName(null);
       setHandle(null);
       setAvatar(undefined);
@@ -163,15 +184,42 @@ export function ProfileScreen({ onOpen, onOpenRoute }: ProfileScreenProps) {
       active = false;
       offUser();
       controller.abort();
+      removal.current?.abort();
     };
   }, []);
 
   const isGuest = user?.kind !== 'account';
 
   const openRoute = (route: string) => onOpenRoute?.(route);
+  const removeAvatar = async () => {
+    if (!avatar || user?.kind !== 'account' || !online || removal.current) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    removal.current = controller;
+    setRemoving(true);
+    setSaved(undefined);
+    setRemoveFailed(false);
+    try {
+      await removeProfileAvatar(user.userId, signal);
+      if (!signal.aborted) {
+        setAvatar(undefined);
+        setSaved('avatarSaved');
+      }
+    } catch {
+      if (!signal.aborted) setRemoveFailed(true);
+    } finally {
+      if (removal.current === controller && !signal.aborted) {
+        removal.current = null;
+        setRemoving(false);
+      }
+    }
+  };
 
   return (
     <ScrollView
+      ref={tourScroll.scrollRef}
+      onScroll={tourScroll.onScroll}
+      scrollEventThrottle={32}
       testID="profile-scroll"
       style={styles.scroll}
       contentContainerStyle={styles.content}
@@ -184,6 +232,7 @@ export function ProfileScreen({ onOpen, onOpenRoute }: ProfileScreenProps) {
             {t('profileTitle')}
           </Text>
           <Pressable
+            ref={tourTarget('profile-settings')}
             accessibilityRole="button"
             accessibilityLabel={t('rowSettings')}
             onPress={() => openRoute('/cai-dat')}
@@ -349,12 +398,25 @@ export function ProfileScreen({ onOpen, onOpenRoute }: ProfileScreenProps) {
                 ›
               </Text>
             </Pressable>
+            {!isGuest && avatar ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={ts(removing ? 'avatarBusy' : 'avatarRemove')}
+                disabled={removing || !online}
+                onPress={() => void removeAvatar()}
+                style={({ pressed }) => [styles.editToggle, styles.editToggleBordered, pressed && styles.pressedSoft]}
+              >
+                <Text style={styles.editLabel}>{ts(removing ? 'avatarBusy' : 'avatarRemove')}</Text>
+              </Pressable>
+            ) : null}
           </View>
         )}
+        {saved ? <Text accessibilityLiveRegion="polite" style={styles.linkLabel}>{ts(saved)}</Text> : null}
+        {removeFailed ? <Text accessibilityRole="alert" style={styles.profileStatus}>{ts('avatarFail')}</Text> : null}
       </View>
 
       {/* Lưới số liệu 2×2 (.passport-metrics) */}
-      <View style={styles.metricsGrid} accessibilityLabel={t('statsLabel')}>
+      <View ref={tourTarget('profile-progress')} collapsable={false} style={styles.metricsGrid} accessibilityLabel={t('statsLabel')}>
         {[0, 2].map(start => (
           <View key={start} style={styles.metricsRow}>
             {stats.slice(start, start + 2).map(stat => (
