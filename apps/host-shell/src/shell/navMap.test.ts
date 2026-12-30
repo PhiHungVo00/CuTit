@@ -16,6 +16,7 @@ describe('tabOf', () => {
     ['/ghep-cau', 'luyen-tap'],
     ['/on-tap', 'luyen-tap'],
     ['/ban-be', 'ban-be'],
+    ['/thi-dua', 'ban-be'],
     ['/ho-so', 'ho-so'],
     ['/ho-so/nhan-vat', 'ho-so'],
     ['/ho-so/ten-hien-thi', 'ho-so'],
@@ -46,7 +47,7 @@ describe('isFocusRoute', () => {
   it.each(['/ho-so/nhan-vat', '/bai-hoc/u1l1', '/kiem-tra/u1', '/nhap-vai', '/goi-thoai', '/goi/abc', '/tin-nhan/11111111-1111-4111-8111-111111111111'])('%s là màn tập trung', (p) =>
     expect(isFocusRoute(p)).toBe(true)
   );
-  it.each(['/', '/hoi-thoai', '/camera', '/van-hoa', '/xung-ho', '/phat-am', '/ho-so', '/cai-dat/hoc', '/on-tap', '/tin-nhan', '/tin-nhan/moi', '/ban-be/tim', '/moi/ABCD2345'])('%s giữ thanh tab', (p) => expect(isFocusRoute(p)).toBe(false));
+  it.each(['/', '/hoi-thoai', '/camera', '/van-hoa', '/xung-ho', '/phat-am', '/ho-so', '/cai-dat/hoc', '/on-tap', '/tin-nhan', '/tin-nhan/moi', '/ban-be/tim', '/thi-dua', '/moi/ABCD2345'])('%s giữ thanh tab', (p) => expect(isFocusRoute(p)).toBe(false));
 });
 
 describe('isFocusRoute (màn rộng ≥591px)', () => {
@@ -66,7 +67,7 @@ describe('thanh Chuỗi ngày và XP', () => {
   it.each(['/', '/luyen-tap-chung/', '/hoi-thoai', '/ban-be', '/ho-so'])('%s hiện thanh chung', (path) =>
     expect(hasTabStudyBar(path)).toBe(true)
   );
-  it.each(['/camera', '/bai-hoc/u1l1', '/nhap-vai', '/goi-thoai', '/goi/abc', '/tien-do', '/luyen-tap', '/tin-nhan', '/ho-so/nhan-vat'])('%s không hiện thanh chung', (path) =>
+  it.each(['/camera', '/bai-hoc/u1l1', '/nhap-vai', '/goi-thoai', '/goi/abc', '/tien-do', '/luyen-tap', '/tin-nhan', '/thi-dua', '/ho-so/nhan-vat'])('%s không hiện thanh chung', (path) =>
     expect(hasTabStudyBar(path)).toBe(false)
   );
 });

@@ -1,6 +1,6 @@
 import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
 import type { z } from 'zod';
-import { CULTURE_CARDS, DIALECT_DICTIONARY, HONORIFIC_PAIRS_20, ROLEPLAY_SCENARIOS, TONE_SETS } from '@vietlearning/content';
+import { BUNDLED_PITCH_REFERENCES, CULTURE_CARDS, DIALECT_DICTIONARY, HONORIFIC_PAIRS_20, ROLEPLAY_SCENARIOS, TONE_SETS } from '@vietlearning/content';
 import { PLACEMENT_QUESTIONS } from '@vietlearning/content/placement-server';
 import { APP_PAGES, appPageBaseHash, isGuardedAppPage } from '@vietlearning/content/pages';
 import { AppPageSchema, draftSchemaFor, hasReviewedField, schemaFor, type AuthoringContentKind as ContentKind } from '@vietlearning/contracts/course';
@@ -47,7 +47,7 @@ export function labelOf(id: string, doc: unknown): string {
   const d = (doc ?? {}) as Record<string, unknown>;
   const page = APP_PAGES.find((item) => item.id === id);
   if (page) return page.vi.title ?? page.vi.termsTitle ?? id;
-  for (const k of ['vi', 'title', 'text', 'translation', 'syllable', 'ipa', 'altVi', 'relationName', 'north', 'prompt', 'base']) if (typeof d[k] === 'string' && d[k]) return d[k] as string;
+  for (const k of ['vi', 'title', 'text', 'translation', 'syllable', 'ipa', 'altVi', 'relationName', 'north', 'prompt', 'base', 'name']) if (typeof d[k] === 'string' && d[k]) return d[k] as string;
   if (Array.isArray(d.tokens)) return (d.tokens as { text?: string }[]).map((t) => t.text ?? '').join(' ').trim() || id;
   return id;
 }
@@ -130,7 +130,7 @@ async function assertMediaFile(kind: ContentKind, doc: unknown, deps: MediaDeps)
 }
 
 export async function createItem(db: Db, input: { kind: Exclude<ContentKind, 'course'>; doc: unknown; actorUserId: string; now: Date } & MediaDeps): Promise<EntryRow> {
-  if (input.kind === 'app_page') throw new WorkflowError(409, 'bad_state');
+  if (input.kind === 'app_page' || input.kind === 'pitch_reference') throw new WorkflowError(409, 'bad_state');
   return db.transaction(async (tx) => {
     const id = await allocateId(tx as unknown as Db, input.kind);
     const doc = checkedDoc(input.kind, id, input.doc);
@@ -247,6 +247,7 @@ const BUNDLED_LEARNER_IDS: Partial<Record<ContentKind, ReadonlySet<string>>> = {
   dialect_entry: new Set(DIALECT_DICTIONARY.map((item) => item.id)),
   placement_question: new Set(PLACEMENT_QUESTIONS.map((item) => item.id)),
   tone_set: new Set(TONE_SETS.map((item) => item.id)),
+  pitch_reference: new Set(BUNDLED_PITCH_REFERENCES.map((item) => item.id)),
 };
 
 /** Mục đã từng nằm trong một bản phát hành nào chưa (mục gốc nội dung người học luôn coi như đã phát hành). */
@@ -270,6 +271,9 @@ export async function deprecateItem(tx: Tx, id: string): Promise<DeprecateResult
   const rows = await lockedRevisions(tx, id);
   if (!rows.length) throw new WorkflowError(404, 'not_found');
   const kind = rows[0].kind as ContentKind;
+  if (kind === 'pitch_reference' || kind === 'app_page' || kind === 'course') {
+    throw new WorkflowError(409, 'bad_state', { status: rows[0].status });
+  }
   if (!(await everPublished(tx, kind, id))) {
     const users = (await listCurrent(tx as unknown as Db))
       .filter((r) => r.id !== id && collectRefs(r.kind as ContentKind, r.doc).some((x) => x.id === id && x.kind === kind))

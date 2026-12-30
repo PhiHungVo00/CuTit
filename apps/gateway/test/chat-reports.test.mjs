@@ -308,3 +308,102 @@ test('bỏ ghim tệp 30 ngày sau khi đóng báo cáo', async () => {
     await t.close();
   }
 });
+
+test('báo cáo hồ sơ (ảnh/tên/handle): kiểm quyền thấy đối tượng, ẩn handle nếu không phải bạn và không báo handle, export đúng phía người gửi', async () => {
+  const t = await setup();
+  try {
+    const a = await t.user('An');
+    const b = await t.user('Binh');
+    const stranger = await t.user('La');
+    // Người lạ chưa có quan hệ: từ chối 404 (không lộ tồn tại)
+    const denied = await t.report(a, { targetType: 'profile', reportedUserId: stranger.userId, targetField: 'photo', reason: 'sexual' });
+    assert.equal(denied.statusCode, 404, denied.body);
+    // Tự báo cáo mình: 400
+    assert.equal((await t.report(a, { targetType: 'profile', reportedUserId: a.userId, targetField: 'display_name', reason: 'spam' })).statusCode, 400);
+
+    // Có lời mời kết bạn đang chờ (chưa là bạn): báo cáo ảnh được phép, không chụp handle
+    const [{ handle: bHandle }] = await t.rows(schema.socialProfiles, eq(schema.socialProfiles.userId, b.userId));
+    const reqRes = await t.api(a, 'POST', '/v1/friends/requests', { handle: bHandle });
+    assert.equal(reqRes.statusCode, 200, reqRes.body);
+    const photoRep = await t.report(a, { targetType: 'profile', reportedUserId: b.userId, targetField: 'photo', reason: 'sexual', note: 'ảnh nhạy cảm' });
+    assert.equal(photoRep.statusCode, 200, photoRep.body);
+    const handleRep = await t.report(a, { targetType: 'profile', reportedUserId: b.userId, targetField: 'handle', reason: 'harassment' });
+    assert.equal(handleRep.statusCode, 200, handleRep.body);
+
+    // Quản trị xem hàng chờ lọc theo targetType='profile' và xem chi tiết (ghi audit)
+    const q = await t.adminGet('/admin/v1/queue?type=chat_report&targetType=profile');
+    assert.equal(q.statusCode, 200, q.body);
+    assert.equal(q.json().items.length, 2);
+    const photoDetail = await t.adminGet(`/admin/v1/chat/reports/${photoRep.json().id}`);
+    assert.equal(photoDetail.statusCode, 200, photoDetail.body);
+    assert.equal(photoDetail.json().targetType, 'profile');
+    assert.equal(photoDetail.json().targetField, 'photo');
+    assert.equal(photoDetail.json().targetInfo.kind, 'profile');
+    assert.equal(photoDetail.json().targetInfo.handle, null, 'chưa là bạn và báo cáo ảnh thì không kèm handle');
+    const handleDetail = await t.adminGet(`/admin/v1/chat/reports/${handleRep.json().id}`);
+    assert.equal(handleDetail.json().targetInfo.handle, bHandle);
+
+    // Export của A có báo cáo mình gửi (kèm targetType/targetField); export của B không thấy báo cáo về mình
+    const expA = await t.app.inject({ method: 'GET', url: '/v1/me/export', headers: a.headers });
+    assert.equal(expA.statusCode, 200, expA.body);
+    assert.equal(expA.json().data.chat_reports.length, 2);
+    assert.ok(expA.json().data.chat_reports.some((r) => r.targetType === 'profile' && r.targetField === 'photo'));
+    const expB = await t.app.inject({ method: 'GET', url: '/v1/me/export', headers: b.headers });
+    assert.equal(expB.json().data.chat_reports.length, 0);
+
+    // Đóng báo cáo + quá 30 ngày => xóa targetInfo
+    assert.equal((await t.adminPost(`/admin/v1/chat/reports/${photoRep.json().id}/resolve`, { action: 'warn' })).statusCode, 200);
+    await expire(t);
+    const [after] = await t.rows(schema.chatReports, eq(schema.chatReports.id, photoRep.json().id));
+    assert.equal(after.targetInfo, null);
+    assert.equal(after.note, null);
+  } finally {
+    await t.close();
+  }
+});
+
+test('báo cáo nhóm chat và cuộc gọi: kiểm quyền thành viên, chỉ dismiss khi không gắn user cụ thể', async () => {
+  const t = await setup();
+  try {
+    const owner = await t.user('Chu');
+    const member = await t.user('Thanh');
+    const member2 = await t.user('Thanh2');
+    const out = await t.user('Ngoai');
+    const dm = await t.dm(owner, member);
+    const gid = await t.group(owner, [member2]);
+
+    // Không báo cáo DM như group
+    assert.equal((await t.report(owner, { targetType: 'group', conversationId: dm, reason: 'spam' })).statusCode, 403);
+    // Người ngoài nhóm không báo cáo được
+    assert.equal((await t.report(out, { targetType: 'group', conversationId: gid, reason: 'spam' })).statusCode, 403);
+    // Thành viên báo cáo nhóm không kèm reportedUserId
+    const gRep = await t.report(member2, { targetType: 'group', conversationId: gid, reason: 'harassment', note: 'tên nhóm xấu' });
+    assert.equal(gRep.statusCode, 200, gRep.body);
+    const gDetail = await t.adminGet(`/admin/v1/chat/reports/${gRep.json().id}`);
+    assert.equal(gDetail.statusCode, 200, gDetail.body);
+    assert.equal(gDetail.json().targetType, 'group');
+    assert.equal(gDetail.json().targetInfo.kind, 'group');
+    assert.equal(gDetail.json().targetInfo.memberCount, 2);
+    // Không có reportedUserId => warn/restrict bị 409, dismiss được
+    assert.equal((await t.adminPost(`/admin/v1/chat/reports/${gRep.json().id}/resolve`, { action: 'warn' })).statusCode, 409);
+    assert.equal((await t.adminPost(`/admin/v1/chat/reports/${gRep.json().id}/resolve`, { action: 'restrict' })).statusCode, 409);
+    assert.equal((await t.adminPost(`/admin/v1/chat/reports/${gRep.json().id}/resolve`, { action: 'dismiss' })).statusCode, 200);
+
+    // Tạo cuộc gọi và người tham gia
+    const [callRow] = await t.db.insert(schema.calls).values({ conversationId: dm, initiatorId: owner.userId, kind: 'voice', mode: 'mesh' }).returning();
+    await t.db.insert(schema.callParticipants).values([{ callId: callRow.id, userId: owner.userId }, { callId: callRow.id, userId: member.userId }]);
+    // Người không tham gia cuộc gọi bị từ chối
+    assert.equal((await t.report(out, { targetType: 'call', callId: callRow.id, reason: 'spam' })).statusCode, 403);
+    const cRep = await t.report(member, { targetType: 'call', callId: callRow.id, reportedUserId: owner.userId, reason: 'harassment' });
+    assert.equal(cRep.statusCode, 200, cRep.body);
+    const cDetail = await t.adminGet(`/admin/v1/chat/reports/${cRep.json().id}`);
+    assert.equal(cDetail.statusCode, 200, cDetail.body);
+    assert.equal(cDetail.json().targetType, 'call');
+    assert.equal(cDetail.json().targetInfo.kind, 'call');
+    assert.equal(cDetail.json().targetInfo.callKind, 'voice');
+    assert.equal(cDetail.json().targetInfo.participantCount, 2);
+    assert.equal((await t.adminPost(`/admin/v1/chat/reports/${cRep.json().id}/resolve`, { action: 'warn' })).statusCode, 200);
+  } finally {
+    await t.close();
+  }
+});

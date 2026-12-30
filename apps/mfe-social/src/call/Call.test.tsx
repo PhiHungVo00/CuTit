@@ -93,7 +93,7 @@ describe.each([
     await begin();
     await activeUi();
     fireEvent.click(screen.getByRole('button', { name: 'Kết thúc cuộc gọi' }));
-    await screen.findByText('danh sách chat');
+    await screen.findByText('Cuộc gọi đã kết thúc.');
     expect(s.local.tracks.every((x) => x.stop.mock.calls.length === 1)).toBe(true);
     expect(s.transport.leaves).toBe(1);
     expect(s.sent).toContainEqual({ t: 'call.leave', callId: CALL });
@@ -103,6 +103,28 @@ describe.each([
     const before = s.transport.peers;
     act(() => s.push({ t: 'call.state', callId: CALL, participants: [P(ids.u1, 'Minh'), P(ids.u3, 'Tom')] }));
     expect(s.transport.peers).toBe(before);
+    expect(screen.getByRole('button', { name: 'Báo cáo cuộc gọi' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Quay lại tin nhắn' }));
+    await screen.findByText('danh sách chat');
+  });
+
+  it('tự cúp khi đã kết nối vẫn mở báo cáo cuộc gọi được', async () => {
+    const report = vi.fn(async () => ({ id: '00000000-0000-4000-8000-000000000001' }));
+    setup({ mode, rest: { report } });
+    await begin();
+    await activeUi();
+    fireEvent.click(screen.getByRole('button', { name: 'Kết thúc cuộc gọi' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Báo cáo cuộc gọi' }));
+    fireEvent.click(await screen.findByLabelText('Quấy rối, xúc phạm'));
+    fireEvent.click(screen.getByRole('button', { name: 'Gửi báo cáo' }));
+    await waitFor(() =>
+      expect(report).toHaveBeenCalledWith({
+        targetType: 'call',
+        callId: CALL,
+        reportedUserId: ids.u2,
+        reason: 'harassment'
+      })
+    );
   });
 
   it('mất WebSocket lúc gác máy: vẫn báo máy chủ qua REST leaveCall', async () => {
@@ -112,7 +134,7 @@ describe.each([
     await activeUi();
     s.realtime.sendOk = false;
     fireEvent.click(screen.getByRole('button', { name: 'Kết thúc cuộc gọi' }));
-    await screen.findByText('danh sách chat');
+    await screen.findByText('Cuộc gọi đã kết thúc.');
     expect(leaveCall).toHaveBeenCalledWith(CALL);
   });
 
@@ -143,7 +165,7 @@ describe.each([
     await activeUi();
     expect(isAudioBusy()).toBe(true);
     fireEvent.click(screen.getByRole('button', { name: 'Kết thúc cuộc gọi' }));
-    await screen.findByText('danh sách chat');
+    await screen.findByText('Cuộc gọi đã kết thúc.');
     expect(isAudioBusy()).toBe(false);
   });
 
@@ -242,6 +264,13 @@ describe('CallScreen: bắt đầu cuộc gọi, ICE, lỗi', () => {
     expect(cMsg('call.accept')).toBe('Answer');
     learnerStore.getState().setPreferences({ uiLanguage: 'vi' });
     expect(cMsg('call.accept')).toBe('Trả lời');
+  });
+
+  it('chưa kết nối: bấm quay lại thì rời màn ngay, không dừng ở màn kết thúc', async () => {
+    setup();
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Quay lại tin nhắn' }))[0]!);
+    await screen.findByText('danh sách chat');
+    expect(screen.queryByRole('button', { name: 'Báo cáo cuộc gọi' })).toBeNull();
   });
 
   it('axe-core: điều khiển cuộc gọi đủ nhãn, không vi phạm nghiêm trọng', async () => {
@@ -417,17 +446,18 @@ describe('CallScreen với cầu nối native', () => {
     expect(n.native.startCallService).toHaveBeenCalledWith(expect.objectContaining({ video: false, hangupLabel: 'Kết thúc cuộc gọi' }));
   });
 
-  it('bấm Kết thúc trên thông báo: dọn như gác máy và rời màn', async () => {
+  it('bấm Kết thúc trên thông báo: dọn như gác máy và dừng ở màn kết thúc', async () => {
     const n = nativeFake();
     const s = setup({ props: { native: n.native } });
     await begin();
     await activeUi();
     act(() => n.hang());
-    await screen.findByText('danh sách chat');
+    await screen.findByText('Cuộc gọi đã kết thúc.');
     expect(s.sent).toContainEqual({ t: 'call.leave', callId: CALL });
     expect(s.local.tracks.every((x) => x.stop.mock.calls.length === 1)).toBe(true);
     expect(n.native.stopCallService).toHaveBeenCalledTimes(1);
     expect(n.offHang).toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Báo cáo cuộc gọi' })).toBeTruthy();
   });
 
   it('đổi loa trong/ngoài; hệ thống đổi tuyến thì nút cập nhật theo', async () => {
@@ -461,7 +491,7 @@ describe('CallScreen với cầu nối native', () => {
     await activeUi();
     expect(hold).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByRole('button', { name: 'Kết thúc cuộc gọi' }));
-    await screen.findByText('danh sách chat');
+    await screen.findByText('Cuộc gọi đã kết thúc.');
     expect(release).toHaveBeenCalledTimes(1);
   });
 });

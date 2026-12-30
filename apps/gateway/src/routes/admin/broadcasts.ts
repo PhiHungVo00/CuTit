@@ -7,7 +7,8 @@ import {
   BroadcastItemSchema,
   BroadcastListResponseSchema,
   BroadcastPreviewResponseSchema,
-  BroadcastStatsSchema
+  BroadcastStatsSchema,
+  BroadcastVisibilitySchema
 } from '@vietlearning/contracts/api/broadcasts';
 import type { RouteDeps } from '../../app.js';
 import { parseOr400, respond } from '../../lib/validate.js';
@@ -23,6 +24,7 @@ import {
   getBroadcastStats,
   listBroadcasts,
   previewBroadcast,
+  setBroadcastHidden,
   updateBroadcastDraft,
   type BroadcastPolicyDeps
 } from '../../services/push/broadcasts.js';
@@ -185,6 +187,19 @@ export const adminBroadcastRoutes: FastifyPluginAsync<Deps> = async (server, dep
       await db.get(),
       { ...actorOf(req, params.id), action: 'broadcast.cancel' },
       (tx) => cancelBroadcast(tx, params.id, clock())
+    );
+    return respond(BroadcastItemSchema, item);
+  });
+
+  server.post('/broadcasts/:id/visibility', owner, async (req, reply) => {
+    const params = parseOr400(BroadcastIdParamsSchema, req.params, reply);
+    if (!params) return reply;
+    const body = parseOr400(BroadcastVisibilitySchema, req.body, reply);
+    if (!body) return reply;
+    const item = await withAdminAudit(
+      await db.get(),
+      { ...actorOf(req, params.id), action: body.hidden ? 'broadcast.hide' : 'broadcast.unhide', meta: { hidden: body.hidden } },
+      (tx) => setBroadcastHidden(tx, params.id, body.hidden, clock())
     );
     return respond(BroadcastItemSchema, item);
   });

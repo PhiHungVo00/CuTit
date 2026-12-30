@@ -41,6 +41,10 @@ it('thêm ô sửa từng mục hướng dẫn bằng hai ngôn ngữ cho bản 
       set={set} errors={{}} pending={vi.fn()} />
   </I18nProvider>);
   expect(screen.getByText(/viết tên mục ở dòng đầu/)).toBeTruthy();
+  expect(screen.getByLabelText(/Xem thông báo trong app/)).toBeTruthy();
+  expect(screen.getByLabelText(/See in-app notifications/)).toBeTruthy();
+  expect(screen.getByLabelText(/Thi đua cùng bạn/)).toBeTruthy();
+  expect(screen.getByLabelText(/Compete with friends(?! and)/)).toBeTruthy();
   const viValue = 'Gọi video\nMở camera khi đã sẵn sàng.';
   const enValue = 'Video calling\nTurn on your camera when ready.';
   fireEvent.change(screen.getByLabelText(/Gọi video với Cu Tít/), { target: { value: viValue } });

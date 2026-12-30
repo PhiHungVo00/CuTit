@@ -1,10 +1,13 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { CallJoinInfo, CallParticipant, SocialClient } from '../client/types';
 import { errCode } from '../client/errors';
+import { useT as useSocialT } from '../i18n';
 import { Gate } from '../privacy/Gate';
 import { CallStage, Hint, Ico } from './CallStage';
 import { ScreenFrame, Notice, primaryBtn, secondaryBtn } from '../ui';
+
+const ReportForm = lazy(() => import('../privacy/BlockReport').then((m) => ({ default: m.ReportForm })));
 import { CallControls } from './CallControls';
 import { ParticipantGrid, type Tile } from './ParticipantGrid';
 import { cMsg, useCT } from './i18n';
@@ -109,10 +112,13 @@ export function CallScreen(props: CallScreenProps) {
 
 function CallInner({ client, selfId, callId: callIdProp, invitedConversationId, start, video, peerName, peerId: peerIdProp, native = noNative, session, media = defaultMedia, createTransport = defaultCreateTransport, backTo = '/tin-nhan' }: CallScreenProps) {
   const t = useCT();
+  const ts = useSocialT();
   const navigate = useNavigate();
   const wantVideo = start ? start.kind === 'video' : !!video;
   const [peer, setPeer] = useState(peerName ?? start?.peerName ?? '');
   const [peerId, setPeerId] = useState(peerIdProp);
+  const [lastCallId, setLastCallId] = useState<string | null>(callIdProp ?? null);
+  const [reportingCall, setReportingCall] = useState(false);
   const startCid = start?.conversationId ?? invitedConversationId;
   const toVideo = start && !wantVideo ? () => (teardown(true), navigate(`/goi/moi?cid=${encodeURIComponent(start.conversationId)}&video=1`)) : undefined;
   const [phase, setPhase] = useState<Phase>('prepare');
@@ -220,6 +226,9 @@ function CallInner({ client, selfId, callId: callIdProp, invitedConversationId, 
       s.sessionGone = true;
       setPeer('');
       setPeerId(undefined);
+      setPeople([]);
+      setLastCallId(null);
+      setReportingCall(false);
       s.reported = s.relay; // không gửi gì thêm bằng phiên mới (có thể tự tạo tài khoản khách)
       teardown(false);
       setEndMsg(cMsg('call.endedSession'));
@@ -376,6 +385,7 @@ function CallInner({ client, selfId, callId: callIdProp, invitedConversationId, 
       }
       if (stale()) return abandon();
       s.callId = id;
+      setLastCallId(id);
       s.joinedServer = true;
       let info = join;
       if (join.mode === 'mesh') {
@@ -437,8 +447,14 @@ function CallInner({ client, selfId, callId: callIdProp, invitedConversationId, 
   };
 
   const hangup = () => {
+    const connected = r.current.joinedServer && !!r.current.callId;
     teardown(true);
-    navigate(backTo);
+    if (connected) {
+      setEndMsg(cMsg('call.endedHangup'));
+      setPhase('ended');
+    } else {
+      navigate(backTo);
+    }
   };
   const hangupRef = useRef(hangup);
   hangupRef.current = hangup;
@@ -507,15 +523,36 @@ function CallInner({ client, selfId, callId: callIdProp, invitedConversationId, 
 
   const title = wantVideo ? t('call.prepareVideo') : t('call.prepareVoice');
 
-  if (phase === 'ended')
+  if (phase === 'ended') {
+    const otherPeople = people.filter((p) => p.userId !== selfId);
+    const endedPeerId = peerId && peerId !== selfId ? peerId : otherPeople.length === 1 ? otherPeople[0]!.userId : undefined;
+    const endedPeerName = peer || otherPeople.map((p) => p.displayName).join(', ') || t('call.title');
     return (
       <ScreenFrame title={t('call.title')}>
         <Notice>{endMsg}</Notice>
-        <button type="button" className={primaryBtn} onClick={() => navigate(backTo)}>
-          {t('call.back')}
-        </button>
+        {lastCallId && reportingCall ? (
+          <Suspense fallback={<Notice>{ts('loading')}</Notice>}>
+            <ReportForm
+              client={client}
+              target={{ type: 'call', callId: lastCallId, reportedUserId: endedPeerId, name: endedPeerName }}
+              onClose={() => setReportingCall(false)}
+            />
+          </Suspense>
+        ) : (
+          <>
+            <button type="button" className={primaryBtn} onClick={() => navigate(backTo)}>
+              {t('call.back')}
+            </button>
+            {lastCallId && (
+              <button type="button" className={secondaryBtn} onClick={() => setReportingCall(true)}>
+                {ts('safety.reportCall')}
+              </button>
+            )}
+          </>
+        )}
       </ScreenFrame>
     );
+  }
 
   if (phase === 'denied')
     return (
