@@ -2,10 +2,15 @@ name: Thử nhanh trên giả lập Android
 
 on:
   workflow_dispatch:
+  # Hằng đêm (19:00 UTC = 02:00 giờ Việt Nam), không nằm trong `verify` của ci.yml (chạy lâu, cần KVM)
+  schedule:
+    - cron: '0 19 * * *'
   pull_request:
     paths:
       - '.github/workflows/thu-emulator.yml'
       - 'tools/may-ao/thu-emulator.mjs'
+      - 'packages/native/**'
+      - 'apps/host-shell/android/**'
 
 permissions:
   contents: read
