@@ -37,6 +37,8 @@
 .cu .passport-metrics>li:nth-child(4){--metric:#f2eaf8;--tone:#704b83}
 .cu .passport-metrics b{color:var(--ink)}
 .cu .profile-insight{margin-bottom:16px}
+.cu .profile-notice{display:grid;gap:8px;margin-bottom:12px}
+.cu .profile-notice h2{font-size:1.125rem;margin:0}
 .cu .profile-insight h3{font-size:1.125rem}
 .cu .profile-badge-strip,.cu .profile-xp{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:8px}
 .cu .profile-badge-strip{grid-auto-flow:column;grid-auto-columns:clamp(6rem,26%,7.5rem);overflow-x:auto;scroll-snap-type:x proximity;padding-bottom:4px}

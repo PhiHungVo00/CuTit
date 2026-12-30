@@ -28,7 +28,8 @@ test('phân quyền: biên tập, duyệt 403; token người học và không t
       ['POST', `/admin/v1/users/${u.userId}/unlock`],
       ['GET', `/admin/v1/users/${u.userId}/avatar/url`],
       ['POST', `/admin/v1/users/${u.userId}/avatar/remove`],
-      ['POST', `/admin/v1/users/${u.userId}/name/reset`]
+      ['POST', `/admin/v1/users/${u.userId}/name/reset`],
+      ['POST', `/admin/v1/users/${u.userId}/profile-notice`, { target: 'name', reason: 'other' }]
     ];
     const tokens = [[undefined, 401], [u.appAccessToken, 401]];
     for (const role of ['editor', 'reviewer']) {
@@ -352,5 +353,71 @@ test('app đang dùng: ghi lúc cấp và làm mới phiên; hiện ở chi ti�
     assert.deepEqual((await get(ctx, '/admin/v1/metrics', later)).json().appClients30d, [], 'quá 30 ngày không dùng thì không tính');
   } finally {
     await ctx.close();
+  }
+});
+
+test('nhắc đổi ảnh, tên: người học thấy và tự đổi, không bị chặn; quản trị thấy chưa xem, đã xem, đã đổi; gỡ thì được báo', async () => {
+  const { mkdtemp, rm } = await import('node:fs/promises');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const dir = await mkdtemp(join(tmpdir(), 'cutit-notice-'));
+  const { ctx, owner } = await setup({ ADMIN_BLOB_URL_SECRET: 'k'.repeat(40), BLOB_DIR: dir });
+  try {
+    const d = await ctx.db();
+    const u = await registerUser(ctx, 'lan.anh');
+    const other = await registerUser(ctx, 'binh.minh');
+    const base = `/admin/v1/users/${u.userId}`;
+    const mine = async (who = u) => (await get(ctx, '/v1/me/profile-notices', who.appAccessToken)).json().items;
+    const unread = async () => (await get(ctx, '/v1/feedback/mine/unread-count', u.appAccessToken)).json();
+    const seen = async () => (await get(ctx, base, owner)).json().profileNotices;
+    const rename = (displayName) => ctx.app.inject({ method: 'PUT', url: '/v1/friends/profile', headers: bearer(u.appAccessToken), payload: { displayName } });
+    const upload = () => ctx.app.inject({ method: 'PUT', url: '/v1/me/avatar', headers: bearer(u.appAccessToken), payload: { image: WEBP.toString('base64') } });
+    const dismiss = (who, id) => send(ctx, `/v1/me/profile-notices/${id}/dismiss`, who.appAccessToken);
+    assert.equal((await rename('Tên cũ')).statusCode, 200);
+    assert.equal((await upload()).statusCode, 204);
+    assert.deepEqual(await seen(), []);
+    assert.deepEqual(await unread(), { count: 0, profile: 0 });
+
+    // nhắc đổi tên: tên cũ vẫn dùng được, chỉ tự đổi mới hết lời nhắc
+    const asked = await send(ctx, `${base}/profile-notice`, owner, { target: 'name', reason: 'impersonation' });
+    assert.equal(asked.statusCode, 200, asked.body);
+    assert.equal(asked.json().displayName, 'Tên cũ');
+    assert.deepEqual((await mine()).map((n) => [n.target, n.kind, n.reason]), [['name', 'change', 'impersonation']]);
+    assert.deepEqual(await mine(other), [], 'người khác không thấy');
+    assert.deepEqual(await unread(), { count: 0, profile: 1 });
+    assert.equal((await rename('Tên cũ')).statusCode, 200);
+    assert.equal((await mine()).length, 1, 'lưu lại đúng tên cũ thì chưa tính là đổi');
+    const [first] = await mine();
+    assert.equal((await dismiss(other, first.id)).statusCode, 404);
+    assert.equal((await dismiss(u, first.id)).statusCode, 204);
+    assert.equal((await dismiss(u, first.id)).statusCode, 204, 'bấm hai lần không lỗi');
+    assert.deepEqual(await mine(), []);
+    let [n] = await seen();
+    assert.ok(n.seenAt && !n.doneAt);
+    assert.equal((await rename('Tên mới')).statusCode, 200);
+    [n] = await seen();
+    assert.ok(n.doneAt, 'người học đã đổi');
+
+    // nhắc lại thì thay lời nhắc cũ
+    await send(ctx, `${base}/profile-notice`, owner, { target: 'name', reason: 'other' });
+    assert.equal((await seen()).length, 1);
+    assert.equal((await mine()).length, 1);
+
+    // gỡ: người học được báo, đổi ảnh khác là xong
+    await send(ctx, `${base}/profile-notice`, owner, { target: 'avatar', reason: 'offensive' });
+    assert.equal((await send(ctx, `${base}/avatar/remove`, owner, { reason: 'offensive' })).statusCode, 200);
+    assert.equal((await send(ctx, `${base}/name/reset`, owner)).statusCode, 200, 'không gửi lý do vẫn chạy');
+    assert.deepEqual((await mine()).map((x) => [x.target, x.kind, x.reason]).sort(), [['avatar', 'removed', 'offensive'], ['name', 'removed', 'other']]);
+    assert.equal((await upload()).statusCode, 204);
+    assert.deepEqual((await mine()).map((x) => x.target), ['name']);
+
+    assert.equal((await send(ctx, `${base}/profile-notice`, owner, { target: 'name', reason: 'chửi' })).statusCode, 400);
+    assert.equal((await send(ctx, `/admin/v1/users/${crypto.randomUUID()}/profile-notice`, owner, { target: 'name', reason: 'other' })).statusCode, 404);
+    const logs = (await d.select().from(s.adminAuditLog)).filter((l) => l.action === 'user.profile_notice');
+    assert.equal(logs.length, 3);
+    assert.deepEqual(logs[0].meta, { target: 'name', reason: 'impersonation' });
+  } finally {
+    await ctx.close();
+    await rm(dir, { recursive: true, force: true });
   }
 });
