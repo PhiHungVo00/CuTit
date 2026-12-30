@@ -42,6 +42,8 @@ Phần "Cách thử" ở trên là đợt đi thử ban đầu. Đợt sửa nà
 
 **Đã kiểm trên máy:** vitest trang quản trị 202/202; e2e trang quản trị 29 qua, 1 bỏ qua (sự kiện nhóm, cờ tắt); test Gateway nội dung, tiếng đọc, nhãn; trên trình duyệt với máy chủ cục bộ đã thử xung đột hai tab (Ở lại giữ chữ, Bỏ thay đổi lấy bản mới) và hết phiên giữa lúc soạn (đăng nhập lại, chữ còn, lưu được). Bài e2e nhập bảng tính từng đỏ một lần trên CI và một lần trên máy ở bản trước khi rà thêm.
 
-**Chưa kiểm:** vai trò biên tập/hỗ trợ bằng tay, điện thoại thật. Chưa rà bảo mật kiểu `kien-truc` và chưa chạy `kiem-truoc-khi-gop`.
+**Chưa kiểm:** vai trò biên tập/hỗ trợ bằng tay, điện thoại thật. 
+
+**Rà bảo mật (`kien-truc`, cùng ngày):** không có đường nào cho vai trò khác tự duyệt. Đã vá hai lỗi ở bước đăng nhập lại: tài khoản khác không còn thấy bản nháp của người trước (khóa theo tài khoản), và trang phía sau bị ẩn, không thao tác được trong lúc chờ đăng nhập (kể cả khi bấm Esc nhiều lần).
 
 **Chưa làm (ngoài 6 mục):** tải lại trang vẫn về màn đầu; chữ kỹ thuật; hai màn Số liệu và Bật/tắt còn rất dài; chuỗi bước đưa từ mới tới người học còn dài.
