@@ -1,5 +1,6 @@
-import { Suspense, lazy, type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
-import { HONORIFIC_PAIRS_20 } from '@vietlearning/content';
+import { Suspense, lazy, type ReactNode, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { contentRevision, getHonorificPairs } from '@vietlearning/content';
+import { EventBus } from '@vietlearning/shared';
 import { useLearner } from '@vietlearning/state';
 import { CU_CAST, CuFrame, CuIcon, CuProp } from '@vietlearning/ui/cu';
 import '@vietlearning/ui/cu-know.css';
@@ -14,9 +15,12 @@ import { SentencePanel } from './honorific/SentencePanel';
 import { useHonorificPlayground, type HonorificPreset } from './honorific/useHonorificPlayground';
 import type { Theme } from './honorific/options';
 
+const subscribe = (notify: () => void) => EventBus.getInstance().subscribe('content:updated', notify);
+
 /** Ba lối tra cứu nhanh của prototype: người đối diện → bộ tham số đưa vào A6 (vẫn chỉnh tiếp được ở bàn chi tiết) */
 const WHO: (HonorificPreset & { id: 'grandma' | 'aunt' | 'friend' })[] = [
-  { id: 'grandma', relation: 'traditional', age: 0, ctx: 0, partner: 'female' },
+  // Bà: cặp ông bà (h2) với người nghe là nữ ⇒ “cháu → bà”. Thanh trượt Bề trên + đình làng cho ra Cụ, không phải Bà.
+  { id: 'grandma', relation: 'kin', age: 0, ctx: 2, partner: 'female', pairId: 'h2' },
   { id: 'aunt', relation: 'kin', age: 0, ctx: 1, partner: 'female' },
   { id: 'friend', relation: 'social', age: 2, ctx: 2, partner: 'neutral' }
 ];
@@ -49,17 +53,21 @@ export function HonorificMatrixScreen({ theme, onPairChange, back }: HonorificMa
   const closeDrawer = useCallback(() => setDrawerOpen(false), []);
 
   // Khởi tạo ngay mẫu Bà để không hiển thị hoặc phát cặp tạm sang Host.
-  const pg = useHonorificPlayground(WHO[0]);
+  const revision = useSyncExternalStore(subscribe, contentRevision, contentRevision);
+  const pairs = useMemo(() => getHonorificPairs(), [revision]);
+  const pg = useHonorificPlayground(WHO[0], pairs);
   const { state, result } = pg;
 
   const applyWho = (w: (typeof WHO)[number]) => {
+    const pair = w.pairId ? pairs.find((p) => p.id === w.pairId) : undefined;
+    if (pair) return pg.applyPair(pair, w.partner);
     pg.setRelation(w.relation);
     pg.setAgeStep(w.age);
     pg.setContextStep(w.ctx);
     pg.setPartnerGender(w.partner);
   };
   const activeWho = WHO.find(
-    (w) => state.explicitPair === null && w.relation === state.relation && w.age === state.ageStep && w.ctx === state.contextStep && w.partner === state.partnerGender
+    (w) => (state.explicitPair?.id ?? null) === (w.pairId ?? null) && w.relation === state.relation && w.age === state.ageStep && w.ctx === state.contextStep && w.partner === state.partnerGender
   );
   const castById = { grandma: CU_CAST.elder, aunt: CU_CAST.wave, friend: CU_CAST.mai };
   const cast = activeWho ? castById[activeWho.id] : state.ageStep === 0 ? CU_CAST.elder : state.ageStep === 1 ? CU_CAST.wave : CU_CAST.mai;
@@ -71,7 +79,7 @@ export function HonorificMatrixScreen({ theme, onPairChange, back }: HonorificMa
   const relationName = t(`relation.${state.relation}`);
   const contextLabel = `${t(`context.${state.contextStep}`)} • ${t(`age.${state.ageStep}`)}`;
   // Giao diện tiếng Anh: lời giải thích/lời dặn lấy từ bản dịch của cặp tương ứng (A6 trả pairId)
-  const pairEn = en ? HONORIFIC_PAIRS_20.find((p) => p.id === result.pairId) : undefined;
+  const pairEn = en ? pairs.find((p) => p.id === result.pairId) : undefined;
   const wisdom = pairEn?.wisdomEn ?? result.wisdomTip;
   const explanation = pairEn?.explanationEn ?? result.explanation;
 
@@ -130,7 +138,7 @@ export function HonorificMatrixScreen({ theme, onPairChange, back }: HonorificMa
             </blockquote>
             <p>
               {t('fits')} {contextLabel}
-              {state.explicitPair !== null && ` · ${t('fromTable')}`}
+              {state.explicitPair !== null && !activeWho && ` · ${t('fromTable')}`}
             </p>
           </figcaption>
         </figure>
@@ -157,7 +165,7 @@ export function HonorificMatrixScreen({ theme, onPairChange, back }: HonorificMa
 
       {drawerMounted && (
         <Suspense fallback={null}>
-          <HonorificExplorerDrawer isOpen={drawerOpen} onClose={closeDrawer} onSelectPair={pg.applyPair} theme={theme} returnFocusRef={drawerButtonRef} />
+          <HonorificExplorerDrawer isOpen={drawerOpen} onClose={closeDrawer} onSelectPair={pg.applyPair} theme={theme} returnFocusRef={drawerButtonRef} items={pairs} />
         </Suspense>
       )}
     </CuFrame>

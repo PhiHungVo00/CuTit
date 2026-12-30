@@ -1,0 +1,9 @@
+.staff-panel { display: grid; gap: 1rem; }
+.staff-panel h2, .staff-panel p { margin: 0; }
+.staff-list { list-style: none; margin: 0; padding: 0; }
+.staff-member { padding: 0.75rem 0; border-top: 1px solid #e3ddcf; overflow-wrap: anywhere; }
+.staff-fields { display: grid; gap: 1rem; padding: 0; border: 0; min-width: 0; max-width: 32rem; margin: 0; }
+.staff-fields label { display: grid; gap: 0.25rem; }
+.staff-fields input, .staff-fields select, .staff-panel button { min-height: 44px; }
+.staff-secrets { margin: 0; overflow-wrap: anywhere; }
+.staff-secrets dd { margin: 0 0 0.75rem; user-select: all; }

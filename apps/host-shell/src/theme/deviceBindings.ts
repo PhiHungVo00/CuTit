@@ -27,26 +27,3 @@ export function applyDocumentSettings(root: RootLike, s: Pick<DeviceSettings, 't
   } else if (root.getAttribute('data-reduced-motion') !== null) root.removeAttribute('data-reduced-motion');
   return theme;
 }
-
-interface StoreLike {
-  getState(): DeviceSettings;
-  subscribe(l: (s: DeviceSettings, prev: DeviceSettings) => void): () => void;
-}
-interface MusicLike {
-  start(): void;
-  stop(): void;
-  setTrack(t: DeviceSettings['musicTrack']): void;
-  setVolume(v: number): void;
-}
-
-/** Cài đặt nhạc đổi ⇒ báo cho bộ điều phối âm thanh (màn Cài đặt chỉ ghi deviceSettings, không gọi music trực tiếp) */
-export function bindMusicSettings(store: StoreLike, music: MusicLike): () => void {
-  return store.subscribe((s, prev) => {
-    if (s.music !== prev.music) {
-      if (s.music) music.start();
-      else music.stop();
-    }
-    if (s.musicTrack !== prev.musicTrack) music.setTrack(s.musicTrack);
-    if (s.musicVolume !== prev.musicVolume) music.setVolume(s.musicVolume);
-  });
-}

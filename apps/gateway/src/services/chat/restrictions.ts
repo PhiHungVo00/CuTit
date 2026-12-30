@@ -1,4 +1,4 @@
-import { and, eq, gt, isNull, or } from 'drizzle-orm';
+import { and, desc, eq, gt, isNull, or, sql } from 'drizzle-orm';
 import { WsCloseCode } from '@vietlearning/contracts/api';
 import { schema, type Db } from '../../db/client.js';
 import type { RealtimeHub } from '../realtime/RealtimeHub.js';
@@ -38,6 +38,26 @@ export async function liftRestrictions(tx: Tx | Db, userId: string, now: Date): 
     .where(and(eq(chatRestrictions.userId, userId), isNull(chatRestrictions.liftedAt)))
     .returning({ id: chatRestrictions.id });
   return rows.length;
+}
+
+export interface ActiveRestriction {
+  until: Date | null;
+  reason: string;
+  createdAt: Date;
+}
+
+/**
+ * Khóa chat đang hiệu lực (ưu tiên khóa vĩnh viễn rồi hạn xa nhất, mới nhất nếu bằng).
+ * Cùng điều kiện với `hasActiveRestriction`: chưa gỡ (`lifted_at IS NULL`) và chưa hết hạn.
+ */
+export async function getActiveRestriction(db: Db | Tx, userId: string, now: Date): Promise<ActiveRestriction | null> {
+  const [r] = await db
+    .select({ until: chatRestrictions.until, reason: chatRestrictions.reason, createdAt: chatRestrictions.createdAt })
+    .from(chatRestrictions)
+    .where(and(eq(chatRestrictions.userId, userId), isNull(chatRestrictions.liftedAt), or(isNull(chatRestrictions.until), gt(chatRestrictions.until, now))))
+    .orderBy(sql`${chatRestrictions.until} is null desc`, desc(chatRestrictions.until), desc(chatRestrictions.createdAt))
+    .limit(1);
+  return r ?? null;
 }
 
 export async function hasActiveRestriction(db: Db | Tx, userId: string, now: Date): Promise<boolean> {

@@ -6,6 +6,12 @@
  * KHÔNG phụ thuộc `@vietlearning/contracts` (contracts đã devDepend content). Kiểm Zod làm ở Gateway, test, tools.
  */
 import unit0a from './data/course/unit-0a.json' with { type: 'json' };
+import unit0b from './data/course/unit-0b.json' with { type: 'json' };
+import unit0c from './data/course/unit-0c.json' with { type: 'json' };
+import unit0d from './data/course/unit-0d.json' with { type: 'json' };
+import unit0e from './data/course/unit-0e.json' with { type: 'json' };
+import unit0f from './data/course/unit-0f.json' with { type: 'json' };
+import unit0g from './data/course/unit-0g.json' with { type: 'json' };
 import unit1 from './data/course/unit-1.json' with { type: 'json' };
 import unit2 from './data/course/unit-2.json' with { type: 'json' };
 import unit3 from './data/course/unit-3.json' with { type: 'json' };
@@ -27,6 +33,20 @@ import type { SentenceBank } from './sentences/sentences.js';
 import type { Situation } from './course/situations.js';
 import type { Story } from './course/stories.js';
 import type { Dialogue } from './course/dialogues.js';
+import type { RoleplayScenario } from './scenarios/scenarios.js';
+import type { CultureCard } from './culture/culture.js';
+import type { HonorificPairItem } from './honorifics/HonorificInterpreter.js';
+import type { DialectEntry } from './dialects/dialectMap.js';
+import type { ToneSet } from './pitch/toneSets.js';
+import type { AppPage } from './pages/appPages.js';
+
+export interface DeprecatedLearnerIds {
+  roleplayScenarios?: string[];
+  cultureCards?: string[];
+  honorificPairs?: string[];
+  dialectEntries?: string[];
+  toneSets?: string[];
+}
 
 /** Cùng hình với `ContentBundleSchema` của `@vietlearning/contracts/course`. */
 export interface ContentBundle {
@@ -41,10 +61,18 @@ export interface ContentBundle {
   situations: Situation[];
   stories: Story[];
   dialogues: Dialogue[];
+  roleplayScenarios?: RoleplayScenario[];
+  cultureCards?: CultureCard[];
+  honorificPairs?: HonorificPairItem[];
+  dialectEntries?: DialectEntry[];
+  toneSets?: ToneSet[];
+  appPages?: AppPage[];
+  /** Mã mục gốc/đã phát hành bị ngừng dùng để `withPublished` không hiện lại bản đóng gói. */
+  deprecatedLearnerIds?: DeprecatedLearnerIds;
 }
 
 export const BUNDLED: ContentBundle = {
-  course: { id: 'vi-a1', units: [unit0a, unit1, unit2, unit3] as Unit[] },
+  course: { id: 'vi-a1', units: [unit0a, unit0b, unit0c, unit0d, unit0e, unit0f, unit0g, unit1, unit2, unit3] as Unit[] },
   words: wordData as CourseWord[],
   sentences: [...(oldSentenceData as SentenceBank[]), ...(courseSentenceData as SentenceBank[])],
   letters: letterData as Letter[],
@@ -69,8 +97,12 @@ interface Index {
 }
 
 const byId = <T extends { id: string }>(list: readonly T[]) => new Map(list.map((x) => [x.id, x] as const));
+
 /** Câu của khóa học mang mã `cs*`; mã còn lại là kho cũ `s*` (câu cũ giữ mã cũ, câu mới luôn `cs*`). */
 const isCourseSentence = (s: SentenceBank) => s.id[0] === 'c';
+
+/** Câu hiện ở màn Ghép câu (M8): theo cờ tường minh; vắng thì giữ mặc định cũ (chỉ kho `s*`, ẩn `cs*`). */
+export const isSentenceInBuilder = (s: SentenceBank): boolean => s.showInBuilder ?? !isCourseSentence(s);
 
 let source: ContentBundle = BUNDLED;
 let revision = 0;
@@ -118,7 +150,7 @@ export const getCourse = (): Course => source.course;
 export const getCourseWords = (): readonly CourseWord[] => source.words;
 export const getAllSentences = (): readonly SentenceBank[] => source.sentences;
 export const getCourseSentences = (): readonly SentenceBank[] => source.sentences.filter(isCourseSentence);
-export const getSentenceItems = (): readonly SentenceBank[] => source.sentences.filter((s) => !isCourseSentence(s));
+export const getSentenceItems = (): readonly SentenceBank[] => source.sentences.filter(isSentenceInBuilder);
 export const getStories = (): readonly Story[] => source.stories;
 export const getSituations = (): readonly Situation[] => source.situations;
 export const getDialogues = (): readonly Dialogue[] => source.dialogues;

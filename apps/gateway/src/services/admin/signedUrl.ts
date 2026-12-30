@@ -14,6 +14,14 @@ export const BLOB_URL_PATH = '/admin/v1/blob';
 const DOMAIN = 'blob-url-v1';
 const MIN_SECRET = 32;
 
+/** Ghép gốc URL ký; chỉ bỏ dấu / cuối, giữ nguyên phần giữa. Duyệt từ cuối đúng một lượt. */
+export function signedBlobBaseUrl(publicBaseUrl: string | undefined, protocol: string, host: string | undefined): string {
+  const base = publicBaseUrl ?? `${protocol}://${host ?? 'localhost'}`;
+  let end = base.length;
+  while (end > 0 && base.charCodeAt(end - 1) === 47) end--;
+  return base.slice(0, end);
+}
+
 export interface BlobUrlSigner {
   /** `url` là đường dẫn tương đối (nơi gọi ghép gốc); `expiresAt` dạng ISO */
   signBlobUrl(key: string, ttlSec?: number): { url: string; expiresAt: string };

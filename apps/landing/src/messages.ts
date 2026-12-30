@@ -39,6 +39,11 @@ export type Messages = {
     sha: string;
     minAndroid: string;
     download: string;
+    rnIntro: string;
+    rnDownload: string;
+    legacyTitle: string;
+    legacyNote: string;
+    legacyDownload: string;
     soon: string;
     soonNote: string;
     notAndroid: string;
@@ -123,6 +128,11 @@ const vi: Messages = {
     sha: 'SHA-256 (để kiểm tệp tải về đúng)',
     minAndroid: 'Yêu cầu Android',
     download: 'Tải APK',
+    rnIntro: 'Bản ứng dụng React Native dành cho Android 7 trở lên. Nếu đã cài Bé Cu Tít, hãy cập nhật trực tiếp; không gỡ ứng dụng cũ.',
+    rnDownload: 'Tải APK React Native (Android 7+)',
+    legacyTitle: 'Nếu máy dùng Android 6',
+    legacyNote: 'Bản cũ hỗ trợ Android 6. Không dùng bản này để cài lùi từ React Native hoặc gỡ ứng dụng đang dùng.',
+    legacyDownload: 'Tải APK cũ (Android 6)',
     soon: 'Sắp có',
     soonNote: 'Học ngay trên trình duyệt, không cần cài ứng dụng.',
     notAndroid: 'Bạn đang dùng iPhone hoặc máy tính. APK chỉ cài được trên Android, nên hãy dùng bản web.',
@@ -211,6 +221,11 @@ const en: Messages = {
     sha: 'SHA-256 (to check your download)',
     minAndroid: 'Requires Android',
     download: 'Download APK',
+    rnIntro: 'The React Native app requires Android 7 or newer. If Bé Cu Tít is already installed, update it directly; do not uninstall the old app.',
+    rnDownload: 'Download React Native APK (Android 7+)',
+    legacyTitle: 'If your device runs Android 6',
+    legacyNote: 'The previous app supports Android 6. Do not use it to downgrade from React Native or uninstall your current app.',
+    legacyDownload: 'Download previous APK (Android 6)',
     soon: 'Coming soon',
     soonNote: 'Start learning in your browser. No installation needed.',
     notAndroid: 'You are on an iPhone or a computer. An APK only installs on Android, so please use the web version.',

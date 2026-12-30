@@ -3,7 +3,7 @@
  * - Không có sự kiện nào trong STALL_MS => hủy, báo 'timeout' (timeout của api-client chỉ áp tới lúc nhận header).
  * - Luồng kết thúc mà không có 'done' => lỗi (không coi câu trả lời dở dang là hoàn chỉnh).
  */
-import type { ChatEvent, ChatHistoryItem } from '@vietlearning/contracts/api';
+import type { ChatEvent, ChatHistoryItem, UiAction } from '@vietlearning/contracts/api';
 import { t } from '../i18n';
 
 export const STALL_MS = 15_000;
@@ -24,6 +24,9 @@ export interface TurnRequest {
   summary?: string;
   /** Ảnh JPEG base64 (đã thu nhỏ bởi `capturePhoto`); lượt có ảnh tốn thêm 1 lượt xem ảnh */
   imageBase64?: string;
+  /** chat tự do: khai với Gateway mọi loại thẻ app hiểu, kể cả thẻ bấm được (vắng thì Gateway chỉ gửi thẻ cũ) */
+  interactive?: boolean;
+  uiAction?: UiAction;
 }
 
 export type DoneEvent = Extract<ChatEvent, { type: 'done' }>;
@@ -48,10 +51,10 @@ export function quotaMessage(resetAt: string): string {
   return t('quotaOut', { time });
 }
 
-export async function sendTurn(req: TurnRequest, onEvent: (e: ChatEvent) => void, signal: AbortSignal): Promise<DoneEvent> {
-  const [{ streamEvents, GatewayRequestError, describeGatewayError }, { ChatEventSchema }] = await Promise.all([
+export async function sendTurn({ interactive, ...req }: TurnRequest, onEvent: (e: ChatEvent) => void, signal: AbortSignal): Promise<DoneEvent> {
+  const [{ streamEvents, GatewayRequestError, describeGatewayError }, { ChatEventSchema, AgentUIBlockType }] = await Promise.all([
     import('@vietlearning/api-client'),
-    import('@vietlearning/contracts/api')
+    import('@vietlearning/contracts/api/chat')
   ]);
 
   const local = new AbortController();
@@ -68,7 +71,7 @@ export async function sendTurn(req: TurnRequest, onEvent: (e: ChatEvent) => void
   try {
     await streamEvents(
       '/v1/chat/turn',
-      req,
+      interactive ? { ...req, supportedBlocks: AgentUIBlockType.options } : req,
       ChatEventSchema,
       (e) => {
         kick();

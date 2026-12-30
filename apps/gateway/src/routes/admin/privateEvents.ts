@@ -1,18 +1,23 @@
 import { randomUUID } from 'node:crypto';
 import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
 import {
-  AdminEventSchema, AdminEventsSchema, EventDraftSchema, EventId, EventReviewSchema
+  AdminEventCancelResultSchema, AdminEventSchema, AdminEventsSchema, AdminManagedEventsSchema, EventCancelSchema, EventDraftSchema,
+  EventDraftUpdateSchema, EventId, EventRejectSchema, EventReviewSchema
 } from '@vietlearning/contracts/api/private-event';
 import type { RouteDeps } from '../../app.js';
 import { parseOr400, respond } from '../../lib/validate.js';
 import { AuditLog } from '../../services/audit/audit.js';
 import { withAdminAudit } from '../../services/admin/audit.js';
-import { advanceEvent, draftEvent, pilotGroup, staffEvents } from '../../services/social/privateEvents.js';
+import {
+  advanceEvent, cancelEvent, draftEvent, EVENT_REJECTION_AUDIT, eventsEnabled, managedStaffEvents,
+  rejectEvent, staffEvents, updateEventDraft
+} from '../../services/social/privateEvents.js';
 import type { Guard } from './feedback.js';
 
-export const adminEventRoutes: FastifyPluginAsync<RouteDeps & { guard: Guard }> = async (server, { config, audit, guard, db, clock }) => {
-  const group = pilotGroup(config);
-  if (!group) return;
+type Deps = Pick<RouteDeps, 'config' | 'audit' | 'db' | 'clock'> & { guard: Guard };
+
+export const adminEventRoutes: FastifyPluginAsync<Deps> = async (server, { config, audit, guard, db, clock }) => {
+  if (!eventsEnabled(config)) return;
   const edit = guard(['editor', 'reviewer']);
   const review = guard('reviewer');
   const actor = (req: FastifyRequest) => {
@@ -21,14 +26,45 @@ export const adminEventRoutes: FastifyPluginAsync<RouteDeps & { guard: Guard }> 
       ipHash: ctx.ip ? audit.hashIp(ctx.ip) : null, userAgent: ctx.userAgent ?? null };
   };
   server.get('/private-events', { preHandler: edit }, async (req) =>
-    respond(AdminEventsSchema, await staffEvents(await db.get(), group, req.admin!.userId, clock())));
+    respond(AdminEventsSchema, await staffEvents(await db.get(), req.admin!.userId, clock())));
+  server.get('/private-events/management', { preHandler: edit }, async (req) =>
+    respond(AdminManagedEventsSchema, await managedStaffEvents(await db.get(), req.admin!.userId, clock())));
   server.post('/private-events', { preHandler: edit }, async (req, reply) => {
     const body = parseOr400(EventDraftSchema, req.body, reply);
     if (!body) return reply;
     const id = randomUUID();
     const row = await withAdminAudit(await db.get(), { ...actor(req), action: 'event.create', targetId: id },
-      (tx) => draftEvent(tx, group, id, req.admin!.userId, body, clock));
+      (tx) => draftEvent(tx, id, req.admin!.userId, body, clock));
     return respond(AdminEventSchema, row);
+  });
+  server.put('/private-events/:id', { preHandler: edit }, async (req, reply) => {
+    const params = parseOr400(EventId, req.params, reply);
+    if (!params) return reply;
+    const body = parseOr400(EventDraftUpdateSchema, req.body, reply);
+    if (!body) return reply;
+    const row = await withAdminAudit(await db.get(), { ...actor(req), action: 'content.update', targetId: params.id },
+      (tx) => updateEventDraft(tx, params.id, req.admin!.userId, body, clock));
+    return respond(AdminEventSchema, row);
+  });
+  server.post('/private-events/:id/reject', { preHandler: review }, async (req, reply) => {
+    const params = parseOr400(EventId, req.params, reply);
+    if (!params) return reply;
+    const body = parseOr400(EventRejectSchema, req.body, reply);
+    if (!body) return reply;
+    const row = await withAdminAudit(await db.get(), {
+      ...actor(req), action: EVENT_REJECTION_AUDIT, targetId: params.id, meta: { reason: body.reason }
+    }, (tx) => rejectEvent(tx, params.id, req.admin!.userId, clock));
+    return respond(AdminEventSchema, row);
+  });
+  server.post('/private-events/:id/cancel', { preHandler: review }, async (req, reply) => {
+    const params = parseOr400(EventId, req.params, reply);
+    if (!params) return reply;
+    const body = parseOr400(EventCancelSchema, req.body, reply);
+    if (!body) return reply;
+    const row = await withAdminAudit(await db.get(), {
+      ...actor(req), action: 'event.cancel', targetId: params.id, meta: { reason: body.reason }
+    }, (tx) => cancelEvent(tx, params.id, req.admin!.userId, body.reason, clock));
+    return respond(AdminEventCancelResultSchema, row);
   });
   server.post('/private-events/:id', { preHandler: async (req, reply) => {
     const action = (req.body as { action?: unknown } | undefined)?.action;
@@ -39,7 +75,7 @@ export const adminEventRoutes: FastifyPluginAsync<RouteDeps & { guard: Guard }> 
     const body = parseOr400(EventReviewSchema, req.body, reply);
     if (!body) return reply;
     const row = await withAdminAudit(await db.get(), { ...actor(req), action: `event.${body.action}`, targetId: p.id },
-      (tx) => advanceEvent(tx, group, p.id, req.admin!.userId, body.action, clock));
+      (tx) => advanceEvent(tx, p.id, req.admin!.userId, body.action, clock));
     return respond(AdminEventSchema, row);
   });
 };

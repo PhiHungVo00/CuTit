@@ -27,14 +27,14 @@ test('ngoại tuyến: chọn đúng và sai đều phát đúng một tiếng t
   const choices = page.getByRole('group', { name: VI.choices });
   await page.getByRole('link', { name: /Bắt đầu bài đầu tiên/ }).click();
   await press(VI.teachNext);
-  await choices.getByRole('button', { name: 'hello', exact: true }).click();
+  await choices.getByRole('button', { name: 'a', exact: true }).click();
   await expect.poll(heard).toEqual(['dung']);
   await press(VI.next);
   await press(VI.teachNext);
-  await choices.getByRole('button').filter({ hasNotText: 'thank you' }).first().click();
+  await choices.getByRole('button').filter({ hasNotText: 'cá' }).first().click();
   await expect.poll(heard).toEqual(['dung', 'sai']);
   await press(VI.next);
-  await expect(page.getByRole('button', { name: VI.teachNext, exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Không nói được lúc này/ })).toBeVisible();
   expect(await heard()).toEqual(['dung', 'sai']);
   // Chrome phát OGG; cả MP3 dự phòng cũng phải dùng được khi mất mạng.
   for (const name of ['dung', 'sai']) {

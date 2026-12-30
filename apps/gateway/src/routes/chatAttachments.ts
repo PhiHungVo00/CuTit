@@ -6,10 +6,12 @@ import { AttachmentUploadResponseSchema, AttachmentUrlResponseSchema, CHAT_LIMIT
 import type { RouteDeps } from '../app.js';
 import { schema } from '../db/client.js';
 import { parseOr400, respond } from '../lib/validate.js';
+import { multipartParts } from '../lib/multipartBody.js';
+import { ipRateLimitKey } from '../lib/clientIp.js';
 import { GatewayError, requireUserId } from '../pipeline/RequestPipeline.js';
 import { assertDmReachable, dmPeerOf, getMembership } from '../services/chat/conversations.js';
 import { assertEligible, closedChatEligibility, type ChatEligibilityFn } from '../services/chat/eligibility.js';
-import { ChatBlobMeter, SNIFF_BYTES, attachmentUrl, discardFreshAttachment, runChatBlobMaintenance, saveAttachment, type UploadMeta } from '../services/chat/attachments.js';
+import { ChatBlobMeter, SNIFF_BYTES, attachmentUrl, discardFreshAttachment, runChatBlobMaintenance, saveAttachment, sniffAttachment, type UploadMeta } from '../services/chat/attachments.js';
 import { CHAT_BLOB_URL_PATH, createChatBlobUrlSigner } from '../services/chat/blobUrl.js';
 
 export interface ChatAttachmentDeps extends RouteDeps {
@@ -27,14 +29,14 @@ const MAINTENANCE_EVERY_MS = 60 * 60_000;
 /** Phần chữ `meta` đi TRƯỚC phần tệp (kiểm xong mới nhận byte đầu tiên). Khai theo contract: durationMs ≤ 120 000, waveform ≤ 64 số. */
 const UploadMetaSchema = z
   .object({
-    cid: z.string().uuid(),
+    cid: z.guid(),
     durationMs: z.number().int().min(0).max(CHAT_LIMITS.voiceMs).optional(),
     waveform: WaveformSchema.optional(),
     width: z.number().int().min(1).max(CHAT_LIMITS.imageMaxEdge).optional(),
     height: z.number().int().min(1).max(CHAT_LIMITS.imageMaxEdge).optional()
   })
   .strict();
-const IdParams = z.object({ id: z.string().uuid() });
+const IdParams = z.object({ id: z.guid() });
 const UUID_RE = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
 /** Khóa do server sinh: chat/<uuid>/<uuid>.<đuôi>; mọi thứ khác bị loại TRƯỚC khi chạm kho tệp (dù chữ ký đúng) */
 const KEY_RE = new RegExp(`^chat/${UUID_RE}/${UUID_RE}\\.(webp|jpg|png|weba|ogg|m4a)$`);
@@ -90,7 +92,7 @@ function parseRange(header: string | undefined, size: number): Range {
  * `meter` (sổ đặt chỗ byte/trần dung lượng/giới hạn ngày) là MỘT đối tượng cho cả app: dùng chung giữa mọi yêu cầu.
  */
 export const chatAttachmentRoutes: FastifyPluginAsync<ChatAttachmentDeps> = async (server, deps) => {
-  const { db, config, blob, clock } = deps;
+  const { settings, db, config, blob, clock } = deps;
   const eligibility = deps.eligibility ?? closedChatEligibility;
   const meter = new ChatBlobMeter();
   // Production tắt chat có thể không có khóa: không dựng bộ ký (preHandler đã trả 404 khi chat tắt)
@@ -99,7 +101,7 @@ export const chatAttachmentRoutes: FastifyPluginAsync<ChatAttachmentDeps> = asyn
   const perRoute = { config: { rateLimit: { max: config.CHAT_RATE_LIMIT_PER_MINUTE, timeWindow: '1 minute' } } };
 
   server.addHook('preHandler', async (req: FastifyRequest) => {
-    if (!config.CHAT_ENABLED) throw new GatewayError(404, 'chat_disabled', 'Tính năng nhắn tin chưa được bật');
+    if (!(await settings.enabled('chat'))) throw new GatewayError(404, 'chat_disabled', 'Tính năng nhắn tin chưa được bật');
     await assertEligible(await db.get(), eligibility, requireUserId(req));
   });
 
@@ -122,20 +124,15 @@ export const chatAttachmentRoutes: FastifyPluginAsync<ChatAttachmentDeps> = asyn
   server.post('/chat/attachments', { bodyLimit: BODY_LIMIT, ...perRoute }, async (req, reply) => {
     const userId = requireUserId(req);
     if (!req.isMultipart()) throw err(415, 'unsupported_media_type', 'Cần multipart/form-data');
-    if (Number(req.headers['content-length'] ?? 0) > BODY_LIMIT) {
-      discardRest(req);
-      throw err(413, 'file_too_large', 'Yêu cầu quá lớn');
-    }
+    const parts = multipartParts(req, reply, BODY_LIMIT, {
+      throwFileSizeLimit: false,
+      limits: { files: 1, fileSize: CHAT_LIMITS.voiceBytes + 1, fields: 1, fieldSize: 16 * 1024, parts: 2 }
+    }, () => err(413, 'file_too_large', 'Yêu cầu quá lớn'));
     const d = await db.get();
     try {
       let meta: z.infer<typeof UploadMetaSchema> | undefined;
       let result: { attachmentId: string; key: string } | undefined;
       try {
-        // throwFileSizeLimit có ở @fastify/multipart v8 nhưng thiếu trong kiểu của `parts()`; bộ đếm của kho tệp chặn trước giới hạn này
-        const parts = req.parts({
-          throwFileSizeLimit: false,
-          limits: { files: 1, fileSize: CHAT_LIMITS.voiceBytes + 1, fields: 1, fieldSize: 16 * 1024, parts: 2 }
-        } as Parameters<typeof req.parts>[0]);
         for await (const part of parts) {
           if (part.type === 'field') {
             if (part.fieldname !== 'meta' || meta !== undefined || part.valueTruncated) throw attachmentInvalid('Phần `meta` không hợp lệ');
@@ -176,13 +173,18 @@ export const chatAttachmentRoutes: FastifyPluginAsync<ChatAttachmentDeps> = asyn
             head.push(r.value);
             headLen += r.value.length;
           }
+          const first = Buffer.concat(head);
+          const attachment = sniffAttachment(first);
+          if (attachment && !(await settings.enabled(attachment.media === 'image' ? 'chatImages' : 'chatVoice'))) {
+            throw attachmentInvalid('Tính năng gửi ảnh hoặc tin thoại đang tạm ngưng');
+          }
           result = await saveAttachment(
             { db: d, blob, meter, capBytes, onWarning: (u) => req.log.warn({ usedBytes: u.usedBytes, capBytes: u.capBytes, ratio: u.ratio }, 'chat_blob_storage_80pct') },
             {
               userId,
               conversationId: meta.cid,
               meta: meta as UploadMeta,
-              first: Buffer.concat(head),
+              first,
               rest: ended ? null : it,
               isAborted: () => req.raw.readableAborted || req.raw.aborted,
               now: clock()
@@ -203,7 +205,7 @@ export const chatAttachmentRoutes: FastifyPluginAsync<ChatAttachmentDeps> = asyn
       }
       return respond(AttachmentUploadResponseSchema, { attachmentId: result.attachmentId });
     } catch (e) {
-      discardRest(req);
+      if (reply.getHeader('connection') !== 'close') discardRest(req);
       throw e;
     }
   });
@@ -224,13 +226,16 @@ export const chatAttachmentRoutes: FastifyPluginAsync<ChatAttachmentDeps> = asyn
  * attachment` (mở thẳng URL thì tải về; <img>/<audio> vẫn dùng được), CSP `sandbox`, `Range` cho giọng nói, không trả khóa/đường dẫn.
  * Giới hạn đã biết: URL còn sống tới 5 phút sau khi tin bị thu hồi (không biết "ai đang xem" vì chữ ký là xác thực).
  */
-export const chatBlobRoutes: FastifyPluginAsync<RouteDeps> = async (server, { db, config, blob, clock }) => {
+export const chatBlobRoutes: FastifyPluginAsync<RouteDeps> = async (server, { settings, db, config, blob, clock }) => {
+  server.addHook('onRequest', async (_req, reply) => {
+    if (!(await settings.enabled('chat'))) return reply.callNotFound();
+  });
   if (!config.CHAT_BLOB_URL_SECRET) return; // chỉ được đăng ký khi CHAT_ENABLED, lúc đó config đã buộc có khóa
   const signer = createChatBlobUrlSigner(config.CHAT_BLOB_URL_SECRET, clock);
   await server.register(rateLimit, {
     max: BLOB_IP_PER_MINUTE,
     timeWindow: '1 minute',
-    keyGenerator: (req) => req.ip
+    keyGenerator: ipRateLimitKey
   });
   server.get(CHAT_BLOB_URL_PATH, async (req, reply) => {
     const q = BlobQuery.safeParse(req.query);

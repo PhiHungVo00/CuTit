@@ -8,7 +8,7 @@ import { useT } from '../i18n';
 import { useConnState, useConversationList } from '../state/useSocial';
 import { Avatar } from '../avatar';
 import { Gate, StatusScreen } from '../privacy/Gate';
-import { ScreenFrame } from '../ui';
+import { ctaLink, ScreenFrame } from '../ui';
 import { ConnectionBar } from './ConnectionBar';
 
 export const convName = (c: Conversation, fallback: string) => c.peer?.displayName ?? c.title ?? fallback;
@@ -82,7 +82,17 @@ function List({ client }: { client: SocialClient }) {
       <ConnectionBar state={conn} />
       <div data-chat-push="ask" hidden />
       {items.length === 0 ? (
-        <EmptyState mood="ngu" cast="wave" title={t('list.empty')} body={t('list.emptyHint')} />
+        <EmptyState
+          mood="ngu"
+          cast="wave"
+          title={t('list.empty')}
+          body={t('list.emptyHint')}
+          action={
+            <Link to="/ban-be/tim" className={ctaLink}>
+              {t('list.addFriend')}
+            </Link>
+          }
+        />
       ) : (
         <div className="stack inbox-search">
           <div className="flex items-center gap-2" role="search" aria-label={t('list.search')}>

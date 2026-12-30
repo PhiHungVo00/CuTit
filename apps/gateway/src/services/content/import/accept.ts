@@ -4,6 +4,7 @@ import { ContentImportFormatSchema, type ContentImportFormat } from '@vietlearni
 import { schema, type Db } from '../../../db/client.js';
 import { withAdminAudit, type AdminAuditEntry } from '../../admin/audit.js';
 import type { BlobStore } from '../../blob/BlobStore.js';
+import { lockContentStorage } from '../limits.js';
 import { saveAudioUpload } from '../audio.js';
 import { storeImage } from '../images.js';
 import { allocateId } from '../repo.js';
@@ -32,6 +33,7 @@ export async function acceptImport(
   storage: { blob: BlobStore; capBytes: number }
 ) {
   return withAdminAudit(db, audit, async (tx) => {
+    await lockContentStorage(tx);
     const [job] = await tx.select().from(contentJobs)
       .where(and(eq(contentJobs.id, jobId), eq(contentJobs.kind, 'import'), eq(contentJobs.createdBy, actorId))).for('update');
     if (!job) throw new ImportAcceptError(404, 'not_found');
@@ -108,21 +110,27 @@ export async function acceptImport(
           .where(and(eq(contentEntries.id, id), eq(contentEntries.rev, oldDraft.rev)));
       }
       const image = assets?.images[item.row];
+      const previous = approved.get(id);
+      let autoApprove = false;
       if (image) {
         const file = await storeImage(storage.blob, assetBytes(image, item.row), 'webp', storage.capBytes);
-        Object.assign(doc, { file, reviewed: true });
-        const previous = approved.get(id);
-        if (previous) {
-          await tx.update(contentEntries).set({ status: 'superseded' })
-            .where(and(eq(contentEntries.id, id), eq(contentEntries.rev, previous.rev)));
+        autoApprove = !previous || file === (previous.doc as { file?: string }).file;
+        Object.assign(doc, { file, reviewed: autoApprove });
+        if (autoApprove) {
+          if (previous) {
+            await tx.update(contentEntries).set({ status: 'superseded' })
+              .where(and(eq(contentEntries.id, id), eq(contentEntries.rev, previous.rev)));
+          }
+          approvedMedia.push(id);
+        } else {
+          drafts.push(id);
         }
-        approvedMedia.push(id);
       } else {
         drafts.push(id);
       }
       await tx.insert(contentEntries).values({
         id, kind: item.kind, doc, rev: (latest.get(id)?.rev ?? 0) + 1, origin: importOrigin(format), editedBy: actorId, editedAt: now,
-        ...(image ? { status: 'approved' as const, reviewedBy: actorId, reviewedAt: now, deprecated: approved.get(id)?.deprecated } : { status: 'draft' as const }),
+        ...(autoApprove ? { status: 'approved' as const, reviewedBy: actorId, reviewedAt: now, deprecated: previous?.deprecated } : { status: 'draft' as const }),
       });
       const wav = assets?.audio[item.row];
       if (wav) {

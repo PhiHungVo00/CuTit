@@ -2,14 +2,14 @@ import { lazy, Suspense, useEffect, useLayoutEffect, useReducer, useRef, useStat
 import { createPortal } from 'react-dom';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { getCourse, isIntroUnit, type Lesson, type Unit } from '@vietlearning/content';
-import { EventBus } from '@vietlearning/shared';
+import { afterPaint, EventBus } from '@vietlearning/shared';
 import { dayKey, dueCards, learnerStore, useLearner, useUiLanguage } from '@vietlearning/state';
 import { goalProgress, progressStore, useProgress } from '@vietlearning/state/progress';
 import { useT } from '../i18n';
 import { lessonStatuses, nextLesson, unitProgress } from '../path/pathModel';
 import { lessonHref } from '../path/lessonHref';
 import { canTestOut, defaultVisible, hasUnsupportedLessons, questionCount, unitVisible } from '../path/visibility';
-import { startGoalWatch, syncReminders } from '../motivation/reminders';
+import { peekSaved } from '../session/savedPeek';
 import { CU_CAST, CuIcon, CuSprite } from '@vietlearning/ui/cu';
 import '@vietlearning/ui/cu-learn.css';
 import './path.css';
@@ -35,7 +35,9 @@ export function PathHome() {
   const testedOut = useProgress((s) => s.testedOut);
   const goal = useProgress((s) => s.dailyGoal);
   const skipIntro = useLearner((s) => s.profile.skipIntro);
+  const dialect = useLearner((s) => s.preferences.dialect);
   const [freezeUsed, setFreezeUsed] = useState(0);
+  const [painted, setPainted] = useState(false);
   const [sheet, setSheet] = useState<'more' | 'chapters' | null>(null);
   const moreButton = useRef<HTMLButtonElement>(null);
   const chapterButton = useRef<HTMLButtonElement>(null);
@@ -50,9 +52,16 @@ export function PathHome() {
   // Mở lộ trình: tiêu đóng băng cho ngày vừa lỡ (an toàn khi gọi nhiều lần)
   useEffect(() => {
     setFreezeUsed(progressStore.getState().settleFreezes(learnerStore.getState().activity));
-    // Mở app: đặt lại lịch nhắc (bỏ mốc hôm nay nếu đã đạt mục tiêu); web thì không làm gì
-    void syncReminders().catch(() => undefined);
-    startGoalWatch();
+    // Sau lần vẽ đầu mới nạp nhắc học: đặt lại lịch (bỏ mốc hôm nay nếu đã đạt mục tiêu); web thì không làm gì
+    return afterPaint(() => {
+      setPainted(true);
+      void import('../motivation/reminders')
+        .then(({ syncReminders, startGoalWatch }) => {
+          void syncReminders().catch(() => undefined);
+          startGoalWatch();
+        })
+        .catch(() => undefined);
+    });
   }, []);
 
   const today = dayKey(new Date());
@@ -66,6 +75,15 @@ export function PathHome() {
   }, [viewedId, viewedUnit]);
   const firstIntro = visibleCourse.units.find(isIntroUnit);
   const next = nextLesson(visibleCourse, lessons, testedOut, defaultVisible, skipIntro);
+  // Mở màn: cuộn ngay tới bài đang học nếu nút bị che bởi khung nhìn hoặc thanh tab dưới.
+  // Dời sang microtask vì App kéo màn về đầu trong effect chạy sau effect này.
+  useEffect(() => {
+    if (!hash) queueMicrotask(() => {
+      const card = document.getElementById('current-mission');
+      const r = card?.querySelector('a')?.getBoundingClientRect();
+      if (r && r.bottom > innerHeight - 80) card?.scrollIntoView?.({ block: 'center', behavior: 'instant' });
+    });
+  }, []);
   if (!next) return <>
     <p role="status" className="ct-note">{t(hasUnsupportedLessons(course.units) ? 'updateForLessons' : 'notFound')}</p>
   </>;
@@ -100,19 +118,22 @@ export function PathHome() {
   const chaptersOpen = sheet === 'chapters' && !infoHash;
   const activeStatus = statuses[next.id];
   const activeIdx = stopsOf(nextUnit).findIndex((l) => l.id === next.id);
-  // Như SessionRunner: thẻ dạy không được tính là câu hỏi.
-  const count = questionCount(next.exercises);
+  const tracing = next.exercises.length > 0 && next.exercises.every((ref) => ref.type === 'trace');
+  const count = tracing ? next.exercises.length : questionCount(next.exercises);
+  // Bài đang làm dở trên máy này: nút chính thành “Làm tiếp”, kèm số câu đã làm hoặc còn để dành.
+  const resume = peekSaved(`bai:${next.id}`, dialect);
   const mission = (
     <div className="map-active" id="current-mission">
       <div className="mission">
-        <p className="eyebrow mission-kicker">{t('stopEyebrow', { n: pad(activeIdx + 1), q: Math.max(count, 1) })}</p>
+        <p className="eyebrow mission-kicker">{t(tracing ? 'traceEyebrow' : 'stopEyebrow', { n: pad(activeIdx + 1), q: Math.max(count, 1) })}</p>
         <h3>{lessonName(next)}</h3>
         <p>{activeStatus === 'skipped' ? t('lessonSkipped') : unitName(nextUnit)}</p>
+        {resume && <p className="mission-resume">{resume.pending > 0 ? t('resumePending', { n: resume.pending }) : t(tracing ? 'resumeTrace' : 'resumeAt', { done: Math.min(tracing ? resume.pos : resume.answered, count), total: count })}</p>}
         {activeStatus === 'done' && <span className="sr-only">{t('lessonDone')}</span>}
         <Link to={lessonHref(next)} aria-current={activeStatus === 'next' ? 'step' : undefined} data-lesson={next.id} data-state={activeStatus} className="cta play">
           <CuIcon id="play" />
-          {isNew ? t('startFirst') : t(activeStatus === 'next' ? 'continue' : 'enterStop')}
-          {!isNew && <span className="sr-only">: {lessonName(next)}</span>} <CuIcon id="back" viewBox="0 0 24 24" className="ct-path-arrow" />
+          {resume ? t('resumeLesson') : isNew ? t('startFirst') : t(activeStatus === 'next' ? 'continue' : 'enterStop')}
+          {(resume || !isNew) && <span className="sr-only">: {lessonName(next)}</span>} <CuIcon id="back" viewBox="0 0 24 24" className="ct-path-arrow" />
         </Link>
       </div>
     </div>
@@ -122,6 +143,9 @@ export function PathHome() {
     const stops = stopsOf(u);
     const completed = Boolean(testedOut[u.id]) || progressOf(u).done >= stops.length;
     const castKind = n % 2 ? 'elder' : 'mai';
+    const isFirstChapter = n === 1;
+    // React 18 chuyển thuộc tính HTML viết thường xuống DOM mà không cảnh báo.
+    const castPriority = { fetchpriority: isFirstChapter ? 'high' : undefined };
     const positions = [18, 65, 24, 67];
     const isMission = (i: number) => showMission && i === activeIdx;
     const positionsAt = (i: number) => {
@@ -138,7 +162,9 @@ export function PathHome() {
           <div className="village-island">
             <span className="prop map-prop"><CuIcon id={`${props[(n - 1) % 3]}-prop`} viewBox="0 0 100 82" /></span>
           </div>
-          <img className={`cast ${castKind}`} src={CU_CAST[castKind]} alt="" width="125" height="154" loading="lazy" decoding="async" />
+          <img className={`cast ${castKind}`} alt="" width="125" height="154"
+            loading={isFirstChapter ? 'eager' : 'lazy'} {...castPriority}
+            decoding={isFirstChapter ? 'sync' : 'async'} src={CU_CAST[castKind]} />
           <span>{castKind === 'elder' ? 'Bà Năm' : 'Mai'}</span>
         </div>
         <div className="ct-map-rows">
@@ -224,9 +250,12 @@ export function PathHome() {
         </p>
       )}
 
-      <Suspense fallback={null}>
-        <Motivation part="notice" />
-      </Suspense>
+      {/* Huy hiệu mới: nạp sau lần vẽ đầu, không tranh với bản đồ lộ trình */}
+      {painted && (
+        <Suspense fallback={null}>
+          <Motivation part="notice" />
+        </Suspense>
+      )}
 
       <section aria-labelledby="ct-path" className="ct-chapters">
         <h2 id="ct-path" className="sr-only">

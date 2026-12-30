@@ -153,6 +153,8 @@ test('gửi: bật show_push_preview ⇒ có chữ; ảnh/giọng nói luôn ch�
   assert.equal(buildPayload({ ...base, kind: 'voice' }, { showPreview: true, locale: 'vi' }).body, 'An đã gửi tin nhắn thoại');
   assert.equal(buildPayload({ ...base, kind: 'image' }, { showPreview: true, locale: 'en' }).body, 'An sent a photo');
   assert.equal(buildPayload({ ...base, kind: 'text', body: 'hi' }, { showPreview: false, locale: 'en' }).body, 'New message from An');
+  // Máy khóa màn hình lâu (Doze) giữ tin NORMAL tới lần thức kế tiếp, có thể hàng chục phút: tin nhắn luôn hiện thông báo nên gửi HIGH
+  assert.equal(buildPayload({ ...base, kind: 'text', body: 'hi' }, { showPreview: false, locale: 'vi' }).priority, 'high');
   const long = buildPayload({ ...base, kind: 'text', body: `x\u0000‮${'y'.repeat(500)}` }, { showPreview: true, locale: 'vi' });
   assert.ok(long.body.length < 130 && !/[\u0000‮]/.test(long.body));
   const c = buildCallPayload({ callId: randomUUID(), kind: 'voice', fromName: 'An' }, { locale: 'vi' });

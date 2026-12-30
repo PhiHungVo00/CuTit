@@ -8,6 +8,7 @@ on:
       - apps/mfe-learner/src/friends/FriendsPanel.tsx
       - apps/mfe-path/src/session/SessionRunner.tsx
       - apps/mfe-path/src/session/startVerifiedXp.ts
+      - apps/gateway/scripts/start-e2e-gateway.mjs
       - apps/gateway/src/routes/verifiedXp.ts
       - apps/gateway/src/services/social/verifiedXp*.ts
       - apps/gateway/test/verified-xp*.test.mjs
@@ -47,6 +48,7 @@ jobs:
         env:
           CHAT_ENABLED: 'true'
           DILIGENCE_ENABLED: 'true'
+          E2E_VERIFIED_XP_SEED_CONTENT: 'true'
           VITE_CHAT_ENABLED: 'true'
           VITE_DILIGENCE_ENABLED: 'true'
           E2E_PORT: '44261'

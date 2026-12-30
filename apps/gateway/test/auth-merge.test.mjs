@@ -401,14 +401,15 @@ for (const strategy of ['merge', 'discard_device']) {
     });
   }
 
-  test('sự kiện nhóm: không chuyển tư cách tác giả, đồng ý, điểm hay dấu xem từ khách (' + strategy + ')', async () => {
+  test('sự kiện nhóm: không chuyển đồng ý hay điểm từ khách; tác giả/dấu xem thuộc tài khoản quản trị riêng (' + strategy + ')', async () => {
     const { A, B, t } = await pair();
     const d = await db();
     const { privateEvents, privateEventEntries, privateEventPreviews, privateEventSharing } = schema;
     const groupId = randomUUID(), id = randomUUID();
     await d.insert(schema.conversations).values({ id: groupId, kind: 'group', title: 'Nhóm thử', lastSeq: 1 });
     // Cổng chặn khách; tạo trực tiếp để kiểm FK thực sự làm gì nếu còn dữ liệu thử cũ.
-    await d.insert(privateEvents).values({ id, groupId, createdBy: B.userId, title: 'Thử', state: 'draft',
+    // Tác giả và dấu xem đáp án là tài khoản quản trị riêng (0025): khách không bao giờ có ở đây.
+    await d.insert(privateEvents).values({ id, groupId, createdBy: null, title: 'Thử', state: 'draft',
       version: 1, questions: [], startsAt: clock, endsAt: new Date(+clock + 60_000), expiresAt: new Date(+clock + 86_460_000) });
     await d.insert(privateEventEntries).values([{ eventId: id, userId: A.userId,
       ...(strategy === 'merge' ? { score: 1 } : { withdrawn: true }) }, { eventId: id, userId: B.userId, score: 5 }]);
@@ -416,7 +417,6 @@ for (const strategy of ['merge', 'discard_device']) {
     if (strategy === 'merge') await d.insert(privateEventSharing).values({
       eventId: id, userId: A.userId, chibi: 'pony', grant: 'a'.repeat(64)
     });
-    await d.insert(privateEventPreviews).values({ eventId: id, userId: B.userId });
     const merged = await merge(B.headers, t, strategy);
     assert.equal(merged.statusCode, 200, merged.body);
     const [row] = await d.select().from(privateEvents).where(eq(privateEvents.id, id));

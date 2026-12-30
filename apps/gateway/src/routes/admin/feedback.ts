@@ -14,10 +14,12 @@ import {
 import type { StaffRole } from '@vietlearning/contracts/db';
 import type { RouteDeps } from '../../app.js';
 import { schema, type Db } from '../../db/client.js';
+import { decodeCursor, encodeCursor } from '../../lib/cursor.js';
 import { parseOr400, respond } from '../../lib/validate.js';
 import { AuditLog } from '../../services/audit/audit.js';
 import { withAdminAudit, type Tx } from '../../services/admin/audit.js';
-import type { BlobUrlSigner } from '../../services/admin/signedUrl.js';
+import { hasRole } from '../../services/admin/roles.js';
+import { signedBlobBaseUrl, type BlobUrlSigner } from '../../services/admin/signedUrl.js';
 import { listChatReportQueue } from '../../services/chat/reports.js';
 import { FeedbackStatusSchema, ReportStatusSchema } from '@vietlearning/contracts/api';
 
@@ -38,20 +40,9 @@ const notFound = () => new AdminHttpError(404, 'not_found', 'Không có góp ý 
 /** Dừng giữa transaction khi KHÔNG có gì đổi: rollback => không có dòng nhật ký thừa */
 class NoChange extends Error {}
 
-const IdParams = z.object({ id: z.string().uuid() });
-const FileParams = z.object({ id: z.string().uuid(), fileId: z.string().uuid() });
+const IdParams = z.object({ id: z.guid() });
+const FileParams = z.object({ id: z.guid(), fileId: z.guid() });
 const EXCERPT_MAX = 120;
-const CURSOR_TS = /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}(\.\d{1,6})?(Z|[+-]\d{2}(:?\d{2})?)$/;
-
-/** Đúng lịch (tháng 1–12, ngày có thật, giờ 0–23...): Postgres sẽ ném lỗi (500) với "2020-13-45" nên chặn ở đây thành 400 */
-function validCalendar(ts: string): boolean {
-  const m = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2}):(\d{2})/.exec(ts);
-  if (!m) return false;
-  const [y, mo, d, h, mi, s] = m.slice(1).map(Number) as [number, number, number, number, number, number];
-  if (h > 23 || mi > 59 || s > 59 || y < 1) return false;
-  const dt = new Date(Date.UTC(y, mo - 1, d));
-  return dt.getUTCFullYear() === y && dt.getUTCMonth() === mo - 1 && dt.getUTCDate() === d;
-}
 
 function excerptOf(body: string): string {
   const flat = body.replace(/\s+/g, ' ').trim();
@@ -60,24 +51,6 @@ function excerptOf(body: string): string {
   const last = out.charCodeAt(out.length - 1);
   if (flat.length > EXCERPT_MAX && last >= 0xd800 && last <= 0xdbff) out = out.slice(0, -1);
   return out;
-}
-
-/**
- * Con trỏ mờ (base64url JSON). Mốc thời gian đi nguyên văn dạng chữ của Postgres (đủ micro giây): cắt xuống mili giây
- * làm so sánh (created_at, id) lệch => dòng nằm giữa hai mốc bị mất. Đọc lại bằng regex chặt, không tin cursor.
- */
-function encodeCursor(ts: string, id: string): string {
-  return Buffer.from(JSON.stringify({ t: ts, i: id })).toString('base64url');
-}
-function decodeCursor(raw: string): { t: string; i: string } | null {
-  try {
-    const v = JSON.parse(Buffer.from(raw, 'base64url').toString('utf8')) as { t?: unknown; i?: unknown };
-    if (typeof v.t !== 'string' || typeof v.i !== 'string') return null;
-    if (!CURSOR_TS.test(v.t) || !validCalendar(v.t) || !z.string().uuid().safeParse(v.i).success) return null;
-    return { t: v.t, i: v.i };
-  } catch {
-    return null;
-  }
 }
 
 async function loadDetail(db: Db | Tx, id: string): Promise<AdminFeedbackDetail | null> {
@@ -99,6 +72,7 @@ async function loadDetail(db: Db | Tx, id: string): Promise<AdminFeedbackDetail 
     createdAt: r.report.createdAt.toISOString(),
     doneAt: r.report.doneAt ? r.report.doneAt.toISOString() : null,
     context: r.report.context,
+    appChannel: r.report.appChannel,
     userIdShort: r.report.userId.slice(0, 8),
     accountPendingDeletion: r.deleteAt !== null,
     files: fs.map((f) => ({ id: f.id, media: f.media, contentType: f.contentType as AdminFeedbackDetail['files'][number]['contentType'], bytes: f.bytes, durationMs: f.durationMs, purged: f.purgedAt !== null })),
@@ -107,7 +81,7 @@ async function loadDetail(db: Db | Tx, id: string): Promise<AdminFeedbackDetail 
 }
 
 /**
- * Hàng chờ góp ý cho chủ app. Mọi route qua `requireAdmin('owner')` (đọc vai trò từ DB mỗi lần). Thao tác ghi (đổi trạng thái,
+ * Hàng chờ góp ý cho chủ app và vai trò Hỗ trợ (owner luôn qua). Mọi route qua `requireAdmin('support')` (đọc vai trò từ DB mỗi lần). Thao tác ghi (đổi trạng thái,
  * xem tệp) ghi nhật ký quản trị TRONG cùng transaction. `signer` null (thiếu ADMIN_BLOB_URL_SECRET) => cấp URL tệp trả 503.
  */
 export const adminFeedbackRoutes: FastifyPluginAsync<RouteDeps & { guard: Guard; signer: BlobUrlSigner | null }> = async (server, { db, config, clock, audit, guard, signer }) => {
@@ -116,10 +90,12 @@ export const adminFeedbackRoutes: FastifyPluginAsync<RouteDeps & { guard: Guard;
     return { ipHash: ctx.ip ? audit.hashIp(ctx.ip) : null, userAgent: ctx.userAgent ?? null };
   };
 
-  server.get('/queue', { preHandler: guard('owner') }, async (req, reply) => {
+  server.get('/queue', { preHandler: guard('support') }, async (req, reply) => {
     const q = parseOr400(QueueQuerySchema, req.query, reply);
     if (!q) return reply;
     if (q.type === 'chat_report') {
+      // Cùng đường dẫn nhưng khác quyền: báo cáo chat có lời nhắn riêng của người học, chỉ owner
+      if (!hasRole(req.admin!.roles, 'owner')) return reply.status(403).send({ error: AdminErrorCode.forbidden });
       const st = q.status === undefined ? { success: true as const, data: undefined } : ReportStatusSchema.safeParse(q.status);
       if (!st.success) return reply.status(400).send({ error: 'invalid_request', message: 'status không hợp lệ cho chat_report' });
       return listChatReportQueue(await db.get(), { status: st.data, cursor: q.cursor, limit: q.limit });
@@ -172,7 +148,7 @@ export const adminFeedbackRoutes: FastifyPluginAsync<RouteDeps & { guard: Guard;
     });
   });
 
-  server.get('/feedback/:id', { preHandler: guard('owner') }, async (req, reply) => {
+  server.get('/feedback/:id', { preHandler: guard('support') }, async (req, reply) => {
     const p = parseOr400(IdParams, req.params, reply);
     if (!p) return reply;
     const detail = await loadDetail(await db.get(), p.id);
@@ -180,7 +156,7 @@ export const adminFeedbackRoutes: FastifyPluginAsync<RouteDeps & { guard: Guard;
     return detail;
   });
 
-  server.post('/feedback/:id/status', { preHandler: guard('owner') }, async (req, reply) => {
+  server.post('/feedback/:id/status', { preHandler: guard('support') }, async (req, reply) => {
     const p = parseOr400(IdParams, req.params, reply);
     if (!p) return reply;
     const body = parseOr400(AdminStatusRequestSchema, req.body, reply);
@@ -225,7 +201,7 @@ export const adminFeedbackRoutes: FastifyPluginAsync<RouteDeps & { guard: Guard;
     return detail;
   });
 
-  server.get('/feedback/:id/files/:fileId/url', { preHandler: guard('owner') }, async (req, reply) => {
+  server.get('/feedback/:id/files/:fileId/url', { preHandler: guard('support') }, async (req, reply) => {
     const p = parseOr400(FileParams, req.params, reply);
     if (!p) return reply;
     if (!signer) return reply.status(503).send({ error: AdminErrorCode.adminDisabled });
@@ -248,7 +224,7 @@ export const adminFeedbackRoutes: FastifyPluginAsync<RouteDeps & { guard: Guard;
       return signer.signBlobUrl(f.blobKey);
     });
     // Gốc URL: PUBLIC_BASE_URL (sau proxy) hoặc chính Host của yêu cầu. Chữ ký không buộc gốc, nên Host giả chỉ ảnh hưởng người gọi
-    const base = (config.PUBLIC_BASE_URL ?? `${req.protocol}://${req.headers.host ?? 'localhost'}`).replace(/\/+$/, '');
+    const base = signedBlobBaseUrl(config.PUBLIC_BASE_URL, req.protocol, req.headers.host);
     return respond(SignedUrlSchema, { url: base + signed.url, expiresAt: signed.expiresAt });
   });
 };

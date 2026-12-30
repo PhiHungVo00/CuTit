@@ -238,8 +238,8 @@ test('Rút lại đồng ý => consent.revoke; đồng ý lại => consent.grant
   await engine.flush();
   const grant = tr.batches.flat().find((e) => e.type === 'consent.grant');
   assert.equal(grant.key, 'voice');
-  assert.equal(grant.version, '3');
-  server = [{ key: 'voice', version: '3', grantedAt: grant.at }];
+  assert.equal(grant.version, '4');
+  server = [{ key: 'voice', version: '4', grantedAt: grant.at }];
   await engine.flush({ pull: true });
   assert.equal(s().consents.voice, true);
 
@@ -258,7 +258,7 @@ test('Rút lại đồng ý => consent.revoke; đồng ý lại => consent.grant
 });
 
 test('Đồng ý bị rút ở máy khác (ảnh chụp server không còn khóa) => máy này cũng thôi coi là đã đồng ý', async () => {
-  let server = [{ key: 'camera', version: '1', grantedAt: new Date().toISOString() }];
+  let server = [{ key: 'camera', version: '2', grantedAt: new Date().toISOString() }];
   const tr = fakeTransport(() => emptySnap({ consents: server }));
   const { engine } = start(tr);
   await engine.flush({ pull: true });
@@ -288,7 +288,7 @@ test('Đồng ý có trên máy nhưng chưa lên server (bóng chưa có) => v�
   await engine.flush({ pull: true });
   assert.deepEqual(tr.batches.flat().filter((e) => e.type.startsWith('consent')).map((e) => [e.type, e.key]), [['consent.grant', 'voice']]);
   assert.equal(s().consents.voice, true, 'ảnh chụp sau lô có voice => máy vẫn giữ đồng ý');
-  assert.equal(server.get('voice').version, '3');
+  assert.equal(server.get('voice').version, '4');
 });
 
 /** Server giữ đồng ý như Gateway thật: cấp lại khóa đã có thì bỏ qua (onConflictDoNothing) */
@@ -308,10 +308,57 @@ function consentServer(initial) {
   };
 }
 const oldVoice = { key: 'voice', version: '2', grantedAt: '2026-12-01T00:00:00.000Z' };
-const camera = { key: 'camera', version: '1', grantedAt: '2026-12-01T00:00:00.000Z' };
+const camera = { key: 'camera', version: '2', grantedAt: '2026-12-01T00:00:00.000Z' };
 
-test('Đồng ý giọng nói bản cũ trên server => hỏi lại, giữ camera; đồng ý lại thì lên server bản 3 và không hỏi nữa', async () => {
-  const tr = consentServer([oldVoice, camera]);
+test('đồng bộ quyền gọi trực tiếp và rút cả hình khi rút giọng nói', async () => {
+  const tr = consentServer([]);
+  const { engine } = start(tr, memStorage(), true);
+  s().giveConsent('live');
+  s().giveConsent('liveVideo');
+  await engine.flush();
+  assert.equal(tr.server.get('live').version, '1');
+  assert.equal(tr.server.get('liveVideo').version, '1');
+  s().revokeConsent('live');
+  await engine.flush();
+  assert.equal(tr.server.size, 0);
+  assert.deepEqual(s().consents, { live: false, liveVideo: false });
+});
+
+for (const providers of [false, true]) test(`Camera 1 trên server, AI v3=${providers}`, async () => {
+  const tr = consentServer([
+    { ...camera, version: '1' },
+    ...(providers ? [{ ...camera, key: 'aiProviders.v3', version: '1' }] : []),
+  ]);
+  const { engine } = start(tr, memStorage(), true);
+  await engine.flush({ pull: true });
+  assert.equal(s().consents.camera, providers ? true : undefined);
+  if (!providers) s().giveConsent('camera');
+  await engine.flush({ pull: true });
+  await engine.flush({ pull: true });
+  assert.equal(s().consents.camera, true);
+  assert.equal(tr.server.get('camera').version, '2');
+});
+
+for (const migrating of [false, true]) test(`Bóng camera cũ: giữ hiệu lực rút quyền, chỉ đợi ảnh chụp nếu đang nâng bản (${migrating})`, async () => {
+  const tr = consentServer([{ ...camera, version: '1' }, { ...camera, key: 'aiProviders.v3', version: '1' }]);
+  const storage = memStorage();
+  const first = start(tr, storage, true);
+  await first.engine.flush({ pull: true });
+  first.engine.stop();
+  const saved = JSON.parse(storage.getItem(SYNC_STORAGE_KEY));
+  delete saved.cameraConsentVersion;
+  saved.shadow.consents = ['camera'];
+  storage.setItem(SYNC_STORAGE_KEY, JSON.stringify(saved));
+  tr.server.set('camera', { ...camera, version: '1' });
+  learnerStore.setState({ cameraConsentNeedsRefresh: migrating, consents: {} });
+  const { engine } = start(tr, storage, true);
+  await engine.flush({ pull: true });
+  assert.equal(s().consents.camera, migrating ? true : undefined);
+  assert.equal(tr.server.get('camera')?.version, migrating ? '2' : undefined);
+});
+
+for (const version of ['2', '3']) test(`Đồng ý giọng nói bản ${version} trên server => hỏi lại, giữ camera và ghi bản 4 khi đồng ý lại`, async () => {
+  const tr = consentServer([{ ...oldVoice, version }, camera]);
   const { engine } = start(tr, memStorage(), true);
   await engine.flush({ pull: true });
   assert.equal(s().consents.voice, undefined);
@@ -321,16 +368,16 @@ test('Đồng ý giọng nói bản cũ trên server => hỏi lại, giữ camer
   await engine.flush({ pull: true });
   await engine.flush({ pull: true });
   assert.equal(s().consents.voice, true);
-  assert.equal(tr.server.get('voice').version, '3');
+  assert.equal(tr.server.get('voice').version, '4');
 });
 
-test('Đã đồng ý bản mới trên máy trước khi kéo bản cũ từ server => giữ đồng ý mới, server lên bản 3', async () => {
+test('Đã đồng ý bản mới trên máy trước khi kéo bản cũ từ server => giữ đồng ý mới, server lên bản 4', async () => {
   const tr = consentServer([oldVoice]);
   s().giveConsent('voice');
   const { engine } = start(tr, memStorage(), true);
   await engine.flush({ pull: true });
   assert.equal(s().consents.voice, true);
-  assert.equal(tr.server.get('voice').version, '3');
+  assert.equal(tr.server.get('voice').version, '4');
 });
 
 test('Server cứ trả đồng ý bản cũ => không gửi lặp vô hạn', async () => {

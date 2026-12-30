@@ -240,7 +240,7 @@ test('smoke phân biệt kết quả sai với ca chưa kiểm được', async 
   assert.match(importSmokeErrorLabel({ code: 'tts_quota_exhausted' }), /CHƯA KIỂM ĐƯỢC/);
 });
 
-test('CLI smoke thoát 1 cho 503, quota và đầu ra sai, thoát 0 khi mọi ca đạt', () => {
+test('CLI smoke thoát 1 cho 503, quota, WAV im lặng và đầu ra sai, thoát 0 khi mọi ca đạt', () => {
   const modelOutput = {
     words: words.map(({ ref, doc }) => ({ ref, doc })),
     sentences: sentences.map(({ ref, doc }) => ({ ref, doc })),
@@ -250,6 +250,7 @@ test('CLI smoke thoát 1 cho 503, quota và đầu ra sai, thoát 0 khi mọi ca
   const expected = {
     unavailable: /CHƯA KIỂM ĐƯỢC \(nguồn AI trả HTTP 503\) – Từ vựng/,
     quota: /CHƯA KIỂM ĐƯỢC \(hết quota TTS\) – central/,
+    silent: /KẾT QUẢ SAI \(âm thanh TTS không hợp lệ\) – central/,
     invalid: /KẾT QUẢ SAI.*Bài học unit u1/,
     ok: /ok Bài học unit u1/,
   };
@@ -264,10 +265,27 @@ test('CLI smoke thoát 1 cho 503, quota và đầu ra sai, thoát 0 khi mọi ca
       const scenario = ${JSON.stringify(scenario)};
       globalThis.fetch = async (_url, init) => {
         const body = JSON.parse(init.body);
-        const prompt = body.contents[0].parts[0].text;
+        const part = body.contents[0].parts[0];
+        const prompt = part.text;
         if (body.generationConfig.responseModalities) {
-          if (scenario === 'quota' && prompt.includes('Central')) return new Response(null, { status: 429 });
-          const inlineData = { mimeType: 'audio/L16', data: Buffer.alloc(48000).toString('base64') };
+          // Gemini 3.8: lời đọc nguyên văn; chỉ dẫn vùng nằm trong speech_metadata.
+          const accent = {
+            'Xin chào, tôi tên là Lan.': 'Northern Vietnamese (Hanoi)',
+            'Hôm nay trời đẹp quá.': 'Southern Vietnamese (Saigon)',
+            'Mời bạn ăn cơm.': 'Central Vietnamese (Hue)',
+          }[prompt];
+          if (!accent || !part.speech_metadata?.style?.includes(accent)) {
+            throw new Error('Gemini 3.8 TTS fixture: sai văn bản hoặc metadata giọng');
+          }
+          if (scenario === 'quota' && accent === 'Central Vietnamese (Hue)') return new Response(null, { status: 429 });
+          // Synthetic PCM fixture, not generated speech: preserve the one-second
+          // shape, but only the explicit silence scenario has all-zero samples.
+          const pcm = Buffer.alloc(48000);
+          if (scenario !== 'silent' || accent !== 'Central Vietnamese (Hue)') {
+            pcm.writeInt16LE(500, 0);
+            pcm.writeInt16LE(-500, 2);
+          }
+          const inlineData = { mimeType: 'audio/L16', data: pcm.toString('base64') };
           return Response.json({ candidates: [{ content: { parts: [{ inlineData }] } }] });
         }
         const isLesson = prompt.includes('Mã unit: u1');
@@ -283,5 +301,14 @@ test('CLI smoke thoát 1 cho 503, quota và đầu ra sai, thoát 0 khi mọi ca
     });
     assert.equal(run.status, scenario === 'ok' ? 0 : 1, run.stderr || run.stdout);
     assert.match(run.stdout, label);
+    assert.match(run.stdout, /^  ok north .*48044 byte,/m);
+    assert.match(run.stdout, /^  ok south .*48044 byte,/m);
+    if (scenario === 'quota' || scenario === 'silent') assert.doesNotMatch(run.stdout, /^  ok central /m);
+    else assert.match(run.stdout, /^  ok central .*48044 byte,/m);
+    if (scenario === 'silent') {
+      // The exit failure is genuinely the silent TTS response, not an unrelated AI fixture error.
+      assert.match(run.stdout, /^  ok Từ vựng và câu mẫu:/m);
+      assert.match(run.stdout, /^  ok Bài học unit u1:/m);
+    }
   }
 });

@@ -5,6 +5,7 @@ import {
   timestamp,
   date,
   integer,
+  smallint,
   jsonb,
   boolean,
   real,
@@ -39,6 +40,13 @@ const userRef = (name = 'user_id') =>
   uuid(name)
     .notNull()
     .references(() => users.id, { onDelete: 'cascade' });
+/** Khóa ngoại tới tài khoản QUẢN TRỊ (bảng riêng, không phải users) — spec 2026-12-21 tách tài khoản quản trị */
+const adminRef = (name = 'admin_id') =>
+  uuid(name)
+    .notNull()
+    .references(() => adminAccounts.id, { onDelete: 'cascade' });
+/** Cột "người làm" của khu quản trị: id tài khoản quản trị, NULL khi tài khoản bị xóa (hoặc thao tác từ CLI) */
+const adminActor = (name: string) => uuid(name).references((): AnyPgColumn => adminAccounts.id, { onDelete: 'set null' });
 
 /** 1. Người dùng + hồ sơ học (tài khoản khách: email null, is_guest = true) */
 export const users = pgTable(
@@ -70,6 +78,13 @@ export const users = pgTable(
      * (`deleted_at` cũ vẫn không dùng.)
      */
     deleteAt: ts('delete_at'),
+    /**
+     * Khóa tài khoản do chủ app đặt ở trang quản trị (S4.2): khác NULL = mọi API trả 403 `account_locked`, trừ tải dữ liệu và
+     * xóa tài khoản của chính mình. Token KHÔNG bị thu hồi: mở khóa là dùng tiếp được, máy của khách không tự tạo khách mới.
+     */
+    lockedAt: ts('locked_at'),
+    lockedReason: text('locked_reason'),
+    lockedBy: adminActor('locked_by'),
     // Cột tuổi từ phiên bản cũ, giữ nguyên schema và dữ liệu; ứng dụng không còn dùng.
     isAdult: boolean('is_adult'),
     ageDeclaredAt: ts('age_declared_at')
@@ -78,6 +93,7 @@ export const users = pgTable(
     index('users_delete_at_idx')
       .on(t.deleteAt)
       .where(sql`${t.deleteAt} is not null`),
+    check('users_locked_ck', sql`(${t.lockedAt} is null) = (${t.lockedReason} is null) and (${t.lockedReason} is null or char_length(${t.lockedReason}) between 3 and 500)`),
     // cờ và mốc luôn đi cùng nhau
     check('users_age_flag_ck', sql`(${t.isAdult} is null) = (${t.ageDeclaredAt} is null)`)
   ]
@@ -234,7 +250,10 @@ export const refreshTokens = pgTable(
      * cả họ. Token có từ trước migration này: mỗi cái một họ riêng (gen_random_uuid() tính theo từng dòng).
      */
     familyId: uuid('family_id').notNull().defaultRandom(),
-    lastUsedAt: ts('last_used_at')
+    lastUsedAt: ts('last_used_at'),
+    /** Kênh và bản dựng của app lúc cấp token (header x-app-channel, x-app-build); NULL = app cũ không gửi hoặc token có từ trước */
+    appChannel: text('app_channel').$type<'web' | 'play' | 'apk' | 'rn'>(),
+    appBuild: integer('app_build')
   },
   (t) => [index('refresh_tokens_user_idx').on(t.userId), index('refresh_tokens_family_idx').on(t.familyId)]
 );
@@ -578,9 +597,10 @@ export const reservedUsernames = pgTable(
  * - Xóa cứng (DELETE FROM users): feedback_reports/files/events xóa theo CASCADE. Khóa tệp (blob_key) cũng mất theo
  *   => `purgeUserFeedbackBlobs(userId)` PHẢI đọc khóa tệp TRƯỚC khi xóa user, xóa tệp SAU commit; lỗi thì ghi blob_deletions.
  * - Gộp tài khoản (merge.ts): feedback_reports.user_id chuyển sang tài khoản đích ở CẢ hai chiến lược.
- * - Nhân viên (staff_roles/staff_totp/admin_sessions): cascade theo tài khoản. staff_roles.granted_by và
- *   feedback_events.actor_user_id: SET NULL (giữ dòng, bỏ liên kết tới tài khoản đã xóa).
- * - admin_audit_log KHÔNG có khóa ngoại tới users: giữ nguyên khi xóa tài khoản (đúng mục đích điều tra), giữ 2 năm.
+ * - Nhân viên (staff_roles/staff_totp/admin_sessions/staff_invites): từ 21/12/2026 thuộc `admin_accounts` (bảng riêng, KHÔNG phải users),
+ *   cascade theo tài khoản quản trị. staff_roles.granted_by và feedback_events.actor_user_id: SET NULL tới admin_accounts.
+ *   Xóa/gộp tài khoản HỌC không đụng gì tới khu quản trị.
+ * - admin_audit_log KHÔNG có khóa ngoại: giữ nguyên khi xóa tài khoản (đúng mục đích điều tra), giữ 2 năm. `actor_user_id` là id quản trị.
  * Dữ liệu cá nhân tối thiểu: không email, không ảnh/video ở DB (chỉ khóa tệp), IP chỉ ở dạng băm (`ip_hash`).
  */
 
@@ -593,7 +613,7 @@ export type StaffRole = (typeof STAFF_ROLES)[number];
 export type FeedbackContextJson = {
   appVersion: string;
   build: string;
-  platform: 'android' | 'web';
+  platform: 'android' | 'ios' | 'web';
   osVersion: string;
   locale: 'vi' | 'en';
   route: string;
@@ -613,6 +633,8 @@ export const feedbackReports = pgTable(
     kind: text('kind').$type<(typeof FEEDBACK_KINDS)[number]>().notNull(),
     body: text('body').notNull(),
     context: jsonb('context').$type<FeedbackContextJson>().notNull(),
+    /** Kênh app lúc gửi (header x-app-channel): phân biệt app React Native với app Capacitor cùng trên Android */
+    appChannel: text('app_channel').$type<'web' | 'play' | 'apk' | 'rn'>(),
     status: text('status').$type<(typeof FEEDBACK_STATUSES)[number]>().notNull().default('received'),
     userUnread: boolean('user_unread').notNull().default(false),
     createdAt: ts('created_at').notNull().defaultNow(),
@@ -676,7 +698,7 @@ export const feedbackEvents = pgTable(
     feedbackId: uuid('feedback_id')
       .notNull()
       .references(() => feedbackReports.id, { onDelete: 'cascade' }),
-    actorUserId: uuid('actor_user_id').references(() => users.id, { onDelete: 'set null' }),
+    actorUserId: adminActor('actor_user_id'),
     status: text('status').$type<(typeof FEEDBACK_STATUSES)[number]>(),
     message: text('message'),
     createdAt: ts('created_at').notNull().defaultNow()
@@ -702,25 +724,44 @@ export const blobDeletions = pgTable(
   (t) => [check('blob_deletions_attempts_ck', sql`${t.attempts} >= 0`), index('blob_deletions_created_idx').on(t.createdAt)]
 );
 
-/** 32. Vai trò nhân viên — CHỈ cấp bằng CLI (không API/biến môi trường). 5a chỉ dùng 'owner'. */
+/**
+ * 32a. Tài khoản quản trị — TÁCH HẲN khỏi tài khoản học (spec 2026-12-21): không có dòng ở users/identities/password_credentials,
+ * chỉ tạo bằng CLI `admin:create` trên máy chủ, không đăng nhập được app học và ngược lại. Tên dùng cùng quy tắc với tên học
+ * (chữ thường, 3–24 ký tự) nhưng là KHÔNG GIAN TÊN RIÊNG. `email` (tùy chọn, người vận hành đặt) chỉ để gửi cảnh báo.
+ */
+export const adminAccounts = pgTable(
+  'admin_accounts',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    username: text('username').notNull().unique(),
+    passwordHash: text('password_hash').notNull(),
+    email: text('email'),
+    createdAt: ts('created_at').notNull().defaultNow(),
+    passwordChangedAt: ts('password_changed_at').notNull().defaultNow(),
+    disabledAt: ts('disabled_at')
+  },
+  (t) => [check('admin_accounts_username_ck', sql`${t.username} = lower(${t.username}) and char_length(${t.username}) between 3 and 24`)]
+);
+
+/** 32. Vai trò nhân viên — CHỈ cấp bằng CLI (không API/biến môi trường). */
 export const staffRoles = pgTable(
   'staff_roles',
   {
-    userId: userRef(),
+    adminId: adminRef(),
     role: text('role').$type<StaffRole>().notNull(),
     grantedAt: ts('granted_at').notNull().defaultNow(),
-    grantedBy: uuid('granted_by').references(() => users.id, { onDelete: 'set null' })
+    grantedBy: adminActor('granted_by')
   },
-  (t) => [primaryKey({ columns: [t.userId, t.role] }), check('staff_roles_role_ck', sql`${t.role} in ('owner', 'editor', 'reviewer', 'support')`)]
+  (t) => [primaryKey({ columns: [t.adminId, t.role] }), check('staff_roles_role_ck', sql`${t.role} in ('owner', 'editor', 'reviewer', 'support')`)]
 );
 
 /** 33. TOTP của nhân viên: bí mật mã hóa AES-256-GCM (ADMIN_MFA_KEY); `last_used_step` chặn dùng lại mã; ≤ 10 mã dự phòng lưu BĂM. */
 export const staffTotp = pgTable(
   'staff_totp',
   {
-    userId: uuid('user_id')
+    adminId: uuid('admin_id')
       .primaryKey()
-      .references(() => users.id, { onDelete: 'cascade' }),
+      .references(() => adminAccounts.id, { onDelete: 'cascade' }),
     secretEnc: bytea('secret_enc').notNull(),
     confirmedAt: ts('confirmed_at'),
     lastUsedStep: bigint('last_used_step', { mode: 'number' }).notNull().default(0),
@@ -737,7 +778,7 @@ export const adminSessions = pgTable(
   'admin_sessions',
   {
     id: uuid('id').primaryKey().defaultRandom(),
-    userId: userRef(),
+    adminId: adminRef(),
     refreshHash: text('refresh_hash').notNull().unique(),
     /** Refresh xoay vòng: băm của token ngay trước + lúc xoay. Dùng lại token cũ SAU thời gian ân hạn => thu hồi phiên (nghi bị đánh cắp) */
     prevRefreshHash: text('prev_refresh_hash'),
@@ -751,7 +792,7 @@ export const adminSessions = pgTable(
     createdAt: ts('created_at').notNull().defaultNow()
   },
   (t) => [
-    index('admin_sessions_user_idx').on(t.userId),
+    index('admin_sessions_admin_idx').on(t.adminId),
     index('admin_sessions_expires_idx').on(t.expiresAt),
     index('admin_sessions_prev_refresh_idx').on(t.prevRefreshHash)
   ]
@@ -762,9 +803,9 @@ export const adminSessions = pgTable(
  * Bắt buộc ở `totp/enroll` => biết mật khẩu mà không có mã mời thì không giành được đăng ký TOTP của chủ.
  */
 export const staffInvites = pgTable('staff_invites', {
-  userId: uuid('user_id')
+  adminId: uuid('admin_id')
     .primaryKey()
-    .references(() => users.id, { onDelete: 'cascade' }),
+    .references(() => adminAccounts.id, { onDelete: 'cascade' }),
   codeHash: text('code_hash').notNull(),
   expiresAt: ts('expires_at').notNull(),
   createdAt: ts('created_at').notNull().defaultNow()
@@ -795,6 +836,16 @@ export const adminAuditLog = pgTable(
     check('admin_audit_log_cli_actor_ck', sql`${t.actorKind} <> 'cli' or ${t.actorUserId} is null`),
     index('admin_audit_log_created_idx').on(t.createdAt)
   ]
+);
+
+/** Singleton containing only the allowlisted runtime overrides. */
+export const adminRuntimeSettings = pgTable(
+  'admin_runtime_settings',
+  {
+    id: integer('id').primaryKey(),
+    overrides: jsonb('overrides').$type<Record<string, unknown>>().notNull()
+  },
+  (t) => [check('admin_runtime_settings_singleton_ck', sql`${t.id} = 1`)]
 );
 
 /* ======================================================================================================
@@ -1017,7 +1068,7 @@ export const chatReports = pgTable(
     status: text('status').$type<'open' | 'reviewing' | 'actioned' | 'dismissed'>().notNull().default('open'),
     createdAt: ts('created_at').notNull().defaultNow(),
     resolvedAt: ts('resolved_at'),
-    resolvedBy: uuid('resolved_by').references(() => users.id, { onDelete: 'set null' }),
+    resolvedBy: adminActor('resolved_by'),
     action: text('action').$type<'dismiss' | 'warn' | 'restrict'>()
   },
   (t) => [
@@ -1049,7 +1100,7 @@ export const chatRestrictions = pgTable(
     reason: text('reason').notNull(),
     reportId: uuid('report_id').references(() => chatReports.id, { onDelete: 'set null' }),
     /** NULL = CLI */
-    createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+    createdBy: adminActor('created_by'),
     createdAt: ts('created_at').notNull().defaultNow(),
     liftedAt: ts('lifted_at')
   },
@@ -1076,6 +1127,12 @@ export const pushTokens = pgTable(
     callActions: boolean('call_actions').notNull().default(false),
     // Mỗi lần chủ động Bật được một mã mới. NULL = máy cũ/chưa hỏi: không được gửi, kể cả sau khi bật lại máy chủ.
     consentId: uuid('consent_id'),
+    // Thông báo hàng loạt do chủ app soạn: tách riêng khỏi push chat/gọi, mặc định tắt.
+    announcementsOptIn: boolean('announcements_opt_in').notNull().default(false),
+    announcementsConsentId: uuid('announcements_consent_id'),
+    announcementsUpdatedAt: ts('announcements_updated_at'),
+    /** Họ phiên (refresh_tokens.family_id) gắn với lần đăng ký/opt-in gần nhất; nullable cho dữ liệu cũ. */
+    familyId: uuid('family_id'),
     createdAt: ts('created_at').notNull().defaultNow(),
     lastSeenAt: ts('last_seen_at').notNull().defaultNow(),
     disabledAt: ts('disabled_at')
@@ -1086,7 +1143,84 @@ export const pushTokens = pgTable(
     check('push_tokens_build_ck', sql`${t.appBuild} >= 0`),
     check('push_tokens_len_ck', sql`char_length(${t.token}) between 20 and 4096`),
     index('push_tokens_user_idx').on(t.userId),
-    index('push_tokens_last_seen_idx').on(t.lastSeenAt)
+    index('push_tokens_family_idx').on(t.userId, t.familyId),
+    index('push_tokens_last_seen_idx').on(t.lastSeenAt),
+    index('push_tokens_announcements_idx')
+      .on(t.locale, t.appBuild)
+      .where(sql`${t.announcementsOptIn} = true and ${t.announcementsConsentId} is not null and ${t.disabledAt} is null`)
+  ]
+);
+
+/** Chiến dịch thông báo đẩy hàng loạt do chủ app soạn (chỉ lưu số liệu gộp, không lưu danh sách người nhận). */
+export const pushBroadcasts = pgTable(
+  'push_broadcasts',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    status: text('status').$type<'draft' | 'scheduled' | 'sending' | 'sent' | 'cancelled' | 'failed'>().notNull().default('draft'),
+    titleVi: text('title_vi').notNull(),
+    bodyVi: text('body_vi').notNull(),
+    titleEn: text('title_en').notNull(),
+    bodyEn: text('body_en').notNull(),
+    targetPath: text('target_path').notNull(),
+    localeFilter: text('locale_filter').$type<'all' | 'vi' | 'en'>().notNull().default('all'),
+    scheduledAt: ts('scheduled_at'),
+    confirmedAt: ts('confirmed_at'),
+    startedAt: ts('started_at'),
+    sentAt: ts('sent_at'),
+    cancelledAt: ts('cancelled_at'),
+    previewedAt: ts('previewed_at'),
+    createdBy: adminActor('created_by'),
+    confirmedBy: adminActor('confirmed_by'),
+    /** true sau khi transaction nhận quyền đã chụp xong danh sách người nhận vào push_broadcast_deliveries. */
+    snapshotDone: boolean('snapshot_done').notNull().default(false),
+    /** Lease / fencing token chống 2 instance Gateway gửi trùng cùng chiến dịch. */
+    leaseToken: uuid('lease_token'),
+    leaseUntil: ts('lease_until'),
+    targetCount: integer('target_count').notNull().default(0),
+    sentCount: integer('sent_count').notNull().default(0),
+    failedCount: integer('failed_count').notNull().default(0),
+    invalidTokenCount: integer('invalid_token_count').notNull().default(0),
+    skippedCount: integer('skipped_count').notNull().default(0),
+    createdAt: ts('created_at').notNull().defaultNow(),
+    updatedAt: ts('updated_at').notNull().defaultNow()
+  },
+  (t) => [
+    check('push_broadcasts_status_ck', sql`${t.status} in ('draft', 'scheduled', 'sending', 'sent', 'cancelled', 'failed')`),
+    check('push_broadcasts_locale_ck', sql`${t.localeFilter} in ('all', 'vi', 'en')`),
+    check('push_broadcasts_title_vi_ck', sql`char_length(${t.titleVi}) between 1 and 65`),
+    check('push_broadcasts_title_en_ck', sql`char_length(${t.titleEn}) between 1 and 65`),
+    check('push_broadcasts_body_vi_ck', sql`char_length(${t.bodyVi}) between 1 and 180`),
+    check('push_broadcasts_body_en_ck', sql`char_length(${t.bodyEn}) between 1 and 180`),
+    check(
+      'push_broadcasts_counts_ck',
+      sql`${t.targetCount} >= 0 and ${t.sentCount} >= 0 and ${t.failedCount} >= 0 and ${t.invalidTokenCount} >= 0 and ${t.skippedCount} >= 0`
+    ),
+    index('push_broadcasts_status_sched_idx').on(t.status, t.scheduledAt)
+  ]
+);
+
+/** Sổ chống gửi trùng ngắn hạn khi retry/restart (tự dọn sau 14 ngày; không hiển thị danh sách cá nhân ở admin). */
+export const pushBroadcastDeliveries = pgTable(
+  'push_broadcast_deliveries',
+  {
+    broadcastId: uuid('broadcast_id')
+      .notNull()
+      .references(() => pushBroadcasts.id, { onDelete: 'cascade' }),
+    tokenId: uuid('token_id')
+      .notNull()
+      .references(() => pushTokens.id, { onDelete: 'cascade' }),
+    status: text('status').$type<'queued' | 'sending' | 'sent' | 'failed' | 'invalid' | 'skipped'>().notNull().default('queued'),
+    attempts: smallint('attempts').notNull().default(0),
+    leaseToken: uuid('lease_token'),
+    claimedAt: ts('claimed_at'),
+    updatedAt: ts('updated_at').notNull().defaultNow()
+  },
+  (t) => [
+    primaryKey({ columns: [t.broadcastId, t.tokenId] }),
+    check('push_broadcast_deliveries_status_ck', sql`${t.status} in ('queued', 'sending', 'sent', 'failed', 'invalid', 'skipped')`),
+    check('push_broadcast_deliveries_attempts_ck', sql`${t.attempts} >= 0`),
+    index('push_broadcast_deliveries_token_idx').on(t.tokenId),
+    index('push_broadcast_deliveries_updated_idx').on(t.updatedAt)
   ]
 );
 
@@ -1164,9 +1298,9 @@ export const contentEntries = pgTable(
       .$type<'manual' | 'import:xlsx' | 'import:csv' | 'import:zip' | 'import:json' | 'import:ai' | 'seed'>()
       .notNull(),
     doc: jsonb('doc').notNull(),
-    editedBy: uuid('edited_by').references(() => users.id, { onDelete: 'set null' }),
+    editedBy: adminActor('edited_by'),
     editedAt: ts('edited_at').notNull().defaultNow(),
-    reviewedBy: uuid('reviewed_by').references(() => users.id, { onDelete: 'set null' }),
+    reviewedBy: adminActor('reviewed_by'),
     reviewedAt: ts('reviewed_at'),
     rejectReason: text('reject_reason'),
     deprecated: boolean('deprecated').notNull().default(false)
@@ -1176,7 +1310,7 @@ export const contentEntries = pgTable(
     check('content_entries_status_ck', sql`${t.status} in ${CONTENT_STATUS_SQL}`),
     check(
       'content_entries_kind_ck',
-      sql`${t.kind} in ('course', 'unit', 'word', 'sentence', 'letter', 'rime', 'syllable', 'media', 'situation', 'story', 'dialogue')`
+      sql`${t.kind} in ('course', 'unit', 'word', 'sentence', 'letter', 'rime', 'syllable', 'media', 'situation', 'story', 'dialogue', 'roleplay_scenario', 'culture_card', 'honorific_pair', 'dialect_entry', 'app_page', 'placement_question', 'tone_set')`
     ),
     check(
       'content_entries_origin_ck',
@@ -1270,7 +1404,7 @@ export const contentReleases = pgTable(
   {
     version: integer('version').primaryKey(),
     publishedAt: ts('published_at').notNull().defaultNow(),
-    publishedBy: uuid('published_by').references(() => users.id, { onDelete: 'set null' }),
+    publishedBy: adminActor('published_by'),
     manifest: jsonb('manifest').notNull(),
     rolledBackFrom: integer('rolled_back_from'),
     snapshot: jsonb('snapshot').notNull(),
@@ -1293,8 +1427,8 @@ export const contentAudio = pgTable(
       .$type<'draft' | 'in_review' | 'approved' | 'rejected' | 'superseded'>()
       .notNull(),
     origin: text('origin').$type<'seed' | 'upload' | 'record' | 'worker'>().notNull(),
-    editedBy: uuid('edited_by').references(() => users.id, { onDelete: 'set null' }),
-    reviewedBy: uuid('reviewed_by').references(() => users.id, { onDelete: 'set null' }),
+    editedBy: adminActor('edited_by'),
+    reviewedBy: adminActor('reviewed_by'),
     needsHuman: boolean('needs_human').notNull().default(false),
     createdAt: ts('created_at').notNull().defaultNow()
   },
@@ -1318,7 +1452,7 @@ export const contentJobs = pgTable(
     payload: jsonb('payload').notNull(),
     result: jsonb('result'),
     error: text('error'),
-    createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+    createdBy: adminActor('created_by'),
     lockedBy: text('locked_by'),
     lockedUntil: ts('locked_until'),
     createdAt: ts('created_at').notNull().defaultNow(),
@@ -1357,23 +1491,28 @@ export const friendChallenges = pgTable(
 /** Sự kiện riêng – chỉ giữ người đã đồng ý, không giữ lựa chọn của bài nộp. */
 export const privateEvents = pgTable('private_events', {
   id: uuid('id').primaryKey().defaultRandom(),
-  groupId: uuid('group_id').notNull().references(() => conversations.id, { onDelete: 'cascade' }),
+  // NULL = sự kiện chung cho mọi nhóm; có giá trị = sự kiện cũ của một nhóm
+  groupId: uuid('group_id').references(() => conversations.id, { onDelete: 'cascade' }),
   title: text('title').notNull(),
-  state: text('state').$type<'draft' | 'pending' | 'approved' | 'published'>().notNull(),
-  createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+  state: text('state').$type<'draft' | 'pending' | 'approved' | 'published' | 'cancelled'>().notNull(),
+  createdBy: adminActor('created_by'),
   version: integer('version').notNull(),
   questions: jsonb('questions').$type<{ prompt: string; options: string[]; correct: number }[]>().notNull(),
   startsAt: ts('starts_at').notNull(),
   endsAt: ts('ends_at').notNull(),
   publishedAt: ts('published_at'),
   publishedSeq: bigint('published_seq', { mode: 'number' }),
+  cancelledAt: ts('cancelled_at'),
+  cancelledReason: text('cancelled_reason'),
   expiresAt: ts('expires_at').notNull()
 }, (t) => [
   index('private_events_group_idx').on(t.groupId, t.startsAt),
   index('private_events_expiry_idx').on(t.expiresAt),
   check('private_events_schedule_ck', sql`${t.startsAt} < ${t.endsAt} AND ${t.endsAt} < ${t.expiresAt}`),
-  check('private_events_step_ck', sql`${t.state} in ('draft', 'pending', 'approved', 'published')`),
-  check('private_events_publish_ck', sql`(${t.state} = 'published') = (${t.publishedAt} IS NOT NULL AND ${t.publishedSeq} IS NOT NULL)`)
+  check('private_events_step_ck', sql`${t.state} in ('draft', 'pending', 'approved', 'published', 'cancelled')`),
+  check('private_events_publish_ck', sql`(${t.state} in ('published', 'cancelled')) = (${t.publishedAt} IS NOT NULL AND ${t.publishedSeq} IS NOT NULL)`),
+  check('private_events_cancel_ck', sql`(${t.state} = 'cancelled') = (${t.cancelledAt} IS NOT NULL)`),
+  check('private_events_cancel_reason_ck', sql`${t.cancelledReason} is null or char_length(${t.cancelledReason}) between 1 and 500`)
 ]);
 
 export const privateEventEntries = pgTable('private_event_entries', {
@@ -1391,10 +1530,11 @@ export const privateEventEntries = pgTable('private_event_entries', {
 /** Chỉ nhân viên đã được cấp đáp án. Không lưu danh sách người học được mời. */
 export const privateEventPreviews = pgTable('private_event_previews', {
   eventId: uuid('event_id').notNull().references(() => privateEvents.id, { onDelete: 'cascade' }),
-  userId: userRef()
+  /** Tài khoản QUẢN TRỊ đã được cấp đáp án (từ 21/12/2026 không còn là người học) */
+  adminId: adminRef()
 }, (t) => [
-  primaryKey({ columns: [t.eventId, t.userId] }),
-  index('private_event_previews_user_idx').on(t.userId)
+  primaryKey({ columns: [t.eventId, t.adminId] }),
+  index('private_event_previews_admin_idx').on(t.adminId)
 ]);
 
 /** Chỉ lưu công thức của nhân vật dựng trong ứng dụng. Không có dòng cho ảnh tệp hay ảnh cũ. */

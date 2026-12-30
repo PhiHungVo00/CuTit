@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { AudioCaptureBridge } from '@vietlearning/audio-dsp';
+import { learnerStore, VOICE_CONSENT_VERSION } from '@vietlearning/state';
 import { SilenceDetector } from '../call/silenceDetector';
 
 export type VoiceStatus = 'idle' | 'starting' | 'recording' | 'transcribing';
@@ -11,17 +12,17 @@ const MIN_VOICE_MS = 500;
 
 export interface Transcript {
   text: string;
-  /** true = Gateway chưa nối dịch vụ nhận dạng giọng nói, chữ trả về là câu mẫu */
-  mock: boolean;
 }
 
 /** Gửi WAV (PCM16 16 kHz mono) lên Gateway dạng multipart; tải api-client/contracts lúc cần */
-async function transcribeWav(wav: ArrayBuffer, signal: AbortSignal): Promise<Transcript> {
-  const [{ request }, { TranscribeResponseSchema }] = await Promise.all([import('@vietlearning/api-client'), import('@vietlearning/contracts/api')]);
+async function transcribeWav(wav: ArrayBuffer, signal: AbortSignal): Promise<string | null> {
+  const [{ request }, { TranscribeResponseSchema }] = await Promise.all([import('@vietlearning/api-client'), import('@vietlearning/contracts/api/endpoints')]);
   const form = new FormData();
   form.append('audio', new Blob([wav], { type: 'audio/wav' }), 'speech.wav');
+  if (learnerStore.getState().consents.voice === true) form.append('voiceConsent', String(VOICE_CONSENT_VERSION));
   const r = await request('/v1/speech/transcribe', { body: form, schema: TranscribeResponseSchema, signal });
-  return { text: r.text.trim(), mock: r.mock };
+  // Gateway cũ trả chữ mẫu: null là lỗi nguồn; chuỗi rỗng thật vẫn là không nghe thấy lời.
+  return r.mock ? null : r.text.trim();
 }
 
 /**
@@ -67,10 +68,10 @@ export function useVoiceInput(onText: (t: Transcript) => void, createBridge?: ()
     abortRef.current = ac;
     try {
       const [rec, { encodeWav }] = await Promise.all([bridge.finish(), import('@vietlearning/audio-dsp')]);
-      const t = await transcribeWav(encodeWav(rec.pcm, rec.sampleRate), ac.signal);
+      const text = await transcribeWav(encodeWav(rec.pcm, rec.sampleRate), ac.signal);
       if (ac.signal.aborted) return;
-      if (!t.text) setError('no-speech');
-      else onTextRef.current(t);
+      if (text) onTextRef.current({ text });
+      else setError(text === null ? 'failed' : 'no-speech');
     } catch (err) {
       if (ac.signal.aborted) return;
       const { kind, code } = err as { kind?: string; code?: string };
@@ -92,7 +93,7 @@ export function useVoiceInput(onText: (t: Transcript) => void, createBridge?: ()
     try {
       const b = createBridge
         ? await createBridge()
-        : await import('@vietlearning/audio-dsp').then(({ AudioCaptureBridge, WebAudioDriver }) => new AudioCaptureBridge(new WebAudioDriver(16000, true)));
+        : (await import('@vietlearning/audio-dsp')).createSpeechCapture();
       bridge = b;
       bridgeRef.current = b;
       let n = 0;

@@ -1,7 +1,7 @@
-import { afterEach, describe, expect, it } from 'vitest';
-import { getCourse, getDialogues, findLesson, setLessonMinBuilds, setRuntimeAppBuild, setTestOutMinBuilds, type Lesson } from '@vietlearning/content';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { getContentSource, getCourse, getDialogues, findLesson, setContentSource, setLessonMinBuilds, setRuntimeAppBuild, setTestOutMinBuilds, type Lesson } from '@vietlearning/content';
 import { hasUnsupportedLessons, lessonVisible, unitVisible } from './visibility';
-import { lessonStatuses, nextLesson, unitProgress } from './pathModel';
+import { introSkipped, lessonStatuses, nextLesson, unitProgress } from './pathModel';
 import { lessonAfter, lessonHref } from './lessonHref';
 import { badgeFacts } from '../motivation/facts';
 
@@ -12,13 +12,62 @@ const allDone = Object.fromEntries(getCourse().units.flatMap((u) => u.lessons.ma
 const unitOne = findLesson('u1l1')!.unit;
 const released = { ...getCourse(), units: getCourse().units.filter((unit) => unitVisible(unit, false)) };
 
+describe('tình huống đã duyệt hiện ở bản phát hành', () => {
+  const done4 = { u1l1: rec, u1l2: rec, u1l3: rec, u1l4: rec };
+
+  it('ba kịch bản thật đều đã duyệt: bài tình huống hiện, tính vào unit và là bài kế tiếp', () => {
+    expect(getDialogues().map((d) => [d.id, d.reviewed])).toEqual([['d-u1', true], ['d-u2', true], ['d-u3', true]]);
+    for (const id of ['u1l5', 'u2l5', 'u3l5']) expect(lessonVisible(findLesson(id)!.lesson, false)).toBe(true);
+    expect(unitProgress(unitOne, done4, hideRoleplay)).toEqual({ done: 4, total: 5 });
+    expect(nextLesson(getCourse(), done4, {}, hideRoleplay).id).toBe('u1l5');
+    expect(badgeFacts(getCourse(), hideRoleplay).units.find(({ id }) => id === 'u1')?.lessonIds).toContain('u1l5');
+  });
+
+  it('không dùng hội thoại khác khi đổi mã kịch bản của bài', () => {
+    const bundled = getContentSource();
+    const lesson = findLesson('u1l5')!.lesson;
+    const changed = { ...lesson, roleplay: 'sc-new' };
+    expect(lessonVisible(changed, false)).toBe(false);
+    setContentSource({
+      ...bundled,
+      dialogues: [...bundled.dialogues, { ...bundled.dialogues[0], id: 'new-dialogue', aiScenarioId: 'sc-new' }],
+    });
+    try {
+      expect(lessonVisible(changed, false)).toBe(true);
+    } finally {
+      setContentSource(bundled);
+    }
+  });
+});
+
+it('bỏ qua chương và bài đã ngừng, dùng lại tiến độ theo mã khi bật lại', () => {
+  const first = unitOne.lessons[0];
+  const inactiveLesson = { ...first, inactive: true as const };
+  const inactiveUnit = { ...unitOne, inactive: true as const };
+  const allLessonsInactiveUnit = { ...unitOne, lessons: unitOne.lessons.map((l) => ({ ...l, inactive: true as const })) };
+  expect(unitVisible(inactiveUnit, true)).toBe(false);
+  expect(unitVisible(allLessonsInactiveUnit, true)).toBe(false);
+  expect(lessonVisible(inactiveLesson, true)).toBe(false);
+  expect(lessonAfter({ id: 'vi-a1', units: [inactiveUnit] }, first.id)).toBeNull();
+  const done = { [first.id]: rec };
+  const course = { id: 'vi-a1', units: [unitOne] };
+  const withInactive = { ...course, units: [{ ...unitOne, lessons: [inactiveLesson, ...unitOne.lessons.slice(1)] }] };
+  expect(lessonStatuses(withInactive, done, {})[first.id]).toBeUndefined();
+  expect(lessonStatuses(course, done, {})[first.id]).toBe('done');
+  expect(introSkipped({ id: 'vi-a1', units: [inactiveUnit] }, done, {}, false)).toBe(false);
+  expect(introSkipped(withInactive, done, {}, false)).toBe(false);
+});
+
 describe('tình huống chưa duyệt không khóa tiến độ (Review Focus 4)', () => {
+  // Kịch bản thật đã duyệt: dùng bản sao có reviewed:false để giữ kiểm luật ẩn kịch bản nháp.
+  const bundled = getContentSource();
+  beforeAll(() => setContentSource({ ...bundled, dialogues: bundled.dialogues.map((d) => ({ ...d, reviewed: false })) }));
+  afterAll(() => setContentSource(bundled));
+
   it('bài thường luôn hiện; bài tình huống hiện khi có kịch bản đã duyệt hoặc được cho xem nháp', () => {
     expect(lessonVisible(findLesson('u1l1')!.lesson, false)).toBe(true);
     const rp = findLesson('u1l5')!.lesson;
     expect(lessonVisible(rp, true)).toBe(true);
-    // kịch bản nháp trong dữ liệu thật là reviewed:false => ẩn ở bản phát hành
-    expect(getDialogues().every((d) => !d.reviewed)).toBe(true);
     expect(lessonVisible(rp, false)).toBe(false);
   });
 
@@ -45,9 +94,16 @@ describe('tình huống chưa duyệt không khóa tiến độ (Review Focus 4)
   it('ẩn: bài ẩn không có trạng thái trên lộ trình; lối “bỏ qua” bài kế tiếp cũng bỏ bài ẩn', () => {
     const st = lessonStatuses(released, {}, {}, hideRoleplay);
     expect(st.u1l5).toBeUndefined();
-    expect(st.u1l1).toBe('next');
+    expect(st.u0al1).toBe('next');
+    expect(st.u1l1).toBe('open');
     expect(lessonAfter(getCourse(), 'u1l4', hideRoleplay)?.id).toBe('u2l1');
     expect(lessonAfter(getCourse(), 'u3l4', hideRoleplay)).toBeNull();
+  });
+
+  it('chủ đề Nhập môn đã duyệt hiện ở bản phát hành và mở được “a và o”', () => {
+    const unit = findLesson('u0al1')!.unit;
+    expect(unitVisible(unit, false)).toBe(true);
+    expect(lessonVisible(findLesson('u0al1')!.lesson, false)).toBe(true);
   });
 
   it('huy hiệu unit đạt được khi bài tình huống bị ẩn (không đòi bài ẩn)', () => {

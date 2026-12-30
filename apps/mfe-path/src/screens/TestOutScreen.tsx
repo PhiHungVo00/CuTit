@@ -2,11 +2,12 @@ import { lazy, Suspense, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { haptic, playSfx } from '@vietlearning/shared/audio';
 import { getCourse, isIntroUnit, testOutSupported } from '@vietlearning/content';
-import { useUiLanguage } from '@vietlearning/state';
+import { useLearner, useUiLanguage } from '@vietlearning/state';
 import { useT } from '../i18n';
 import { TEST_OUT_PASS, testOutResult } from '../path/pathModel';
 import { questionCount, unitVisible } from '../path/visibility';
 import { SessionRunner } from '../session/SessionRunner';
+import { hasSession } from '../session/savedSession';
 import { useSessionPacks } from '../session/useSessionPacks';
 import { Button, Card } from '@vietlearning/ui';
 import { CuIcon } from '@vietlearning/ui/cu';
@@ -14,6 +15,8 @@ import { CuCast } from './Cast';
 import { EarnedMoment, finishTestOut, type Moment } from '../motivation/EarnedMoment';
 import { cardStack, fullWidth, LinkButton, MissingLesson, NeedsUpdate, Page } from './Page';
 import './test-out.css';
+
+const pendingKind = (p: { pending: number; speak: number }) => (p.speak === 0 ? 'listen' : p.speak === p.pending ? 'speak' : 'both');
 
 // GĐ4: thông báo huy hiệu mới — chunk lười riêng
 const Motivation = lazy(() => import('../motivation/Motivation'));
@@ -32,16 +35,20 @@ export function TestOutScreen() {
 function TestOutBody({ unitId }: { unitId: string }) {
   const t = useT();
   const en = useUiLanguage() === 'en';
+  const dialect = useLearner((s) => s.preferences.dialect);
   const navigate = useNavigate();
   const unit = getCourse().units.find((u) => u.id === unitId);
   const count = unit ? questionCount(unit.testOut) : 0;
   const visible = Boolean(unit && count > 0 && unitVisible(unit));
   const intro = Boolean(unit && isIntroUnit(unit));
-  const [phase, setPhase] = useState<'intro' | 'run' | { pct: number; complete: boolean; passed: boolean; xp: number; moment: Moment }>('intro');
+  const saveKey = `kiem-tra:${unitId}`;
+  // Đang làm dở (thoát ra hoặc còn câu nghe để dành): vào lại là làm tiếp ngay đúng chỗ, không mở lại màn giới thiệu.
+  const [phase, setPhase] = useState<'intro' | 'run' | { pending: number; speak: number } | { pct: number; complete: boolean; passed: boolean; xp: number; moment: Moment }>(
+    () => (unit && visible && testOutSupported(unitId) && hasSession(saveKey, unit.testOut) ? 'run' : 'intro'));
   const [attempt, setAttempt] = useState(0);
 
   const supported = testOutSupported(unitId);
-  useSessionPacks(visible && supported ? unitId : undefined, intro ? 'north' : undefined);
+  useSessionPacks(visible && supported ? unitId : undefined, intro ? dialect : undefined);
 
   // Bộ kiểm tra cần bản app mới hơn: không truyền `unit.testOut` vào SessionRunner
   if (!unit || !visible) return <MissingLesson />;
@@ -55,14 +62,21 @@ function TestOutBody({ unitId }: { unitId: string }) {
         <SessionRunner
           key={attempt}
           refs={unit.testOut}
-          toneVoice={intro ? 'north' : undefined}
+          toneVoice={intro ? dialect : undefined}
           seedKey={`${unit.id}-test-${attempt}`}
+          saveKey={saveKey}
           maxRetries={0}
           ranked={{ kind: 'test', target: unit.id }}
           title={title}
           onClose={() => navigate('/')}
           onFinish={(o) => {
-            const result = testOutResult(count, o);
+            // Câu nghe/nói bỏ qua: không tính sai, cũng chưa có kết quả đạt/trượt; vào lại làm nốt.
+            if (o.pending > 0) {
+              setPhase({ pending: o.pending, speak: o.pendingSpeak });
+              return;
+            }
+            // Câu bị bỏ (loại bài đã tắt trong Cài đặt, máy chủ chưa chấm được giọng) không tính vào đề, như Duolingo.
+            const result = testOutResult(count - o.skipped, o);
             const reward = result.passed ? finishTestOut(unit.id) : { xp: 0, moment: null };
             if (!result.passed) {
               playSfx('sai');
@@ -107,6 +121,27 @@ function TestOutBody({ unitId }: { unitId: string }) {
             <Link to="/">{t('backToPath')}</Link>
           </div>
         </div>
+      </Page>
+    );
+  }
+
+  if ('pending' in phase) {
+    return (
+      <Page>
+        <header className="flex flex-col gap-2 border-b-2 border-line pb-4">
+          <h1 className="m-0 text-[26px] font-black leading-tight tracking-tight text-heading">{heading}</h1>
+        </header>
+        <Card role="status" elevated style={{ ...cardStack, alignItems: 'center', textAlign: 'center' }}>
+          <CuCast pose="coach" size={96} />
+          <p className="m-0 text-lg font-bold text-heading">{t('testOutPending', { n: phase.pending, what: t(`pendingWhat.${pendingKind(phase)}`), can: t(`pendingCan.${pendingKind(phase)}`) })}</p>
+          <p className="m-0 text-sm text-ink-soft">
+            {t('pendingSettings')} <Link to="/cai-dat/hoc" className="font-bold underline">{t('pendingSettingsLink')}</Link>
+          </p>
+        </Card>
+        <Button style={fullWidth} onClick={start}>{t('pendingResume')}</Button>
+        <LinkButton to="/" variant="secondary">
+          {t('pendingLater')}
+        </LinkButton>
       </Page>
     );
   }

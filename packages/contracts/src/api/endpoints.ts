@@ -1,5 +1,53 @@
 import { z } from 'zod';
-import { RemainingSchema } from './chat.js';
+import { IsoDateTimeSchema, UrlSchema, UuidSchema } from './wire-formats.js';
+import { NewWordSchema, RemainingSchema, VoiceTurnRequestSchema } from './chat.js';
+
+// GET /v1/live/status
+const LiveSecondsSchema = z.number().int().nonnegative();
+export const LiveStatusResponseSchema = z.object({
+  enabled: z.boolean(),
+  remainingSeconds: LiveSecondsSchema,
+  maxCallSeconds: LiveSecondsSchema
+});
+
+// POST /v1/live/session
+const voiceTurnFields = VoiceTurnRequestSchema.shape;
+export const LiveSessionRequestSchema = z.object({
+  persona: voiceTurnFields.persona.unwrap(),
+  dialect: voiceTurnFields.targetDialect.unwrap(),
+  level: voiceTurnFields.learnerLevel.unwrap(),
+  explanationLanguage: voiceTurnFields.explanationLanguage.unwrap(),
+  video: z.boolean()
+});
+
+const LiveSessionIdSchema = UuidSchema;
+export const LiveSessionResponseSchema = z.object({
+  sessionId: LiveSessionIdSchema,
+  token: z.string().min(1),
+  url: UrlSchema,
+  model: z.string().min(1),
+  maxSeconds: z.number().int().positive(),
+  expiresAt: IsoDateTimeSchema,
+  heartbeatSeconds: z.number().int().positive()
+});
+
+// POST /v1/live/session/:id/heartbeat (204) và /end
+export const LiveSessionParamsSchema = z.object({ id: LiveSessionIdSchema });
+export const LiveEndResponseSchema = z.object({
+  usedSeconds: LiveSecondsSchema,
+  remainingSeconds: LiveSecondsSchema
+});
+
+// POST /v1/live/words
+export const LiveWordsRequestSchema = z.object({
+  turns: z.array(z.object({
+    role: z.enum(['user', 'assistant']),
+    text: z.string().max(500)
+  })).max(60)
+});
+export const LiveWordsResponseSchema = z.object({
+  newWords: z.array(NewWordSchema).max(6)
+});
 
 // POST /speech/synthesize
 export const SynthesizeRequestSchema = z.object({
@@ -10,7 +58,7 @@ export const SynthesizeRequestSchema = z.object({
 });
 
 export const SynthesizeResponseSchema = z.object({
-  audioUrl: z.string().url(),
+  audioUrl: UrlSchema,
   durationMs: z.number().int().positive(),
   cached: z.boolean()
 });
@@ -90,7 +138,7 @@ export const SentenceCheckResponseSchema = z.object({
 
 // POST /placement/next (A5) — kiểm tra xếp lớp thích ứng, hội tụ sau 8–12 câu
 export const PlacementNextRequestSchema = z.object({
-  sessionId: z.string().uuid(),
+  sessionId: UuidSchema,
   /** câu trả lời cho câu hỏi vừa nhận (bỏ trống ở lần gọi đầu) */
   answer: z
     .object({
@@ -151,7 +199,9 @@ export const AudioUploadFieldsSchema = z.object({
   targetTone: z.enum(['ngang', 'huyen', 'sac', 'hoi', 'nga', 'nang']).optional(),
   expectedText: z.string().min(1).max(200).optional(),
   run: z.string().optional(),
-  slot: z.string().optional()
+  slot: z.string().optional(),
+  /** Phiên bản đồng ý thu âm của app; app cũ không gửi trường này */
+  voiceConsent: z.coerce.number().int().min(0).max(1000).optional()
 });
 export type AudioUploadFields = z.infer<typeof AudioUploadFieldsSchema>;
 
@@ -194,7 +244,7 @@ export const SrsDueResponseSchema = z.array(
     itemRef: z.string(),
     ease: z.number().int(),
     intervalDays: z.number().int(),
-    dueAt: z.string().datetime(),
+    dueAt: IsoDateTimeSchema,
     repetitions: z.number().int().optional(),
     front: z.string().optional(),
     back: z.string().optional(),

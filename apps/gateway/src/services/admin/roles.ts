@@ -1,4 +1,4 @@
-import { and, eq } from 'drizzle-orm';
+import { and, eq, isNotNull, isNull, ne } from 'drizzle-orm';
 import type { StaffRole } from '@vietlearning/contracts/db';
 import { schema, type Db } from '../../db/client.js';
 import type { Tx } from './audit.js';
@@ -10,7 +10,7 @@ import type { Tx } from './audit.js';
 export const STAFF_ROLE_LIST: readonly StaffRole[] = ['owner', 'editor', 'reviewer', 'support'];
 
 export async function getRoles(db: Db | Tx, userId: string): Promise<StaffRole[]> {
-  const rows = await db.select({ role: schema.staffRoles.role }).from(schema.staffRoles).where(eq(schema.staffRoles.userId, userId));
+  const rows = await db.select({ role: schema.staffRoles.role }).from(schema.staffRoles).where(eq(schema.staffRoles.adminId, userId));
   return rows.map((r) => r.role);
 }
 
@@ -24,9 +24,9 @@ export function hasRole(roles: readonly StaffRole[], required?: StaffRole): bool
 export async function grantRole(tx: Tx, userId: string, role: StaffRole, grantedBy: string | null): Promise<boolean> {
   const rows = await tx
     .insert(schema.staffRoles)
-    .values({ userId, role, grantedBy })
+    .values({ adminId: userId, role, grantedBy })
     .onConflictDoNothing()
-    .returning({ userId: schema.staffRoles.userId });
+    .returning({ adminId: schema.staffRoles.adminId });
   return rows.length > 0;
 }
 
@@ -34,7 +34,19 @@ export async function grantRole(tx: Tx, userId: string, role: StaffRole, granted
 export async function revokeRole(tx: Tx, userId: string, role: StaffRole): Promise<boolean> {
   const rows = await tx
     .delete(schema.staffRoles)
-    .where(and(eq(schema.staffRoles.userId, userId), eq(schema.staffRoles.role, role)))
-    .returning({ userId: schema.staffRoles.userId });
+    .where(and(eq(schema.staffRoles.adminId, userId), eq(schema.staffRoles.role, role)))
+    .returning({ adminId: schema.staffRoles.adminId });
   return rows.length > 0;
+}
+
+export async function hasOtherEnabledOwner(tx: Tx, adminId: string): Promise<boolean> {
+  const r = schema.staffRoles;
+  const a = schema.adminAccounts;
+  const t = schema.staffTotp;
+  const [row] = await tx.select({ id: a.id }).from(r)
+    .innerJoin(a, eq(a.id, r.adminId))
+    .innerJoin(t, eq(t.adminId, a.id))
+    .where(and(eq(r.role, 'owner'), ne(a.id, adminId), isNull(a.disabledAt), isNotNull(t.confirmedAt)))
+    .limit(1);
+  return Boolean(row);
 }
