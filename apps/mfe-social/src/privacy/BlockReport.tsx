@@ -2,8 +2,74 @@ import { useState } from 'react';
 import type { ProfileReportField, ReportCreate } from '@vietlearning/contracts/api';
 import type { SocialClient } from '../client/types';
 import { errCode, errStatus } from '../client/errors';
+import { defineMessages } from '@vietlearning/state';
 import { useT } from '../i18n';
 import { card, input, Notice, primaryBtn, secondaryBtn } from '../ui';
+
+// Chữ chỉ biểu mẫu chặn/báo cáo dùng: để cùng chunk lười này, không nặng màn Tin nhắn
+const { useT: useLocalT } = defineMessages(
+  {
+    'safety.reportProfile': 'Báo cáo hồ sơ',
+    'safety.reportTitle': 'Báo cáo {name}',
+    'safety.reportWhy': 'Lý do',
+    'safety.profileField': 'Phần cần báo cáo',
+    'safety.field.photo': 'Ảnh đại diện',
+    'safety.field.display_name': 'Tên hiển thị',
+    'safety.field.handle': 'Tên bạn bè',
+    'safety.unsupported': 'Máy chủ chưa hỗ trợ loại báo cáo này. Bạn thử cập nhật hoặc báo qua mục Góp ý nhé.',
+    'safety.reason.spam': 'Làm phiền, quảng cáo',
+    'safety.reason.harassment': 'Quấy rối, xúc phạm',
+    'safety.reason.sexual': 'Nội dung nhạy cảm',
+    'safety.reason.minor_safety': 'Liên quan an toàn của trẻ em',
+    'safety.reason.scam': 'Lừa đảo',
+    'safety.reason.other': 'Lý do khác',
+    'safety.note': 'Ghi chú thêm (không bắt buộc)',
+    'safety.send': 'Gửi báo cáo',
+    'safety.sent': 'Cảm ơn bạn. Chúng mình sẽ xem xét báo cáo này.',
+    'safety.limit': 'Hôm nay bạn đã báo cáo khá nhiều. Hãy thử lại vào ngày mai.'
+  },
+  {
+    'safety.reportProfile': 'Report profile',
+    'safety.reportTitle': 'Report {name}',
+    'safety.reportWhy': 'Reason',
+    'safety.profileField': 'What to report',
+    'safety.field.photo': 'Profile photo',
+    'safety.field.display_name': 'Display name',
+    'safety.field.handle': 'Handle',
+    'safety.unsupported': 'This server does not support this report type yet. Try updating or send feedback instead.',
+    'safety.reason.spam': 'Spam or ads',
+    'safety.reason.harassment': 'Harassment or insults',
+    'safety.reason.sexual': 'Sensitive content',
+    'safety.reason.minor_safety': 'Child safety concern',
+    'safety.reason.scam': 'Scam',
+    'safety.reason.other': 'Something else',
+    'safety.note': 'More details (optional)',
+    'safety.send': 'Send report',
+    'safety.sent': 'Thank you. We will review this report.',
+    'safety.limit': 'You have sent many reports today. Please try again tomorrow.'
+  }
+);
+
+const LOCAL_KEYS: Record<string, true> = {
+  'safety.reportProfile': true,
+  'safety.reportTitle': true,
+  'safety.reportWhy': true,
+  'safety.profileField': true,
+  'safety.field.photo': true,
+  'safety.field.display_name': true,
+  'safety.field.handle': true,
+  'safety.unsupported': true,
+  'safety.reason.spam': true,
+  'safety.reason.harassment': true,
+  'safety.reason.sexual': true,
+  'safety.reason.minor_safety': true,
+  'safety.reason.scam': true,
+  'safety.reason.other': true,
+  'safety.note': true,
+  'safety.send': true,
+  'safety.sent': true,
+  'safety.limit': true
+};
 
 type Reason = ReportCreate['reason'];
 const REASONS: Reason[] = ['spam', 'harassment', 'sexual', 'minor_safety', 'scam', 'other'];
@@ -48,7 +114,10 @@ function buildReportPayload(target: ReportTarget, reason: Reason, note: string, 
  * Chỉ dùng lớp sẵn có của `../ui` (không thêm CSS mới). Nếu Gateway cũ (404/400) chưa hỗ trợ loại báo cáo mới thì báo lỗi nhẹ.
  */
 export function ReportForm({ client, target, onClose }: { client: SocialClient; target: ReportTarget; onClose: () => void }) {
-  const t = useT();
+  const shared = useT();
+  const local = useLocalT();
+  const t = (k: string, vars?: Record<string, string | number>) =>
+    (k in LOCAL_KEYS ? local(k as never, vars) : shared(k as never, vars));
   const [sent, setSent] = useState(false);
   const [reason, setReason] = useState<Reason | ''>('');
   const [profileField, setProfileField] = useState<ProfileReportField>('photo');
@@ -99,7 +168,7 @@ export function ReportForm({ client, target, onClose }: { client: SocialClient; 
             {PROFILE_FIELDS.map((f) => (
               <label key={f} className="flex min-h-11 items-center gap-3 text-[15px] text-ink">
                 <input type="radio" name="profileField" value={f} checked={profileField === f} onChange={() => setProfileField(f)} className="size-5" />
-                {t(`safety.field.${f}` as 'safety.field.photo')}
+                {t(`safety.field.${f}`)}
               </label>
             ))}
           </fieldset>
@@ -109,7 +178,7 @@ export function ReportForm({ client, target, onClose }: { client: SocialClient; 
           {REASONS.map((r) => (
             <label key={r} className="flex min-h-11 items-center gap-3 text-[15px] text-ink">
               <input type="radio" name="reason" value={r} checked={reason === r} onChange={() => setReason(r)} className="size-5" />
-              {t(`safety.reason.${r}` as 'safety.reason.spam')}
+              {t(`safety.reason.${r}`)}
             </label>
           ))}
         </fieldset>
@@ -134,7 +203,10 @@ export function ReportForm({ client, target, onClose }: { client: SocialClient; 
  * báo cáo tin nhắn hoặc hồ sơ (ảnh, tên hiển thị, handle) và chỉ nói "đã gửi", không cho biết gì về xử lý.
  */
 export function BlockReport({ client, cid, peer, onClose, onBlocked }: { client: SocialClient; cid: string; peer: { id: string; displayName: string }; onClose: () => void; onBlocked: () => void }) {
-  const t = useT();
+  const shared = useT();
+  const local = useLocalT();
+  const t = (k: string, vars?: Record<string, string | number>) =>
+    (k in LOCAL_KEYS ? local(k as never, vars) : shared(k as never, vars));
   const [view, setView] = useState<'menu' | 'block' | 'report' | 'profile'>('menu');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
