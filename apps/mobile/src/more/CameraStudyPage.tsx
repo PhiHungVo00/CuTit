@@ -2,12 +2,13 @@
  * Màn Camera từ vựng — dựng theo web `apps/mfe-vision/src/camera/CameraScreen.tsx`
  * và `packages/ui/src/cu/cu-lookup.css` + `MediaConsent.tsx`.
  */
-import { GatewayRequestError, request } from '@vietlearning/api-client';
+import { describeGatewayError, GatewayRequestError, request } from '@vietlearning/api-client';
 import { VisionLabelRequestSchema, VisionLabelResponseSchema } from '@vietlearning/contracts/api/endpoints';
 import { useEffect, useRef, useState } from 'react';
 import { Image, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { playSample } from '../audio/playSample';
 import { pickStudyPhoto, studyPhotoMessages } from '../chat/studyPhoto';
+import { getUiLanguage } from '../i18n';
 import { SpeakerIcon } from '../lesson/LessonIcons';
 import { serviceMessages } from '../shell/serviceStatus';
 import { addCard, useLearningState } from '../lesson/learningStore';
@@ -22,7 +23,7 @@ const cutitThink = require('../assets/cutit/cutit-suy-nghi.webp');
 
 type Label = { vi: string; en: string };
 type ConsentTarget = null | 'camera' | 'pick';
-type ErrorKind = null | 'denied' | 'paused' | 'generic';
+type ErrorKind = null | 'denied' | 'paused' | 'generic' | 'detail';
 
 const BASE_RATE = 0.85;
 
@@ -39,6 +40,7 @@ export function CameraStudyPage({
   const active = useRef<AbortController | null>(null);
   const [busy, setBusy] = useState(false);
   const [errorKind, setErrorKind] = useState<ErrorKind>(null);
+  const [errorMessage, setErrorMessage] = useState('');
   const [preview, setPreview] = useState<string>();
   const [result, setResult] = useState<{ items: Label[]; mock: boolean }>();
   const [ask, setAsk] = useState<ConsentTarget>(null);
@@ -52,6 +54,7 @@ export function CameraStudyPage({
     active.current = task;
     setBusy(true);
     setErrorKind(null);
+    setErrorMessage('');
     try {
       const image = await pickStudyPhoto(camera, task.signal);
       if (!image) return;
@@ -72,8 +75,14 @@ export function CameraStudyPage({
       }
     } catch (err) {
       if (!task.signal.aborted) {
-        if (err instanceof GatewayRequestError && err.code === 'vision_disabled') setErrorKind('paused');
-        else setErrorKind(err instanceof Error && err.message === 'camera-permission' ? 'denied' : 'generic');
+        if (err instanceof GatewayRequestError && err.code === 'vision_disabled') {
+          setErrorKind('paused');
+        } else if (err instanceof Error && err.message === 'camera-permission') {
+          setErrorKind('denied');
+        } else {
+          setErrorMessage(describeGatewayError(err, getUiLanguage()));
+          setErrorKind('detail');
+        }
       }
     } finally {
       active.current = null;
@@ -209,7 +218,8 @@ export function CameraStudyPage({
             {errorKind ? (
               <View accessibilityRole="alert" style={styles.errorBox}>
                 <Text style={styles.errorText}>{errorKind === 'denied' ? t('denied')
-                  : errorKind === 'paused' ? serviceMessages.t('aiPaused') : t('error')}</Text>
+                  : errorKind === 'paused' ? serviceMessages.t('aiPaused')
+                  : errorKind === 'detail' && errorMessage ? errorMessage : t('error')}</Text>
                 {errorKind === 'denied' ? (
                   <QuietButton
                     fullWidth
