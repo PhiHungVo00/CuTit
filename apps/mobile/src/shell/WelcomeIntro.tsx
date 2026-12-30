@@ -190,6 +190,7 @@ export function TourOverlay({
   const attemptedRef = useRef(new Set<TourTargetId>());
   const skippedRef = useRef(new Set<TourTargetId>());
   const seenStepRef = useRef('');
+  const shownRef = useRef<TourTargetId | null>(null);
   const stepsKey = tour.steps.map(s => s.target).join(',');
 
   useEffect(() => {
@@ -232,7 +233,10 @@ export function TourOverlay({
       seenStepRef.current = stepKey;
       attemptedRef.current.clear();
       skippedRef.current.clear();
+      shownRef.current = null;
     }
+    // Sau khi tạm ẩn, người dùng có thể đã cuộn đi: lượt hiện lại phải xét lại mọi đích.
+    if (paused) seenStepRef.current = '';
 
     const measure = async () => {
       if (!active || closingRef.current) return;
@@ -274,6 +278,11 @@ export function TourOverlay({
       ];
 
       for (const item of candidates) {
+        // Đích đang xem bị đẩy khỏi màn (nội dung tải muộn) thì cuộn tới lại, không bỏ qua.
+        if (item.target === shownRef.current && !spotlightBox(item.box, view, 0)) {
+          shownRef.current = null;
+          attemptedRef.current.delete(item.target);
+        }
         if (!attemptedRef.current.has(item.target)) {
           attemptedRef.current.add(item.target);
           const scrolled = await revealTourTarget(item.target, item.box, view, area);
@@ -301,6 +310,7 @@ export function TourOverlay({
           tip,
           area: { width: area.width, height: area.height },
         };
+        shownRef.current = item.target;
         // Đo lại định kỳ: chỉ vẽ lại khi bố cục thật sự đổi.
         setLayout(prev => (JSON.stringify(prev) === JSON.stringify(found) ? prev : found));
         return;
@@ -317,7 +327,13 @@ export function TourOverlay({
       }, delay));
     }
     // Mạng chậm thì đích lên sau, và bố cục có thể xê dịch khi đang mở: đo lại đều đặn (web dùng MutationObserver).
-    const watch = paused ? undefined : setInterval(() => { void measure(); }, 700);
+    // Màn không có đích nào (hướng dẫn chưa mở) thì thôi đo sau khoảng 20 giây.
+    let ticks = 0;
+    const watch = paused ? undefined : setInterval(() => {
+      ticks += 1;
+      if (!openedRef.current && ticks > 30) clearInterval(watch);
+      else void measure();
+    }, 700);
 
     return () => {
       active = false;
