@@ -10,7 +10,7 @@ export type Messages = {
   meta: { title: string; description: string; apkTitle: string; apkDescription: string; ogAlt: string };
   nav: { login: string; home: string; langLabel: string; skip: string; apk: string };
   hero: { eyebrow: string; title: string; titleEm: string; sub: string; note: string; music: string; musicOn: string };
-  cta: { web: string; apk: string; apkSoon: string };
+  cta: { web: string; apk: string; apkSoon: string; apkPwa: string; apkNative: string; apkKinds: string };
   suggest: { text: string; link: string; close: string };
   ba: {
     title: string;
@@ -73,7 +73,7 @@ const vi: Messages = {
     music: '🎵 Nghe làng quê',
     musicOn: '⏸ Tắt tiếng làng quê'
   },
-  cta: { web: 'Bắt đầu học', apk: 'Tải APK cho Android', apkSoon: 'Tải APK (Sắp có)' },
+  cta: { web: 'Bắt đầu học', apk: 'Tải APK cho Android', apkSoon: 'Tải APK (Sắp có)', apkPwa: 'Tải APK bản PWA (đang dùng)', apkNative: 'Tải APK bản Native (thử nghiệm)', apkKinds: 'PWA là bản chính, đóng gói từ bản web. Native (React Native) là bản thử, cài thành ứng dụng riêng. Bản thử chưa tự cập nhật: khi có bản mới, có thể phải gỡ rồi cài lại (dữ liệu trên máy chưa đồng bộ sẽ mất).' },
   suggest: { text: 'Bạn muốn xem trang bằng tiếng Anh?', link: 'View in English', close: 'Ẩn gợi ý' },
   ba: {
     title: 'Một câu, ba miền',
@@ -166,7 +166,7 @@ const en: Messages = {
     music: '🎵 Hear the village',
     musicOn: '⏸ Stop village sounds'
   },
-  cta: { web: 'Start learning', apk: 'Get the Android APK', apkSoon: 'Android APK (coming soon)' },
+  cta: { web: 'Start learning', apk: 'Get the Android APK', apkSoon: 'Android APK (coming soon)', apkPwa: 'Get the PWA APK (current)', apkNative: 'Get the Native APK (preview)', apkKinds: 'PWA is the main app, packaged from the web version. Native (React Native) is a preview that installs as a separate app. The preview does not update itself: a newer build may require uninstalling first (unsynced data on the device is lost).' },
   suggest: { text: 'Prefer this page in English?', link: 'View in English', close: 'Dismiss' },
   ba: {
     title: 'One sentence, three accents',
