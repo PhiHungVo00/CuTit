@@ -24,7 +24,7 @@
    - Thời gian giữ: 30 ngày, do lifecycle rule của kho xóa. Cộng 14 ngày xóa mềm, dữ liệu của tài khoản đã xóa còn trong bản sao lưu tối đa khoảng 44 ngày. Khôi phục từ bản cũ thì phải làm lại việc xóa (§5).
    - Cấu hình trong `/etc/becutit/backup.env` (root:becutit, 640): `BACKUP_AZURE_CONTAINER_URL=https://<kho>.blob.core.windows.net/backup` và `BACKUP_PING_URL` (địa chỉ Sentry Cron; quá hạn không thấy tín hiệu thì Sentry gửi email).
    - Máy chủ cần `postgresql-client-17` (Neon chạy PG 17). Host `-pooler` của Neon được tự đổi sang host trực tiếp.
-   - Trạng thái 25/12/2026: đã cài trên `becutit-kr`, bản sao lưu thật đầu tiên đã lên Azure (DB 459 KiB, kho tệp 49.589 KiB), lịch đã bật. Chưa đặt `BACKUP_PING_URL` nên lỗi sẽ không tự báo. **Chưa khôi phục thử.**
+   - Trạng thái 25/12/2026: đã cài trên `becutit-kr`, bản sao lưu thật đầu tiên đã lên Azure (DB 459 KiB, kho tệp 49.589 KiB), lịch đã bật. Chưa đặt `BACKUP_PING_URL` nên lỗi sẽ không tự báo. **Đã khôi phục thử ngày 30/12/2026** (mục 4).
 
 ### Backup chứa dữ liệu cá nhân
 
@@ -99,9 +99,15 @@ Ví dụ kiểm từ chối trước khi động tới DB: `env -i PATH="$PATH" 
 | Ngày | Bản backup | Nơi khôi phục | Kết quả | Thời gian | Người |
 |---|---|---|---|---|---|
 | 2026-11-19 | becutit-20261119T120629Z.dump (thử nghiệm Docker) | Postgres 16 tạm | ĐẠT | 0,4 s | Claude (phiên audit-sự-cố) |
+| 2026-12-30 | becutit-20261229T190210Z (bản đêm, lấy từ Azure) | PGlite tạm trên `becutit-kr` | ĐẠT: sha256 khớp, 34 migration, 70 bảng, 85 khóa ngoại, 3.212 tệp | DB 37,5 s | Claude |
+| 2026-12-30 | becutit-20261230T083928Z (từ Azure) | như trên | ĐẠT: sha256 khớp, 36 migration, 72 bảng, 88 khóa ngoại, 3.224 tệp (bằng kho đang chạy) | DB 47,8 s | Claude |
 | [CẦN ĐIỀN mỗi tháng] | | | | | |
 
 Mỗi lần thử: lấy bản **từ object storage** (không lấy bản cục bộ), kiểm tra sha256, chạy `db:restore-test`, ghi vào bảng, rồi **xóa DB tạm** vì nó chứa dữ liệu thật.
+
+Trên máy chủ (không cần cài thêm, không chạm Neon hay kho tệp đang chạy): chép `deploy/azure/thu-khoi-phuc.mjs` vào `/tmp` rồi chạy `sudo nice node /tmp/thu-khoi-phuc.mjs <mốc, vd. 20261229T190210Z>`. Script tải hai tệp bằng định danh máy ảo, đối chiếu sha256, nạp DB vào PGlite trong bộ nhớ, giải nén kho tệp vào `/var/tmp`, in số đếm rồi xóa thư mục tạm.
+
+Giới hạn của cách này: PGlite không phải PostgreSQL 17 và không chạy `pg_restore` trực tiếp, nên đây là kiểm bản sao lưu đọc được đầy đủ, không phải đo RTO. Trước khi phát hành thật vẫn nên thử một lần vào PostgreSQL thật.
 
 ## 5. Khôi phục thật (sự cố mất dữ liệu)
 

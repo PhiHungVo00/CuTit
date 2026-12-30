@@ -1,0 +1,18 @@
+# Gia sư AI báo "đang bận" và khôi phục thử bản sao lưu (30/12)
+
+Phiên Claude "Sửa gia sư AI hay báo bận", issue #604. Không sửa mã ứng dụng, không đổi gì trên máy chủ.
+
+## Gia sư AI
+- Nguyên nhân: bản thử đặt `LLM_CHAIN=gemini` (một nguồn); Gemini trả 503 hoặc quá 8 giây là hết đường.
+- Số đo và cách sửa: `docs/van-hanh/AI-CHUOI-DU-PHONG.md`, mục cuối.
+- Đã thử trên máy chủ bằng tiến trình riêng: ép nguồn Gemini lỗi (model không tồn tại) thì Groq trả lời (0,7 s và 1,3 s). Ca Gemini chậm đã có test sẵn trong `apps/gateway` (chuỗi chừa thời gian cho dự phòng).
+- Chưa làm: đổi `LLM_CHAIN` trên máy chủ (chờ chủ dự án duyệt).
+- Không sửa `chain.ts`/`registry.ts`: đang có PR #553.
+
+## Sao lưu
+- Khôi phục thử bản đêm 29/12 và bản 30/12 lấy từ Azure: đạt, bảng kết quả ở `docs/van-hanh/BACKUP.md` mục 4. Script: `deploy/azure/thu-khoi-phuc.mjs`. Thư mục tạm đã xóa; không xóa, không ghi đè bản sao lưu nào.
+- Cảnh báo khi sao lưu hỏng: mã đã gọi `BACKUP_PING_URL` khi xong. Còn thiếu monitor Sentry Cron (tổ chức chưa có cái nào) và dòng `BACKUP_PING_URL` trong `/etc/becutit/backup.env`. Chờ duyệt.
+
+## Chưa kiểm
+- Khôi phục vào PostgreSQL 17 thật; đo RTO.
+- Đường dự phòng qua API của bản đang chạy (chỉ làm được sau khi đổi cấu hình).
