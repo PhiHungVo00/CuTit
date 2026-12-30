@@ -1439,6 +1439,28 @@ const checks = [
         return findLabel(nodes, 'Vowels') && findLabel(nodes, 'a and o');
       });
     });
+    await captureStep('68-huong-dan', async () => {
+      await openSettings('Settings');
+      await tapNode('How to use Cu Tít', await scrollToLabel('How to use Cu Tít'));
+      await element('guide-search');
+    });
+    await captureStep('69-thong-bao', async () => {
+      await home();
+      await tap('tab-study-notifications');
+      await element('notifications-scroll');
+    });
+    await captureStep('70-thi-dua', async () => {
+      await home();
+      await tap('tab-profile');
+      await tapNode('Compete', await scrollToId('profile-compete'));
+      await element('compete-scroll');
+    });
+    await captureStep('71-chat-menu', async () => {
+      await home();
+      await tap('tab-cutit');
+      await tapLabel('More actions');
+      await element('chat-more-menu');
+    });
   }],
 ];
 

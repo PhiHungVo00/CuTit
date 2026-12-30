@@ -20,6 +20,8 @@ import { OnboardingPage } from './OnboardingPage';
 import { AvatarPage } from '../profile/AvatarPage';
 import { DailyGoalPage, PathMorePage } from './DailyGoalPage';
 import { DAILY_QUEST_PREVIEW, DailyQuestReview } from '../lesson/DailyQuestReview';
+import { NotificationsScreen } from '../notifications/NotificationsScreen';
+import { CompeteScreen } from '../friends/CompeteScreen';
 
 export type SubRouteProps = {
   onBack(): void;
@@ -64,4 +66,6 @@ export const moreRoutes: Record<string, ComponentType<SubRouteProps>> = {
   '/nhap-vai': RoleplaySubScreen,
   '/phong-thanh': ToneGymSubScreen,
   '/phat-am': ToneLabSubScreen,
+  '/thong-bao': NotificationsScreen,
+  '/thi-dua': CompeteScreen,
 };
