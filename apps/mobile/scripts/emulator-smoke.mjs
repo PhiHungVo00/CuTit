@@ -77,7 +77,15 @@ async function waitFor(description, read, timeout = 25_000) {
 
 function element(id, matches = () => true) {
   return waitFor(id, () => {
-    const node = findId(ui(), id);
+    const nodes = ui();
+    // Hướng dẫn chiếu sáng hiện lần đầu ở mỗi màn và che thao tác: bỏ qua rồi tìm tiếp.
+    const skip = id.startsWith('tour-') ? undefined : findId(nodes, 'tour-skip');
+    const box = skip?.bounds?.match(/^\[(\d+),(\d+)\]\[(\d+),(\d+)\]$/)?.slice(1).map(Number);
+    if (box) {
+      shell('input', 'tap', String((box[0] + box[2]) >> 1), String((box[1] + box[3]) >> 1));
+      return undefined;
+    }
+    const node = findId(nodes, id);
     return node && matches(node) && node;
   });
 }

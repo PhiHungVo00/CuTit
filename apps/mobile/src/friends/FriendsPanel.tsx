@@ -13,6 +13,7 @@ import {
 import type { FriendQuest, FriendsResponse } from '@vietlearning/contracts/api';
 import { session } from '../auth/session';
 import { friendsMessages } from '../i18n/social';
+import { tourTarget } from '../shell/tourTargets';
 import { QuietButton, SettingPaper, WebField } from '../more/WebControls';
 import { theme } from '../theme';
 import { dayKey, friendsApi, type FriendsApi } from './friendsApi';
@@ -212,6 +213,7 @@ export function FriendsPanel({
   const shown = all || wanted ? found : found.slice(0, FIRST);
 
   const invite = (
+    <View ref={tourTarget('friends-invite')} collapsable={false}>
     <InviteCard
       invite={data.invite}
       lead={friends.length === 0}
@@ -234,6 +236,7 @@ export function FriendsPanel({
         return done;
       }}
     />
+    </View>
   );
 
   return (
