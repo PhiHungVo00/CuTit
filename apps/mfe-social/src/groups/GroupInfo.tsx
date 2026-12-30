@@ -222,7 +222,7 @@ export function GroupInfo({ client, conv, onClose, onLeft }: { client: SocialCli
         <section className="rounded-[20px] border border-line bg-surface px-2 py-1">
           <button
             type="button"
-            className="flex min-h-12 w-full items-center gap-3 rounded-xl border-x-0 border-b border-t-0 border-line bg-transparent px-2 py-2.5 text-left hover:bg-surface-2"
+            className="flex min-h-12 w-full items-center gap-3 rounded-none border-x-0 border-b border-t-0 border-line bg-transparent px-2 py-2.5 text-left hover:bg-surface-2"
             onClick={() => {
               setErr(null);
               setSheet({ kind: 'report' });
