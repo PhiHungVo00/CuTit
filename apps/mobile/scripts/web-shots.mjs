@@ -179,7 +179,11 @@ await step('44c-dang-goi-go-chu', page, async () => {
 await step('44d-goi-tong-ket', page, async () => { await page.getByRole('button', { name: 'Gác máy' }).click(); }, { scroll: false });
 await step('45-hoc-them', page, async () => { await page.goto('/'); await page.getByRole('button', { name: 'Thêm', exact: true }).click(); });
 await step('46-muc-tieu-nhac-hoc', page, async () => { await page.getByRole('button', { name: 'Huy hiệu & nhắc học' }).click(); });
-await step('47-camera-tu-vung', page, async () => { await page.goto('/hoi-thoai'); await page.getByRole('button', { name: 'Học từ trong ảnh' }).click(); });
+await step('47-camera-tu-vung', page, async () => {
+  await page.goto('/hoi-thoai');
+  await page.getByRole('button', { name: 'Thêm tiện ích', exact: true }).click();
+  await page.locator('#chat-more-menu').getByRole('button', { name: 'Học từ trong ảnh', exact: true }).click();
+});
 await step('68-chon-chuong', page, async () => { await page.goto('/'); await page.getByRole('button', { name: /^Chương \d/ }).click(); });
 await step('69-lich-su-chat', page, async () => { await page.goto('/hoi-thoai'); await page.getByRole('button', { name: /lịch sử/i }).first().click(); });
 

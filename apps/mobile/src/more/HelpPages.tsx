@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useAppPageText } from '../content/useAppPageText';
 import { gatewayBaseUrl } from '@vietlearning/api-client';
 import { session } from '../auth/session';
+import { useUiLanguage } from '../i18n';
+import { DAILY_QUEST_PREVIEW } from '../lesson/DailyQuestReview';
 import { useSocialChatAvailable } from '../friends/SocialRoutes';
 import {
   deleteAccountMessages,
@@ -11,48 +13,116 @@ import {
   pagesMessages,
   privacyMessages,
 } from '../i18n/help';
-import { CuIcon, type CuIconId } from '../ui/CuIcon';
+import { CuIcon } from '../ui/CuIcon';
 import { theme } from '../theme';
 import { DetailPage } from './DetailParts';
-import { MoreIcon } from './MoreParts';
 import { QuietButton, WebMockCard } from './WebControls';
 import { checkStatus, type Status } from './statusCheck';
 import type { SubRouteProps } from './index';
 
-const topics = [
-  ['book', 'learn', 'learnText', []],
-  [
-    'repeat',
-    'practice',
-    'practiceText',
-    [
-      ['/luyen-tap-chung', 'drills'],
-      ['/on-tap', 'review'],
-      ['/phat-am', 'tones'],
-    ],
-  ],
-  ['chat', 'helper', 'helperText', [['/hoi-thoai', 'ask']]],
-  ['people', 'friends', 'friendsText', [['/ban-be', 'friendsOpen']]],
-  [
-    'user',
-    'profile',
-    'profileText',
-    [
-      ['/ho-so', 'profileOpen'],
-      ['/cai-dat', 'settings'],
-      ['/gop-y', 'feedback'],
-    ],
-  ],
-] as const;
+type GuideKey = Parameters<ReturnType<typeof guideMessages.useT>>[0];
+type GuideTopic = {
+  key: Extract<GuideKey, `topic${string}`>;
+  to?: string;
+  requiresChat?: boolean;
+  dailyQuestPreview?: boolean;
+};
 
-export function GuidePage({ onBack, open, previousRoute, route }: SubRouteProps) {
+// Khớp apps/host-shell/src/screens/ho-so/LearnerGuideRoute.tsx
+const GUIDE_GROUPS: ReadonlyArray<{ title: GuideKey; topics: readonly GuideTopic[] }> = [
+  { title: 'learn', topics: [
+    { key: 'topicPath', to: '/' },
+    { key: 'topicLesson', to: '/' },
+    { key: 'topicTestOut', to: '/' },
+    { key: 'topicPlacement', to: '/bat-dau' },
+    { key: 'topicProgress', to: '/tien-do' },
+    { key: 'topicDailyQuest', to: '/on-tap/nhiem-vu', dailyQuestPreview: true },
+  ] },
+  { title: 'practice', topics: [
+    { key: 'topicPracticeHub', to: '/luyen-tap-chung' },
+    { key: 'topicReview', to: '/on-tap' },
+    { key: 'topicToneLab', to: '/phat-am' },
+    { key: 'topicToneGym', to: '/phong-thanh' },
+    { key: 'topicSentence', to: '/ghep-cau' },
+    { key: 'topicDrill', to: '/luyen-tap' },
+  ] },
+  { title: 'groupLookup', topics: [
+    { key: 'topicDialect', to: '/phuong-ngu' },
+    { key: 'topicHonorific', to: '/xung-ho' },
+    { key: 'topicCulture', to: '/van-hoa' },
+  ] },
+  { title: 'helper', topics: [
+    { key: 'topicChat', to: '/hoi-thoai' },
+    { key: 'topicRoleplay', to: '/nhap-vai' },
+    { key: 'topicVoice', to: '/hoi-thoai' },
+    { key: 'topicVideo', to: '/hoi-thoai' },
+    { key: 'topicPhoto', to: '/hoi-thoai' },
+  ] },
+  { title: 'friends', topics: [
+    { key: 'topicFind', to: '/ban-be/tim' },
+    { key: 'topicInvite', to: '/ban-be' },
+    { key: 'topicEnterCode', to: '/moi' },
+    { key: 'topicMessages', to: '/tin-nhan', requiresChat: true },
+    { key: 'topicGroups', to: '/tin-nhan/moi', requiresChat: true },
+    { key: 'topicFriendCall', to: '/tin-nhan', requiresChat: true },
+    { key: 'topicSafety', to: '/tin-nhan', requiresChat: true },
+    { key: 'topicCompete', to: '/thi-dua' },
+    { key: 'topicChallenge', to: '/ban-be' },
+    { key: 'topicFriendProgress', to: '/ban-be' },
+    { key: 'topicEvents', to: '/ban-be' },
+  ] },
+  { title: 'profile', topics: [
+    { key: 'topicProfile', to: '/ho-so' },
+    { key: 'topicAvatar', to: '/ho-so/nhan-vat' },
+    { key: 'topicName', to: '/ho-so/ten-hien-thi' },
+    { key: 'topicSignIn', to: '/dang-nhap' },
+    { key: 'topicBackup', to: '/cai-dat/tai-khoan' },
+    { key: 'topicSettings', to: '/cai-dat' },
+    { key: 'topicLanguage', to: '/cai-dat/ngon-ngu' },
+    { key: 'topicStudySettings', to: '/cai-dat/hoc' },
+    { key: 'topicAppearance', to: '/cai-dat/giao-dien' },
+    { key: 'topicSound', to: '/cai-dat/am-thanh' },
+    { key: 'topicMotion', to: '/cai-dat/chuyen-dong' },
+    { key: 'topicReminders', to: '/' },
+    { key: 'topicNotifications', to: '/cai-dat/quyen-rieng-tu' },
+    { key: 'topicUpdate', to: '/cai-dat' },
+  ] },
+  { title: 'groupHelp', topics: [
+    { key: 'topicHelp', to: '/tro-giup' },
+    { key: 'topicFeedback', to: '/gop-y' },
+    { key: 'topicFeedbackHistory', to: '/gop-y/cua-toi' },
+    { key: 'topicInbox', to: '/thong-bao' },
+    { key: 'topicPrivacy', to: '/quyen-rieng-tu' },
+    { key: 'topicDelete', to: '/xoa-tai-khoan' },
+    { key: 'topicTerms', to: '/dieu-khoan' },
+    { key: 'topicStatus', to: '/tinh-trang' },
+    { key: 'topicLocked' },
+  ] },
+];
+
+function foldGuide(text: string) {
+  return text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd');
+}
+
+export function GuidePage({ onBack, open, previousRoute, replace, route }: SubRouteProps) {
   const t = useAppPageText('page-guide', guideMessages.useT());
+  const lang = useUiLanguage();
   const query = route?.split('?')[1] ?? '';
   const firstVisit = /(?:^|&)fromWelcome=1(?:&|$)/.test(query);
-  const fromHelp =
-    !firstVisit &&
-    (/(?:^|&)fromHelp=1(?:&|$)/.test(query) ||
-      previousRoute?.split('?')[0] === '/tro-giup');
+  const fromHelp = /(?:^|&)fromHelp=1(?:&|$)/.test(query);
+  const backRoute = fromHelp ? '/tro-giup' : '/cai-dat';
+  const goBack = () => {
+    if (previousRoute?.split('?')[0] === backRoute) {
+      onBack();
+    } else if (replace) {
+      replace(backRoute);
+    } else {
+      open(backRoute);
+    }
+  };
+  const [searchQuery, setSearchQuery] = useState('');
+  const [searchFocused, setSearchFocused] = useState(false);
+  const [openGroups, setOpenGroups] = useState<Partial<Record<GuideKey, boolean>>>({});
   const [hasSession, setHasSession] = useState(false);
   useEffect(() => {
     let active = true;
@@ -67,66 +137,140 @@ export function GuidePage({ onBack, open, previousRoute, route }: SubRouteProps)
     };
   }, []);
   const chatEnabled = useSocialChatAvailable(hasSession) === true;
+
+  const terms = foldGuide(searchQuery).trim().split(/\s+/).filter(Boolean);
+  const searching = terms.length > 0;
+  const groups = GUIDE_GROUPS.map(group => {
+    const label = t(group.title);
+    const topics = group.topics.flatMap(topic => {
+      if (topic.dailyQuestPreview && !DAILY_QUEST_PREVIEW) return [];
+      const copy = t(topic.key);
+      const haystack = foldGuide(`${label} ${copy}`);
+      if (!terms.every(term => haystack.includes(term))) return [];
+      const [name, ...steps] = copy.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+      return [{ ...topic, name: name ?? '', steps }];
+    });
+    return { ...group, label, topics };
+  }).filter(group => group.topics.length > 0);
+
   return (
     <DetailPage
       title={t('title')}
-      eyebrow={t('eyebrow').toUpperCase()}
+      eyebrow=""
       back={`← ${t(fromHelp ? 'backHelp' : 'backSettings')}`}
       hideBack={firstVisit}
       withArrowIcon={false}
-      zone="trail"
-      onBack={onBack}
+      zone="passport"
+      backTestID="guide-back"
+      onBack={goBack}
     >
-      <View style={styles.guideLeadBlock}>
-        <Text style={styles.guideLead}>{t('lead')}</Text>
-        <View style={styles.row}>
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => open('/')}
-            style={({ pressed }) => [styles.leadPrimary, pressed && styles.leadPrimaryPressed]}
-          >
-            <Text style={styles.leadPrimaryText}>{t('start')}</Text>
-            <MoreIcon id="arrow-right" size={16} color={theme.colors.accentInk} />
-          </Pressable>
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => open('/?learnerTour=1')}
-            style={({ pressed }) => [styles.leadQuiet, pressed && styles.leadQuietPressed]}
-          >
-            <Text style={styles.leadQuietText}>{t('tour')}</Text>
-          </Pressable>
+      <View style={styles.guideSearchWrap}>
+        <Text style={styles.guideSearchLabel}>{t('search')}</Text>
+        <View style={styles.guideField}>
+          <TextInput
+            testID="guide-search"
+            accessibilityLabel={t('search')}
+            style={[styles.guideSearchInput, searchFocused && styles.guideSearchFocused]}
+            value={searchQuery}
+            onChangeText={value => {
+              if (Boolean(value.trim()) !== searching) setOpenGroups({});
+              setSearchQuery(value);
+            }}
+            autoComplete="off"
+            autoCapitalize="none"
+            autoCorrect={false}
+            returnKeyType="search"
+            onFocus={() => setSearchFocused(true)}
+            onBlur={() => setSearchFocused(false)}
+          />
+          {searchQuery.length > 0 && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={lang === 'en' ? 'Clear search' : 'Xóa tìm kiếm'}
+              onPress={() => { setOpenGroups({}); setSearchQuery(''); }}
+              style={styles.guideClear}
+            >
+              <Text style={styles.guideClearText}>×</Text>
+            </Pressable>
+          )}
         </View>
       </View>
 
-      {topics.map(([icon, titleKey, bodyKey, links]) => (
-        <View key={titleKey} style={styles.topicCard}>
-          <View style={styles.topicHead}>
-            <CuIcon id={icon as CuIconId} size={24} />
-            <Text style={styles.topicTitle}>{t(titleKey)}</Text>
-          </View>
-          <Text style={styles.topicBody}>{t(bodyKey)}</Text>
-          {titleKey === 'friends' && chatEnabled ? (
-            <Text testID="guide-messages" style={styles.topicBody}>
-              {t('messaging')}
-            </Text>
-          ) : null}
-          {links.length > 0 ? (
-            <View style={styles.linkList}>
-              {links.map(([route, labelKey]) => (
-                <Pressable
-                  key={route}
-                  accessibilityRole="link"
-                  onPress={() => open(route)}
-                  style={({ pressed }) => [styles.topicLink, pressed && styles.pressed]}
-                >
-                  <Text style={styles.topicLinkText}>{t(labelKey)}</Text>
-                </Pressable>
-              ))}
+      <View style={styles.guideList}>
+        {groups.map(({ title, label, topics }) => {
+          const expanded = openGroups[title] ?? searching;
+          return (
+            <View key={`${title}:${searching}`} style={styles.guideGroup}>
+              <Pressable
+                testID={`guide-group-${title}`}
+                accessibilityRole="button"
+                accessibilityState={{ expanded }}
+                onPress={() => setOpenGroups(prev => ({ ...prev, [title]: !(prev[title] ?? searching) }))}
+                style={({ pressed }) => [styles.guideSummary, pressed && styles.pressed]}
+              >
+                <Text style={styles.guideArrow}>{expanded ? '▼' : '▶'}</Text>
+                <Text style={styles.guideSummaryText}>{label}</Text>
+              </Pressable>
+              {expanded ? (
+                <View style={styles.guideTopics}>
+                  {!chatEnabled && topics.some(topic => topic.requiresChat) ? (
+                    <Text style={styles.guideInsetNote}>{t('chatUnavailable')}</Text>
+                  ) : null}
+                  {topics.map(({ key, name, steps, to, requiresChat }) => (
+                    <View key={key} testID={`guide-topic-${key}`} style={styles.guideTopic}>
+                      <Text accessibilityRole="header" style={styles.guideTopicTitle}>{name}</Text>
+                      {steps.map((step, index) => (
+                        <View key={index} style={styles.guideStepRow}>
+                          <Text style={styles.guideStepNum}>{index + 1}.</Text>
+                          <Text style={styles.guideStepText}>{step}</Text>
+                        </View>
+                      ))}
+                      {to ? (
+                        <Pressable
+                          testID={`guide-open-${key}`}
+                          accessibilityRole="link"
+                          accessibilityLabel={`${t('open')} · ${name}`}
+                          onPress={() => open(requiresChat && !chatEnabled ? '/ban-be' : to)}
+                          style={({ pressed }) => [styles.guideOpenLink, pressed && styles.pressed]}
+                        >
+                          <Text style={styles.guideOpenText}>{t('open')}</Text>
+                          <View style={styles.guideOpenArrow}>
+                            <CuIcon id="back" size={16} color={theme.colors.ink} />
+                          </View>
+                        </Pressable>
+                      ) : null}
+                    </View>
+                  ))}
+                </View>
+              ) : null}
             </View>
-          ) : null}
-        </View>
-      ))}
-      <Text style={styles.guideRepeat}>{t('repeat')}</Text>
+          );
+        })}
+        {groups.length === 0 ? (
+          <Text testID="guide-no-results" accessibilityLiveRegion="polite" style={styles.guideNoResults}>
+            {t('noResults')}
+          </Text>
+        ) : null}
+      </View>
+
+      <View style={styles.row}>
+        <Pressable
+          testID="guide-start"
+          accessibilityRole="button"
+          onPress={() => open('/')}
+          style={({ pressed }) => [styles.leadPrimary, pressed && styles.leadPrimaryPressed]}
+        >
+          <Text style={styles.leadPrimaryText}>{t('start')}</Text>
+        </Pressable>
+        <Pressable
+          testID="guide-tour"
+          accessibilityRole="button"
+          onPress={() => open('/?learnerTour=1')}
+          style={({ pressed }) => [styles.leadQuiet, pressed && styles.leadQuietPressed]}
+        >
+          <Text style={styles.leadQuietText}>{t('tour')}</Text>
+        </Pressable>
+      </View>
     </DetailPage>
   );
 }
@@ -474,58 +618,125 @@ const styles = StyleSheet.create({
     color: theme.colors.ink,
     includeFontPadding: false,
   },
-  guideLead: {
-    fontFamily: theme.fonts.body,
+  guideSearchWrap: { gap: 8, marginBottom: 4 },
+  guideSearchLabel: {
+    fontFamily: theme.fonts.bodyBold,
     fontSize: 15,
-    lineHeight: 22.5,
-    color: theme.colors.inkSoft,
-  },
-  topicCard: {
-    backgroundColor: theme.colors.surface,
-    borderWidth: 1,
-    borderColor: theme.colors.line,
-    borderRadius: theme.radius.lg,
-    paddingHorizontal: 14,
-    paddingVertical: 14,
-    gap: 8,
-  },
-  topicHead: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  topicTitle: {
-    fontFamily: theme.fonts.display,
-    fontSize: 22,
-    lineHeight: 26,
+    lineHeight: 23.25,
     color: theme.colors.ink,
     includeFontPadding: false,
   },
-  topicBody: {
+  guideField: { position: 'relative' },
+  guideSearchFocused: { outlineWidth: 2, outlineColor: theme.colors.accentText, outlineOffset: 2 },
+  guideClear: { position: 'absolute', right: 0, top: 0, bottom: 0, width: 44, alignItems: 'center', justifyContent: 'center' },
+  guideClearText: { color: '#315e9a', fontSize: 20, fontWeight: '700' },
+  guideSearchInput: {
+    minHeight: 44,
+    borderWidth: 1,
+    borderColor: theme.colors.inkMuted,
+    borderRadius: theme.radius.md,
+    backgroundColor: theme.colors.surface,
+    paddingLeft: 12,
+    paddingRight: 44,
+    paddingVertical: 8,
     fontFamily: theme.fonts.body,
-    fontSize: 15,
-    lineHeight: 22.5,
+    fontSize: 16,
+    lineHeight: 24,
+    includeFontPadding: false,
     color: theme.colors.ink,
   },
-  linkList: { gap: 0 },
-  topicLink: {
+  guideList: { gap: 0 },
+  guideGroup: {
+    borderTopWidth: 1,
+    borderTopColor: theme.colors.line,
+  },
+  guideSummary: {
+    minHeight: 48,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingVertical: 12,
+  },
+  guideArrow: {
+    fontSize: 11,
+    color: theme.colors.ink,
+    width: 11,
+  },
+  guideSummaryText: {
+    flex: 1,
+    fontFamily: theme.fonts.bodyExtraBold,
+    fontSize: 15,
+    lineHeight: 23.25,
+    color: theme.colors.ink,
+    includeFontPadding: false,
+  },
+  guideTopics: { gap: 0 },
+  guideInsetNote: {
+    paddingLeft: 12,
+    paddingVertical: 8,
+    fontFamily: theme.fonts.body,
+    fontSize: 14,
+    lineHeight: 20,
+    color: theme.colors.inkSoft,
+  },
+  guideTopic: {
+    borderTopWidth: 1,
+    borderTopColor: theme.colors.line,
+    paddingLeft: 12,
+    paddingVertical: 8,
+    gap: 4,
+  },
+  guideTopicTitle: {
+    fontFamily: theme.fonts.display,
+    fontSize: 18,
+    lineHeight: 23,
+    color: theme.colors.ink,
+    includeFontPadding: false,
+  },
+  guideStepRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 4,
+    paddingLeft: 4,
+  },
+  guideStepNum: {
+    fontFamily: theme.fonts.body,
+    fontSize: 15,
+    lineHeight: 23.25,
+    color: theme.colors.ink,
+    minWidth: 18,
+    flexShrink: 0,
+    includeFontPadding: false,
+  },
+  guideStepText: {
+    flex: 1,
+    includeFontPadding: false,
+    fontFamily: theme.fonts.body,
+    fontSize: 15,
+    lineHeight: 23.25,
+    color: theme.colors.ink,
+  },
+  guideOpenLink: {
     alignSelf: 'flex-start',
     minHeight: 44,
-    justifyContent: 'center',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 8,
   },
-  topicLinkText: {
+  guideOpenText: {
     fontFamily: theme.fonts.bodyBold,
     fontSize: 15,
     lineHeight: 22,
     color: theme.colors.ink,
     textDecorationLine: 'underline',
-    textDecorationStyle: 'solid',
-    textDecorationColor: theme.colors.ink,
   },
-  guideRepeat: {
+  guideOpenArrow: { transform: [{ rotate: '180deg' }] },
+  guideNoResults: {
+    paddingVertical: 12,
     fontFamily: theme.fonts.body,
-    fontSize: 13.5,
-    lineHeight: 20,
+    fontSize: 15,
+    lineHeight: 22,
     color: theme.colors.inkSoft,
   },
   legalIntro: {

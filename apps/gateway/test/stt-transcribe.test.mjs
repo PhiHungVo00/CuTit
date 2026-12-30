@@ -10,7 +10,8 @@ import { GeminiTranscribeProvider } from '../dist/providers/geminiTranscribe.js'
 import { OpenAiCompatSttClient } from '../dist/providers/openaiCompat.js';
 import { createAiProviders } from '../dist/providers/registry.js';
 import { CHAT_VOCABULARY } from '../dist/services/speech/vocabulary.js';
-import { makeApp, guest } from './helpers.mjs';
+import { makeApp, guest, testDbProvider } from './helpers.mjs';
+import { DbQuotaStore, DbGlobalQuotaStore } from '../dist/pipeline/DbQuotaStore.js';
 
 const clock = () => {
   const c = { t: 1_000_000, now: () => c.t, advance: (ms) => (c.t += ms) };
@@ -313,11 +314,90 @@ test('Registry: gemini:<model transcribe> dùng GeminiTranscribeProvider; sttCon
   assert.equal(calls, 1);
 });
 
+// ---------- Modern voice-v4 disclosure: no real provider calls ----------
+test('Modern chain readiness rejects missing primary/key, unknown model/order/provider or endpoint override', () => {
+  const cfg=env=>loadConfig({NODE_ENV:'test',GEMINI_API_KEY:'k'.repeat(30),GROQ_API_KEY:'g'.repeat(30),...env});
+  const rejected=[
+    {STT_CHAIN_CONSENT4:'groq:whisper-large-v3,gemini:gemini-transcribe-1'},
+    {STT_CHAIN_CONSENT4:'gemini:unknown-model,groq:whisper-large-v3'},
+    {STT_CHAIN_CONSENT4:'gemini:gemini-transcribe-1,groq:unknown-model'},
+    {STT_CHAIN_CONSENT4:'gemini:gemini-transcribe-1,cloudflare:whisper'},
+    {STT_CHAIN_CONSENT4:'gemini:gemini-transcribe-1,groq:whisper-large-v3,gemini'},
+    {STT_CHAIN_CONSENT4:'gemini:gemini-transcribe-1,groq:whisper-large-v3',GEMINI_API_KEY:''},
+    {STT_CHAIN_CONSENT4:'gemini:gemini-transcribe-1,groq:whisper-large-v3',GROQ_API_KEY:''},
+    {STT_CHAIN_CONSENT4:'gemini:gemini-transcribe-1,groq:whisper-large-v3',GROQ_BASE_URL:'https://wrong.example/openai/v1'},
+    {STT_CHAIN_CONSENT4:'gemini:gemini-transcribe-1,groq:whisper-large-v3',GROQ_BASE_URL:'http://api.groq.com/openai/v1'},
+  ];
+  let calls=0;const fetchImpl=async()=>{calls++;throw Error('no network in test');};
+  for(const bad of rejected) assert.equal(createAiProviders(cfg(bad),{fetchImpl}).sttConsent4?.transcribeModernV4,undefined,JSON.stringify(bad));
+  assert.equal(createAiProviders(cfg({STT_CHAIN_CONSENT4:'gemini:gemini-transcribe-1'}),{fetchImpl}).sttConsent4?.name,'chain(gemini-stt:gemini-transcribe-1)');
+  assert.equal(typeof createAiProviders(cfg({STT_CHAIN_CONSENT4:'gemini:gemini-transcribe-1,gemini,groq:whisper-large-v3'}),{fetchImpl}).sttConsent4?.transcribeModernV4,'function');
+  assert.equal(calls,0);
+});
+
+test('Modern chain sends to Groq only for known temporary Google 429/503/typed timeout, not malformed/auth/config/request/unknown',async()=>{
+  const cfg=()=>loadConfig({NODE_ENV:'test',GEMINI_API_KEY:'k'.repeat(30),GROQ_API_KEY:'g'.repeat(30),STT_CHAIN_CONSENT4:'gemini:gemini-transcribe-1,groq:whisper-large-v3'});
+  const audio={bytes:Buffer.from('synthetic'),mimetype:'audio/wav'};
+  const run=async(first,allowed)=>{
+    const hosts=[];
+    const p=createAiProviders(cfg(),{fetchImpl:async(url)=>{
+      const host=new URL(String(url)).hostname;hosts.push(host);
+      if(host==='generativelanguage.googleapis.com')return first();
+      assert.equal(host,'api.groq.com');return new Response(JSON.stringify({text:'fixture'}),{status:200});
+    }}).sttConsent4;
+    if(allowed) {
+      const out=await p.transcribeModernV4(audio, async()=>{});
+      assert.equal(out.provider,'groq:whisper-large-v3');
+      assert.deepEqual(hosts,['generativelanguage.googleapis.com','api.groq.com']);
+    }else{
+      await assert.rejects(p.transcribeModernV4(audio, async()=>{}));
+      assert.deepEqual(hosts,['generativelanguage.googleapis.com']);
+    }
+  };
+  for(const code of [429,503])await run(()=>new Response('',{status:code}),true);
+  await run(()=>{throw Object.assign(new Error('timeout'),{name:'TimeoutError'});},true);
+  for(const code of [400,401,402,403,404,413,415,422,502])await run(()=>new Response('',{status:code}),false);
+  await run(()=>new Response('malformed',{status:200}),false);
+  await run(()=>{throw Error('unknown transport failure');},false);
+});
+
+test('Modern breaker fallback requires recorded temporary cause and ignores legacy breaker',async()=>{
+  const cfg=()=>loadConfig({NODE_ENV:'test',GEMINI_API_KEY:'k'.repeat(30),GROQ_API_KEY:'g'.repeat(30),STT_CHAIN:'gemini:gemini-transcribe-1',STT_CHAIN_CONSENT4:'gemini:gemini-transcribe-1,groq:whisper-large-v3'});
+  const audio={bytes:Buffer.from('synthetic'),mimetype:'audio/wav'};
+  const hosts=[];
+  let status=401;
+  const make=()=>createAiProviders(cfg(),{fetchImpl:async(url)=>{
+    const h=new URL(String(url)).hostname;hosts.push(h);
+    return h==='generativelanguage.googleapis.com'?new Response('',{status}):new Response(JSON.stringify({text:'fixture'}),{status:200});
+  }});
+  const auth=make();
+  await assert.rejects(auth.sttConsent4.transcribeModernV4(audio, async()=>{}));
+  await assert.rejects(auth.sttConsent4.transcribeModernV4(audio, async()=>{}));
+  assert.deepEqual(hosts,['generativelanguage.googleapis.com']); // config breaker cannot send to Groq
+  hosts.length=0;status=429;
+  const temporary=make();
+  await assert.rejects(temporary.stt.transcribe(audio)); // legacy breaker is distinct
+  await temporary.sttConsent4.transcribeModernV4(audio, async()=>{});
+  await temporary.sttConsent4.transcribeModernV4(audio, async()=>{});
+  assert.deepEqual(hosts,['generativelanguage.googleapis.com','generativelanguage.googleapis.com','api.groq.com','api.groq.com']);
+});
+
+test('Modern chain consent denial is request-local and never trips shared provider breaker',async()=>{
+  const cfg=loadConfig({NODE_ENV:'test',GEMINI_API_KEY:'k'.repeat(30),GROQ_API_KEY:'g'.repeat(30),STT_CHAIN_CONSENT4:'gemini:gemini-transcribe-1,groq:whisper-large-v3'});
+  const hosts=[]; const adapter=createAiProviders(cfg,{fetchImpl:async(url)=>{hosts.push(new URL(String(url)).hostname);return new Response(geminiJson('fixture'),{status:200});}}).sttConsent4;
+  const audio={bytes:Buffer.from('synthetic'),mimetype:'audio/wav'};
+  const denied=new GatewayError(403,'voice_consent_required');
+  for(let n=0;n<8;n++)await assert.rejects(adapter.transcribeModernV4(audio,async()=>{throw denied}),e=>e===denied);
+  assert.deepEqual(hosts,[]);
+  await adapter.transcribeModernV4(audio,async()=>{});
+  assert.deepEqual(hosts,['generativelanguage.googleapis.com']);
+});
+
 // ---------- Route: chọn chuỗi theo voiceConsent + từ vựng ----------
-test('Route: v4 cần đồng ý giọng nói đã đồng bộ của chính tài khoản; giữ chuỗi cũ cho app trước v4', async () => {
+test('Route: transcribe v4 cần đồng ý hiện hành chính chủ; legacy và assess vẫn giữ hành vi', async () => {
   const wav = wavOf(0.1, 0.2);
   const calls = [];
-  const mock = name => ({ name, async transcribe() { calls.push(name); return { text: 'xin chào', confidence: 1, tokens: 0 }; } });
+  const mock = name => { const call = async () => { calls.push(name); return { text: 'xin chào', confidence: 1, tokens: 0 }; }; return {name,transcribe:call,transcribeModernV4:async(audio,before)=>{await before();return call(audio);}}; };
   const app = await makeApp({ AUTH_REQUIRED: 'false' }, { stt: mock('base'), sttConsent4: mock('consent4'), llm: null, vision: null });
   const event = data => ({ ...data, at: new Date().toISOString(), clientEventId: randomUUID() });
   const sync = async (headers, e) => {
@@ -325,46 +405,54 @@ test('Route: v4 cần đồng ý giọng nói đã đồng bộ của chính tà
     assert.equal(r.statusCode, 200, r.body);
     return r.json();
   };
-  const check = async (headers, voiceConsent, expected, status = 200) => {
-    const before = calls.length;
+  const check = async (headers, voiceConsent, transcribe, assess) => {
     const fields = [{ name: 'audio', filename: 'a.wav', type: 'audio/wav', data: wav }];
     if (voiceConsent !== undefined) fields.push({ name: 'voiceConsent', data: voiceConsent });
-    for (const [url, extra] of [['/v1/speech/transcribe', []], ['/v1/speech/assess', [{ name: 'expectedText', data: 'Xin chào' }]]]) {
-      const mp = multipart([...fields, ...extra]);
-      const r = await app.inject({ method: 'POST', url, payload: mp.payload, headers: { ...headers, ...mp.headers } });
+    for (const [endpoint, expected] of [['transcribe', transcribe], ['assess', assess]]) {
+      const before = calls.length;
+      const mp = multipart([...fields, ...(endpoint === 'assess' ? [{ name: 'expectedText', data: 'Xin chào' }] : [])]);
+      const r = await app.inject({ method: 'POST', url: '/v1/speech/' + endpoint, payload: mp.payload, headers: { ...headers, ...mp.headers } });
+      const [status, name, code] = expected;
       assert.equal(r.statusCode, status, r.body);
+      if (code) assert.equal(r.json().error, code);
+      assert.deepEqual(calls.slice(before), name ? [name] : []);
+      if (!name) {
+        assert.equal(r.headers['x-ai-provider'], undefined);
+        for (const key of ['text', 'transcript', 'mock', 'remaining']) assert.ok(!(key in r.json()), key);
+      }
     }
-    assert.deepEqual(calls.slice(before), expected ? [expected, expected] : []);
   };
+  const old=[200,'base'], current=[200,'consent4'], denied=[403,undefined,'voice_consent_required'];
+  const auth=[401,undefined,'unauthorized'], invalid=[400];
   try {
     const { headers } = await guest(app);
-    await check({}, '4', 'base'); // dev không xác thực không được vào chuỗi v4
-    await check(headers, undefined, 'base');
-    await check(headers, '3', 'base');
-    await check(headers, '4', 'base'); // chưa đồng ý hoặc chưa đồng bộ
-    await check(headers, '4.5', undefined, 400);
-    await check(headers, 'bogus', undefined, 400);
+    await check({}, '4', auth, old);
+    await check(headers, undefined, old, old);
+    await check(headers, '3', old, old);
+    await check(headers, '4', denied, old);
+    await check(headers, '4.5', invalid, invalid);
+    await check(headers, 'bogus', invalid, invalid);
     await sync(headers, event({ type: 'consent.grant', key: 'voice', version: '3' }));
-    await check(headers, '4', 'base');
+    await check(headers, '4', denied, old);
     await sync(headers, event({ type: 'consent.grant', key: 'voice', version: '1000' }));
-    await check(headers, '1000', 'base'); // phiên bản chưa biết không tự cấp quyền v4
+    await check(headers, '1000', denied, old);
     const grant = event({ type: 'consent.grant', key: 'voice', version: '4' });
     await sync(headers, grant);
-    await check(headers, '4', 'consent4');
-    await check(headers, '1000', 'consent4'); // chỉ vì đã có đồng ý v4 chính xác
-    await check(headers, '3', 'base');
-    await check(headers, undefined, 'base');
+    await check(headers, '4', current, current);
+    await check(headers, '1000', denied, current); // unknown future transcribe version fails closed
+    await check(headers, '3', old, old);
+    await check(headers, undefined, old, old);
     const other = await guest(app);
     await sync(other.headers, event({ type: 'consent.grant', key: 'camera', version: '4' }));
-    await check(other.headers, '4', 'base');
+    await check(other.headers, '4', denied, old);
     await sync(headers, event({ type: 'consent.revoke', key: 'voice' }));
-    await check(headers, '4', 'base');
+    await check(headers, '4', denied, old);
     assert.deepEqual((await sync(headers, grant)).duplicates, [grant.clientEventId]);
-    await check(headers, '4', 'base'); // phát lại sự kiện đã xử lý không hồi sinh đồng ý
+    await check(headers, '4', denied, old);
   } finally { await app.close(); }
 });
 
-test('Route: chưa cấu hình chuỗi v4 thì đồng ý v4 vẫn dùng STT cũ', async () => {
+test('Route: transcribe v4 chain unset fails closed even after valid grant; assess/legacy unchanged', async () => {
   const baseCalls = [];
   const base = { name: 'base', async transcribe(a) { baseCalls.push(a); return { text: 'cũ', confidence: 1, tokens: 0 }; } };
   const app = await makeApp({}, { stt: base, sttConsent4: null, llm: null, vision: null });
@@ -377,14 +465,24 @@ test('Route: chưa cấu hình chuỗi v4 thì đồng ý v4 vẫn dùng STT cũ
       { name: 'voiceConsent', data: '4' }
     ]);
     const res = await app.inject({ method: 'POST', url: '/v1/speech/transcribe', payload: mp.payload, headers: { ...headers, ...mp.headers } });
-    assert.equal(res.statusCode, 200, res.body);
-    assert.equal(baseCalls.length, 1);
+    assert.equal(res.statusCode, 503, res.body);
+    assert.equal(res.json().error, 'llm_busy');
+    assert.equal(baseCalls.length, 0);
+    assert.equal((await app.inject({ url: '/v1/quota', headers })).json().sttSeconds.used, 0);
+    const ap = multipart([{ name: 'audio', filename: 'a.wav', type: 'audio/wav', data: wavOf(0.1, 0.2) },
+      { name: 'voiceConsent', data: '4' }, {name:'expectedText',data:'cũ'}]);
+    const assessed = await app.inject({ method:'POST',url:'/v1/speech/assess',payload:ap.payload,headers:{...headers,...ap.headers} });
+    assert.equal(assessed.statusCode,200,assessed.body);
+    const old = multipart([{ name:'audio',filename:'a.wav',type:'audio/wav',data:wavOf(.1,.2) }]);
+    assert.equal((await app.inject({method:'POST',url:'/v1/speech/transcribe',payload:old.payload,headers:{...headers,...old.headers}})).statusCode,200);
+    assert.equal(baseCalls.length, 2);
   } finally { await app.close(); }
 });
 
-test('Route: chỉ có STT v4 thì thiếu đồng ý v4 báo 503, không gọi nguồn hay trừ hạn mức người dùng/trần chung', async () => {
+test('Route: chỉ có STT v4 thì thiếu đồng ý v4 không gọi nguồn hay trừ hạn mức người dùng/trần chung', async () => {
   let calls = 0;
-  const consent = { name: 'consent4', async transcribe() { calls++; return { text: 'mới', confidence: 1, tokens: 0 }; } };
+  const call = async () => { calls++; return { text: 'mới', confidence: 1, tokens: 0 }; };
+  const consent = { name: 'consent4', transcribe:call, transcribeModernV4:call };
   const app = await makeApp(
     { MAX_STT_SECONDS_PER_DAY: '5', GLOBAL_MAX_STT_SECONDS_PER_DAY: '2' },
     { stt: null, sttConsent4: consent, llm: null, vision: null }
@@ -392,10 +490,7 @@ test('Route: chỉ có STT v4 thì thiếu đồng ý v4 báo 503, không gọi 
   try {
     const { headers } = await guest(app);
     const upload = (endpoint) => {
-      const parts = [
-        { name: 'audio', filename: 'a.wav', type: 'audio/wav', data: wavOf(0.1, 0.2) },
-        { name: 'voiceConsent', data: '4' }
-      ];
+      const parts = [{ name: 'audio', filename: 'a.wav', type: 'audio/wav', data: wavOf(0.1, 0.2) }, { name: 'voiceConsent', data: '4' }];
       if (endpoint === 'assess') parts.push({ name: 'expectedText', data: 'mới' });
       const mp = multipart(parts);
       return app.inject({ method: 'POST', url: '/v1/speech/' + endpoint, payload: mp.payload, headers: { ...headers, ...mp.headers } });
@@ -407,13 +502,12 @@ test('Route: chỉ có STT v4 thì thiếu đồng ý v4 báo 503, không gọi 
     };
     const unavailable = async (endpoint) => {
       const r = await upload(endpoint);
-      assert.equal(r.statusCode, 503, r.body);
+      assert.equal(r.statusCode, endpoint==='transcribe'?403:503, r.body);
       const body = r.json();
-      assert.equal(body.error, 'llm_busy');
-      for (const field of ['mock', 'text', 'transcript', 'score', 'words']) assert.ok(!(field in body), field);
+      assert.equal(body.error, endpoint==='transcribe'?'voice_consent_required':'llm_busy');
+      for (const field of ['mock', 'text', 'transcript', 'score', 'words','remaining']) assert.ok(!(field in body), field);
       assert.equal(r.headers['x-ai-provider'], undefined);
     };
-
     await unavailable('transcribe');
     await unavailable('assess');
     assert.equal(calls, 0);
@@ -430,8 +524,6 @@ test('Route: chỉ có STT v4 thì thiếu đồng ý v4 báo 503, không gọi 
     assert.equal(assessed.json().transcript, 'mới');
     assert.equal(calls, 2);
     assert.equal(await used(), 2);
-
-    // Hai lượt không có nguồn không chiếm trần chung: đúng hai lượt có nguồn mới dùng hết trần.
     const over = await upload('transcribe');
     assert.equal(over.statusCode, 429, over.body);
     assert.equal(over.json().scope, 'global');
@@ -444,6 +536,69 @@ test('Route: chỉ có STT v4 thì thiếu đồng ý v4 báo 503, không gọi 
     assert.equal(calls, 2);
     assert.equal(await used(), 2);
   } finally { await app.close(); }
+});
+
+test('Route: modern transcribe revoke during reservation refunds actual personal and global quotas without provider', {timeout:45000}, async t => {
+  const db=testDbProvider();
+  let entered, release;
+  const reserved=new Promise(r=>entered=r), wait=new Promise(r=>release=r);
+  const writes=[];
+  class HeldQuota extends DbQuotaStore {
+    async tryConsume(...args) {
+      const result=await super.tryConsume(...args);
+      if(result.ok&&args[1]==='stt'){writes.push('reserve');entered();await wait;}
+      return result;
+    }
+    async refund(...args){writes.push('refund');return super.refund(...args);}
+  }
+  const quota=new HeldQuota(db),globalQuota=new DbGlobalQuotaStore(db);
+  let calls=0;
+  const call=async()=>{calls++;return{text:'fixture',confidence:1,tokens:0};};
+  const adapter={name:'synthetic',transcribe:call,transcribeModernV4:async(audio,before)=>{await before();return call(audio);}};
+  const app=await makeApp({MAX_STT_SECONDS_PER_DAY:'10',GLOBAL_MAX_STT_SECONDS_PER_DAY:'10'}, {db,quotaStore:quota,globalQuotaStore:globalQuota,stt:adapter,sttConsent4:adapter,llm:null,vision:null,tts:null});
+  t.after(async()=>{await app.close();await db.close();});
+  const u=await guest(app);
+  const change=async data=>{const r=await app.inject({method:'POST',url:'/v1/sync',headers:u.headers,payload:{events:[{...data,key:'voice',at:new Date().toISOString(),clientEventId:randomUUID()}]}});assert.equal(r.statusCode,200,r.body);};
+  await change({type:'consent.grant',version:'4'});
+  const mp=multipart([{name:'audio',filename:'a.wav',type:'audio/wav',data:wavOf(.1,.2)},{name:'voiceConsent',data:'4'}]);
+  const pending=app.inject({method:'POST',url:'/v1/speech/transcribe',headers:{...u.headers,...mp.headers},payload:mp.payload});
+  let timer;
+  try {
+    await Promise.race([reserved,new Promise((_,reject)=>timer=setTimeout(()=>reject(Error('reserve not reached')),20000))]);
+    assert.equal(await quota.get(u.body.userId,'stt'),1);
+    await change({type:'consent.revoke'});
+  }finally{clearTimeout(timer);release();}
+  const r=await pending;
+  assert.equal(r.statusCode,403,r.body);assert.equal(r.json().error,'voice_consent_required');
+  assert.equal(calls,0);assert.equal(await quota.get(u.body.userId,'stt'),0);assert.equal(await globalQuota.get('stt'),0);
+  assert.deepEqual(writes,['reserve','refund']);
+  assert.equal(r.headers['x-ai-provider'],undefined);
+});
+
+test('Route: real modern provider chain revocation between Gemini and Groq prevents fallback and suppresses post-response text, retains dispatched quotas', {timeout:45000}, async t=>{
+  const db=testDbProvider();const quota=new DbQuotaStore(db),globalQuota=new DbGlobalQuotaStore(db);
+  let entered,release;let phase='busy';const hosts=[];
+  let waiting=new Promise(r=>entered=r),hold=new Promise(r=>release=r);
+  const cfg=loadConfig({NODE_ENV:'test',GEMINI_API_KEY:'k'.repeat(30),GROQ_API_KEY:'g'.repeat(30),STT_CHAIN_CONSENT4:'gemini:gemini-transcribe-1,groq:whisper-large-v3'});
+  const adapter=createAiProviders(cfg,{fetchImpl:async(url,init)=>{
+    assert.equal(init.redirect,'error');const host=new URL(String(url)).hostname;hosts.push(host);
+    if(host!=='generativelanguage.googleapis.com')throw Error('undisclosed after revoke');
+    entered();await hold;
+    return phase==='busy'?new Response('',{status:503}):new Response(geminiJson('synthetic'),{status:200});
+  }}).sttConsent4;
+  const app=await makeApp({MAX_STT_SECONDS_PER_DAY:'10',GLOBAL_MAX_STT_SECONDS_PER_DAY:'10'}, {db,quotaStore:quota,globalQuotaStore:globalQuota,stt:null,sttConsent4:adapter,llm:null,vision:null,tts:null});
+  t.after(async()=>{await app.close();await db.close();});const u=await guest(app);
+  const change=async (data)=>{const r=await app.inject({method:'POST',url:'/v1/sync',headers:u.headers,payload:{events:[{...data,key:'voice',at:new Date().toISOString(),clientEventId:randomUUID()}]}});assert.equal(r.statusCode,200,r.body);};
+  const mp=multipart([{name:'audio',filename:'a.wav',type:'audio/wav',data:wavOf(.1,.2)},{name:'voiceConsent',data:'4'}]);
+  for(let n=1;n<=2;n++){
+    await change({type:'consent.grant',version:'4'});
+    const pending=app.inject({method:'POST',url:'/v1/speech/transcribe',headers:{...u.headers,...mp.headers},payload:mp.payload});
+    let timer;try{await Promise.race([waiting,new Promise((_,reject)=>timer=setTimeout(()=>reject(Error('provider not entered')),15000))]);await change({type:'consent.revoke'});}finally{clearTimeout(timer);release();}
+    const response=await pending;assert.equal(response.statusCode,403,response.body);assert.equal(response.json().error,'voice_consent_required');assert.equal(response.json().text,undefined);assert.equal(response.headers['x-ai-provider'],undefined);
+    assert.equal(await quota.get(u.body.userId,'stt'),n);assert.equal(await globalQuota.get('stt'),n);
+    assert.deepEqual(hosts,Array(n).fill('generativelanguage.googleapis.com'));
+    phase='success';waiting=new Promise(r=>entered=r);hold=new Promise(r=>release=r);
+  }
 });
 
 test('Từ vựng: chỉ /speech/transcribe gửi custom_vocabulary; /speech/assess không chứa custom_vocabulary hay câu mẫu', async () => {
