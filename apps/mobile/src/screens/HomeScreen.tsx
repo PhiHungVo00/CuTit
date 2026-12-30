@@ -28,7 +28,7 @@ import { ChapterSheet, EarlyLessonDialog, PathDialog } from '../shell/PathSheets
 import { getCourseUnits, type CourseLesson, type CourseUnit } from '../shell/courseData';
 import { findLesson, lessonSupported } from '../lesson/contentData';
 import { MoreIcon } from '../more/MoreParts';
-import { setTourLesson, tourTarget } from '../shell/tourTargets';
+import { setTourLesson, setTourTargetRevealer, setTourTargetScroller, tourTarget } from '../shell/tourTargets';
 import { theme } from '../theme';
 import { useDeviceSettings } from '../more/deviceSettings';
 import { appAlert } from '../ui/appAlert';
@@ -396,8 +396,25 @@ export function HomeScreen({ onAskCuTit, onOpenRoute, bubble = null, onDismissBu
   const missionId = activeLesson?.id;
   useEffect(() => {
     setTourLesson(missionId ? { path: `/bai-hoc/${missionId}`, reveal: () => revealMission(true) } : undefined);
-    return () => setTourLesson(undefined);
+    setTourTargetRevealer('home-lesson', missionId ? () => revealMission(true) : undefined);
+    return () => {
+      setTourLesson(undefined);
+      setTourTargetRevealer('home-lesson', undefined);
+    };
   }, [missionId, revealMission]);
+  useEffect(() => {
+    const measureViewport = () => new Promise<{ x: number; y: number; width: number; height: number } | null>(resolve => {
+      const view = viewport.current;
+      if (!view) { resolve(null); return; }
+      view.measureInWindow((x, y, width, height) =>
+        resolve(width > 0 && height > 0 ? { x, y, width, height } : null));
+    });
+    return setTourTargetScroller(['home-guide', 'home-map', 'home-lesson'], {
+      scrollTo: y => scroller.current?.scrollTo({ y: Math.max(0, y), animated: false }),
+      getScrollY: () => scrollY.current,
+      measureViewport,
+    });
+  }, []);
 
   const notifyUnavailable = (title: string, message: string) => {
     appAlert(title, message, [{ text: tp('closeInfo') }]);
@@ -430,6 +447,16 @@ export function HomeScreen({ onAskCuTit, onOpenRoute, bubble = null, onDismissBu
               </View>
               <Text style={styles.heroTitle}>{ts('homeTitle')}</Text>
             </View>
+            <Pressable
+              ref={tourTarget('home-guide')}
+              testID="home-guide"
+              accessibilityRole="button"
+              accessibilityLabel={ts('homeGuide')}
+              onPress={() => onOpenRoute?.('/huong-dan')}
+              style={({ pressed }) => [styles.guideBtn, pressed && styles.pressedSoft]}
+            >
+              <Text style={styles.guideBtnText}>?</Text>
+            </Pressable>
             <View style={styles.goalButton}>
               <GoalRing ratio={goalPercent} met={goalMet} label={goalLabel} />
             </View>
@@ -469,6 +496,7 @@ export function HomeScreen({ onAskCuTit, onOpenRoute, bubble = null, onDismissBu
                   </View>
 
                   <Pressable
+                    ref={tourTarget('home-map')}
                     testID="home-chapter-picker"
                     accessibilityRole="button"
                     accessibilityLabel={`${tp('chapterPicker', { n: chapterNo, total: visibleUnits.length })}: ${unitName(chapter)}`}
@@ -610,7 +638,7 @@ export function HomeScreen({ onAskCuTit, onOpenRoute, bubble = null, onDismissBu
                               </Text>}
 
                               <Pressable
-                                ref={tourTarget('lesson')}
+                                ref={tourTarget('home-lesson')}
                                 testID="start-first-lesson"
                                 accessibilityRole="button"
                                 accessibilityLabel={missionLabel}
@@ -640,6 +668,17 @@ export function HomeScreen({ onAskCuTit, onOpenRoute, bubble = null, onDismissBu
                                   </View>
                                 )}
                               </Pressable>
+                              {isNew && !learning.lessonsDone && !resume && !learning.onboarding ? (
+                                <Pressable
+                                  testID="home-first-placement"
+                                  accessibilityRole="link"
+                                  accessibilityLabel={tpf('firstPlacement')}
+                                  onPress={() => onOpenRoute?.('/bat-dau')}
+                                  style={({ pressed }) => [styles.placementLink, pressed && styles.pressedSoft]}
+                                >
+                                  <Text style={styles.placementLinkText}>{tpf('firstPlacement')}</Text>
+                                </Pressable>
+                              ) : null}
                             </View>
                           </View>
                         </MeasuredTrailRow>
@@ -1007,6 +1046,37 @@ const styles = StyleSheet.create({
     color: theme.colors.ink,
   },
   goalButton: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
+  guideBtn: {
+    minWidth: 44,
+    minHeight: 44,
+    borderRadius: 22,
+    borderWidth: 1,
+    borderColor: theme.colors.line,
+    backgroundColor: theme.colors.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  guideBtnText: {
+    fontFamily: theme.fonts.display,
+    fontSize: 18,
+    lineHeight: 22,
+    color: theme.colors.accentText,
+    includeFontPadding: false,
+  },
+  placementLink: {
+    minHeight: 44,
+    marginTop: 8,
+    justifyContent: 'center',
+    borderRadius: 8,
+    paddingHorizontal: 2,
+  },
+  placementLinkText: {
+    fontFamily: theme.fonts.bodyBold,
+    fontSize: 13,
+    lineHeight: 18,
+    color: theme.colors.accentText,
+    textDecorationLine: 'underline',
+  },
   goalRing: {
     width: 30,
     height: 30,

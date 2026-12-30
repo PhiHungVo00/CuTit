@@ -46,6 +46,7 @@ import { conversationMessages } from '../i18n/tools';
 import { useUiLanguage } from '../i18n';
 import { secureUuid } from '../crypto/secureUuid';
 import { theme } from '../theme';
+import { setTourTargetScroller, tourTarget } from '../shell/tourTargets';
 import { CuIcon } from '../ui/CuIcon';
 import {
   CAST_IMAGES,
@@ -629,6 +630,21 @@ export function RoleplaySubScreen({ open, onBack, route, scenarioId, lessonId }:
     () => getRoleplayScenarios().find(item => item.id === scenarioId) ?? null,
   );
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
+  const scrollYRef = useRef(0);
+  useEffect(() => {
+    return setTourTargetScroller(['roleplay-intro', 'roleplay-start'], {
+      scrollTo: y => scrollRef.current?.scrollTo({ y: Math.max(0, y), animated: false }),
+      getScrollY: () => scrollYRef.current,
+      measureViewport: () => new Promise(resolve => {
+        const node = scrollRef.current as unknown as {
+          measureInWindow?: (cb: (x: number, y: number, width: number, height: number) => void) => void;
+        } | null;
+        if (!node || typeof node.measureInWindow !== 'function') { resolve(null); return; }
+        node.measureInWindow((x, y, width, height) =>
+          resolve(width > 0 && height > 0 ? { x, y, width, height } : null));
+      }),
+    });
+  }, []);
   const archiveId = !lessonId && route ? new URLSearchParams(route.split('?')[1] ?? '').get('cuoc') : null;
   const [archived, setArchived] = useState<{ thread: HistoryThread; owner: RoleplayOwner }>();
   const [archiveStatus, setArchiveStatus] = useState<'loading' | 'missing' | 'ready'>(archiveId ? 'loading' : 'ready');
@@ -667,6 +683,8 @@ export function RoleplaySubScreen({ open, onBack, route, scenarioId, lessonId }:
   return (
     <ScrollView
       ref={scrollRef}
+      onScroll={event => { scrollYRef.current = event.nativeEvent.contentOffset.y; }}
+      scrollEventThrottle={32}
       testID="roleplay-scroll"
       style={styles.scroll}
       contentContainerStyle={styles.content}
@@ -715,7 +733,7 @@ export function RoleplaySubScreen({ open, onBack, route, scenarioId, lessonId }:
           {/* Hero Card (.card.route-mock) */}
           <View style={styles.heroShadow}>
             <View style={styles.heroCard}>
-              <View style={styles.mockHero}>
+              <View ref={tourTarget('roleplay-intro')} collapsable={false} style={styles.mockHero}>
                 <View style={styles.mockHeroCopy}>
                   <Text style={styles.heroEyebrow}>{t('roleplayKicker')}</Text>
                   <Text style={styles.heroTitle}>{t('roleplayPick')}</Text>
@@ -744,6 +762,7 @@ export function RoleplaySubScreen({ open, onBack, route, scenarioId, lessonId }:
             {getRoleplayScenarios().map((s, i) => (
               <Pressable
                 key={s.id}
+                ref={i === 0 ? tourTarget('roleplay-start') : undefined}
                 testID={`roleplay-scenario-${s.id}`}
                 accessibilityRole="button"
                 onPress={() => setScenario(s)}

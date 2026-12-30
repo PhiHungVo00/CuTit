@@ -13,6 +13,7 @@ import {
 } from 'react-native';
 import Svg, { Line } from 'react-native-svg';
 import { exploreMessages } from '../i18n/messages';
+import { tourTarget, useTourScroll } from '../shell/tourTargets';
 import { theme } from '../theme';
 import { CuIcon, type CuIconId } from '../ui/CuIcon';
 
@@ -42,12 +43,16 @@ export interface PracticeScreenProps {
 
 export function PracticeScreen({ onOpenRoute }: PracticeScreenProps = {}) {
   const t = exploreMessages.useT();
+  const tourScroll = useTourScroll(['practice-review', 'phat-am', 'ghep-cau']);
   const openCard = (card: PracticeCardItem) => {
     onOpenRoute?.(`/${card.key}`);
   };
 
   return (
     <ScrollView
+      ref={tourScroll.scrollRef}
+      onScroll={tourScroll.onScroll}
+      scrollEventThrottle={32}
       style={styles.scroll}
       contentContainerStyle={styles.content}
       showsVerticalScrollIndicator={false}
@@ -119,6 +124,7 @@ export function PracticeScreen({ onOpenRoute }: PracticeScreenProps = {}) {
               </Text>
 
               <Pressable
+                ref={tourTarget('practice-review')}
                 testID="practice-review-cta"
                 accessibilityRole="button"
                 accessibilityLabel={`${t('start')}: ${t('on-tap.label')}`}
@@ -158,6 +164,8 @@ export function PracticeScreen({ onOpenRoute }: PracticeScreenProps = {}) {
           return (
             <View
               key={card.key}
+              ref={card.key === 'phat-am' ? tourTarget('phat-am') : card.key === 'ghep-cau' ? tourTarget('ghep-cau') : undefined}
+              collapsable={false}
               style={[
                 styles.featureCard,
                 isEven ? styles.featureTopGreen : styles.featureTopRim,
