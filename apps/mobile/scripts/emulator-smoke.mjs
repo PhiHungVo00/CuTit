@@ -1231,6 +1231,35 @@ const checks = [
       });
     }
 
+    // Thông tin nhóm kiểu Messenger: màn chính rồi từng bảng từ dưới lên.
+    const openGroupInfo = async () => {
+      const group = fixtures[1];
+      if (group.status === 'rejected') throw group.reason;
+      await openInbox();
+      await tapLabel(groupName);
+      await tap('chat-group-info');
+      await element('group-info-screen');
+      await waitFor('danh sách thành viên', () => findLabel(ui(), peerName), 12_000);
+    };
+    await captureStep('54-thong-tin-nhom', openGroupInfo);
+    await captureStep('55-nhom-thanh-vien', async () => {
+      await openGroupInfo();
+      const row = await scrollToMatch('hàng thành viên bấm được', nodes => nodes.find(node =>
+        /(?:^|:id\/)group-member-(?!list)/.test(node['resource-id']) && node.clickable === 'true'));
+      await tapNode('mở bảng thành viên', row);
+      await element('group-sheet-member');
+    });
+    for (const [name, action, sheet] of [
+      ['56-nhom-bao-cao', 'group-action-report', 'group-sheet-report'],
+      ['57-nhom-roi', 'group-action-leave', 'group-sheet-leave'],
+    ]) {
+      await captureStep(name, async () => {
+        await openGroupInfo();
+        await tapNode(action, await scrollToId(action));
+        await element(sheet);
+      });
+    }
+
     await captureStep('60-to-chu', async () => {
       await openChapterLesson('Dấu thanh', 'Tập tô dấu thanh');
       await element('trace-board');
