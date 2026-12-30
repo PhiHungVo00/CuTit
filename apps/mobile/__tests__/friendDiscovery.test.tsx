@@ -7,6 +7,7 @@ const mockSocial = {
   listFriendSuggestions: jest.fn(),
   acceptFriendRequest: jest.fn(),
   declineFriendRequest: jest.fn(),
+  cancelFriendRequest: jest.fn(),
   inviteSuggestion: jest.fn(),
   dismissSuggestion: jest.fn(),
   updateSettings: jest.fn(),
@@ -15,6 +16,7 @@ const mockUserListeners = new Set<() => void>();
 
 jest.mock('react-native', () => ({
   Pressable: 'Pressable',
+  ScrollView: 'ScrollView',
   StyleSheet: { create: (styles: object) => styles },
   Text: 'Text',
   View: 'View',
@@ -45,8 +47,7 @@ jest.mock('../src/more/WebControls', () => ({
   SettingPaper: 'SettingPaper',
   SettingSwitchRow: 'SettingSwitchRow',
 }));
-jest.mock('../src/ui/CuIcon', () => ({ CuIcon: 'CuIcon' }));
-jest.mock('../src/friends/FriendParts', () => ({ AvatarCircle: 'AvatarCircle' }));
+jest.mock('../src/friends/FriendAvatar', () => ({ FriendAvatar: 'FriendAvatar' }));
 jest.mock('../src/friends/SocialRoutes', () => ({ get social() { return mockSocial; } }));
 
 import { GatewayRequestError } from '@vietlearning/api-client';
@@ -76,7 +77,8 @@ beforeEach(() => {
   mockSocial.getSocialMe.mockResolvedValue({ chatAvailable: true, ineligible: null });
   mockSocial.listFriendRequests.mockResolvedValue({ requests: [] });
   mockSocial.listFriendSuggestions.mockResolvedValue({ suggestions: [] });
-  mockSocial.acceptFriendRequest.mockResolvedValue(undefined);
+  mockSocial.acceptFriendRequest.mockResolvedValue({ id: 'quan-he' });
+  mockSocial.cancelFriendRequest.mockResolvedValue(undefined);
   mockSocial.declineFriendRequest.mockResolvedValue(undefined);
   mockSocial.inviteSuggestion.mockResolvedValue({ status: 'pending' });
   mockSocial.dismissSuggestion.mockResolvedValue(undefined);
@@ -90,19 +92,32 @@ afterEach(async () => {
 describe('Gợi ý kết bạn (app)', () => {
   it('nêu lý do như web, mời bằng một lần bấm, chạm hai lần chỉ gửi một', async () => {
     mockSocial.listFriendSuggestions.mockResolvedValue({
-      suggestions: [person(1, { sharedGroup: 'Nhóm sáu thanh' }), person(2, { mutualFriends: 1 }), person(3), person(4)],
+      suggestions: [person(1, { sharedGroup: 'Nhóm sáu thanh' }), person(2, { mutualFriends: 1 }), person(3, { mutualFriends: 3, mutualNames: ['Mai', 'Tú'] }), person(4), person(5), person(6)],
     });
     await show(<FriendDiscovery />);
     expect(text()).toContain('2 bạn chung · Cùng nhóm Nhóm sáu thanh');
     expect(text()).toContain('1 bạn chung');
-    expect(text()).not.toContain('Người 4');
-    const target = button('Mời Người 1');
+    expect(text()).toContain('Mai và 2 bạn chung khác');
+    expect(text()).not.toContain('Người 6');
+    const target = button('Thêm bạn Người 1');
     await act(async () => { target!.props.onPress(); target!.props.onPress(); });
     expect(mockSocial.inviteSuggestion).toHaveBeenCalledTimes(1);
     expect(mockSocial.inviteSuggestion).toHaveBeenCalledWith(person(1).id, expect.anything());
     expect(text()).toContain('Đã gửi lời mời');
     await press('Xem thêm (1)');
-    expect(text()).toContain('Người 4');
+    expect(text()).toContain('Người 6');
+  });
+
+  it('bấm nhầm thì hủy lời mời ngay; ảnh đọc theo mã gợi ý; tab Bạn bè là dải thẻ lướt ngang', async () => {
+    mockSocial.listFriendSuggestions.mockResolvedValue({ suggestions: [person(1)] });
+    mockSocial.inviteSuggestion.mockResolvedValue({ status: 'pending', requestId: 'loi-moi' });
+    await show(<FriendDiscovery only="suggestions" />);
+    expect(tree!.root.findAllByType('ScrollView' as never)).toHaveLength(1);
+    expect(tree!.root.findByType('FriendAvatar' as never).props).toMatchObject({ kind: 'suggestion', id: person(1).id });
+    await press('Thêm bạn Người 1');
+    await press('Hủy lời mời Người 1');
+    expect(mockSocial.cancelFriendRequest).toHaveBeenCalledWith('loi-moi', expect.anything());
+    expect(button('Thêm bạn Người 1')).toBeTruthy();
   });
 
   it('bỏ gợi ý thì hàng biến mất; gợi ý hết hạn thì bỏ hàng và nói ngắn', async () => {
@@ -111,20 +126,23 @@ describe('Gợi ý kết bạn (app)', () => {
     await show(<FriendDiscovery />);
     await press('Bỏ gợi ý Người 1');
     expect(text()).not.toContain('Người 1');
-    await press('Mời Người 2');
+    await press('Thêm bạn Người 2');
     expect(text()).not.toContain('Người 2');
     expect(text()).toContain('Mục này không còn nữa.');
   });
 
-  it('chấp nhận lời mời ngay tại hàng và báo danh sách bạn tải lại; từ chối thì hàng biến mất', async () => {
+  it('chấp nhận lời mời ngay tại hàng, báo danh sách bạn tải lại và nhắn tin được; xóa thì hàng biến mất', async () => {
     const changed = jest.fn();
+    const message = jest.fn();
     mockSocial.listFriendRequests.mockResolvedValue({ requests: [request('r1', 'Minh'), request('r2', 'Lan')] });
-    await show(<FriendDiscovery only="requests" onFriendsChanged={changed} />);
+    await show(<FriendDiscovery only="requests" onFriendsChanged={changed} onMessage={message} />);
     await press('Chấp nhận Minh');
     expect(mockSocial.acceptFriendRequest).toHaveBeenCalledWith('r1', expect.anything());
     expect(changed).toHaveBeenCalledTimes(1);
     expect(text()).toContain('Đã là bạn');
-    await press('Từ chối Lan');
+    await press('Nhắn tin Minh');
+    expect(message).toHaveBeenCalledWith('quan-he');
+    await press('Xóa Lan');
     expect(mockSocial.declineFriendRequest).toHaveBeenCalledWith('r2', expect.anything());
     expect(text()).not.toContain('Lan');
   });
@@ -149,13 +167,13 @@ describe('Gợi ý kết bạn (app)', () => {
     expect(text()).toContain('Minh');
   });
 
-  it('không có lời mời thì nói rõ ở màn Thêm bạn; vừa có bạn ở chỗ khác thì tải lại', async () => {
+  it('không có lời mời lẫn gợi ý thì chỉ cách khác ở màn Thêm bạn; vừa có bạn ở chỗ khác thì tải lại', async () => {
     mockSocial.listFriendRequests.mockResolvedValueOnce({ requests: [request('r1', 'Minh')] });
     await show(<FriendDiscovery revision={0} />);
     expect(text()).toContain('Minh');
     await act(async () => { tree!.update(<FriendDiscovery revision={1} />); });
     expect(text()).not.toContain('Minh');
-    expect(text()).toContain('Chưa có lời mời nào.');
+    expect(text()).toContain('Chưa có ai để gợi ý');
   });
 
   it('đổi tài khoản thì bỏ người cũ và tải lại', async () => {
