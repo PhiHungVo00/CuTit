@@ -121,7 +121,7 @@ export default function InviteCard({ invite, api, today, lead, onChanged, onAdde
         <h2 id="friend-invite-title" className="m-0">{t('title')}</h2>
         <p className="note m-0">{t('hint')}</p>
       </div>
-      <button type="button" className={lead ? 'cta block' : 'quiet block'} disabled={busy !== null} onClick={() => void share()}>
+      <button type="button" data-tour="friends-invite" className={lead ? 'cta block' : 'quiet block'} disabled={busy !== null} onClick={() => void share()}>
         <BusyLabel busy={busy === 'share'} label={t('share')} busyLabel={t('working')} />
       </button>
       {invite && (

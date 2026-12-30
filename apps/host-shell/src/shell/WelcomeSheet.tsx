@@ -38,7 +38,7 @@ const { useT } = defineMessages(
   }
 );
 const STEPS = ['learn', 'practice', 'progress'] as const;
-const loadTour = () => import('./LearnerSpotlight');
+const loadTour = () => import('./LearnerSpotlight').then(({ HomeTour }) => ({ default: HomeTour }));
 
 const blocker = [
   'dialog[open]:not(.learner-spotlight, [aria-labelledby="welcome-title"])',
@@ -73,9 +73,9 @@ export default function WelcomeSheet({ onClose, intro, online }: { onClose: () =
   const [showTour, setShowTour] = useState(intro !== 'welcome');
   const attempts = useLearner((s) => s.attempts.length > 0 || Object.keys(s.srs).length > 0);
   const lessons = useProgress((s) => s.lessonsDone > 0 || totalXp(s.xpByDay) > 0);
-  const returning = intro !== 'replay' && (attempts || lessons);
+  const returning = intro === 'welcome' && (attempts || lessons);
   const blocked = useIntroBlocked();
-  const { Component: Spotlight, failed } = useDeferredWidget(loadTour, showTour && !returning, online);
+  const { Component: Spotlight, failed } = useDeferredWidget(loadTour, showTour, online);
 
   useEffect(() => {
     if (intro === 'replay') {
@@ -87,8 +87,10 @@ export default function WelcomeSheet({ onClose, intro, online }: { onClose: () =
   useEffect(() => {
     if (returning) {
       markWelcomeSeen();
+      if (!tourSeen()) setShowTour(true);
+      else onClose();
     }
-    if (returning || failed) onClose();
+    if (failed) onClose();
   }, [returning, failed, onClose]);
 
   useLayoutEffect(() => {
@@ -98,8 +100,8 @@ export default function WelcomeSheet({ onClose, intro, online }: { onClose: () =
     return () => d?.close?.();
   }, [returning, showTour, blocked]);
 
-  if (returning) return null;
   if (showTour) return Spotlight && <Spotlight onClose={onClose} paused={blocked} />;
+  if (returning) return null;
 
   const tryAsGuest = () => {
     markWelcomeSeen();

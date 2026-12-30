@@ -77,6 +77,7 @@ test.describe('Màn Thi đua (/thi-dua)', () => {
       const page = await context.newPage();
       await page.goto('/huong-dan');
       await page.getByRole('searchbox', { name: 'Quick search' }).fill('compete');
+      await page.locator('.guide-inset summary').filter({ hasText: /^Compete with friends$/ }).click();
       const open = page.getByRole('link', { name: 'Open · Compete with friends', exact: true });
       await expect(open).toHaveAttribute('href', '/thi-dua');
       await open.click();
