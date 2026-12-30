@@ -214,6 +214,7 @@ test('kho nội dung: giữ tìm kiếm và bộ lọc khi trở về, có đíc
   await mockContent(page);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`http://localhost:${ADMIN_PORT}/`);
+  await page.getByRole('button', { name: 'Menu', exact: true }).click();
   await page.getByRole('button', { name: 'Kho nội dung', exact: true }).click();
   const kind = page.getByRole('combobox', { name: 'Loại nội dung', exact: true });
   const search = page.getByLabel('Tìm nội dung');
@@ -584,14 +585,24 @@ test('menu chủ app: chữ nằm trong từng nút, đủ vùng chạm và Tab 
   const eventsOn = process.env.VITE_PRIVATE_EVENTS_ENABLED === 'true';
   expect(count).toBe(eventsOn ? 16 : 15);
   const groupLabels = page.locator('#ops-nav .ops-nav-group-label');
+  const menuToggle = page.getByRole('button', { name: 'Menu', exact: true });
+  const ensureMenuOpen = async () => {
+    if (await menuToggle.isVisible() && (await menuToggle.getAttribute('aria-expanded')) === 'false') {
+      await menuToggle.click();
+    }
+  };
   for (const lang of ['vi', 'en']) {
-    if (lang === 'en') await page.getByRole('button', { name: 'English', exact: true }).click();
+    if (lang === 'en') {
+      await ensureMenuOpen();
+      await page.getByRole('button', { name: 'English', exact: true }).click();
+    }
     await expect(buttons.first()).toHaveAccessibleName(lang === 'vi' ? 'Kho nội dung' : 'Content library');
     await expect(groupLabels).toHaveText(lang === 'vi'
       ? ['Nội dung học', ...(eventsOn ? ['Sự kiện'] : []), 'Vận hành']
       : ['Learning content', ...(eventsOn ? ['Events'] : []), 'Operations']);
     for (const width of [320, 390, 520, 521, 1280]) {
       await page.setViewportSize({ width, height: 800 });
+      await ensureMenuOpen();
       const bad = await buttons.evaluateAll(async (nodes) => {
         await document.fonts.ready;
         return nodes.filter((button) => {
@@ -625,6 +636,8 @@ test('Chờ duyệt vào Kho nội dung với bộ lọc thật, không ghi, kh�
     if (/\/admin\/v1\/content\//.test(request.url()) && request.method() !== 'GET') writes.push(request.method());
   });
   await page.goto(`http://localhost:${ADMIN_PORT}/`);
+  const menuToggle = page.getByRole('button', { name: 'Menu', exact: true });
+  await menuToggle.click();
   const nav = page.getByRole('navigation');
   await expect(nav.getByRole('button', { name: 'Góp ý bài học' })).toHaveAttribute('aria-current', 'page');
   const shortcut = nav.getByRole('button', { name: 'Chờ duyệt', exact: true });
@@ -636,7 +649,6 @@ test('Chờ duyệt vào Kho nội dung với bộ lọc thật, không ghi, kh�
   });
   await shortcut.focus();
   await Promise.all([getsReview(), page.keyboard.press('Enter')]);
-  await expect(nav.getByRole('button', { name: 'Kho nội dung', exact: true })).toHaveAttribute('aria-current', 'page');
   await expect(status).toBeFocused();
   await expect(status).toHaveValue('in_review');
   await expect(page.getByRole('button', { name: /bí đỏ.*w803/ })).toBeVisible();
@@ -647,6 +659,8 @@ test('Chờ duyệt vào Kho nội dung với bộ lọc thật, không ghi, kh�
   const draft = page.getByLabel('Tiếng Việt', { exact: true });
   await draft.fill('cà tím đang soạn');
   await page.getByRole('searchbox', { name: 'Tìm nội dung' }).fill('không trùng');
+  await menuToggle.click();
+  await expect(nav.getByRole('button', { name: 'Kho nội dung', exact: true })).toHaveAttribute('aria-current', 'page');
   await Promise.all([getsReview(), shortcut.click()]);
   await expect(status).toBeFocused();
   await expect(status).toHaveValue('in_review');
