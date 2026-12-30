@@ -304,3 +304,18 @@ test('nhập ZIP tranh đã duyệt với tệp không đổi (cùng file): gi�
   assert.equal(newRow.reviewedBy, importer.userId);
   assert.equal(await blob.exists(altChangedJob.key), false);
 });
+
+test('người khác hỏi trạng thái không làm hết hạn lượt nhập ZIP của người tạo', async (t) => {
+  const { db, blob, importer, secondReviewer, call, previewZip } = await mediaImportContext(t);
+  const job = await previewZip(importer, [
+    { kind: 'media', doc: { altVi: 'Quả xanh', altEn: 'Blue fruit', imageFile: 'images/new.png' } },
+  ], [{ name: 'images/new.png', data: await makePng('#1e88e5') }]);
+  await db.update(schema.contentJobs).set({ updatedAt: new Date(0) }).where(eq(schema.contentJobs.id, job.jobId));
+
+  assert.equal((await call(secondReviewer, 'GET', job.path)).statusCode, 404);
+  assert.equal(await blob.exists(job.key), true);
+
+  const own = await call(importer, 'GET', job.path);
+  assert.equal(own.json().error, 'import_expired');
+  assert.equal(await blob.exists(job.key), false);
+});

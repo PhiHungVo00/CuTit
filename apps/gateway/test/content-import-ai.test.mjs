@@ -292,6 +292,10 @@ test('nhập AI: mã unit phải là từ riêng, không phân biệt hoa thư�
   assert.equal((await proposeContent(fakeLlm(output), 'bàiu1')).lessons.length, 0);
   assert.equal((await proposeContent(fakeLlm(output), 'u1bài')).lessons.length, 0);
   assert.equal((await proposeContent(fakeLlm(output), 'Unit 1: Giới thiệu')).lessons.length, 1);
+  // chữ "unit" chung chung hoặc số unit khác không đủ để giữ mã AI tự đặt
+  assert.equal((await proposeContent(fakeLlm(output), 'This unit is about fruit')).lessons.length, 0);
+  assert.equal((await proposeContent(fakeLlm(output), 'Unit 2: Trái cây')).lessons.length, 0);
+  assert.equal((await proposeContent(fakeLlm(output), 'Unit 10: Trái cây')).lessons.length, 0);
 });
 
 test('nhập AI: mã unit ở phần đầu tài liệu dài, bài học ở phần sau vẫn giữ', async () => {

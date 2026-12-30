@@ -1,7 +1,7 @@
 import { createWriteStream } from 'node:fs';
-import { mkdir, open, readdir, rename, rmdir, stat, unlink } from 'node:fs/promises';
+import { mkdir, open, readdir, realpath, rename, rmdir, stat, unlink } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
-import { dirname, join, resolve, sep } from 'node:path';
+import { dirname, join, relative, resolve, sep } from 'node:path';
 import { Transform, type Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { BLOB_CONTENT_TYPES, BlobKeyError, BlobTooLargeError, blobKeyExtension, type BlobStore } from './BlobStore.js';
@@ -34,6 +34,18 @@ export class FsBlobStore implements BlobStore {
     return abs;
   }
 
+  /** Đường đi dưới thư mục gốc không được qua liên kết tượng trưng. Chưa tồn tại => false. */
+  private async unlinked(abs: string): Promise<boolean> {
+    try {
+      const [real, root] = await Promise.all([realpath(abs), realpath(this.root)]);
+      return real === join(root, relative(this.root, abs));
+    } catch (err) {
+      const code = (err as NodeJS.ErrnoException).code;
+      if (code === 'ENOENT' || code === 'ENOTDIR' || code === 'ELOOP') return false;
+      throw err;
+    }
+  }
+
   async put(key: string, src: Readable, o: { contentType: string; maxBytes: number }): Promise<{ bytes: number }> {
     const dest = this.path(key);
     const tmpDir = join(this.root, '.tmp');
@@ -50,6 +62,7 @@ export class FsBlobStore implements BlobStore {
     try {
       await pipeline(src, limiter, createWriteStream(tmp, { flags: 'wx', mode: 0o600 }));
       await mkdir(dirname(dest), { recursive: true });
+      if (!(await this.unlinked(dirname(dest)))) throw new BlobKeyError(key);
       await rename(tmp, dest);
     } catch (err) {
       await unlink(tmp).catch(() => undefined);
@@ -62,6 +75,7 @@ export class FsBlobStore implements BlobStore {
 
   async get(key: string, range?: { start: number; end?: number }) {
     const abs = this.path(key);
+    if (!(await this.unlinked(abs))) return null;
     // Mở trước và lấy metadata từ cùng handle để luồng đọc không phải mở lại đường dẫn sau khi tệp bị xóa.
     const file = await open(abs, 'r').catch((err: NodeJS.ErrnoException) => {
       if (err.code === 'ENOENT' || err.code === 'EISDIR') return null;
@@ -83,7 +97,8 @@ export class FsBlobStore implements BlobStore {
   }
 
   async exists(key: string): Promise<boolean> {
-    return (await this.fileStat(this.path(key))) !== null;
+    const abs = this.path(key);
+    return (await this.unlinked(abs)) && (await this.fileStat(abs)) !== null;
   }
 
   private async fileStat(file: string) {
@@ -98,6 +113,7 @@ export class FsBlobStore implements BlobStore {
 
   async delete(key: string): Promise<void> {
     const abs = this.path(key);
+    if (!(await this.unlinked(dirname(abs)))) return;
     try {
       await unlink(abs);
     } catch (err) {

@@ -48,13 +48,14 @@ async function removeUnusedSources(db: Db, blob: BlobStore): Promise<void> {
 const SOURCE_FILE = /^content\/import\/[a-f0-9-]{36}\.(json|csv|xlsx|zip|docx|pdf|txt)$/;
 
 export async function expireZipPreviews(
-  db: Db, blob: BlobStore, now: Date, log?: FastifyBaseLogger, jobId?: string
+  db: Db, blob: BlobStore, now: Date, log?: FastifyBaseLogger, jobId?: string, createdBy?: string
 ): Promise<void> {
   const expired = await db.update(jobs).set({
     status: 'failed', error: 'import_expired', result: null, updatedAt: now,
   }).where(and(eq(jobs.kind, 'import'), eq(jobs.status, 'ready'), lt(jobs.updatedAt, new Date(now.getTime() - ZIP_PREVIEW_MS)),
     sql`${jobs.payload}->>'format' = 'zip' and ${jobs.result} ? 'assets'`,
-    jobId === undefined ? undefined : eq(jobs.id, jobId))).returning({ id: jobs.id });
+    jobId === undefined ? undefined : eq(jobs.id, jobId),
+    createdBy === undefined ? undefined : eq(jobs.createdBy, createdBy))).returning({ id: jobs.id });
   for (const { id } of expired) {
     await blob.delete(importBlobKey(id, 'zip')).catch(() => log?.warn({ jobId: id }, 'content import source cleanup failed'));
   }
