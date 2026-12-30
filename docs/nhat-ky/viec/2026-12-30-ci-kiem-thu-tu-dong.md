@@ -15,6 +15,6 @@ Phiên: Claude project-thread "CI kiểm thử tự động"; code do agy viết
 
 ## Chưa kiểm / còn thiếu
 - Job `flag-e2e` mới chỉ chạy được trên GitHub.
-- `app.json` còn 2 mục chưa có ca trình duyệt: thông báo đẩy/thông báo chung, màn giữ chỗ Bạn bè.
+- `app.json` còn 1 mục chưa phủ trên trình duyệt: thông báo đẩy (chỉ chạy trên app Android). Ca mới `phu-test-thong-bao-va-giu-cho.spec.ts` đã phủ biểu ngữ dịch vụ, thông báo một lần và màn giữ chỗ Bạn bè (28 đạt, 4 bỏ qua đúng điều kiện, cả bật và tắt chat).
 - Đối chiếu tính năng ↔ test một phần theo tên ca, chưa đọc hết nội dung.
 - App React Native (`apps/mobile`) chưa ở trên `main`, chưa nằm trong bảng phủ.
