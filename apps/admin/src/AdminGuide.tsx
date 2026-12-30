@@ -124,11 +124,26 @@ export function guideScope(info: AdminSessionInfo) {
   return JSON.stringify([info.userIdShort, [...new Set(info.roles)].sort()]);
 }
 
+function isInsideMenu(selector: string) {
+  const drawer = document.querySelector<HTMLElement>('#ops-rail-drawer');
+  const target = document.querySelector<HTMLElement>(selector);
+  return Boolean(drawer && target && drawer.contains(target));
+}
+
+function isHiddenInMenu(selector: string) {
+  const drawer = document.querySelector<HTMLElement>('#ops-rail-drawer');
+  if (!drawer || drawer.getClientRects().length > 0) return false;
+  const target = document.querySelector<HTMLElement>(selector);
+  return Boolean(target && drawer.contains(target));
+}
+
 /** Mục hướng dẫn nhận cùng danh sách đã lọc quyền với menu, không tự suy đoán quyền từ cờ lần đầu. */
-export function AdminGuide({ info, entries, current }: {
+export function AdminGuide({ info, entries, current, menuOpen = false, onMenuOpenChange }: {
   info: AdminSessionInfo;
   entries: readonly Entry[];
   current: Topic;
+  menuOpen?: boolean;
+  onMenuOpenChange?: (open: boolean) => void;
 }) {
   const { lang } = useI18n();
   const labels = copy[lang];
@@ -139,6 +154,7 @@ export function AdminGuide({ info, entries, current }: {
   const opener = useRef<HTMLButtonElement>(null);
   const storageKey = useRef<string>();
   const acknowledged = useRef(false);
+  const menuWasOpen = useRef(false);
 
   useEffect(() => {
     let active = true;
@@ -165,8 +181,15 @@ export function AdminGuide({ info, entries, current }: {
     try { if (storageKey.current) localStorage.setItem(storageKey.current, '1'); }
     catch { /* Chặn storage không cản trở việc dùng quản trị. */ }
   }
+  const canRevealTarget = (selector: string) => Boolean(onMenuOpenChange) && isHiddenInMenu(selector);
+  const revealForStep = (step: AdminStep) => {
+    if (!onMenuOpenChange) return;
+    if (isHiddenInMenu(step.target)) onMenuOpenChange(true);
+    else if (!menuWasOpen.current && !isInsideMenu(step.target)) onMenuOpenChange(false);
+  };
   function start() {
     acknowledge();
+    menuWasOpen.current = menuOpen;
     const contextualStep = contextual[current];
     const textFor = (id: Topic) => labels.topics[id] +
       (id === 'content' && canReviewContent(info.roles) ? ` ${labels.review}` : '') +
@@ -179,8 +202,11 @@ export function AdminGuide({ info, entries, current }: {
       ...entries.map(({ id, label }) => ({
         id: `nav-${id}`, target: `[data-admin-guide="nav-${id}"]`, title: label, text: textFor(id),
       })),
-    ].filter(step => findAdminTarget(step.target));
-    if (steps.length) setTour(steps);
+    ].filter(step => findAdminTarget(step.target) || canRevealTarget(step.target));
+    if (steps.length) {
+      revealForStep(steps[0]!);
+      setTour(steps);
+    }
   }
 
   return (
@@ -196,8 +222,9 @@ export function AdminGuide({ info, entries, current }: {
           </button>
         </>}
       </div>
-      {tour && <AdminSpotlight steps={tour} labels={labels} onExit={() => {
+      {tour && <AdminSpotlight steps={tour} labels={labels} canTarget={canRevealTarget} onBeforeStep={revealForStep} onExit={() => {
         setTour(undefined);
+        if (!menuWasOpen.current) onMenuOpenChange?.(false);
         requestAnimationFrame(() => opener.current?.focus({ preventScroll: true }));
       }} />}
     </aside>

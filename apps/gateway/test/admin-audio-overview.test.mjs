@@ -110,11 +110,16 @@ test('độ phủ hợp nhất hai nguồn và hàng chờ giữ quyền, cấm 
   assert.equal((await decide(editor.headers, candidate.id, 'approve')).statusCode, 403);
   assert.equal((await decide(author.headers, candidate.id, 'approve')).json().error, 'self_review');
   assert.equal((await decide(author.headers, returned.id, 'reject', { reason: 'Thử tự từ chối' })).json().error, 'self_review');
+  // Chủ app tự duyệt được bản chính mình tải lên.
+  const owner = await staff('audio.owner', 'owner');
+  const [mine] = await db.insert(schema.contentAudio).values({ ...row('Bản của chủ app.'), editedBy: owner.userId }).returning();
+  assert.equal((await queueFor(owner)).items.find(({ id }) => id === mine.id).canReview, true);
+  assert.equal((await decide(owner.headers, mine.id, 'approve')).statusCode, 200);
   assert.equal((await decide(reviewer.headers, candidate.id, 'approve')).statusCode, 200);
   assert.equal((await decide(reviewer.headers, returned.id, 'reject', { reason: 'Cần đọc lại' })).statusCode, 200);
   assert.deepEqual(await queueFor(reviewer), { items: [], nextOffset: null });
   const logs = (await db.select().from(schema.adminAuditLog)).filter(({ action }) => action.startsWith('content.audio_'));
-  assert.deepEqual(logs.map(({ action }) => action).sort(), ['content.audio_approve', 'content.audio_reject']);
+  assert.deepEqual(logs.map(({ action }) => action).sort(), ['content.audio_approve', 'content.audio_approve', 'content.audio_reject']);
 
   await db.insert(schema.contentAudio).values(Array.from({ length: 21 }, (_, index) => ({
     ...row(`Bản chờ ${index}`), createdAt: new Date(ctx.state.now + index),
