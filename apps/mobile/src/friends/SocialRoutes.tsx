@@ -3,6 +3,12 @@ import { AppState, Image, StyleSheet, Text, View, type ImageSourcePropType } fro
 import { GatewayRequestError } from '@vietlearning/api-client';
 import { createSocialRest } from '@vietlearning/api-client/social';
 import { HandleSchema } from '@vietlearning/contracts/api/account';
+import {
+  FRIEND_SEARCH_MAX_QUERY,
+  FRIEND_SEARCH_MIN,
+  SEARCH_DISABLED,
+  type FriendSearchResult,
+} from '@vietlearning/contracts/api/friend-search';
 import { DisplayNameSchema } from '@vietlearning/contracts/api/friends';
 import type { SocialMeSchema } from '@vietlearning/contracts/api/chat-social';
 import type { z } from 'zod';
@@ -16,6 +22,7 @@ import type { SubRouteProps } from '../more';
 import { theme } from '../theme';
 import { dayKey, friendsApi } from './friendsApi';
 import { FriendDiscovery, SuggestMeSwitch } from './FriendDiscovery';
+import { FindableByNameSwitch, SearchResults } from './FriendSearch';
 import { shareInvite } from './InviteCard';
 import { ConversationPage, InboxPage, CreateGroupPage, OpenDirectPage } from './SocialChat';
 
@@ -374,25 +381,41 @@ function Gate({
   );
 }
 
-/** 'https://…/moi/ABCD2345' | 'abcd-2345' => mã mời; còn lại là tên bạn bè (tên không bao giờ có gạch ngang hay '/') */
-function readInviteCode(typed: string): string | null {
-  const text = typed.trim();
-  const code = /\/moi\/([a-z0-9-]+)/i.exec(text)?.[1] ?? (/^[a-z0-9]{4}[-\s][a-z0-9]{4}$/i.test(text) ? text : null);
-  return code && code.replace(/[\s-]/g, '').toUpperCase();
+const SEARCH_DELAY_MS = 300;
+const asCode = (s: string) => s.replace(/[\s-]/g, '').toUpperCase();
+/** Chắc chắn là mã mời: link '/moi/…' hoặc 'abcd-2345' */
+function readCode(typed: string): string | null {
+  const s = typed.trim();
+  const code = /\/moi\/([a-z0-9-]+)/i.exec(s)?.[1] ?? (/^[a-z0-9]{4}-[a-z0-9]{4}$/i.test(s) ? s : null);
+  return code && asCode(code);
 }
+/** 'abcd 2345' có thể là mã mà cũng có thể là tên ("Minh Tuan"): vẫn tìm tên, không thấy ai mới mời dùng làm mã */
+const spacedCode = (typed: string) => (/^[a-z0-9]{4}\s[a-z0-9]{4}$/i.test(typed.trim()) ? asCode(typed.trim()) : null);
+const normalizeHandle = (s: string) => s.trim().replace(/^@/, '').toLowerCase();
 
 const errorCode = (error: unknown) => (error instanceof GatewayRequestError ? error.code : undefined);
+const isOfflineError = (error: unknown) =>
+  error instanceof GatewayRequestError && (error.kind === 'offline' || error.kind === 'timeout');
 
 function FindFriendPage({ onBack, open }: SocialProps) {
   const t = socialFullMessages.useT();
   const ts = settingsFullMessages.useT();
   const [typed, setTyped] = useState('');
+  const [searchOff, setSearchOff] = useState(false);
+  const [found, setFound] = useState<{ q: string; results: FriendSearchResult[] | null } | null>(null);
+  const seqRef = useRef(0);
   const [me, setMe] = useState<Me>();
   const [copied, setCopied] = useState(false);
   const [revision, setRevision] = useState(0);
-  const action = useSocialAction();
-  const link = useSocialAction();
+  const [busy, setBusy] = useState<'find' | 'link' | null>(null);
+  const [msg, setMsg] = useState<{ tone: 'info' | 'error'; text: string } | null>(null);
+  const [linkMsg, setLinkMsg] = useState<{ tone: 'info' | 'error'; text: string } | null>(null);
+  const runningRef = useRef(false);
+  const actionRef = useRef<AbortController | null>(null);
   const eyebrow = ts('friendsEyebrow').toUpperCase();
+
+  useEffect(() => () => actionRef.current?.abort(), []);
+
   useEffect(() => {
     // Chỉ để hiện tên bạn bè của mình và công tắc riêng tư; lỗi thì hai mục đó ẩn, màn vẫn dùng được
     const controller = new AbortController();
@@ -403,31 +426,64 @@ function FindFriendPage({ onBack, open }: SocialProps) {
     return () => controller.abort();
   }, []);
 
-  const joinByCode = async (code: string, signal: AbortSignal) => {
-    const friend = await friendsApi.accept(code, dayKey(), signal);
+  const code = readCode(typed);
+  const trimmed = typed.trim();
+  const canSearch = !searchOff && !code && trimmed.length >= FRIEND_SEARCH_MIN && trimmed.length <= FRIEND_SEARCH_MAX_QUERY;
+  const current = canSearch && found !== null && found.q === trimmed ? found : null;
+  const results = current?.results ?? null;
+  // Nút gửi: mã/link; gõ '@tên'; hoặc tìm không ra ai (hay tìm lỗi) mà chữ gõ có thể là @tên hay mã
+  const handleParsed = HandleSchema.safeParse(normalizeHandle(typed));
+  const sendable = spacedCode(typed) !== null || handleParsed.success;
+  const showSubmit = code !== null || searchOff || (sendable && (trimmed.startsWith('@') || (current !== null && !results?.length)));
+
+  useEffect(() => {
+    const mySeq = ++seqRef.current;
+    if (!canSearch) {
+      setFound(null);
+      return;
+    }
+    const stop = new AbortController();
+    const timer = setTimeout(() => {
+      social.searchPeople(trimmed, stop.signal).then(
+        r => {
+          if (!stop.signal.aborted && mySeq === seqRef.current) setFound({ q: trimmed, results: r.results });
+        },
+        e => {
+          if (stop.signal.aborted || mySeq !== seqRef.current) return;
+          if (e instanceof Error && e.name === 'AbortError') return;
+          // Chỉ tắt hẳn khi chủ app tắt hoặc Gateway cũ chưa có; mất mạng hay quá lượt thì lần gõ sau thử lại
+          const c = errorCode(e);
+          const status = (e as { status?: number } | null)?.status;
+          if (c === SEARCH_DISABLED || c === 'chat_disabled' || status === 404) setSearchOff(true);
+          setFound({ q: trimmed, results: null });
+        },
+      );
+    }, SEARCH_DELAY_MS);
+    return () => {
+      clearTimeout(timer);
+      stop.abort();
+    };
+  }, [trimmed, canSearch]);
+
+  const joinByCode = async (inviteCode: string, signal: AbortSignal) => {
+    const friend = await friendsApi.accept(inviteCode, dayKey(), signal);
     setRevision(n => n + 1);
     return t('invite.ok', { name: friend.displayName });
   };
   const add = async (signal: AbortSignal): Promise<string> => {
-    const code = readInviteCode(typed);
-    if (code) {
-      const msg = await joinByCode(code, signal);
-      setTyped('');
-      return msg;
-    }
-    const parsed = HandleSchema.safeParse(typed.trim().replace(/^@/, ''));
-    if (!parsed.success) return t('find.badHandle');
+    const inviteCode = readCode(typed) ?? spacedCode(typed);
+    if (inviteCode) return joinByCode(inviteCode, signal);
+    const handle = normalizeHandle(typed);
     try {
-      const { status } = await social.sendFriendRequest(parsed.data, signal);
+      const { status } = await social.sendFriendRequest(handle, signal);
       if (status === 'accepted') setRevision(n => n + 1);
-      setTyped('');
       return t(status === 'accepted' ? 'find.matched' : 'find.sent');
     } catch (error) {
       // Mã mời gõ liền không gạch trông y như một tên: không có ai tên vậy thì thử như mã
-      if (errorCode(error) !== 'handle_not_found' || !/^[a-z0-9]{8}$/.test(parsed.data)) throw error;
-      const msg = await joinByCode(parsed.data.toUpperCase(), signal).catch(second => Promise.reject(errorCode(second) === 'invite_invalid' ? error : second));
-      setTyped('');
-      return msg;
+      if (errorCode(error) !== 'handle_not_found' || !/^[a-z0-9]{8}$/.test(handle)) throw error;
+      return joinByCode(handle.toUpperCase(), signal).catch(second =>
+        Promise.reject(errorCode(second) === 'invite_invalid' ? error : second),
+      );
     }
   };
   const problem = (error: unknown): string => {
@@ -439,9 +495,55 @@ function FindFriendPage({ onBack, open }: SocialProps) {
       case 'self_invite': return t('invite.err.self_invite');
       case 'display_name_required': return t('invite.err.display_name_required');
     }
-    if (error instanceof GatewayRequestError && (error.kind === 'offline' || error.kind === 'timeout')) return t('offline');
-    return authErrorMessage(error);
+    return isOfflineError(error) ? t('offline') : t('find.err.other');
   };
+  const submit = async () => {
+    if (runningRef.current) return;
+    if (!readCode(typed) && !spacedCode(typed) && !handleParsed.success) {
+      setMsg({ tone: 'error', text: t('find.badHandle') });
+      return;
+    }
+    const operation = new AbortController();
+    actionRef.current = operation;
+    runningRef.current = true;
+    setBusy('find');
+    setMsg(null);
+    try {
+      const text = await add(operation.signal);
+      if (!operation.signal.aborted) {
+        setMsg({ tone: 'info', text });
+        setTyped('');
+      }
+    } catch (error) {
+      if (!operation.signal.aborted) setMsg({ tone: 'error', text: problem(error) });
+    } finally {
+      runningRef.current = false;
+      if (!operation.signal.aborted) setBusy(null);
+    }
+  };
+  const sendLink = async () => {
+    if (runningRef.current) return;
+    const operation = new AbortController();
+    actionRef.current = operation;
+    runningRef.current = true;
+    setBusy('link');
+    setLinkMsg(null);
+    try {
+      const { code: inviteCode } = (await friendsApi.list(dayKey(), operation.signal)).invite ?? await friendsApi.invite(operation.signal);
+      const result = await shareInvite(inviteCode, t('find.linkText'));
+      if (!operation.signal.aborted && result !== 'shared') {
+        setLinkMsg({ tone: 'info', text: t('find.linkManual', { code: inviteCode }) });
+      }
+    } catch (error) {
+      if (!operation.signal.aborted) {
+        setLinkMsg({ tone: 'error', text: isOfflineError(error) ? t('offline') : t('find.err.other') });
+      }
+    } finally {
+      runningRef.current = false;
+      if (!operation.signal.aborted) setBusy(null);
+    }
+  };
+  const chatAvailable = me ? me.chatAvailable !== false : true;
 
   return (
     <DetailPage
@@ -452,45 +554,69 @@ function FindFriendPage({ onBack, open }: SocialProps) {
       headerRight={<Image source={maiArt} style={styles.findHeaderArt} resizeMode="contain" accessible={false} />}
       onBack={onBack}
     >
-      <FriendDiscovery
-        revision={revision}
-        onMessage={me && me.chatAvailable !== false ? id => open(`/tin-nhan/ban-be/${id}`) : undefined}
-      />
       <SettingPaper>
-        <Text accessibilityRole="header" style={styles.findTitle}>{t('find.missing')}</Text>
         <Text style={styles.label}>{t('find.label')}</Text>
         <WebField
           testID="find-friend-input"
           accessibilityLabel={t('find.label')}
+          placeholder={t('find.placeholder')}
           autoCapitalize="none"
           autoCorrect={false}
           value={typed}
-          onChangeText={setTyped}
-          editable={!action.busy}
+          onChangeText={next => {
+            setTyped(next);
+            if (msg) setMsg(null);
+          }}
+          onSubmitEditing={() => {
+            if (showSubmit && busy === null && typed.trim()) void submit();
+          }}
+          editable={busy === null}
           maxLength={80}
         />
-        <Text style={styles.note}>{t('find.hint')}</Text>
-        <PrimaryButton
-          fullWidth
-          label={action.busy ? t('find.sending') : t('find.submit')}
-          disabled={action.busy || !typed.trim()}
-          onPress={() => void action.run(add, problem)}
-        />
-        {action.notice ? <Text accessibilityLiveRegion="polite" style={styles.notice}>{action.notice}</Text> : null}
+        {searchOff ? <Text testID="find-friend-hint" style={styles.note}>{t('find.hint')}</Text> : null}
+        {msg ? (
+          <Text
+            accessibilityRole={msg.tone === 'error' ? 'alert' : undefined}
+            accessibilityLiveRegion="polite"
+            style={msg.tone === 'error' ? styles.errorNotice : styles.notice}
+          >
+            {msg.text}
+          </Text>
+        ) : null}
+        {showSubmit ? (
+          <PrimaryButton
+            testID="find-friend-submit"
+            fullWidth
+            label={busy === 'find' ? t('find.sending') : t('find.submit')}
+            disabled={busy !== null || !typed.trim()}
+            onPress={() => void submit()}
+          />
+        ) : null}
+        {results !== null ? (
+          <SearchResults
+            query={trimmed}
+            results={results}
+            chat={chatAvailable}
+            onFriendsChanged={() => setRevision(n => n + 1)}
+            onMessage={id => open(`/tin-nhan/ban-be/${id}`)}
+          />
+        ) : null}
         <QuietButton
           fullWidth
-          disabled={link.busy}
-          label={link.busy ? t('find.sending') : t('find.link')}
-          onPress={() =>
-            void link.run(async signal => {
-              const { code } = (await friendsApi.list(dayKey(), signal)).invite ?? await friendsApi.invite(signal);
-              const result = await shareInvite(code, t('find.linkText'));
-              if (result !== 'shared') return t('find.linkManual', { code });
-            }, problem)
-          }
+          disabled={busy !== null}
+          label={busy === 'link' ? t('find.sending') : t('find.link')}
+          onPress={() => void sendLink()}
         />
         <Text style={styles.note}>{t('find.linkHint')}</Text>
-        {link.notice ? <Text accessibilityLiveRegion="polite" style={styles.notice}>{link.notice}</Text> : null}
+        {linkMsg ? (
+          <Text
+            accessibilityRole={linkMsg.tone === 'error' ? 'alert' : undefined}
+            accessibilityLiveRegion="polite"
+            style={linkMsg.tone === 'error' ? styles.errorNotice : styles.notice}
+          >
+            {linkMsg.text}
+          </Text>
+        ) : null}
         {me?.handle ? (
           <View style={styles.mineRow}>
             <Text selectable style={[styles.note, styles.mineText]}>{t('find.mine', { handle: me.handle })}</Text>
@@ -505,7 +631,12 @@ function FindFriendPage({ onBack, open }: SocialProps) {
           </View>
         ) : null}
       </SettingPaper>
+      <FriendDiscovery
+        revision={revision}
+        onMessage={me && me.chatAvailable !== false ? id => open(`/tin-nhan/ban-be/${id}`) : undefined}
+      />
       {me ? <SuggestMeSwitch initial={me.settings.suggestible} /> : null}
+      <FindableByNameSwitch />
     </DetailPage>
   );
 }
