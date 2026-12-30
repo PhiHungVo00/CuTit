@@ -1,3 +1,4 @@
+import '../chat/chatOwner.fixture';
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -26,7 +27,7 @@ vi.mock('@vietlearning/state/sync', () => ({
   enqueueSyncEvent: mocks.enqueue,
   CONSENT_VERSIONS: { live: '1', liveVideo: '1' },
 }));
-vi.mock('@vietlearning/api-client', () => ({ request: vi.fn(async () => ({ turns: { limit: 10, used: 0 } })) }));
+vi.mock('@vietlearning/api-client', async original => ({ ...(await original<typeof import('@vietlearning/api-client')>()), request: vi.fn(async () => ({ turns: { limit: 10, used: 0 } })) }));
 vi.mock('@vietlearning/native', async (importOriginal) => ({
   ...await importOriginal<typeof import('@vietlearning/native')>(),
   openPreview: mocks.openPreview,

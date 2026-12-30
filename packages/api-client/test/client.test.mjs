@@ -126,3 +126,41 @@ test('summarizeChat: POST /v1/chat/summarize, phản hồi kiểm theo contract 
   mockFetch(async () => new Response(JSON.stringify({ summary: 'x'.repeat(601) }), { status: 200 }));
   await assert.rejects(summarizeChat({ sessionId: '7d444840-9dc0-11d1-b245-5ffdce74fad2', history: [{ role: 'user', text: 'a' }], explanationLanguage: 'vi' }), (e) => e.kind === 'contract');
 });
+
+test('SSE explicit owner token stays bound over a 401 retry (the default token is never used)', async () => {
+  const Event = z.object({ type: z.literal('done') });
+  const headers = [], bodies = [], rejected = [];
+  mockFetch(async (_url, init) => {
+    headers.push(init.headers.Authorization);
+    bodies.push(JSON.parse(init.body));
+    return headers.length === 1
+      ? new Response('{"error":"unauthorized"}',{status:401})
+      : new Response('data: {"type":"done"}\n\n',{status:200});
+  });
+  const seen=[];
+  await streamEvents('/v1/chat/turn',{userText:'synthetic own context'},Event,e=>seen.push(e),undefined,async token=>{
+    rejected.push(token);
+    return token ? 'synthetic-owner-fresh' : 'synthetic-owner-initial';
+  });
+  assert.deepEqual(headers,['Bearer synthetic-owner-initial','Bearer synthetic-owner-fresh']);
+  assert.deepEqual(rejected,[undefined,'synthetic-owner-initial']);
+  assert.deepEqual(bodies,[{userText:'synthetic own context'},{userText:'synthetic own context'}]);
+  assert.deepEqual(seen,[{type:'done'}]);
+});
+
+test('SSE aborted after headers cancels the reader and delivers no later frame', async () => {
+  const Event=z.object({type:z.enum(['token','done'])});
+  const controller=new AbortController();
+  let cancelled=false;
+  const payload=new TextEncoder().encode('data: {"type":"token"}\n\ndata: {"type":"done"}\n\n');
+  mockFetch(async()=>new Response(new ReadableStream({
+    start(stream){stream.enqueue(payload);},
+    cancel(){cancelled=true;}
+  }),{status:200}));
+  const events=[];
+  await assert.rejects(streamEvents('/v1/chat/turn',{},Event,event=>{
+    events.push(event.type);controller.abort();
+  },controller.signal,async()=> 'synthetic-owner'),e=>e.name==='AbortError');
+  assert.deepEqual(events,['token']);
+  assert.equal(cancelled,true);
+});

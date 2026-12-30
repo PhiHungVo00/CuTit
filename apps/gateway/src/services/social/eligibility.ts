@@ -1,4 +1,4 @@
-import { and, eq, exists, gt, isNotNull, isNull, or } from 'drizzle-orm';
+import { and, eq, exists, gt, isNotNull, isNull, or, sql, type SQL } from 'drizzle-orm';
 import type { z } from 'zod';
 import { ChatErrorCode, type ChatIneligibleReasonSchema } from '@vietlearning/contracts/api';
 import { schema, type Db } from '../../db/client.js';
@@ -37,6 +37,22 @@ export function chatEligibilityFields(db: Db, now: Date) {
       or(isNull(restrictions.until), gt(restrictions.until, now))
     ))))!.mapWith(Boolean)
   };
+}
+
+/**
+ * Cùng luật với `classifyChatUser`, viết thành điều kiện SQL để lọc danh sách TRƯỚC khi cắt `limit` (gợi ý kết bạn).
+ * Đổi luật thì đổi cả hai; `friend-suggestions.test.mjs` so từng lý do.
+ */
+export function chatEligibleSql(userId: SQL, now: Date): SQL {
+  return sql`exists (
+    select 1 from users eu
+    join social_profiles ep on ep.user_id = eu.id and ep.handle is not null
+    where eu.id = ${userId} and not eu.is_guest and eu.delete_at is null and eu.locked_at is null
+      and not exists (
+        select 1 from chat_restrictions er
+        where er.user_id = eu.id and er.lifted_at is null and (er.until is null or er.until > ${now.toISOString()}::timestamptz)
+      )
+  )`;
 }
 
 export function classifyChatUser(u?: {

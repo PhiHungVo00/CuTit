@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { AdminRequestError, type AdminClient } from '@vietlearning/api-client/admin';
-import type { AdminMetrics } from '@vietlearning/contracts/api';
+import { AdminFeatureKeySchema, type AdminMetrics } from '@vietlearning/contracts/api';
 import { I18nProvider, useI18n } from '../i18n.js';
 import { MetricsPage } from './MetricsPage.js';
 
@@ -19,7 +19,7 @@ const sample = (over: Partial<AdminMetrics> = {}): AdminMetrics => ({
     { capability: 'mail', today: 4, last7d: 19, dailyLimit: null, todayPct: null },
     { capability: 'custom_cap', today: 2, last7d: 7, dailyLimit: null, todayPct: null }
   ],
-  social: { friendships: 25, messages7d: 140, calls7d: 8, relaySeconds7d: 320, openChatReports: 3, activeRestrictions: 1 },
+  social: { friendships: 25, activeChatGroups: 9, chatBlocks: 14, messages7d: 140, calls7d: 8, relaySeconds7d: 320, openChatReports: 3, activeRestrictions: 1 },
   openFeedback: 5,
   pushDevices: 21,
   storage: {
@@ -85,6 +85,34 @@ describe('MetricsPage', () => {
     expect(await screen.findByRole('alert')).toBeTruthy();
   });
 
+  it('bảng app đang dùng: tên app, phiên bản, số phiên; máy chủ cũ không gửi thì không hiện', async () => {
+    const appClients30d = [
+      { channel: 'apk', build: 1000078, sessions: 1200 },
+      { channel: 'rn', build: 2000001, sessions: 3 },
+      { channel: 'unknown', build: null, sessions: 9 }
+    ] satisfies AdminMetrics['appClients30d'];
+    renderPage(vi.fn().mockResolvedValue(sample({ appClients30d })));
+    const box = within(await screen.findByRole('region', { name: 'Người học đang dùng app nào' }));
+    const rows = box.getAllByRole('row').slice(1).map((r) => within(r).getAllByRole('cell').map((c) => c.textContent));
+    expect(rows[0]!.slice(1)).toEqual(['1.0.78', '1000078', '1.200']);
+    expect(rows[1]).toEqual(['App React Native', '2.0.1', '2000001', '3']);
+    expect(rows[2]).toEqual(['Chưa rõ', '—', '—', '9']);
+    expect(box.getByText(/phiên có từ trước/)).toBeTruthy();
+    cleanup();
+    renderPage(vi.fn().mockResolvedValue(sample({ appClients30d: [] })));
+    expect(await screen.findByText('Chưa có phiên nào trong 30 ngày qua.')).toBeTruthy();
+    cleanup();
+    renderPage(vi.fn().mockResolvedValue(sample()));
+    await screen.findByRole('region', { name: 'Dung lượng lưu trữ' });
+    expect(screen.queryByRole('region', { name: 'Người học đang dùng app nào' })).toBeNull();
+  });
+
+  it('mọi công tắc đều có tên đọc được, không lộ khóa kỹ thuật', async () => {
+    renderPage(vi.fn().mockResolvedValue(sample({ features: AdminFeatureKeySchema.options.map((key) => ({ key, on: true })) })));
+    await screen.findByText('Video trong cuộc gọi Cu Tít');
+    for (const key of AdminFeatureKeySchema.options) expect(screen.queryByText(key)).toBeNull();
+  });
+
   it('hiện trạng thái đang tải rồi hiển thị đủ các nhóm số liệu và nhãn năng lực', async () => {
     let resolve!: (value: AdminMetrics) => void;
     const metrics = vi.fn(() => new Promise<AdminMetrics>((r) => (resolve = r)));
@@ -129,6 +157,8 @@ describe('MetricsPage', () => {
     expect(content.getByText(/Đang chờ: 1/)).toBeTruthy();
 
     const social = within(screen.getByRole('region', { name: 'Bạn bè và chat' }));
+    expect(social.getByText('Nhóm chat đang hoạt động').nextElementSibling?.textContent).toBe('9');
+    expect(social.getByText('Lượt chặn hiện tại').nextElementSibling?.textContent).toBe('14');
     expect(social.getByText('25')).toBeTruthy();
     expect(social.getByText('140')).toBeTruthy();
     expect(social.getByText('3')).toBeTruthy();

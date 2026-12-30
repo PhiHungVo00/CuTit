@@ -1,4 +1,4 @@
-import { AVATAR_NO_CONTENT, AvatarContentTypeSchema, AvatarParamsSchema, AvatarPutBodySchema, DILIGENCE_AVATAR_PATH, DiligenceAvatarParamsSchema, FRIEND_AVATAR_PATH, ME_AVATAR_PATH, USER_AVATAR_PATH } from '@vietlearning/contracts/api/avatar';
+import { AVATAR_NO_CONTENT, AvatarContentTypeSchema, AvatarParamsSchema, AvatarPutBodySchema, DILIGENCE_AVATAR_PATH, DiligenceAvatarParamsSchema, FRIEND_AVATAR_PATH, ME_AVATAR_PATH, REQUEST_AVATAR_PATH, SUGGESTION_AVATAR_PATH, USER_AVATAR_PATH } from '@vietlearning/contracts/api/avatar';
 import { GatewayRequestError, send, type RequestTokenProvider } from './index.js';
 import { getAuthSession } from './session.js';
 
@@ -53,6 +53,10 @@ export async function avatarUrl(userId: string, signal?: AbortSignal): Promise<s
 export type FriendAvatarTarget =
   | { kind: 'own' }
   | { kind: 'friend'; id: string }
+  /** người đang mời mình, theo mã lời mời */
+  | { kind: 'request'; id: string }
+  /** người được gợi ý, theo mã gợi ý */
+  | { kind: 'suggestion'; id: string }
   | { kind: 'diligence'; id: string; side: 'self' | 'peer' };
 
 /** Luồng Bạn bè: tải qua quyền của cặp, không giữ cache avatar chung, phía gọi chịu trách nhiệm thu hồi blob URL. */
@@ -61,6 +65,12 @@ export async function friendAvatarUrl(target: FriendAvatarTarget, signal: AbortS
   if (target.kind === 'friend') {
     const p = AvatarParamsSchema.parse(target);
     path = FRIEND_AVATAR_PATH.replace(':id', p.id);
+  } else if (target.kind === 'request') {
+    path = REQUEST_AVATAR_PATH.replace(':id', AvatarParamsSchema.parse(target).id);
+  } else if (target.kind === 'suggestion') {
+    // Khớp FriendSuggestionIdSchema; không nhập schema đó vì sẽ tách thêm một chunk vào gói mở Tin nhắn
+    if (!/^[a-f0-9]{32}$/.test(target.id)) throw new GatewayRequestError('invalid-request', 'Mã gợi ý không hợp lệ');
+    path = SUGGESTION_AVATAR_PATH.replace(':id', target.id);
   } else if (target.kind === 'diligence') {
     const p = DiligenceAvatarParamsSchema.parse(target);
     path = DILIGENCE_AVATAR_PATH.replace(':id', p.id).replace(':side', p.side);

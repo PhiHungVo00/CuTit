@@ -222,15 +222,29 @@ test('declareAge: PUT /v1/me/age; năm sinh sai bị chặn, thông báo lỗi K
   assert.ok(seen[0].url.endsWith('/v1/me/age'));
 });
 
+const quest = {
+  id: mid(2), displayName: 'Mai', since: '2026-12-29T09:00:00.000Z',
+  quest: { weekStart: '2026-12-28', weekEnd: '2027-01-03', goalMinutes: 60, totalMinutes: 0, completed: false, streakWeeks: 0,
+    members: [{ displayName: 'An', minutes: 0, me: true }, { displayName: 'Mai', minutes: 0, me: false }] }
+};
+
+test('mã mời: tạo bằng POST không thân', async () => {
+  const invite = { code: 'ABCD-EF23', expiresAt: '2026-12-31T09:00:00.000Z' };
+  const { seen, rest } = boot(() => json(invite));
+  assert.deepEqual(await rest.createInvite(), invite);
+  assert.equal(`${seen[0].init.method} ${seen[0].url.replace('http://gw.test', '')}`, 'POST /v1/friends/invite');
+});
+
 test('handle / chặn / lời mời: đường dẫn và phương thức đúng; 204 không cần thân', async () => {
-  const { seen, rest } = boot((i) => (i === 0 ? json({ handle: 'be.cu' }) : noContent()));
+  const { seen, rest } = boot((i) => (i === 0 ? json({ handle: 'be.cu' }) : i === 3 ? json({ status: 'pending', requestId: mid(1) }) : i === 4 ? json(quest) : noContent()));
   assert.deepEqual(await rest.setHandle('Be.Cu'), { handle: 'be.cu' });
   assert.deepEqual(JSON.parse(seen[0].init.body), { handle: 'be.cu' });
   await rest.blockUser(U1);
   await rest.unblockUser(U1);
-  await rest.sendFriendRequest('be.cu');
-  await rest.acceptFriendRequest(mid(1));
+  assert.deepEqual(await rest.sendFriendRequest('be.cu'), { status: 'pending', requestId: mid(1) });
+  assert.equal((await rest.acceptFriendRequest(mid(1))).id, mid(2));
   await rest.declineFriendRequest(mid(1));
+  await rest.cancelFriendRequest(mid(1));
   assert.deepEqual(
     seen.slice(1).map((s) => `${s.init.method} ${s.url.replace('http://gw.test', '')}`),
     [
@@ -238,9 +252,26 @@ test('handle / chặn / lời mời: đường dẫn và phương thức đúng;
       `DELETE /v1/chat/blocks/${U1}`,
       'POST /v1/friends/requests',
       `POST /v1/friends/requests/${mid(1)}/accept`,
-      `POST /v1/friends/requests/${mid(1)}/decline`
+      `POST /v1/friends/requests/${mid(1)}/decline`,
+      `DELETE /v1/friends/requests/${mid(1)}`
     ]
   );
+});
+
+test('gợi ý kết bạn: đường dẫn và phương thức đúng, thân lạ bị chặn', async () => {
+  const id = 'a'.repeat(32);
+  const suggestions = [{ id, displayName: 'Mai', mutualFriends: 2, sharedGroup: null }];
+  const { seen, rest } = boot((i) => [json({ suggestions }), json({ status: 'accepted' }), json({ dismissed: true }), noContent(), json({ suggestions: [{ id: 'khong-dung-dang' }] })][i]);
+  assert.deepEqual(await rest.listFriendSuggestions(), { suggestions });
+  assert.deepEqual(await rest.inviteSuggestion(id), { status: 'accepted' });
+  await rest.dismissSuggestion(id);
+  await rest.setDisplayName('An');
+  await assert.rejects(rest.listFriendSuggestions());
+  assert.deepEqual(
+    seen.slice(0, 4).map((s) => `${s.init.method} ${s.url.replace('http://gw.test', '')}`),
+    ['GET /v1/friends/suggestions', `POST /v1/friends/suggestions/${id}/invite`, `DELETE /v1/friends/suggestions/${id}`, 'PUT /v1/friends/profile']
+  );
+  assert.deepEqual(JSON.parse(seen[3].init.body), { displayName: 'An' });
 });
 
 test('handle_not_found: mọi lỗi cùng một dạng, client không phân biệt', async () => {

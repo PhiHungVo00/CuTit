@@ -111,11 +111,12 @@ pnpm --filter @vietlearning/host-shell e2e
 
 ## 🧭 5. Phân việc theo model
 
-- **Ai viết code:** Claude điều phối và rà; giao diện giao agy CLI (Gemini Helium high), logic giao OpenCode (DeepSeek 1214 low) và agy CLI (Sonnet 5.5 medium). Lệnh và chi tiết: `docs/thiet-ke/QUY-TAC-CHU-DU-AN.md` (người dùng chốt 25/12/2026). Ngoại lệ **tới hết 31/12/2026**: Claude được viết code không đổi giao diện.
+- **Ai viết code:** Claude điều phối và rà; giao diện giao agy CLI (Gemini Helium high), logic giao OpenCode (DeepSeek 1214 low) và agy CLI (Sonnet 5.5 medium). Lệnh và chi tiết: `docs/thiet-ke/QUY-TAC-CHU-DU-AN.md` (người dùng chốt 25/12/2026). Ngoại lệ **tới hết 31/12/2026**: Claude được viết code không đổi giao diện. Từ 29/12/2026 Claude tiếp quản phát triển tới khi xong các phần dang dở (xem ghi chú trong tệp đó).
 - **Sonnet** điều phối, rà thường ngày (kể cả `kien-truc` rà PR đụng DB, auth, native). **Haiku** tìm/đọc, tóm tắt, việc máy móc. **Opus chỉ dùng cho bug kiến trúc khó** (người dùng chốt 25/12/2026), và một lượt `kien-truc` rà tổng trước khi phát hành (đăng nhập, dữ liệu người dùng, DB/migration, native Android, pháp lý).
 - **Agent** (model và effort ghi trong `.claude/agents/`): `kien-truc` (kiến trúc, bảo mật, DB, auth, lỗi khó, rà cuối), `lam-tinh-nang` (tính năng nhiều tệp), `sua-nho` (lỗi đã rõ, CI đỏ), `tai-lieu` (đọc code, tài liệu, ảnh). Agent viết code chỉ dùng khi Claude đang được phép viết.
 - Model rẻ làm 2 lần vẫn hỏng ⇒ chuyển lên model cao hơn. Việc đụng DB, auth, native Android hay pháp lý ⇒ `kien-truc` xem lại.
 - **Không gì vào `main`** nếu chưa qua skill `kiem-truoc-khi-gop` (rà bằng `/code-review`, `/security-review`, plugin và trợ năng ghi trong skill đó).
+- **Xanh mới gộp, đỏ thì tự sửa** (chủ dự án chốt 30/12/2026): `main` đã khóa, chỉ nhận PR có kiểm tra `verify` xanh (không đẩy thẳng). Phiên mở PR phải theo dõi CI của PR đó (bật Auto-fix trong app, hoặc đăng ký sự kiện PR) và tự sửa tới khi xanh; PR do Codex/agy mở thì phiên giao việc theo dõi. `main` đỏ sau khi gộp thì phiên vừa gộp sửa ngay.
 - **Hỏi trước** khi dùng dịch vụ có phí hoặc cần đăng nhập mới, `/code-review ultra`, hay sửa `.claude/settings.json`.
 - **Hook** (`.claude/settings.json`): chặn sửa migration đã phát hành; chặn commit `AGENTS.md` bị turbo tự sửa.
 

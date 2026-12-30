@@ -18,6 +18,8 @@ import { parseOr400, respond } from '../lib/validate.js';
 import { requireUserId } from '../pipeline/RequestPipeline.js';
 import { BlobTooLargeError } from '../services/blob/BlobStore.js';
 import { SNIFF_BYTES, extOf, sniffMedia } from '../services/feedback/fileSniff.js';
+import { appClientOf } from '../services/appVersion/updateGate.js';
+import { countWaitingProfileNotices } from '../services/account/profileNotices.js';
 import { countRecent, createFeedback, listMine, markRead, unreadCount, type NewFile } from '../services/feedback/repo.js';
 import { deleteKeysOrQueue } from '../services/feedback/purge.js';
 
@@ -194,7 +196,7 @@ export const feedbackRoutes: FastifyPluginAsync<RouteDeps> = async (server, { db
         }
         if (written.some((w) => w.bytes <= 0)) throw badType(); // tệp rỗng
 
-        await createFeedback(d, { id, userId, meta: meta.data, files: written, now, perDay: FEEDBACK_LIMITS.perDay });
+        await createFeedback(d, { id, userId, meta: meta.data, files: written, now, perDay: FEEDBACK_LIMITS.perDay, client: appClientOf(req) });
         return respond(FeedbackCreateResponseSchema, { id });
       } catch (err) {
         if (reply.getHeader('connection') !== 'close') discardRest(req);
@@ -213,7 +215,8 @@ export const feedbackRoutes: FastifyPluginAsync<RouteDeps> = async (server, { db
   // GET /v1/feedback/mine/unread-count — chấm đỏ
   server.get('/feedback/mine/unread-count', async (req) => {
     const userId = requireUserId(req);
-    return respond(UnreadCountSchema, { count: await unreadCount(await db.get(), userId) });
+    const d = await db.get();
+    return respond(UnreadCountSchema, { count: await unreadCount(d, userId), profile: await countWaitingProfileNotices(d, userId) });
   });
 
   // POST /v1/feedback/:id/read — của người khác hoặc không có => 404 như nhau (không lộ sự tồn tại)

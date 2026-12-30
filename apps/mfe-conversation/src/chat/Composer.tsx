@@ -1,30 +1,47 @@
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type Ref } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { Link } from 'react-router-dom';
 import { canOpenAppSettings, openAppSettings, capturePhoto } from '@vietlearning/native';
 import type { Remaining } from '@vietlearning/contracts/api';
 import { Button, Icon } from '@vietlearning/ui';
 import { useT } from '../i18n';
-import { MicIcon, SendIcon } from './icons';
+import { MicIcon, PlusIcon, SendIcon } from './icons';
 import type { ChatImage } from './useChatSession';
 import { MAX_VOICE_MS, useVoiceInput } from './useVoiceInput';
 
 /** Đếm ngược hiện từ giây thứ 10 của tin giọng nói (tối đa 15 giây) */
 export const COUNTDOWN_FROM_MS = 10_000;
 
-const round = 'chat-btn';
+export interface ComposerProps {
+  busy: boolean;
+  remaining?: Remaining;
+  placeholder: string;
+  ensureConsent: (cap: 'voice' | 'camera') => Promise<boolean>;
+  onSend: (text: string, opts?: { image?: ChatImage; kind?: 'text' | 'voice' | 'image' }) => void;
+  onCancel: () => void;
+  /** Nhãn nhóm menu "+" (Lối tắt trò chuyện / Chat shortcuts) */
+  menuLabel?: string;
+  /** Công cụ học từ trong ảnh (CameraStudyTool) */
+  photoStudy?: { label: string; open: () => void };
+  /** Đường dẫn màn nhập vai */
+  roleplayTo?: string;
+}
 
 /**
- * Ô soạn kiểu Messenger: ô chữ, nút chụp ảnh (capturePhoto), nút giữ để nói, gửi.
- * Chữ nghe được đưa vào ô để người học xem/sửa rồi mới gửi (STT có thể nghe nhầm).
+ * Ô soạn kiểu app nhắn tin: menu "+" gom tiện ích phụ (chụp ảnh, học từ trong ảnh, nhập vai),
+ * ô chữ, nút giữ để nói, nút gửi. Chữ nghe được đưa vào ô để người học xem/sửa rồi mới gửi.
  */
-export function Composer({ busy, remaining, placeholder, ensureConsent, onSend, onCancel, photoButton, photoStudy }: { busy: boolean; remaining?: Remaining; placeholder: string; ensureConsent: (cap: 'voice' | 'camera') => Promise<boolean>; onSend: (text: string, opts?: { image?: ChatImage; kind?: 'text' | 'voice' | 'image' }) => void; onCancel: () => void; photoButton?: Ref<HTMLButtonElement>; photoStudy?: { label: string; open: () => void } }) {
+export function Composer({ busy, remaining, placeholder, ensureConsent, onSend, onCancel, menuLabel, photoStudy, roleplayTo }: ComposerProps) {
   const t = useT();
   const [draft, setDraft] = useState('');
   const [note, setNote] = useState('');
   const [photoError, setPhotoError] = useState<string | null>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
   const fromVoice = useRef(false);
   /** ngón tay còn đang giữ nút micro (hoặc bàn phím đã bật); hộp đồng ý hiện giữa chừng thì phải giữ lại lần nữa */
   const holding = useRef(false);
   const inputRef = useRef<HTMLInputElement>(null);
+  const barRef = useRef<HTMLDivElement>(null);
+  const moreRef = useRef<HTMLButtonElement>(null);
   const voice = useVoiceInput(({ text }) => {
     fromVoice.current = true;
     setDraft((d) => (d.trim() ? `${d.trim()} ${text}` : text).slice(0, 500));
@@ -32,6 +49,27 @@ export function Composer({ busy, remaining, placeholder, ensureConsent, onSend, 
     inputRef.current?.focus();
   });
   const recording = voice.status === 'recording';
+
+  // Đóng menu "+" khi bấm ra ngoài hoặc nhấn Escape
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onDown = (e: PointerEvent) => {
+      if (!barRef.current?.contains(e.target as Node)) setMenuOpen(false);
+    };
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setMenuOpen(false);
+        moreRef.current?.focus();
+      }
+    };
+    document.addEventListener('pointerdown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('pointerdown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [menuOpen]);
 
   // Đếm ngược: bắt đầu hiện từ giây 10; tự dừng ở 15 s thì giải thích vì sao
   const startedAt = useRef(0);
@@ -57,6 +95,7 @@ export function Composer({ busy, remaining, placeholder, ensureConsent, onSend, 
 
   const startTalk = async () => {
     if (recording || busy || noSpeech) return;
+    setMenuOpen(false);
     if (!(await ensureConsent('voice'))) return;
     if (!holding.current) return;
     setNote('');
@@ -79,6 +118,7 @@ export function Composer({ busy, remaining, placeholder, ensureConsent, onSend, 
   };
 
   const takePhoto = async () => {
+    setMenuOpen(false);
     if (busy || noPhoto) return;
     if (!(await ensureConsent('camera'))) return;
     setPhotoError(null);
@@ -94,9 +134,17 @@ export function Composer({ busy, remaining, placeholder, ensureConsent, onSend, 
     }
   };
 
+  const openPhotoStudy = () => {
+    setMenuOpen(false);
+    // Trả focus về nút "+" trước khi mở dialog để đóng dialog không rơi focus.
+    moreRef.current?.focus();
+    photoStudy?.open();
+  };
+
   const submit = (e: FormEvent) => {
     e.preventDefault();
     if (!draft.trim() || busy) return;
+    setMenuOpen(false);
     onSend(draft, { kind: fromVoice.current ? 'voice' : 'text' });
     fromVoice.current = false;
     setDraft('');
@@ -104,65 +152,13 @@ export function Composer({ busy, remaining, placeholder, ensureConsent, onSend, 
   };
 
   return (
-    <div className="chat-bar">
-      <form onSubmit={submit}>
-        <button type="button" ref={photoButton} className={round} aria-label={t('takePhoto')} title={t('takePhoto')} disabled={busy || noPhoto} onClick={() => void takePhoto()}>
-          <Icon name="camera" size={22} />
-        </button>
-        <label htmlFor="ct-chat-input" className="sr-only">
-          {t('messageLabel')}
-        </label>
-        <input
-          ref={inputRef}
-          id="ct-chat-input"
-          lang="vi"
-          value={draft}
-          maxLength={500}
-          onChange={(e) => setDraft(e.target.value)}
-          placeholder={recording ? t('listening') : placeholder}
-          autoComplete="off"
-          enterKeyHint="send"
-        />
-        <button
-          type="button"
-          className={round}
-          aria-label={t('holdToTalk')}
-          title={t('holdToTalk')}
-          aria-pressed={recording}
-          disabled={busy || noSpeech}
-          onPointerDown={() => {
-            holding.current = true;
-            void startTalk();
-          }}
-          onPointerUp={stopTalk}
-          onPointerCancel={stopTalk}
-          onPointerLeave={stopTalk}
-          onKeyDown={onMicKey}
-          style={{ touchAction: 'none' }}
-        >
-          <MicIcon />
-        </button>
-        {busy ? (
-          <Button variant="secondary" onClick={onCancel}>
-            {t('stop')}
-          </Button>
-        ) : (
-          <button type="submit" className={`${round} go`} aria-label={t('send')} disabled={!draft.trim()}>
-            <SendIcon />
-          </button>
-        )}
-      </form>
-      {photoStudy && <button type="button" className="chat-photo-study" onClick={photoStudy.open}>{photoStudy.label}</button>}
+    <div ref={barRef} className="chat-bar">
       {recording && (
         <p role="status" className="warn">
           {secondsLeft !== null ? t('recordingCountdown', { n: secondsLeft }) : t('listening')}
         </p>
       )}
-      {voice.status === 'transcribing' && (
-        <p role="status">
-          {t('transcribing')}
-        </p>
-      )}
+      {voice.status === 'transcribing' && <p role="status">{t('transcribing')}</p>}
       {hitLimit && !recording && <p>{t('voiceLimitReached')}</p>}
       {note && !voice.error && voice.status === 'idle' && <p>{note}</p>}
       {noSpeech && <p>{t('noSpeechLeft')}</p>}
@@ -187,6 +183,82 @@ export function Composer({ busy, remaining, placeholder, ensureConsent, onSend, 
           )}
         </div>
       )}
+      {menuOpen && (
+        <div id="chat-more-menu" className="chat-menu" role="group" aria-label={menuLabel ?? t('moreActions')}>
+          <button type="button" className="chat-menu-item" disabled={busy || noPhoto} onClick={() => void takePhoto()}>
+            <Icon name="camera" size={20} />
+            <span>{t('takePhoto')}</span>
+          </button>
+          {photoStudy && (
+            <button type="button" className="chat-menu-item" onClick={openPhotoStudy}>
+              <Icon name="hoc" size={20} />
+              <span>{photoStudy.label}</span>
+            </button>
+          )}
+          {roleplayTo && (
+            <Link to={roleplayTo} className="chat-menu-item" onClick={() => setMenuOpen(false)}>
+              <Icon name="nhap-vai" size={20} />
+              <span>{t('roleplayLink')}</span>
+            </Link>
+          )}
+        </div>
+      )}
+      <form onSubmit={submit}>
+        <button
+          ref={moreRef}
+          type="button"
+          className="chat-btn plus"
+          aria-label={t('moreActions')}
+          title={t('moreActions')}
+          aria-expanded={menuOpen}
+          aria-controls="chat-more-menu"
+          onClick={() => setMenuOpen((v) => !v)}
+        >
+          <PlusIcon />
+        </button>
+        <label htmlFor="ct-chat-input" className="sr-only">
+          {t('messageLabel')}
+        </label>
+        <input
+          ref={inputRef}
+          id="ct-chat-input"
+          lang="vi"
+          value={draft}
+          maxLength={500}
+          onChange={(e) => setDraft(e.target.value)}
+          placeholder={recording ? t('listening') : placeholder}
+          autoComplete="off"
+          enterKeyHint="send"
+        />
+        <button
+          type="button"
+          className="chat-btn"
+          aria-label={t('holdToTalk')}
+          title={t('holdToTalk')}
+          aria-pressed={recording}
+          disabled={busy || noSpeech}
+          onPointerDown={() => {
+            holding.current = true;
+            void startTalk();
+          }}
+          onPointerUp={stopTalk}
+          onPointerCancel={stopTalk}
+          onPointerLeave={stopTalk}
+          onKeyDown={onMicKey}
+          style={{ touchAction: 'none' }}
+        >
+          <MicIcon />
+        </button>
+        {busy ? (
+          <Button variant="secondary" onClick={onCancel}>
+            {t('stop')}
+          </Button>
+        ) : (
+          <button type="submit" className="chat-btn go" aria-label={t('send')} disabled={!draft.trim()}>
+            <SendIcon />
+          </button>
+        )}
+      </form>
     </div>
   );
 }

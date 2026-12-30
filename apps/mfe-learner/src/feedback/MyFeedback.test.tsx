@@ -11,7 +11,7 @@ vi.mock('@vietlearning/api-client/feedback', () => ({
   submitFeedback: vi.fn(),
   listMyFeedback: (...a: unknown[]) => listMyFeedback(...a),
   markFeedbackRead: (id: string) => markFeedbackRead(id),
-  unreadFeedbackCount: () => unreadFeedbackCount()
+  unreadCounts: async () => ({ count: await unreadFeedbackCount(), profile: 0 })
 }));
 
 import { MyFeedback } from './MyFeedback';
@@ -31,10 +31,10 @@ const items = [
   },
   { id: B, kind: 'idea', body: 'Thêm chế độ tối cho ứng dụng', status: 'done', createdAt: '2026-11-18T10:00:00.000Z', unread: false, files: [], events: [{ at: '2026-11-19T10:00:00.000Z', status: 'done', message: 'Đã có trong bản 1.3!' }] }
 ];
-const show = () =>
+const show = (initialOpenId?: string) =>
   render(
     <MemoryRouter>
-      <MyFeedback />
+      <MyFeedback initialOpenId={initialOpenId} />
     </MemoryRouter>
   );
 
@@ -74,6 +74,14 @@ describe('MyFeedback', () => {
     listMyFeedback.mockResolvedValue({ items: [] });
     show();
     expect(await screen.findByText(/chưa gửi góp ý nào/i)).toBeTruthy();
+  });
+
+  it('mở đúng phản hồi từ màn Thông báo và đánh dấu đã đọc', async () => {
+    listMyFeedback.mockResolvedValue({ items: [items[1], items[0]] });
+    show(A);
+    expect(await screen.findByText(/mình đã thấy lỗi/)).toBeTruthy();
+    expect(screen.getAllByRole('button', { expanded: true })).toHaveLength(1);
+    expect(markFeedbackRead).toHaveBeenCalledExactlyOnceWith(A);
   });
 
   it('lỗi mạng: báo + nút Thử lại gọi lại', async () => {

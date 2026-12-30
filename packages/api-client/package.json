@@ -25,6 +25,10 @@
       "types": "./dist/session.d.ts",
       "default": "./dist/session.js"
     },
+    "./session-native": {
+      "types": "./dist/sessionNative.d.ts",
+      "default": "./dist/sessionNative.js"
+    },
     "./feedback": {
       "types": "./dist/feedback.d.ts",
       "default": "./dist/feedback.js"
@@ -40,6 +44,10 @@
     "./diligence": {
       "types": "./dist/diligence.d.ts",
       "default": "./dist/diligence.js"
+    },
+    "./profileNotices": {
+      "types": "./dist/profileNotices.d.ts",
+      "default": "./dist/profileNotices.js"
     },
     "./avatar": {
       "types": "./dist/avatar.d.ts",

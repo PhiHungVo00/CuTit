@@ -461,3 +461,84 @@ test('signOutKeepLocal: đăng xuất lỗi mạng thì không đổi gì', asyn
   assert.equal(p().xpByDay[TODAY], 10);
   engine.stop();
 });
+
+// ---------- đăng nhập mật khẩu vào tài khoản có sẵn (Gateway không cấp vé gộp) ----------
+
+/** Khách đã đồng bộ, rồi phiên chuyển sang tài khoản như sau `session.login` */
+async function guestThenLogin(srv, engine) {
+  await engine.flush({ pull: true });
+  p().addXp(30, NOW);
+  progressStore.setState({ lessonsDone: 2, freezes: 1 });
+  await engine.flush();
+}
+const withProgressState = (srv) => {
+  const states = { [ACC]: { lessonsDone: 30, freezes: 2, dailyGoal: 20 } };
+  const push = srv.push.bind(srv);
+  srv.states = states;
+  srv.push = async (events) => {
+    const res = await push(events);
+    for (const e of events) if (e.type === 'progress.set') states[srv.current] = { lessonsDone: e.lessonsDone, freezes: e.freezes, dailyGoal: e.dailyGoal };
+    return { ...res, snapshot: { ...res.snapshot, progressState: states[srv.current] ?? null } };
+  };
+  return srv;
+};
+
+test('newOwner: máy ít bài gộp vào tài khoản nhiều bài không làm tụt số bài, băng và mục tiêu của tài khoản', async () => {
+  const srv = withProgressState(fakeServer());
+  const engine = start(srv);
+  await guestThenLogin(srv, engine);
+  srv.current = ACC;
+  assert.equal(await engine.flush({ pull: true, newOwner: true }), true);
+  assert.deepEqual(srv.states[ACC], { lessonsDone: 30, freezes: 2, dailyGoal: 20 });
+  assert.equal(p().lessonsDone, 30);
+  assert.equal(srv.users[ACC].byDay[TODAY], 30);
+});
+
+test('newOwner: máy nhiều bài hơn thì tài khoản nhận số lớn hơn', async () => {
+  const srv = withProgressState(fakeServer());
+  srv.states[ACC].lessonsDone = 1;
+  const engine = start(srv);
+  await guestThenLogin(srv, engine);
+  srv.current = ACC;
+  await engine.flush({ pull: true, newOwner: true });
+  assert.equal(srv.states[ACC].lessonsDone, 2);
+});
+
+test('newOwner: hàng đợi của khách chưa kịp gửi không bị cộng XP hai lần vào tài khoản', async () => {
+  const srv = withProgressState(fakeServer());
+  const engine = start(srv);
+  await guestThenLogin(srv, engine);
+  srv.fail = 'offline';
+  p().addXp(20, NOW);
+  await engine.flush();
+  assert.ok(engine.status().pending > 0);
+  srv.fail = null;
+  srv.current = ACC;
+  await engine.flush({ pull: true, newOwner: true });
+  assert.equal(srv.users[ACC].byDay[TODAY], 50);
+  assert.equal(p().xpByDay[TODAY], 50);
+});
+
+test('newOwner: mất mạng ngay sau khi đăng nhập thì lần gửi sau vẫn hỏi chủ trước, kể cả khi mở lại app', async () => {
+  const srv = withProgressState(fakeServer());
+  const storage = memStorage();
+  const engine = start(srv, storage);
+  await guestThenLogin(srv, engine);
+  srv.fail = 'offline';
+  p().addXp(20, NOW);
+  srv.current = ACC;
+  assert.equal(await engine.flush({ pull: true, newOwner: true }), false);
+  engine.stop();
+  srv.fail = null;
+  await start(srv, storage).flush({ pull: true });
+  assert.equal(srv.users[ACC].byDay[TODAY], 50);
+  assert.equal(srv.states[ACC].lessonsDone, 30);
+});
+
+test('newOwner: khách nâng cấp thành tài khoản (cùng mã) không tải lại dữ liệu', async () => {
+  const srv = withProgressState(fakeServer());
+  const engine = start(srv);
+  await guestThenLogin(srv, engine);
+  await engine.flush({ pull: true, newOwner: true });
+  assert.equal(srv.users[GUEST].byDay[TODAY], 30);
+});

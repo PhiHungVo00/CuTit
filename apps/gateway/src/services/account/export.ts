@@ -29,7 +29,7 @@ export const EXPORTED: Readonly<Record<string, (db: Reader, me: string) => Promi
       .where(eq(s.identities.userId, me)),
   refresh_tokens: (d, me) =>
     d
-      .select({ createdAt: s.refreshTokens.createdAt, lastUsedAt: s.refreshTokens.lastUsedAt, expiresAt: s.refreshTokens.expiresAt, revokedAt: s.refreshTokens.revokedAt })
+      .select({ createdAt: s.refreshTokens.createdAt, lastUsedAt: s.refreshTokens.lastUsedAt, expiresAt: s.refreshTokens.expiresAt, revokedAt: s.refreshTokens.revokedAt, appChannel: s.refreshTokens.appChannel, appBuild: s.refreshTokens.appBuild })
       .from(s.refreshTokens)
       .where(eq(s.refreshTokens.userId, me))
       .orderBy(asc(s.refreshTokens.createdAt)),
@@ -68,6 +68,7 @@ export const EXPORTED: Readonly<Record<string, (db: Reader, me: string) => Promi
   ai_usage: (d, me) => d.select().from(s.aiUsage).where(eq(s.aiUsage.userId, me)),
   social_profiles: (d, me) => d.select().from(s.socialProfiles).where(eq(s.socialProfiles.userId, me)),
   profile_chibis: (d, me) => d.select().from(s.profileChibis).where(eq(s.profileChibis.userId, me)),
+  profile_notices: (d, me) => d.select().from(s.profileNotices).where(eq(s.profileNotices.userId, me)),
   friend_invites: (d, me) => d.select().from(s.friendInvites).where(eq(s.friendInvites.userId, me)),
   // Quan hệ với người khác: chỉ phần của mình, không id hay tên người kia
   friendships: (d, me) =>
@@ -82,6 +83,9 @@ export const EXPORTED: Readonly<Record<string, (db: Reader, me: string) => Promi
       .where(or(eq(s.friendRequests.fromUserId, me), eq(s.friendRequests.toUserId, me))),
   // Chỉ người MÌNH chặn; việc bị người khác chặn là dữ liệu của người đó
   user_blocks: (d, me) => d.select({ blockedAt: s.userBlocks.createdAt }).from(s.userBlocks).where(eq(s.userBlocks.blockerId, me)),
+  // Chỉ mốc thời gian mình bỏ gợi ý; không nêu người bị bỏ
+  friend_suggestion_dismissals: (d, me) =>
+    d.select({ dismissedAt: s.friendSuggestionDismissals.createdAt }).from(s.friendSuggestionDismissals).where(eq(s.friendSuggestionDismissals.userId, me)),
   conversations: (d, me) => d.select({ conversationId: s.conversations.id, kind: s.conversations.kind, createdAt: s.conversations.createdAt }).from(s.conversations).where(eq(s.conversations.createdBy, me)),
   conversation_members: (d, me) =>
     d
@@ -103,7 +107,10 @@ export const EXPORTED: Readonly<Record<string, (db: Reader, me: string) => Promi
       .where(eq(s.chatAttachments.uploaderId, me)),
   // Báo cáo do mình gửi. Báo cáo của người khác về mình không xuất (lộ người báo cáo).
   chat_reports: (d, me) =>
-    d.select({ reason: s.chatReports.reason, note: s.chatReports.note, status: s.chatReports.status, createdAt: s.chatReports.createdAt, resolvedAt: s.chatReports.resolvedAt }).from(s.chatReports).where(eq(s.chatReports.reporterId, me)),
+    d
+      .select({ targetType: s.chatReports.targetType, targetField: s.chatReports.targetField, reason: s.chatReports.reason, note: s.chatReports.note, status: s.chatReports.status, createdAt: s.chatReports.createdAt, resolvedAt: s.chatReports.resolvedAt })
+      .from(s.chatReports)
+      .where(eq(s.chatReports.reporterId, me)),
   chat_restrictions: (d, me) =>
     d.select({ kind: s.chatRestrictions.kind, until: s.chatRestrictions.until, createdAt: s.chatRestrictions.createdAt, liftedAt: s.chatRestrictions.liftedAt }).from(s.chatRestrictions).where(eq(s.chatRestrictions.userId, me)),
   calls: (d, me) =>

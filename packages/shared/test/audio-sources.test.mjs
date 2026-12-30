@@ -18,7 +18,8 @@ const WRAPPED = [
   'apps/mfe-knowledge/src/services/speechSynthesis.ts', // giọng Gateway
   'apps/mfe-social/src/media/voiceRecorder.ts', // ghi tin thoại (Dự án 4)
   'apps/mfe-social/src/call/ringtone.ts', // báo cuộc gọi đến ở tiền cảnh, giữ loa tới khi dừng
-  'apps/mfe-social/src/call/usePermissions.ts' // micro cuộc gọi bạn bè (Dự án 4, Task 15): holdCallAudio()
+  'apps/mfe-social/src/call/usePermissions.ts', // micro cuộc gọi bạn bè (Dự án 4, Task 15): holdCallAudio()
+  'apps/mobile/src/call/nativeMedia.ts' // micro cuộc gọi của app React Native (bản làm thử)
 ];
 
 // Hàm dự phòng đăng ký qua setSpeechFallback chạy dưới quyền giữ loa của speech.ts.

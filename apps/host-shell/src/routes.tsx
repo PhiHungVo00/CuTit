@@ -52,6 +52,7 @@ export const SCREENS: ScreenRoute[] = [
   screen('/ho-so/nhan-vat', () => import('./screens/ho-so/AvatarStudioRoute')),
   screen('/tro-giup', () => import('./screens/ho-so/HelpRoute')),
   screen('/huong-dan', () => import('./screens/ho-so/LearnerGuideRoute')),
+  screen('/thong-bao', () => import('./screens/thong-bao/NotificationsRoute')),
   screen('/bat-dau', () => import('./screens/ho-so/OnboardingRoute')),
   screen('/bai-hoc/:lessonId', () => import('./screens/hoc/LessonRoute')),
   screen('/kiem-tra/:unitId', () => import('./screens/hoc/TestOutRoute')),
@@ -63,6 +64,7 @@ export const SCREENS: ScreenRoute[] = [
   // Tiến độ chi tiết (M9: thống kê, ôn thẻ SM-2, 7 ngày, độ chính xác) — mở từ một dòng của tab Hồ sơ
   screen('/tien-do', () => import('./screens/ho-so/ProgressRoute')),
   screen('/ban-be', () => import('./screens/ban-be/FriendsRoute')),
+  screen('/thi-dua', () => import('./screens/ban-be/CompeteRoute')),
   // Dự án 4 (mfe-social), nạp lười, KHÔNG vào gói đầu. Một chunk SocialRoute cho /tin-nhan, /tin-nhan/:id, /ban-be/tim, /moi, /moi/:code;
   // /goi/:callId = màn gọi bạn bè: cùng cổng SocialRoute, nhưng mã gọi (WebRTC) là chunk lười RIÊNG do SocialRoute nạp khi cần (Task 15).
   screen('/tin-nhan/*', loadSocial),

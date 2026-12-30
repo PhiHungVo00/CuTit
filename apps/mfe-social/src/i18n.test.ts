@@ -22,10 +22,18 @@ describe('Chuỗi vi + en', () => {
     expect(en.sort()).toEqual([...vi].sort());
   });
 
+  // Chuỗi nằm riêng trong chunk lười của từng màn cũng phải đủ hai thứ tiếng
+  it.each(['src/friends/i18n.ts', 'src/friends/discoveryI18n.ts', 'src/chat/openDirectI18n.ts'])('%s: đủ khóa vi và en, không trùng', (file) => {
+    const [vi, en] = blocks(readFileSync(file, 'utf8')).map(keys);
+    expect(vi!.length).toBeGreaterThan(1);
+    expect(new Set(vi).size).toBe(vi!.length);
+    expect(en!.sort()).toEqual([...vi!].sort());
+  });
+
   it('tiếng Anh khác tiếng Việt ở các chuỗi chính và có đủ biến {name}/{n}', () => {
     for (const lang of ['vi', 'en'] as const) {
       learnerStore.getState().setPreferences({ uiLanguage: lang });
-      for (const k of ['list.title', 'chat.send', 'retry', 'safety.report', 'find.submit'] as const) expect(tMsg(k).length).toBeGreaterThan(1);
+      for (const k of ['list.title', 'chat.send', 'retry', 'safety.report', 'find.title'] as const) expect(tMsg(k).length).toBeGreaterThan(1);
       expect(tMsg('safety.blockConfirm', { name: 'Minh' })).toContain('Minh');
       expect(tMsg('list.unread', { n: 3 })).toContain('3');
     }
