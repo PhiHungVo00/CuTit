@@ -26,10 +26,15 @@ async function api(method, path, token, body) {
   if (response.status !== 204) return response.json();
 }
 
-const browser = await chromium.launch({ channel: 'chrome' });
 // Pixel 7 trên máy ảo: 1080×2400 ở 420 dpi, bỏ thanh trạng thái và thanh hệ thống.
+// AVD cục bộ có thể dành vùng an toàn khác CI. Đo vùng còn lại theo dp trước khi chụp.
+const viewportHeight = Number(process.env.SHOT_VIEWPORT_HEIGHT ?? 866);
+if (!Number.isSafeInteger(viewportHeight) || viewportHeight <= 0) {
+  throw new Error('SHOT_VIEWPORT_HEIGHT phải là số nguyên dương');
+}
+const browser = await chromium.launch({ channel: 'chrome' });
 const contextOptions = {
-  baseURL: ORIGIN, locale: 'vi-VN', viewport: { width: 411, height: 866 }, deviceScaleFactor: 2,
+  baseURL: ORIGIN, locale: 'vi-VN', viewport: { width: 411, height: viewportHeight }, deviceScaleFactor: 2,
   isMobile: true, hasTouch: true, colorScheme: 'light', reducedMotion: 'reduce',
 };
 
@@ -166,7 +171,7 @@ await step('43-nhap-vai-phien', page, async () => {
 });
 await step('44-goi-cu-tit', page, async () => {
   await page.goto('/hoi-thoai');
-  await page.getByRole('button', { name: 'Gọi thoại', exact: true }).first().click({ timeout: 6_000 });
+  await page.getByRole('button', { name: 'Gọi thường', exact: true }).first().click({ timeout: 6_000 });
 }, { scroll: false });
 await step('44b-goi-man-cho', page, async () => {
   await page.getByRole('button', { name: 'Đã hiểu, tiếp tục' }).click();
