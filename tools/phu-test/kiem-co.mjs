@@ -44,9 +44,10 @@ export function splitJobs(text) {
   return Object.fromEntries(Object.entries(jobs).map(([id, ls]) => [id, ls.join('\n')]));
 }
 
-/** Job e2e = có chạy Playwright hoặc tên/lệnh e2e. */
+/** Job e2e = có lệnh chạy Playwright / script e2e. */
 export function isE2eJob(id, body) {
-  return /playwright|e2e/i.test(`${id}\n${body}`);
+  // Đòi lệnh chạy thật, không chỉ chữ "e2e" trong tên bước.
+  return /playwright test|\brun e2e\b|\} e2e\b|\) e2e\b|run_e2e/i.test(body);
 }
 
 /** Cờ phát hành (đang 'true' trong phat-hanh.yml). */

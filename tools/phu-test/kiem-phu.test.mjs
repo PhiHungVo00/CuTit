@@ -20,7 +20,7 @@ const BASE = {
   'apps/gateway/src/routes/chat.test.ts': '',
   'apps/gateway/test/chat.test.mjs': '',
   'apps/admin/src/users/UsersPage.tsx': '',
-  'apps/admin/src/users/helper.tsx': '',
+  'apps/admin/src/users/helper.ts': '',
   'apps/host-shell/src/screens/ho-so/HoSo.tsx': '',
   'apps/host-shell/src/screens/ho-so/HoSo.test.tsx': '',
   'apps/mfe-path/src/screens/Map.tsx': '',
@@ -103,4 +103,17 @@ test('run: thiếu tệp khai báo ⇒ đỏ; đủ ⇒ xanh', () => {
   assert.match(missing.lines.join('\n'), /Thiếu tệp khai báo/);
   const full = run(repo({ ...BASE, 'tools/phu-test/app.json': APP, 'tools/phu-test/quan-tri-may-chu.json': ADMIN }));
   assert.equal(full.ok, true, full.lines.join('\n'));
+});
+
+test('component ngoài screens/: thiếu test cạnh tệp thì phải khai báo', () => {
+  const root = repo({
+    ...BASE,
+    'apps/mfe-social/src/stories/Story.tsx': '',
+    'apps/mfe-social/src/stories/Card.tsx': '',
+    'apps/mfe-social/src/stories/Card.test.tsx': '',
+  });
+  const r = kiemPhu(root, data());
+  assert.equal(r.ok, false);
+  assert.ok(r.errors.some((e) => e.includes('stories/Story.tsx')));
+  assert.ok(!r.errors.some((e) => e.includes('stories/Card.tsx')));
 });
