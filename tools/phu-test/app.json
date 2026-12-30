@@ -41,6 +41,7 @@
     {"id":"goi-ban-be","source":"apps/host-shell/src/screens/ban-be/FriendCallRoute.tsx","tests":["apps/host-shell/e2e/ban-be-goi.spec.ts","apps/host-shell/e2e/ban-be-goi-nguoi.spec.ts","apps/host-shell/e2e/ban-be-chuan-bi-goi.spec.ts","apps/host-shell/e2e/goi-video.spec.ts"]},
     {"id":"duong-cu-chuyen-huong","source":"apps/host-shell/src/screens/chung/LegacyRedirects.tsx","tests":["apps/host-shell/e2e/dieu-huong.spec.ts"]},
     {"id":"thong-bao-day-va-thong-bao-chung","source":"apps/host-shell/src/screens/chung/AnnouncementPrompt.tsx","tests":[],"thieu":"Chỉ chạy trên app native Android (account/bootstrap.ts chỉ gọi startPushWiring khi isNativeApp=true; cần Capacitor Android, plugin PushSupport và FCM), nên Playwright web không thể hiện AnnouncementPrompt/PushPrompt. Đã kiểm ServiceBanner, NoticeBanner và khe ẩn trên web ở apps/host-shell/e2e/phu-test-thong-bao-va-giu-cho.spec.ts."},
+    {"id":"nguoi-da-chan","source":"apps/gateway/src/routes/blocks.ts","tests":["apps/gateway/test/blocks.test.mjs","apps/host-shell/e2e/ban-be-da-chan.spec.ts"]},
     {"id":"thi-dua","source":"apps/host-shell/src/screens/ban-be/CompeteRoute.tsx","route":"/thi-dua","tests":["apps/host-shell/e2e/thi-dua.spec.ts"]},
     {"id":"thong-bao","source":"apps/host-shell/src/screens/thong-bao/NotificationsRoute.tsx","route":"/thong-bao","tests":["apps/host-shell/e2e/thong-bao.spec.ts"]},
     {"id":"chuong-thong-bao","source":"apps/host-shell/src/screens/thong-bao/NotificationCount.tsx","tests":["apps/host-shell/e2e/thong-bao.spec.ts"]},
