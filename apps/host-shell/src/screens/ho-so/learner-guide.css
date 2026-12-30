@@ -1,2 +1,26 @@
-.learner-guide .workspace>.panel{animation:none}
-html[data-reduced-motion='true'] .learner-guide .cta{transition:none;transform:none}
+[data-reduced-motion] #guide-start {
+  transform: none;
+}
+
+#guide-search {
+  border-color: var(--muted);
+  border-radius: var(--r-ctl);
+  background: var(--card);
+}
+
+.guide-rule {
+  border-color: var(--line);
+}
+
+.guide-inset {
+  padding-inline-start: 12px;
+}
+
+.guide-inset h2 {
+  font-size: 1.125rem;
+}
+
+.guide-inset ol {
+  padding-inline-start: 1.4em;
+  list-style: decimal;
+}

@@ -1,6 +1,6 @@
 import './chatOwner.fixture';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { learnerStore } from '@vietlearning/state';
 
@@ -101,21 +101,25 @@ describe('ChatScreen', () => {
   });
 
   it.each([
-    { name: 'Chụp ảnh gửi Cu Tít', press: fireEvent.click },
-    { name: 'Giữ để nói', press: (button: HTMLElement) => {
+    { name: 'Chụp ảnh gửi Cu Tít', openMenu: true, press: fireEvent.click },
+    { name: 'Giữ để nói', openMenu: false, press: (button: HTMLElement) => {
       fireEvent.pointerDown(button);
       fireEvent.pointerUp(button);
     } }
-  ])('$name ⇒ hỏi lại người đã đồng ý bản 2 đúng một lần', async ({ name, press }) => {
+  ])('$name ⇒ hỏi lại người đã đồng ý bản 2 đúng một lần', async ({ name, openMenu, press }) => {
     learnerStore.setState({ consents: { voice: true, camera: true, 'aiProviders.v2': true } });
     show();
-    const button = await screen.findByRole('button', { name });
+    await screen.findByLabelText('Tin nhắn');
+    const getButton = () => {
+      if (openMenu) fireEvent.click(screen.getByRole('button', { name: 'Thêm tiện ích' }));
+      return screen.getByRole('button', { name });
+    };
 
-    press(button);
-    agree(screen.getByRole('dialog', aiDialog));
+    press(getButton());
+    agree(await screen.findByRole('dialog', aiDialog));
     expect(learnerStore.getState().consents['aiProviders.v3']).toBe(true);
 
-    press(button);
+    press(getButton());
     expect(screen.queryByRole('dialog', aiDialog)).toBeNull();
   });
 
@@ -131,7 +135,7 @@ describe('ChatScreen', () => {
     );
 
     fireEvent.click(await screen.findByRole('button', { name: 'Gọi thường' }));
-    agree(screen.getByRole('dialog', aiDialog));
+    agree(await screen.findByRole('dialog', aiDialog));
     expect(learnerStore.getState().consents).toMatchObject({ voice: true, 'aiProviders.v3': true });
 
     fireEvent.click(await screen.findByRole('button', { name: 'Bắt đầu gọi' }));
@@ -147,16 +151,82 @@ describe('ChatScreen', () => {
     try {
       learnerStore.setState({ consents: { voice: true, camera: true, 'aiProviders.v2': true } });
       show();
-      const button = await screen.findByRole('button', { name: 'Chụp ảnh gửi Cu Tít' });
+      await screen.findByLabelText('Tin nhắn');
+      const getButton = () => {
+        fireEvent.click(screen.getByRole('button', { name: 'Thêm tiện ích' }));
+        return screen.getByRole('button', { name: 'Chụp ảnh gửi Cu Tít' });
+      };
       expect(loadFailure).toHaveBeenCalledTimes(1);
-      fireEvent.click(button);
-      agree(screen.getByRole('dialog', aiDialog));
+      fireEvent.click(getButton());
+      agree(await screen.findByRole('dialog', aiDialog));
       expect(learnerStore.getState().consents['aiProviders.v3']).toBe(true);
 
-      fireEvent.click(button);
+      fireEvent.click(getButton());
       expect(screen.queryByRole('dialog', aiDialog)).toBeNull();
     } finally {
       vi.doUnmock('@vietlearning/state/chat-history');
+    }
+  });
+
+  it('gắn <CuSprite /> trong .cu-screen để biểu tượng cờ chuỗi hiển thị được', async () => {
+    const { container } = show();
+    await screen.findByLabelText('Tin nhắn');
+    expect(container.querySelector('.cu-screen.fill symbol#cu-flag')).toBeTruthy();
+  });
+
+  it('visualViewport: bỏ qua khi zoom hoặc chưa focus ô nhập; trừ phần thanh tab dưới khung chat', async () => {
+    const listeners = new Map<string, Set<() => void>>();
+    const vv = {
+      height: 844,
+      offsetTop: 0,
+      scale: 1,
+      addEventListener: (ev: string, fn: () => void) => {
+        if (!listeners.has(ev)) listeners.set(ev, new Set());
+        listeners.get(ev)!.add(fn);
+      },
+      removeEventListener: (ev: string, fn: () => void) => {
+        listeners.get(ev)?.delete(fn);
+      }
+    };
+    const fire = (ev: string) => act(() => { listeners.get(ev)?.forEach((fn) => fn()); });
+    const origVv = Object.getOwnPropertyDescriptor(window, 'visualViewport');
+    const origH = window.innerHeight;
+    Object.defineProperty(window, 'visualViewport', { configurable: true, value: vv });
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: 844 });
+    try {
+      const { container } = show();
+      const input = await screen.findByLabelText('Tin nhắn');
+      const frame = container.querySelector('.cu-screen.fill') as HTMLDivElement;
+      vi.spyOn(frame, 'getBoundingClientRect').mockReturnValue({
+        top: 44, bottom: 780, left: 0, right: 390, width: 390, height: 736, x: 0, y: 44, toJSON: () => ({})
+      });
+
+      // Chưa focus ô nhập => không đệm đáy
+      vv.height = 544;
+      fire('resize');
+      expect(frame.style.paddingBottom).toBe('');
+
+      // Focus ô nhập, bàn phím mở (gap 300, tab bar 64) => đệm 236px
+      act(() => { input.focus(); });
+      expect(frame.style.paddingBottom).toBe('236px');
+
+      // Phóng to (scale > 1) => không coi là bàn phím
+      vv.scale = 1.5;
+      fire('resize');
+      expect(frame.style.paddingBottom).toBe('');
+
+      // Trở về scale 1 => tính lại đệm đáy
+      vv.scale = 1;
+      fire('resize');
+      expect(frame.style.paddingBottom).toBe('236px');
+
+      // Rời focus khỏi ô nhập => bỏ đệm đáy
+      act(() => { input.blur(); });
+      expect(frame.style.paddingBottom).toBe('');
+    } finally {
+      Object.defineProperty(window, 'innerHeight', { configurable: true, value: origH });
+      if (origVv) Object.defineProperty(window, 'visualViewport', origVv);
+      else delete (window as { visualViewport?: unknown }).visualViewport;
     }
   });
 });

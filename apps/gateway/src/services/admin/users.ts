@@ -5,6 +5,7 @@ import { schema, type Db } from '../../db/client.js';
 import { encodeCursor } from '../../lib/cursor.js';
 import { respond } from '../../lib/validate.js';
 import { adminProfileNotices } from '../account/profileNotices.js';
+import { USERNAME_RESERVE_MS } from '../auth/lifecycle.js';
 import { getActiveRestriction } from '../chat/restrictions.js';
 import type { Tx } from './audit.js';
 
@@ -188,5 +189,28 @@ export async function resetDisplayName(tx: Tx, id: string, now: Date): Promise<L
   const next = p.handle ?? 'Người học';
   if (p.displayName === next) return 'unchanged';
   await tx.update(socialProfiles).set({ displayName: next, updatedAt: now }).where(eq(socialProfiles.userId, id));
+  return 'changed';
+}
+
+/** Bỏ tên bạn bè, giữ chỗ tên cũ trong 30 ngày (reserved_usernames) và xóa thời điểm đổi để người học đặt tên mới ngay. */
+export async function resetHandle(tx: Tx, id: string, now: Date): Promise<LockChange> {
+  const [p] = await tx
+    .select({ handle: socialProfiles.handle })
+    .from(socialProfiles)
+    .where(eq(socialProfiles.userId, id))
+    .for('update');
+  if (!p?.handle) return 'unchanged';
+  await tx
+    .update(socialProfiles)
+    .set({ handle: null, handleChangedAt: null, updatedAt: now })
+    .where(eq(socialProfiles.userId, id));
+  const until = new Date(now.getTime() + USERNAME_RESERVE_MS);
+  await tx
+    .insert(schema.reservedUsernames)
+    .values({ username: p.handle.toLowerCase(), until })
+    .onConflictDoUpdate({
+      target: schema.reservedUsernames.username,
+      set: { until: sql`greatest(${schema.reservedUsernames.until}, ${until.toISOString()}::timestamptz)` }
+    });
   return 'changed';
 }
