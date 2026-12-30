@@ -47,13 +47,13 @@ export function ProfileScreen({ avatarSaved = false, nameSaved = false }: { avat
       <div className="workspace" data-zone="passport" data-screen="profile">
         <header className="app-head">
           <h1 id="view-title">{t('profileTitle')}</h1>
-          <Link className="quiet profile-settings" to="/cai-dat" aria-label={t('rowSettings')}>
+          <Link data-tour="profile-settings" className="quiet profile-settings" to="/cai-dat" aria-label={t('rowSettings')}>
             <CuIcon id="gear" />
           </Link>
         </header>
         {profile > 0 && <Suspense fallback={null}><ProfileNotices key={profile} onChange={refresh} /></Suspense>}
         <AvatarEditor saved={avatarSaved} nameSaved={nameSaved} onPhoto={refresh} />
-        <Link to="/tien-do" className="passport-metrics-link block rounded-xl">
+        <Link data-tour="profile-progress" to="/tien-do" className="passport-metrics-link block rounded-xl">
           <span className="sr-only">{t('statsProgress')}</span>
           <ul aria-label={t('statsLabel')} className="passport-metrics">
             <Stat icon="flag" label={t('statStreak')} value={streakText} />
