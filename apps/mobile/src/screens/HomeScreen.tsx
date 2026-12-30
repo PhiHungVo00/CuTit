@@ -28,7 +28,7 @@ import { ChapterSheet, EarlyLessonDialog, PathDialog } from '../shell/PathSheets
 import { getCourseUnits, type CourseLesson, type CourseUnit } from '../shell/courseData';
 import { findLesson, lessonSupported } from '../lesson/contentData';
 import { MoreIcon } from '../more/MoreParts';
-import { setTourLesson, tourTarget } from '../shell/tourTargets';
+import { setTourLesson, setTourTargetRevealer, setTourTargetScroller, tourTarget } from '../shell/tourTargets';
 import { theme } from '../theme';
 import { useDeviceSettings } from '../more/deviceSettings';
 import { appAlert } from '../ui/appAlert';
@@ -402,8 +402,25 @@ export function HomeScreen({ onAskCuTit, onOpenRoute, bubble = null, onDismissBu
   const missionId = activeLesson?.id;
   useEffect(() => {
     setTourLesson(missionId ? { path: `/bai-hoc/${missionId}`, reveal: () => revealMission(true) } : undefined);
-    return () => setTourLesson(undefined);
+    setTourTargetRevealer('home-lesson', missionId ? () => revealMission(true) : undefined);
+    return () => {
+      setTourLesson(undefined);
+      setTourTargetRevealer('home-lesson', undefined);
+    };
   }, [missionId, revealMission]);
+  useEffect(() => {
+    const measureViewport = () => new Promise<{ x: number; y: number; width: number; height: number } | null>(resolve => {
+      const view = viewport.current;
+      if (!view) { resolve(null); return; }
+      view.measureInWindow((x, y, width, height) =>
+        resolve(width > 0 && height > 0 ? { x, y, width, height } : null));
+    });
+    return setTourTargetScroller(['home-guide', 'home-map', 'home-lesson'], {
+      scrollTo: y => scroller.current?.scrollTo({ y: Math.max(0, y), animated: false }),
+      getScrollY: () => scrollY.current,
+      measureViewport,
+    });
+  }, []);
 
   const notifyUnavailable = (title: string, message: string) => {
     appAlert(title, message, [{ text: tp('closeInfo') }]);
@@ -437,6 +454,7 @@ export function HomeScreen({ onAskCuTit, onOpenRoute, bubble = null, onDismissBu
               <Text style={styles.heroTitle}>{ts('homeTitle')}</Text>
             </View>
             <Pressable
+              ref={tourTarget('home-guide')}
               testID="home-guide"
               accessibilityRole="button"
               accessibilityLabel={ts('homeGuide')}
@@ -484,6 +502,7 @@ export function HomeScreen({ onAskCuTit, onOpenRoute, bubble = null, onDismissBu
                   </View>
 
                   <Pressable
+                    ref={tourTarget('home-map')}
                     testID="home-chapter-picker"
                     accessibilityRole="button"
                     accessibilityLabel={`${tp('chapterPicker', { n: chapterNo, total: visibleUnits.length })}: ${unitName(chapter)}`}
@@ -632,7 +651,7 @@ export function HomeScreen({ onAskCuTit, onOpenRoute, bubble = null, onDismissBu
                               </Text>}
 
                               <Pressable
-                                ref={tourTarget('lesson')}
+                                ref={tourTarget('home-lesson')}
                                 testID="start-first-lesson"
                                 accessibilityRole="button"
                                 accessibilityLabel={missionLabel}

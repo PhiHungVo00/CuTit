@@ -67,3 +67,6 @@ export function readRnApkPair(rnPath: string, legacyPath: string): { apk: ApkRel
     throw new Error('[landing] Receipt RN/Android 6 không hợp lệ; dừng phát hành.');
   return { apk, legacyApk };
 }
+
+/** APK native (React Native) bản thử: đăng thủ công thành GitHub prerelease, không thuộc đường phát hành chính. */
+export const NATIVE_PREVIEW_URL = 'https://github.com/PhiHungVo00/CuTit/releases/download/rn-thu-20261230/becutit-native-thu-20261230.apk';
