@@ -4,7 +4,8 @@ import { CONTENT_LIMITS } from '../limits.js';
 import { ImportReadError } from './types.js';
 
 export async function readArchive(bytes: Buffer, entryLimit: (name: string) => number | undefined,
-  consume?: (name: string, bytes: Buffer) => void
+  consume?: (name: string, bytes: Buffer) => void,
+  totalLimit: number = CONTENT_LIMITS.zipExtractedBytes
 ) {
   const { default: yauzl } = await import('yauzl');
   let archive: ZipFile | undefined;
@@ -38,7 +39,7 @@ export async function readArchive(bytes: Buffer, entryLimit: (name: string) => n
       }
       if (seen.has(key)) throw new ImportReadError('invalid_zip', name);
       seen.add(key);
-      if (entry.uncompressedSize > CONTENT_LIMITS.zipExtractedBytes - extracted) throw new ImportReadError('zip_limit', name);
+      if (entry.uncompressedSize > totalLimit - extracted) throw new ImportReadError('zip_limit', name);
       const max = entryLimit(name);
       if (max === undefined) throw new ImportReadError('zip_file_type', name);
       if (entry.uncompressedSize > max) throw new ImportReadError('zip_limit', name);
@@ -52,7 +53,7 @@ export async function readArchive(bytes: Buffer, entryLimit: (name: string) => n
       for await (const chunk of stream as AsyncIterable<Buffer>) {
         size += chunk.length;
         extracted += chunk.length;
-        if (size > max || extracted > CONTENT_LIMITS.zipExtractedBytes) throw new ImportReadError('zip_limit', name);
+        if (size > max || extracted > totalLimit) throw new ImportReadError('zip_limit', name);
         if (size > entry.uncompressedSize) throw new ImportReadError('invalid_zip', name);
         if (consume) chunks.push(chunk);
       }
