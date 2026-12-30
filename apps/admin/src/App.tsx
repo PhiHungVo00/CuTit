@@ -55,7 +55,8 @@ function ReauthDialog({ label, children }: { label: string; children: ReactNode 
     if (typeof dialog.showModal === 'function') dialog.showModal();
     else dialog.setAttribute('open', '');
   }, []);
-  return <dialog ref={ref} className="ops-reauth-backdrop" aria-label={label} onCancel={(event) => event.preventDefault()}>{children}</dialog>;
+  return <dialog ref={ref} className="ops-reauth-backdrop" aria-label={label} onCancel={(event) => event.preventDefault()}
+    onClose={(event) => { if (event.currentTarget.isConnected) event.currentTarget.showModal?.(); }}>{children}</dialog>;
 }
 
 function AppInner({ handle }: { handle: SessionHandle }) {
@@ -258,9 +259,10 @@ function AppInner({ handle }: { handle: SessionHandle }) {
       setReviewRequest(0);
       setView(id === 'vi-a1' || /^u\d/.test(id) ? 'units' : 'content');
     };
+    const locked = reauthOpen ? { inert: '', style: { visibility: 'hidden' as const } } : {};
     return (
       <div className="ops-wrap">
-        <aside className="ops-rail">
+        <aside className="ops-rail" {...locked}>
           <div className="ops-rail-bar">
             <div className="ops-brand">
               <span aria-hidden="true"><img src="/cutit-logo.png" width={44} height={44} alt="" /></span>
@@ -303,7 +305,7 @@ function AppInner({ handle }: { handle: SessionHandle }) {
             {sessionControls}
           </div>
         </aside>
-        <main className="ops-main">
+        <main className="ops-main" {...locked}>
           <div className={`ops-hero${illustrated ? ' content-hero' : ''}`}>
             <div className="ops-hero-copy">
               <p className="eyebrow"><span className="ops-lamp" aria-hidden="true" />{section?.label}</p>
@@ -315,7 +317,8 @@ function AppInner({ handle }: { handle: SessionHandle }) {
             </div>
           </div>
           <AdminGuide key={guideScope(phase.info)} info={phase.info} entries={nav} current={cur.id} menuOpen={menuOpen} onMenuOpenChange={setMenuOpen} />
-          <div key={cur.id} className="ops-swap">
+          {/* Khóa theo tài khoản: người khác đăng nhập lại thì không thấy bản nháp của người trước. */}
+          <div key={`${phase.info.userIdShort}:${cur.id}`} className="ops-swap">
             <Suspense fallback={<p role="status">{t('loading')}</p>}>
               {cur.id === 'content' ? <ContentListPage api={content} roles={roles} initialItemId={releaseTarget} reviewRequest={reviewRequest} /> :
                 cur.id === 'units' ? <UnitLessonPage api={content} roles={roles} exportJson={client.contentExport} initialUnitId={releaseTarget === 'vi-a1' ? undefined : releaseTarget} /> :
