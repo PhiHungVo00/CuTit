@@ -12,6 +12,7 @@ import type {
   WsClientFrame,
   WsServerFrame
 } from '@vietlearning/contracts/api';
+import type { FriendSuggestion } from '@vietlearning/contracts/api/friend-suggestions';
 
 /**
  * Giao diện client mà mfe-social dùng (Dự án 4, Task 7). Chỉ `import type` từ contracts => không kéo zod vào chunk chat.
@@ -36,6 +37,8 @@ export interface AttachmentMeta {
   height?: number;
 }
 
+export type SentFriendRequest = { status: 'pending' | 'accepted'; requestId?: string };
+
 export interface SocialRest {
   me(): Promise<SocialMe>;
   setHandle(handle: string): Promise<{ handle: string }>;
@@ -51,8 +54,22 @@ export interface SocialRest {
   recall(messageId: string): Promise<void>;
   restore(messageId: string): Promise<void>;
   listFriendRequests(): Promise<{ requests: FriendRequest[] }>;
-  createFriendRequest(handle: string): Promise<void>;
-  respondFriendRequest(id: string, accept: boolean): Promise<void>;
+  /** `accepted` = bên kia cũng đang mời mình nên thành bạn ngay; `requestId` để hủy (Gateway cũ không trả) */
+  createFriendRequest(handle: string): Promise<SentFriendRequest>;
+  /** Chấp nhận thì trả id quan hệ bạn bè, đủ để mở cuộc trò chuyện ngay */
+  respondFriendRequest(id: string, accept: boolean): Promise<string | undefined>;
+  /** Rút lại lời mời mình vừa gửi */
+  cancelFriendRequest(id: string): Promise<void>;
+  /** Ảnh cạnh một lời mời hoặc gợi ý; null = không có. Phía gọi thu hồi blob URL. */
+  personPhoto(of: { kind: 'request' | 'suggestion'; id: string }, signal: AbortSignal): Promise<string | null>;
+  listFriendSuggestions(): Promise<{ suggestions: FriendSuggestion[] }>;
+  inviteSuggestion(id: string): Promise<SentFriendRequest>;
+  dismissSuggestion(id: string): Promise<void>;
+  /** Cho người khác thấy mình trong Gợi ý */
+  setSuggestible(on: boolean): Promise<void>;
+  setDisplayName(name: string): Promise<void>;
+  /** Mã mời đang dùng được của mình, chưa có thì tạo. Không tạo mới khi đang có, vì link đã gửi đi sẽ hỏng. */
+  myInvite(): Promise<{ code: string }>;
   /** Mã mời (luồng hiện có): kết bạn ngay. Dùng được cả với khách. */
   acceptInvite(code: string): Promise<{ friend: { displayName: string } }>;
   blockUser(userId: string): Promise<void>;

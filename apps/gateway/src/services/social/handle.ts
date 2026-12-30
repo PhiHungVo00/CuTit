@@ -92,14 +92,14 @@ export async function suggestHandle(db: Db, userId: string, now: Date = new Date
   return (await handleUnavailable(db, userId, parsed.data, now)) ? null : parsed.data;
 }
 
-const DEFAULT_SETTINGS: SocialSettings = { discoverable: true, showOnline: true, showReadReceipts: true, showPushPreview: false };
+const DEFAULT_SETTINGS: SocialSettings = { discoverable: true, suggestible: true, showOnline: true, showReadReceipts: true, showPushPreview: false };
 
 async function readSettings(db: Db, userId: string): Promise<{ handle: string | null; settings: SocialSettings } | null> {
   const [p] = await db.select().from(socialProfiles).where(eq(socialProfiles.userId, userId));
   if (!p) return null;
   return {
     handle: p.handle,
-    settings: { discoverable: p.discoverable, showOnline: p.showOnline, showReadReceipts: p.showReadReceipts, showPushPreview: p.showPushPreview }
+    settings: { discoverable: p.discoverable, suggestible: p.suggestible, showOnline: p.showOnline, showReadReceipts: p.showReadReceipts, showPushPreview: p.showPushPreview }
   };
 }
 
