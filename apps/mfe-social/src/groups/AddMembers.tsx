@@ -7,7 +7,7 @@ import { Notice, primaryBtn, secondaryBtn } from '../ui';
 import { FriendPicker, resolveUserIds } from './FriendPicker';
 
 /** Thêm bạn vào nhóm (chủ/quản trị). Người đã trong nhóm được Gateway bỏ qua; người mới không thấy tin cũ. */
-export function AddMembers({ client, cid, onDone, onCancel }: { client: SocialClient; cid: string; onDone: () => void; onCancel: () => void }) {
+export function AddMembers({ client, cid, onDone, onCancel }: { client: SocialClient; cid: string; onDone: (addedCount: number) => void; onCancel: () => void }) {
   const t = useT();
   const g = useGT();
   const [picked, setPicked] = useState<Set<string>>(new Set());
@@ -17,8 +17,9 @@ export function AddMembers({ client, cid, onDone, onCancel }: { client: SocialCl
     setBusy(true);
     setErr(null);
     try {
-      await client.rest.addGroupMembers(cid, await resolveUserIds(client, picked));
-      onDone();
+      const userIds = await resolveUserIds(client, picked);
+      await client.rest.addGroupMembers(cid, userIds);
+      onDone(userIds.length);
     } catch (e) {
       setBusy(false);
       const c = errCode(e);
@@ -26,14 +27,14 @@ export function AddMembers({ client, cid, onDone, onCancel }: { client: SocialCl
     }
   };
   return (
-    <div className="flex flex-col gap-2 rounded-xl bg-surface-2 p-3">
-      <p className="m-0 text-sm text-ink-soft">{g('group.addNote')}</p>
+    <div className="gi-stack">
+      <p className="gi-desc">{g('group.addNote')}</p>
       <FriendPicker client={client} selected={picked} onChange={setPicked} />
       {err && <Notice tone="error">{err}</Notice>}
       <button type="button" className={primaryBtn} disabled={picked.size === 0 || busy} onClick={() => void go()}>
         {g('group.addConfirm')}
       </button>
-      <button type="button" className={secondaryBtn} onClick={onCancel}>
+      <button type="button" className={secondaryBtn} disabled={busy} onClick={onCancel}>
         {t('safety.cancel')}
       </button>
     </div>
