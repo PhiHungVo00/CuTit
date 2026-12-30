@@ -426,3 +426,17 @@ test('thao tác lỗi không để lại dòng nhật ký; nhật ký liệt kê
     assert.ok(list.json().items.some((i) => i.action === 'content.create'));
   } finally { await ctx.close(); }
 });
+
+test('chủ app tự duyệt được mục mình soạn, có nhật ký', async () => {
+  const { ctx, staff, call } = await world();
+  try {
+    const owner = await staff('chu.app', ['owner']);
+    const created = (await call(owner, 'POST', '/items', { kind: 'word', doc: word() })).json().current;
+    const submitted = await call(owner, 'POST', `/items/${created.id}/submit`, { baseHash: created.hash });
+    assert.equal(submitted.statusCode, 200, submitted.body);
+    const approved = await call(owner, 'POST', `/items/${created.id}/approve`, { baseHash: submitted.json().current.hash });
+    assert.equal(approved.statusCode, 200, approved.body);
+    assert.equal(approved.json().current.status, 'approved');
+    assert.equal((await audits(ctx, 'content.approve')).length, 1);
+  } finally { await ctx.close(); }
+});
