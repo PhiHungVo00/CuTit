@@ -61,12 +61,9 @@ export const styles = StyleSheet.create({
     fontFamily: display,
     fontSize: 18,
     lineHeight: 20.7,
+    letterSpacing: -0.216,
     color: ink,
     includeFontPadding: false,
-  },
-  nameNarrow: {
-    fontSize: 16,
-    lineHeight: 18.4,
   },
   stripMeta: {
     marginTop: 1,
@@ -76,7 +73,7 @@ export const styles = StyleSheet.create({
     fontFamily: body,
     includeFontPadding: false,
   },
-  tools: { flexDirection: 'row', gap: 6, flexShrink: 0 },
+  tools: { flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 0 },
   toolsNarrow: { gap: 4 },
   button: {
     width: 44,

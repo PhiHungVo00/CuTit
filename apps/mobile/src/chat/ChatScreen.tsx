@@ -469,6 +469,13 @@ function ChatSessionScreen({
   const reduceMotion = useReduceMotion();
   const { width } = useWindowDimensions();
   const narrow = width <= 380;
+  // Khớp CSS web: .cu .workspace #view-title (clamp(23px, 6.5cqw, 31px) khi <= 600px) thắng .chat-strip .name
+  const titleFontSize = width <= 600 ? Math.min(31, Math.max(23, width * 0.065)) : 18;
+  const titleStyle = {
+    fontSize: titleFontSize,
+    lineHeight: titleFontSize * 1.15,
+    letterSpacing: titleFontSize * -0.012,
+  };
   const questions = [t('sampleQ1'), t('sampleQ2')];
   const noPhotoText = t('noPhotoLeft');
   const noSpeechText = t('noSpeechLeft');
@@ -571,7 +578,7 @@ function ChatSessionScreen({
             accessible={false}
           />
           <View style={styles.stripName}>
-            <Text accessibilityRole="header" numberOfLines={1} style={[styles.name, narrow && styles.nameNarrow]}>
+            <Text accessibilityRole="header" numberOfLines={1} style={[styles.name, titleStyle]}>
               Bé Cu Tít
             </Text>
             {chat.remaining !== undefined && (
