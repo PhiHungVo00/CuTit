@@ -30,6 +30,8 @@ type CallView = {
   detail: string | null;
   friends: Friend[];
   peerName: string | null;
+  peerId: string | null;
+  lastCallId: string | null;
   muted: boolean;
   camOn: boolean;
   camAvailable: boolean;
@@ -62,6 +64,8 @@ const initialView: CallView = {
   detail: null,
   friends: [],
   peerName: null,
+  peerId: null,
+  lastCallId: null,
   muted: false,
   camOn: true,
   camAvailable: false,
@@ -145,7 +149,16 @@ function createTrialCall(publish: (view: CallView) => void, target?: CallTarget)
       stopMicrophone(call.stream);
       void restoreCallAudio();
       if (tellGateway && call.id) exitCall(call.id, call.exit, preferRest);
-      update({ status, detail, muted: false, camOn: true, camAvailable: false, speaker: false, streams: {} });
+      update({
+        status,
+        detail,
+        lastCallId: call.id ?? view.lastCallId,
+        muted: false,
+        camOn: true,
+        camAvailable: false,
+        speaker: false,
+        streams: {},
+      });
     }
   }
 
@@ -154,7 +167,12 @@ function createTrialCall(publish: (view: CallView) => void, target?: CallTarget)
     const ids = participants.filter((p) => p.state === 'joined').map((p) => p.userId);
     const peer = participants.find(p => p.userId !== selfId && p.state === 'joined')
       ?? participants.find(p => p.userId !== selfId);
-    if (peer && !view.peerName) update({ peerName: peer.displayName });
+    if (peer) {
+      const patch: Partial<CallView> = {};
+      if (!view.peerName) patch.peerName = peer.displayName;
+      if (peer.userId !== selfId && !view.peerId) patch.peerId = peer.userId;
+      if (patch.peerName || patch.peerId) update(patch);
+    }
     if (call.video) update({ streams: Object.fromEntries(Object.entries(view.streams).filter(([id]) => ids.includes(id))) });
     if (ids.some((id) => id !== selfId) && view.status === 'calling') {
       update({ status: 'connecting', detail: socialCallMessages.t('call.connecting') });
@@ -192,6 +210,8 @@ function createTrialCall(publish: (view: CallView) => void, target?: CallTarget)
         status: 'ringing',
         detail: socialCallMessages.t('call.incoming'),
         peerName: frame.from.displayName,
+        peerId: frame.from.id,
+        lastCallId: frame.callId,
         muted: false,
         camOn: active.video,
         camAvailable: false,
@@ -220,7 +240,7 @@ function createTrialCall(publish: (view: CallView) => void, target?: CallTarget)
     if (active || !friendsLoaded || socket?.state !== 'online') return;
     if (target?.callId) {
       active = newAttempt(target.callId, 'decline', undefined, target.video);
-      update({ status: 'ringing', detail: null, video: target.video });
+      update({ status: 'ringing', detail: null, video: target.video, lastCallId: target.callId });
       if (target.accept) void accept();
     } else if (target?.conversationId && !started) {
       started = true;
@@ -422,6 +442,8 @@ function createTrialCall(publish: (view: CallView) => void, target?: CallTarget)
       status: 'calling',
       detail: socialCallMessages.t('call.connecting'),
       peerName: friend?.name ?? null,
+      peerId: friend?.id ?? null,
+      lastCallId: null,
       muted: false,
       camOn: video,
       camAvailable: false,
@@ -441,6 +463,7 @@ function createTrialCall(publish: (view: CallView) => void, target?: CallTarget)
         return;
       }
       call.id = result.callId;
+      update({ lastCallId: result.callId });
       for (const frame of call.early.splice(0)) {
         if (!isCurrent(call)) return;
         receiveCallFrame(call, frame);
