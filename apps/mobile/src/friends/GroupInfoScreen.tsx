@@ -12,6 +12,7 @@ import { PrimaryButton, QuietButton, SettingPaper, WebField } from '../more/WebC
 import { theme } from '../theme';
 import { CuIcon } from '../ui/CuIcon';
 import { social, useSocialAction } from './SocialRoutes';
+import { ReportForm } from './ReportForm';
 
 type GroupMember = Awaited<ReturnType<typeof social.listGroupMembers>>['members'][number];
 type Role = 'owner' | 'admin' | 'member';
@@ -62,6 +63,7 @@ export function GroupInfoScreen({
   const [picked, setPicked] = useState<string[]>([]);
   const [askingRemove, setAskingRemove] = useState<string | null>(null);
   const [leaving, setLeaving] = useState(false);
+  const [reporting, setReporting] = useState(false);
   const [successor, setSuccessor] = useState<string>('');
   const [muted, setMuted] = useState(conversation.muted);
 
@@ -368,6 +370,26 @@ export function GroupInfoScreen({
               <QuietButton fullWidth label={tg('group.leave')} onPress={() => setLeaving(true)} />
             )}
           </SettingPaper>
+
+          {reporting ? (
+            <ReportForm
+              target={{
+                type: 'group',
+                conversationId: cid,
+                name: conversation.title ?? t('list.group'),
+                members: members.map(m => ({ id: m.id, displayName: m.displayName })),
+              }}
+              onClose={() => setReporting(false)}
+            />
+          ) : (
+            <SettingPaper>
+              <QuietButton
+                fullWidth
+                label={t('safety.reportGroup')}
+                onPress={() => setReporting(true)}
+              />
+            </SettingPaper>
+          )}
         </View>
       </ScrollView>
     </View>
