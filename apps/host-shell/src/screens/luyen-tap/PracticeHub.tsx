@@ -37,7 +37,7 @@ export default function PracticeHub() {
           <p className="eyebrow">{t('heroKicker')}</p>
           <h2 id="ct-hub-hero">{label('on-tap')}</h2>
           <p>{desc('on-tap')}</p>
-          <Link to="/on-tap" className="cta" onClick={nav('/on-tap')} aria-label={`${t('start')}: ${label('on-tap')}`}>
+          <Link data-tour="practice-review" to="/on-tap" className="cta" onClick={nav('/on-tap')} aria-label={`${t('start')}: ${label('on-tap')}`}>
             {t('start')} <CuIcon id="back" viewBox="0 0 24 24" className="size-[1em]! rotate-180" />
           </Link>
         </div>
@@ -45,7 +45,7 @@ export default function PracticeHub() {
       </section>
       <div className="grid">
         {CARDS.map(({ path, key, icon, tab }) => (
-          <article key={path} className="feature card feature-leaf" onPointerDown={() => prefetchPath(path)}>
+          <article key={path} data-tour={key} className="feature card feature-leaf" onPointerDown={() => prefetchPath(path)}>
             <div className="feature-tab">
               <CuIcon id={icon} viewBox="0 0 24 24" />
               <span>{t(tab)}</span>

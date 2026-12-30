@@ -56,6 +56,7 @@ jest.mock('react-native', () => ({
   Image: 'Image',
   Keyboard: { addListener: () => ({ remove: () => undefined }) },
   KeyboardAvoidingView: 'KeyboardAvoidingView',
+  Modal: 'Modal',
   Platform: { OS: 'android' },
   Pressable: 'Pressable',
   ScrollView: 'ScrollView',

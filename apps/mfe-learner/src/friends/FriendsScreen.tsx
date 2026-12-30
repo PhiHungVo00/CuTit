@@ -18,18 +18,18 @@ export function FriendsScreen({ api, messagingEnabled, requests, suggestions }: 
   return (
     <CuSocialScreen zone="friends" eyebrow={t('friendsEyebrow')} title={t('friendsScreenTitle')}>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-        <Link to="/ban-be/tim" className={friends === 0 ? 'quiet' : 'cta'} style={{ flex: '1 1 130px', gap: 8 }}>
+        <Link data-tour="friends-find" to="/ban-be/tim" className={friends === 0 ? 'quiet' : 'cta'} style={{ flex: '1 1 130px', gap: 8 }}>
           <CuIcon id="add-friend" className="size-5" />
           {t('rowAddFriend')}
         </Link>
         {messagingEnabled && (
-          <Link to="/tin-nhan" className="quiet friends-inbox" style={{ flex: '1 1 130px', gap: 8 }}>
+          <Link data-tour="friends-inbox" to="/tin-nhan" className="quiet friends-inbox" style={{ flex: '1 1 130px', gap: 8 }}>
             <CuIcon id="letter-note-prop" viewBox="0 0 100 82" className="size-5" />
             {t('rowMessages')}
             {unread && <span className="dot"><span className="sr-only">{t('rowMessagesDot')}</span></span>}
           </Link>
         )}
-        <Link to="/thi-dua" className="quiet" style={{ flex: '1 1 130px', gap: 8 }}>
+        <Link data-tour="friends-compete" to="/thi-dua" className="quiet" style={{ flex: '1 1 130px', gap: 8 }}>
           <CuIcon id="sparkle" className="size-5" />
           {t('rowCompete')}
         </Link>

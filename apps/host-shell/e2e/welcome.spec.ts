@@ -14,7 +14,7 @@ test.describe('Màn chào lần đầu', () => {
     await dialog.getByRole('button', { name: 'Học thử, chưa cần tài khoản' }).click();
     await expect(dialog).toBeHidden();
     const tour = page.locator('dialog.learner-spotlight');
-    await expect(tour.getByText('Bước 1 / 6')).toBeVisible();
+    await expect(tour.getByText('Bước 1 / 8')).toBeVisible();
     await expect(page.locator('.bubble-intro')).toHaveCount(0);
     await tour.getByRole('button', { name: 'Bỏ qua' }).click();
     await expect(page.getByRole('heading', { level: 1, name: 'Chào bạn!' })).toBeVisible();
@@ -25,9 +25,10 @@ test.describe('Màn chào lần đầu', () => {
     await expect(tour).toHaveCount(0);
     expect(await page.evaluate(() => localStorage.getItem('becutit.learner-tour'))).toBe('1');
     await page.getByRole('navigation').getByRole('link', { name: 'Hồ sơ', exact: true }).click();
+    await tour.getByRole('button', { name: 'Bỏ qua' }).click();
     await page.getByRole('link', { name: 'Trợ giúp & góp ý' }).click();
     await page.getByRole('link', { name: 'Xem lại giới thiệu' }).click();
-    await expect(tour.getByText('Bước 1 / 6')).toBeVisible();
+    await expect(tour.getByText('Bước 1 / 8')).toBeVisible();
   });
 
   test('đăng ký từ liên kết trực tiếp: tự mở hướng dẫn khi về Học', async ({ page }) => {
@@ -38,9 +39,10 @@ test.describe('Màn chào lần đầu', () => {
     await page.getByLabel('Tôi đã lưu mã').check();
     await page.getByRole('button', { name: 'Tiếp tục', exact: true }).click();
     await expect(page).toHaveURL(/\/ho-so$/);
+    await page.locator('dialog.learner-spotlight').getByRole('button', { name: 'Bỏ qua' }).click();
     await page.getByRole('navigation').getByRole('link', { name: 'Học', exact: true }).click();
     const tour = page.locator('dialog.learner-spotlight');
-    await expect(tour.getByText('Bước 1 / 6')).toBeVisible();
+    await expect(tour.getByText('Bước 1 / 8')).toBeVisible();
     await expect(page.locator('.welcome-sheet[aria-labelledby="welcome-title"]')).toHaveCount(0);
     await tour.getByRole('button', { name: 'Bỏ qua' }).click();
     await expect(tour).toHaveCount(0);
