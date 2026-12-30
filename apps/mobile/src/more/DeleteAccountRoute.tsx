@@ -28,7 +28,7 @@ function DeleteAccountActions({ onBack, open, previousRoute }: SubRouteProps) {
   const td = dataMessages.useT();
   const tl = learnerFullMessages.useT();
   const [owner, setOwner] = useState<AuthUser | null>();
-  const [mode, setMode] = useState<DeleteMode>();
+  const [mode, setMode] = useState<DeleteMode | 'guest-confirm'>();
   const [word, setWord] = useState('');
   const [typed, setTyped] = useState('');
   const [busy, setBusy] = useState(false);
@@ -76,6 +76,10 @@ function DeleteAccountActions({ onBack, open, previousRoute }: SubRouteProps) {
   }
 
   function confirmNow() {
+    if (owner?.kind !== 'account') {
+      setMode('guest-confirm');
+      return;
+    }
     void run(async () => {
       let confirmation = locked ? td('lockedDeleteWord') : t('deleteWordGoogle');
       if (owner?.providers.includes('password') && !locked) {
@@ -90,8 +94,9 @@ function DeleteAccountActions({ onBack, open, previousRoute }: SubRouteProps) {
 
   function remove() {
     if (!mode || (mode === 'now' && (!word || typed.trim().toLowerCase() !== word.toLowerCase()))) return;
+    const apiMode: DeleteMode = mode === 'guest-confirm' ? 'now' : mode;
     void run(async () => {
-      await deleteOwnAccount(owner ?? null, mode);
+      await deleteOwnAccount(owner ?? null, apiMode);
       setTyped('');
       setWord('');
       setOwner(null);
@@ -153,6 +158,50 @@ function DeleteAccountActions({ onBack, open, previousRoute }: SubRouteProps) {
                 onPress={() => {
                   setMode(undefined);
                   setTyped('');
+                  setError('');
+                }}
+                style={({ pressed }) => [
+                  styles.secondaryBtn,
+                  busy && styles.dimmed,
+                  pressed && !busy && styles.pressedSoft,
+                ]}
+              >
+                <Text style={styles.secondaryBtnText}>{cancelLabel}</Text>
+              </Pressable>
+            </View>
+          </>
+        ) : mode === 'guest-confirm' ? (
+          <>
+            <Text style={styles.body}>{tl('resetConfirm')}</Text>
+            <View accessibilityRole="alert" style={styles.dangerBox}>
+              <Text style={styles.dangerAlertText}>{tl('resetConfirm')}</Text>
+              <Pressable
+                testID="delete-account-confirm"
+                accessibilityRole="button"
+                accessibilityState={{ disabled: busy, busy }}
+                disabled={busy}
+                onPress={remove}
+                style={({ pressed }) => [
+                  styles.dangerBtn,
+                  busy && styles.dimmed,
+                  pressed && !busy && styles.pressedSoft,
+                ]}
+              >
+                {busy ? (
+                  <View style={styles.busyRow}>
+                    <ActivityIndicator size="small" color="#ffffff" />
+                    <Text style={styles.dangerBtnText}>{t('working')}</Text>
+                  </View>
+                ) : (
+                  <Text style={styles.dangerBtnText}>{tl('resetYes')}</Text>
+                )}
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityState={{ disabled: busy }}
+                disabled={busy}
+                onPress={() => {
+                  setMode(undefined);
                   setError('');
                 }}
                 style={({ pressed }) => [

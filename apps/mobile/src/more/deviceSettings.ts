@@ -27,6 +27,8 @@ export interface DeviceSettings {
   cameraConsent: boolean;
   liveConsent: boolean;
   liveVideoConsent: boolean;
+  liveConsentAsked?: boolean;
+  liveVideoConsentAsked?: boolean;
   /** Bản danh sách dịch vụ AI đã xác nhận trên máy này; danh sách đổi thì hỏi lại. */
   aiProvidersAck: number;
   persona: 'be_cu_tit' | 'co_giao';
@@ -50,6 +52,8 @@ const defaults: DeviceSettings = {
   cameraConsent: false,
   liveConsent: false,
   liveVideoConsent: false,
+  liveConsentAsked: false,
+  liveVideoConsentAsked: false,
   aiProvidersAck: 0,
   persona: 'be_cu_tit',
   correctionLevel: 'gentle',
@@ -77,6 +81,8 @@ const ready = AsyncStorage.getItem(KEY)
             : defaults.musicVolume,
         theme: parsed.theme === 'dark' || parsed.theme === 'system' ? parsed.theme : 'light',
         uiLanguage: parsed.uiLanguage === 'en' ? 'en' : 'vi',
+        liveConsentAsked: Boolean(parsed.liveConsentAsked || parsed.liveConsent),
+        liveVideoConsentAsked: Boolean(parsed.liveVideoConsentAsked || parsed.liveVideoConsent),
       };
     }
   })
@@ -152,7 +158,13 @@ export async function updateDeviceSettings(patch: Partial<DeviceSettings>, commi
     patch.musicVolume !== undefined
       ? Math.max(0, Math.min(1, patch.musicVolume))
       : value.musicVolume;
-  value = { ...value, ...patch, musicVolume: nextVolume };
+  value = {
+    ...value,
+    ...patch,
+    musicVolume: nextVolume,
+    liveConsentAsked: value.liveConsentAsked || patch.liveConsent !== undefined,
+    liveVideoConsentAsked: value.liveVideoConsentAsked || patch.liveVideoConsent !== undefined,
+  };
   emit('local');
   const snapshot = JSON.stringify(value);
   writes = writes.catch(() => undefined).then(() => AsyncStorage.setItem(KEY, snapshot));
@@ -162,7 +174,12 @@ export async function updateDeviceSettings(patch: Partial<DeviceSettings>, commi
 /** Áp thay đổi đồng bộ từ máy chủ mà không phát ngược thành sự kiện local. */
 export async function applySyncedDeviceSettings(patch: Partial<DeviceSettings>) {
   await ready;
-  value = { ...value, ...patch };
+  value = {
+    ...value,
+    ...patch,
+    liveConsentAsked: value.liveConsentAsked || patch.liveConsent !== undefined,
+    liveVideoConsentAsked: value.liveVideoConsentAsked || patch.liveVideoConsent !== undefined,
+  };
   emit('remote');
   const snapshot = JSON.stringify(value);
   writes = writes.catch(() => undefined).then(() => AsyncStorage.setItem(KEY, snapshot));
