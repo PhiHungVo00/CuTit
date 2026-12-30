@@ -5,6 +5,7 @@
     {"id":"su-kien-nhom-bang-diem","source":"apps/mfe-learner/src/events/EventStandings.tsx","tests":["apps/host-shell/e2e/phu-su-kien-nhom-nguoi-hoc.spec.ts"]},
     {"id":"su-kien-nhom-chibi","source":"apps/mfe-learner/src/events/EventChibi.tsx","tests":["apps/host-shell/e2e/phu-su-kien-nhom-nguoi-hoc.spec.ts"]},
     {"id":"ban-be-goi-y-them-ban","source":"apps/host-shell/src/screens/ban-be/FriendDiscoveryRoute.tsx","tests":["apps/host-shell/e2e/ban-be-goi-y.spec.ts"]},
+    {"id":"ban-be-mot-o-tim","source":"apps/mfe-social/src/friends/Search.tsx","tests":["apps/host-shell/e2e/ban-be-tim-kiem.spec.ts"]},
     {"id":"xung-ho","source":"apps/host-shell/src/screens/hoc/HonorificScreen.tsx","route":"/xung-ho","tests":["apps/host-shell/e2e/app.spec.ts","apps/host-shell/e2e/dieu-huong.spec.ts"]},
     {"id":"van-hoa","source":"apps/host-shell/src/screens/hoc/CultureRoute.tsx","route":"/van-hoa","tests":["apps/host-shell/e2e/app.spec.ts","apps/host-shell/e2e/motion-lookup.spec.ts"]},
     {"id":"phuong-ngu","source":"apps/host-shell/src/screens/hoc/DialectRoute.tsx","route":"/phuong-ngu","tests":["apps/host-shell/e2e/app.spec.ts","apps/host-shell/e2e/anh-duyet.spec.ts","apps/host-shell/e2e/sync.spec.ts"]},
