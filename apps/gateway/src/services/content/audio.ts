@@ -128,7 +128,7 @@ export async function saveAudioUpload(
   return toEntry(row, staff.actorUserId);
 }
 
-export async function reviewAudio(db: Db, id: string, decision: 'approve' | 'reject', staff: Staff, reason?: string) {
+export async function reviewAudio(db: Db, id: string, decision: 'approve' | 'reject', staff: Staff, reason?: string, selfReview = false) {
   const row = await withAdminAudit(db, {
     ...staff, action: decision === 'approve' ? 'content.audio_approve' : 'content.audio_reject',
     targetType: 'content_audio', targetId: id, meta: reason ? { reason } : undefined
@@ -138,7 +138,7 @@ export async function reviewAudio(db: Db, id: string, decision: 'approve' | 'rej
     const [current] = await tx.select().from(contentAudio).where(eq(contentAudio.id, id));
     if (!current) throw new WorkflowError(404, 'not_found');
     if (current.status !== 'in_review') throw new WorkflowError(409, 'bad_state');
-    if (current.editedBy === staff.actorUserId) throw new WorkflowError(403, 'self_review');
+    if (!selfReview && current.editedBy === staff.actorUserId) throw new WorkflowError(403, 'self_review');
     if (decision === 'approve') {
       await tx.update(contentAudio).set({ status: 'superseded' }).where(and(
         eq(contentAudio.text, current.text), eq(contentAudio.dialect, current.dialect), eq(contentAudio.status, 'approved')
