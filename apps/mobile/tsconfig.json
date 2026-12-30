@@ -6,6 +6,7 @@
       "zod": ["./node_modules/zod"],
       "@vietlearning/api-client": ["../../packages/api-client/dist/index.d.ts","../../packages/api-client/src/index.ts"],
       "@vietlearning/api-client/session": ["../../packages/api-client/dist/session.d.ts","../../packages/api-client/src/session.ts"],
+      "@vietlearning/api-client/session-native": ["../../packages/api-client/dist/sessionNative.d.ts","../../packages/api-client/src/sessionNative.ts"],
       "@vietlearning/api-client/feedback": ["../../packages/api-client/dist/feedback.d.ts","../../packages/api-client/src/feedback.ts"],
       "@vietlearning/api-client/social": ["../../packages/api-client/dist/social/index.d.ts","../../packages/api-client/src/social/index.ts"],
       "@vietlearning/api-client/verifiedXp": ["../../packages/api-client/dist/verifiedXp.d.ts","../../packages/api-client/src/verifiedXp.ts"],
