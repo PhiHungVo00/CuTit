@@ -10,6 +10,7 @@ import { getSpeechPreferences, stopSample, type Dialect } from '../audio/playSam
 import { useUiLanguage } from '../i18n';
 import { exerciseMessages, pathFullMessages } from '../i18n/lesson';
 import { theme } from '../theme';
+import { tourTarget } from '../shell/tourTargets';
 import {
   KIND_LABELS,
   buildItem,
@@ -96,6 +97,7 @@ export function SessionRunner({
   const [state, setState] = useState<SessionState>(
     () => initialState ?? startSession(refs, maxRetries),
   );
+  const [tourStarted, setTourStarted] = useState(false);
   const [dialect, setDialect] = useState<Dialect>();
   const settings = useDeviceSettings();
   const settingsReady = useDeviceSettingsReady();
@@ -158,6 +160,7 @@ export function SessionRunner({
   ) => {
     if (submitted.current === state.pos) return;
     submitted.current = state.pos;
+    setTourStarted(true);
     stopSample();
     const answered = answerSession(state, r);
     const next: SessionState = {
@@ -224,9 +227,11 @@ export function SessionRunner({
       : [te(kindKey) ?? KIND_LABELS[itemKind] ?? itemKind, label].filter(Boolean).join(' · ')
   ).toUpperCase();
 
+  const tourReady = !review && ranked?.kind === 'lesson' && !tourStarted && state.pos === 0 && Boolean(item) && !autoSkip;
+
   return (
-    <View style={styles.paper}>
-      <View style={[styles.qTop, item?.kind === 'assemble' && styles.assembleTop]}>
+    <View ref={tourReady ? tourTarget('lesson-activity') : undefined} collapsable={false} style={styles.paper}>
+      <View ref={tourReady ? tourTarget('lesson-progress') : undefined} collapsable={false} style={[styles.qTop, item?.kind === 'assemble' && styles.assembleTop]}>
         <Pressable
           testID="lesson-close"
           accessibilityRole="button"
