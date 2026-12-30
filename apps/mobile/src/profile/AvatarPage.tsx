@@ -8,7 +8,7 @@ import {
   AvatarPutBodySchema,
   ME_AVATAR_PATH,
 } from '@vietlearning/contracts/api/avatar';
-import { authErrorMessage, session, type AuthUser } from '../auth/session';
+import { session, type AuthUser } from '../auth/session';
 import { avatarMessages } from '../i18n/account';
 import { settingsFullMessages } from '../i18n/learner';
 import { useUiLanguage } from '../i18n';
@@ -17,6 +17,7 @@ import { PrimaryButton, QuietButton } from '../more/WebControls';
 import { useOnlineStatus } from '../shell/networkStatus';
 import { theme } from '../theme';
 import { CuIcon } from '../ui/CuIcon';
+import { rememberProfileSave } from './profileChanges';
 import {
   avatarChoices,
   avatarLayers,
@@ -157,12 +158,11 @@ export function AvatarPage({ onBack }: SubRouteProps) {
   const ts = settingsFullMessages.useT();
   const lang = useUiLanguage();
   const online = useOnlineStatus();
-  const [owner, setOwner] = useState<AuthUser | null>();
+  const [binding, setBinding] = useState<{ owner: AuthUser; signal: AbortSignal }>();
   const [pick, setPick] = useState<ChibiChoices>(initialChibi);
   const [category, setCategory] = useState<Category>('preset');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [hasAvatar, setHasAvatar] = useState(false);
 
   const picker = NativeModules.CuTitMediaPicker as
     | { pickImage(maxEdge: number): Promise<{ uri: string; size: number } | null>; cleanup(uri: string): void }
@@ -170,25 +170,31 @@ export function AvatarPage({ onBack }: SubRouteProps) {
   const canPickPhoto = Boolean(picker?.pickImage);
 
   useEffect(() => {
-    const controller = new AbortController();
-    void session
-      .info()
-      .then(async user => {
-        if (controller.signal.aborted) return;
-        setOwner(user);
-        if (user?.kind === 'account') {
-          const avatar = await ownAvatar(user, controller.signal);
-          if (!controller.signal.aborted) setHasAvatar(Boolean(avatar));
-        }
-      })
-      .catch(() => undefined);
-    return () => controller.abort();
+    let controller = new AbortController();
+    const loadOwner = () => {
+      controller.abort();
+      controller = new AbortController();
+      const { signal } = controller;
+      setBinding(undefined);
+      setBusy(false);
+      setError('');
+      void session.info().then(owner => {
+        if (owner && !signal.aborted) setBinding({ owner, signal });
+      }).catch(() => undefined);
+    };
+    loadOwner();
+    const off = session.onUserChange(loadOwner);
+    return () => {
+      off();
+      controller.abort();
+    };
   }, []);
 
+  const { owner, signal: scope } = binding ?? {};
   const canSave = owner?.kind === 'account';
 
   const pickPhoto = async () => {
-    if (busy || !canSave || !online || !owner || !picker?.pickImage) return;
+    if (busy || !canSave || !online || !owner || !scope || scope.aborted || !picker?.pickImage) return;
     setBusy(true);
     setError('');
     let pickedUri: string | undefined;
@@ -212,54 +218,55 @@ export function AvatarPage({ onBack }: SubRouteProps) {
         '/v1' + ME_AVATAR_PATH,
         'PUT',
         body,
-        undefined,
+        scope,
         undefined,
         false,
         { getToken: rejected => session.getAccountToken(owner.userId, rejected) },
       );
       if (result.status !== AVATAR_NO_CONTENT) throw new Error();
-      setHasAvatar(true);
-      onBack();
+      if (!scope.aborted) {
+        rememberProfileSave(owner.userId, 'avatarSaved');
+        onBack();
+      }
     } catch {
-      setError(ts('avatarFail'));
+      if (!scope.aborted) setError(ts('avatarFail'));
     } finally {
       if (pickedUri) picker.cleanup(pickedUri);
-      setBusy(false);
+      if (!scope.aborted) setBusy(false);
     }
   };
 
-  const save = async (remove = false) => {
-    if (busy || !canSave || !online || !owner) return;
+  const save = async () => {
+    if (busy || !canSave || !online || !owner || !scope || scope.aborted) return;
     setBusy(true);
     setError('');
     try {
-      let body: ReturnType<typeof AvatarPutBodySchema.parse> | undefined;
-      if (!remove) {
-        let image: string;
-        if (hasNativeChibi) {
-          image = await exportChibiJpegBase64(pick);
-        } else {
-          const presetIdx = avatarPresets.findIndex(p => sameChoices(p, pick));
-          const fallback = presetsFallback[presetIdx >= 0 ? presetIdx : 0];
-          image = fallback.image;
-        }
-        body = AvatarPutBodySchema.parse({ image, chibi: encodeChibi(pick) });
+      let image: string;
+      if (hasNativeChibi) {
+        image = await exportChibiJpegBase64(pick);
+      } else {
+        const presetIdx = avatarPresets.findIndex(p => sameChoices(p, pick));
+        image = presetsFallback[presetIdx >= 0 ? presetIdx : 0].image;
       }
+      const body = AvatarPutBodySchema.parse({ image, chibi: encodeChibi(pick) });
       const result = await send(
         '/v1' + ME_AVATAR_PATH,
-        remove ? 'DELETE' : 'PUT',
+        'PUT',
         body,
-        undefined,
+        scope,
         undefined,
         false,
         { getToken: rejected => session.getAccountToken(owner.userId, rejected) },
       );
       if (result.status !== AVATAR_NO_CONTENT) throw new Error();
-      onBack();
-    } catch (err) {
-      setError(remove ? authErrorMessage(err) : t('failed'));
+      if (!scope.aborted) {
+        rememberProfileSave(owner.userId, 'avatarSaved');
+        onBack();
+      }
+    } catch {
+      if (!scope.aborted) setError(t('failed'));
     } finally {
-      setBusy(false);
+      if (!scope.aborted) setBusy(false);
     }
   };
 
@@ -472,14 +479,6 @@ export function AvatarPage({ onBack }: SubRouteProps) {
             label={busy ? ts('avatarBusy') : ts('avatarPick')}
             disabled={!online || busy}
             onPress={() => void pickPhoto()}
-          />
-        ) : null}
-        {canSave && hasAvatar ? (
-          <QuietButton
-            fullWidth
-            label={ts('avatarRemove')}
-            disabled={!online || busy}
-            onPress={() => void save(true)}
           />
         ) : null}
         {error ? <Text style={styles.errorText}>{error}</Text> : null}
