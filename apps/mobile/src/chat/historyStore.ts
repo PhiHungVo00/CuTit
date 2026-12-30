@@ -19,6 +19,7 @@ export type HistoryMessage = {
   id: number;
   role: 'user' | 'tutor';
   text: string;
+  status?: 'sent' | 'failed';
   correction?: ChatCorrection;
   blocks?: AgentUIBlock[];
   uiAction?: UiAction;
@@ -44,11 +45,14 @@ function serialize<T>(work: () => Promise<T>): Promise<T> {
   return next;
 }
 
-function cleanMessage(value: unknown): HistoryMessage | undefined {
+function cleanMessage(value: unknown, allowFailedUser = false): HistoryMessage | undefined {
   if (!value || typeof value !== 'object') return;
   const m = value as Input;
+  const isFailedUser = allowFailedUser && m.role === 'user' && m.status === 'failed';
   if (!Number.isSafeInteger(m.id) || m.id < 1 || (m.role !== 'user' && m.role !== 'tutor') ||
-      typeof m.text !== 'string' || !m.text.trim() || m.pending || m.failure || m.error || m.mock !== undefined && m.mock !== false) return;
+      typeof m.text !== 'string' || !m.text.trim() || m.pending ||
+      (!isFailedUser && (m.failure || m.error)) ||
+      (m.mock !== undefined && m.mock !== false)) return;
   const correction = ChatCorrectionSchema.safeParse(m.correction);
   const action = UiActionSchema.safeParse(m.uiAction);
   const blocks = m.role === 'tutor' && Array.isArray(m.blocks) ? sanitizeAgentBlocks(m.blocks).map(block => {
@@ -62,6 +66,7 @@ function cleanMessage(value: unknown): HistoryMessage | undefined {
     id: m.id,
     role: m.role,
     text: m.text.slice(0, 8000),
+    ...(isFailedUser ? { status: 'failed' as const } : {}),
     ...(correction.success && m.role === 'user' ? { correction: correction.data } : {}),
     ...(action.success && m.role === 'user' ? { uiAction: action.data } : {}),
     ...(blocks.length ? { blocks } : {}),
@@ -74,10 +79,20 @@ function cleanThread(value: unknown): HistoryThread | undefined {
       typeof row.updatedAt !== 'string' || !Number.isFinite(Date.parse(row.updatedAt)) ||
       !Array.isArray(row.messages)) return;
   const messages: HistoryMessage[] = [];
-  for (let i = 0; i + 1 < row.messages.length; i += 2) {
-    const user = cleanMessage(row.messages[i]);
-    const tutor = cleanMessage(row.messages[i + 1]);
-    if (user?.role === 'user' && tutor?.role === 'tutor' && user.id !== tutor.id) messages.push(user, tutor);
+  for (let i = 0; i < row.messages.length; ) {
+    const first = cleanMessage(row.messages[i], true);
+    if (first?.role === 'user' && first.status === 'failed') {
+      messages.push(first);
+      i += 1;
+      continue;
+    }
+    const second = i + 1 < row.messages.length ? cleanMessage(row.messages[i + 1]) : undefined;
+    if (first?.role === 'user' && second?.role === 'tutor' && first.id !== second.id) {
+      messages.push(first, second);
+      i += 2;
+    } else {
+      i += 1;
+    }
   }
   if (!messages.length) return;
   return {
@@ -129,12 +144,39 @@ export function appendRealChatTurn(owner: string, input: {
     const before = rows.find(r => r.id === input.id);
     if (before?.scenarioId !== undefined && before.scenarioId !== input.scenarioId) return false;
     const existing = before?.messages ?? [];
-    // Hoàn thành lại cùng id không được ghi trùng hoặc thay một lượt đã lưu.
-    if (existing.some(m => m.id === user.id || m.id === tutor.id)) return false;
+    // Nâng cấp tin chữ lỗi cũ cùng id thành lượt hoàn tất; không ghi trùng lượt đã hoàn tất.
+    if (existing.some(m => (m.id === user.id && m.status !== 'failed') || m.id === tutor.id)) return false;
+    const base = existing.filter(m => !(m.id === user.id && m.status === 'failed'));
     const next = cleanThread({
       id: input.id, scenarioId: input.scenarioId, title: before?.title ?? user.text.slice(0, 40),
       updatedAt: new Date().toISOString(), turnsSince: input.turnsSince,
-      summary: before?.summary, messages: [...existing, user, tutor],
+      summary: before?.summary, messages: [...base, user, tutor],
+    });
+    if (!next || !live()) return false;
+    await write(owner, [next, ...rows.filter(r => r.id !== next.id)]);
+    return live();
+  });
+}
+/** Lưu tin chữ người học gửi lỗi (không lưu ảnh/media/token) để có thể gửi lại sau khi mở lại app. */
+export function archiveFailedChatText(owner: string, input: {
+  id: string; scenarioId?: string; turnsSince: number; user: Pick<HistoryMessage, 'id' | 'text' | 'uiAction'>;
+}, active: Active): Promise<boolean> {
+  const revision = resetGeneration(owner);
+  return serialize(async () => {
+    const live = () => revision === resetGeneration(owner) && active();
+    const user = cleanMessage({ ...input.user, role: 'user', status: 'failed' }, true);
+    if (!live() || !user) return false;
+    const rows = await read(owner);
+    if (!live()) return false;
+    const before = rows.find(r => r.id === input.id);
+    if (before?.scenarioId !== undefined && before.scenarioId !== input.scenarioId) return false;
+    const existing = before?.messages ?? [];
+    if (existing.some(m => m.id === user.id && m.status !== 'failed')) return false;
+    const base = existing.filter(m => m.id !== user.id);
+    const next = cleanThread({
+      id: input.id, scenarioId: input.scenarioId, title: before?.title ?? user.text.slice(0, 40),
+      updatedAt: new Date().toISOString(), turnsSince: input.turnsSince,
+      summary: before?.summary, messages: [...base, user],
     });
     if (!next || !live()) return false;
     await write(owner, [next, ...rows.filter(r => r.id !== next.id)]);
