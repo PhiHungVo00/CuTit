@@ -54,3 +54,15 @@ it('thêm ô sửa từng mục hướng dẫn bằng hai ngôn ngữ cho bản 
     ['en', { title: 'Old guide', topicVideo: enValue }],
   ]);
 });
+
+it('dán chữ quá 4.000 ký tự không bị cắt ngầm: nhận đủ để báo lỗi', () => {
+  const set = vi.fn();
+  render(<I18nProvider initial="vi">
+    <ItemFields api={{} as ContentApi} kind="app_page" doc={{ id: 'page-account-locked', vi: {}, en: {} }}
+      set={set} errors={{}} pending={vi.fn()} />
+  </I18nProvider>);
+  const field = screen.getByLabelText(/Tài khoản đang bị khóa/);
+  expect(field.hasAttribute('maxlength')).toBe(false);
+  fireEvent.change(field, { target: { value: 'a'.repeat(4001) } });
+  expect(set.mock.calls[0]).toEqual(['vi', { lockedTitle: 'a'.repeat(4001) }]);
+});

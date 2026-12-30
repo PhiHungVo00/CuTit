@@ -5,7 +5,7 @@ import { errCode, isOffline } from '../client/errors';
 import { useT } from '../i18n';
 import { useT as useFriendT } from './i18n';
 import { Gate } from '../privacy/Gate';
-import { isValidHandle, normalizeHandle } from '../privacy/HandleSetup';
+import { isValidHandle, normalizeHandle } from '../privacy/handle';
 import { ScreenFrame, card, input, linkBtn, Notice, primaryBtn } from '../ui';
 import { FriendDiscovery, friendsChanged, SuggestMeSwitch } from './Discovery';
 

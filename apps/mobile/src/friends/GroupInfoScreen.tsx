@@ -8,10 +8,10 @@ import { GatewayRequestError } from '@vietlearning/api-client';
 import { CHAT_LIMITS, type Conversation } from '@vietlearning/contracts/api/chat-social';
 import { socialFullMessages, socialGroupMessages } from '../i18n/social';
 import { useUiLanguage } from '../i18n';
-import { PrimaryButton, QuietButton, SettingPaper, WebField } from '../more/WebControls';
+import { PrimaryButton, QuietButton, WebField } from '../more/WebControls';
 import { theme } from '../theme';
-import { CuIcon } from '../ui/CuIcon';
 import { social, useSocialAction } from './SocialRoutes';
+import { ReportForm } from './ReportForm';
 
 type GroupMember = Awaited<ReturnType<typeof social.listGroupMembers>>['members'][number];
 type Role = 'owner' | 'admin' | 'member';
@@ -22,6 +22,15 @@ export const BIG_GROUP_MUTED_FROM = 200;
 const canRemove = (me: Role, target: Role) =>
   me === 'owner' ? target !== 'owner' : me === 'admin' ? target === 'member' : false;
 const canChangeRole = (me: Role, target: Role) => me === 'owner' && target !== 'owner';
+
+function GroupAction({ label, onPress, disabled }: { label: string; onPress(): void; disabled?: boolean }) {
+  return (
+    <Pressable accessibilityRole="button" onPress={onPress} disabled={disabled}
+      style={({ pressed }) => [styles.action, (pressed || disabled) && styles.pressed]}>
+      <Text style={styles.actionText}>{label}</Text>
+    </Pressable>
+  );
+}
 
 export function GroupInfoScreen({
   conversation,
@@ -62,6 +71,7 @@ export function GroupInfoScreen({
   const [picked, setPicked] = useState<string[]>([]);
   const [askingRemove, setAskingRemove] = useState<string | null>(null);
   const [leaving, setLeaving] = useState(false);
+  const [reporting, setReporting] = useState(false);
   const [successor, setSuccessor] = useState<string>('');
   const [muted, setMuted] = useState(conversation.muted);
 
@@ -105,22 +115,22 @@ export function GroupInfoScreen({
 
   return (
     <View testID="group-info-screen" style={styles.screen}>
-      <View style={styles.header}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={t('back')}
-          onPress={onClose}
-          style={({ pressed }) => [styles.iconBtn, pressed && styles.pressed]}
-        >
-          <CuIcon id="back" size={20} />
-        </Pressable>
-        <Text accessibilityRole="header" numberOfLines={1} style={styles.title}>
-          {conversation.title ?? t('list.group')}
-        </Text>
-      </View>
-
       <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
         <View style={styles.inner}>
+          <View style={styles.header}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t('back')}
+              onPress={onClose}
+              style={({ pressed }) => [styles.backButton, pressed && styles.pressed]}
+            >
+              <Text style={styles.actionText}>←</Text>
+            </Pressable>
+            <Text accessibilityRole="header" numberOfLines={1} style={styles.title}>
+              {conversation.title ?? t('list.group')}
+            </Text>
+          </View>
+
           {action.notice ? (
             <View accessibilityRole="alert" style={styles.errorBox}>
               <Text style={styles.errorText}>{action.notice}</Text>
@@ -128,7 +138,7 @@ export function GroupInfoScreen({
           ) : null}
 
           {canManage ? (
-            <SettingPaper>
+            <View>
               {renaming ? (
                 <View style={styles.stack}>
                   <Text style={styles.label}>{tg('group.name')}</Text>
@@ -157,12 +167,12 @@ export function GroupInfoScreen({
                   <QuietButton fullWidth label={t('safety.cancel')} onPress={() => setRenaming(false)} />
                 </View>
               ) : (
-                <QuietButton fullWidth label={tg('group.rename')} onPress={() => setRenaming(true)} />
+                <GroupAction label={tg('group.rename')} onPress={() => setRenaming(true)} />
               )}
-            </SettingPaper>
+            </View>
           ) : null}
 
-          <SettingPaper>
+          <View>
             <Text style={styles.sectionTitle}>
               {t('group.memberCount', { n: conversation.memberCount ?? members.length })}
             </Text>
@@ -193,7 +203,7 @@ export function GroupInfoScreen({
                   <QuietButton fullWidth label={t('safety.cancel')} onPress={() => setAdding(false)} />
                 </View>
               ) : (
-                <QuietButton fullWidth label={tg('group.add')} onPress={() => setAdding(true)} />
+                <GroupAction label={tg('group.add')} onPress={() => setAdding(true)} />
               )
             ) : null}
 
@@ -206,10 +216,10 @@ export function GroupInfoScreen({
               </View>
             ) : (
               <View style={styles.memberList}>
-                {members.map((member, index) => (
+                {members.map(member => (
                   <View
                     key={member.id}
-                    style={[styles.memberRow, index > 0 && styles.memberRowBorder]}
+                    style={styles.memberRow}
                   >
                     <View style={styles.memberHead}>
                       <Text numberOfLines={1} style={styles.memberName}>
@@ -302,12 +312,11 @@ export function GroupInfoScreen({
                 ) : null}
               </View>
             )}
-          </SettingPaper>
+          </View>
 
-          <SettingPaper>
+          <View>
             {big && muted ? <Text style={styles.note}>{tg('group.mutedBig')}</Text> : null}
-            <QuietButton
-              fullWidth
+            <GroupAction
               label={tg(muted ? 'group.muteOff' : 'group.muteOn')}
               disabled={action.busy}
               onPress={() =>
@@ -324,9 +333,9 @@ export function GroupInfoScreen({
                 )
               }
             />
-          </SettingPaper>
+          </View>
 
-          <SettingPaper>
+          <View>
             {leaving ? (
               <View style={styles.stack}>
                 <Text style={styles.confirmText}>
@@ -365,9 +374,23 @@ export function GroupInfoScreen({
                 <QuietButton fullWidth label={t('safety.cancel')} onPress={() => setLeaving(false)} />
               </View>
             ) : (
-              <QuietButton fullWidth label={tg('group.leave')} onPress={() => setLeaving(true)} />
+              <GroupAction label={tg('group.leave')} onPress={() => setLeaving(true)} />
             )}
-          </SettingPaper>
+          </View>
+
+          {reporting ? (
+            <ReportForm
+              target={{
+                type: 'group',
+                conversationId: cid,
+                name: conversation.title ?? t('list.group'),
+                members: members.map(m => ({ id: m.id, displayName: m.displayName })),
+              }}
+              onClose={() => setReporting(false)}
+            />
+          ) : (
+            <GroupAction label={t('safety.reportGroup')} onPress={() => setReporting(true)} />
+          )}
         </View>
       </ScrollView>
     </View>
@@ -383,40 +406,37 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
+    paddingTop: 8,
+    paddingBottom: 10,
     borderBottomWidth: 2,
     borderBottomColor: theme.colors.line,
     backgroundColor: theme.colors.canvas,
   },
-  iconBtn: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    borderWidth: 1,
-    borderColor: theme.colors.line,
-    backgroundColor: theme.colors.surface,
-    alignItems: 'center',
-    justifyContent: 'center',
+  backButton: { minHeight: 42, justifyContent: 'center' },
+  action: { minHeight: 28, justifyContent: 'center' },
+  actionText: {
+    fontFamily: theme.fonts.body, fontSize: 16, lineHeight: 24,
+    includeFontPadding: false, color: theme.colors.ink,
   },
   pressed: { opacity: 0.85 },
   title: {
     flex: 1,
     minWidth: 0,
     fontFamily: theme.fonts.display,
-    fontSize: 20,
+    fontSize: 18,
+    lineHeight: 27,
+    includeFontPadding: false,
     color: theme.colors.heading,
   },
   body: {
     paddingHorizontal: 16,
-    paddingTop: 14,
     paddingBottom: 32,
   },
   inner: {
     width: '100%',
     maxWidth: 560,
     alignSelf: 'center',
-    gap: 14,
+    gap: 12,
   },
   stack: { gap: 10 },
   subPanel: {
@@ -458,14 +478,15 @@ const styles = StyleSheet.create({
     color: theme.colors.ink,
   },
   memberList: { gap: 0 },
-  memberRow: { gap: 8, paddingVertical: 10 },
-  memberRowBorder: { borderTopWidth: 1, borderTopColor: theme.colors.line },
+  memberRow: { gap: 8, paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: theme.colors.line },
   memberHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   memberName: {
     flex: 1,
     minWidth: 0,
     fontFamily: theme.fonts.bodyBold,
-    fontSize: 15,
+    fontSize: 16,
+    lineHeight: 24,
+    includeFontPadding: false,
     color: theme.colors.ink,
   },
   memberRole: {
@@ -475,18 +496,18 @@ const styles = StyleSheet.create({
   },
   chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   memberChip: {
-    minHeight: 40,
+    minHeight: 44,
     justifyContent: 'center',
     paddingHorizontal: 12,
     borderRadius: 12,
     borderWidth: 1,
     borderColor: theme.colors.lineStrong,
-    backgroundColor: theme.colors.surface,
+    backgroundColor: theme.colors.canvas,
   },
   memberChipText: {
     fontFamily: theme.fonts.bodyBold,
-    fontSize: 13,
-    color: theme.colors.accentText,
+    fontSize: 14,
+    color: theme.colors.ink,
   },
   heirRow: {
     minHeight: 46,
