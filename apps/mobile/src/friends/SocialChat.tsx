@@ -12,6 +12,7 @@ import {
   Text,
   TextInput,
   View,
+  type GestureResponderEvent,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
 } from 'react-native';
@@ -63,6 +64,7 @@ import { type DurableOutboxItem, validManagedRef } from './socialOutboxStore';
 
 const TYPING_MAX_GROUP = 50;
 const NEAR_BOTTOM = 80;
+const CANCEL_VOICE_DRAG = 60;
 // Bản nháp chỉ ở RAM và thuộc đúng tài khoản + cuộc trò chuyện. Không
 // trộn bản nháp giữa tài khoản, kể cả cùng cid; xóa khi tài khoản bị xóa.
 const chatDrafts = new Map<string, Map<string, string>>();
@@ -538,6 +540,7 @@ function ConversationSession({ cid, onBack, open, owner, ownerError, retryOwner 
   const [connection, setConnection] = useState<'connecting' | 'reconnecting' | ''>('connecting');
   const [preparingVoice, setPreparingVoice] = useState(false);
   const [recordingVoice, setRecordingVoice] = useState(false);
+  const [cancellingVoice, setCancellingVoice] = useState(false);
   const [voiceElapsedMs, setVoiceElapsedMs] = useState(0);
   const [micDenied, setMicDenied] = useState(false);
   const [mediaNotice, setMediaNotice] = useState('');
@@ -562,7 +565,8 @@ function ConversationSession({ cid, onBack, open, owner, ownerError, retryOwner 
   const seenRef = useRef({ n: 0, lastKey: '' });
   const sentReads = useRef(0);
   const loadedConversation = useRef<string | null>(null);
-  const voice = useRef<{ controller: AbortController; started: boolean } | null>(null);
+  const voice = useRef<{ controller: AbortController; started: boolean; sendOnStart: boolean } | null>(null);
+  const voiceTouch = useRef<{ id: number; y: number } | null>(null);
   const pendingMediaUris = useRef<Set<string>>(new Set());
   const older = useSocialAction();
   const safety = useSocialAction();
@@ -626,6 +630,7 @@ function ConversationSession({ cid, onBack, open, owner, ownerError, retryOwner 
       queueRef.current = null;
       const current = voice.current;
       voice.current = null;
+      voiceTouch.current = null;
       current?.controller.abort();
       if (current?.started) void stopChatVoiceRecording(true).catch(() => undefined);
       for (const uri of pendingMediaUris.current) cleanupPickedMedia(uri);
@@ -1188,15 +1193,17 @@ function ConversationSession({ cid, onBack, open, owner, ownerError, retryOwner 
   };
 
   const cancelVoiceRecord = () => {
+    voiceTouch.current = null;
+    setCancellingVoice(false);
     const current = voice.current;
     if (!current) return;
-    voice.current = null;
     setPreparingVoice(false);
     setRecordingVoice(false);
     if (!current.started) {
       current.controller.abort();
       return;
     }
+    voice.current = null;
     void stopChatVoiceRecording(true).catch(() => undefined);
   };
 
@@ -1207,24 +1214,27 @@ function ConversationSession({ cid, onBack, open, owner, ownerError, retryOwner 
     setMicDenied(false);
     const current = voice.current;
     if (!current) {
-      const capture = { controller: new AbortController(), started: false };
+      const capture = { controller: new AbortController(), started: false, sendOnStart: false };
       voice.current = capture;
       setPreparingVoice(true);
       void startChatVoiceRecording(capture.controller.signal)
-        .then(started => {
-          if (!isCurrent(operation) || voice.current !== capture) {
-            if (started) void stopChatVoiceRecording(true).catch(() => undefined);
+        .then(async started => {
+          if (!isCurrent(operation) || voice.current !== capture || capture.controller.signal.aborted) {
+            if (started) await stopChatVoiceRecording(true).catch(() => undefined);
+            if (voice.current === capture) voice.current = null;
             return;
           }
           capture.started = started;
           if (!started) voice.current = null;
           setPreparingVoice(false);
           setRecordingVoice(started);
+          if (started && capture.sendOnStart) toggleVoiceRecord();
         })
         .catch(err => {
           if (!isCurrent(operation) || voice.current !== capture) return;
           voice.current = null;
           setPreparingVoice(false);
+          if (capture.controller.signal.aborted) return;
           const denied = err instanceof Error && err.message === 'mic-permission-denied';
           if (denied) {
             setMicDenied(true);
@@ -1234,10 +1244,7 @@ function ConversationSession({ cid, onBack, open, owner, ownerError, retryOwner 
           }
         });
     } else if (!current.started) {
-      voice.current = null;
-      current.controller.abort();
-      setPreparingVoice(false);
-      setRecordingVoice(false);
+      cancelVoiceRecord();
     } else {
       voice.current = null;
       setPreparingVoice(false);
@@ -1264,6 +1271,34 @@ function ConversationSession({ cid, onBack, open, owner, ownerError, retryOwner 
           );
         });
     }
+  };
+
+  const startVoiceTouch = ({ nativeEvent }: GestureResponderEvent) => {
+    if (voice.current || mediaBusy || !isCurrent(activeScope.current)) return;
+    voiceTouch.current = { id: nativeEvent.identifier, y: nativeEvent.pageY };
+    toggleVoiceRecord();
+  };
+
+  const moveVoiceTouch = ({ nativeEvent }: GestureResponderEvent) => {
+    const touch = voiceTouch.current;
+    if (touch?.id === nativeEvent.identifier) {
+      setCancellingVoice(touch.y - nativeEvent.pageY > CANCEL_VOICE_DRAG);
+    }
+  };
+
+  const endVoiceTouch = ({ nativeEvent }: GestureResponderEvent) => {
+    const touch = voiceTouch.current;
+    if (!touch || touch.id !== nativeEvent.identifier) return;
+    if (touch.y - nativeEvent.pageY > CANCEL_VOICE_DRAG) {
+      cancelVoiceRecord();
+      return;
+    }
+    voiceTouch.current = null;
+    setCancellingVoice(false);
+    const capture = voice.current;
+    if (!capture || capture.controller.signal.aborted) return;
+    if (capture.started) toggleVoiceRecord();
+    else capture.sendOnStart = true;
   };
 
   const title = conversation ? conversationTitle(conversation, t('list.group')) : t('chat.title');
@@ -1655,10 +1690,11 @@ function ConversationSession({ cid, onBack, open, owner, ownerError, retryOwner 
           ) : null}
           {recordingVoice || preparingVoice ? (
             <View accessibilityLiveRegion="polite" style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-              <Text testID="chat-recording-timer" style={chatStyles.composerNote}>
+              <Text testID="chat-recording-timer" style={[chatStyles.composerNote, { flexShrink: 1 }]}>
                 {tSocial('media.recording', {
                   time: `${Math.floor(voiceElapsedMs / 60000)}:${String(Math.floor(voiceElapsedMs / 1000) % 60).padStart(2, '0')}`,
                 })}
+                {voiceTouch.current ? ' · ' + t(cancellingVoice ? 'media.releaseToCancel' : 'media.releaseToSend') : ''}
               </Text>
               <Pressable
                 testID="chat-record-cancel"
@@ -1726,7 +1762,12 @@ function ConversationSession({ cid, onBack, open, owner, ownerError, retryOwner 
               }
               accessibilityState={{ selected: recordingVoice || preparingVoice, disabled: mediaBusy }}
               disabled={mediaBusy}
-              onPress={toggleVoiceRecord}
+              onTouchStart={startVoiceTouch}
+              onTouchMove={moveVoiceTouch}
+              onTouchEnd={endVoiceTouch}
+              onTouchCancel={() => { if (voiceTouch.current) cancelVoiceRecord(); }}
+              // Pressable cũng nhận thao tác kích hoạt từ TalkBack và bàn phím.
+              onPress={event => { if (!event?.nativeEvent?.changedTouches?.length) toggleVoiceRecord(); }}
               style={({ pressed }) => [
                 chatStyles.composerIconBtn,
                 (recordingVoice || preparingVoice) && chatStyles.composerIconActive,
