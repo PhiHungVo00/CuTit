@@ -159,7 +159,7 @@ export function RoleplayScreen() {
       ) : (
         <>
           <section className="card route-mock" aria-labelledby="ct-rp-pick" style={{ marginBottom: 14 }}>
-            <header className="mock-hero">
+            <header className="mock-hero" data-tour="roleplay-intro">
               <div>
                 <p className="eyebrow">{t('roleplayKicker')}</p>
                 <h2 id="ct-rp-pick">{t('roleplayPick')}</h2>
@@ -174,7 +174,7 @@ export function RoleplayScreen() {
           <ul style={{ margin: 0, padding: 0, listStyle: 'none' }}>
             {scenarios.map((s, i) => (
               <li key={s.id}>
-                <button type="button" onClick={() => setScenario(s)} className="scenario">
+                <button type="button" data-tour={i === 0 ? 'roleplay-start' : undefined} onClick={() => setScenario(s)} className="scenario">
                   <img className="cast" src={SCENARIO_CAST[i % SCENARIO_CAST.length]} alt="" width={64} height={64} loading="lazy" />
                   <b>{text.title(s)}</b>
                   <span>

@@ -192,7 +192,7 @@ export function ReviewScreen() {
         </div>
       )}
       <section className="card route-mock" aria-labelledby="ct-review-hero">
-        <header className="mock-hero">
+        <header className="mock-hero" data-tour="review-intro">
           <div>
             <p className="eyebrow">{t('reviewEyebrow')}</p>
             <h2 id="ct-review-hero">{t('reviewHeroTitle')}</h2>
@@ -211,7 +211,7 @@ export function ReviewScreen() {
               <h2>{t(hasSrs ? 'reviewAllDoneTitle' : 'reviewEmptyTitle')}</h2>
               <p>{t(hasSrs ? 'reviewAllDoneBody' : 'reviewEmptyBody')}</p>
             </div>
-            <div className="mock-actions">
+            <div className="mock-actions" data-tour="review-cards">
               <Link to="/" className="cta">
                 {t('backToPath')}
               </Link>
@@ -236,7 +236,7 @@ export function ReviewScreen() {
                     <span>{t('cardOf', { i: 1, n: due.length })}</span>
                     <b lang="vi">{due[0].front}</b>
                   </div>
-                  <div className="mock-actions">{act(t('dueStart', { n: due.length }), () => setMode({ kind: 'cards', cards: due }))}</div>
+                  <div className="mock-actions" data-tour="review-cards">{act(t('dueStart', { n: due.length }), () => setMode({ kind: 'cards', cards: due }))}</div>
                 </>
               ) : (
                 <p>{t('dueEmpty')}</p>
@@ -252,7 +252,7 @@ export function ReviewScreen() {
                 {t('mistakesTitle')} ({recent.length})
               </h2>
               {recent.length ? (
-                <div className="mock-actions">{act(recent.length === 1 ? t('mistakesStartOne') : t('mistakesStart', { n: recent.length }), () => setMode({ kind: 'practice', refs: recent, seedKey: `mistakes-${mistakes.length}` }), true)}</div>
+                <div className="mock-actions" data-tour="review-mistakes">{act(recent.length === 1 ? t('mistakesStartOne') : t('mistakesStart', { n: recent.length }), () => setMode({ kind: 'practice', refs: recent, seedKey: `mistakes-${mistakes.length}` }), true)}</div>
               ) : (
                 <p>{t('mistakesEmpty')}</p>
               )}
@@ -263,7 +263,7 @@ export function ReviewScreen() {
                 <CuIcon id="mic" />
                 <span>{t('kickTone')}</span>
               </div>
-              <h2 id="ct-tone">{t('toneTitle')}</h2>
+              <h2 id="ct-tone" data-tour="review-tones">{t('toneTitle')}</h2>
               {weak ? (
                 <>
                   <p>{t('toneWeak', { tone: weakName, avg: weakAvg })}</p>

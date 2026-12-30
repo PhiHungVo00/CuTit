@@ -13,6 +13,7 @@ import {
 import { useI18n } from '../i18n.js';
 import { CaseDialog } from '../ops.js';
 import { errorText } from '../session.js';
+import { useUnsavedFlag } from '../unsaved.js';
 import './broadcasts.css';
 
 type Client = Pick<
@@ -208,6 +209,13 @@ export function BroadcastsPage({ client }: { client: Client }) {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [form, setForm] = useState<DraftForm>(emptyForm);
+  const [savedForm, setSavedForm] = useState<DraftForm>(emptyForm);
+  const content = (value: DraftForm) => JSON.stringify([value.titleVi, value.bodyVi, value.titleEn, value.bodyEn, value.targetPath, value.localeFilter]);
+  useUnsavedFlag(content(form) !== content(savedForm));
+  const openForm = (next: DraftForm) => {
+    setForm(next);
+    setSavedForm(next);
+  };
   const [preview, setPreview] = useState<BroadcastPreviewResponse | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [mode, setMode] = useState<'now' | 'schedule'>('now');
@@ -254,7 +262,7 @@ export function BroadcastsPage({ client }: { client: Client }) {
         localeFilter: form.localeFilter
       };
       const saved = form.id ? await client.updateBroadcast(form.id, payload) : await client.createBroadcast(payload);
-      setForm({ ...form, id: saved.id });
+      openForm({ ...form, id: saved.id });
       setPreview(null);
       setNotice(c.saved);
       await load();
@@ -310,7 +318,7 @@ export function BroadcastsPage({ client }: { client: Client }) {
       setConfirmOpen(false);
       setTotpCode('');
       setPreview(null);
-      setForm(emptyForm());
+      openForm(emptyForm());
       setNotice(c.confirmed);
       await load();
     } catch (err) {
@@ -394,7 +402,7 @@ export function BroadcastsPage({ client }: { client: Client }) {
           <div className="broadcast-block-head">
             <h3>{form.id ? c.editTitle : c.composeTitle}</h3>
             {form.id && (
-              <Button type="button" variant="secondary" disabled={working} onClick={() => { setForm(emptyForm()); setPreview(null); }}>
+              <Button type="button" variant="secondary" disabled={working} onClick={() => { openForm(emptyForm()); setPreview(null); }}>
                 {c.newDraft}
               </Button>
             )}
@@ -549,7 +557,7 @@ export function BroadcastsPage({ client }: { client: Client }) {
                       variant="secondary"
                       disabled={working}
                       onClick={() => {
-                        setForm({
+                        openForm({
                           id: item.id,
                           titleVi: item.titleVi,
                           bodyVi: item.bodyVi,
