@@ -379,17 +379,49 @@ export function startSync(opts: SyncOptions): SyncEngine {
     save();
   }
 
+  /**
+   * Dữ liệu máy sang chủ mới: tải lại toàn bộ dưới tài khoản này. `progress.set` ghi đè ở server (lần ghi mới thắng), nên
+   * lấy số lớn hơn như `merge.ts` của Gateway: máy 2 bài gộp vào tài khoản 30 bài không làm tài khoản tụt còn 2.
+   */
+  function takeOver(snap: ProgressSnapshot) {
+    rec.owner = snap.userId;
+    rec.shadow = shadowOf(learnerStore.getInitialState());
+    rec.progressShadow = initialProgressShadow();
+    const ps = snap.progressState;
+    if (ps) {
+      const p = progressStore.getState();
+      applying = true;
+      try {
+        progressStore.setState({ lessonsDone: Math.max(p.lessonsDone, ps.lessonsDone), freezes: Math.max(p.freezes, ps.freezes), dailyGoal: ps.dailyGoal });
+      } finally {
+        applying = false;
+      }
+    }
+    save();
+    scan();
+  }
+
   async function doFlush(pull: boolean): Promise<boolean> {
     if (switching || pausedReason) return false;
-    if (!rec.outbox.length && !pull && !rec.replacePending) return true;
+    if (!rec.outbox.length && !pull && !rec.replacePending && !rec.verifyOwner) return true;
     syncing = true;
     notify();
     try {
       if (rec.replacePending) {
         await replaceFromServer();
+        rec.verifyOwner = false;
         error = null;
         backoff = 0;
         return true;
+      }
+      if (rec.verifyOwner) {
+        const { snapshot } = await opts.transport.push([]);
+        if (rec.owner && rec.owner !== snapshot.userId && rec.mergeFrom !== rec.owner) {
+          rec.outbox = [];
+          takeOver(snapshot);
+        }
+        rec.verifyOwner = false;
+        save();
       }
       do {
         const batch = rec.outbox.slice(0, BATCH);
@@ -409,11 +441,7 @@ export function startSync(opts: SyncOptions): SyncEngine {
           rec.mergeFrom = null;
         } else if (rec.owner && rec.owner !== res.snapshot.userId) {
           // Phiên đã chuyển sang tài khoản khách MỚI (tài khoản cũ bị xóa ở máy khác): tải lại toàn bộ dữ liệu máy
-          rec.owner = res.snapshot.userId;
-          rec.shadow = shadowOf(learnerStore.getInitialState());
-          rec.progressShadow = initialProgressShadow();
-          save();
-          scan();
+          takeOver(res.snapshot);
           if (rec.outbox.length) continue;
         }
         applySnapshot(res.snapshot, false);
@@ -437,8 +465,13 @@ export function startSync(opts: SyncOptions): SyncEngine {
     }
   }
 
-  function flush(o: { pull?: boolean } = {}): Promise<boolean> {
+  function flush(o: { pull?: boolean; newOwner?: boolean } = {}): Promise<boolean> {
     clearTimeout(timer);
+    if (o.newOwner) {
+      rec.verifyOwner = true;
+      save();
+      if (inflight) return inflight.catch(() => false).then(() => flush({ pull: o.pull }));
+    }
     inflight ??= doFlush(Boolean(o.pull)).finally(() => {
       inflight = null;
     });
