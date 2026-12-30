@@ -39,6 +39,7 @@ import { quotaRoutes } from './routes/quota.js';
 import { liveRoutes } from './routes/live.js';
 import { GeminiLiveProvider, type LiveProvider } from './providers/live.js';
 import { friendsRoutes } from './routes/friends.js';
+import { friendSearchRoutes } from './routes/friendSearch.js';
 import { learnerEventRoutes } from './routes/privateEvents.js';
 import { RuntimeSettings, runtimeCeilings, type ProviderCapabilities } from './services/admin/runtimeSettings.js';
 import { eventsEnabled, sweepPrivateEvents } from './services/social/privateEvents.js';
@@ -628,6 +629,7 @@ export async function buildApp(config: GatewayConfig, opts: BuildOptions = {}): 
       await v1.register(quotaRoutes, deps);
       await v1.register(liveRoutes, { config, db, pipeline, quota, live, llm, settings });
       await v1.register(friendsRoutes, deps);
+      await v1.register(friendSearchRoutes, deps);
       if (eventsEnabled(config)) await v1.register(learnerEventRoutes, deps);
       if (challengesEnabled) await v1.register(friendChallengeRoutes, deps);
       await v1.register(identityRoutes, deps);
