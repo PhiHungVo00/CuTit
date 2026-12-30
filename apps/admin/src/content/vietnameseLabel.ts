@@ -1,19 +1,4 @@
-import { useEffect, useState } from 'react';
 import type { AuthoringContentKind } from '@vietlearning/contracts/course';
-import type { ContentApi, ItemDetail } from './api';
-
-export type CachedDoc = { kind: AuthoringContentKind; doc: Record<string, unknown> };
-
-const detailCache = new WeakMap<ContentApi, Map<string, Promise<CachedDoc | null>>>();
-
-function cacheFor(api: ContentApi) {
-  let map = detailCache.get(api);
-  if (!map) {
-    map = new Map();
-    detailCache.set(api, map);
-  }
-  return map;
-}
 
 /** Chuẩn hóa tiếng Việt để so sánh trùng từ: NFC, bỏ khoảng trắng thừa, không phân biệt hoa thường. */
 export function normalizeWordVi(raw: string): string {
@@ -68,54 +53,4 @@ export function vietnameseLabelOf(
   }
 
   return id;
-}
-
-/** Tải và cache chi tiết mục theo `(api, id)` để không gọi lặp lại vô hạn kể cả khi lỗi. */
-export function getCachedDetail(api: ContentApi, id: string): Promise<CachedDoc | null> {
-  const map = cacheFor(api);
-  const existing = map.get(id);
-  if (existing) return existing;
-  const request = api.detail(id).then(
-    (detail): CachedDoc => ({ kind: detail.current.kind, doc: (detail.current.doc ?? {}) as Record<string, unknown> }),
-    () => null,
-  );
-  map.set(id, request);
-  return request;
-}
-
-/** Cập nhật cache khi vừa lưu hoặc tạo mới một mục. */
-export function setCachedDetail(api: ContentApi, detail: ItemDetail): void {
-  cacheFor(api).set(
-    detail.current.id,
-    Promise.resolve({ kind: detail.current.kind, doc: (detail.current.doc ?? {}) as Record<string, unknown> }),
-  );
-}
-
-/** Nạp song song và cache bản `doc` theo danh sách mã mục. Trả bản đồ `id -> CachedDoc` (bỏ qua mục lỗi). */
-export function useCachedDocs(api: ContentApi, ids: readonly string[], version = 0): Record<string, CachedDoc> {
-  const idsKey = Array.from(new Set(ids.filter(Boolean))).sort().join('\0');
-  const [docs, setDocs] = useState<Record<string, CachedDoc>>({});
-
-  useEffect(() => {
-    if (!idsKey) return;
-    let active = true;
-    const uniqueIds = idsKey.split('\0');
-    void Promise.all(uniqueIds.map(async (id) => [id, await getCachedDetail(api, id)] as const)).then((entries) => {
-      if (!active) return;
-      setDocs((previous) => {
-        let changed = false;
-        const next = { ...previous };
-        for (const [id, value] of entries) {
-          if (value && next[id] !== value) {
-            next[id] = value;
-            changed = true;
-          }
-        }
-        return changed ? next : previous;
-      });
-    });
-    return () => { active = false; };
-  }, [api, idsKey, version]);
-
-  return docs;
 }
