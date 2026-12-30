@@ -3,10 +3,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { Link, MemoryRouter, useLocation } from 'react-router-dom';
 import { learnerStore } from '@vietlearning/state';
-import FeedbackDot, { FEEDBACK_UNREAD_EVENT } from './FeedbackDot';
+import FeedbackDot, { FEEDBACK_UNREAD_EVENT, PROFILE_NOTICES_EVENT } from './FeedbackDot';
 
 const unreadFeedbackCount = vi.fn(async () => 0);
-vi.mock('@vietlearning/api-client/feedback', () => ({ unreadFeedbackCount: () => unreadFeedbackCount() }));
+const waitingNotices = vi.fn(() => 0);
+vi.mock('@vietlearning/api-client/feedback', () => ({ unreadCounts: async () => ({ count: await unreadFeedbackCount(), profile: waitingNotices() }) }));
 
 /** Thanh tab giả: đúng cấu trúc mà TabBar vẽ (link /ho-so có .tab-icon); ở "/bai-hoc/x" (màn tập trung) không có thanh tab */
 function Tabs() {
@@ -35,6 +36,7 @@ beforeEach(() => {
   learnerStore.getState().setPreferences({ uiLanguage: 'vi' });
   unreadFeedbackCount.mockReset();
   unreadFeedbackCount.mockResolvedValue(0);
+  waitingNotices.mockReset().mockReturnValue(0);
 });
 afterEach(() => {
   cleanup();
@@ -47,6 +49,14 @@ describe('FeedbackDot (chấm đỏ tab Hồ sơ)', () => {
     show();
     await waitFor(() => expect(dot()).not.toBeNull());
     expect(screen.getByRole('link', { name: /Có tin mới/ }).getAttribute('href')).toBe('/ho-so');
+  });
+
+  it('có lời nhắc về ảnh hoặc tên => cũng có chấm; đóng lời nhắc thì tắt', async () => {
+    waitingNotices.mockReturnValue(1);
+    show();
+    await waitFor(() => expect(dot()).not.toBeNull());
+    act(() => void window.dispatchEvent(new CustomEvent(PROFILE_NOTICES_EVENT, { detail: 0 })));
+    await waitFor(() => expect(dot()).toBeNull());
   });
 
   it('0 chưa đọc => không có chấm; sự kiện từ mfe-learner bật/tắt chấm', async () => {
@@ -71,7 +81,7 @@ describe('FeedbackDot (chấm đỏ tab Hồ sơ)', () => {
     learnerStore.getState().setPreferences({ uiLanguage: 'en' });
     unreadFeedbackCount.mockResolvedValue(1);
     show();
-    expect(await screen.findByText('New reply')).toBeTruthy();
+    expect(await screen.findByText('New message')).toBeTruthy();
   });
 
   it('offline => không gọi Gateway; lỗi mạng => không chấm, không ném', async () => {

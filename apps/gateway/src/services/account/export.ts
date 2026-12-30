@@ -68,6 +68,7 @@ export const EXPORTED: Readonly<Record<string, (db: Reader, me: string) => Promi
   ai_usage: (d, me) => d.select().from(s.aiUsage).where(eq(s.aiUsage.userId, me)),
   social_profiles: (d, me) => d.select().from(s.socialProfiles).where(eq(s.socialProfiles.userId, me)),
   profile_chibis: (d, me) => d.select().from(s.profileChibis).where(eq(s.profileChibis.userId, me)),
+  profile_notices: (d, me) => d.select().from(s.profileNotices).where(eq(s.profileNotices.userId, me)),
   friend_invites: (d, me) => d.select().from(s.friendInvites).where(eq(s.friendInvites.userId, me)),
   // Quan hệ với người khác: chỉ phần của mình, không id hay tên người kia
   friendships: (d, me) =>
@@ -82,6 +83,9 @@ export const EXPORTED: Readonly<Record<string, (db: Reader, me: string) => Promi
       .where(or(eq(s.friendRequests.fromUserId, me), eq(s.friendRequests.toUserId, me))),
   // Chỉ người MÌNH chặn; việc bị người khác chặn là dữ liệu của người đó
   user_blocks: (d, me) => d.select({ blockedAt: s.userBlocks.createdAt }).from(s.userBlocks).where(eq(s.userBlocks.blockerId, me)),
+  // Chỉ mốc thời gian mình bỏ gợi ý; không nêu người bị bỏ
+  friend_suggestion_dismissals: (d, me) =>
+    d.select({ dismissedAt: s.friendSuggestionDismissals.createdAt }).from(s.friendSuggestionDismissals).where(eq(s.friendSuggestionDismissals.userId, me)),
   conversations: (d, me) => d.select({ conversationId: s.conversations.id, kind: s.conversations.kind, createdAt: s.conversations.createdAt }).from(s.conversations).where(eq(s.conversations.createdBy, me)),
   conversation_members: (d, me) =>
     d

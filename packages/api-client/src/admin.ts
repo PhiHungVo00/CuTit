@@ -98,6 +98,8 @@ import {
   type AuditListResponse,
   type QueueQuery,
   type QueueResponse,
+  type ProfileNoticeReason,
+  type ProfileNoticeTarget,
   type SignedUrl
 } from '@vietlearning/contracts/api';
 
@@ -191,8 +193,10 @@ export interface AdminClient {
   lockUser(id: string, reason: string): Promise<AdminUserDetail>;
   unlockUser(id: string): Promise<AdminUserDetail>;
   userAvatarUrl(id: string): Promise<SignedUrl>;
-  removeUserAvatar(id: string): Promise<AdminUserDetail>;
-  resetUserName(id: string): Promise<AdminUserDetail>;
+  /** Nhắc người học tự đổi ảnh hoặc tên */
+  sendProfileNotice(id: string, target: ProfileNoticeTarget, reason: ProfileNoticeReason): Promise<AdminUserDetail>;
+  removeUserAvatar(id: string, reason: ProfileNoticeReason): Promise<AdminUserDetail>;
+  resetUserName(id: string, reason: ProfileNoticeReason): Promise<AdminUserDetail>;
   audit(q?: AdminAuditQuery): Promise<AuditListResponse>;
   contentJobs(q?: AdminContentJobsQuery): Promise<AdminContentJobsResponse>;
   retryContentJob(jobId: string, file: File): Promise<{ jobId: string }>;
@@ -423,8 +427,9 @@ export function createAdminClient(baseUrl: string, opts: AdminClientOptions = {}
     lockUser: (id, reason) => authed(`/admin/v1/users/${encodeURIComponent(id)}/lock`, 'POST', { reason }, AdminUserDetailSchema),
     unlockUser: (id) => authed(`/admin/v1/users/${encodeURIComponent(id)}/unlock`, 'POST', undefined, AdminUserDetailSchema),
     userAvatarUrl: async (id) => checkedUrl(await authed(`/admin/v1/users/${encodeURIComponent(id)}/avatar/url`, 'GET', undefined, SignedUrlSchema)),
-    removeUserAvatar: (id) => authed(`/admin/v1/users/${encodeURIComponent(id)}/avatar/remove`, 'POST', undefined, AdminUserDetailSchema),
-    resetUserName: (id) => authed(`/admin/v1/users/${encodeURIComponent(id)}/name/reset`, 'POST', undefined, AdminUserDetailSchema),
+    sendProfileNotice: (id, target, reason) => authed(`/admin/v1/users/${encodeURIComponent(id)}/profile-notice`, 'POST', { target, reason }, AdminUserDetailSchema),
+    removeUserAvatar: (id, reason) => authed(`/admin/v1/users/${encodeURIComponent(id)}/avatar/remove`, 'POST', { reason }, AdminUserDetailSchema),
+    resetUserName: (id, reason) => authed(`/admin/v1/users/${encodeURIComponent(id)}/name/reset`, 'POST', { reason }, AdminUserDetailSchema),
     audit: (q = {}) => authed(`/admin/v1/audit${qs({ action: q.action, from: q.from, to: q.to, cursor: q.cursor, limit: q.limit })}`, 'GET', undefined, AuditListResponseSchema),
     contentJobs: (q = {}) => authed(`/admin/v1/jobs${qs({ kind: q.kind, status: q.status, cursor: q.cursor, limit: q.limit })}`, 'GET', undefined, AdminContentJobsResponseSchema),
     retryContentJob: (jobId, file) => {

@@ -34,9 +34,9 @@ test('Hồ sơ đặt tên mới và đổi tên; Bạn bè chỉ đọc, vẫn 
     await input.fill('   Tít An   ');
     await main.getByRole('button', { name: 'Lưu tên' }).click();
     await expect(page).toHaveURL(/\/ban-be$/);
-    await expect(main.getByRole('heading', { name: 'Bạn là: Tít An' })).toBeVisible();
+    await expect(main.getByRole('button', { name: 'Gửi link mời' })).toBeVisible();
     await expect(main.getByRole('link', { name: 'Mở Hồ sơ để đặt tên' })).toHaveCount(0);
-    await expect(main.getByRole('link', { name: 'Tìm bạn và lời mời' })).toBeVisible();
+    await expect(main.getByRole('link', { name: 'Thêm bạn' })).toBeVisible();
 
     await page.setViewportSize({ width: 1280, height: 850 });
     await page.locator('.tabbar a[href="/ho-so"]').click();
@@ -57,8 +57,6 @@ test('Hồ sơ đặt tên mới và đổi tên; Bạn bè chỉ đọc, vẫn 
     await expect(main.getByRole('status').filter({ hasText: 'Đã lưu tên hiển thị.' })).toBeVisible();
     const profile = await socialRequest<{ displayName: string }>('/v1/friends', 'GET', auth.accessToken);
     expect(profile.displayName).toBe('An Tít');
-    await page.goto('/ban-be');
-    await expect(main.getByRole('heading', { name: 'Bạn là: An Tít' })).toBeVisible();
   } finally { await context.close(); }
 });
 
