@@ -42,7 +42,12 @@ export function requiredSources(root) {
   const ts = (p) => /\.tsx?$/.test(p) && !isTestFile(p);
   for (const f of walk(root, 'apps/gateway/src/routes')) if (ts(f)) res.push(f);
   // Component ngoài screens/: có test cạnh tệp (X.test.tsx) thì coi như đã phủ, không thì phải khai báo.
-  const hasSibling = (f) => existsSync(join(root, f.replace(/\.tsx$/, '.test.tsx')));
+  // So tên không phân biệt hoa thường (motivation.test.tsx cho Motivation.tsx), cho cùng kết quả trên Windows và Linux.
+  const hasSibling = (f) => {
+    const cut = f.lastIndexOf('/');
+    const want = f.slice(cut + 1).replace(/\.tsx$/, '.test.tsx').toLowerCase();
+    return readdirSync(join(root, f.slice(0, cut))).some((n) => n.toLowerCase() === want);
+  };
   const component = (f) => /\.tsx$/.test(f) && !isTestFile(f) && !hasSibling(f);
   for (const f of walk(root, 'apps/admin/src')) if (ts(f) && (/(Page|Workspace)\.tsx$/.test(f) || component(f))) res.push(f);
   for (const f of walk(root, 'apps/host-shell/src/screens')) if (ts(f)) res.push(f);
