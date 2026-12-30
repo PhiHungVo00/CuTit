@@ -99,6 +99,14 @@ test('Cu Tít: một thanh đầu gọn, menu "+" gom lối tắt phụ, xin đ�
   const menu = page.getByRole('group', { name: 'Lối tắt trò chuyện' });
   await expect(menu.getByRole('link', { name: 'Nhập vai' })).toHaveAttribute('href', '/nhap-vai');
   await expect(menu.getByRole('button', { name: 'Học từ trong ảnh' })).toBeVisible();
+  const sizes = await page.locator('.chat-tools button, .chat-bar :is(button, a, input)').evaluateAll((controls) =>
+    controls.map((control) => {
+      const { width, height } = control.getBoundingClientRect();
+      return Math.min(width, height);
+    })
+  );
+  expect(Math.min(...sizes)).toBeGreaterThanOrEqual(44);
+  expect(await page.locator('.chat-card').evaluate((card) => card.scrollWidth - card.clientWidth)).toBe(0);
 
   await menu.getByRole('button', { name: 'Chụp ảnh gửi Cu Tít' }).click();
   await expect(consent.getByRole('switch', { name: /ảnh|camera/i })).toBeChecked();

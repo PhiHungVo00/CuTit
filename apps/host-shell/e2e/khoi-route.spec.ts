@@ -4,13 +4,17 @@ test('liên kết camera cũ và các đường dự phòng vẫn có màn dùng
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   page.on('console', (message) => {
-    if (message.type() === 'error') errors.push(message.text());
+    if (message.type() !== 'error') return;
+    const { url } = message.location();
+    // Gateway trên PGlite trống trả 404 no_release. App dùng nội dung đi kèm bản build.
+    if (url.endsWith('/v1/content/manifest') && message.text().includes('status of 404')) return;
+    errors.push(url ? `${url} — ${message.text()}` : message.text());
   });
 
   const camera = await page.goto('/camera');
   expect(camera?.ok()).toBe(true);
   await expect(page).toHaveURL(/\/hoi-thoai$/);
-  await expect(page.getByRole('heading', { name: 'Nói chuyện với Bé Cu Tít' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Bé Cu Tít' })).toBeVisible();
 
   if (process.env.VITE_CHAT_ENABLED === 'true') {
     const reserved = await page.goto('/tin-nhan/moi/duong-du-phong');

@@ -117,6 +117,7 @@ test.describe('Hướng dẫn người học lần đầu và xem lại', () => 
       await p.goto('/cai-dat');
       await p.getByRole('link', { name: /How to use Cu Tít/ }).click();
       await expect(p.getByRole('heading', { level: 1, name: 'How to use Cu Tít' })).toBeVisible();
+      await p.setViewportSize({ width: 320, height: 580 });
       const guide = p.locator('.learner-guide');
       const summary = guide.locator('summary').filter({ hasText: /^Vietnamese reference$/ });
       await summary.focus();
@@ -124,9 +125,16 @@ test.describe('Hướng dẫn người học lần đầu và xem lại', () => 
       await expect(guide.getByRole('link', { name: 'Open · Forms of address' })).toBeVisible();
       await guide.getByRole('searchbox', { name: 'Quick search' }).fill('tone gym');
       await expect(guide.getByRole('link', { name: 'Open · Tone gym' })).toHaveAttribute('href', '/phong-thanh');
-      const buttons = await guide.getByRole('link').evaluateAll((items) => items
-        .filter((item) => item.getClientRects().length > 0).map((item) => item.getBoundingClientRect().height));
-      expect(Math.min(...buttons)).toBeGreaterThanOrEqual(44);
+      const controls = guide.getByRole('link').or(guide.getByRole('searchbox')).or(guide.locator('summary'));
+      const sizes = await controls.evaluateAll((items) => items
+        .filter((item) => item.getClientRects().length > 0)
+        .map((item) => {
+          const { width, height } = item.getBoundingClientRect();
+          return Math.min(width, height);
+        }));
+      expect(Math.min(...sizes)).toBeGreaterThanOrEqual(44);
+      expect(await guide.evaluate((el) => el.scrollWidth)).toBeLessThanOrEqual(320);
+      expect(await p.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
       const axe = await new AxeBuilder({ page: p }).include('.learner-guide').withTags(tags).analyze();
       expect(axe.violations.map((v) => v.id)).toEqual([]);
       await p.goto('/');

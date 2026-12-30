@@ -113,25 +113,25 @@ export default function LearnerGuideRoute() {
 
   return (
     <div className="learner-guide">
-      <CuFrame zone="passport" eyebrow="" title={t('title')} back={back} steadyPanel>
+      <CuFrame zone="passport" title={t('title')} back={back} steadyPanel>
         <div className="mb-4 grid min-w-0 gap-2">
           <label htmlFor="guide-search" className="font-bold">{t('search')}</label>
-          <input id="guide-search" type="search" className="guide-search" value={query}
+          <input id="guide-search" type="search" className="min-h-11 min-w-0 border px-3 py-2" value={query}
             onChange={(event) => setQuery(event.currentTarget.value)} />
         </div>
-        <div className="guide-groups">
+        <div className="wrap-anywhere">
           {groups.map(({ title, label, topics }) => (
-            <details key={`${title}:${searching}`} open={searching || undefined}>
-              <summary>{label}</summary>
+            <details className="guide-rule border-t" key={`${title}:${searching}`} open={searching || undefined}>
+              <summary className="min-h-12 cursor-pointer py-3 font-extrabold">{label}</summary>
               {!chatEnabled && topics.some((topic) => topic.requiresChat) && (
-                <p className="guide-availability">{t('chatUnavailable')}</p>
+                <p className="guide-inset py-2">{t('chatUnavailable')}</p>
               )}
-              <ul className="guide-topics">
+              <ul>
                 {topics.map(({ key, name, steps, to, requiresChat }) => (
-                  <li className="guide-topic" key={key}>
+                  <li className="guide-inset guide-rule border-t py-2" key={key}>
                     <h2>{name}</h2>
-                    <ol>{steps.map((step, index) => <li key={index}>{step}</li>)}</ol>
-                    <Link className="guide-open" to={requiresChat && !chatEnabled ? '/ban-be' : to}
+                    <ol className="mt-1">{steps.map((step, index) => <li key={index}>{step}</li>)}</ol>
+                    <Link className="inline-flex min-h-11 items-center gap-2 px-2 font-bold underline" to={requiresChat && !chatEnabled ? '/ban-be' : to}
                       aria-label={`${t('open')} · ${name}`}>
                       {t('open')}
                       <CuIcon id="back" className="size-4 rotate-180" />
@@ -144,7 +144,7 @@ export default function LearnerGuideRoute() {
           {groups.length === 0 && <p role="status">{t('noResults')}</p>}
         </div>
         <div className="mt-4 flex flex-wrap items-center gap-2">
-          <Link className="cta" to="/" replace={firstVisit}>{t('start')}</Link>
+          <Link id="guide-start" className="cta" to="/" replace={firstVisit}>{t('start')}</Link>
           <Link className="quiet inline-flex items-center" to="/" state={{ learnerTour: true }}>{t('tour')}</Link>
         </div>
       </CuFrame>
