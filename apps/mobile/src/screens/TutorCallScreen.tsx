@@ -4,6 +4,8 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { Image, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import { request } from '@vietlearning/api-client';
+import { LiveStatusResponseSchema } from '@vietlearning/contracts/api';
 import type { NewWord } from '@vietlearning/contracts/api/chat';
 import { CallPage } from '../call/CallPage';
 import { CallCaptions, CallView, callViewStyles, menuItem, type CallLine } from '../call/CallView';
@@ -58,9 +60,28 @@ function Call({ video, onBack, onHome, onAgain, onSwitchToVideo }: {
   const [subtitles, setSubtitles] = useState(true);
   const [notice, setNotice] = useState('');
   const mounted = useRef(true);
+  const liveStatusRef = useRef<{ enabled: boolean; remainingSeconds: number; maxCallSeconds: number } | undefined>(undefined);
+  const probeRef = useRef<AbortController | null>(null);
+  const pendingStartRef = useRef<AbortController | null>(null);
   useEffect(() => {
     mounted.current = true;
-    return () => { mounted.current = false; };
+    const probe = new AbortController();
+    probeRef.current = probe;
+    void request('/v1/live/status', { method: 'GET', schema: LiveStatusResponseSchema, signal: probe.signal })
+      .then(status => {
+        if (!probe.signal.aborted) {
+          liveStatusRef.current = status;
+          probe.abort();
+        }
+      })
+      .catch(() => {
+        probe.abort();
+      });
+    return () => {
+      mounted.current = false;
+      pendingStartRef.current?.abort();
+      probe.abort();
+    };
   }, []);
 
   const askConsent = (onAgree: () => void) => {
@@ -90,9 +111,37 @@ function Call({ video, onBack, onHome, onAgain, onSwitchToVideo }: {
     if (input === 'voice' && !getDeviceSettings().voiceConsent) askConsent(go);
     else go();
   };
-  const startVoice = () => {
-    if (fallback || regularCallThisSession) startRegular('voice', video);
-    else setLive(true);
+  const startVoice = async () => {
+    if (pendingStartRef.current) return;
+    if (fallback || regularCallThisSession || liveStatusRef.current?.enabled === false) {
+      startRegular('voice', video);
+      return;
+    }
+    const controller = new AbortController();
+    pendingStartRef.current = controller;
+    const probe = probeRef.current?.signal;
+    if (!liveStatusRef.current && probe && !probe.aborted) {
+      await new Promise<void>(resolve => {
+        const wake = () => {
+          clearTimeout(timer);
+          probe.removeEventListener('abort', wake);
+          controller.signal.removeEventListener('abort', wake);
+          resolve();
+        };
+        const timer = setTimeout(wake, 1000);
+        probe.addEventListener('abort', wake);
+        controller.signal.addEventListener('abort', wake);
+      });
+    }
+    if (pendingStartRef.current === controller) pendingStartRef.current = null;
+    if (controller.signal.aborted || !mounted.current) return;
+    const status = liveStatusRef.current;
+    if (status?.enabled && status.remainingSeconds >= 60) {
+      setLive(true);
+      return;
+    }
+    if (status?.enabled) setFallback('quota');
+    startRegular('voice', video);
   };
   const leaveLive = (reason: string, data?: LiveFallbackData) => {
     setLive(false);
@@ -137,7 +186,7 @@ function Call({ video, onBack, onHome, onAgain, onSwitchToVideo }: {
           {fallbackNote ? <Text testID="live-fallback" accessibilityLiveRegion="polite" style={styles.small}>{fallbackNote}</Text> : null}
           <Text style={styles.intro}>{video ? tc('videoIntro') : t('callIntro')}</Text>
           {notice ? <Text accessibilityLiveRegion="polite" style={styles.small}>{notice}</Text> : null}
-          <Pressable testID="call-start-btn" accessibilityRole="button" onPress={startVoice} style={styles.primary}>
+          <Pressable testID="call-start-btn" accessibilityRole="button" onPress={() => void startVoice()} style={styles.primary}>
             <ChatIcon name={video ? 'camera' : 'phone'} size={22} color={theme.colors.accentInk} />
             <Text style={styles.primaryText}>{video ? tc('videoStart') : t('callStart')}</Text>
           </Pressable>
@@ -234,7 +283,7 @@ function Call({ video, onBack, onHome, onAgain, onSwitchToVideo }: {
       time={turnsLeft === null ? null : {
         text: tc('turnsShort', { n: turnsLeft }), label: t('turnsLeft', { n: turnsLeft }), testID: 'call-turns-left',
       }}
-      level={voice.recording ? 0.4 : 0}
+      level={voice.recording ? voice.level : 0}
       messages={[...(fallbackData?.messages ?? []), ...messages] as readonly CallLine[]}
       subtitles={subtitles}
       onSubtitles={() => setSubtitles(on => !on)}
