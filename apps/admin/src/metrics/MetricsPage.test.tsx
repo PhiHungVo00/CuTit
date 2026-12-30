@@ -19,7 +19,7 @@ const sample = (over: Partial<AdminMetrics> = {}): AdminMetrics => ({
     { capability: 'mail', today: 4, last7d: 19, dailyLimit: null, todayPct: null },
     { capability: 'custom_cap', today: 2, last7d: 7, dailyLimit: null, todayPct: null }
   ],
-  social: { friendships: 25, messages7d: 140, calls7d: 8, relaySeconds7d: 320, openChatReports: 3, activeRestrictions: 1 },
+  social: { friendships: 25, activeChatGroups: 9, chatBlocks: 14, messages7d: 140, calls7d: 8, relaySeconds7d: 320, openChatReports: 3, activeRestrictions: 1 },
   openFeedback: 5,
   pushDevices: 21,
   storage: {
@@ -157,6 +157,8 @@ describe('MetricsPage', () => {
     expect(content.getByText(/Đang chờ: 1/)).toBeTruthy();
 
     const social = within(screen.getByRole('region', { name: 'Bạn bè và chat' }));
+    expect(social.getByText('Nhóm chat đang hoạt động').nextElementSibling?.textContent).toBe('9');
+    expect(social.getByText('Lượt chặn hiện tại').nextElementSibling?.textContent).toBe('14');
     expect(social.getByText('25')).toBeTruthy();
     expect(social.getByText('140')).toBeTruthy();
     expect(social.getByText('3')).toBeTruthy();

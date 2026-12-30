@@ -175,8 +175,8 @@ export function UsersPage({ client, roles }: { client: AdminClient; roles: reado
   );
 }
 
-type Step = 'view' | 'reason' | 'confirmLock' | 'confirmUnlock' | 'confirmLiftChat' | 'confirmAvatar' | 'confirmName';
-type Done = 'userLockedDone' | 'userUnlockedDone' | 'userChatLiftedDone' | 'userChatLiftNone' | 'userAvatarRemovedDone' | 'userNameResetDone';
+type Step = 'view' | 'reason' | 'confirmLock' | 'confirmUnlock' | 'confirmLiftChat' | 'confirmAvatar' | 'confirmName' | 'confirmHandle';
+type Done = 'userLockedDone' | 'userUnlockedDone' | 'userChatLiftedDone' | 'userChatLiftNone' | 'userAvatarRemovedDone' | 'userNameResetDone' | 'userHandleResetDone';
 
 /** Chi tiết một tài khoản. Mỗi lần GET ghi một dòng nhật ký `user.view`: chỉ tải khi mở, đổi ngôn ngữ không tải lại. */
 function UserDetail({ client, id, roles, onUpdated }: { client: AdminClient; id: string; roles: readonly StaffRoleValue[]; onUpdated: (d: AdminUserDetail) => void }) {
@@ -272,11 +272,12 @@ function UserDetail({ client, id, roles, onUpdated }: { client: AdminClient; id:
 
   const name = nameOf(t, d);
   const owner = can.lockUsers(roles);
-  const identityCall = step === 'confirmAvatar'
-    ? { title: t('userAvatarRemoveTitle'), body: t('userAvatarRemoveBody', { name }), btn: t('userAvatarRemoveConfirm'), run: () => send(() => client.removeUserAvatar(id), 'userAvatarRemovedDone') }
-    : step === 'confirmName'
-      ? { title: t('userNameResetTitle'), body: t('userNameResetBody', { name }), btn: t('userNameResetConfirm'), run: () => send(() => client.resetUserName(id), 'userNameResetDone') }
-      : null;
+  const identityCall = {
+    confirmAvatar: { title: t('userAvatarRemoveTitle'), body: t('userAvatarRemoveBody', { name }), btn: t('userAvatarRemoveConfirm'), run: () => send(() => client.removeUserAvatar(id), 'userAvatarRemovedDone') },
+    confirmName: { title: t('userNameResetTitle'), body: t('userNameResetBody', { name }), btn: t('userNameResetConfirm'), run: () => send(() => client.resetUserName(id), 'userNameResetDone') },
+    confirmHandle: { title: t('userHandleResetTitle'), body: t('userHandleResetBody', { handle: d.handle ?? '' }), btn: t('userHandleResetConfirm'), run: () => send(() => client.resetUserHandle(id), 'userHandleResetDone') }
+  };
+  const confirmation = step === 'confirmAvatar' || step === 'confirmName' || step === 'confirmHandle' ? identityCall[step] : null;
   const row = (label: string, value: ReactNode) => (
     <>
       <dt>{label}</dt>
@@ -344,6 +345,7 @@ function UserDetail({ client, id, roles, onUpdated }: { client: AdminClient; id:
               {d.displayName && d.displayName !== (d.handle ?? 'Người học')
                 ? <Button variant="secondary" onClick={() => go('confirmName')}>{t('userNameResetBtn')}</Button>
                 : null}
+              {d.handle ? <Button variant="secondary" onClick={() => go('confirmHandle')}>{t('userHandleResetBtn')}</Button> : null}
             </div>
           ) : step === 'reason' ? (
             <form className="users-confirm" onSubmit={toConfirm} noValidate>
@@ -357,13 +359,13 @@ function UserDetail({ client, id, roles, onUpdated }: { client: AdminClient; id:
                 <Button type="button" variant="secondary" onClick={() => go('view')}>{t('userCancelBtn')}</Button>
               </p>
             </form>
-          ) : identityCall ? (
+          ) : confirmation ? (
             <div className="users-confirm" role="group" aria-labelledby="user-confirm-h">
-              <h3 id="user-confirm-h">{identityCall.title}</h3>
-              <p>{identityCall.body}</p>
+              <h3 id="user-confirm-h">{confirmation.title}</h3>
+              <p>{confirmation.body}</p>
               {actionError ? <p role="alert" className="error">{actionError}</p> : null}
               <p className="row gap">
-                <Button variant="danger" disabled={busy} onClick={() => void identityCall.run()}>{identityCall.btn}</Button>
+                <Button variant="danger" disabled={busy} onClick={() => void confirmation.run()}>{confirmation.btn}</Button>
                 <Button variant="secondary" disabled={busy} onClick={() => go('view')}>{t('userCancelBtn')}</Button>
               </p>
             </div>

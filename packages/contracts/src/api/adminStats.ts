@@ -15,7 +15,14 @@ export const AdminStatsSchema = z.object({
   }),
   diligence: z.object({ invited: Count, accepted: Count, completedRuns: Count }),
   challenges: z.object({ rounds: Count, completed: Count, expired: Count }),
-  events: z.object({ registrations: Count, completed: Count }),
+  events: z.object({
+    registrations: Count,
+    completed: Count,
+    byState: z.object({
+      draft: Count, pending: Count, approved: Count, scheduled: Count,
+      live: Count, finalized: Count, cancelled: Count
+    }).optional()
+  }),
   turn: z.object({
     month: z.string().regex(/^\d{4}-\d{2}$/),
     relaySeconds: Count,

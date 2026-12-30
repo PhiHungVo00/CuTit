@@ -11,13 +11,14 @@ import { AuditLog } from '../../services/audit/audit.js';
 import { forgetAccessSessions } from '../../services/auth/accessSession.js';
 import { withAdminAudit, type Tx } from '../../services/admin/audit.js';
 import { signedBlobBaseUrl, type BlobUrlSigner } from '../../services/admin/signedUrl.js';
-import { listUsers, loadUserDetail, lockUser, resetDisplayName, unlockUser, type LockChange } from '../../services/admin/users.js';
+import { listUsers, loadUserDetail, lockUser, resetDisplayName, resetHandle, unlockUser, type LockChange } from '../../services/admin/users.js';
 import { deleteAvatar, findAvatar } from '../../services/blob/avatar.js';
 import { enforceRestrictionNow, invalidateAfterLift } from '../../services/chat/restrictions.js';
+import { invalidateChatEligibility } from '../../services/social/eligibility.js';
 import type { Guard } from './feedback.js';
 
 const IdParams = z.object({ id: z.guid() });
-type UserAction = 'user.view' | 'user.lock' | 'user.unlock' | 'user.avatar_view' | 'user.avatar_remove' | 'user.name_reset';
+type UserAction = 'user.view' | 'user.lock' | 'user.unlock' | 'user.avatar_view' | 'user.avatar_remove' | 'user.name_reset' | 'user.handle_reset';
 const notFound = () => new GatewayError(404, 'not_found', 'Không có tài khoản này');
 /** Không có gì đổi: rollback => không có dòng nhật ký thừa */
 class NoChange extends Error {}
@@ -111,6 +112,15 @@ export const adminUserRoutes: FastifyPluginAsync<RouteDeps & { guard: Guard; sig
     const p = parseOr400(IdParams, req.params, reply);
     if (!p) return reply;
     await change(req, 'user.name_reset', p.id, (tx) => resetDisplayName(tx, p.id, clock()));
+    return detail(p.id);
+  });
+
+  server.post('/users/:id/handle/reset', { preHandler: guard('owner') }, async (req, reply) => {
+    const p = parseOr400(IdParams, req.params, reply);
+    if (!p) return reply;
+    if (await change(req, 'user.handle_reset', p.id, (tx) => resetHandle(tx, p.id, clock()))) {
+      invalidateChatEligibility(p.id);
+    }
     return detail(p.id);
   });
 

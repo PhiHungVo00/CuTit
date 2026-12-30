@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { desc, eq } from 'drizzle-orm';
 import { schema } from '../dist/db/client.js';
-import { freshChatEligibility } from '../dist/services/social/eligibility.js';
+import { chatEligibility, freshChatEligibility } from '../dist/services/social/eligibility.js';
 import { bearer, createAdmin, enrollFully, makeAdminApp, makeStaff, post, registerUser } from './admin-helpers.mjs';
 
 const s = schema;
@@ -321,6 +321,41 @@ test('đặt lại tên hiển thị: về tên bạn bè, chưa có thì về "
     const logs = (await d.select().from(s.adminAuditLog)).filter((l) => l.action === 'user.name_reset');
     assert.equal(logs.length, 2, 'lần không đổi gì không ghi nhật ký');
     assert.ok(!JSON.stringify(logs).includes('Tên không hay'), 'nhật ký không chép tên cũ');
+  } finally {
+    await ctx.close();
+  }
+});
+
+test('chỉ owner đặt lại tên bạn bè, ghi đúng một nhật ký và cho người học đặt tên mới', async () => {
+  const { ctx, owner } = await setup({ CHAT_ENABLED: 'true' });
+  try {
+    const d = await ctx.db();
+    const u = await registerUser(ctx, 'lan.anh');
+    const setHandle = (handle) => ctx.app.inject({
+      method: 'PUT', url: '/v1/chat/handle', headers: bearer(u.appAccessToken), payload: { handle }
+    });
+    const url = `/admin/v1/users/${u.userId}/handle/reset`;
+    const named = await ctx.app.inject({
+      method: 'PUT', url: '/v1/friends/profile', headers: bearer(u.appAccessToken), payload: { displayName: 'Lan Anh' }
+    });
+    assert.equal(named.statusCode, 200, named.body);
+    assert.equal((await setHandle('tenvicu')).statusCode, 200);
+    assert.deepEqual(await chatEligibility(d, u.userId, ctx.clock()), { ok: true });
+    await createAdmin(ctx, 'nv.hotro', 'support');
+    const { accessToken: support } = await enrollFully(ctx, 'nv.hotro');
+    assert.equal((await send(ctx, url, support)).statusCode, 403);
+    assert.equal((await send(ctx, url, u.appAccessToken)).statusCode, 401);
+    const reset = await send(ctx, url, owner);
+    assert.equal(reset.statusCode, 200, reset.body);
+    assert.equal(reset.json().handle, null);
+    assert.equal(reset.json().displayName, 'Lan Anh');
+    assert.deepEqual(await chatEligibility(d, u.userId, ctx.clock()), { ok: false, reason: 'no_handle' });
+    assert.equal((await send(ctx, url, owner)).statusCode, 200);
+    assert.equal((await send(ctx, `/admin/v1/users/${crypto.randomUUID()}/handle/reset`, owner)).statusCode, 404);
+    assert.equal((await setHandle('tenmoi')).statusCode, 200);
+    const logs = await d.select().from(s.adminAuditLog).where(eq(s.adminAuditLog.action, 'user.handle_reset'));
+    assert.deepEqual(logs.map((log) => log.targetId), [u.userId]);
+    assert.doesNotMatch(JSON.stringify(logs), /tenvicu/);
   } finally {
     await ctx.close();
   }
