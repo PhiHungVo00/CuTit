@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { learnerStore } from '@vietlearning/state';
@@ -10,12 +10,31 @@ vi.mock('../screens/hoc/PathHomeRoute', () => ({ default: () => <p>lộ trình</
 import { Home } from '../screens/hoc/Home';
 import { TOUR_KEY, WELCOME_KEY } from './welcomeFlag';
 
+const rect = { x: 20, y: 40, left: 20, top: 40, right: 120, bottom: 84, width: 100, height: 44 };
+const emptyRect = { x: 0, y: 0, left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 };
+const restorers: Array<() => void> = [];
+
 beforeAll(() => {
   vi.stubGlobal('ResizeObserver', class {
     observe() {}
     unobserve() {}
     disconnect() {}
   });
+  for (const [name, value] of [['clientWidth', 360], ['clientHeight', 640]] as const) {
+    const prev = Object.getOwnPropertyDescriptor(document.documentElement, name);
+    Object.defineProperty(document.documentElement, name, { configurable: true, value });
+    restorers.push(() => {
+      if (prev) Object.defineProperty(document.documentElement, name, prev);
+      else Reflect.deleteProperty(document.documentElement, name);
+    });
+  }
+  const clientRects = vi.spyOn(HTMLElement.prototype, 'getClientRects').mockImplementation(function (this: HTMLElement) {
+    return (this.closest('dialog:not([open])') ? [] : [rect]) as unknown as DOMRectList;
+  });
+  const boundingRect = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+    return (this.closest('dialog:not([open])') ? emptyRect : rect) as DOMRect;
+  });
+  restorers.push(() => clientRects.mockRestore(), () => boundingRect.mockRestore());
   // jsdom chưa có showModal/close của <dialog>
   HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
     this.setAttribute('open', '');
@@ -24,6 +43,7 @@ beforeAll(() => {
     this.removeAttribute('open');
   };
 });
+afterAll(() => restorers.splice(0).reverse().forEach((restore) => restore()));
 
 beforeEach(() => {
   localStorage.clear();
@@ -41,6 +61,10 @@ function Where() {
 const show = (notice = false) =>
   render(
     <MemoryRouter initialEntries={['/']}>
+      <nav aria-label="tab giả lập">
+        <button type="button" data-tour="tab-hoc">Học</button>
+        <button type="button" data-tour="tab-luyen-tap">Luyện tập</button>
+      </nav>
       <Routes>
         <Route path="/" element={<Home bubbleReady painted />} />
         <Route path="*" element={null} />
@@ -53,14 +77,17 @@ const show = (notice = false) =>
 describe('Màn chào lần đầu (Đăng nhập / Tạo tài khoản / Học thử bằng khách)', () => {
   it('người mới: học thử, xem hướng dẫn hoặc tài khoản, không gọi mạng', async () => {
     const fetchSpy = vi.spyOn(globalThis, 'fetch');
-    show();
-    expect(await screen.findByRole('dialog', { name: 'Chào bạn mới!' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Đăng nhập' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Tạo tài khoản' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Học thử, chưa cần tài khoản' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Xem hướng dẫn' })).toBeTruthy();
-    expect(fetchSpy).not.toHaveBeenCalled();
-    fetchSpy.mockRestore();
+    try {
+      show();
+      expect(await screen.findByRole('dialog', { name: 'Chào bạn mới!' })).toBeTruthy();
+      expect(screen.getByRole('button', { name: 'Đăng nhập' })).toBeTruthy();
+      expect(screen.getByRole('button', { name: 'Tạo tài khoản' })).toBeTruthy();
+      expect(screen.getByRole('button', { name: 'Học thử, chưa cần tài khoản' })).toBeTruthy();
+      expect(screen.getByRole('button', { name: 'Xem hướng dẫn' })).toBeTruthy();
+      expect(fetchSpy).not.toHaveBeenCalled();
+    } finally {
+      fetchSpy.mockRestore();
+    }
   });
 
   it('Học thử: tự mở hướng dẫn, bỏ qua và lần sau không hiện', async () => {
@@ -115,12 +142,12 @@ describe('Màn chào lần đầu (Đăng nhập / Tạo tài khoản / Học th
     expect(await screen.findByRole('dialog', { name: 'Luyện tập' })).toBeTruthy();
   });
 
-  it('máy đã có tiến độ học (chưa xếp lớp): không hiện và ghi cờ luôn', async () => {
+  it('máy đã có tiến độ học (chưa xếp lớp): không hiện màn chào, ghi cờ và cho xem hướng dẫn một lần', async () => {
     progressStore.setState({ lessonsDone: 1 });
     show();
     await waitFor(() => expect(localStorage.getItem(WELCOME_KEY)).toBe('1'));
     expect(screen.queryByRole('dialog', { name: 'Chào bạn mới!' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Bỏ qua' })).toBeNull();
+    expect(await screen.findByRole('button', { name: 'Bỏ qua' })).toBeTruthy();
   });
 
   it('tiếng Anh có đủ chữ', async () => {
