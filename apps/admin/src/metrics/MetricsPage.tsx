@@ -61,7 +61,8 @@ const FEATURE_KEYS: Record<AdminFeatureKey, I18nKey> = {
   friendVoiceCalls: 'feat_friendVoiceCalls',
   friendVideoCalls: 'feat_friendVideoCalls',
   visionCamera: 'feat_visionCamera',
-  visionChatImage: 'feat_visionChatImage'
+  visionChatImage: 'feat_visionChatImage',
+  friendSuggestions: 'feat_friendSuggestions'
 };
 
 const capLabel = (t: T, capability: string) =>
@@ -200,6 +201,8 @@ export function MetricsPage({ client }: { client: AdminClient }) {
               <h3 id="metrics-social-h"><OpsGlyph name="chat" />{t('metricsSectionSocial')}</h3>
               <dl className="ctx">
                 {row(t('metricsFriendships'), fmt(data.social.friendships))}
+                {data.social.activeChatGroups !== undefined && row(t('metricsActiveChatGroups'), fmt(data.social.activeChatGroups))}
+                {data.social.chatBlocks !== undefined && row(t('metricsChatBlocks'), fmt(data.social.chatBlocks))}
                 {row(t('metricsMessages7d'), fmt(data.social.messages7d))}
                 {data.messagesByKind7d && row(copy('directMessages'), fmt(data.messagesByKind7d.dm))}
                 {data.messagesByKind7d && row(copy('groupMessages'), fmt(data.messagesByKind7d.group))}

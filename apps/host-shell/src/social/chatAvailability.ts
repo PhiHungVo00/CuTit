@@ -31,8 +31,9 @@ export function chatAvailability(fetchMe: Read, stop: () => void) {
     pending = fetchMe().then((me) => {
       if (mine !== epoch) throw new DOMException('Session changed', 'AbortError');
       // Gateway cũ thiếu trường: giữ hành vi cũ, nhưng không ghi đè một lệnh dừng tường minh.
-      if (me.chatAvailable !== undefined && me.chatAvailable !== available) {
-        available = me.chatAvailable;
+      const enabled = me.chatAvailable ?? available;
+      if (enabled !== available) {
+        available = enabled;
         if (!available) {
           writes.abort();
           stop();
@@ -55,8 +56,8 @@ export function chatAvailability(fetchMe: Read, stop: () => void) {
     const lease = writes.signal;
     const op = new AbortController();
     const abort = () => op.abort();
-    signal.addEventListener('abort', abort);
-    lease.addEventListener('abort', abort);
+    const sources = [signal, lease];
+    for (const source of sources) source.addEventListener('abort', abort);
     try {
       if (!available || lease.aborted) throw stopped();
       const me = await read();
@@ -66,8 +67,7 @@ export function chatAvailability(fetchMe: Read, stop: () => void) {
       if (lease.aborted) throw stopped();
       throw err;
     } finally {
-      signal.removeEventListener('abort', abort);
-      lease.removeEventListener('abort', abort);
+      for (const source of sources) source.removeEventListener('abort', abort);
     }
   }
 

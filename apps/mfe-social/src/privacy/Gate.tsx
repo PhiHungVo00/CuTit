@@ -1,6 +1,6 @@
 import { useEffect, type ReactNode } from 'react';
 import { EmptyState } from '@vietlearning/ui';
-import type { SocialClient } from '../client/types';
+import type { SocialClient, SocialMe } from '../client/types';
 import { useT } from '../i18n';
 import { useMe } from '../state/useSocial';
 import { ScreenFrame, ctaLink, secondaryBtn, primaryBtn } from '../ui';
@@ -41,7 +41,7 @@ export function StatusScreen({ title, state, onRetry, back }: { title: string; s
 }
 
 /** Cổng điều kiện chat và tìm bạn do Gateway trả về. */
-export function Gate({ client, title, children, friendsOnly, back = '/ho-so' }: { friendsOnly?: boolean; client: SocialClient; title: string; children: ReactNode; back?: string }) {
+export function Gate({ client, title, children, friendsOnly, back = '/ho-so' }: { friendsOnly?: boolean; client: SocialClient; title: string; children: ReactNode | ((me: SocialMe) => ReactNode); back?: string }) {
   const t = useT();
   const me = useMe(client);
   const data = me.state.status === 'ready' ? me.state.data : null;
@@ -88,6 +88,6 @@ export function Gate({ client, title, children, friendsOnly, back = '/ho-so' }: 
         </ScreenFrame>
       );
     default:
-      return <>{children}</>;
+      return <>{typeof children === 'function' ? children(d) : children}</>;
   }
 }

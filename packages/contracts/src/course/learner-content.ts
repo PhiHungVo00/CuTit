@@ -103,8 +103,19 @@ export const ToneSetFieldsSchema = z.object({
   reviewed: z.boolean(),
 });
 
-const pageMessages = z.record(z.string().regex(/^[A-Za-z][A-Za-z0-9]{0,63}$/), z.string().trim().min(1).max(4000))
-  .refine((messages) => Object.keys(messages).length >= 1 && Object.keys(messages).length <= 100);
+/** Giới hạn theo thông điệp, gồm cả các dòng hướng dẫn trong một mục. */
+export const APP_PAGE_MESSAGE_MAX_LENGTH = 4000;
+/** Các khóa topic của hướng dẫn có tên mục ở dòng đầu, mỗi bước ở một dòng sau đó. */
+export const APP_GUIDE_TOPIC_PREFIX = 'topic';
+const pageMessages = z.record(z.string().regex(/^[A-Za-z][A-Za-z0-9]{0,63}$/), z.string().trim().min(1).max(APP_PAGE_MESSAGE_MAX_LENGTH))
+  .refine((messages) => Object.keys(messages).length >= 1 && Object.keys(messages).length <= 100)
+  .superRefine((messages, ctx) => {
+    for (const [key, text] of Object.entries(messages)) {
+      if (key.startsWith(APP_GUIDE_TOPIC_PREFIX) && text.split(/\r?\n/).filter((line) => line.trim()).length < 2) {
+        ctx.addIssue({ code: 'custom', path: [key], message: 'Write a topic title and at least one step on separate lines' });
+      }
+    }
+  });
 
 export const LEGACY_APP_PAGE_IDS = ['page-terms', 'page-privacy', 'page-guide', 'page-help'] as const;
 export const EXTRA_APP_PAGE_IDS = ['page-account-locked', 'page-delete-account'] as const;

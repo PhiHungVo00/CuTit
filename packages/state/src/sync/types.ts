@@ -50,6 +50,8 @@ export interface Persisted {
    * (không tải lại toàn bộ dữ liệu máy dưới id sự kiện mới => không cộng XP hai lần).
    */
   mergeFrom?: string | null;
+  /** Vừa đăng nhập: hỏi server phiên này là của ai TRƯỚC khi gửi hàng đợi cũ (xem `flush({ newOwner })`) */
+  verifyOwner?: boolean;
   /** Đăng xuất đang chờ mạng (sống qua lần mở lại app; Host gọi lại `signOut(logout)` khi thấy cờ này trong status) */
   signOutPending?: boolean;
 }
@@ -87,8 +89,12 @@ export interface SyncOptions {
 }
 
 export interface SyncEngine {
-  /** Gửi hàng đợi (và kéo ảnh chụp nếu `pull`); true = đã đồng bộ hết */
-  flush(opts?: { pull?: boolean }): Promise<boolean>;
+  /**
+   * Gửi hàng đợi (và kéo ảnh chụp nếu `pull`); true = đã đồng bộ hết.
+   * `newOwner`: vừa đăng nhập, phiên có thể đã sang tài khoản khác. Hỏi server trước; đúng là chủ mới thì tải dữ liệu máy
+   * lên một lần (bỏ hàng đợi của khách, vì dữ liệu đó đã nằm trong kho học) và giữ số bài đã học lớn hơn.
+   */
+  flush(opts?: { pull?: boolean; newOwner?: boolean }): Promise<boolean>;
   /**
    * Đổi sang tài khoản khác trên máy này (khôi phục bằng mã): tạm dừng gửi, chạy `switchAccount`
    * (vd. session.recover), rồi bỏ hàng đợi cũ và THAY dữ liệu máy bằng dữ liệu server.

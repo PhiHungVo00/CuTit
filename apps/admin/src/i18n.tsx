@@ -6,8 +6,10 @@ import { runtimeSettingsEn, runtimeSettingsVi } from './settings/runtimeMessages
  * gắn với dữ liệu người học). Kiểu an toàn: bản `en` phải có đúng các khóa của `vi`.
  */
 import { createContext, useContext, useMemo, useState, type ReactNode } from 'react';
+import { moderationMessages } from './moderationMessages.js';
 
 const vi = {
+  ...moderationMessages.vi,
   ...runtimeSettingsVi,
   ...appVersionRnVi,
   ...appClientsVi,
@@ -168,6 +170,7 @@ const vi = {
   appPageAccountLocked: "Tài khoản bị khóa",
   appPageDeleteAccount: "Hướng dẫn xóa tài khoản",
   fieldAppPageDeleteAccountHint: "Có thể sửa tiêu đề và lời dẫn. Các bước xóa, thời hạn lưu dữ liệu và thông tin liên hệ lấy từ bản ứng dụng.",
+  fieldAppPageGuideHint: "Với mỗi mục hướng dẫn, viết tên mục ở dòng đầu, rồi viết mỗi bước trên một dòng riêng. Để trống ô nếu muốn giữ cả mục mặc định.",
   statusDraft: "Bản nháp",
   statusReview: "Chờ duyệt",
   statusApproved: "Đã duyệt",
@@ -925,7 +928,7 @@ const vi = {
   auditDateHint: 'Khoảng ngày tính theo giờ UTC, bao gồm cả ngày bắt đầu và ngày kết thúc.',
   auditDateRangeError: 'Ngày bắt đầu phải trước hoặc bằng ngày kết thúc.',
   navJobs: 'Việc nền',
-  heroJobsDesc: 'Theo dõi việc nhập nội dung và lịch sử sinh âm thanh ở chế độ chỉ đọc.',
+  heroJobsDesc: 'Theo dõi việc nhập nội dung và lịch sử sinh âm thanh; chạy lại việc nhập bị lỗi.',
   panelJobsEyebrow: 'TIẾN TRÌNH HỆ THỐNG',
   jobsTitle: 'Danh sách việc nền',
   jobsEmpty: 'Không có việc nền nào khớp bộ lọc.',
@@ -949,6 +952,7 @@ const en: Record<Key, string> = {
   ...runtimeSettingsEn,
   ...appVersionRnEn,
   ...appClientsEn,
+  ...moderationMessages.en,
   navGroupLearning: "Learning content",
   navGroupEvents: "Events",
   navGroupOperations: "Operations",
@@ -1106,6 +1110,7 @@ const en: Record<Key, string> = {
   appPageAccountLocked: "Locked account",
   appPageDeleteAccount: "Account deletion instructions",
   fieldAppPageDeleteAccountHint: "You can edit the headings and introductory copy. The deletion steps, retention periods and contact details come from the app.",
+  fieldAppPageGuideHint: "For each guide topic, put the title on the first line and each step on its own line. Leave a field blank to keep the whole default topic.",
   statusDraft: "Draft",
   statusReview: "In review",
   statusApproved: "Approved",
@@ -1856,7 +1861,7 @@ const en: Record<Key, string> = {
   auditDateHint: 'Date range uses UTC days, including both start and end dates.',
   auditDateRangeError: 'Start date must be on or before end date.',
   navJobs: 'Background jobs',
-  heroJobsDesc: 'Monitor content import jobs and audio generation history in read-only mode.',
+  heroJobsDesc: 'Monitor content import jobs and audio generation history, and retry failed imports.',
   panelJobsEyebrow: 'SYSTEM JOBS',
   jobsTitle: 'Background jobs',
   jobsEmpty: 'No background jobs match the filters.',

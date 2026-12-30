@@ -1,7 +1,7 @@
 import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { eq } from 'drizzle-orm';
-import { AdminErrorCode, AdminUserLockRequestSchema, AdminUsersQuerySchema, SignedUrlSchema, type AdminUserDetail } from '@vietlearning/contracts/api';
+import { AdminErrorCode, AdminProfileNoticeRequestSchema, AdminProfileRemovalRequestSchema, AdminUserLockRequestSchema, AdminUsersQuerySchema, SignedUrlSchema, type AdminUserDetail } from '@vietlearning/contracts/api';
 import type { RouteDeps } from '../../app.js';
 import { schema } from '../../db/client.js';
 import { decodeCursor } from '../../lib/cursor.js';
@@ -11,13 +11,15 @@ import { AuditLog } from '../../services/audit/audit.js';
 import { forgetAccessSessions } from '../../services/auth/accessSession.js';
 import { withAdminAudit, type Tx } from '../../services/admin/audit.js';
 import { signedBlobBaseUrl, type BlobUrlSigner } from '../../services/admin/signedUrl.js';
-import { listUsers, loadUserDetail, lockUser, resetDisplayName, unlockUser, type LockChange } from '../../services/admin/users.js';
+import { listUsers, loadUserDetail, lockUser, resetDisplayName, resetHandle, unlockUser, type LockChange } from '../../services/admin/users.js';
+import { addProfileNotice } from '../../services/account/profileNotices.js';
 import { deleteAvatar, findAvatar } from '../../services/blob/avatar.js';
 import { enforceRestrictionNow, invalidateAfterLift } from '../../services/chat/restrictions.js';
+import { invalidateChatEligibility } from '../../services/social/eligibility.js';
 import type { Guard } from './feedback.js';
 
 const IdParams = z.object({ id: z.guid() });
-type UserAction = 'user.view' | 'user.lock' | 'user.unlock' | 'user.avatar_view' | 'user.avatar_remove' | 'user.name_reset';
+type UserAction = 'user.view' | 'user.lock' | 'user.unlock' | 'user.avatar_view' | 'user.avatar_remove' | 'user.name_reset' | 'user.handle_reset' | 'user.profile_notice';
 const notFound = () => new GatewayError(404, 'not_found', 'Không có tài khoản này');
 /** Không có gì đổi: rollback => không có dòng nhật ký thừa */
 class NoChange extends Error {}
@@ -31,10 +33,11 @@ export const adminUserRoutes: FastifyPluginAsync<RouteDeps & { guard: Guard; sig
     const ctx = AuditLog.context(req);
     return { actorUserId: req.admin!.userId, actorKind: 'user' as const, action, targetType: 'user', targetId, ipHash: ctx.ip ? audit.hashIp(ctx.ip) : null, userAgent: ctx.userAgent ?? null };
   };
+  const lockRow = async (tx: Tx, id: string) => (await tx.select({ id: schema.users.id }).from(schema.users).where(eq(schema.users.id, id)).for('update')).length > 0;
   /** Trả false khi tài khoản đã ở đúng trạng thái (idempotent) */
-  const change = async (req: FastifyRequest, action: UserAction, id: string, run: (tx: Tx) => Promise<LockChange>): Promise<boolean> => {
+  const change = async (req: FastifyRequest, action: UserAction, id: string, run: (tx: Tx) => Promise<LockChange>, meta?: Record<string, unknown>): Promise<boolean> => {
     try {
-      await withAdminAudit(await db.get(), entry(req, action, id), async (tx) => {
+      await withAdminAudit(await db.get(), { ...entry(req, action, id), ...(meta ? { meta } : {}) }, async (tx) => {
         const r = await run(tx);
         if (r === 'not_found') throw notFound();
         if (r === 'unchanged') throw new NoChange();
@@ -92,25 +95,56 @@ export const adminUserRoutes: FastifyPluginAsync<RouteDeps & { guard: Guard; sig
     return respond(SignedUrlSchema, { url: base + signed.url, expiresAt: signed.expiresAt });
   });
 
+  // Lời nhắc: người học tự đổi, không bị chặn gì trong lúc chờ
+  server.post('/users/:id/profile-notice', { preHandler: guard('owner') }, async (req, reply) => {
+    const p = parseOr400(IdParams, req.params, reply);
+    if (!p) return reply;
+    const body = parseOr400(AdminProfileNoticeRequestSchema, req.body, reply);
+    if (!body) return reply;
+    await change(req, 'user.profile_notice', p.id, async (tx) => {
+      if (!(await lockRow(tx, p.id))) return 'not_found';
+      await addProfileNotice(tx, p.id, { ...body, kind: 'change' }, clock());
+      return 'changed';
+    }, body);
+    return detail(p.id);
+  });
+
   server.post('/users/:id/avatar/remove', { preHandler: guard('owner') }, async (req, reply) => {
     const p = parseOr400(IdParams, req.params, reply);
     if (!p) return reply;
+    const body = parseOr400(AdminProfileRemovalRequestSchema, req.body ?? {}, reply);
+    if (!body) return reply;
     // Khóa dòng người dùng trước như lúc họ tự đổi ảnh (routes/meAvatar.ts), để hai bên không ghi chen nhau
     await change(req, 'user.avatar_remove', p.id, async (tx) => {
-      const [u] = await tx.select({ id: schema.users.id }).from(schema.users).where(eq(schema.users.id, p.id)).for('update');
-      if (!u) return 'not_found';
+      if (!(await lockRow(tx, p.id))) return 'not_found';
       const chibi = await tx.delete(schema.profileChibis).where(eq(schema.profileChibis.userId, p.id)).returning({ id: schema.profileChibis.userId });
       if (!chibi.length && !(await findAvatar(blob, p.id))) return 'unchanged';
+      await addProfileNotice(tx, p.id, { target: 'avatar', kind: 'removed', reason: body.reason }, clock());
       await deleteAvatar(blob, p.id);
       return 'changed';
-    });
+    }, body);
     return detail(p.id);
   });
 
   server.post('/users/:id/name/reset', { preHandler: guard('owner') }, async (req, reply) => {
     const p = parseOr400(IdParams, req.params, reply);
     if (!p) return reply;
-    await change(req, 'user.name_reset', p.id, (tx) => resetDisplayName(tx, p.id, clock()));
+    const body = parseOr400(AdminProfileRemovalRequestSchema, req.body ?? {}, reply);
+    if (!body) return reply;
+    await change(req, 'user.name_reset', p.id, async (tx) => {
+      const r = await resetDisplayName(tx, p.id, clock());
+      if (r === 'changed') await addProfileNotice(tx, p.id, { target: 'name', kind: 'removed', reason: body.reason }, clock());
+      return r;
+    }, body);
+    return detail(p.id);
+  });
+
+  server.post('/users/:id/handle/reset', { preHandler: guard('owner') }, async (req, reply) => {
+    const p = parseOr400(IdParams, req.params, reply);
+    if (!p) return reply;
+    if (await change(req, 'user.handle_reset', p.id, (tx) => resetHandle(tx, p.id, clock()))) {
+      invalidateChatEligibility(p.id);
+    }
     return detail(p.id);
   });
 

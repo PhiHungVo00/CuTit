@@ -12,7 +12,7 @@ test('cùng thanh Chuỗi ngày + XP ở năm tab gốc, không ở màn tập t
   await page.goto('/');
   const top = page.locator('.tab-study');
   const rail = page.getByRole('navigation', { name: 'Điều hướng chính' });
-  for (const [path, title] of [['/', 'Chào bạn!'], ['/luyen-tap-chung', 'Luyện tập'], ['/hoi-thoai', 'Nói chuyện với Bé Cu Tít'], ['/ban-be', 'Bạn bè'], ['/ho-so', 'Hồ sơ']]) {
+  for (const [path, title] of [['/', 'Chào bạn!'], ['/luyen-tap-chung', 'Luyện tập'], ['/hoi-thoai', 'Bé Cu Tít'], ['/ban-be', 'Bạn bè'], ['/ho-so', 'Hồ sơ']]) {
     if (path !== '/') await rail.locator(`a[href="${path}"]`).click();
     await expect(page.getByRole('heading', { name: title, level: 1, exact: true })).toBeVisible();
     await expect(top.getByRole('link', { name: 'Xem tiến độ: 1 ngày 27 XP' })).toBeVisible();
@@ -73,7 +73,7 @@ test('Hồ sơ → số liệu, Trợ giúp, phát lại đủ 6 bước trên m
   await expect((await openMore(page)).locator('a[href="/bat-dau"]')).toHaveCount(0);
 });
 
-test('Cu Tít: ba chip ở đầu, xin đồng ý trước khi mở gọi hoặc chọn ảnh', async ({ page }) => {
+test('Cu Tít: một thanh đầu gọn, menu "+" gom lối tắt phụ, xin đồng ý trước khi gọi hoặc gửi ảnh', async ({ page }) => {
   const sends: { imageBase64?: string }[] = [];
   await page.route('**/v1/chat/turn', (route) => {
     sends.push(route.request().postDataJSON());
@@ -81,25 +81,41 @@ test('Cu Tít: ba chip ở đầu, xin đồng ý trước khi mở gọi hoặc
   });
   await page.goto('/camera');
   await expect(page).toHaveURL(/\/hoi-thoai$/);
-  const chips = page.getByRole('group', { name: 'Lối tắt trò chuyện' });
-  await expect(chips.getByRole('link', { name: 'Nhập vai' })).toHaveAttribute('href', '/nhap-vai');
-  await expect(page.getByRole('button', { name: 'Gọi thường' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
+  await expect(page.locator('.chat-shortcuts')).toHaveCount(0);
+  const voiceCall = page.getByRole('button', { name: 'Gọi thường' });
+  await expect(voiceCall).toBeVisible();
   await expect(page.getByRole('button', { name: 'Gọi video' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Lịch sử trò chuyện' })).toBeVisible();
 
-  await chips.getByRole('button', { name: 'Gọi thoại' }).click();
+  await voiceCall.click();
   const consent = page.getByRole('dialog');
   await expect(consent.getByRole('switch', { name: /giọng nói|micro/i })).toBeChecked();
   await consent.getByRole('button', { name: 'Để sau' }).click();
   await expect(page).toHaveURL(/\/hoi-thoai$/);
 
-  const photo = chips.getByRole('button', { name: 'Gửi ảnh' });
-  await photo.click();
+  const more = page.getByRole('button', { name: 'Thêm tiện ích' });
+  await more.click();
+  const menu = page.getByRole('group', { name: 'Lối tắt trò chuyện' });
+  await expect(menu.getByRole('link', { name: 'Nhập vai' })).toHaveAttribute('href', '/nhap-vai');
+  await expect(menu.getByRole('button', { name: 'Học từ trong ảnh' })).toBeVisible();
+  const sizes = await page.locator('.chat-tools button, .chat-bar :is(button, a, input)').evaluateAll((controls) =>
+    controls.map((control) => {
+      const { width, height } = control.getBoundingClientRect();
+      return Math.min(width, height);
+    })
+  );
+  expect(Math.min(...sizes)).toBeGreaterThanOrEqual(44);
+  expect(await page.locator('.chat-card').evaluate((card) => card.scrollWidth - card.clientWidth)).toBe(0);
+
+  await menu.getByRole('button', { name: 'Chụp ảnh gửi Cu Tít' }).click();
   await expect(consent.getByRole('switch', { name: /ảnh|camera/i })).toBeChecked();
   await consent.getByRole('button', { name: 'Để sau' }).click();
   await expect(page.locator('input[type=file][capture]')).toHaveCount(0);
   expect(sends).toHaveLength(0);
 
-  await photo.click();
+  await more.click();
+  await menu.getByRole('button', { name: 'Chụp ảnh gửi Cu Tít' }).click();
   const chooser = page.waitForEvent('filechooser');
   await consent.getByRole('button', { name: 'Đã hiểu, tiếp tục' }).click();
   const png = await page.evaluate(() => {

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { unreadFeedbackCount } from '@vietlearning/api-client/feedback';
+import { unreadCounts } from '@vietlearning/api-client/feedback';
 import { useUiLanguage } from '@vietlearning/state';
 import { useLocation } from 'react-router-dom';
 import { SOCIAL_ENTRY_ENABLED } from '../social/flag';
@@ -15,10 +15,13 @@ import ChatUnreadProbe from './ChatUnreadProbe';
  * MFE không import chéo nên hai bên chỉ thống nhất tên sự kiện (mfe-learner/src/feedback/useFeedbackUnread.ts).
  */
 export const FEEDBACK_UNREAD_EVENT = 'becutit:feedback-unread';
-const LABEL = { vi: 'Có tin mới', en: 'New reply' } as const;
+/** Lời nhắc về ảnh, tên chưa đóng (mfe-learner phát khi mở Hồ sơ) */
+export const PROFILE_NOTICES_EVENT = 'becutit:profile-notices';
+const LABEL = { vi: 'Có tin mới', en: 'New message' } as const;
 
 export default function FeedbackDot() {
   const [hasUnread, setHasUnread] = useState(false);
+  const [hasNotice, setHasNotice] = useState(false);
   const lang = useUiLanguage();
   const { pathname } = useLocation();
   const [host, setHost] = useState<Element | null>(null);
@@ -29,11 +32,15 @@ export default function FeedbackDot() {
       acceptInitialCount = false;
       setHasUnread(Number((event as CustomEvent<number>).detail) >= 1);
     };
+    const onNotice = (event: Event) => setHasNotice(Number((event as CustomEvent<number>).detail) >= 1);
     window.addEventListener(FEEDBACK_UNREAD_EVENT, onUnread);
+    window.addEventListener(PROFILE_NOTICES_EVENT, onNotice);
     if (navigator.onLine) {
-      unreadFeedbackCount().then(
-        (count) => {
-          if (acceptInitialCount && count > 0) setHasUnread(true);
+      unreadCounts().then(
+        ({ count, profile }) => {
+          if (!acceptInitialCount) return;
+          setHasUnread(count > 0);
+          setHasNotice(profile > 0);
         },
         () => undefined
       );
@@ -41,6 +48,7 @@ export default function FeedbackDot() {
     return () => {
       acceptInitialCount = false;
       window.removeEventListener(FEEDBACK_UNREAD_EVENT, onUnread);
+      window.removeEventListener(PROFILE_NOTICES_EVENT, onNotice);
     };
   }, []);
 
@@ -52,7 +60,7 @@ export default function FeedbackDot() {
   return (
     <>
       {SOCIAL_ENTRY_ENABLED && /^\/ban-be\/?$/.test(pathname) && <ChatUnreadProbe />}
-      {host && hasUnread && createPortal(
+      {host && (hasUnread || hasNotice) && createPortal(
         <>
           <span aria-hidden="true" style={{ position: 'absolute', top: 0, right: -3, width: 10, height: 10, borderRadius: '50%', background: '#C0553A' }} />
           <span className="sr-only">{LABEL[lang]}</span>

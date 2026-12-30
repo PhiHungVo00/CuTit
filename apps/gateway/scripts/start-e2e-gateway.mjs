@@ -30,6 +30,33 @@ function testPositiveInt(key) {
   }
   return value;
 }
+function testKey32(key) {
+  const value = source[key];
+  if (value !== undefined && !/^[0-9a-fA-F]{64}$/.test(value) && !/^[A-Za-z0-9+/]{43}=$/.test(value)) {
+    throw new Error(`Khóa E2E ${key} phải là 32 byte dạng hex (64 ký tự) hoặc base64 (44 ký tự).`);
+  }
+  return value;
+}
+function testAdminSecret(key) {
+  const value = source[key];
+  if (value !== undefined && (value.length < 32 || /\s/.test(value))) {
+    throw new Error(`Bí mật E2E ${key} phải dài tối thiểu 32 ký tự và không chứa khoảng trắng.`);
+  }
+  return value;
+}
+function testAdminOrigin(key) {
+  const value = source[key];
+  if (value === undefined) return undefined;
+  let url;
+  try { url = new URL(value); } catch {
+    throw new Error(`Nguồn E2E ${key} phải là origin http loopback hợp lệ.`);
+  }
+  if (url.protocol !== 'http:' || !['localhost', '127.0.0.1'].includes(url.hostname) ||
+      url.pathname !== '/' || url.search || url.hash || url.username || url.password) {
+    throw new Error(`Nguồn E2E ${key} phải là origin http loopback hợp lệ.`);
+  }
+  return url.origin;
+}
 
 // Chỉ giữ cấu hình kiểm thử hữu hạn, không kế thừa khóa AI/DB/mail/cloud, kể cả
 // khi module phụ đọc process.env trực tiếp thay vì loadConfig(env).
@@ -39,12 +66,25 @@ const seedVerifiedXp = testFlag('E2E_VERIFIED_XP_SEED_CONTENT') === 'true';
 if (seedVerifiedXp && (source.CHAT_ENABLED !== 'true' || source.DILIGENCE_ENABLED !== 'true')) {
   throw new Error('Nạp bản phát hành XP E2E chỉ hợp lệ khi cả hai cờ được bật.');
 }
+const privateEventsEnabled = testFlag('PRIVATE_EVENTS_ENABLED');
+const privateEventSharingEnabled = testFlag('PRIVATE_EVENT_SHARING_ENABLED');
+const adminApiEnabled = testFlag('ADMIN_API_ENABLED');
+const allowAdminConfig = adminApiEnabled !== 'false' && (adminApiEnabled === 'true' || privateEventsEnabled === 'true');
 const env = {
   NODE_ENV: 'test', HOST: source.HOST, PORT: String(port), PGLITE_DIR: 'memory://',
   CORS_ORIGIN: source.CORS_ORIGIN, AUTH_REQUIRED: 'true',
   BLOB_PROVIDER: 'fs', TTS_PROVIDER: 'none', CONTENT_TTS_PROVIDER: 'none', CONTENT_AI_IMPORT_ENABLED: 'false',
   MAIL_PROVIDER: 'none', PUSH_PROVIDER: 'log', TURN_PROVIDER: 'none', LIVE_CALL_ENABLED: 'false',
   CHAT_ENABLED: testFlag('CHAT_ENABLED'), DILIGENCE_ENABLED: testFlag('DILIGENCE_ENABLED'),
+  PRIVATE_EVENTS_ENABLED: privateEventsEnabled,
+  PRIVATE_EVENT_SHARING_ENABLED: privateEventSharingEnabled,
+  ADMIN_API_ENABLED: adminApiEnabled,
+  ...(allowAdminConfig ? {
+    ADMIN_ORIGIN: testAdminOrigin('ADMIN_ORIGIN'),
+    ADMIN_MFA_KEY: testKey32('ADMIN_MFA_KEY'),
+    ADMIN_JWT_SECRET: testAdminSecret('ADMIN_JWT_SECRET'),
+    ADMIN_API_RATE_LIMIT_PER_MINUTE: testPositiveInt('ADMIN_API_RATE_LIMIT_PER_MINUTE')
+  } : {}),
   FRIEND_CHALLENGES_ENABLED: testFlag('FRIEND_CHALLENGES_ENABLED'),
   FRIEND_INVITE_RATE_LIMIT_PER_MINUTE: testPositiveInt('FRIEND_INVITE_RATE_LIMIT_PER_MINUTE'),
   APP_VERSIONS_TTL_MS: source.APP_VERSIONS_TTL_MS,
