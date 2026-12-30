@@ -275,8 +275,8 @@ test('app_page: chỉ owner sửa và phát hành thay đổi; Gateway gắn bas
       baseHash: '0'.repeat(16),
     };
     const guideDoc = {
-      vi: { title: 'Hướng dẫn thử' },
-      en: { title: 'Test guide' },
+      vi: { title: 'Hướng dẫn thử', topicVideo: 'Gọi video\nChạm nút gọi.' },
+      en: { title: 'Test guide', topicVideo: 'Video call\nTap the call button.' },
       baseHash: '0'.repeat(16),
     };
 
@@ -295,6 +295,8 @@ test('app_page: chỉ owner sửa và phát hành thay đổi; Gateway gắn bas
 
     assert.equal((await call(owner1, 'POST', '/items/page-privacy/submit', { baseHash: savedPrivacy.json().current.hash })).statusCode, 200);
     assert.equal((await call(rv, 'POST', '/items/page-privacy/approve', { baseHash: await hashOf(call, rv, 'page-privacy') })).statusCode, 200);
+    assert.equal((await call(owner1, 'POST', '/items/page-guide/submit', { baseHash: savedGuide.json().current.hash })).statusCode, 200);
+    assert.equal((await call(rv, 'POST', '/items/page-guide/approve', { baseHash: await hashOf(call, rv, 'page-guide') })).statusCode, 200);
 
     const preview1 = (await call(rv, 'GET', '/release/preview')).json();
     assert.equal(preview1.appPagesChanged, true);
@@ -302,6 +304,10 @@ test('app_page: chỉ owner sửa và phát hành thay đổi; Gateway gắn bas
     assert.equal((await d.select().from(schema.contentReleases)).length, 0);
 
     assert.equal((await call(owner1, 'POST', '/release')).statusCode, 200);
+    const published = (await d.select().from(schema.contentReleases))[0].snapshot.appPages
+      .find(({ id }) => id === 'page-guide');
+    assert.deepEqual(published.vi, guideDoc.vi);
+    assert.deepEqual(published.en, guideDoc.en);
     const preview2 = (await call(rv, 'GET', '/release/preview')).json();
     assert.equal(preview2.appPagesChanged, false);
     assert.equal((await call(rv, 'POST', '/release')).statusCode, 200);

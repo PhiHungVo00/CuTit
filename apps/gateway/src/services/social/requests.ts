@@ -12,6 +12,7 @@ import type { RateCounters } from '../auth/rateCounter.js';
 import { isBlockedEitherWay, lockUsers } from './blocks.js';
 import { chatEligibility, requireChatEligible } from './eligibility.js';
 import { createFriendship } from './friends.js';
+import { mutualWith } from './mutual.js';
 
 /**
  * Dự án 4 (spec 5.2) — lời mời kết bạn bằng handle. Quy tắc quan trọng nhất: KHÔNG dò người dùng.
@@ -59,7 +60,7 @@ export async function createFriendRequest(db: Db, fromId: string, handle: string
     const out = await sendTo(db, fromId, handle, now);
     await counters.unhit(db, badLookupKey(fromId)); // tra cứu đúng không tính là "sai"
     if (!out.created) await counters.unhit(db, dayKey(fromId)); // không có lời mời mới => không tốn hạn mức ngày
-    return { status: out.status };
+    return out.reply;
   } catch (err) {
     await counters.unhit(db, dayKey(fromId));
     // chỉ "không thấy" mới tính là tra sai; lỗi khác (đã là bạn…) hoàn cả hai
@@ -68,7 +69,10 @@ export async function createFriendRequest(db: Db, fromId: string, handle: string
   }
 }
 
-async function sendTo(db: Db, fromId: string, handle: string, now: Date): Promise<{ status: 'pending' | 'accepted'; created: boolean }> {
+/** `requestId` chỉ có khi lời mời của MÌNH đang chờ: để hủy ngay sau khi bấm nhầm */
+type Sent = { created: boolean; reply: FriendRequestCreateResponse };
+
+async function sendTo(db: Db, fromId: string, handle: string, now: Date): Promise<Sent> {
   const [target] = await db
     .select({ id: socialProfiles.userId, discoverable: socialProfiles.discoverable })
     .from(socialProfiles)
@@ -78,8 +82,15 @@ async function sendTo(db: Db, fromId: string, handle: string, now: Date): Promis
   if (!(await chatEligibility(db, target.id, now)).ok) throw notFound();
   if (await isBlockedEitherWay(db, fromId, target.id)) throw notFound();
 
-  const toId = target.id;
-  return db.transaction(async (tx) => {
+  return sendToUser(db, fromId, target.id, now);
+}
+
+/**
+ * Gửi lời mời cho một người ĐÃ qua mọi điều kiện (tên tìm được, hoặc gợi ý). Chặn và trùng lời mời vẫn kiểm lại trong khóa.
+ * Dùng chung cho lời mời bằng tên và bằng gợi ý để hai đường không lệch luật nhau.
+ */
+async function sendToUser(db: Db, fromId: string, toId: string, now: Date): Promise<Sent> {
+  return db.transaction(async (tx): Promise<Sent> => {
     // Khóa cặp theo thứ tự id: hai lời mời chéo A→B / B→A đồng thời không bỏ lỡ nhau; chặn đồng thời cũng xếp hàng
     await lockUsers(tx, fromId, toId);
     if (await isBlockedEitherWay(tx, fromId, toId)) throw notFound();
@@ -92,7 +103,7 @@ async function sendTo(db: Db, fromId: string, handle: string, now: Date): Promis
     if (reverse) {
       await tx.update(friendRequests).set({ status: 'accepted', resolvedAt: now }).where(eq(friendRequests.id, reverse.id));
       await createFriendship(tx, fromId, toId, now);
-      return { status: 'accepted', created: false } as const;
+      return { created: false, reply: { status: 'accepted' } };
     }
 
     // Đã là bạn: người gửi vốn biết điều này nên không lộ gì thêm
@@ -105,7 +116,7 @@ async function sendTo(db: Db, fromId: string, handle: string, now: Date): Promis
       .select({ id: friendRequests.id })
       .from(friendRequests)
       .where(and(eq(friendRequests.fromUserId, fromId), eq(friendRequests.toUserId, toId), eq(friendRequests.status, 'pending')));
-    if (dup) return { status: 'pending', created: false } as const;
+    if (dup) return { created: false, reply: { status: 'pending', requestId: dup.id } };
 
     // Người nhận bị dồn lời mời: cùng lỗi "không thấy" (không lộ rằng người đó có/được nhiều lời mời)
     const [{ n: pending }] = await tx
@@ -115,26 +126,66 @@ async function sendTo(db: Db, fromId: string, handle: string, now: Date): Promis
     if (pending >= MAX_PENDING_PER_RECIPIENT) throw notFound();
 
     try {
-      await tx.insert(friendRequests).values({ fromUserId: fromId, toUserId: toId, createdAt: now });
+      const [made] = await tx.insert(friendRequests).values({ fromUserId: fromId, toUserId: toId, createdAt: now }).returning({ id: friendRequests.id });
+      return { created: true, reply: { status: 'pending', requestId: made.id } };
     } catch (err) {
       if (!uniqueViolation(err)) throw err; // đã có lời mời chờ (đua): coi như trả lại lời mời cũ
-      return { status: 'pending', created: false } as const;
+      return { created: false, reply: { status: 'pending' } };
     }
-    return { status: 'pending', created: true } as const;
   });
 }
 
-/** Lời mời đang chờ gửi tới tôi: chỉ thấy tên hiển thị người gửi (không userId), bỏ người đang chờ xóa */
-export async function listIncomingRequests(db: Db, userId: string): Promise<FriendRequest[]> {
+/** Mời một người lấy từ Gợi ý kết bạn. Cùng hạn mức 20 lời mời/ngày với đường nhập tên. */
+export async function createSuggestedRequest(db: Db, fromId: string, toId: string, env: RequestEnv): Promise<FriendRequestCreateResponse> {
+  const { now, counters } = env;
+  if ((await counters.hit(db, dayKey(fromId), DAY_MS, now)) > CHAT_LIMITS.friendRequestsPerDay) throw limited('Hôm nay bạn đã gửi quá nhiều lời mời');
+  try {
+    const out = await sendToUser(db, fromId, toId, now);
+    if (!out.created) await counters.unhit(db, dayKey(fromId));
+    return out.reply;
+  } catch (err) {
+    await counters.unhit(db, dayKey(fromId));
+    throw err;
+  }
+}
+
+/** Lời mời đang chờ gửi tới tôi: chỉ thấy tên hiển thị người gửi và bạn chung (không userId), bỏ người đang chờ xóa */
+export async function listIncomingRequests(db: Db, userId: string, now: Date): Promise<FriendRequest[]> {
+  // Lời mời cũ còn chờ dù hai người đã kết bạn bằng mã mời
+  const notFriendsYet = sql`not exists (
+    select 1 from ${friendships} f
+    where f.user_a = least(${friendRequests.fromUserId}, ${friendRequests.toUserId}) and f.user_b = greatest(${friendRequests.fromUserId}, ${friendRequests.toUserId})
+  )`;
   const rows = await db
-    .select({ id: friendRequests.id, displayName: socialProfiles.displayName, createdAt: friendRequests.createdAt })
+    .select({ id: friendRequests.id, from: friendRequests.fromUserId, displayName: socialProfiles.displayName, createdAt: friendRequests.createdAt })
     .from(friendRequests)
     .innerJoin(socialProfiles, eq(socialProfiles.userId, friendRequests.fromUserId))
     .innerJoin(users, eq(users.id, friendRequests.fromUserId))
-    .where(and(eq(friendRequests.toUserId, userId), eq(friendRequests.status, 'pending'), sql`${users.deleteAt} is null`))
+    .where(and(eq(friendRequests.toUserId, userId), eq(friendRequests.status, 'pending'), sql`${users.deleteAt} is null`, notFriendsYet))
     .orderBy(desc(friendRequests.createdAt))
     .limit(CHAT_LIMITS.pageMax);
-  return rows.map((r) => ({ id: r.id, from: { displayName: r.displayName }, createdAt: r.createdAt.toISOString() }));
+  const mutual = await mutualWith(db, userId, rows.map((r) => r.from), now);
+  return rows.map((r) => ({ id: r.id, from: { displayName: r.displayName }, createdAt: r.createdAt.toISOString(), ...mutual.get(r.from) }));
+}
+
+/** Người đang mời tôi: để đọc ảnh cạnh lời mời. Đã trả lời, đã hủy hay không phải của tôi => null */
+export async function requestSender(db: Db, userId: string, requestId: string): Promise<string | null> {
+  const [r] = await db
+    .select({ from: friendRequests.fromUserId })
+    .from(friendRequests)
+    .innerJoin(users, eq(users.id, friendRequests.fromUserId))
+    .where(and(eq(friendRequests.id, requestId), eq(friendRequests.toUserId, userId), eq(friendRequests.status, 'pending'), sql`${users.deleteAt} is null`));
+  return r && !(await isBlockedEitherWay(db, userId, r.from)) ? r.from : null;
+}
+
+/** Rút lại lời mời TÔI đã gửi. Lượt mời trong ngày không được hoàn, để gửi rồi hủy liên tục không né được hạn mức. */
+export async function cancelRequest(db: Db, userId: string, requestId: string, now: Date): Promise<void> {
+  const done = await db
+    .update(friendRequests)
+    .set({ status: 'canceled', resolvedAt: now })
+    .where(and(eq(friendRequests.id, requestId), eq(friendRequests.fromUserId, userId), eq(friendRequests.status, 'pending')))
+    .returning({ id: friendRequests.id });
+  if (!done.length) throw requestNotFound();
 }
 
 /**

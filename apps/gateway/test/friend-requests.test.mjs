@@ -26,11 +26,12 @@ test('Luồng chính: mời → người kia thấy tên hiển thị (không us
   const tom = await member(ctx, 'Tom');
   const r = await send(lan, tom.handle.toUpperCase()); // hoa/thường không quan trọng
   assert.equal(r.statusCode, 200, r.body);
-  assert.deepEqual(r.json(), { status: 'pending' });
+  assert.equal(r.json().status, 'pending');
 
   const list = await incoming(tom);
   assert.equal(list.length, 1);
-  assert.deepEqual(Object.keys(list[0]).sort(), ['createdAt', 'from', 'id']);
+  assert.deepEqual(Object.keys(list[0]).sort(), ['createdAt', 'from', 'id'], 'chưa có bạn chung thì không nêu gì thêm');
+  assert.equal(list[0].id, r.json().requestId);
   assert.deepEqual(list[0].from, { displayName: 'Lan' });
   assert.doesNotMatch(JSON.stringify(list), new RegExp(lan.userId));
   assert.deepEqual(await incoming(lan), [], 'người gửi không thấy lời mời của chính mình ở hộp thư đến');
@@ -158,6 +159,45 @@ test('Từ chối: lời mời xong; gửi lại được (dòng mới); ngườ
   assert.equal((await ctx.call(b, 'POST', `/v1/friends/requests/${id}/decline`)).json().error, 'request_not_found');
   assert.equal((await send(a, b.handle)).statusCode, 200);
   assert.equal((await reqRows(a, b)).length, 2);
+});
+
+test('Rút lại lời mời: chỉ người gửi, chỉ khi còn chờ; người nhận hết thấy; lượt mời trong ngày không được hoàn', async () => {
+  const a = await member(ctx, 'Rut1');
+  const b = await member(ctx, 'Rut2');
+  const cancel = (u, id) => ctx.call(u, 'DELETE', `/v1/friends/requests/${id}`);
+  const { requestId } = (await send(a, b.handle)).json();
+  assert.equal((await send(a, b.handle)).json().requestId, requestId, 'mời trùng: vẫn là lời mời đó');
+  assert.equal((await cancel(b, requestId)).json().error, 'request_not_found', 'người nhận dùng Xóa, không rút hộ');
+  assert.deepEqual((await cancel(a, requestId)).json(), { canceled: true });
+  assert.deepEqual(await incoming(b), []);
+  assert.equal((await ctx.call(b, 'POST', `/v1/friends/requests/${requestId}/accept`)).json().error, 'request_not_found');
+  assert.equal((await cancel(a, requestId)).json().error, 'request_not_found', 'lần hai');
+  assert.equal((await cancel(a, 'khong-phai-uuid')).statusCode, 400);
+  assert.equal((await pairRows(a, b)).length, 0);
+
+  for (let i = 0; i < 19; i++) {
+    const again = await send(a, b.handle);
+    assert.equal(again.statusCode, 200, `lần ${i + 2}`);
+    await cancel(a, again.json().requestId);
+  }
+  assert.equal((await send(a, b.handle)).json().error, 'request_limit', 'gửi rồi hủy liên tục vẫn hết 20 lượt');
+});
+
+test('Lời mời nêu bạn chung: đúng số, tối đa hai tên theo thứ tự; bạn chung đã tắt gợi ý thì không tính', async () => {
+  const me = await member(ctx, 'Chinh');
+  const from = await member(ctx, 'Khachmoi');
+  for (const name of ['Chung C', 'Chung A', 'Chung B']) {
+    const mid = await member(ctx, name);
+    await befriend(ctx, me, mid);
+    await befriend(ctx, from, mid);
+    if (name === 'Chung A') await ctx.call(mid, 'PUT', '/v1/chat/settings', { suggestible: false });
+  }
+  const other = await member(ctx, 'Chung D');
+  await befriend(ctx, me, other);
+  await befriend(ctx, from, other);
+  await send(from, me.handle);
+  const [r] = await incoming(me);
+  assert.deepEqual([r.mutualFriends, r.mutualNames], [3, ['Chung B', 'Chung C']]);
 });
 
 test('Khách / chưa có handle: gửi, nhận, trả lời lời mời đều bị đóng', async () => {

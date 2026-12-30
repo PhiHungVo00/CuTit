@@ -30,7 +30,7 @@ test('hai bạn giữ một chuỗi chung từ bài thật, không đổi XP cá
       await b.setViewportSize({ width: 320, height: 640 });
       await a.goto('/ban-be');
       const quest = a.getByRole('region', { name: 'Bạn và Mai' });
-      await expect(quest.getByRole('heading', { name: 'Bạn và Mai' })).toBeVisible();
+      await expect(quest.getByRole('heading', { name: 'Mai' })).toBeVisible();
       if (!on) { await expect(board(a)).toHaveCount(0); return; }
       await quest.screenshot({ path: info.outputPath('avatar-before.png') });
       const saveAvatar = async (page: Page, glasses: boolean) => {

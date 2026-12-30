@@ -9,6 +9,7 @@ import type {
 } from '@vietlearning/contracts/api/chat';
 import { sanitizeAgentBlocks } from '../../../../packages/ui/src/agent-blocks/sanitize';
 import { getUiLanguage } from '../i18n';
+import { secureUuid } from '../crypto/secureUuid';
 import { chatFailure } from './chatFailure';
 import { chatOwner, sendTurn, summarize, type Done } from './chatGateway';
 import { session, type AuthUser } from '../auth/session';
@@ -38,11 +39,7 @@ export type Conversation = {
 
 // Mã tương quan cuộc chat, độc lập với thông tin xác thực của phiên.
 function newConversation(): Conversation {
-  const id = 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, ch => {
-    const digit = Math.floor(Math.random() * 16);
-    return (ch === 'x' ? digit : (digit & 3) | 8).toString(16);
-  });
-  return { id, messages: [], turnsSince: 0 };
+  return { id: secureUuid(), messages: [], turnsSince: 0 };
 }
 
 let sequence = 0;

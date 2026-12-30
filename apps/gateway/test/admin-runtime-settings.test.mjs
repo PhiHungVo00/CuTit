@@ -37,7 +37,7 @@ test('áp dụng khóa đã biết dù DB có khóa tương lai, giới hạn d�
   const { effective, overrides, providers } = await ctx.settings.read();
   const expected = {
     chat: false, friendCalls: false, callPush: false, messagePush: false,
-    chatImages: false, chatVoice: false, googleSignIn: false,
+    chatImages: false, chatVoice: false, friendSuggestions: false, googleSignIn: false,
     CALL_MAX_PARTICIPANTS: 5, GUEST_QUOTA_FACTOR: 0.25
   };
   for (const [key, value] of Object.entries(expected)) assert.equal(effective[key], value, key);

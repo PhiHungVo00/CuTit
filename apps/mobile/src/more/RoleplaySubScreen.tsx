@@ -44,6 +44,7 @@ import { findLesson } from '../lesson/contentData';
 import { completeLesson } from '../lesson/learningStore';
 import { conversationMessages } from '../i18n/tools';
 import { useUiLanguage } from '../i18n';
+import { secureUuid } from '../crypto/secureUuid';
 import { theme } from '../theme';
 import { CuIcon } from '../ui/CuIcon';
 import {
@@ -74,13 +75,6 @@ function castBgForIndex(index: number): string {
   if (nth % 3 === 0) return theme.colors.zonePractice;
   if (nth % 2 === 0) return theme.colors.zoneTrail;
   return theme.colors.zoneStory;
-}
-
-function makeUuid(): string {
-  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, ch => {
-    const digit = Math.floor(Math.random() * 16);
-    return (ch === 'x' ? digit : (digit & 3) | 8).toString(16);
-  });
 }
 
 type RoleplayOwner = Pick<AuthUser, 'userId' | 'kind'>;
@@ -264,7 +258,7 @@ function RoleplaySession({
   const t = conversationMessages.useT();
   const lang = useUiLanguage();
   const reduceMotion = useReduceMotion();
-  const [sessionId] = useState(() => archived?.thread.id ?? makeUuid());
+  const [sessionId] = useState(() => archived?.thread.id ?? secureUuid());
   const [messages, setMessages] = useState<RoleplayMessage[]>(() => archived?.thread.messages ?? []);
   const boundOwner = useRef<RoleplayOwner | undefined>(archived?.owner);
   const leaving = useRef(false);
