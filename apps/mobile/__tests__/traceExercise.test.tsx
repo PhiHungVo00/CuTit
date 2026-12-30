@@ -54,6 +54,7 @@ import {
 import {
   TraceExerciseView,
   measureStroke,
+  viewOf,
 } from '../src/lesson/TraceExerciseView';
 
 type TraceItem = Extract<ExerciseItem, { kind: 'trace' }>;
@@ -132,28 +133,61 @@ function drag(from: [number, number], to: [number, number]) {
   });
 }
 
+function traceStroke(glyph: keyof typeof strokesData, strokeIndex: number) {
+  const strokes = strokesData[glyph].strokes.map(measureStroke);
+  const view = viewOf(strokes);
+  const pts = strokes[strokeIndex]!.points.map(p => ({
+    x: ((p.x - view.minX) / view.box) * 900,
+    y: ((p.y - view.minY) / view.box) * 900,
+  }));
+  const start = pts[0]!;
+  act(() => {
+    lastHandlers.onPanResponderGrant?.(
+      { nativeEvent: { locationX: start.x, locationY: start.y } },
+      { dx: 0, dy: 0 },
+    );
+  });
+  for (let i = 1; i < pts.length - 1; i++) {
+    const p = pts[i]!;
+    act(() => {
+      lastHandlers.onPanResponderMove?.(
+        { nativeEvent: { locationX: p.x, locationY: p.y } },
+        { dx: p.x - start.x, dy: p.y - start.y },
+      );
+    });
+  }
+  const end = pts[pts.length - 1]!;
+  act(() => {
+    lastHandlers.onPanResponderRelease?.(
+      { nativeEvent: { locationX: end.x, locationY: end.y } },
+      { dx: end.x - start.x, dy: end.y - start.y },
+    );
+  });
+}
+
 describe('TraceExerciseView', () => {
-  it('short drag does not advance; drag >= 50% advances and shows Continue when done', () => {
+  it('rejects short and off-track drags; following stroke path advances and shows Continue when done', () => {
     const { tree, onDone } = renderTrace(itemA);
     const getBoard = () => tree.root.findByProps({ testID: 'trace-board' });
     expect(getBoard().props.accessibilityValue.now).toBe(0);
     expect(getBoard().props.accessibilityLabel).toBe('Khung tô a, nét 1 trên 2');
 
-    // View box for "a" is 440x440, rendered at 900x900 (ratio ~0.489).
-    // Stroke 1 length > 280 SVG units => small drag must not advance.
+    // Short drag and long off-track drag must not advance (matches web checkStroke).
     drag([100, 300], [180, 300]);
+    expect(getBoard().props.accessibilityValue.now).toBe(0);
+    drag([100, 300], [900, 300]);
     expect(getBoard().props.accessibilityValue.now).toBe(0);
     expect(tree.root.findAllByProps({ testID: 'trace-continue' })).toHaveLength(0);
 
-    // Drag well past 50% of stroke 1 length.
-    drag([100, 300], [900, 300]);
+    // Following stroke 1 advances to stroke 2.
+    traceStroke('a', 0);
     expect(getBoard().props.accessibilityValue.now).toBe(1);
     expect(getBoard().props.accessibilityLabel).toBe('Khung tô a, nét 2 trên 2');
 
-    // Stroke 2: short drag must not finish, long drag finishes.
+    // Stroke 2: short drag must not finish, following stroke 2 finishes.
     drag([200, 300], [260, 300]);
     expect(getBoard().props.accessibilityValue.now).toBe(1);
-    drag([200, 300], [200, 900]);
+    traceStroke('a', 1);
     expect(getBoard().props.accessibilityValue.now).toBe(2);
 
     const cont = tree.root.findByProps({ testID: 'trace-continue' });
@@ -190,7 +224,7 @@ describe('TraceExerciseView', () => {
 
   it('skip returns skipped: true and clear resets to stroke 1', () => {
     const { tree, onDone } = renderTrace(itemA);
-    drag([100, 300], [900, 300]);
+    traceStroke('a', 0);
     expect(tree.root.findByProps({ testID: 'trace-board' }).props.accessibilityValue.now).toBe(1);
 
     act(() => tree.root.findByProps({ testID: 'trace-clear' }).props.onPress());
