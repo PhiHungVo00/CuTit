@@ -103,14 +103,19 @@ function foldGuide(text: string) {
   return text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd');
 }
 
-export function GuidePage({ onBack, open, previousRoute, route }: SubRouteProps) {
+export function GuidePage({ onBack, open, previousRoute, replace, route }: SubRouteProps) {
   const t = useAppPageText('page-guide', guideMessages.useT());
   const query = route?.split('?')[1] ?? '';
   const firstVisit = /(?:^|&)fromWelcome=1(?:&|$)/.test(query);
-  const fromHelp =
-    !firstVisit &&
-    (/(?:^|&)fromHelp=1(?:&|$)/.test(query) ||
-      previousRoute?.split('?')[0] === '/tro-giup');
+  const goBackToSettings = () => {
+    if (previousRoute?.split('?')[0] === '/cai-dat') {
+      onBack();
+    } else if (replace) {
+      replace('/cai-dat');
+    } else {
+      open('/cai-dat');
+    }
+  };
   const [searchQuery, setSearchQuery] = useState('');
   const [openGroups, setOpenGroups] = useState<Partial<Record<GuideKey, boolean>>>({});
   const [hasSession, setHasSession] = useState(false);
@@ -147,11 +152,12 @@ export function GuidePage({ onBack, open, previousRoute, route }: SubRouteProps)
     <DetailPage
       title={t('title')}
       eyebrow=""
-      back={`← ${t(fromHelp ? 'backHelp' : 'backSettings')}`}
+      back={`← ${t('backSettings')}`}
       hideBack={firstVisit}
       withArrowIcon={false}
       zone="trail"
-      onBack={onBack}
+      backTestID="guide-back"
+      onBack={goBackToSettings}
     >
       <View style={styles.guideSearchWrap}>
         <Text style={styles.guideSearchLabel}>{t('search')}</Text>
