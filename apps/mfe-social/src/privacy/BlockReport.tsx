@@ -136,7 +136,7 @@ export function ReportForm({ client, target, onClose }: { client: SocialClient; 
       const code = errCode(e);
       const status = errStatus(e);
       if (code === 'report_limit') setErr(t('safety.limit'));
-      else if (target.type !== 'message' && (status === 404 || code === 'invalid_request' || status === 400)) setErr(t('safety.unsupported'));
+      else if (target.type !== 'message' && (code === 'invalid_request' || (status === 404 && !code))) setErr(t('safety.unsupported'));
       else setErr(t('failed'));
     }
     setBusy(false);
