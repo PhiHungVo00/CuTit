@@ -45,11 +45,13 @@ describe('Hướng dẫn cho người học', () => {
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
-  it('tìm không dấu, tự mở nhóm khớp chữ trong các bước và giữ đích video', () => {
+  it('tìm không dấu, tự mở nhóm khớp chữ trong các bước và dẫn gọi video qua /hoi-thoai', () => {
     const { container } = show({ fromHelp: true });
     search('  CAMERA video  ');
     expect([...container.querySelectorAll('details')].every((group) => group.open)).toBe(true);
-    expect(openLink('Gọi video với Cu Tít')).toBe('/goi-thoai?video=1');
+    expect(openLink('Gọi video với Cu Tít')).toBe('/hoi-thoai');
+    search('gọi thoại');
+    expect(openLink('Gọi thoại với Cu Tít')).toBe('/hoi-thoai');
     search('bat dau kiem tra');
     expect(openLink('Kiểm tra vượt cấp')).toBe('/');
     search('khong-co-ket-qua');
@@ -86,13 +88,18 @@ describe('Hướng dẫn cho người học', () => {
     expect(paths.filter((path) => path !== '/' && !SCREENS.some(({ path: pattern }) => matchPath(pattern, path)))).toEqual([]);
     expect(paths).toEqual(expect.arrayContaining([
       '/bat-dau', '/tien-do', '/luyen-tap-chung', '/on-tap', '/phat-am', '/phong-thanh', '/ghep-cau', '/luyen-tap',
-      '/phuong-ngu', '/xung-ho', '/van-hoa', '/hoi-thoai', '/nhap-vai', '/goi-thoai', '/ban-be',
+      '/phuong-ngu', '/xung-ho', '/van-hoa', '/hoi-thoai', '/nhap-vai', '/ban-be',
       '/ban-be/tim', '/moi', '/tin-nhan', '/tin-nhan/moi', '/ho-so', '/ho-so/nhan-vat', '/ho-so/ten-hien-thi',
       '/dang-nhap', '/cai-dat/tai-khoan', '/cai-dat/quyen-rieng-tu', '/cai-dat/ngon-ngu', '/cai-dat/hoc',
       '/cai-dat/giao-dien', '/cai-dat/am-thanh', '/cai-dat/chuyen-dong', '/gop-y', '/gop-y/cua-toi',
-      '/tro-giup', '/quyen-rieng-tu', '/xoa-tai-khoan', '/dieu-khoan', '/tinh-trang', '/tai-khoan-bi-khoa',
+      '/tro-giup', '/quyen-rieng-tu', '/xoa-tai-khoan', '/dieu-khoan', '/tinh-trang',
     ]));
+    expect(paths).not.toContain('/goi-thoai');
+    expect(paths).not.toContain('/tai-khoan-bi-khoa');
     expect(paths).not.toContain('/on-tap/nhiem-vu');
+    search('tài khoản bị khóa');
+    expect(screen.getByRole('heading', { level: 2, name: 'Tài khoản bị khóa' })).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'Mở · Tài khoản bị khóa' })).toBeNull();
   });
 
   it('mở nhiệm vụ ôn tập khi bật bản xem trước', () => {
@@ -107,6 +114,8 @@ describe('Hướng dẫn cho người học', () => {
     expect(Object.keys(copy.en).sort()).toEqual(Object.keys(copy.vi).sort());
     expect(Object.keys(copy.vi).length).toBeLessThanOrEqual(100);
     expect(Object.values(copy.vi).filter((text) => text.includes('\n'))).toHaveLength(52);
+    expect(copy.vi.topicPhoto).toContain('“+”');
+    expect(copy.en.topicPhoto).toContain('“+”');
     expect(AppPageSchema.safeParse({ id: 'page-guide', ...copy, reviewed: true }).success).toBe(true);
     expect(AppPageSchema.safeParse({
       id: 'page-guide', vi: { title: 'Hướng dẫn cũ' }, en: { title: 'Old guide' }, reviewed: true

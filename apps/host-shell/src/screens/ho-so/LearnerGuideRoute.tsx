@@ -7,7 +7,7 @@ import { useChatEnabled } from '../../social/chatAvailability';
 import './learner-guide.css';
 
 type Key = Parameters<ReturnType<typeof useAppPageText<'page-guide'>>>[0];
-type Topic = { key: Extract<Key, `topic${string}`>; to: string; requiresChat?: boolean; dailyQuestPreview?: boolean };
+type Topic = { key: Extract<Key, `topic${string}`>; to?: string; requiresChat?: boolean; dailyQuestPreview?: boolean };
 
 // Bài học, kiểm tra và gọi bạn bè cần mã lấy từ màn cha. Mở màn cha để người học tự chọn.
 const GROUPS: ReadonlyArray<{ title: Key; topics: readonly Topic[] }> = [
@@ -35,8 +35,8 @@ const GROUPS: ReadonlyArray<{ title: Key; topics: readonly Topic[] }> = [
   { title: 'helper', topics: [
     { key: 'topicChat', to: '/hoi-thoai' },
     { key: 'topicRoleplay', to: '/nhap-vai' },
-    { key: 'topicVoice', to: '/goi-thoai?video=0' },
-    { key: 'topicVideo', to: '/goi-thoai?video=1' },
+    { key: 'topicVoice', to: '/hoi-thoai' },
+    { key: 'topicVideo', to: '/hoi-thoai' },
     { key: 'topicPhoto', to: '/hoi-thoai' },
   ] },
   { title: 'friends', topics: [
@@ -75,7 +75,7 @@ const GROUPS: ReadonlyArray<{ title: Key; topics: readonly Topic[] }> = [
     { key: 'topicDelete', to: '/xoa-tai-khoan' },
     { key: 'topicTerms', to: '/dieu-khoan' },
     { key: 'topicStatus', to: '/tinh-trang' },
-    { key: 'topicLocked', to: '/tai-khoan-bi-khoa' },
+    { key: 'topicLocked' },
   ] },
 ];
 
@@ -131,11 +131,13 @@ export default function LearnerGuideRoute() {
                   <li className="guide-inset guide-rule border-t py-2" key={key}>
                     <h2>{name}</h2>
                     <ol className="mt-1">{steps.map((step, index) => <li key={index}>{step}</li>)}</ol>
-                    <Link className="inline-flex min-h-11 items-center gap-2 px-2 font-bold underline" to={requiresChat && !chatEnabled ? '/ban-be' : to}
-                      aria-label={`${t('open')} · ${name}`}>
-                      {t('open')}
-                      <CuIcon id="back" className="size-4 rotate-180" />
-                    </Link>
+                    {to && (
+                      <Link className="inline-flex min-h-11 items-center gap-2 px-2 font-bold underline" to={requiresChat && !chatEnabled ? '/ban-be' : to}
+                        aria-label={`${t('open')} · ${name}`}>
+                        {t('open')}
+                        <CuIcon id="back" className="size-4 rotate-180" />
+                      </Link>
+                    )}
                   </li>
                 ))}
               </ul>
