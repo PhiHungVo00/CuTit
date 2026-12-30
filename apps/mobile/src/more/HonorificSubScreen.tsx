@@ -1,12 +1,12 @@
 import { useReduceMotion } from './deviceSettings';
-import { playSample } from '../audio/playSample';
+import { playSample, stopSample } from '../audio/playSample';
 /**
  * Màn Cách xưng hô (`/xung-ho`) — dựng theo web `HonorificMatrixScreen.tsx`
  * + `ControlPanel.tsx` + `SentencePanel.tsx` + `CuTitWisdomCard.tsx`
  * + `HonorificExplorerDrawer.tsx` (`packages/ui/src/cu/cu-know.css`)
  * và ảnh mẫu `_ref/03-xung-ho.png`.
  */
-import { useMemo, useState, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { getHonorificPairs } from '../../../../packages/content/src/honorifics/HonorificInterpreter';
 import { contentRevision, subscribeContent } from '../content/source';
 import {
@@ -150,6 +150,68 @@ export function HonorificSubScreen({ onBack }: SubRouteProps) {
   const reduceMotion = useReduceMotion();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [speed, setSpeed] = useState<number>(1.0);
+  const [speaking, setSpeaking] = useState(false);
+  const [speechError, setSpeechError] = useState<string | null>(null);
+  const [playingId, setPlayingId] = useState<string | null>(null);
+  const playTurn = useRef(0);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      playTurn.current++;
+      stopSample();
+    };
+  }, []);
+  const closeDrawer = () => {
+    if (playingId) {
+      playTurn.current++;
+      stopSample();
+      setPlayingId(null);
+    }
+    setDrawerOpen(false);
+  };
+  const toggleSpeak = () => {
+    if (speaking) {
+      playTurn.current++;
+      stopSample();
+      setSpeaking(false);
+      return;
+    }
+    const turn = ++playTurn.current;
+    setSpeechError(null);
+    setPlayingId(null);
+    setSpeaking(true);
+    void playSample(result.sampleSentence, {
+      baseRate: speed,
+      onUnavailable: () => {
+        if (mounted.current && playTurn.current === turn) {
+          setSpeaking(false);
+          setSpeechError(t('speech.playback'));
+        }
+      },
+    }).finally(() => {
+      if (mounted.current && playTurn.current === turn) setSpeaking(false);
+    });
+  };
+  const togglePair = (item: HonorificPairItem) => {
+    if (playingId === item.id) {
+      playTurn.current++;
+      stopSample();
+      setPlayingId(null);
+      return;
+    }
+    const turn = ++playTurn.current;
+    setSpeaking(false);
+    setPlayingId(item.id);
+    void playSample(item.example, {
+      onUnavailable: () => {
+        if (mounted.current && playTurn.current === turn) setPlayingId(null);
+      },
+    }).finally(() => {
+      if (mounted.current && playTurn.current === turn) setPlayingId(null);
+    });
+  };
   const [pairQuery, setPairQuery] = useState('');
   const [pairCategory, setPairCategory] =
     useState<(typeof DRAWER_CATEGORIES)[number]['id']>('all');
@@ -454,14 +516,15 @@ export function HonorificSubScreen({ onBack }: SubRouteProps) {
           <Pressable
             testID="honorific-listen"
             accessibilityRole="button"
-            onPress={() => void playSample(result.sampleSentence)}
+            accessibilityState={{ selected: speaking }}
+            onPress={toggleSpeak}
             style={({ pressed }) => [
               styles.ctaBtn,
               pressed && styles.ctaBtnPressed,
             ]}
           >
             <SpeakerIcon size={20} color={theme.colors.accentInk} />
-            <Text style={styles.ctaText}>{t('listenSample')}</Text>
+            <Text style={styles.ctaText}>{t(speaking ? 'speaking' : 'listenSample')}</Text>
           </Pressable>
 
           <View style={styles.speedRow} accessibilityLabel={t('speedGroup')}>
@@ -481,6 +544,11 @@ export function HonorificSubScreen({ onBack }: SubRouteProps) {
               </Pressable>
             ))}
           </View>
+          {speechError ? (
+            <View accessibilityRole="alert" style={styles.speechErrorBox}>
+              <Text style={styles.speechErrorText}>{speechError}</Text>
+            </View>
+          ) : null}
         </View>
 
         {/* Thẻ 4: Bé Cu Tít mách nước */}
@@ -517,7 +585,7 @@ export function HonorificSubScreen({ onBack }: SubRouteProps) {
         visible={drawerOpen}
         animationType={reduceMotion ? 'none' : 'slide'}
         transparent
-        onRequestClose={() => setDrawerOpen(false)}
+        onRequestClose={closeDrawer}
       >
         <View style={styles.modalBackdrop}>
           <View style={styles.drawer}>
@@ -531,7 +599,7 @@ export function HonorificSubScreen({ onBack }: SubRouteProps) {
               <Pressable
                 testID="honorific-close-drawer"
                 accessibilityRole="button"
-                onPress={() => setDrawerOpen(false)}
+                onPress={closeDrawer}
                 style={styles.drawerClose}
               >
                 <Text style={styles.drawerCloseText}>{t('close')}</Text>
@@ -594,11 +662,13 @@ export function HonorificSubScreen({ onBack }: SubRouteProps) {
                 <View key={item.id} style={styles.pairCard}>
                   <View style={styles.pairTop}>
                     <Text style={styles.pairName}>{lang === 'en' ? item.relationNameEn || item.relationName : item.relationName}</Text>
-                    <View style={styles.pairBadge}>
-                      <Text style={styles.pairBadgeText}>
-                        {item.ageRelationText}
-                      </Text>
-                    </View>
+                    {lang !== 'en' ? (
+                      <View style={styles.pairBadge}>
+                        <Text style={styles.pairBadgeText}>
+                          {item.ageRelationText}
+                        </Text>
+                      </View>
+                    ) : null}
                   </View>
                   <View style={styles.pairTerms}>
                     <View style={styles.termChip}>
@@ -621,11 +691,15 @@ export function HonorificSubScreen({ onBack }: SubRouteProps) {
                   <Text style={styles.pairExample}>“{item.example}”</Text>
                   <View style={styles.pairActions}>
                     <Pressable
+                      testID={`honorific-play-${item.id}`}
                       accessibilityRole="button"
-                      onPress={() => void playSample(item.example)}
+                      accessibilityState={{ selected: playingId === item.id }}
+                      onPress={() => togglePair(item)}
                       style={styles.pairPlayBtn}
                     >
-                      <Text style={styles.pairPlayText}>{t('playPair')}</Text>
+                      <Text style={styles.pairPlayText}>
+                        {t(playingId === item.id ? 'playing' : 'playPair')}
+                      </Text>
                     </Pressable>
                     <Pressable
                       testID={`honorific-apply-${item.id}`}
@@ -1285,6 +1359,20 @@ const styles = StyleSheet.create({
     fontFamily: theme.fonts.bodyExtraBold,
     fontSize: 14,
     color: theme.colors.accentInk,
+    includeFontPadding: false,
+  },
+  speechErrorBox: {
+    marginTop: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    borderRadius: 11,
+    backgroundColor: theme.colors.dangerSoft,
+  },
+  speechErrorText: {
+    fontFamily: theme.fonts.body,
+    fontSize: 13,
+    lineHeight: 19,
+    color: theme.colors.dangerInk,
     includeFontPadding: false,
   },
 });

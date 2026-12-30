@@ -3,7 +3,7 @@ import {
   useLearningReady, useLearningState, type LearningState,
 } from '../lesson/learningStore';
 import { useCompletedSessionStudyTimer } from '../lesson/useStudyTimer';
-import { playSample } from '../audio/playSample';
+import { playSample, stopSample } from '../audio/playSample';
 import { playSfx, triggerHaptic } from '../audio/appAudio';
 import { answerFeedback } from '../lesson/answerFeedback';
 /**
@@ -11,7 +11,7 @@ import { answerFeedback } from '../lesson/answerFeedback';
  * (`apps/mfe-practice/src/drills/`, `packages/ui/src/cu/cu-learn.css`, `cu-practice.css`)
  * và ảnh mẫu `_ref/05-luyen-tap.png`.
  */
-import { useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { contentRevision, subscribeContent } from '../content/source';
 import {
   Image,
@@ -413,6 +413,11 @@ function ChoiceView({
   const [chosen, setChosen] = useState<string | null>(null);
   const correct = chosen === drill.answer;
 
+  useEffect(() => {
+    if (drill.speak) void playSample(drill.speak);
+    return () => stopSample();
+  }, [drill.speak]);
+
   return (
     <View style={styles.drillBody}>
       {drill.speak ? (
@@ -704,7 +709,7 @@ function RepeatView({
       <View style={styles.replies} accessibilityLabel={t('selfRate')}>
         <Pressable
           accessibilityRole="button"
-          onPress={() => onDone(false, 2)}
+          onPress={() => { answerFeedback(false); onDone(false, 2); }}
           style={({ pressed }) => [
             styles.quietBtn,
             pressed && styles.pressedSoft,
@@ -714,7 +719,7 @@ function RepeatView({
         </Pressable>
         <Pressable
           accessibilityRole="button"
-          onPress={() => onDone(true, 4)}
+          onPress={() => { answerFeedback(true); onDone(true, 4); }}
           style={({ pressed }) => [
             styles.quietBtn,
             pressed && styles.pressedSoft,
@@ -724,7 +729,7 @@ function RepeatView({
         </Pressable>
         <Pressable
           accessibilityRole="button"
-          onPress={() => onDone(true)}
+          onPress={() => { answerFeedback(true); onDone(true); }}
           style={({ pressed }) => [
             styles.ctaBtn,
             pressed && styles.ctaBtnPressed,

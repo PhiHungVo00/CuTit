@@ -30,7 +30,12 @@ import type { SubRouteProps } from './index';
 import { AccountSecurity } from './AccountSecurity';
 import { EventPrivacyPage } from './EventPrivacyPage';
 import { BlockedUsersPage } from './BlockedUsersPage';
+import { SyncLine } from './SyncLine';
+import { getLearningState } from '../lesson/learningStore';
 import { AnnouncementPushCard, SocialPushCard } from '../push/PushPromptCard';
+import { isEventSharingEnabled, resolveFriendActivityFlags, type FriendActivityFlags } from '../friends/featureFlags';
+import { loadFriendActivityFlags } from '../friends/friendsApi';
+import { useSocialChatAvailable } from '../friends/SocialRoutes';
 
 const THEMES: readonly ThemeChoice[] = ['light', 'dark', 'system'];
 const TRACKS: readonly MusicChoice[] = ['rotate', 'sang-lang', 'chieu-dong', 'trau-ve'];
@@ -169,6 +174,7 @@ export function LanguagePage({ onBack }: SubRouteProps) {
       onBack={onBack}
     >
       <SettingPaper>
+        <SyncLine />
         <PrefRadioGroup
           legend={tl('uiLangLegend')}
           value={lang}
@@ -310,10 +316,10 @@ export function PrivacySettingsPage(props: SubRouteProps) {
   const [error, setError] = useState('');
   const [downloadBusy, setDownloadBusy] = useState(false);
   const [downloadMsg, setDownloadMsg] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
-  // Vừa rút lại thì mục đó vẫn đứng yên tại chỗ, đổi sang "Chưa đồng ý".
+  // Vừa rút lại hoặc đã từng hỏi trước đó thì mục vẫn đứng yên ở trạng thái tắt.
   const [revoked, setRevoked] = useState<Partial<typeof settings>>({});
-  const liveAsked = settings.liveConsent || revoked.liveConsent === false;
-  const liveVideoAsked = settings.liveVideoConsent || revoked.liveVideoConsent === false;
+  const liveAsked = Boolean(settings.liveConsentAsked || settings.liveConsent || revoked.liveConsent === false);
+  const liveVideoAsked = Boolean(settings.liveVideoConsentAsked || settings.liveVideoConsent || revoked.liveVideoConsent === false);
   // Chỉ tài khoản mới chặn được ai. Không theo cờ tạm tắt chat: bỏ chặn luôn mở. Không tạo khách.
   const [hasAccount, setHasAccount] = useState(false);
   useEffect(() => {
@@ -329,12 +335,34 @@ export function PrivacySettingsPage(props: SubRouteProps) {
     };
   }, []);
 
-  if (route && /[?&]muc=bang-diem(?:&|$)/.test(route)) {
+  const isBoardSubpage = Boolean(route && /[?&]muc=bang-diem(?:&|$)/.test(route));
+  const chatAvailable = useSocialChatAvailable(!isBoardSubpage);
+  const [activityFlags, setActivityFlags] = useState<FriendActivityFlags>();
+
+  useEffect(() => {
+    if (isBoardSubpage || chatAvailable !== true) {
+      setActivityFlags(undefined);
+      return;
+    }
+    const controller = new AbortController();
+    void loadFriendActivityFlags(controller.signal)
+      .then(result => {
+        if (!controller.signal.aborted) setActivityFlags(result);
+      })
+      .catch(() => undefined);
+    return () => controller.abort();
+  }, [isBoardSubpage, chatAvailable]);
+
+  if (isBoardSubpage) {
     return <EventPrivacyPage {...props} />;
   }
   if (route && /[?&]muc=da-chan(?:&|$)/.test(route)) {
     return <BlockedUsersPage {...props} />;
   }
+
+  const resolvedFlags = resolveFriendActivityFlags(activityFlags);
+  const showEventSharing = isEventSharingEnabled(chatAvailable === true, resolvedFlags);
+  const showDiligenceNote = chatAvailable === true && resolvedFlags.diligenceEnabled;
 
   const revoke = (patch: Partial<typeof settings>) => {
     setError('');
@@ -349,9 +377,8 @@ export function PrivacySettingsPage(props: SubRouteProps) {
     setDownloadBusy(true);
     setDownloadMsg(null);
     try {
-      if (!(await downloadAccountData())) {
-        setDownloadMsg({ kind: 'ok', text: td('dataNone') });
-      }
+      const saved = await downloadAccountData();
+      setDownloadMsg({ kind: 'ok', text: td(saved ? 'dataDone' : 'dataNone') });
     } catch (err) {
       const kind = (err as { kind?: string } | null)?.kind;
       setDownloadMsg({
@@ -372,12 +399,14 @@ export function PrivacySettingsPage(props: SubRouteProps) {
       onBack={onBack}
     >
       <SettingPaper>
-        <QuietButton
-          testID="privacy-what-others-see"
-          fullWidth
-          label={lang === 'en' ? 'What others see' : 'Người khác thấy gì'}
-          onPress={() => open('/cai-dat/quyen-rieng-tu?muc=bang-diem')}
-        />
+        {showEventSharing ? (
+          <QuietButton
+            testID="privacy-what-others-see"
+            fullWidth
+            label={lang === 'en' ? 'What others see' : 'Người khác thấy gì'}
+            onPress={() => open('/cai-dat/quyen-rieng-tu?muc=bang-diem')}
+          />
+        ) : null}
         {hasAccount && <QuietButton
           testID="privacy-blocked"
           fullWidth
@@ -386,9 +415,11 @@ export function PrivacySettingsPage(props: SubRouteProps) {
         />}
         <Text style={styles.note}>{tl('privacyAi')}</Text>
         <Text style={styles.note}>{tl('privacyLocal')}</Text>
-        <Text style={styles.note}>{lang === 'en'
-          ? 'When you turn on sharing in Study habits and have agreed to send your voice, tone practice recordings go to the Bé Cu Tít server for scoring. They are deleted right after scoring and never sent to AI; the server only keeps whether each answer was right.'
-          : 'Khi bạn bật chia sẻ ở Chăm chỉ và đã đồng ý gửi giọng nói, bản ghi luyện thanh được gửi lên máy chủ Bé Cu Tít để chấm. Bản ghi bị xóa ngay sau khi chấm, không gửi cho AI; máy chủ chỉ lưu đúng hay sai.'}</Text>
+        {showDiligenceNote ? (
+          <Text style={styles.note}>{lang === 'en'
+            ? 'When you turn on sharing in Study habits and have agreed to send your voice, tone practice recordings go to the Bé Cu Tít server for scoring. They are deleted right after scoring and never sent to AI; the server only keeps whether each answer was right.'
+            : 'Khi bạn bật chia sẻ ở Chăm chỉ và đã đồng ý gửi giọng nói, bản ghi luyện thanh được gửi lên máy chủ Bé Cu Tít để chấm. Bản ghi bị xóa ngay sau khi chấm, không gửi cho AI; máy chủ chỉ lưu đúng hay sai.'}</Text>
+        ) : null}
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>{tl('consentHeading')}</Text>
           <View style={styles.switchList}>
@@ -486,6 +517,7 @@ export function AccountPage({ onBack, open }: SubRouteProps) {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [code, setCode] = useState('');
   const [copied, setCopied] = useState(false);
+  const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   useEffect(() => {
@@ -508,15 +540,17 @@ export function AccountPage({ onBack, open }: SubRouteProps) {
     };
   }, []);
 
-  const run = async (operation: () => Promise<unknown>) => {
+  const run = async (operation: () => Promise<string | void | unknown>) => {
     if (busy) return;
     setBusy(true);
     setError('');
+    setNotice('');
     try {
-      await operation();
+      const message = await operation();
       setUser(await session.info());
       setCode('');
       setCopied(false);
+      if (typeof message === 'string' && message) setNotice(message);
     } catch (err) {
       setError(authErrorMessage(err));
     } finally {
@@ -552,7 +586,7 @@ export function AccountPage({ onBack, open }: SubRouteProps) {
     >
       {user?.kind === 'account' ? (
         <>
-          <AccountSecurity key={user.userId} hasPassword={user.providers.includes('password')} />
+          <AccountSecurity key={user.userId} hasPassword={user.providers.includes('password')} open={open} />
           <SettingPaper>
             <Text style={styles.cardHeading}>{ta('acctSync')}</Text>
             <Text style={styles.note}>{syncLine}</Text>
@@ -656,12 +690,18 @@ export function AccountPage({ onBack, open }: SubRouteProps) {
               fullWidth
               label={tl('recoverBtn')}
               disabled={busy || !canRecover}
-              onPress={() => void run(() => pullAndReplace(() => session.recover(code.trim())))}
+              onPress={() =>
+                void run(async () => {
+                  await pullAndReplace(() => session.recover(code.trim()));
+                  return tl('recoverOk', { n: Object.keys(getLearningState().srs).length });
+                })
+              }
             />
           </SettingPaper>
         </>
       )}
 
+      {notice ? <Text accessibilityLiveRegion="polite" style={styles.noticeBox}>{notice}</Text> : null}
       {error ? <Text style={styles.errorBox}>{error}</Text> : null}
 
       <SettingPaper>
@@ -674,7 +714,8 @@ export function AccountPage({ onBack, open }: SubRouteProps) {
             disabled={busy}
             onPress={() =>
               void run(async () => {
-                await downloadAccountData();
+                const saved = await downloadAccountData();
+                return td(saved ? 'dataDone' : 'dataNone');
               })
             }
           />
@@ -736,7 +777,8 @@ export function LockedAccountPage({ onBack, open }: SubRouteProps) {
           disabled={busy}
           onPress={() =>
             void run(async () => {
-              await downloadAccountData();
+              const saved = await downloadAccountData();
+              setNotice(td(saved ? 'dataDone' : 'dataNone'));
             })
           }
         />

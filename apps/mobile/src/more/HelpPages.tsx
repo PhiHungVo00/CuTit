@@ -6,6 +6,7 @@ import { session } from '../auth/session';
 import { useUiLanguage } from '../i18n';
 import { DAILY_QUEST_PREVIEW } from '../lesson/DailyQuestReview';
 import { useSocialChatAvailable } from '../friends/SocialRoutes';
+import { isOnlineNow } from '../shell/networkStatus';
 import {
   deleteAccountMessages,
   guideMessages,
@@ -124,6 +125,7 @@ export function GuidePage({ onBack, open, previousRoute, replace, route }: SubRo
   const [searchQuery, setSearchQuery] = useState('');
   const [searchFocused, setSearchFocused] = useState(false);
   const [openGroups, setOpenGroups] = useState<Partial<Record<GuideKey, boolean>>>({});
+  const [openTopics, setOpenTopics] = useState<Partial<Record<string, boolean>>>({});
   const [hasSession, setHasSession] = useState(false);
   useEffect(() => {
     let active = true;
@@ -154,9 +156,6 @@ export function GuidePage({ onBack, open, previousRoute, replace, route }: SubRo
     return { ...group, label, topics };
   }).filter(group => group.topics.length > 0);
   const tours = groups.flatMap(({ topics }) => topics.filter(topic => topic.replay));
-  const reference = groups
-    .map(group => ({ ...group, topics: group.topics.filter(topic => !topic.replay) }))
-    .filter(group => group.topics.length > 0);
 
   return (
     <DetailPage
@@ -178,7 +177,10 @@ export function GuidePage({ onBack, open, previousRoute, replace, route }: SubRo
             style={[styles.guideSearchInput, searchFocused && styles.guideSearchFocused]}
             value={searchQuery}
             onChangeText={value => {
-              if (Boolean(value.trim()) !== searching) setOpenGroups({});
+              if (Boolean(value.trim()) !== searching) {
+                setOpenGroups({});
+                setOpenTopics({});
+              }
               setSearchQuery(value);
             }}
             autoComplete="off"
@@ -192,7 +194,7 @@ export function GuidePage({ onBack, open, previousRoute, replace, route }: SubRo
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={lang === 'en' ? 'Clear search' : 'Xóa tìm kiếm'}
-              onPress={() => { setOpenGroups({}); setSearchQuery(''); }}
+              onPress={() => { setOpenGroups({}); setOpenTopics({}); setSearchQuery(''); }}
               style={styles.guideClear}
             >
               <Text style={styles.guideClearText}>×</Text>
@@ -226,7 +228,7 @@ export function GuidePage({ onBack, open, previousRoute, replace, route }: SubRo
             ))}
           </View>
         ) : null}
-        {reference.map(({ title, label, topics }) => {
+        {groups.map(({ title, label, topics }) => {
           const expanded = openGroups[title] ?? searching;
           return (
             <View key={`${title}:${searching}`} style={styles.guideGroup}>
@@ -245,31 +247,49 @@ export function GuidePage({ onBack, open, previousRoute, replace, route }: SubRo
                   {!chatEnabled && topics.some(topic => topic.requiresChat) ? (
                     <Text style={styles.guideInsetNote}>{t('chatUnavailable')}</Text>
                   ) : null}
-                  {topics.map(({ key, name, steps, to, requiresChat }) => (
-                    <View key={key} testID={`guide-topic-${key}`} style={styles.guideTopic}>
-                      <Text accessibilityRole="header" style={styles.guideTopicTitle}>{name}</Text>
-                      {steps.map((step, index) => (
-                        <View key={index} style={styles.guideStepRow}>
-                          <Text style={styles.guideStepNum}>{index + 1}.</Text>
-                          <Text style={styles.guideStepText}>{step}</Text>
-                        </View>
-                      ))}
-                      {to ? (
+                  {topics.map(({ key, name, steps, to, requiresChat }) => {
+                    const topicExpanded = openTopics[key] ?? searching;
+                    return (
+                      <View key={key} testID={`guide-topic-${key}`} style={styles.guideTopic}>
                         <Pressable
-                          testID={`guide-open-${key}`}
-                          accessibilityRole="link"
-                          accessibilityLabel={`${t('open')} · ${name}`}
-                          onPress={() => open(requiresChat && !chatEnabled ? '/ban-be' : to)}
-                          style={({ pressed }) => [styles.guideOpenLink, pressed && styles.pressed]}
+                          testID={`guide-topic-toggle-${key}`}
+                          accessibilityRole="button"
+                          accessibilityState={{ expanded: topicExpanded }}
+                          onPress={() =>
+                            setOpenTopics(prev => ({ ...prev, [key]: !(prev[key] ?? searching) }))
+                          }
+                          style={({ pressed }) => [styles.guideTopicSummary, pressed && styles.pressed]}
                         >
-                          <Text style={styles.guideOpenText}>{t('open')}</Text>
-                          <View style={styles.guideOpenArrow}>
-                            <CuIcon id="back" size={16} color={theme.colors.ink} />
-                          </View>
+                          <Text style={styles.guideArrow}>{topicExpanded ? '▼' : '▶'}</Text>
+                          <Text accessibilityRole="header" style={styles.guideTopicTitle}>{name}</Text>
                         </Pressable>
-                      ) : null}
-                    </View>
-                  ))}
+                        {topicExpanded ? (
+                          <>
+                            {steps.map((step, index) => (
+                              <View key={index} style={styles.guideStepRow}>
+                                <Text style={styles.guideStepNum}>{index + 1}.</Text>
+                                <Text style={styles.guideStepText}>{step}</Text>
+                              </View>
+                            ))}
+                            {to ? (
+                              <Pressable
+                                testID={`guide-open-${key}`}
+                                accessibilityRole="link"
+                                accessibilityLabel={`${t('open')} · ${name}`}
+                                onPress={() => open(requiresChat && !chatEnabled ? '/ban-be' : to)}
+                                style={({ pressed }) => [styles.guideOpenLink, pressed && styles.pressed]}
+                              >
+                                <Text style={styles.guideOpenText}>{t('open')}</Text>
+                                <View style={styles.guideOpenArrow}>
+                                  <CuIcon id="back" size={16} color={theme.colors.ink} />
+                                </View>
+                              </Pressable>
+                            ) : null}
+                          </>
+                        ) : null}
+                      </View>
+                    );
+                  })}
                 </View>
               ) : null}
             </View>
@@ -377,7 +397,6 @@ export function TermsPage({ onBack, open }: SubRouteProps) {
     eyebrow: t('termsEyebrow'),
     copy: t('termsHero'),
     updated: t('updated'),
-    hideBack: true,
     sections: [
       { title: t('aboutTitle'), items: [t('about1'), t('about2')] },
       { title: t('aiTitle'), items: [t('ai1')] },
@@ -390,6 +409,7 @@ export function TermsPage({ onBack, open }: SubRouteProps) {
   return (
     <LegalPage
       content={content}
+      backLabel={t('back')}
       onBack={onBack}
       actions={<QuietButton label={t('privacy')} onPress={() => open('/quyen-rieng-tu')} />}
     />
@@ -455,7 +475,6 @@ export function DeleteAccountPage({ onBack, open }: SubRouteProps) {
     copy: t('heroCopy'),
     intro: t('intro'),
     updated: t('updated'),
-    hideBack: true,
     sections: [
       { title: t('howTitle'), items: [t('how1'), t('how2'), t('how3')], ordered: true },
       { title: t('graceTitle'), items: [t('grace1'), t('grace2'), t('grace3')] },
@@ -465,9 +484,11 @@ export function DeleteAccountPage({ onBack, open }: SubRouteProps) {
       { title: t('helpTitle'), items: [t('help1')] },
     ],
   };
+  const tp = pagesMessages.useT();
   return (
     <LegalPage
       content={content}
+      backLabel={tp('back')}
       onBack={onBack}
       actions={
         <>
@@ -486,12 +507,14 @@ export function StatusPage({ onBack }: SubRouteProps) {
   const t = pagesMessages.useT();
   const th = helpMessages.useT();
   const [revision, setRevision] = useState(0);
-  const [result, setResult] = useState<{ status: Status; at: Date }>();
+  const [result, setResult] = useState<{ status: Status | null; at: Date }>();
   useEffect(() => {
     let active = true;
-    void checkStatus(gatewayBaseUrl()).then(status => {
+    const run = async () => {
+      const status = !isOnlineNow() ? null : await checkStatus(gatewayBaseUrl());
       if (active) setResult({ status, at: new Date() });
-    });
+    };
+    void run();
     return () => {
       active = false;
     };
@@ -499,8 +522,8 @@ export function StatusPage({ onBack }: SubRouteProps) {
   const status = result?.status;
   const rows = [
     ['statusWeb', result ? 'up' : null],
-    ['statusServer', status ? status.server : null],
-    ['statusData', status ? status.db : null],
+    ['statusServer', result ? (status?.server ?? 'unknown') : null],
+    ['statusData', result ? (status?.db ?? 'unknown') : null],
   ] as const;
   const states = rows.map(([, s]) => s);
   const overall = !result
@@ -567,7 +590,9 @@ export function StatusPage({ onBack }: SubRouteProps) {
             </View>
           );
         })}
-        {result ? (
+        {result && !result.status ? (
+          <Text style={styles.statusNote}>{t('offline')}</Text>
+        ) : result ? (
           <Text style={styles.statusNote}>
             {t('checkedAt', { time: clockTime(result.at) })}
           </Text>
@@ -734,7 +759,14 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     gap: 4,
   },
+  guideTopicSummary: {
+    minHeight: 44,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
   guideTopicTitle: {
+    flex: 1,
     fontFamily: theme.fonts.display,
     fontSize: 18,
     lineHeight: 23,
