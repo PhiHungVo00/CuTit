@@ -1,17 +1,107 @@
+<p align="center">
+  <img src="docs/anh-readme/bia.webp" alt="Học tiếng Việt cùng Bé Cu Tít" width="100%">
+</p>
+
 # 🌟 Học Tiếng Việt Cùng Bé Cu Tít (Agentic Vietnamese Learning)
+
+<p align="center">
+  <img alt="React Native 0.88" src="https://img.shields.io/badge/React%20Native%200.88-20232A?style=for-the-badge&logo=react&logoColor=61DAFB">
+  <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-3178C6?style=for-the-badge&logo=typescript&logoColor=white">
+  <img alt="React 18" src="https://img.shields.io/badge/React%2018-087EA4?style=for-the-badge&logo=react&logoColor=white">
+  <img alt="Vite" src="https://img.shields.io/badge/Vite-646CFF?style=for-the-badge&logo=vite&logoColor=white">
+  <img alt="Kotlin" src="https://img.shields.io/badge/Kotlin-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white">
+  <img alt="Fastify" src="https://img.shields.io/badge/Fastify-000000?style=for-the-badge&logo=fastify&logoColor=white">
+  <img alt="PostgreSQL" src="https://img.shields.io/badge/PostgreSQL-4169E1?style=for-the-badge&logo=postgresql&logoColor=white">
+  <img alt="Gemini" src="https://img.shields.io/badge/Gemini-8E75B2?style=for-the-badge&logo=googlegemini&logoColor=white">
+  <img alt="Node.js 24" src="https://img.shields.io/badge/Node.js%2024-5FA04E?style=for-the-badge&logo=nodedotjs&logoColor=white">
+  <img alt="pnpm 12" src="https://img.shields.io/badge/pnpm%2012-F69220?style=for-the-badge&logo=pnpm&logoColor=white">
+</p>
+
 > **Đồ án môn học:** Chuyên đề Mobile and Pervasive Computing (SE405.R11)  
 > **Trường:** Đại học Công nghệ Thông tin – ĐHQG-HCM (UIT)
 
 Ứng dụng dạy tiếng Việt cho người nước ngoài: sáu thanh điệu, cách xưng hô, khác biệt ba miền, và trò chuyện với gia sư AI Bé Cu Tít.
 
+<table>
+  <tr>
+    <td align="center" width="20%"><img src="packages/ui/assets/cutit/cutit-nhac-hoc.webp" alt="" height="110"><br><b>Học theo lộ trình</b><br><sub>Bài ngắn từ nguyên âm tới câu giao tiếp</sub></td>
+    <td align="center" width="20%"><img src="packages/ui/assets/cutit/cutit-noi.webp" alt="" height="110"><br><b>Trò chuyện với AI</b><br><sub>Hỏi bằng chữ, giọng nói hoặc ảnh</sub></td>
+    <td align="center" width="20%"><img src="packages/ui/assets/cutit/cutit-nghe.webp" alt="" height="110"><br><b>Luyện thanh điệu</b><br><sub>So giọng của mình với đường cao độ mẫu</sub></td>
+    <td align="center" width="20%"><img src="packages/ui/assets/cutit/cutit-suy-nghi.webp" alt="" height="110"><br><b>Xưng hô, ba miền</b><br><sub>Chọn đúng cách gọi, nghe giọng Bắc, Trung, Nam</sub></td>
+    <td align="center" width="20%"><img src="packages/ui/assets/cutit/cutit-chao.webp" alt="" height="110"><br><b>Học cùng bạn bè</b><br><sub>Kết bạn, nhắn tin, gọi, đặt mục tiêu chung</sub></td>
+  </tr>
+</table>
+
 | Phần | Mở ở đâu | Tình trạng (30/12/2026) |
 | :--- | :--- | :--- |
-| Trang giới thiệu | [becutit.me](https://becutit.me) | Đang chạy |
-| App web | [app.becutit.me](https://app.becutit.me) | Đang chạy, học được không cần tài khoản |
-| App Android (Capacitor) | [becutit.me/tai-apk](https://becutit.me/tai-apk) | Có APK đã ký, Android 6 trở lên |
-| App React Native | `apps/mobile` | Mã đã ở `main`, dựng được APK bản thử, chạy trên máy ảo Android và iOS Simulator. Chưa thay bản Capacitor |
-| Trang quản trị | [admin.becutit.me](https://admin.becutit.me) | Đang chạy, chỉ dành cho người vận hành |
-| Gateway | `apps/gateway` | Chạy trên một máy chủ thử. Chưa có môi trường production riêng |
+| Trang giới thiệu | [becutit.me](https://becutit.me) | 🟢 Đang chạy |
+| App web | [app.becutit.me](https://app.becutit.me) | 🟢 Đang chạy, học được không cần tài khoản |
+| App Android (Capacitor) | [becutit.me/tai-apk](https://becutit.me/tai-apk) | 🟢 Có APK đã ký, Android 6 trở lên |
+| App React Native | `apps/mobile` | 🟡 Mã đã ở `main`, dựng được APK bản thử, chạy trên máy ảo Android và iOS Simulator. Chưa thay bản Capacitor |
+| Trang quản trị | [admin.becutit.me](https://admin.becutit.me) | 🟢 Đang chạy, chỉ dành cho người vận hành |
+| Gateway | `apps/gateway` | 🟡 Chạy trên một máy chủ thử. Chưa có môi trường production riêng |
+
+---
+
+## 📸 Hình Ảnh Ứng Dụng
+
+### App React Native (chụp trên máy ảo Android)
+
+<table>
+  <tr>
+    <td align="center" width="25%"><img src="docs/anh-readme/rn-hoc.webp" alt="Lộ trình học" width="210"><br><b>Lộ trình học</b></td>
+    <td align="center" width="25%"><img src="docs/anh-readme/rn-tro-chuyen.webp" alt="Trò chuyện với Bé Cu Tít" width="210"><br><b>Trò chuyện với Bé Cu Tít</b></td>
+    <td align="center" width="25%"><img src="docs/anh-readme/rn-thanh-dieu.webp" alt="Luyện thanh điệu" width="210"><br><b>Luyện thanh điệu</b></td>
+    <td align="center" width="25%"><img src="docs/anh-readme/rn-ngoai-tuyen.webp" alt="Học khi mất mạng" width="210"><br><b>Học khi mất mạng</b></td>
+  </tr>
+</table>
+
+### App web, trang giới thiệu và trang quản trị
+
+<table>
+  <tr>
+    <td align="center" width="26%" rowspan="2"><img src="docs/anh-readme/web-ban-be.webp" alt="App web: Bạn bè" width="210"><br><b>App web: Bạn bè</b><br><sub>Dữ liệu mẫu</sub></td>
+    <td align="center"><img src="docs/anh-readme/trang-gioi-thieu.webp" alt="Trang giới thiệu" width="560"><br><b>Trang giới thiệu becutit.me</b></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/anh-readme/trang-quan-tri.webp" alt="Trang quản trị" width="560"><br><b>Trang quản trị: bật, tắt tính năng và giới hạn</b><br><sub>Bản chạy thử trên máy</sub></td>
+  </tr>
+</table>
+
+### Kiến trúc tổng thể
+
+```mermaid
+flowchart TB
+  subgraph C["📱 Phía người dùng"]
+    RN["App React Native<br/>Android, iOS"]
+    WEB["App web<br/>8 gói màn hình mfe-*"]
+    LAND["Trang giới thiệu"]
+    ADMIN["Trang quản trị"]
+  end
+  PKG["📦 10 thư viện dùng chung<br/>contracts, content, exercises, audio-dsp..."]
+  GW["⚙️ Gateway Fastify<br/>tài khoản, đồng bộ, chat, gọi, hạn mức AI"]
+  DB[("🗄️ PostgreSQL")]
+  AI["🤖 Dịch vụ AI<br/>Gemini, Groq, OpenRouter"]
+  RN --> GW
+  WEB --> GW
+  ADMIN --> GW
+  LAND -->|Bắt đầu học| WEB
+  PKG -.-> RN
+  PKG -.-> WEB
+  PKG -.-> GW
+  GW --> DB
+  GW --> AI
+  classDef app fill:#CFE8D5,stroke:#266349,color:#12301F,stroke-width:2px
+  classDef web fill:#CDE6F2,stroke:#246E8C,color:#0E2F3D,stroke-width:2px
+  classDef adm fill:#E0D8F5,stroke:#604E96,color:#261C47,stroke-width:2px
+  classDef gw fill:#FBE3B5,stroke:#B06818,color:#46290A,stroke-width:2px
+  classDef data fill:#F8D3C6,stroke:#C84C28,color:#4A1A0B,stroke-width:2px
+  class RN app
+  class WEB,LAND web
+  class ADMIN,PKG adm
+  class GW gw
+  class DB,AI data
+```
 
 ---
 
