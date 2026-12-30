@@ -73,8 +73,10 @@ module.exports = [
   // Ước tính #131 thêm ~0.5 kB, còn ~3% dư. Bản gộp thử đo riêng CSS Chat và CSS Bạn bè/Gọi/Cài đặt
   // (cu-social, thêm cùng #135, đo 3.14 kB với trần 3.3 kB trong bản thử). CSS cột phải màn rộng tính riêng bên dưới.
   // 26/12/2026 (Tô chữ, chủ dự án duyệt nâng 14.6 → 15.2 kB trong luồng dự án): CSS màn tô theo nét, đo 15,1 kB.
-  { name: 'CSS lười theo nhóm màn', path: ['dist/assets/*.css', '!dist/assets/index-*.css', '!dist/assets/cu-know-*.css', '!dist/assets/cu-practice-*.css', '!dist/assets/ChatRoute-*.css', '!dist/assets/cu-social-*.css', '!dist/assets/{FriendCallRoute,activeCall}-*.css', '!dist/assets/cu-start-*.css', '!dist/assets/DesktopContext-*.css', '!dist/assets/cu-settings-*.css', '!dist/assets/LearnerSpotlight-*.css', '!dist/assets/CallRoute-*.css', '!dist/assets/NotificationsRoute-*.css'], limit: '15.2 kB', gzip: true },
+  { name: 'CSS lười theo nhóm màn', path: ['dist/assets/*.css', '!dist/assets/index-*.css', '!dist/assets/cu-know-*.css', '!dist/assets/cu-practice-*.css', '!dist/assets/ChatRoute-*.css', '!dist/assets/cu-social-*.css', '!dist/assets/{FriendCallRoute,activeCall}-*.css', '!dist/assets/cu-start-*.css', '!dist/assets/DesktopContext-*.css', '!dist/assets/cu-settings-*.css', '!dist/assets/LearnerSpotlight-*.css', '!dist/assets/CallRoute-*.css', '!dist/assets/NotificationsRoute-*.css', '!dist/assets/GroupInfo-*.css'], limit: '15.2 kB', gzip: true },
   // 30/12/2026 (chủ dự án duyệt): màn Thông báo nổi bật hơn có tệp CSS riêng, chỉ tải khi mở /thong-bao. Đo 2,6 kB.
+  // 30/12/2026 (CHỜ CHỦ DỰ ÁN DUYỆT): màn Thông tin nhóm kiểu Messenger có tệp CSS riêng, chỉ tải khi mở. Đo ~1,6 kB.
+  { name: 'CSS lười màn Thông tin nhóm', path: 'dist/assets/GroupInfo-*.css', limit: '1.8 kB', gzip: true },
   { name: 'CSS lười màn Thông báo', path: 'dist/assets/NotificationsRoute-*.css', limit: '2.9 kB', gzip: true },
   // 2026-12-09 (chủ dự án duyệt): nhóm Tra cứu / Luyện nói (Xưng hô, Văn hóa, Nhập vai, Phát âm) có một tệp CSS riêng dùng chung, chỉ tải khi mở một trong bốn màn; không cộng vào CSS lộ trình/bài học ở trên. Đo 2.05 kB, trần riêng 2.2 kB.
   { name: 'CSS lười nhóm Tra cứu / Luyện nói (cu-know)', path: 'dist/assets/cu-know-*.css', limit: '2.2 kB', gzip: true },

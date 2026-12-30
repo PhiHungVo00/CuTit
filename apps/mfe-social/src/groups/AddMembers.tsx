@@ -27,8 +27,8 @@ export function AddMembers({ client, cid, onDone, onCancel }: { client: SocialCl
     }
   };
   return (
-    <div className="flex flex-col gap-3">
-      <p className="m-0 text-sm text-ink-soft">{g('group.addNote')}</p>
+    <div className="gi-stack">
+      <p className="gi-desc">{g('group.addNote')}</p>
       <FriendPicker client={client} selected={picked} onChange={setPicked} />
       {err && <Notice tone="error">{err}</Notice>}
       <button type="button" className={primaryBtn} disabled={picked.size === 0 || busy} onClick={() => void go()}>
