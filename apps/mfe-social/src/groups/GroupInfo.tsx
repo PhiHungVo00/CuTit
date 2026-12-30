@@ -8,6 +8,7 @@ import { iconBtn, input, Notice, primaryBtn, secondaryBtn } from '../ui';
 import { AddMembers } from './AddMembers';
 import { BottomSheet } from './BottomSheet';
 import { canChangeRole, canRemove, MemberList, useMembers } from './MemberList';
+import './group-info.css';
 
 const ReportForm = lazy(() => import('../privacy/BlockReport').then((m) => ({ default: m.ReportForm })));
 
@@ -56,19 +57,11 @@ function QuickAction({
   onClick: () => void;
 }) {
   return (
-    <button
-      type="button"
-      disabled={disabled}
-      onClick={onClick}
-      className="flex min-h-11 w-[84px] flex-col items-center gap-1.5 border-0 bg-transparent p-0 text-center disabled:opacity-50"
-    >
-      <span
-        aria-hidden="true"
-        className={`flex h-12 w-12 items-center justify-center rounded-full border ${active ? 'border-line-strong bg-surface-2 text-accent-text' : 'border-line bg-surface text-ink'}`}
-      >
+    <button type="button" disabled={disabled} onClick={onClick} className="gi-action">
+      <span aria-hidden="true" className={`gi-action-icon${active ? ' gi-action-active' : ''}`}>
         {icon}
       </span>
-      <span className="max-w-full break-words text-xs font-bold leading-snug text-ink">{label}</span>
+      <span className="gi-action-label">{label}</span>
     </button>
   );
 }
@@ -135,35 +128,24 @@ export function GroupInfo({ client, conv, onClose, onLeft }: { client: SocialCli
   const selectedMember = sheet?.kind === 'member' ? (list.members.find((m) => m.id === sheet.memberId) ?? null) : null;
 
   return (
-    <div
-      className="cu cu-screen cu-social px-4 pb-[calc(24px+env(safe-area-inset-bottom))] pt-[calc(12px+env(safe-area-inset-top))] font-sans text-ink"
-      style={{ minHeight: '100dvh' }}
-    >
-      <div className="mx-auto flex max-w-[560px] flex-col gap-6">
-        <header className="flex items-center">
+    <div className="cu cu-screen cu-social gi-screen">
+      <div className="gi-wrap">
+        <header className="gi-header">
           <button type="button" aria-label={t('back')} className={iconBtn} onClick={onClose}>
             <span aria-hidden="true">←</span>
           </button>
         </header>
 
-        <section className="flex flex-col items-center gap-2 text-center">
-          <span
-            aria-hidden="true"
-            className="flex h-24 w-24 shrink-0 items-center justify-center overflow-hidden rounded-full border border-line bg-surface-2"
-          >
-            <img src={CU_CAST.wave} alt="" width={96} height={96} className="h-full w-full object-contain" />
+        <section className="gi-hero">
+          <span aria-hidden="true" className="gi-hero-avatar">
+            <img src={CU_CAST.wave} alt="" width={96} height={96} className="gi-hero-img" />
           </span>
-          <h1
-            className="m-0 max-w-full break-words font-display font-extrabold text-heading"
-            style={{ fontSize: 'clamp(22px, 6vw, 28px)', lineHeight: 1.2 }}
-          >
-            {groupTitle}
-          </h1>
-          <p className="m-0 text-sm text-ink-muted">{t('group.memberCount', { n: displayCount })}</p>
+          <h1 className="gi-title">{groupTitle}</h1>
+          <p className="gi-count">{t('group.memberCount', { n: displayCount })}</p>
         </section>
 
-        <section className="flex flex-col items-center gap-3">
-          <div className="flex flex-wrap items-start justify-center gap-x-4 gap-y-3">
+        <section className="gi-actions-wrap">
+          <div className="gi-actions">
             {canManage && (
               <>
                 <QuickAction
@@ -195,7 +177,7 @@ export function GroupInfo({ client, conv, onClose, onLeft }: { client: SocialCli
             />
           </div>
           {big && muted && (
-            <p role="status" className="m-0 max-w-[40ch] text-center text-xs leading-relaxed text-ink-muted">
+            <p role="status" className="gi-note">
               {g('group.mutedBig')}
             </p>
           )}
@@ -203,11 +185,9 @@ export function GroupInfo({ client, conv, onClose, onLeft }: { client: SocialCli
 
         {err && !sheet && <Notice tone="error">{err}</Notice>}
 
-        <section className="flex flex-col gap-2">
-          <h2 className="m-0 px-1 text-xs font-extrabold uppercase tracking-wider text-ink-muted">
-            {g('group.members')}
-          </h2>
-          <div className="rounded-[20px] border border-line bg-surface px-2 py-1">
+        <section className="gi-section">
+          <h2 className="gi-section-title">{g('group.members')}</h2>
+          <div className="gi-card">
             <MemberList
               myRole={myRole}
               list={list}
@@ -219,29 +199,25 @@ export function GroupInfo({ client, conv, onClose, onLeft }: { client: SocialCli
           </div>
         </section>
 
-        <section className="rounded-[20px] border border-line bg-surface px-2 py-1">
+        <section className="gi-card">
           <button
             type="button"
-            className="flex min-h-12 w-full items-center gap-3 rounded-none border-x-0 border-b border-t-0 border-line bg-transparent px-2 py-2.5 text-left hover:bg-surface-2"
+            className="gi-row gi-row-divider"
             onClick={() => {
               setErr(null);
               setSheet({ kind: 'report' });
             }}
           >
-            <span aria-hidden="true" className="flex shrink-0 text-ink-soft">
+            <span aria-hidden="true" className="gi-row-icon">
               <Glyph d={ICONS.flag} />
             </span>
-            <span className="min-w-0 flex-1 break-words text-[15px] font-bold text-ink">{t('safety.reportGroup')}</span>
+            <span className="gi-row-label">{t('safety.reportGroup')}</span>
           </button>
-          <button
-            type="button"
-            className="flex min-h-12 w-full items-center gap-3 rounded-xl border-0 bg-transparent px-2 py-2.5 text-left hover:bg-danger-soft"
-            onClick={openLeave}
-          >
-            <span aria-hidden="true" className="flex shrink-0 text-danger">
+          <button type="button" className="gi-row gi-row-danger" onClick={openLeave}>
+            <span aria-hidden="true" className="gi-row-icon">
               <Glyph d={ICONS.logOut} />
             </span>
-            <span className="min-w-0 flex-1 break-words text-[15px] font-bold text-danger">{g('group.leave')}</span>
+            <span className="gi-row-label">{g('group.leave')}</span>
           </button>
         </section>
       </div>
@@ -267,7 +243,7 @@ export function GroupInfo({ client, conv, onClose, onLeft }: { client: SocialCli
       {sheet?.kind === 'rename' && (
         <BottomSheet label={g('group.rename')} title={g('group.rename')} onClose={closeSheet}>
           <form
-            className="flex flex-col gap-3"
+            className="gi-stack"
             onSubmit={(e) => {
               e.preventDefault();
               if (trimmedName.length < 1) return;
@@ -280,8 +256,8 @@ export function GroupInfo({ client, conv, onClose, onLeft }: { client: SocialCli
               );
             }}
           >
-            <label className="flex flex-col gap-1.5">
-              <span className="text-sm font-bold text-ink">{g('group.name')}</span>
+            <label className="gi-field">
+              <span className="gi-field-label">{g('group.name')}</span>
               <input className={input} value={title} maxLength={TITLE_MAX} onChange={(e) => setTitle(e.target.value)} />
             </label>
             {err && <Notice tone="error">{err}</Notice>}
@@ -297,19 +273,15 @@ export function GroupInfo({ client, conv, onClose, onLeft }: { client: SocialCli
 
       {sheet?.kind === 'member' && selectedMember && (
         <BottomSheet label={selectedMember.displayName} title={selectedMember.displayName} onClose={closeSheet}>
-          <div className="flex flex-col gap-3">
-            <p className="m-0 text-center text-xs text-ink-muted">
-              {g(`group.role.${selectedMember.role}` as 'group.role.member')}
-            </p>
+          <div className="gi-stack">
+            <p className="gi-member-role">{g(`group.role.${selectedMember.role}` as 'group.role.member')}</p>
             {err && <Notice tone="error">{err}</Notice>}
             {sheet.confirmRemove ? (
-              <div role="group" aria-label={g('group.removeAsk', { name: selectedMember.displayName })} className="flex flex-col gap-3">
-                <p className="m-0 text-center text-[15px] font-bold text-ink">
-                  {g('group.removeAsk', { name: selectedMember.displayName })}
-                </p>
+              <div role="group" aria-label={g('group.removeAsk', { name: selectedMember.displayName })} className="gi-stack">
+                <p className="gi-confirm-text">{g('group.removeAsk', { name: selectedMember.displayName })}</p>
                 <button
                   type="button"
-                  className="flex min-h-12 w-full items-center justify-center rounded-[14px] border-0 bg-danger px-4 py-2 disabled:opacity-50"
+                  className="gi-danger-btn"
                   disabled={busy}
                   onClick={() =>
                     void run(
@@ -324,18 +296,18 @@ export function GroupInfo({ client, conv, onClose, onLeft }: { client: SocialCli
                     )
                   }
                 >
-                  <span className="text-[15px] font-extrabold text-accent-ink">{g('group.removeYes')}</span>
+                  <span>{g('group.removeYes')}</span>
                 </button>
                 <button type="button" className={secondaryBtn} disabled={busy} onClick={closeSheet}>
                   {t('safety.cancel')}
                 </button>
               </div>
             ) : (
-              <div className="flex flex-col gap-1">
+              <div className="gi-menu">
                 {canChangeRole(myRole, selectedMember.role) && (
                   <button
                     type="button"
-                    className="flex min-h-12 w-full items-center gap-3 rounded-xl border-0 bg-transparent px-2 py-2.5 text-left hover:bg-surface-2 disabled:opacity-50"
+                    className="gi-row"
                     disabled={busy}
                     onClick={() => {
                       const nextRole = selectedMember.role === 'admin' ? 'member' : 'admin';
@@ -348,10 +320,10 @@ export function GroupInfo({ client, conv, onClose, onLeft }: { client: SocialCli
                       );
                     }}
                   >
-                    <span aria-hidden="true" className="flex shrink-0 text-ink-soft">
+                    <span aria-hidden="true" className="gi-row-icon">
                       <Glyph d={ICONS.shield} />
                     </span>
-                    <span className="min-w-0 flex-1 break-words text-[15px] font-bold text-ink">
+                    <span className="gi-row-label">
                       {g(selectedMember.role === 'admin' ? 'group.unmakeAdmin' : 'group.makeAdmin', { name: selectedMember.displayName })}
                     </span>
                   </button>
@@ -359,22 +331,20 @@ export function GroupInfo({ client, conv, onClose, onLeft }: { client: SocialCli
                 {canRemove(myRole, selectedMember.role) && (
                   <button
                     type="button"
-                    className="flex min-h-12 w-full items-center gap-3 rounded-xl border-0 bg-transparent px-2 py-2.5 text-left hover:bg-danger-soft disabled:opacity-50"
+                    className="gi-row gi-row-danger"
                     disabled={busy}
                     onClick={() => {
                       setErr(null);
                       setSheet({ kind: 'member', memberId: selectedMember.id, confirmRemove: true });
                     }}
                   >
-                    <span aria-hidden="true" className="flex shrink-0 text-danger">
+                    <span aria-hidden="true" className="gi-row-icon">
                       <Glyph d={ICONS.trash} />
                     </span>
-                    <span className="min-w-0 flex-1 break-words text-[15px] font-bold text-danger">
-                      {g('group.remove', { name: selectedMember.displayName })}
-                    </span>
+                    <span className="gi-row-label">{g('group.remove', { name: selectedMember.displayName })}</span>
                   </button>
                 )}
-                <div className="pt-2">
+                <div className="gi-menu-cancel">
                   <button type="button" className={secondaryBtn} disabled={busy} onClick={closeSheet}>
                     {t('safety.cancel')}
                   </button>
@@ -404,11 +374,11 @@ export function GroupInfo({ client, conv, onClose, onLeft }: { client: SocialCli
 
       {sheet?.kind === 'leave' && (
         <BottomSheet label={g('group.leave')} title={g('group.leave')} onClose={closeSheet}>
-          <div className="flex flex-col gap-3">
-            <p className="m-0 text-sm text-ink-soft">{leaveNeedsHeir ? g('group.successorAsk') : g('group.leaveAsk')}</p>
+          <div className="gi-stack">
+            <p className="gi-desc">{leaveNeedsHeir ? g('group.successorAsk') : g('group.leaveAsk')}</p>
             {leaveNeedsHeir && (
-              <label className="flex flex-col gap-1.5">
-                <span className="text-sm font-bold text-ink">{g('group.successor')}</span>
+              <label className="gi-field">
+                <span className="gi-field-label">{g('group.successor')}</span>
                 <select className={input} value={successor} onChange={(e) => setSuccessor(e.target.value)}>
                   <option value="">{g('group.successorPick')}</option>
                   {heirs.map((m) => (
@@ -422,11 +392,11 @@ export function GroupInfo({ client, conv, onClose, onLeft }: { client: SocialCli
             {err && <Notice tone="error">{err}</Notice>}
             <button
               type="button"
-              className="flex min-h-12 w-full items-center justify-center rounded-[14px] border-0 bg-danger px-4 py-2 disabled:opacity-50"
+              className="gi-danger-btn"
               disabled={busy || (leaveNeedsHeir && !successor)}
               onClick={() => void run(() => client.rest.leaveGroup(cid, leaveNeedsHeir ? successor : undefined), onLeft)}
             >
-              <span className="text-[15px] font-extrabold text-accent-ink">{g('group.leaveYes')}</span>
+              <span>{g('group.leaveYes')}</span>
             </button>
             <button type="button" className={secondaryBtn} disabled={busy} onClick={closeSheet}>
               {t('safety.cancel')}
