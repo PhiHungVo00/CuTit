@@ -66,14 +66,23 @@ test('chọn đăng nhập ở màn chào thì lần sau mới hiện hướng d
   expect(shown()).toEqual({ welcome: false, tour: 0, bubble: null });
 });
 
-test('người đã học hoặc đã dùng bản trước không gặp lại phần giới thiệu', async () => {
+test('người đã học hoặc đã dùng bản trước chưa xem hướng dẫn thì thấy một lần', async () => {
   await open({ hasProgress: true });
+  expect(intro.welcome).toBe(false);
+  expect(intro.tour).toBe(0);
+  await act(async () => intro.finishTour());
+  await reopen({ hasProgress: true });
   expect(intro.welcome).toBe(false);
   expect(intro.tour).toBeUndefined();
   mockStore.clear();
   mockStore.set('cutit_rn_welcome_seen', '1');
   await reopen();
+  expect(shown()).toEqual({ welcome: false, tour: 0, bubble: null });
+  await act(async () => intro.finishTour());
+  // Xong hướng dẫn thì tới lời nhắc hằng ngày ngay trong lượt đó (người cũ không nhận lại lời giới thiệu).
   expect(shown()).toEqual({ welcome: false, tour: undefined, bubble: 'reminder' });
+  await reopen();
+  expect(shown()).toEqual({ welcome: false, tour: undefined, bubble: null });
 });
 
 test('xem lại hướng dẫn mở được cả khi đã có tiến độ', async () => {
