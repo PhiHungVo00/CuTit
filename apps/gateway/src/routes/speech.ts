@@ -46,11 +46,52 @@ export const speechRoutes: FastifyPluginAsync<RouteDeps> = async (server, { sett
     const upload = await readAudioUpload(request, reply, audioLimit.bodyLimit);
     // STT lỗi / hết chuỗi dự phòng => hoàn lại số giây đã trừ (không trừ khi AI không trả lời được)
     const seconds = Math.max(1, Math.ceil(upload.durationSec));
-    const activeStt = await sttForConsent(request, upload.fields.voiceConsent);
-    if (activeStt) {
-      const { text, confidence, provider } = await pipeline.run(request, [['stt', seconds]], () =>
-        activeStt.transcribe({ bytes: upload.bytes, mimetype: upload.mimetype, vocabulary: CHAT_VOCABULARY })
-      );
+    // A modern caller must not silently fall back to the older provider chain:
+    // multipart is a version declaration, not proof that this owner consented.
+    // Keep absent/<v4 legacy clients and /speech/assess behavior unchanged.
+    const modern = upload.fields.voiceConsent !== undefined && upload.fields.voiceConsent >= VOICE_CONSENT_TRANSCRIBE_MIN_VERSION;
+    const requireCurrentVoice = async () => {
+      const owner = requireUserId(request);
+      if (upload.fields.voiceConsent !== VOICE_CONSENT_TRANSCRIBE_MIN_VERSION) {
+        throw new GatewayError(403, 'voice_consent_required', 'Cần đồng ý giọng nói phiên bản hiện tại');
+      }
+      const rows = await (async () => {
+        try { return await (await db.get()).select({ id: schema.consents.id }).from(schema.consents).where(and(
+          eq(schema.consents.userId, owner), eq(schema.consents.key, 'voice'),
+          eq(schema.consents.version, String(VOICE_CONSENT_TRANSCRIBE_MIN_VERSION))
+        )).limit(1); }
+        catch { throw new GatewayError(503, 'voice_consent_unverified', 'Chưa xác nhận được đồng ý giọng nói'); }
+      })();
+      if (!rows.length) throw new GatewayError(403, 'voice_consent_required', 'Cần đồng ý giọng nói phiên bản hiện tại');
+    };
+    if (modern) await requireCurrentVoice();
+    const activeStt = modern ? sttConsent4 : stt;
+    if (activeStt && (!modern || activeStt.transcribeModernV4)) {
+      const audio = { bytes: upload.bytes, mimetype: upload.mimetype, vocabulary: CHAT_VOCABULARY };
+      const result = modern ? await (async () => {
+        const hold = await pipeline.reserve(request, [['stt', seconds]]);
+        let dispatches = 0;
+        const beforeDispatch = async () => { await requireCurrentVoice(); dispatches++; };
+        // Check immediately after reservation, at each real adapter's outbound
+        // fetch, and after its response. A revocation cannot expose stale text.
+        try {
+          await requireCurrentVoice();
+          const value = await activeStt.transcribeModernV4!(audio, beforeDispatch);
+          await requireCurrentVoice();
+          return value;
+        } catch (error) {
+          const revoked = error instanceof GatewayError && ['voice_consent_required','voice_consent_unverified'].includes(error.code);
+          // A sent recording already consumed provider capacity; never report
+          // that as unsent or refund a real dispatch on a subsequent revoke.
+          if (!revoked || dispatches === 0) {
+            // Existing AI error policy refunds personal use where appropriate,
+            // but provider capacity reflects actual guarded outbound attempts.
+            await hold.refund(Object.assign(error instanceof Error ? error : new Error('STT failed'), { providerCalls: dispatches }));
+          }
+          throw error;
+        }
+      })() : await pipeline.run(request, [['stt', seconds]], () => activeStt.transcribe(audio));
+      const { text, confidence, provider } = result;
       if (provider) reply.header('x-ai-provider', provider);
       return respond(TranscribeResponseSchema, { text, confidence, words: [], mock: false, remaining: await pipeline.remaining(request) });
     }

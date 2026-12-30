@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import type { GatewayConfig } from '../config.js';
 import { CircuitBreaker, FallbackLlmProvider, FallbackSttProvider, type ChainLog, type ChainOptions } from './chain.js';
 import { GeminiProvider, type LlmProvider } from './llm.js';
@@ -116,6 +117,36 @@ function defaultVisionSpec(config: GatewayConfig): string | undefined {
   return parts.length ? parts.join(',') : undefined;
 }
 
+/** Known STT models and destinations disclosed by voice v4; never silently
+ * drop a misconfigured primary or change the provider order. Unknown future
+ * models/destinations require separate review rather than broad consent. */
+function approvedModernVoiceChain(config: GatewayConfig, env: Record<string, string>): boolean {
+  const entries = parseChain(config.STT_CHAIN_CONSENT4);
+  if (!entries.length || entries[0].provider !== 'gemini' || !config.GEMINI_API_KEY) return false;
+  let fallback = false;
+  const ids = new Set<string>();
+  for (const e of entries) {
+    const model = e.provider === 'gemini' ? e.model ?? config.GEMINI_MODEL : e.model;
+    const id = e.provider + ':' + model;
+    if (ids.has(id)) return false;
+    ids.add(id);
+    if (e.provider === 'gemini') {
+      if (fallback || !model || !['gemini-transcribe-1', 'gemini-3.5-flash-lite'].includes(model)) return false;
+    } else if (e.provider === 'groq') {
+      fallback = true;
+      if (!model || !['whisper-large-v3', 'whisper-large-v3-turbo'].includes(model)) return false;
+      const endpoint = resolveEndpoint('groq', env);
+      if (typeof endpoint === 'string') return false;
+      try {
+        const url = new URL(endpoint.baseUrl);
+        if (url.origin !== 'https://api.groq.com' || url.pathname.replace(/\/+$/, '') !== '/openai/v1' ||
+            url.username || url.password || url.search || url.hash) return false;
+      } catch { return false; }
+    } else return false;
+  }
+  return true;
+}
+
 export function createAiProviders(config: GatewayConfig, deps: RegistryDeps = {}): AiProviders {
   const env: Record<string, string> = { ...config.aiEnv };
   if (config.GEMINI_API_KEY) env.GEMINI_API_KEY = config.GEMINI_API_KEY;
@@ -165,7 +196,7 @@ export function createAiProviders(config: GatewayConfig, deps: RegistryDeps = {}
     return sources.length ? new FallbackLlmProvider(capability, sources, opts) : null;
   };
 
-  const buildStt = (spec: string | undefined): SttProvider | null => {
+  const buildStt = (spec: string | undefined, opts = chainOpts, fetchImpl = deps.fetchImpl): SttProvider | null => {
     const sources: { id: string; provider: SttProvider }[] = [];
     const languageCode = config.STT_LANGUAGE === 'vi' ? 'vi-VN' : config.STT_LANGUAGE;
     for (const e of parseChain(spec)) {
@@ -175,11 +206,11 @@ export function createAiProviders(config: GatewayConfig, deps: RegistryDeps = {}
             skip('stt', e, 'thiếu GEMINI_API_KEY');
             continue;
           }
-          const p = new GeminiTranscribeProvider(config.GEMINI_API_KEY, e.model, languageCode, config.LLM_TIMEOUT_MS, deps.fetchImpl);
+          const p = new GeminiTranscribeProvider(config.GEMINI_API_KEY, e.model, languageCode, config.LLM_TIMEOUT_MS, fetchImpl);
           sources.push({ id: `gemini-stt:${e.model}`, provider: p });
           continue;
         }
-        const g = gemini(e);
+        const g = config.GEMINI_API_KEY ? new GeminiProvider(config.GEMINI_API_KEY, e.model ?? config.GEMINI_MODEL, config.LLM_TIMEOUT_MS, fetchImpl) : null;
         if (!g) skip('stt', e, 'thiếu GEMINI_API_KEY');
         else {
           const p = createSttProvider(g);
@@ -198,17 +229,60 @@ export function createAiProviders(config: GatewayConfig, deps: RegistryDeps = {}
       }
       sources.push({
         id: e.id,
-        provider: new OpenAiCompatSttClient({ name: e.id, baseUrl: ep.baseUrl, apiKey: ep.apiKey, model: e.model, language: config.STT_LANGUAGE, timeoutMs: config.LLM_TIMEOUT_MS }, deps.fetchImpl)
+        provider: new OpenAiCompatSttClient({ name: e.id, baseUrl: ep.baseUrl, apiKey: ep.apiKey, model: e.model, language: config.STT_LANGUAGE, timeoutMs: config.LLM_TIMEOUT_MS }, fetchImpl)
       });
     }
-    return sources.length ? new FallbackSttProvider(sources, chainOpts) : null;
+    return sources.length ? new FallbackSttProvider(sources, opts) : null;
   };
+
+  const normalVoice4 = config.STT_CHAIN_CONSENT4 ? buildStt(config.STT_CHAIN_CONSENT4) : null;
+  // Separate request-local guard for the modern adapter's exact network boundary.
+  // This also covers a future internal retry and stops redirects from sending
+  // audio or credentials anywhere outside the disclosed endpoints.
+  const voiceDispatch = new AsyncLocalStorage<{ beforeDispatch: () => Promise<void>; denied?: unknown }>();
+  const guardedVoiceFetch: typeof fetch = async (input, init) => {
+    const proof = voiceDispatch.getStore();
+    if (!proof) throw new Error('Missing modern voice authorization');
+    if (proof.denied) throw proof.denied;
+    const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url);
+    const approved = !url.username && !url.password && !url.search && !url.hash && (
+      (url.origin === 'https://generativelanguage.googleapis.com' && (url.pathname === '/v1beta/interactions' ||
+       url.pathname === '/v1beta/models/gemini-3.5-flash-lite:generateContent')) ||
+      (url.origin === 'https://api.groq.com' && url.pathname === '/openai/v1/audio/transcriptions'));
+    if (!approved) throw new Error('Undisclosed modern voice endpoint');
+    try { await proof.beforeDispatch(); }
+    catch (error) { proof.denied = error; throw error; }
+    return (deps.fetchImpl ?? fetch)(input, { ...init, redirect: 'error' });
+  };
+  const modernVoice4 = normalVoice4 && approvedModernVoiceChain(config, env) ? buildStt(config.STT_CHAIN_CONSENT4, {
+    ...chainOpts, disclosedVoiceV4: true, modernVoiceAuthorityError: () => voiceDispatch.getStore()?.denied,
+    // Legacy and assess breakers may be opened by errors not covered by the
+    // modern disclosure. Never inherit that unknown reason.
+    breaker: new CircuitBreaker({openMs: config.AI_BREAKER_MS, failureThreshold: config.AI_BREAKER_FAILURES,
+      transientOpenMs: config.AI_BREAKER_TRANSIENT_MS, now: deps.now}),
+  }, guardedVoiceFetch) : null;
+  const voice4: SttProvider | null = normalVoice4 ? {
+    name: normalVoice4.name,
+    transcribe: audio => normalVoice4.transcribe(audio),
+    ...(modernVoice4 ? { transcribeModernV4: (audio, beforeDispatch) => {
+      const context: { beforeDispatch: () => Promise<void>; denied?: unknown } = { beforeDispatch };
+      return voiceDispatch.run(context, async () => {
+        // Providers normalize transport errors. Recover the original exact
+        // authority failure without changing generic legacy/assess behavior.
+        try {
+          const result = await modernVoice4.transcribe(audio);
+          if (context.denied) throw context.denied;
+          return result;
+        } catch (error) { throw context.denied ?? error; }
+      });
+    } } : {}),
+  } : null;
 
   return {
     llm: buildLlm('llm', config.LLM_CHAIN ?? defaultSpec(config)),
     vision: buildLlm('vision', config.VISION_CHAIN ?? defaultVisionSpec(config)),
     stt: buildStt(config.STT_CHAIN ?? defaultSpec(config)),
-    sttConsent4: config.STT_CHAIN_CONSENT4 ? buildStt(config.STT_CHAIN_CONSENT4) : null,
+    sttConsent4: voice4,
     breaker,
     contentImport: config.CONTENT_AI_IMPORT_ENABLED
       ? buildLlm('content-import', config.LLM_CHAIN ?? defaultSpec(config), config.CONTENT_AI_IMPORT_TIMEOUT_MS, {

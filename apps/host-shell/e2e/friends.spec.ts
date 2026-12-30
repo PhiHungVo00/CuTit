@@ -38,10 +38,15 @@ async function openFriends(page: Page) {
 
 async function setName(page: Page, name: string) {
   await openFriends(page);
-  await page.getByRole('link', { name: 'Mở Hồ sơ để đặt tên' }).click();
-  await expect(page).toHaveURL(/\/ho-so\/ten-hien-thi$/);
+  await page.getByRole('link', { name: 'Đặt tên để kết bạn' }).click();
+  await expect(page).toHaveURL(/\/ban-be\/tim$/);
+  await expect(page.locator('main').getByRole('link', { name: 'Tạo tài khoản' })).toHaveAttribute('href', '/dang-nhap?tab=dang-ky');
+  // Ca kết bạn bằng mã vẫn chạy với tài khoản khách, đặt tên qua Hồ sơ.
+  await page.goto('/ho-so/ten-hien-thi');
   await page.getByLabel('Tên hiển thị cho bạn bè').fill(name);
   await page.getByRole('button', { name: 'Lưu tên' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Đã lưu tên hiển thị.' })).toBeVisible();
+  await openFriends(page);
   await expect(page.getByRole('button', { name: 'Gửi link mời' })).toBeVisible({ timeout: 15_000 });
 }
 
