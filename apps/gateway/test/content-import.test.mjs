@@ -13,7 +13,11 @@ import { bearer, enrollFully, grant, makeAdminApp, registerUser } from './admin-
 async function importContext(t, env = {}) {
   const directory = await mkdtemp(join(tmpdir(), 'cutit-import-'));
   const blob = createBlobStore({ BLOB_DIR: directory, BLOB_PROVIDER: 'fs' });
-  const ctx = await makeAdminApp({ BLOB_DIR: directory, ...env }, { blob });
+  const ctx = await makeAdminApp({ BLOB_DIR: directory, ...env }, {
+    blob,
+    // Quota admission fixture only; non-AI fixtures still have no provider.
+    llm: env.CONTENT_AI_IMPORT_ENABLED === 'true' ? { name: 'fixture-admission', async generateJson() { assert.fail('admission must not call provider'); } } : null,
+  });
   t.after(async () => {
     await ctx.close();
     await rm(directory, { recursive: true, force: true });

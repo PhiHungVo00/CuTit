@@ -42,6 +42,7 @@ test('TTS chỉ bật khi TTS_PROVIDER=gemini (có khóa thôi chưa đủ)', ()
 
 test('GeminiTtsProvider: PCM L16 => WAV hợp lệ; 429 => tts_quota_exhausted; khóa đi qua header', async () => {
   const pcm = Buffer.alloc(48000); // 1 giây 24 kHz
+  pcm.writeInt16LE(500, 0); pcm.writeInt16LE(-500, 2); // fixture PCM có dữ liệu, không phải im lặng
   let seen;
   const fetchOk = async (url, init) => {
     seen = { url, init };
@@ -123,6 +124,48 @@ test('Gemini 3.8: WAV/PCM hỏng không được trả vào cache; model cũ gi�
   assert.equal(legacyBody.contents[0].parts[0].text, directorPrompt('Xin chào', 'north'));
   assert.equal(legacyBody.contents[0].parts[0].speech_metadata, undefined);
   assert.deepEqual(legacyBody.generationConfig.speechConfig.voiceConfig, { prebuiltVoiceConfig: { voiceName: 'Kore' } });
+});
+
+test('Gemini 3.8: reject silent/tiny audio and malformed response with a typed, redacted failure', async () => {
+  const silent = Buffer.from(encodeWav(new Float32Array(2400), 24000));
+  const tiny = Buffer.from(encodeWav(Float32Array.of(0.1), 24000));
+  const payload = (mimeType, data) => new Response(JSON.stringify({ candidates: [{ content: { parts: [{ inlineData: { mimeType, data } }] } }] }));
+  const marker = 'synthetic-upstream-private-marker';
+  const failures = [
+    () => payload('audio/wav', silent.toString('base64')),
+    () => payload('audio/wav', tiny.toString('base64')),
+    () => payload('audio/l16;rate=24000', Buffer.alloc(4800).toString('base64')),
+    () => payload('audio/l16;rate=24000', Buffer.from([1, 0]).toString('base64')),
+    () => new Response(`not JSON ${marker}`),
+    () => new Response('null'),
+    () => new Response(JSON.stringify({ candidates: [{ content: { parts: 12 } }] })),
+    () => new Response(JSON.stringify({ candidates: [{ content: { parts: [null] } }] })),
+    () => payload('audio/wav', 123),
+    () => payload({ marker }, silent.toString('base64')),
+    () => payload(`application/${marker}`, Buffer.from([1, 0, 2, 0]).toString('base64')),
+  ];
+  for (const model of ['gemini-3.8-flash-tts', 'gemini-3.8-flash-lite-tts']) {
+    for (const response of failures) {
+      let calls = 0;
+      const p = new GeminiTtsProvider('fixture-only-key', model, 'Kore', 1000, async () => { calls++; return response(); });
+      await assert.rejects(p.synthesize({ text: 'rẽ trái', dialect: 'central' }), (e) =>
+        e instanceof GatewayError && e.statusCode === 502 && e.code === 'tts_bad_output' && !e.message.includes(marker));
+      assert.equal(calls, 1);
+    }
+  }
+});
+
+test('Gemini 3.8 preserves nonzero low-level valid PCM; legacy accepts previous valid format unchanged', async () => {
+  // Do not use a subjective amplitude gate. Two PCM16 frames, one nonzero LSB.
+  const raw = Buffer.from([1, 0, 0, 0]);
+  const response = bytes => new Response(JSON.stringify({ candidates: [{ content: { parts: [{ inlineData: { mimeType: 'audio/l16;rate=24000', data: bytes.toString('base64') } }] } }] }));
+  const modern = new GeminiTtsProvider('fixture-only-key', 'gemini-3.8-flash-tts', 'Kore', 1000, async () => response(raw));
+  const got = await modern.synthesize({ text: 'a', dialect: 'south' });
+  assert.equal(readWavInfo(got.wav).dataBytes, raw.length);
+  assert.deepEqual(Buffer.from(got.wav.subarray(44)), raw);
+  const legacy = new GeminiTtsProvider('fixture-only-key', 'gemini-2.5-flash-preview-tts', 'Kore', 1000, async () => response(Buffer.alloc(2)));
+  const old = await legacy.synthesize({ text: 'a', dialect: 'north' });
+  assert.equal(readWavInfo(old.wav).dataBytes, 2);
 });
 
 test('matchesVerbatim: bỏ qua dấu câu/hoa thường, KHÔNG bỏ qua từ thêm hoặc đổi', () => {

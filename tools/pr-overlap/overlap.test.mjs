@@ -94,6 +94,23 @@ test('findOverlaps: bỏ PR hiện tại, PR dependabot, lockfile; bắt tệp �
   assert.deepEqual(intersectPaths(['b', 'a', 'a'], ['a', 'c']), ['a']);
 });
 
+// Inspect only the generated PR bullet's Markdown hyperlink destination, not
+// a matching substring in ordinary text, a file path, query, or another PR.
+function assertPrDestination(body, number, origin, pathname) {
+  const links = [...body.matchAll(/^- \*\*PR \[#(\d+)\]\(([^()\r\n]+)\)\*\* · nhánh /gm)]
+    .filter(([, n]) => Number(n) === number);
+  assert.equal(links.length, 1, 'PR phải có đúng một liên kết');
+  const destination = links[0][2];
+  const url = new URL(destination);
+  assert.equal(url.origin, origin);
+  assert.equal(url.pathname, pathname);
+  assert.equal(url.username, '');
+  assert.equal(url.password, '');
+  assert.equal(url.search, '');
+  assert.equal(url.hash, '');
+  assert.equal(destination, `${origin}${pathname}`);
+}
+
 test('sanitizeInline và buildComment: chặn backtick, xuống dòng, HTML, @mention; có marker và footer', () => {
   const evilName = 'src/`</code><img src=x>\n@everyone.ts';
   const evilBranch = 'feat/`x`\r\n@here';
@@ -111,7 +128,7 @@ test('sanitizeInline và buildComment: chặn backtick, xuống dòng, HTML, @me
   assert.ok(body.includes(COMMENT_FOOTER));
   assert.ok(body.trimEnd().endsWith(COMMENT_FOOTER));
   assert.ok(body.includes('#42'));
-  assert.ok(body.includes('https://github.com/o/r/pull/42'));
+  assertPrDestination(body, 42, 'https://github.com', '/o/r/pull/42');
   assert.ok(body.includes('nhánh'));
   assert.ok(body.includes('trao đổi'));
   assert.ok(!body.includes('KHÔNG ĐƯỢC ĐƯA TIÊU ĐỀ VÀO'));
@@ -122,6 +139,25 @@ test('sanitizeInline và buildComment: chặn backtick, xuống dòng, HTML, @me
   assert.ok(!body.includes('@here'));
   assert.ok(!body.includes('</code>'));
   assert.ok(!body.includes('<img'));
+});
+
+test('kiểm liên kết PR đúng đích: không nhận host gần giống, đường dẫn/PR khác hay chỉ có dòng chữ URL', () => {
+  const origin = 'https://github.com', pathname = '/o/r/pull/42';
+  const expected = `${origin}${pathname}`;
+  const fixture = (url) => buildComment([{ number: 42, branch: 'feat/a', url, files: [expected] }]);
+  assertPrDestination(fixture(expected), 42, origin, pathname);
+  for (const wrong of [
+    'https://github.com.evil.invalid/o/r/pull/42',
+    'https://github.com@evil.invalid/o/r/pull/42',
+    'https://fixture@github.com/o/r/pull/42',
+    'https://github.com/o/r/pull/420',
+    `${expected}?next=other`,
+    `${expected}#issuecomment-1`,
+    `https://evil.invalid/redirect?target=${expected}`,
+    '', // the expected URL is still present in a code span, not a PR link
+  ]) {
+    assert.throws(() => assertPrDestination(fixture(wrong), 42, origin, pathname), { code: 'ERR_ASSERTION' });
+  }
 });
 
 test('buildComment: giới hạn tệp mỗi PR, số PR, và độ dài dưới 60000 ký tự', () => {
@@ -328,6 +364,7 @@ test('main: có trùng → đăng một bình luận, ghi summary, bỏ qua depe
   assert.ok(commentCalls[0].headers.Authorization.includes('Bearer'));
   assert.ok(commentCalls[0].body.body.includes(MARKER));
   assert.ok(commentCalls[0].body.body.includes('#2'));
+  assertPrDestination(commentCalls[0].body.body, 2, 'https://github.com', '/o/r/pull/2');
   assert.ok(!commentCalls[0].body.body.includes('#3'));
   assert.equal(h.store.comments.length, 1);
 });

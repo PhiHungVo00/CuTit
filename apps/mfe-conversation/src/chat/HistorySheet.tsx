@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Button, Icon } from '@vietlearning/ui';
+import { useNavigate } from 'react-router-dom';
 import { useLearner } from '@vietlearning/state';
 import { useT } from '../i18n';
 import { CloseIcon } from './icons';
@@ -86,4 +87,33 @@ export function HistorySheet({ conversations, onOpen, onNew, onDelete, onDeleteA
       </div>
     </div>
   );
+}
+
+/** Only the opened History sheet needs listing/deletion operations. The chat route keeps saving as before. */
+type HistoryStore = Pick<ReturnType<typeof import('@vietlearning/state/chat-history').forOwner>, 'listConversations' | 'deleteConversation' | 'deleteAll'>;
+export function StoredHistorySheet({ store, currentId, onClose, onNew }: {
+  store: HistoryStore | null; currentId(): string | undefined;
+  onClose(): void; onNew(): void;
+}) {
+  const navigate = useNavigate();
+  const [rows, setRows] = useState<ConversationRow[]>([]);
+  const refresh = useCallback(async () => setRows(store ? await store.listConversations() : []), [store]);
+  useEffect(() => {
+    let active = true;
+    setRows([]);
+    void (store ? store.listConversations() : Promise.resolve([])).then(list => { if (active) setRows(list); }).catch(() => undefined);
+    return () => { active = false; };
+  }, [store]);
+  return <HistorySheet
+    conversations={rows}
+    onClose={onClose}
+    onNew={onNew}
+    onOpen={(id) => { onClose(); navigate(`/hoi-thoai?cuoc=${encodeURIComponent(id)}`); }}
+    onDelete={async (id) => {
+      await store?.deleteConversation(id);
+      if (id === currentId()) return onNew();
+      await refresh();
+    }}
+    onDeleteAll={async () => { await store?.deleteAll(); onNew(); }}
+  />;
 }

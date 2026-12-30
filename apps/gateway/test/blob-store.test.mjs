@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readdirSync, rmSync, statSync, existsSync, writeFileSync, mkdirSync } from 'node:fs';
+import { mkdtempSync, readdirSync, rmSync, statSync, existsSync, writeFileSync, mkdirSync, symlinkSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
@@ -124,4 +124,25 @@ test('exists và totalBytes theo tiền tố, kể cả khi ghi đè hoặc xóa
   await s.delete(key);
   assert.equal(await s.exists(key), false);
   assert.equal(await s.totalBytes('content/'), 0);
+});
+
+test('liên kết tượng trưng trong kho không đọc, ghi hay xóa được tệp bên ngoài', async (t) => {
+  const dir = tmp();
+  const outside = tmp();
+  const name = KEY.slice(KEY.lastIndexOf('/') + 1);
+  writeFileSync(join(outside, name), 'bi mat');
+  mkdirSync(join(dir, 'feedback'), { recursive: true });
+  try {
+    symlinkSync(outside, join(dir, KEY.slice(0, KEY.lastIndexOf('/'))), 'junction');
+  } catch {
+    return t.skip('máy không cho tạo liên kết');
+  }
+  const s = createBlobStore({ BLOB_PROVIDER: 'fs', BLOB_DIR: dir });
+  assert.equal(await s.get(KEY), null);
+  assert.equal(await s.exists(KEY), false);
+  await assert.rejects(s.put(KEY, Readable.from([Buffer.from('x')]), { contentType: 'image/png', maxBytes: 10 }), { code: 'invalid_blob_key' });
+  await s.delete(KEY);
+  assert.equal(readFileSync(join(outside, name), 'utf8'), 'bi mat');
+  rmSync(dir, { recursive: true, force: true });
+  rmSync(outside, { recursive: true, force: true });
 });

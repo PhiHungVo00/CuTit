@@ -24,6 +24,12 @@ const env = {
   TTS_AUDIO_DIR: join(isolated, 'audio'), MEDIA_DIR: join(isolated, 'media'),
   APP_VERSIONS_FILE: versionPath,
   CORS_ORIGIN: 'http://localhost:3000,http://localhost:5173',
+  // All Jest/native smoke synthetic users share this one loopback IP. Keep
+  // production auth limits unchanged; the isolated fixture has its own budget.
+  AUTH_RATE_LIMIT_PER_MINUTE: '100',
+  // Native smoke uses the same synthetic learner across dozens of screens in one minute.
+  // Keep the shared business-route budget finite and fixture-only; action-specific limits and production defaults stay unchanged.
+  RATE_LIMIT_PER_MINUTE: '240',
   CHAT_ENABLED: 'true', DILIGENCE_ENABLED: 'true', FRIEND_CHALLENGES_ENABLED: 'true',
   PRIVATE_EVENTS_ENABLED: 'true', PRIVATE_EVENT_SHARING_ENABLED: 'true',
   ADMIN_API_ENABLED: 'true', ADMIN_ORIGIN: 'http://localhost:5180',
@@ -94,14 +100,22 @@ try {
     ['POST /v1/auth/recover', 'recover'], ['POST /v1/auth/logout', 'logout'],
     ['GET /v1/me/identities', 'identities'],
   ]);
+  const socialOps = new Map([
+    ['GET /v1/chat/settings', 'settings'], ['GET /v1/chat/conversations', 'inbox'],
+    ['GET /v1/friends', 'friends'], ['GET /v1/private-events', 'events'],
+    ['GET /v1/friend-challenges', 'challenges'], ['GET /v1/diligence/xp', 'diligence'],
+  ]);
   gateway.server.prependListener('request', (request, response) => {
     const operation = authOps.get(request.method + ' ' + request.url);
-    if (!operation) return;
-    console.log('SMOKE_AUTH ' + operation + ' received');
+    // Only match static route names after dropping any query. Never print URLs, IDs, body, query or tokens.
+    const social = socialOps.get(request.method + ' ' + (request.url ?? '').split('?')[0]);
+    if (!operation && !social) return;
+    if (operation) console.log('SMOKE_AUTH ' + operation + ' received');
     response.once('finish', () => {
       const status = response.statusCode;
-      if (Number.isInteger(status) && status >= 100 && status <= 599)
-        console.log('SMOKE_AUTH ' + operation + ' result ' + status);
+      if (!Number.isInteger(status) || status < 100 || status > 599) return;
+      if (operation) console.log('SMOKE_AUTH ' + operation + ' result ' + status);
+      if (social) console.log('SMOKE_SOCIAL ' + social + ' result ' + status);
     });
   });
 

@@ -1,119 +1,78 @@
-import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { EmptyState } from '@vietlearning/ui';
-import { CU_CAST } from '@vietlearning/ui/cu';
-import type { FriendRequest } from '@vietlearning/contracts/api';
-import type { SocialClient } from '../client/types';
+import { useState } from 'react';
+import { CU_CAST, shareInvite } from '@vietlearning/ui/cu';
+import type { SocialClient, SocialMe } from '../client/types';
 import { errCode, isOffline } from '../client/errors';
 import { useT } from '../i18n';
+import { useT as useFriendT } from './i18n';
 import { Gate } from '../privacy/Gate';
 import { isValidHandle, normalizeHandle } from '../privacy/HandleSetup';
-import { ScreenFrame, card, input, Notice, primaryBtn, secondaryBtn } from '../ui';
+import { ScreenFrame, card, input, linkBtn, Notice, primaryBtn } from '../ui';
+import { FriendDiscovery, friendsChanged, SuggestMeSwitch } from './Discovery';
 
-function Requests({ client, onBack }: { client: SocialClient; onBack: () => void }) {
-  const t = useT();
-  const [items, setItems] = useState<FriendRequest[] | null>(null);
-  const [failed, setFailed] = useState(false);
-  const [done, setDone] = useState<string | null>(null);
-  const [busyId, setBusyId] = useState<string | null>(null);
-  const [n, setN] = useState(0);
-
-  useEffect(() => {
-    let alive = true;
-    setFailed(false);
-    client.rest.listFriendRequests().then(
-      (r) => alive && setItems(r.requests),
-      () => alive && setFailed(true)
-    );
-    return () => {
-      alive = false;
-    };
-  }, [client, n]);
-
-  const answer = async (r: FriendRequest, accept: boolean) => {
-    setBusyId(r.id);
-    try {
-      await client.rest.respondFriendRequest(r.id, accept);
-      setItems((l) => l?.filter((x) => x.id !== r.id) ?? l);
-      setDone(accept ? t('req.accepted', { name: r.from.displayName }) : t('req.declined'));
-    } catch {
-      setDone(t('failed'));
-    }
-    setBusyId(null);
-  };
-
-  return (
-    <ScreenFrame title={t('req.title')} back="/ban-be">
-      {failed && (
-        <EmptyState mood="buon" tone="error" title={t('failed')} action={<button type="button" className={secondaryBtn} onClick={() => setN((x) => x + 1)}>{t('retry')}</button>} />
-      )}
-      {!failed && items === null && <p role="status" className="note">{t('loading')}</p>}
-      {done && <Notice>{done}</Notice>}
-      {items?.length === 0 && <EmptyState mood="ngu" title={t('req.empty')} />}
-      {items && items.length > 0 && (
-        <ul className="m-0 flex list-none flex-col gap-2 p-0">
-          {items.map((r) => (
-            <li key={r.id} className={card}>
-              <p className="m-0 text-[15px] text-ink">
-                <b>{r.from.displayName}</b> · {t('req.wants')}
-              </p>
-              <div className="flex gap-2">
-                <button type="button" className={primaryBtn} disabled={busyId === r.id} onClick={() => void answer(r, true)}>
-                  {t('req.accept')}
-                </button>
-                <button type="button" className={secondaryBtn} disabled={busyId === r.id} onClick={() => void answer(r, false)}>
-                  {t('req.decline')}
-                </button>
-              </div>
-            </li>
-          ))}
-        </ul>
-      )}
-      <button type="button" className="quiet block" onClick={onBack}>
-        {t('req.backToFind')}
-      </button>
-    </ScreenFrame>
-  );
+/** 'https://…/moi/ABCD2345' | 'abcd-2345' => mã mời; còn lại là tên bạn bè (tên không bao giờ có gạch ngang hay '/') */
+function readCode(typed: string): string | null {
+  const s = typed.trim();
+  const code = /\/moi\/([a-z0-9-]+)/i.exec(s)?.[1] ?? (/^[a-z0-9]{4}[-\s][a-z0-9]{4}$/i.test(s) ? s : null);
+  return code && code.replace(/[\s-]/g, '').toUpperCase();
 }
 
-function Find({ client }: { client: SocialClient }) {
+function Find({ client, me }: { client: SocialClient; me: SocialMe }) {
   const t = useT();
-  const [handle, setHandle] = useState('');
-  const [busy, setBusy] = useState(false);
+  const tf = useFriendT();
+  const [value, setValue] = useState('');
+  const [busy, setBusy] = useState<'find' | 'link' | null>(null);
   const [msg, setMsg] = useState<{ tone: 'info' | 'error'; text: string } | null>(null);
-  const [view, setView] = useState<'find' | 'requests'>('find');
-  const [count, setCount] = useState(0);
+  const [linkMsg, setLinkMsg] = useState<{ tone: 'info' | 'error'; text: string } | null>(null);
+  const [copied, setCopied] = useState(false);
 
-  useEffect(() => {
-    let alive = true;
-    client.rest.listFriendRequests().then(
-      (r) => alive && setCount(r.requests.length),
-      () => undefined
-    );
-    return () => {
-      alive = false;
-    };
-  }, [client, view]);
-
-  if (view === 'requests') return <Requests client={client} onBack={() => setView('find')} />;
-
+  const joinByCode = async (code: string) => {
+    const { friend } = await client.rest.acceptInvite(code);
+    friendsChanged('find');
+    return tf('invite.ok', { name: friend.displayName });
+  };
+  const add = async (): Promise<string> => {
+    const code = readCode(value);
+    if (code) return joinByCode(code);
+    const handle = normalizeHandle(value);
+    try {
+      const { status } = await client.rest.createFriendRequest(handle);
+      if (status === 'accepted') friendsChanged('find');
+      return tf(status === 'accepted' ? 'find.matched' : 'find.sent');
+    } catch (e) {
+      // Mã mời gõ liền không gạch trông y như một tên: không có ai tên vậy thì thử như mã
+      if (errCode(e) !== 'handle_not_found' || !/^[a-z0-9]{8}$/.test(handle)) throw e;
+      return joinByCode(handle.toUpperCase()).catch((second) => Promise.reject(errCode(second) === 'invite_invalid' ? e : second));
+    }
+  };
   const submit = async () => {
-    const h = normalizeHandle(handle);
-    if (!isValidHandle(h)) return setMsg({ tone: 'error', text: t('find.badHandle') });
-    setBusy(true);
+    if (!readCode(value) && !isValidHandle(normalizeHandle(value))) return setMsg({ tone: 'error', text: tf('find.badHandle') });
+    setBusy('find');
     setMsg(null);
     try {
-      await client.rest.createFriendRequest(h);
-      setHandle('');
-      setMsg({ tone: 'info', text: t('find.sent') });
+      setMsg({ tone: 'info', text: await add() });
+      setValue('');
     } catch (e) {
       const c = errCode(e);
       // Mọi trường hợp "không thấy" cùng MỘT câu trung tính (Gateway cũng trả cùng một lỗi: không dò người dùng)
-      const text = c === 'handle_not_found' ? t('find.err.handle_not_found') : c === 'request_limit' ? t('find.err.request_limit') : c === 'already_friends' ? t('find.err.already_friends') : isOffline(e) ? t('offline') : t('find.err.other');
-      setMsg({ tone: 'error', text });
+      const known = ['find.err.handle_not_found', 'find.err.request_limit', 'find.err.already_friends', 'invite.err.invite_invalid', 'invite.err.self_invite', 'invite.err.display_name_required'] as const;
+      const key = known.find((k) => k.endsWith('.' + c));
+      setMsg({ tone: 'error', text: key ? tf(key) : isOffline(e) ? t('offline') : tf('find.err.other') });
     }
-    setBusy(false);
+    setBusy(null);
   };
+  const sendLink = async () => {
+    setBusy('link');
+    setLinkMsg(null);
+    try {
+      const { code } = await client.rest.myInvite();
+      const how = await shareInvite(code, tf('find.link'), tf('find.linkText'));
+      if (how !== 'shared') setLinkMsg({ tone: 'info', text: how === 'copied' ? tf('find.linkCopied') : tf('find.linkManual', { code }) });
+    } catch (e) {
+      setLinkMsg({ tone: 'error', text: isOffline(e) ? t('offline') : tf('find.err.other') });
+    }
+    setBusy(null);
+  };
+  const copyHandle = () => navigator.clipboard.writeText(me.handle!).then(() => setCopied(true), () => undefined);
 
   return (
     <ScreenFrame title={t('find.title')} back="/ban-be" headerArt={
@@ -123,41 +82,51 @@ function Find({ client }: { client: SocialClient }) {
         }} />
       </span>
     }>
-      <form
-        className={card}
-        onSubmit={(e) => {
-          e.preventDefault();
-          void submit();
-        }}
-      >
-        <label htmlFor="friend-handle" className="lbl">
-          {t('find.label')}
-        </label>
-        <input id="friend-handle" className={input} value={handle} autoCapitalize="none" autoCorrect="off" spellCheck={false} aria-describedby="friend-handle-hint" onChange={(e) => setHandle(e.target.value)} />
-        <p id="friend-handle-hint" className="note">
-          {t('find.hint')}
-        </p>
-        {msg && <Notice tone={msg.tone}>{msg.text}</Notice>}
-        <button type="submit" className={primaryBtn} disabled={busy || !handle.trim()}>
-          {busy ? t('find.sending') : t('find.submit')}
+      <FriendDiscovery client={client} chat={me.chatAvailable !== false} />
+      <section className={card} aria-labelledby="friend-find-title">
+        <h2 id="friend-find-title" className="m-0">{tf('find.missing')}</h2>
+        <form
+          className="stack"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void submit();
+          }}
+        >
+          <label htmlFor="friend-handle" className="lbl">
+            {tf('find.label')}
+          </label>
+          <input id="friend-handle" className={input} value={value} autoCapitalize="none" autoCorrect="off" spellCheck={false} aria-describedby="friend-handle-hint" onChange={(e) => setValue(e.target.value)} />
+          <p id="friend-handle-hint" className="note">
+            {tf('find.hint')}
+          </p>
+          {msg && <Notice tone={msg.tone}>{msg.text}</Notice>}
+          <button type="submit" className={primaryBtn} disabled={busy !== null || !value.trim()}>
+            {busy === 'find' ? tf('find.sending') : tf('find.submit')}
+          </button>
+        </form>
+        <button type="button" className="quiet block" aria-describedby="friend-link-hint" disabled={busy !== null} onClick={() => void sendLink()}>
+          {busy === 'link' ? tf('find.sending') : tf('find.link')}
         </button>
-      </form>
-      <button type="button" className="quiet block" onClick={() => setView('requests')}>
-        {count > 0 ? t('find.viewRequests', { n: count }) : t('find.viewRequestsNone')}
-      </button>
-      <Link to="/moi" className="quiet block">
-        {t('find.orCode')} {t('find.enterCode')}
-      </Link>
+        <p id="friend-link-hint" className="note">{tf('find.linkHint')}</p>
+        {linkMsg && <Notice tone={linkMsg.tone}>{linkMsg.text}</Notice>}
+        {me.handle && (
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+            <p className="note" style={{ minWidth: 0, overflowWrap: 'anywhere' }}>{tf('find.mine', { handle: me.handle })}</p>
+            <button type="button" className={linkBtn} onClick={() => void copyHandle()}>{tf(copied ? 'find.copied' : 'find.copy')}</button>
+          </div>
+        )}
+      </section>
+      <SuggestMeSwitch client={client} initial={me.settings.suggestible} />
     </ScreenFrame>
   );
 }
 
-/** Thêm bạn bằng tên (handle) + lời mời đến (`/ban-be/tim`) — đi qua cổng điều kiện chat trước. */
+/** Thêm bạn (`/ban-be/tim`): lời mời đến, gợi ý, rồi một ô nhận cả tên bạn bè lẫn mã mời, và link mời — đi qua cổng điều kiện chat trước. */
 export function FindFriendScreen({ client }: { client: SocialClient }) {
   const t = useT();
   return (
     <Gate friendsOnly back="/ban-be" client={client} title={t('find.title')}>
-      <Find client={client} />
+      {(me) => <Find client={client} me={me} />}
     </Gate>
   );
 }
