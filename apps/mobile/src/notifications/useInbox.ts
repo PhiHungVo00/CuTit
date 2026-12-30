@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
 import { AppState } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { GatewayRequestError } from '@vietlearning/api-client';
 import { session } from '../auth/session';
+import { isOnlineNow, setOnlineStatus } from '../shell/networkStatus';
 import { loadInbox, type InboxItem } from './inbox';
 
 export type InboxState = {
@@ -84,12 +86,26 @@ export function useInbox(refreshKey?: string): InboxState {
         setInbox({ items: [], status: 'ready' });
         return;
       }
-      const items = await cachedInbox(userId).catch(() => null);
-      if (!alive || op.signal.aborted) return;
-      if (!items) {
-        setInbox({ userId, items: [], status: 'error' });
+      if (!isOnlineNow()) {
+        setInbox({ userId, items: [], status: 'offline' });
         return;
       }
+      let failure: unknown;
+      const items = await cachedInbox(userId).catch(err => {
+        failure = err;
+        return null;
+      });
+      if (!alive || op.signal.aborted) return;
+      if (!items) {
+        const offline =
+          !isOnlineNow() ||
+          (failure instanceof GatewayRequestError &&
+            (failure.kind === 'offline' || failure.kind === 'timeout'));
+        if (offline) setOnlineStatus(false);
+        setInbox({ userId, items: [], status: offline ? 'offline' : 'error' });
+        return;
+      }
+      setOnlineStatus(true);
       const afterInfo = await session.info().catch(() => null);
       if (!alive || op.signal.aborted || afterInfo?.userId !== userId) return;
       const seen = new Set(await readSeen(userId));

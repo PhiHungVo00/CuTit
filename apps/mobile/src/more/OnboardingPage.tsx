@@ -65,8 +65,8 @@ export function OnboardingPage({ onBack, open }: SubRouteProps) {
   const [fromTest, setFromTest] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [errorOffline, setErrorOffline] = useState(false);
   const quiz = useRef<{ id: string; controller?: AbortController } | null>(null);
-  const failedChoice = useRef<number | undefined>(undefined);
   useEffect(() => () => quiz.current?.controller?.abort(), []);
 
   const runQuiz = async (choice?: number, restart = false) => {
@@ -86,9 +86,9 @@ export function OnboardingPage({ onBack, open }: SubRouteProps) {
     setMode('quiz');
     setBusy(true);
     setError('');
+    setErrorOffline(false);
     const answer =
       choice === undefined || !question ? undefined : { questionId: question.id, choice };
-    failedChoice.current = restart ? undefined : choice;
     try {
       const result = await request('/v1/placement/next', {
         body: { sessionId: quiz.current.id, ...(answer ? { answer } : {}) },
@@ -103,10 +103,15 @@ export function OnboardingPage({ onBack, open }: SubRouteProps) {
       } else if (!result.finished && result.question) {
         setQuestion(result.question);
       } else {
+        setErrorOffline(true);
         setError(t('quizOffline'));
       }
     } catch (err) {
       if (!controller.signal.aborted) {
+        const offline =
+          err instanceof GatewayRequestError &&
+          (err.kind === 'offline' || err.kind === 'timeout');
+        setErrorOffline(offline);
         setError(
           err instanceof GatewayRequestError && err.status === 409
             ? t('sessionExpired')
@@ -210,6 +215,9 @@ export function OnboardingPage({ onBack, open }: SubRouteProps) {
               options={GOAL_IDS.map(id => ({
                 value: id,
                 label: t(`goal.${id}`),
+                hint: GOALS_WITH_HINT.has(id)
+                  ? t(`goal.${id}.hint` as 'goal.daily.hint')
+                  : undefined,
               }))}
               onChange={setGoal}
             />
@@ -363,12 +371,19 @@ export function OnboardingPage({ onBack, open }: SubRouteProps) {
             {busy ? <Text style={styles.caption}>{t('processing')}</Text> : null}
             {error ? (
               <View style={styles.errorBox}>
+                {errorOffline ? (
+                  <Text accessibilityRole="header" style={styles.errorHeading}>
+                    {t('quizOffline')}
+                  </Text>
+                ) : null}
                 <Text style={styles.errorText}>{error}</Text>
-                <PrimaryButton
-                  fullWidth
-                  label={t('retry')}
-                  onPress={() => void runQuiz(failedChoice.current)}
-                />
+                {question ? (
+                  <PrimaryButton
+                    fullWidth
+                    label={t('retry')}
+                    onPress={() => void runQuiz(undefined)}
+                  />
+                ) : null}
                 <QuietButton
                   fullWidth
                   label={t('restart')}
@@ -555,6 +570,12 @@ const styles = StyleSheet.create({
   errorText: {
     fontFamily: theme.fonts.bodyBold,
     fontSize: 14,
+    color: theme.colors.dangerInk,
+  },
+  errorHeading: {
+    fontFamily: theme.fonts.display,
+    fontSize: 17,
+    lineHeight: 22,
     color: theme.colors.dangerInk,
   },
   resultWrap: {
