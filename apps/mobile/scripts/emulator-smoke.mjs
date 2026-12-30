@@ -506,6 +506,12 @@ async function openFriendsTab() {
   await element('friends-scroll');
 }
 
+async function openCompeteScreen() {
+  await openFriendsTab();
+  await tap('friends-compete-btn');
+  await element('compete-scroll');
+}
+
 function findStudyAnyway(nodes) {
   const inApp = findId(nodes, 'early-lesson-start');
   if (inApp) return inApp;
@@ -1046,12 +1052,14 @@ const checks = [
       await tapNode('Vượt cấp', node);
     });
 
-    // Bạn bè: tìm bạn / cổng tuổi, mã mời (40-41)
+    // Bạn bè: tìm bạn / đặt tên kết bạn một màn (PR 601), mã mời (40-41)
     const findFriendOk = await captureStep('40-tim-ban', async () => {
       await home();
       await tap('tab-friends');
       const node = await scrollToId('friends-find-btn');
       await tapNode('friends-find-btn', node);
+      await element('friend-display-name');
+      await element('friend-handle-input');
     });
     await captureStep('41-ma-moi', async () => {
       assert(accountSessionVerified, 'Cần phiên tài khoản từ bước Đăng nhập để mở Nhập mã mời.');
@@ -1061,9 +1069,23 @@ const checks = [
         const node = await scrollToId('friends-find-btn');
         await tapNode('friends-find-btn', node);
       }
-      const node = await scrollToLabel('Nhập mã mời');
-      await tapNode('Nhập mã mời', node);
-      await waitFor('màn Kết bạn bằng mã mời', () => findLabel(ui(), 'Kết bạn bằng mã mời'));
+      if (findId(ui(), 'friend-display-name')) {
+        await tap('friend-display-name');
+        shell('input', 'text', 'Hoc%sthanh');
+        await hideKeyboard();
+        const handleField = await element('friend-handle-input');
+        if (!handleField.text || handleField.text.length < 3) {
+          await tap('friend-handle-input');
+          shell('input', 'text', 'hoc.thanh.' + randomBytes(2).toString('hex'));
+          await hideKeyboard();
+        }
+        await tap('friend-handle-save');
+        await element('find-friend-input');
+      }
+      await openFriendsTab();
+      const enterCode = await scrollToId('friend-enter-code');
+      await tapNode('Nhập mã mời', enterCode);
+      await scrollToId('friend-code-input');
     });
 
     // Cu Tít: nhập vai, phiên nhập vai, gọi thoại Cu Tít (42-44)
@@ -1243,7 +1265,7 @@ const checks = [
       const friend = list.find(entry => entry.displayName === peerName);
       assert(friend, 'Thiếu bạn thử để tạo vòng thi đua');
       await gatewayRequest('POST', '/v1/friend-challenges/' + friend.id, peer.accessToken, { action: 'invite' });
-      await openFriendsTab();
+      await openCompeteScreen();
       await tapNode('nhận lời thi đua', await scrollToId('challenge-accept-btn'));
       const prompt = await waitFor('Gateway mở vòng thi đua', async () => {
         const { rounds } = await gatewayRequest('GET', '/v1/friend-challenges', owner.accessToken);
@@ -1260,7 +1282,7 @@ const checks = [
           share: true, policy: 'verified-xp-v2', revision: state.revision,
         });
       }
-      await openFriendsTab();
+      await openCompeteScreen();
       await scrollToLabel('XP đã xác minh');
     });
     await captureStep('63-su-kien-nhom', async () => {
@@ -1270,7 +1292,7 @@ const checks = [
       const { id } = await gatewayRequest('POST', '/smoke/group-event/' + group.value);
       const { events } = await gatewayRequest('GET', '/v1/private-events', owner.accessToken);
       assert(events.some(event => event.id === id), 'Gateway chưa trả lời mời sự kiện');
-      await openFriendsTab();
+      await openCompeteScreen();
       await tapNode('đồng ý tham gia', await scrollToId('event-consent-' + id));
       await tapNode('tham gia sự kiện', await scrollToId('event-join-' + id));
       await waitFor('sự kiện đã tham gia', () => {
