@@ -85,7 +85,7 @@ export function StaffPage({ client }: { client: AdminStaffClient }) {
     try {
       if (mode.kind === 'create') {
         const request = AdminStaffCreateSchema.safeParse({
-          username: data.get('username'), email: data.get('email') || undefined, role: data.get('role'), code
+          username: data.get('staffLogin'), email: data.get('email') || undefined, role: data.get('role'), code
         });
         if (!request.success) throw { code: 'invalid_request' };
         const { temporaryPassword, inviteCode } = await client.create(request.data);
@@ -137,7 +137,7 @@ export function StaffPage({ client }: { client: AdminStaffClient }) {
           <fieldset disabled={busy} className="staff-fields">
             {!account ? (
               <>
-                <label>{copy.username}<input name="username" maxLength={USERNAME_MAX} required /></label>
+                <label>{copy.username}<input name="staffLogin" autoComplete="off" maxLength={USERNAME_MAX} required /></label>
                 <label>{copy.email}<input name="email" type="email" maxLength={254} /></label>
               </>
             ) : (
@@ -162,7 +162,18 @@ export function StaffPage({ client }: { client: AdminStaffClient }) {
               </label>
             )}
             <label>{copy.code}
-              <input name="code" type="password" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} aria-describedby={codeHintId} required />
+              {/* The add form must be recognizable as a one-time code prompt, not a login form. */}
+              <input
+                name="code"
+                type={account ? 'password' : 'text'}
+                autoComplete={account ? undefined : 'one-time-code'}
+                className={account ? undefined : 'staff-one-time-code'}
+                inputMode="numeric"
+                pattern="[0-9]{6}"
+                maxLength={6}
+                aria-describedby={codeHintId}
+                required
+              />
               <span className="muted small" id={codeHintId}>{copy.codeHint}</span>
             </label>
             {failure && <p role="alert" className="error">{staffError(copy, failure.error, 'saveError')}</p>}
