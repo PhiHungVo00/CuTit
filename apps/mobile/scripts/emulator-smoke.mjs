@@ -76,8 +76,10 @@ async function waitFor(description, read, timeout = 25_000) {
 }
 
 function element(id, matches = () => true) {
-  return waitFor(id, () => {
-    const node = findId(ui(), id);
+  return waitFor(id, async () => {
+    const nodes = ui();
+    if (!id.startsWith('tour-') && await dismissTour(nodes)) return undefined;
+    const node = findId(nodes, id);
     return node && matches(node) && node;
   });
 }
@@ -168,7 +170,7 @@ async function finishIntro() {
   await waitFor('qua phần giới thiệu lần đầu', async () => {
     const nodes = ui();
     const welcome = findLabel(nodes, 'Học thử, chưa cần tài khoản');
-    const skip = findId(nodes, 'learner-tour') && findLabel(nodes, 'Bỏ qua');
+    const skip = findId(nodes, 'learner-tour') && findId(nodes, 'tour-skip');
     const bubble = findId(nodes, 'bubble-dismiss');
     if (welcome || skip) {
       quiet = 0;
@@ -240,8 +242,20 @@ async function tapNode(description, node) {
   return node;
 }
 
+// Dùng nút của hướng dẫn để app tự lưu cờ đã xem trước khi thao tác tiếp.
+async function dismissTour(nodes) {
+  const skip = findId(nodes, 'tour-skip');
+  if (!skip) return false;
+  await tapNode('bỏ qua hướng dẫn', skip);
+  return true;
+}
+
 async function tapLabel(label, timeout = 25_000) {
-  const node = await waitFor(label, () => findLabel(ui(), label), timeout);
+  const node = await waitFor(label, async () => {
+    const nodes = ui();
+    if (await dismissTour(nodes)) return undefined;
+    return findLabel(nodes, label);
+  }, timeout);
   return tapNode(label, node);
 }
 
@@ -263,7 +277,13 @@ async function scrollToMatch(description, find, maxSwipes = 8) {
   let prevSig = '';
   let unchanged = 0;
   for (let attempt = 0; attempt <= maxSwipes; attempt += 1) {
-    const nodes = await readUiForScroll();
+    let nodes = await readUiForScroll();
+    if (await dismissTour(nodes)) {
+      nodes = await waitFor('đóng hướng dẫn trước khi cuộn', async () => {
+        const current = await readUiForScroll();
+        return !findId(current, 'tour-skip') && current;
+      });
+    }
     const node = find(nodes);
     const tabBar = findId(nodes, 'tab-profile');
     const safeBottom = parseBounds(tabBar)?.top ?? height;
@@ -829,6 +849,7 @@ const checks = [
     for (const [tab, name] of [['tab-practice', '06-luyen-tap'], ['tab-profile', '07-ho-so'], ['tab-cutit', '08-cu-tit'], ['tab-friends', '09-ban-be']]) {
       await tap(tab);
       await delay(1_500);
+      await element(tab);
       await screenshot(name);
     }
   }],
