@@ -18,7 +18,7 @@ import {
 import {
   BroadcastItemSchema, BroadcastListResponseSchema, BroadcastPreviewResponseSchema, BroadcastStatsSchema,
   type BroadcastConfirm, type BroadcastDraftCreate, type BroadcastDraftUpdate, type BroadcastItem,
-  type BroadcastListResponse, type BroadcastPreviewResponse, type BroadcastStats
+  type BroadcastListResponse, type BroadcastPreviewResponse, type BroadcastStats, type BroadcastVisibility
 } from '@vietlearning/contracts/api/broadcasts';
 import { AdminStatsSchema, type AdminStats } from '@vietlearning/contracts/api/adminStats';
 import { createAdminStaffClient, type AdminStaffClient } from './adminStaff.js';
@@ -235,6 +235,7 @@ export interface AdminClient {
   previewBroadcast(id: string): Promise<BroadcastPreviewResponse>;
   confirmBroadcast(id: string, body: BroadcastConfirm): Promise<BroadcastItem>;
   cancelBroadcast(id: string): Promise<BroadcastItem>;
+  setBroadcastVisibility(id: string, body: BroadcastVisibility): Promise<BroadcastItem>;
   contentReleasePreview(): Promise<ReleasePreview>;
   contentReleaseHistory(): Promise<ReleaseHistory>;
   contentPublish(): Promise<PublishResult>;
@@ -499,6 +500,8 @@ export function createAdminClient(baseUrl: string, opts: AdminClientOptions = {}
     previewBroadcast: (id) => authed(`/admin/v1/broadcasts/${encodeURIComponent(id)}/preview`, 'POST', undefined, BroadcastPreviewResponseSchema),
     confirmBroadcast: (id, body) => authed(`/admin/v1/broadcasts/${encodeURIComponent(id)}/confirm`, 'POST', body, BroadcastItemSchema),
     cancelBroadcast: (id) => authed(`/admin/v1/broadcasts/${encodeURIComponent(id)}/cancel`, 'POST', undefined, BroadcastItemSchema),
+    setBroadcastVisibility: (id, body) =>
+      authed(`/admin/v1/broadcasts/${encodeURIComponent(id)}/visibility`, 'POST', body, BroadcastItemSchema),
     contentReleasePreview: () => authed('/admin/v1/content/release/preview', 'GET', undefined, ReleasePreviewSchema),
     contentReleaseHistory: () => authed('/admin/v1/content/releases', 'GET', undefined, ReleaseHistorySchema),
     contentPublish: () => authed('/admin/v1/content/release', 'POST', undefined, PublishResultSchema),

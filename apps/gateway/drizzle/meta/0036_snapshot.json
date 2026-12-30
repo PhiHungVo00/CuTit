@@ -5946,6 +5946,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "hidden_at": {
+          "name": "hidden_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
         "previewed_at": {
           "name": "previewed_at",
           "type": "timestamp with time zone",

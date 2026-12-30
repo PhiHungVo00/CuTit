@@ -1,5 +1,5 @@
 import type { FastifyPluginAsync } from 'fastify';
-import { and, desc, eq, gt, isNotNull } from 'drizzle-orm';
+import { and, desc, eq, gt, isNotNull, isNull } from 'drizzle-orm';
 import {
   ANNOUNCEMENTS_LIMIT,
   ANNOUNCEMENTS_PATH,
@@ -44,7 +44,7 @@ export const announcementRoutes: FastifyPluginAsync<AnnouncementRouteDeps> = asy
       id: b.id, titleVi: b.titleVi, bodyVi: b.bodyVi, titleEn: b.titleEn, bodyEn: b.bodyEn,
       targetPath: b.targetPath, sentAt: b.sentAt
     }).from(b)
-      .where(and(eq(b.status, 'sent'), eq(b.localeFilter, 'all'), isNotNull(b.sentAt), gt(b.sentCount, 0)))
+      .where(and(eq(b.status, 'sent'), eq(b.localeFilter, 'all'), isNotNull(b.sentAt), gt(b.sentCount, 0), isNull(b.hiddenAt)))
       .orderBy(desc(b.sentAt), desc(b.id))
       .limit(ANNOUNCEMENTS_LIMIT);
     return respond(AnnouncementListResponseSchema, {
