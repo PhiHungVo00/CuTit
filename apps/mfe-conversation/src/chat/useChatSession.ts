@@ -2,12 +2,13 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { AgentUIBlock, UiAction, ChatCorrection, ChatHistoryItem, NewWord } from '@vietlearning/contracts/api';
 import { EventBus } from '@vietlearning/shared';
 import { learnerStore } from '@vietlearning/state';
-import { sanitizeAgentBlocks } from '@vietlearning/ui/agent-blocks';
 import { TurnStateMachine, type TurnState } from '../state/TurnStateMachine';
 import type { Remaining } from '@vietlearning/contracts/api';
-import { sendTurn, summarizeConversation, TurnError } from './chatClient';
+import { sendTurn, TurnError } from './chatClient';
 import { messageForError } from './errors';
 import type { ChatPersistence } from './persistence';
+import type { ChatOwnerLease } from './chatOwnerScope';
+import { useChatOwnerScope, type ChatOwnerBinding } from './useChatOwnerScope';
 export type { ChatPersistence } from './persistence';
 
 export interface ChatImage {
@@ -44,15 +45,6 @@ const SUMMARY_HISTORY = 20;
 let seq = 0;
 const nextId = () => `m${++seq}`;
 
-function newSessionId(): string {
-  const c: Partial<Crypto> & Pick<Crypto, 'getRandomValues'> = crypto;
-  if (c.randomUUID) return c.randomUUID();
-  const b = c.getRandomValues(new Uint8Array(16));
-  b[6] = (b[6] & 0x0f) | 0x40;
-  b[8] = (b[8] & 0x3f) | 0x80;
-  return [...b].map((x) => x.toString(16).padStart(2, '0')).join('').replace(/(.{8})(.{4})(.{4})(.{4})/, '$1-$2-$3-$4-');
-}
-
 export interface UseChatOptions {
   scenarioId?: string;
   /** phương ngữ của kịch bản (nếu cố định), mặc định theo tùy chỉnh người học */
@@ -65,6 +57,8 @@ export interface UseChatOptions {
   initialSummary?: string;
   initialTurnsSinceSummary?: number;
   store?: ChatPersistence;
+  storeForOwner?: (lease: ChatOwnerLease) => ChatPersistence | undefined;
+  ownerScope?: ChatOwnerBinding;
   /** chat tự do: nhận thẻ bấm được (nhập vai, gọi thoại thì không) */
   interactive?: boolean;
 }
@@ -84,7 +78,8 @@ export interface TurnDone {
  * Quản lý một buổi hội thoại: danh sách tin nhắn, trạng thái lượt (TurnStateMachine), luồng SSE.
  * Token được gộp theo khung hình (requestAnimationFrame) để không render lại mỗi từ.
  */
-export function useChatSession({ scenarioId, dialect, mode, onTurnDone, initialMessages, initialSummary, initialTurnsSinceSummary = 0, store, interactive }: UseChatOptions = {}) {
+export function useChatSession({ scenarioId, dialect, mode, onTurnDone, initialMessages, initialSummary, initialTurnsSinceSummary = 0, store, storeForOwner, ownerScope: suppliedOwner, interactive }: UseChatOptions = {}) {
+  const ownerScope = useChatOwnerScope(suppliedOwner);
   const [messages, setMessages] = useState<ChatMessage[]>(initialMessages ?? []);
   const [turnState, setTurnState] = useState<TurnState>('IDLE');
   const [error, setError] = useState<string | null>(null);
@@ -92,27 +87,54 @@ export function useChatSession({ scenarioId, dialect, mode, onTurnDone, initialM
   const [remaining, setRemaining] = useState<Remaining>();
   const machine = useRef<TurnStateMachine>();
   machine.current ??= new TurnStateMachine(setTurnState);
-  const sessionId = useRef(newSessionId());
+  const sessionId = useRef<string>();
   const abortRef = useRef<AbortController | null>(null);
-  const onDoneRef = useRef(onTurnDone);
-  onDoneRef.current = onTurnDone;
-  const storeRef = useRef(store);
-  storeRef.current = store;
+  const callbacks = useRef({ onTurnDone, store, storeForOwner });
+  callbacks.current = { onTurnDone, store, storeForOwner };
   const messagesRef = useRef(messages);
   messagesRef.current = messages;
   const summaryRef = useRef(initialSummary);
   const turnsSinceRef = useRef(initialTurnsSinceSummary);
-  const summarizing = useRef(false);
+  const summaryRequest = useRef<AbortController>();
+  const sessionRevision = useRef(ownerScope.snapshot().revision);
+  const mounted = useRef(true);
 
-  // Rời màn hình: hủy lượt đang chạy
-  useEffect(() => () => abortRef.current?.abort(), []);
+  useEffect(() => {
+    mounted.current = true;
+    const unsubscribe = ownerScope.subscribe(() => {
+      const revision = ownerScope.snapshot().revision;
+      if (revision === sessionRevision.current) return;
+      sessionRevision.current = revision;
+      abortRef.current?.abort();
+      abortRef.current = null;
+      summaryRequest.current?.abort();
+      summaryRequest.current = undefined;
+      messagesRef.current = [];
+      summaryRef.current = undefined;
+      turnsSinceRef.current = 0;
+      sessionId.current = undefined;
+      machine.current?.reset();
+      setMessages([]);
+      setRemaining(undefined);
+      setError(null);
+      setErrorCode(null);
+      EventBus.getInstance().emit('cutit:thinking', { thinking: false });
+    });
+    return () => {
+      mounted.current = false;
+      unsubscribe();
+      abortRef.current?.abort();
+      summaryRequest.current?.abort();
+    };
+  }, [ownerScope]);
 
   /** Chạy một lượt. `existingId` = gửi lại tin đã có (không thêm tin người dùng mới). */
   const run = useCallback(
     async (rawText: string, opts: { image?: ChatImage; kind?: 'text' | 'voice' | 'image'; existingId?: string; retry?: boolean; uiAction?: UiAction } = {}) => {
       const text = rawText.trim().slice(0, 500);
       const m = machine.current!;
-      if (!text || m.isBusy()) return;
+      const revision = sessionRevision.current;
+      if (!mounted.current || revision !== ownerScope.snapshot().revision || !text || m.isBusy()) return;
       setError(null);
       setErrorCode(null);
 
@@ -141,19 +163,26 @@ export function useChatSession({ scenarioId, dialect, mode, onTurnDone, initialM
       let buffer = '';
       let frame = 0;
       let correction: ChatCorrection | undefined;
-      let blocks: AgentUIBlock[] | undefined;
+      let pendingBlocks: Promise<AgentUIBlock[] | undefined> | undefined;
+      let lease: ChatOwnerLease | undefined;
+      let writer: ChatPersistence | undefined;
+      const live = () => !!lease && mounted.current && abortRef.current === controller && !controller.signal.aborted && ownerScope.current(lease);
       const flush = () => {
         frame = 0;
-        if (!buffer) return;
+        if (!buffer || !live()) return;
         const chunk = buffer;
         buffer = '';
         setMessages((list) => list.map((x) => (x.id === tutorId ? { ...x, text: x.text + chunk } : x)));
       };
 
       try {
+        lease = await ownerScope.acquire(revision);
+        if (!live()) throw new DOMException('Aborted', 'AbortError');
+        writer = callbacks.current.storeForOwner?.(lease) ?? callbacks.current.store;
+        const thread = sessionId.current ??= ownerScope.sessionId();
         const done = await sendTurn(
           {
-            sessionId: sessionId.current,
+            sessionId: thread,
             userText: text,
             targetDialect: dialect ?? preferences.dialect,
             learnerLevel: profile.level,
@@ -169,6 +198,7 @@ export function useChatSession({ scenarioId, dialect, mode, onTurnDone, initialM
             uiAction: opts.uiAction
           },
           (e) => {
+            if (!live()) return;
             m.transition('STREAMING');
             if (e.type === 'token') {
               buffer += e.text;
@@ -177,16 +207,15 @@ export function useChatSession({ scenarioId, dialect, mode, onTurnDone, initialM
               // Chưa biết lượt thật hay mẫu: giữ lời sửa/thẻ hành động đến done thật.
               correction = e.correction;
             } else if (e.type === 'blocks') {
-              blocks = sanitizeAgentBlocks(e.blocks);
-              // Nạp trước riêng chunk tĩnh của thẻ bấm được để không chờ thêm sau done.
-              // Không dựng component/hiện dữ liệu hay mở hành động trước khi biết lượt thật.
-              if (interactive && blocks.some((b) => b.type === 'quiz_choice' || b.type === 'quick_replies')) {
-                void import('./InteractiveBlockView').catch(() => undefined);
-              }
+              // Chỉ tải bộ kiểm tra/thẻ bấm khi Gateway thực sự gửi khối dữ liệu.
+              pendingBlocks = import('./chatBlocks').then(m => m.prepareBlocks(e.blocks, interactive)).catch(() => undefined);
             }
           },
-          controller.signal
+          controller.signal,
+          ownerScope.token(lease, controller.signal)
         );
+        const blocks = pendingBlocks ? await pendingBlocks : undefined;
+        if (!live() || !await ownerScope.check(lease) || !live()) throw new DOMException('Aborted', 'AbortError');
         cancelAnimationFrame(frame);
         buffer = '';
         if (done.remaining) setRemaining(done.remaining);
@@ -202,33 +231,38 @@ export function useChatSession({ scenarioId, dialect, mode, onTurnDone, initialM
         if (a?.blockType !== 'quick_replies') learnerStore.getState().recordAttempt('conversation', a ? a.chosenIndex === a.answerIndex : !correction);
 
         // Lưu bền (chỉ chữ) rồi cân nhắc tóm tắt; lỗi lưu không làm hỏng lượt
-        const stored = storeRef.current?.appendTurn(userId, kind, text, done.reply, a, blocks);
+        const stored = writer?.appendTurn(userId, kind, text, done.reply, a, blocks);
         void stored?.catch(() => undefined);
         turnsSinceRef.current += 1;
         // Tóm tắt nền: lỗi/AI bận ⇒ giữ tóm tắt cũ, không báo lỗi, bộ đếm giữ nguyên nên thử lại ở lượt sau
-        if (turnsSinceRef.current >= SUMMARY_EVERY && !summarizing.current) {
-          summarizing.current = true;
-          void summarizeConversation({
-            sessionId: sessionId.current,
+        if (turnsSinceRef.current >= SUMMARY_EVERY && !summaryRequest.current) {
+          const task = new AbortController();
+          const summaryOwner = lease;
+          const still = () => mounted.current && !task.signal.aborted && sessionId.current === thread && ownerScope.current(summaryOwner);
+          summaryRequest.current = task;
+          void ownerScope.summarize(summaryOwner, {
+            sessionId: thread,
             previousSummary: summaryRef.current,
             history: toHistory([...prior, { role: 'user', text }, { role: 'tutor', text: done.reply }], SUMMARY_HISTORY),
             explanationLanguage: learnerStore.getState().preferences.uiLanguage
-          })
+          }, task.signal)
             .then(async (summary) => {
-              // Không reset bộ đếm trong kho trước khi lượt thật vừa gửi được ghi/promote.
               await stored;
+              if (!still() || !await ownerScope.check(summaryOwner) || !still()) return;
+              // Chỉ cập nhật cuộc và kho đã được gắn với chính chủ trước khi gửi.
               summaryRef.current = summary;
               turnsSinceRef.current = 0;
-              await storeRef.current?.setSummary(summary);
+              await writer?.setSummary(summary);
             })
             .catch(() => undefined)
             .finally(() => {
-              summarizing.current = false;
+              if (summaryRequest.current === task) summaryRequest.current = undefined;
             });
         }
-        onDoneRef.current?.({ completedTasks: done.completedTasks, correction, reply: done.reply, newWords: done.newWords, turnsLeft: done.turnsLeft, audioUrl: done.audioUrl, remaining: done.remaining });
+        callbacks.current.onTurnDone?.({ completedTasks: done.completedTasks, correction, reply: done.reply, newWords: done.newWords, turnsLeft: done.turnsLeft, audioUrl: done.audioUrl, remaining: done.remaining });
       } catch (err) {
         cancelAnimationFrame(frame);
+        if (!mounted.current || revision !== sessionRevision.current || abortRef.current !== controller) return;
         m.reset();
         const te = err instanceof TurnError ? err : null;
         const aborted = controller.signal.aborted && !te;
@@ -236,16 +270,18 @@ export function useChatSession({ scenarioId, dialect, mode, onTurnDone, initialM
         // Bỏ chỗ trống của gia sư; tin của người học ở lại, đánh dấu chưa gửi được (ảnh còn trong RAM để gửi lại)
         setMessages((list) => list.filter((x) => x.id !== tutorId).map((x) => (x.id === userId ? { ...x, status: 'failed' as const, errorText: info.text, canRetry: info.retry } : x)));
         if (aborted) return; // người dùng hủy / rời màn hình
-        void storeRef.current?.archiveFailedText(userId, kind, text, opts.uiAction).catch(() => undefined);
+        if (lease && ownerScope.current(lease)) void writer?.archiveFailedText(userId, kind, text, opts.uiAction).catch(() => undefined);
         // `error` giữ câu cũ của TurnError: màn nhập vai và màn gọi (ChatPanel/CallScreen) vẫn dựa vào chữ này; chat mới dùng `errorText` theo mã
         setError(te?.message || info.text);
         setErrorCode(te ? (te.code ?? te.kind) : null);
       } finally {
-        EventBus.getInstance().emit('cutit:thinking', { thinking: false });
-        if (abortRef.current === controller) abortRef.current = null;
+        if (abortRef.current === controller) {
+          EventBus.getInstance().emit('cutit:thinking', { thinking: false });
+          abortRef.current = null;
+        }
       }
     },
-    [scenarioId, dialect, mode, interactive]
+    [scenarioId, dialect, mode, interactive, ownerScope]
   );
 
   const send: (text: string, opts?: { image?: ChatImage; kind?: 'text' | 'voice' | 'image'; retry?: boolean; uiAction?: UiAction }) => Promise<void> = run;
