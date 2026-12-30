@@ -32,6 +32,7 @@ const TAB_BY_SEGMENT: Record<string, TabId> = {
   '/goi-thoai': 'cu-tit',
   '/camera': 'cu-tit',
   '/ban-be': 'ban-be',
+  '/thi-dua': 'ban-be',
   // Hộp thư thuộc Bạn bè; giữ nguyên những URL đã lưu và deep link thông báo.
   '/tin-nhan': 'ban-be',
   '/goi': 'ban-be',
@@ -39,6 +40,7 @@ const TAB_BY_SEGMENT: Record<string, TabId> = {
   '/ho-so': 'ho-so',
   '/tien-do': 'ho-so',
   '/huong-dan': 'ho-so',
+  '/thong-bao': 'ho-so',
   '/tro-giup': 'ho-so',
   '/cai-dat': 'ho-so',
   '/bat-dau': 'ho-so',

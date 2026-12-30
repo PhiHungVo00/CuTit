@@ -40,6 +40,7 @@ const COPY = {
     bodyEn: 'Nội dung tiếng Anh',
     targetPath: 'Màn mở khi chạm',
     localeFilter: 'Đối tượng ngôn ngữ',
+    inboxAudience: 'Bản tin gửi thành công cho mọi ngôn ngữ sẽ xuất hiện trong màn Thông báo của người học.',
     localeAll: 'Tất cả (VI + EN)',
     localeVi: 'Chỉ Tiếng Việt',
     localeEn: 'Chỉ English',
@@ -108,6 +109,7 @@ const COPY = {
     bodyEn: 'Message (English)',
     targetPath: 'Open screen on tap',
     localeFilter: 'Audience language',
+    inboxAudience: 'Announcements sent successfully to all languages appear in the learner’s Notifications screen.',
     localeAll: 'All (VI + EN)',
     localeVi: 'Vietnamese only',
     localeEn: 'English only',
@@ -439,6 +441,7 @@ export function BroadcastsPage({ client }: { client: Client }) {
                       <option value="vi">{c.localeVi}</option>
                       <option value="en">{c.localeEn}</option>
                     </select>
+                    <span className="small muted">{c.inboxAudience}</span>
                   </label>
                 </div>
                 <div className="row gap content-actions">
