@@ -2,6 +2,8 @@
  * Gọi bài xếp lớp A5 ở Gateway (/v1/placement/next). api-client + Zod được import lười để
  * màn hình mở nhanh; chỉ tải khi người học chọn làm bài.
  */
+import { learnerStore } from '@vietlearning/state';
+
 export interface PlacementQuestion {
   id: string;
   prompt: string;
@@ -28,7 +30,8 @@ export async function placementNext(sessionId: string, answer?: { questionId: st
 }
 
 export async function describePlacementError(err: unknown, expiredMessage: string): Promise<PlacementFailure> {
-  const [{ GatewayRequestError, describeGatewayError }, { learnerStore }] = await Promise.all([import('@vietlearning/api-client'), import('@vietlearning/state')]);
+  // Màn làm quen đã dùng cùng learnerStore; không tạo thêm namespace import động trong gói đầu.
+  const { GatewayRequestError, describeGatewayError } = await import('@vietlearning/api-client');
   const offline = err instanceof GatewayRequestError && (err.kind === 'offline' || err.kind === 'timeout');
   if (err instanceof GatewayRequestError && err.status === 409) {
     return { message: expiredMessage, offline: false };
