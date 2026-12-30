@@ -105,6 +105,7 @@ test.describe('màn chào lần đầu', () => {
     await tip.getByRole('button', { name: 'Bỏ qua' }).click();
 
     await page.getByRole('link', { name: /Bắt đầu bài đầu tiên/ }).click();
+    await page.locator('dialog[data-tour-id="bai-hoc"]').getByRole('button', { name: 'Bỏ qua' }).click();
     const header = page.locator('.shell-main .app-head');
     await expect(header).toBeVisible();
     await expect.poll(async () => (await header.boundingBox())?.y).toBe(14 + topInset);

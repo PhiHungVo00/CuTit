@@ -48,7 +48,7 @@ export function ChatHeader({
         )}
         {noVideo && <p className="low">{t('noPhotoLeft')}</p>}
       </div>
-      <div className="chat-tools">
+      <div className="chat-tools" data-tour="chat-tools">
         <button type="button" className="chat-btn" aria-label={t('voiceCall')} title={t('voiceCall')} onClick={() => void call(0)}>
           <Icon name="goi" size={22} />
         </button>
