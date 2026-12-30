@@ -7,6 +7,7 @@
 - Đã kiểm: tsc mfe-social và mobile; vitest mfe-social 279/279; jest mobile groupInfo, socialChat, w583.
 - Chưa kiểm: thiết bị thật.
 - Kiểm thêm (web): e2e `ban-be-nhom` đạt (bật CHAT_ENABLED), lint:boundaries đạt, size đạt, ảnh trước/sau cỡ Pixel 7.
-- Ngân sách CSS: thêm dòng riêng cho `GroupInfo-*.css` (đo 1,46 kB, trần 1,8 kB), **chờ chủ dự án duyệt**.
+- Ngân sách CSS: thêm dòng riêng cho `GroupInfo-*.css` (đo 1,46 kB, trần 1,8 kB), chủ dự án duyệt 30/12.
 - `OpenDirectMessage.test.tsx` đỏ 2 lần khi máy nặng, chạy lại đạt 279/279 (không đụng tệp này).
-- Chưa làm: chụp đối chiếu app React Native trên máy ảo (làm trước khi gộp).
+- Đã đối chiếu app React Native trên máy ảo (workflow "So màn hình RN với web", ảnh 54–57) với web: khớp.
+- Gói JS đầu vượt trần 1 B ở bản bật cờ: đổi mã băm chunk sang base36 (`vite.config.ts`), không nới trần.
