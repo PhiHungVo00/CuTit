@@ -19,6 +19,8 @@ const get = async (name) => {
   writeFileSync(`${work}/${name}`, buf, { mode: 0o600 });
   return `${work}/${name}`;
 };
+// Bị ngắt giữa chừng (Ctrl-C, đứt SSH) cũng phải xóa bản chép dữ liệu thật.
+for (const s of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(s, () => { rmSync(work, { recursive: true, force: true }); process.exit(130); });
 const count = (dir) => readdirSync(dir, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).length;
 try {
   const stamp = process.argv[2];
