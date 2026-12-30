@@ -123,6 +123,12 @@ function androidNode(id, label = '') {
 async function tapAndroid(id, label, scroll = false) {
   let swipes = 0;
   const node = await waitFor(() => {
+    // Hướng dẫn chiếu sáng hiện lần đầu ở mỗi màn và che thao tác: bỏ qua rồi tìm tiếp.
+    const skip = androidNode('tour-skip')?.bounds?.match(/^\[(\d+),(\d+)\]\[(\d+),(\d+)\]$/)?.slice(1).map(Number);
+    if (skip) {
+      adb('shell', 'input', 'tap', String((skip[0] + skip[2]) >> 1), String((skip[1] + skip[3]) >> 1));
+      return undefined;
+    }
     const target = androidNode(id, label);
     if (!scroll) return target;
     // Mục cần bấm nằm cuối trang Hồ sơ: cuộn tới khi nút nằm trọn phía trên thanh tab.
@@ -294,6 +300,10 @@ try {
   const page = await browser.newPage({ baseURL: web, locale: 'vi-VN', permissions: ['microphone'] });
   page.setDefaultTimeout(20_000);
   const webSocketReady = await observeWeb(page);
+  // Hướng dẫn chiếu sáng (PR 612) là hộp thoại chặn thao tác: đánh dấu đã xem như người dùng cũ.
+  await page.addInitScript(() => {
+    for (const key of ['becutit.learner-tour', 'becutit.tour.ho-so', 'becutit.tour.ban-be']) localStorage.setItem(key, '1');
+  });
 
   phase = 'Đăng nhập web và mở tin nhắn với Android';
   await page.goto('/dang-nhap');
