@@ -26,7 +26,7 @@ const mascotWave = require('../assets/cutit/cutit-chao.webp');
 /** Đã chọn "Gọi cách cũ" thì cả lần mở app này không hỏi lại gọi trực tiếp, như web. */
 let regularCallThisSession = false;
 
-export function TutorCallScreen({ video: initialVideo, onBack, onHome }: { video: boolean; onBack(): void; onHome(): void }) {
+export function TutorCallScreen({ video: initialVideo, onBack, onHome, onOpenRoute }: { video: boolean; onBack(): void; onHome(): void; onOpenRoute?(route: string): void }) {
   const [video, setVideo] = useState(initialVideo);
   const [round, setRound] = useState(0);
   return (
@@ -35,6 +35,7 @@ export function TutorCallScreen({ video: initialVideo, onBack, onHome }: { video
       video={video}
       onBack={onBack}
       onHome={onHome}
+      onOpenRoute={onOpenRoute}
       onAgain={() => setRound(n => n + 1)}
       onSwitchToVideo={() => setVideo(true)}
     />
@@ -43,8 +44,8 @@ export function TutorCallScreen({ video: initialVideo, onBack, onHome }: { video
 
 type Fallback = 'quota' | 'failed' | 'silent';
 
-function Call({ video, onBack, onHome, onAgain, onSwitchToVideo }: {
-  video: boolean; onBack(): void; onHome(): void; onAgain(): void; onSwitchToVideo(): void;
+function Call({ video, onBack, onHome, onOpenRoute, onAgain, onSwitchToVideo }: {
+  video: boolean; onBack(): void; onHome(): void; onOpenRoute?(route: string): void; onAgain(): void; onSwitchToVideo(): void;
 }) {
   const t = conversationMessages.useT();
   const tc = convCallMessages.useT();
@@ -175,7 +176,7 @@ function Call({ video, onBack, onHome, onAgain, onSwitchToVideo }: {
     ? tc(fallback === 'quota' ? 'liveQuota' : 'liveFailed') : null;
 
   if (live) {
-    return <LiveTutorCall video={video} onBack={onBack} onHome={onHome} onFallback={leaveLive} />;
+    return <LiveTutorCall video={video} onBack={onBack} onHome={onHome} onOpenRoute={onOpenRoute} onFallback={leaveLive} />;
   }
 
   if (state.phase === 'idle') {
