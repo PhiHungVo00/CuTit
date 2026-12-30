@@ -27,9 +27,30 @@ export default function TabStudyBar({ countReady = false }: { countReady?: boole
   const unit = t(streak === 1 ? 'one' : 'many');
   return (
     <>
-    <div className="flex items-center border-b border-line">
-      <Link className="inline-flex min-h-11 items-center justify-center gap-1 px-4 font-bold text-ink" to="/thong-bao">
-        <span aria-hidden="true">🔔</span>
+    <div className="flex items-center border-b border-line" style={{ paddingLeft: 6 }}>
+      <Link
+        className="inline-flex min-h-11 items-center justify-center font-bold text-ink"
+        style={{ position: 'relative', minWidth: 44, padding: '0 8px', borderRadius: 12 }}
+        to="/thong-bao"
+      >
+        <span
+          aria-hidden="true"
+          style={{
+            display: 'grid',
+            placeItems: 'center',
+            width: 34,
+            height: 34,
+            borderRadius: 11,
+            background: '#fdf1cf',
+            border: '1.5px solid #e2c574'
+          }}
+        >
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#5c4338" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M18 8a6 6 0 0 0-12 0c0 7-3 8-3 9h18c0-1-3-2-3-9Z" fill="#f7d06b" />
+            <path d="M10 19a2.2 2.2 0 0 0 4 0" />
+            <path d="M12 2v1.5" />
+          </svg>
+        </span>
         <span className="sr-only">{t('notifications')}</span>
         {NotificationCount && <NotificationCount />}
       </Link>
