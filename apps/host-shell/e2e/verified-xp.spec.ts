@@ -28,8 +28,8 @@ test('Chăm chỉ: bạn bè đồng ý, học thật, đối chiếu XP và rú
       await a.setViewportSize({ width: 390, height: 844 });
       await b.setViewportSize({ width: 320, height: 640 });
       await a.goto('/ban-be');
-      await expect(a.getByRole('heading', { name: 'Bạn và Mai' })).toBeVisible();
-      await a.getByRole('button', { name: 'Hủy kết bạn', exact: true }).first().scrollIntoViewIfNeeded();
+      await expect(a.getByRole('region', { name: 'Bạn và Mai' })).toBeVisible();
+      await a.getByRole('button', { name: 'Gửi link mời', exact: true }).scrollIntoViewIfNeeded();
       if (!on) {
         await expect(region(a)).toHaveCount(0);
         await a.screenshot({ path: info.outputPath('friends-before.png'), fullPage: true });

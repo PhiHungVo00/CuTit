@@ -415,6 +415,8 @@ export const socialProfiles = pgTable(
     /** lần đổi handle gần nhất (giới hạn 1 lần/30 ngày) */
     handleChangedAt: ts('handle_changed_at'),
     discoverable: boolean('discoverable').notNull().default(true),
+    /** false: không hiện trong Gợi ý kết bạn của ai, và cũng không làm cầu nối "bạn chung" */
+    suggestible: boolean('suggestible').notNull().default(true),
     showOnline: boolean('show_online').notNull().default(true),
     showReadReceipts: boolean('show_read_receipts').notNull().default(true),
     showPushPreview: boolean('show_push_preview').notNull().default(false)
@@ -889,6 +891,21 @@ export const userBlocks = pgTable(
     primaryKey({ columns: [t.blockerId, t.blockedId] }),
     check('user_blocks_not_self_ck', sql`${t.blockerId} <> ${t.blockedId}`),
     index('user_blocks_blocked_idx').on(t.blockedId)
+  ]
+);
+
+/** 37b. Người mà `user_id` đã bỏ khỏi Gợi ý kết bạn (bấm bỏ, hoặc từng hủy kết bạn): không gợi ý lại */
+export const friendSuggestionDismissals = pgTable(
+  'friend_suggestion_dismissals',
+  {
+    userId: userRef('user_id'),
+    dismissedId: userRef('dismissed_id'),
+    createdAt: ts('created_at').notNull().defaultNow()
+  },
+  (t) => [
+    primaryKey({ columns: [t.userId, t.dismissedId] }),
+    check('friend_suggestion_dismissals_not_self_ck', sql`${t.userId} <> ${t.dismissedId}`),
+    index('friend_suggestion_dismissals_dismissed_idx').on(t.dismissedId)
   ]
 );
 

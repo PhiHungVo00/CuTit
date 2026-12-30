@@ -357,7 +357,15 @@ test('Bạn bè: đổi U_B thành U_A, sắp lại user_a < user_b, bỏ cặp 
     { userId: A.userId, displayName: 'Mai' },
     { userId: B.userId, displayName: 'Khách' }
   ]);
+  // Đã bỏ khỏi Gợi ý kết bạn: đi theo tài khoản ở cả hai chiều, bỏ cặp tự trỏ vào mình
+  await d.insert(schema.friendSuggestionDismissals).values([
+    { userId: B.userId, dismissedId: C.userId },
+    { userId: D.userId, dismissedId: B.userId },
+    { userId: B.userId, dismissedId: A.userId }
+  ]);
   assert.equal((await merge(B.headers, t)).statusCode, 200);
+  const gone = await d.select().from(schema.friendSuggestionDismissals).where(sql`${A.userId}::uuid in (user_id, dismissed_id)`);
+  assert.deepEqual(gone.map((r) => [r.userId, r.dismissedId]).sort(), [[A.userId, C.userId], [D.userId, A.userId]].sort());
   const rows = await d.select().from(schema.friendships).where(sql`${schema.friendships.userA} = ${A.userId} or ${schema.friendships.userB} = ${A.userId}`);
   const others = rows.map((r) => (r.userA === A.userId ? r.userB : r.userA)).sort();
   assert.deepEqual(others, [C.userId, D.userId].sort());

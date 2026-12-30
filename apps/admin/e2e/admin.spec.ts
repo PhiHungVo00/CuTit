@@ -453,6 +453,11 @@ test('luồng đầy đủ: đăng ký mã 6 số lần đầu → hàng chờ �
   await page.getByRole('button', { name: 'Bật/tắt và giới hạn', exact: true }).click();
   await expect(page.getByRole('region', { name: 'Cấu hình nhà cung cấp' })).toBeVisible();
   if (SHOTS) await page.screenshot({ path: join(SHOTS, '6-bat-tat-va-gioi-han.png'), fullPage: true, animations: 'disabled' });
+  // công tắc Gợi ý kết bạn nằm cùng các công tắc khác
+  const suggestions = page.getByRole('switch', { name: 'Gợi ý kết bạn' });
+  await expect(suggestions).toBeVisible();
+  await suggestions.scrollIntoViewIfNeeded();
+  await shot(page, '6b-cong-tac-goi-y-ket-ban');
 
   // tải lại trang: khôi phục phiên bằng cookie HttpOnly, không hỏi lại mã; không có token trong kho trình duyệt
   await page.reload();
