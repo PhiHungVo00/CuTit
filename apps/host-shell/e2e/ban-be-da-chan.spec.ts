@@ -15,7 +15,10 @@ test('bỏ chặn người đã chặn từ Cài đặt', async ({ browser, base
       const { page } = lan;
       await page.setViewportSize(info.project.use.viewport!);
       await page.goto('/cai-dat/quyen-rieng-tu');
-      await page.getByRole('link', { name: 'Người đã chặn', exact: true }).click();
+      const entry = page.getByRole('link', { name: 'Người đã chặn', exact: true });
+      await expect(entry).toBeVisible();
+      if (process.env.ANH_DIR) await page.screenshot({ path: `${process.env.ANH_DIR}/loi-vao-${info.project.name}.png` });
+      await entry.click();
       await expect(page.getByRole('heading', { name: 'Người đã chặn', exact: true })).toBeVisible();
       await expect(page.getByRole('button', { name: 'Bỏ chặn Mai' })).toBeVisible();
       expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
