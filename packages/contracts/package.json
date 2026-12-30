@@ -90,6 +90,10 @@
       "types": "./dist/api/avatar.d.ts",
       "default": "./dist/api/avatar.js"
     },
+    "./api/blocks": {
+      "types": "./dist/api/blocks.d.ts",
+      "default": "./dist/api/blocks.js"
+    },
     "./api/broadcasts": {
       "types": "./dist/api/broadcasts.d.ts",
       "default": "./dist/api/broadcasts.js"
