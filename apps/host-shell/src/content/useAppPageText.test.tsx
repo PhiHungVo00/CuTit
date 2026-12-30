@@ -55,14 +55,21 @@ it('trang pháp lý chỉ áp bản phát hành khi dấu vết khớp chữ đ�
   expect(result.current('title')).toBe(original.en.title);
 });
 
-it('trang không phải pháp lý (page-guide) vẫn áp bản phát hành khi không có baseHash', () => {
+it('hướng dẫn dùng chữ đã phát hành và dự phòng các mục còn thiếu trong gói cũ', () => {
   learnerStore.getState().setPreferences({ uiLanguage: 'vi' });
   const { result } = renderHook(() => useAppPageText('page-guide'));
   act(() => applyNow({
     ...BUNDLED,
-    appPages: [{ id: 'page-guide', vi: { title: 'Hướng dẫn mới' }, en: { title: 'New guide' }, reviewed: true }],
+    appPages: [{ id: 'page-guide',
+      vi: { title: 'Hướng dẫn mới', topicPath: 'Lộ trình của bạn\nMở bài đầu tiên.' },
+      en: { title: 'New guide' }, reviewed: true }],
   }, builds));
   expect(result.current('title')).toBe('Hướng dẫn mới');
+  expect(result.current('topicPath')).toBe('Lộ trình của bạn\nMở bài đầu tiên.');
+  expect(result.current('topicVideo')).toBe(APP_PAGE_MESSAGES['page-guide'].vi.topicVideo);
+  act(() => learnerStore.getState().setPreferences({ uiLanguage: 'en' }));
+  expect(result.current('title')).toBe('New guide');
+  expect(result.current('topicPath')).toBe(APP_PAGE_MESSAGES['page-guide'].en.topicPath);
 });
 
 it.each(['vi', 'en'] as const)('quyền tải dữ liệu đồng nhất (%s), chữ pháp lý cũ không tự được áp lại', (language) => {

@@ -6,6 +6,7 @@ test('Camera từ vựng: thấy hai lối vào và đọc được lựa chọn
   });
   await page.goto('/camera');
   await expect(page).toHaveURL(/\/hoi-thoai$/);
+  await page.getByRole('button', { name: 'Thêm tiện ích' }).click();
   await page.getByRole('button', { name: 'Học từ trong ảnh' }).click();
   const open = page.getByRole('button', { name: 'Mở camera' });
   const pick = page.getByRole('button', { name: 'Chọn ảnh có sẵn' });
@@ -37,5 +38,5 @@ test('Camera từ vựng: thấy hai lối vào và đọc được lựa chọn
   await expect(open).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog', { name: 'Camera từ vựng' })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Học từ trong ảnh' })).toBeFocused();
+  await expect(page.getByRole('button', { name: 'Thêm tiện ích' })).toBeFocused();
 });

@@ -48,7 +48,7 @@ export async function loadAdminStats(
 ): Promise<AdminStats> {
   const {
     placementSessions: placement, diligencePairs: pairs, diligenceRuns: runs, friendChallenges: challenges,
-    privateEventEntries: entries, refreshTokens: tokens, users, identities,
+    privateEvents, privateEventEntries: entries, refreshTokens: tokens, users, identities,
     callParticipants: participants, calls, chatAttachments, aiGlobalUsage: usage,
     auditEvents: audit, friendRequests, friendInvites, friendships, dailyActivity, contentReleases
   } = schema;
@@ -77,9 +77,10 @@ export async function loadAdminStats(
   const levelCount = (level: number) => countWhere(sql`${completedPlacement} and ${eq(placement.estimateLevel, level)}`);
   const families = (predicate: SQL) => sql<number>`count(distinct ${tokens.familyId}) filter (where ${predicate})`.mapWith(Number);
   const blobBytes = (prefix: string) => blob.totalBytes(prefix).catch(() => null);
+  const published = eq(privateEvents.state, 'published');
 
   const [
-    [placementCounts], [pairCounts], [runCounts], [challengeCounts], [eventCounts],
+    [placementCounts], [pairCounts], [runCounts], [challengeCounts], [eventCounts], [eventStates],
     [turnCounts], [sessionCounts], [chatBytes], usageRows, feedbackBytes, contentBytes,
     [accountEvents], [googleUsed], [requests], [inviteCodes], [codeEvents], [goals], [release]
   ] = await Promise.all([
@@ -101,6 +102,15 @@ export async function loadAdminStats(
     }).from(challenges),
     db.select({ registrations: count(), completed: countWhere(isNotNull(entries.score)) })
       .from(entries).where(eq(entries.withdrawn, false)),
+    db.select({
+      draft: countWhere(eq(privateEvents.state, 'draft')),
+      pending: countWhere(eq(privateEvents.state, 'pending')),
+      approved: countWhere(eq(privateEvents.state, 'approved')),
+      scheduled: countWhere(and(published, gt(privateEvents.startsAt, now))!),
+      live: countWhere(and(published, lte(privateEvents.startsAt, now), gt(privateEvents.endsAt, now))!),
+      finalized: countWhere(and(published, lte(privateEvents.endsAt, now))!),
+      cancelled: countWhere(eq(privateEvents.state, 'cancelled'))
+    }).from(privateEvents),
     // Cùng cách phân bổ cuộc gọi qua ranh giới kỳ và ước tính băng thông với TurnBudget.
     db.select({
       seconds: sql<number>`coalesce(sum(${participants.relaySeconds}), 0)`.mapWith(Number),
@@ -209,7 +219,7 @@ export async function loadAdminStats(
     },
     diligence: { ...pairCounts!, ...runCounts! },
     challenges: challengeCounts!,
-    events: eventCounts!,
+    events: { ...eventCounts!, byState: eventStates! },
     turn,
     storage,
     sessions: sessionCounts!,

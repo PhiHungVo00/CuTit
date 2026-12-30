@@ -466,7 +466,16 @@ export const AdminMetricsSchema = z.object({
     /** Tỉ lệ dùng trong ngày so với hạn mức (%); null khi không có hạn mức dương */
     todayPct: z.number().min(0).nullable().optional()
   })),
-  social: z.object({ friendships: Count, messages7d: Count, calls7d: Count, relaySeconds7d: Count, openChatReports: Count, activeRestrictions: Count }),
+  social: z.object({
+    friendships: Count,
+    messages7d: Count,
+    calls7d: Count,
+    relaySeconds7d: Count,
+    openChatReports: Count,
+    activeRestrictions: Count,
+    activeChatGroups: Count.optional(),
+    chatBlocks: Count.optional()
+  }),
   openFeedback: Count,
   feedbackHandled: z.object({ last7d: Count, last30d: Count }).optional(),
   messagesByKind7d: z.object({ dm: Count, group: Count }).optional(),
@@ -634,6 +643,7 @@ export const AUDIT_ACTIONS = [
   'user.avatar_view',
   'user.avatar_remove',
   'user.name_reset',
+  'user.handle_reset',
   'user.profile_notice',
   'content.create',
   'content.update',

@@ -59,6 +59,7 @@ export function StatsSection({ client, refreshKey }: { client: StatsClient; refr
   );
 
   const { placement, diligence, challenges, events, turn, storage, sessions, warnings, accounts7d, friends, challengePool } = result.data;
+  const { byState: eventStates } = events;
   const locale = lang === 'vi' ? 'vi-VN' : 'en-US';
   const fmt = (n: number, maximumFractionDigits = 0) => n.toLocaleString(locale, { maximumFractionDigits });
   const retained = copy('retained');
@@ -89,6 +90,10 @@ export function StatsSection({ client, refreshKey }: { client: StatsClient; refr
           [copy('eventRegistrations'), fmt(events.registrations)],
           [copy('eventCompleted'), fmt(events.completed)]
         ]} />
+        {eventStates && <StatsBlock id="stats-event-states" title={t('metricsEventStates')} note={retained} rows={
+          (['draft', 'pending', 'approved', 'scheduled', 'live', 'finalized', 'cancelled'] as const)
+            .map((state) => [t(`metricsEvent_${state}`), fmt(eventStates[state])])
+        } />}
         <StatsBlock id="stats-turn" title={copy('turnTitle', { month: turn.month })} note={retained} rows={[
           [copy('relaySeconds'), fmt(turn.relaySeconds)],
           [copy('turnBudget'), `${fmtGb(turn.estimatedGb)} / ${fmtGb(turn.budgetGb)}`]

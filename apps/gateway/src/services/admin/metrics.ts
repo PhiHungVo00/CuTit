@@ -1,4 +1,4 @@
-import { and, between, count, countDistinct, eq, gt, gte, isNotNull, isNull, lte, ne, or, sql } from 'drizzle-orm';
+import { and, between, count, countDistinct, eq, exists, gt, gte, isNotNull, isNull, lte, ne, or, sql } from 'drizzle-orm';
 import { AdminFeatureKeySchema, AdminMetricsSchema, type AdminMetrics } from '@vietlearning/contracts/api';
 import { schema, type Db } from '../../db/client.js';
 import { respond } from '../../lib/validate.js';
@@ -17,7 +17,7 @@ export async function loadMetrics(db: Db, effective: RuntimeSettingsSnapshot['ef
     users, dailyActivity, aiGlobalUsage, friendships, chatMessages, calls, callParticipants,
     chatReports, chatRestrictions, feedbackReports, feedbackFiles, chatAttachments, audioAssets,
     blobDeletions, pushTokens, contentEntries, contentAudio, contentJobs, contentReleases,
-    adminAuditLog, conversations, aiUsage
+    adminAuditLog, conversations, conversationMembers, userBlocks, aiUsage
   } = schema;
 
   const [u] = await db
@@ -58,6 +58,14 @@ export async function loadMetrics(db: Db, effective: RuntimeSettingsSnapshot['ef
     return { ...row, dailyLimit, todayPct };
   });
   const [friends] = await db.select({ n: count() }).from(friendships);
+  // Nhóm đã giải tán có thể còn giữ bằng chứng, nhưng không còn thành viên đang tham gia.
+  const [groups] = await db.select({ n: count() }).from(conversations).where(and(
+    eq(conversations.kind, 'group'),
+    exists(db.select({ one: sql`1` }).from(conversationMembers).where(and(
+      eq(conversationMembers.conversationId, conversations.id), isNull(conversationMembers.leftAt)
+    )))
+  ));
+  const [blocks] = await db.select({ n: count() }).from(userBlocks);
   const [messages] = await db.select({
     n: count(),
     dm: sql<number>`count(*) filter (where ${eq(conversations.kind, 'dm')})`.mapWith(Number),
@@ -147,6 +155,8 @@ export async function loadMetrics(db: Db, effective: RuntimeSettingsSnapshot['ef
     ai,
     social: {
       friendships: friends!.n,
+      activeChatGroups: groups!.n,
+      chatBlocks: blocks!.n,
       messages7d: messages!.n,
       calls7d: calls7d!.n,
       relaySeconds7d: relay!.n,

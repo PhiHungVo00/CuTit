@@ -6,7 +6,7 @@ export interface CuFrameProps {
   /** Vùng màu của đầu trang: trail (Học), practice (Luyện), story (Cu Tít), passport (Hồ sơ, Tiến độ, Cài đặt, Góp ý, Riêng tư, Xóa tài khoản) */
   zone: 'trail' | 'practice' | 'story' | 'passport' | 'friends';
   /** Dòng nhãn nhỏ phía trên tiêu đề */
-  eyebrow: string;
+  eyebrow?: string;
   title: string;
   /** Hiển thị lời dẫn và tranh cùng tiêu đề thay vì lặp tiêu đề ở thẻ bên dưới. */
   intro?: { copy: string; art: ReactNode };
@@ -34,7 +34,7 @@ export function CuFrame({ zone, eyebrow, title, intro, folio, back, fill, steady
       <div className="workspace" data-zone={zone} style={{ '--workspace-top': '14px' } as CSSProperties}>
         <header className="app-head">
           <div>
-            <p className="eyebrow">{eyebrow}</p>
+            {eyebrow && <p className="eyebrow">{eyebrow}</p>}
             <h1 id="view-title">{title}</h1>
             {intro && <p className="caption">{intro.copy}</p>}
           </div>
