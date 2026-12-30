@@ -1,0 +1,57 @@
+import { defineMessages } from './index';
+
+// Nguồn: apps/mfe-social/src/friends/discoveryI18n.ts (chép nguyên văn)
+export const friendDiscoveryMessages = defineMessages(
+  {
+    requests: 'Lời mời kết bạn',
+    none: 'Chưa có lời mời nào.',
+    wants: 'Muốn kết bạn với bạn',
+    accept: 'Chấp nhận',
+    decline: 'Từ chối',
+    accepted: 'Đã là bạn',
+    suggestions: 'Gợi ý cho bạn',
+    mutualOne: '1 bạn chung',
+    mutual: '{n} bạn chung',
+    group: 'Cùng nhóm {title}',
+    invite: 'Mời',
+    dismiss: 'Bỏ gợi ý {name}',
+    invited: 'Đã gửi lời mời',
+    more: 'Xem thêm ({n})',
+    working: 'Đang gửi…',
+    failed: 'Chưa tải được lời mời. Kiểm tra mạng rồi thử lại.',
+    retry: 'Thử lại',
+    'err.offline': 'Bạn đang ngoại tuyến. Hãy thử lại khi có mạng.',
+    'err.request_limit': 'Hôm nay bạn đã gửi khá nhiều lời mời. Hãy thử lại vào ngày mai.',
+    'err.gone': 'Mục này không còn nữa.',
+    'err.other': 'Chưa làm được, hãy thử lại.',
+    allow: 'Gợi ý mình cho người khác',
+    allowHint: 'Bạn của bạn bè và người cùng nhóm học thấy tên hiển thị của bạn trong Gợi ý.',
+    allowFailed: 'Chưa lưu được, hãy thử lại.'
+  },
+  {
+    requests: 'Friend requests',
+    none: 'No friend requests yet.',
+    wants: 'Wants to be your friend',
+    accept: 'Accept',
+    decline: 'Decline',
+    accepted: 'You are friends',
+    suggestions: 'Suggested for you',
+    mutualOne: '1 mutual friend',
+    mutual: '{n} mutual friends',
+    group: 'In your group {title}',
+    invite: 'Invite',
+    dismiss: 'Remove suggestion {name}',
+    invited: 'Request sent',
+    more: 'Show more ({n})',
+    working: 'Sending…',
+    failed: 'Could not load requests. Check your connection and try again.',
+    retry: 'Try again',
+    'err.offline': 'You are offline. Try again when you are back online.',
+    'err.request_limit': 'You have sent many requests today. Please try again tomorrow.',
+    'err.gone': 'This is no longer available.',
+    'err.other': 'That did not work. Please try again.',
+    allow: 'Suggest me to others',
+    allowHint: 'Friends of your friends and people in your study groups can see your display name under Suggested.',
+    allowFailed: 'Could not save. Please try again.'
+  }
+);
