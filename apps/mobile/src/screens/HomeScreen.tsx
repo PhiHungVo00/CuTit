@@ -42,6 +42,7 @@ export interface HomeScreenProps {
   bubble?: 'intro' | 'reminder' | null;
   onDismissBubble?(): void;
   onAskCuTit?: () => void;
+  hash?: string;
 }
 
 const baNamImage = require('../assets/ba-nam.webp');
@@ -282,7 +283,7 @@ function MissionKicker({ text }: { text: string }) {
   );
 }
 
-export function HomeScreen({ onAskCuTit, onOpenRoute, bubble = null, onDismissBubble }: HomeScreenProps) {
+export function HomeScreen({ onAskCuTit, onOpenRoute, bubble = null, onDismissBubble, hash }: HomeScreenProps) {
   const ts = shellMessages.useT();
   const tp = pathMessages.useT();
   const tpf = pathFullMessages.useT();
@@ -304,6 +305,11 @@ export function HomeScreen({ onAskCuTit, onOpenRoute, bubble = null, onDismissBu
   const [early, setEarly] = useState<CourseLesson>();
   const [more, setMore] = useState<'menu' | 'goal' | null>(null);
   const [mapWidth, setMapWidth] = useState(380);
+  useEffect(() => {
+    if (hash === '#ct-week-sum' || hash === '#ct-goal' || hash === '#ct-reminder') {
+      setMore('goal');
+    }
+  }, [hash]);
 
   const courseUnits = getCourseUnits();
   const hasUnsupportedLessons = courseUnits.some(unit =>
@@ -430,6 +436,15 @@ export function HomeScreen({ onAskCuTit, onOpenRoute, bubble = null, onDismissBu
               </View>
               <Text style={styles.heroTitle}>{ts('homeTitle')}</Text>
             </View>
+            <Pressable
+              testID="home-guide"
+              accessibilityRole="button"
+              accessibilityLabel={ts('homeGuide')}
+              onPress={() => onOpenRoute?.('/huong-dan')}
+              style={({ pressed }) => [styles.guideButton, pressed && styles.pressedSoft]}
+            >
+              <Text style={styles.guideButtonText}>?</Text>
+            </Pressable>
             <View style={styles.goalButton}>
               <GoalRing ratio={goalPercent} met={goalMet} label={goalLabel} />
             </View>
@@ -532,6 +547,13 @@ export function HomeScreen({ onAskCuTit, onOpenRoute, bubble = null, onDismissBu
 
               {/* Bản đồ chặng (.map.ct-map) */}
               <View style={styles.map}>
+                <Text
+                  accessible={false}
+                  importantForAccessibility="no"
+                  style={styles.mapCoordinate}
+                >
+                  {`${unitName(chapter).toLocaleUpperCase(lang === 'en' ? 'en' : 'vi')} ✦`}
+                </Text>
                 {/* Cảnh làng quê phía sau góc phải trên */}
                 <View style={styles.diorama} pointerEvents="none">
                   {chapterNo === 1 ? (
@@ -640,6 +662,17 @@ export function HomeScreen({ onAskCuTit, onOpenRoute, bubble = null, onDismissBu
                                   </View>
                                 )}
                               </Pressable>
+                              {isNew && !learning.lessonsDone && !resume && !learning.onboarding ? (
+                                <Pressable
+                                  testID="home-first-placement"
+                                  accessibilityRole="link"
+                                  accessibilityLabel={tpf('firstPlacement')}
+                                  onPress={() => onOpenRoute?.('/bat-dau')}
+                                  style={({ pressed }) => [styles.firstPlacement, pressed && styles.pressedSoft]}
+                                >
+                                  <Text style={styles.firstPlacementText}>{tpf('firstPlacement')}</Text>
+                                </Pressable>
+                              ) : null}
                             </View>
                           </View>
                         </MeasuredTrailRow>
@@ -1005,6 +1038,46 @@ const styles = StyleSheet.create({
     lineHeight: 33,
     letterSpacing: -0.3,
     color: theme.colors.ink,
+  },
+  guideButton: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    borderWidth: 1,
+    borderColor: theme.colors.line,
+    backgroundColor: theme.colors.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
+  guideButtonText: {
+    fontFamily: theme.fonts.bodyExtraBold,
+    fontSize: 18,
+    lineHeight: 22,
+    color: theme.colors.accentText,
+  },
+  firstPlacement: {
+    minHeight: 44,
+    justifyContent: 'center',
+    alignSelf: 'flex-start',
+    marginTop: 6,
+  },
+  firstPlacementText: {
+    fontFamily: theme.fonts.bodyBold,
+    fontSize: 13,
+    lineHeight: 18,
+    color: theme.colors.accentText,
+    textDecorationLine: 'underline',
+  },
+  mapCoordinate: {
+    position: 'absolute',
+    top: 10,
+    left: 12,
+    fontFamily: theme.fonts.bodyExtraBold,
+    fontSize: 10,
+    letterSpacing: 0.9,
+    color: theme.colors.headerInk,
+    opacity: 0.62,
   },
   goalButton: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   goalRing: {

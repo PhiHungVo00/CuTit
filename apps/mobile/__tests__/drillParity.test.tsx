@@ -67,7 +67,7 @@ jest.mock('../src/auth/session', () => ({
     return () => mockLocked.delete(cb);
   },
 }));
-jest.mock('../src/audio/playSample', () => ({ playSample: (...args: unknown[]) => mockPlaySample(...args as []) }));
+jest.mock('../src/audio/playSample', () => ({ playSample: (...args: unknown[]) => mockPlaySample(...args as []), stopSample: jest.fn() }));
 
 import { View } from 'react-native';
 import {
