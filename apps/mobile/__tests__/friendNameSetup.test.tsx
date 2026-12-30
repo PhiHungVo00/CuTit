@@ -6,8 +6,8 @@ const mockSocial = {
   listFriends: jest.fn(),
   setDisplayName: jest.fn(),
   setHandle: jest.fn(),
-  listFriendRequests: jest.fn(async () => ({ requests: [] })),
-  listFriendSuggestions: jest.fn(async () => ({ suggestions: [] })),
+  listFriendRequests: jest.fn(),
+  listFriendSuggestions: jest.fn(),
 };
 const mockUserListeners = new Set<() => void>();
 
