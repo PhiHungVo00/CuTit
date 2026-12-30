@@ -264,7 +264,7 @@ const styles = StyleSheet.create({
   row: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 9,
+    gap: 7,
   },
   iconBtn: {
     width: 44,
@@ -296,8 +296,8 @@ const styles = StyleSheet.create({
   },
   rowDesc: {
     fontFamily: theme.fonts.body,
-    fontSize: 13,
-    lineHeight: 19.5,
+    fontSize: 12,
+    lineHeight: 17,
     color: theme.colors.inkMuted,
     includeFontPadding: false,
   },
