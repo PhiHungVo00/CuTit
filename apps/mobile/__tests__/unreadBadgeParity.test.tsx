@@ -35,7 +35,8 @@ jest.mock('../src/i18n/messages', () => ({
   settingsMessages: { useT: () => (key: string) => key },
 }));
 jest.mock('../src/ui/CuIcon', () => ({ CuIcon: 'CuIcon' }));
-jest.mock('../src/friends/FriendParts', () => ({ LetterNoteIcon: 'LetterNoteIcon' }));
+jest.mock('../src/more/MoreParts', () => ({ MoreIcon: 'MoreIcon' }));
+jest.mock('../src/friends/FriendParts', () => ({ AddFriendIcon: 'AddFriendIcon', LetterNoteIcon: 'LetterNoteIcon' }));
 jest.mock('../src/friends/FriendsPanel', () => ({ FriendsPanel: 'FriendsPanel' }));
 jest.mock('../src/friends/FriendDiscovery', () => ({ ChatSetup: 'ChatSetup', FriendDiscovery: 'FriendDiscovery' }));
 jest.mock('../src/friends/SocialRoutes', () => ({ useSocialChatAvailable: () => true }));
@@ -214,7 +215,7 @@ test('feedback tab and row share one real owner-bound GET, refetch on push once,
   });
   expect(mockRequest.mock.calls.map(([path]) => path)).toEqual(['/v1/feedback/mine/unread-count']);
   expect(nodes('tab-profile-feedback-unread')).toHaveLength(1);
-  expect(buttons('tab-profile')[0].props.accessibilityLabel).toContain('New reply');
+  expect(buttons('tab-profile')[0].props.accessibilityLabel).toContain('New message');
   expect(tree!.root.findByType(FeedbackRowProbe).children).toContain('feedback-present');
 
   mockFeedback = 0;
