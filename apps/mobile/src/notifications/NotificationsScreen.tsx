@@ -195,7 +195,9 @@ export function NotificationsScreen({ open }: SubRouteProps) {
   const t = notificationsMessages.useT();
   const lang = useUiLanguage();
   const { width } = useWindowDimensions();
-  const narrow = width <= 380;
+  const narrow = Math.min(width, 720) - 26 <= 380;
+  const titleSize = Math.min(38, Math.max(26, width * 0.065));
+  const letterWidth = narrow ? 34 : Math.min(52, Math.max(38, width * 0.11));
   const [reloadTick, setReloadTick] = useState(0);
   const [filter, setFilter] = useState<FilterKey>('all');
   const [heroSize, setHeroSize] = useState({ width: 0, height: 0 });
@@ -299,7 +301,10 @@ export function NotificationsScreen({ open }: SubRouteProps) {
       showsVerticalScrollIndicator={false}
     >
       <View
-        style={[styles.hero, narrow && styles.heroNarrow]}
+        style={[styles.hero, narrow ? styles.heroNarrow : {
+          paddingHorizontal: Math.min(24, Math.max(14, width * 0.032)),
+          paddingVertical: Math.min(22, Math.max(14, width * 0.03)),
+        }]}
         onLayout={e => {
           const { width: w, height: h } = e.nativeEvent.layout;
           setHeroSize(prev => (prev.width === w && prev.height === h ? prev : { width: w, height: h }));
@@ -315,13 +320,13 @@ export function NotificationsScreen({ open }: SubRouteProps) {
               </LinearGradient>
             </Defs>
             <Rect width={heroSize.width} height={heroSize.height} fill="url(#notifHeroGrad)" />
-            <Circle cx={heroSize.width - 50} cy={heroSize.height + 10} r={86} fill="#fffdf4" opacity={0.1} />
+            <Circle cx={heroSize.width - 50} cy={heroSize.height - 38} r={86} fill="#fffdf4" opacity={0.1} />
             <Circle cx={28} cy={28} r={56} fill="#ffdf96" opacity={0.12} />
           </Svg>
         ) : null}
 
         <View style={styles.heroMain}>
-          <Text accessibilityRole="header" style={[styles.title, { fontSize: Math.max(26, Math.min(38, width * 0.068)) }]}>
+          <Text accessibilityRole="header" style={[styles.title, { fontSize: titleSize, lineHeight: titleSize * 1.05 }]}>
             {t('title')}
           </Text>
           <View style={styles.statRow}>
@@ -354,11 +359,13 @@ export function NotificationsScreen({ open }: SubRouteProps) {
           </View>
         </View>
 
-        <View style={[styles.heroArt, narrow && styles.heroArtNarrow]} pointerEvents="none">
+        <View style={[styles.heroArt, narrow ? styles.heroArtNarrow : {
+          width: Math.min(114, width * 0.24), height: Math.min(114, width * 0.25),
+        }]} pointerEvents="none">
           <View style={styles.heroRing} />
           <Image source={cutitWave} style={styles.heroMascot} resizeMode="contain" accessible={false} />
           <View style={[styles.heroLetter, narrow && styles.heroLetterNarrow]}>
-            <MoreIcon id="letter-note-prop" width={narrow ? 34 : 46} height={narrow ? 28 : 38} />
+            <MoreIcon id="letter-note-prop" width={letterWidth} height={letterWidth * 0.82} />
           </View>
         </View>
       </View>
@@ -464,15 +471,13 @@ export function NotificationsScreen({ open }: SubRouteProps) {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: theme.colors.canvas },
-  content: { paddingHorizontal: 14, paddingTop: 14, paddingBottom: 24 },
+  content: { paddingHorizontal: 13, paddingTop: 14, paddingBottom: 24 },
   hero: {
     position: 'relative',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 10,
-    paddingHorizontal: 18,
-    paddingVertical: 16,
     marginBottom: 16,
     borderRadius: 20,
     borderWidth: 1,
@@ -486,8 +491,7 @@ const styles = StyleSheet.create({
   heroMain: { flex: 1, minWidth: 0, alignItems: 'flex-start', gap: 8 },
   title: {
     fontFamily: theme.fonts.display,
-    lineHeight: 34,
-    letterSpacing: -0.5,
+    letterSpacing: -0.52,
     color: '#fffdf4',
     includeFontPadding: false,
   },
@@ -550,7 +554,7 @@ const styles = StyleSheet.create({
     color: '#fffdf4',
     includeFontPadding: false,
   },
-  heroArt: { width: 98, height: 98, alignItems: 'center', justifyContent: 'flex-end', flexShrink: 0 },
+  heroArt: { alignItems: 'center', justifyContent: 'flex-end', flexShrink: 0 },
   heroArtNarrow: { width: 76, height: 80 },
   heroRing: {
     position: 'absolute',
@@ -565,10 +569,10 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(255,223,150,0.65)',
   },
   heroMascot: { width: '100%', height: '100%' },
-  heroLetter: { position: 'absolute', left: -4, bottom: 4, transform: [{ rotate: '-10deg' }] },
+  heroLetter: { position: 'absolute', left: -4, bottom: 6, transform: [{ rotate: '-10deg' }] },
   heroLetterNarrow: { left: -2, bottom: 2 },
   filtersWrap: { marginBottom: 14 },
-  filters: { gap: 8, paddingVertical: 2 },
+  filters: { gap: 8, paddingTop: 2, paddingBottom: 6 },
   chip: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -743,15 +747,16 @@ const styles = StyleSheet.create({
   stateCopy: {
     fontFamily: theme.fonts.body,
     fontSize: 14,
-    lineHeight: 20,
+    lineHeight: 21.7,
     color: theme.colors.inkMuted,
     textAlign: 'center',
-    maxWidth: 280,
+    maxWidth: 284,
+    includeFontPadding: false,
   },
   stateCta: {
     marginTop: 6,
     minHeight: 46,
-    paddingHorizontal: 20,
+    paddingHorizontal: 18,
     paddingVertical: 10,
     borderRadius: theme.radius.md,
     borderWidth: 1,
@@ -762,7 +767,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   stateCtaPressed: { transform: [{ translateY: 2 }], boxShadow: `0 1px 0 ${theme.colors.btnEdge}` },
-  stateCtaText: { fontFamily: theme.fonts.display, fontSize: 16, color: theme.colors.accentInk, includeFontPadding: false },
+  stateCtaText: { fontFamily: theme.fonts.display, fontSize: 17, color: theme.colors.accentInk, includeFontPadding: false },
   skel: {
     height: 88,
     borderRadius: 16,

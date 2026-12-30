@@ -19,8 +19,27 @@ async function transcribeWav(wav: ArrayBuffer, signal: AbortSignal): Promise<str
   const [{ request }, { TranscribeResponseSchema }] = await Promise.all([import('@vietlearning/api-client'), import('@vietlearning/contracts/api/endpoints')]);
   const form = new FormData();
   form.append('audio', new Blob([wav], { type: 'audio/wav' }), 'speech.wav');
-  if (learnerStore.getState().consents.voice === true) form.append('voiceConsent', String(VOICE_CONSENT_VERSION));
-  const r = await request('/v1/speech/transcribe', { body: form, schema: TranscribeResponseSchema, signal });
+  const consented = learnerStore.getState().consents.voice === true;
+  if (consented) {
+    // The local consent update is queued asynchronously. Do not label an upload
+    // v4 until the account's consent event has reached Gateway.
+    const { getSyncEngine } = await import('@vietlearning/state/sync');
+    if (!await getSyncEngine()?.flush()) {
+      throw Object.assign(new Error('voice consent sync failed'), { kind: 'offline', code: 'voice_consent_required' });
+    }
+    form.append('voiceConsent', String(VOICE_CONSENT_VERSION));
+  }
+  let r;
+  try {
+    r = await request('/v1/speech/transcribe', { body: form, schema: TranscribeResponseSchema, signal });
+  } catch (error) {
+    // A concurrent/background sync can race the first check. On the explicit
+    // consent denial only, flush once and retry the same recording once.
+    if (!consented || (error as { code?: string }).code !== 'voice_consent_required') throw error;
+    const { getSyncEngine } = await import('@vietlearning/state/sync');
+    if (!await getSyncEngine()?.flush()) throw error;
+    r = await request('/v1/speech/transcribe', { body: form, schema: TranscribeResponseSchema, signal });
+  }
   // Gateway cũ trả chữ mẫu: null là lỗi nguồn; chuỗi rỗng thật vẫn là không nghe thấy lời.
   return r.mock ? null : r.text.trim();
 }
