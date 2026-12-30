@@ -24,6 +24,7 @@ import { knowledgeMessages } from '../i18n/tools';
 import { speechLabMessages } from '../i18n/tools';
 import { useUiLanguage } from '../i18n';
 import { theme } from '../theme';
+import { tourTarget, useTourScroll } from '../shell/tourTargets';
 import { CuIcon } from '../ui/CuIcon';
 import {
   AGE_STEPS,
@@ -143,6 +144,7 @@ function ChoiceGroup<T extends string | number>({
 
 export function HonorificSubScreen({ onBack }: SubRouteProps) {
   const t = knowledgeMessages.useT();
+  const tourScroll = useTourScroll(['honorific-table', 'honorific-people', 'honorific-example']);
   const ts = speechLabMessages.useT();
   const lang = useUiLanguage();
   const reduceMotion = useReduceMotion();
@@ -221,6 +223,9 @@ export function HonorificSubScreen({ onBack }: SubRouteProps) {
   return (
     <>
       <ScrollView
+        ref={tourScroll.scrollRef}
+        onScroll={tourScroll.onScroll}
+        scrollEventThrottle={32}
         testID="honorific-scroll"
         style={styles.scroll}
         contentContainerStyle={styles.content}
@@ -241,6 +246,7 @@ export function HonorificSubScreen({ onBack }: SubRouteProps) {
             onPress={onBack}
           />
           <Pressable
+            ref={tourTarget('honorific-table')}
             testID="honorific-open-drawer"
             accessibilityRole="button"
             onPress={() => setDrawerOpen(true)}
@@ -268,7 +274,7 @@ export function HonorificSubScreen({ onBack }: SubRouteProps) {
             </View>
           </View>
 
-          <View accessibilityLabel={t('whoLabel')} style={styles.peopleTabs}>
+          <View ref={tourTarget('honorific-people')} collapsable={false} accessibilityLabel={t('whoLabel')} style={styles.peopleTabs}>
             {WHO.map(w => {
               const active = activeWho?.id === w.id;
               return (
@@ -292,6 +298,8 @@ export function HonorificSubScreen({ onBack }: SubRouteProps) {
           </View>
 
           <View
+            ref={tourTarget('honorific-example')}
+            collapsable={false}
             accessibilityLiveRegion="polite"
             style={styles.lookupNote}
           >
