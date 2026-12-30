@@ -1,0 +1,38 @@
+# Nhắc khi hai PR cùng sửa một tệp: so tệp PR hiện tại với mọi PR đang mở,
+# ghi tóm tắt vào GITHUB_STEP_SUMMARY và tự cập nhật MỘT bình luận trên PR.
+# Chỉ cảnh báo: lỗi API / token chỉ đọc / PR từ fork đều không làm đỏ CI.
+# Chỉ dùng pull_request (không dùng pull_request_target) để token luôn là quyền hạn chế.
+name: Nhắc trùng tệp PR
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  # Mỗi PR một nhóm; thao tác mới hủy lượt cũ để tránh ghi bình luận chồng nhau
+  group: nhac-trung-tep-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  overlap:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      # Token truyền qua env, không nhúng vào lệnh run; dữ liệu PR đọc từ GITHUB_EVENT_PATH.
+      - name: Nhắc PR cùng sửa tệp
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: node tools/pr-overlap/main.mjs

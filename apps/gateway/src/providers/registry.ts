@@ -2,6 +2,7 @@ import type { GatewayConfig } from '../config.js';
 import { CircuitBreaker, FallbackLlmProvider, FallbackSttProvider, type ChainLog, type ChainOptions } from './chain.js';
 import { GeminiProvider, type LlmProvider } from './llm.js';
 import { OpenAiCompatLlmProvider, OpenAiCompatSttClient, type JsonMode } from './openaiCompat.js';
+import { GeminiTranscribeProvider } from './geminiTranscribe.js';
 import { createSttProvider, type SttProvider } from './stt.js';
 
 /**
@@ -75,10 +76,16 @@ function resolveEndpoint(provider: string, env: Record<string, string>): Endpoin
   return { baseUrl, apiKey, jsonMode };
 }
 
+/** Gemma 4 trên Workers AI mặc định suy nghĩ trước khi trả lời: đo 23/12/2026 mất 6,7–11,1 giây, tắt đi còn 1,2–1,8 giây */
+const extraBody = (e: ChainEntry): Record<string, unknown> | undefined =>
+  e.provider === 'cloudflare' && e.model && /gemma-4/i.test(e.model) ? { chat_template_kwargs: { enable_thinking: false } } : undefined;
+
 export interface AiProviders {
   llm: LlmProvider | null;
   vision: LlmProvider | null;
   stt: SttProvider | null;
+  /** Chuỗi STT thứ hai cho app đã đồng ý phiên bản 4 (STT_CHAIN_CONSENT4); null khi không đặt. Dùng chung ngắt mạch với stt. */
+  sttConsent4: SttProvider | null;
   breaker: CircuitBreaker;
   /** Chuỗi riêng cho nhập nội dung qua AI (Task 15): cùng nguồn LLM_CHAIN, ngân sách dài và ngắt mạch riêng; null khi tắt */
   contentImport: LlmProvider | null;
@@ -150,7 +157,7 @@ export function createAiProviders(config: GatewayConfig, deps: RegistryDeps = {}
       sources.push({
         id: e.id,
         provider: new OpenAiCompatLlmProvider(
-          { name: e.id, baseUrl: ep.baseUrl, apiKey: ep.apiKey, model: e.model, timeoutMs, jsonMode: ep.jsonMode, vision: capability === 'vision' },
+          { name: e.id, baseUrl: ep.baseUrl, apiKey: ep.apiKey, model: e.model, timeoutMs, jsonMode: ep.jsonMode, vision: capability === 'vision', extraBody: extraBody(e) },
           deps.fetchImpl
         )
       });
@@ -160,8 +167,18 @@ export function createAiProviders(config: GatewayConfig, deps: RegistryDeps = {}
 
   const buildStt = (spec: string | undefined): SttProvider | null => {
     const sources: { id: string; provider: SttProvider }[] = [];
+    const languageCode = config.STT_LANGUAGE === 'vi' ? 'vi-VN' : config.STT_LANGUAGE;
     for (const e of parseChain(spec)) {
       if (e.provider === 'gemini') {
+        if (e.model && /transcribe/i.test(e.model)) {
+          if (!config.GEMINI_API_KEY) {
+            skip('stt', e, 'thiếu GEMINI_API_KEY');
+            continue;
+          }
+          const p = new GeminiTranscribeProvider(config.GEMINI_API_KEY, e.model, languageCode, config.LLM_TIMEOUT_MS, deps.fetchImpl);
+          sources.push({ id: `gemini-stt:${e.model}`, provider: p });
+          continue;
+        }
         const g = gemini(e);
         if (!g) skip('stt', e, 'thiếu GEMINI_API_KEY');
         else {
@@ -191,6 +208,7 @@ export function createAiProviders(config: GatewayConfig, deps: RegistryDeps = {}
     llm: buildLlm('llm', config.LLM_CHAIN ?? defaultSpec(config)),
     vision: buildLlm('vision', config.VISION_CHAIN ?? defaultVisionSpec(config)),
     stt: buildStt(config.STT_CHAIN ?? defaultSpec(config)),
+    sttConsent4: config.STT_CHAIN_CONSENT4 ? buildStt(config.STT_CHAIN_CONSENT4) : null,
     breaker,
     contentImport: config.CONTENT_AI_IMPORT_ENABLED
       ? buildLlm('content-import', config.LLM_CHAIN ?? defaultSpec(config), config.CONTENT_AI_IMPORT_TIMEOUT_MS, {

@@ -1,6 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { defineMessages, learnerStore, useLearner } from '@vietlearning/state';
+import { AI_PROVIDERS_VERSION, defineMessages, learnerStore, useLearner } from '@vietlearning/state';
 import { CU_CAST, CuFrame, CuIcon } from '@vietlearning/ui/cu';
 import '@vietlearning/ui/cu-chat.css';
 import { AiConsentDialog, aiConsentKey } from './AiConsentDialog';
@@ -8,7 +8,8 @@ import { ChatHeader, useTutorCall } from './ChatHeader';
 import { Composer } from './Composer';
 import type { ConversationRow } from './HistorySheet';
 import { MessageBubble } from './MessageBubble';
-import { useChatSession, type ChatMessage, type ChatPersistence } from './useChatSession';
+import { useChatSession, type ChatMessage } from './useChatSession';
+import { createChatPersistence, type ChatPersistence } from './persistence';
 import { useFollowReply } from './useFollowReply';
 import { useT } from '../i18n';
 
@@ -77,7 +78,7 @@ export function ChatScreen({ photoStudy }: { photoStudy?: PhotoStudy } = {}) {
         scenarioId: c.scenarioId,
         summary: c.summary,
         turnsSince: c.userTurnsSinceSummary,
-        messages: saved.map((m) => ({ id: m.id, role: m.role, kind: m.kind, text: m.text, status: m.status }))
+        messages: saved.map((m) => ({ id: m.id, role: m.role, kind: m.kind, text: m.text, status: m.status, uiAction: m.uiAction, blocks: m.blocks }))
       });
     })().catch(() => !off && setOpened(blank()));
     return () => {
@@ -114,28 +115,33 @@ function ChatSession({ opened, mod, onNavigate, onNewChat, photoStudy }: { photo
 
   // Cuộc được tạo ở tin đầu tiên (không để lại cuộc rỗng khi người học chỉ mở màn rồi thoát)
   const convId = useRef(opened.conversationId);
+  const creating = useRef<Promise<string>>();
   const persistence = useMemo<ChatPersistence | undefined>(() => {
     if (!mod) return undefined;
-    const ensure = async () => (convId.current ??= (await mod.createConversation({ scenarioId: opened.scenarioId })).id);
-    return {
-      appendMessage: async (m) => mod.appendMessage({ ...m, conversationId: await ensure() }),
-      setSummary: async (s) => mod.setSummary(await ensure(), s)
+    const ensure = async () => {
+      if (convId.current) return convId.current;
+      return (creating.current ??= mod.createConversation({ scenarioId: opened.scenarioId })
+        .then((c) => (convId.current = c.id)).finally(() => { creating.current = undefined; }));
     };
+    return createChatPersistence({
+      appendMessage: async (m) => mod.appendMessage({ ...m, conversationId: await ensure() }),
+      promoteFailedUser: async (id) => mod.promoteFailedUser(await ensure(), id),
+      setSummary: async (s) => mod.setSummary(await ensure(), s)
+    }, opened.messages);
   }, [mod, opened.scenarioId]);
 
-  const session = useChatSession({ scenarioId: opened.scenarioId, initialMessages: opened.messages, initialSummary: opened.summary, initialTurnsSinceSummary: opened.turnsSince, store: persistence });
-  const { messages, busy, remaining, isMock, send, resend, cancel } = session;
+  const session = useChatSession({ scenarioId: opened.scenarioId, initialMessages: opened.messages, initialSummary: opened.summary, initialTurnsSinceSummary: opened.turnsSince, store: persistence, interactive: true });
+  const { messages, busy, remaining, send, resend, cancel } = session;
 
   // --- hộp đồng ý AI ---
-  const version = mod?.AI_PROVIDERS_VERSION ?? 2;
   const [consentAsk, setConsentAsk] = useState<{ wants: 'voice' | 'camera'; resolve: (ok: boolean) => void } | null>(null);
   const ensureConsent = useCallback(
     (cap: 'voice' | 'camera') => {
       const c = learnerStore.getState().consents;
-      if (c[aiConsentKey(version)] && c[cap]) return Promise.resolve(true);
+      if (c[aiConsentKey(AI_PROVIDERS_VERSION)] && c[cap]) return Promise.resolve(true);
       return new Promise<boolean>((resolve) => setConsentAsk({ wants: cap, resolve }));
     },
-    [version]
+    []
   );
 
   const photoButton = useRef<HTMLButtonElement>(null);
@@ -156,7 +162,7 @@ function ChatSession({ opened, mod, onNavigate, onNewChat, photoStudy }: { photo
     onNewChat();
   };
 
-  const { tail, followOnSend } = useFollowReply(messages, true);
+  const { tail, follow, followOnSend } = useFollowReply(messages, true);
   // Thông báo câu trả lời MỘT lần khi xong, cả khi người học đang đọc tin trước.
   const lastDoneId = useRef<string | null>(null);
   const [announce, setAnnounce] = useState('');
@@ -172,11 +178,6 @@ function ChatSession({ opened, mod, onNavigate, onNewChat, photoStudy }: { photo
     <>
       <CuFrame fill zone="story" eyebrow={t('chatEyebrow')} title={t('chatHero', { name: tutorName })} folio={{ prop: 'letter-note', label: t('chatFolio') }}>
         <section className="card chat-card" aria-label={tutorName}>
-          {isMock && (
-            <p role="status" data-testid="mock-banner" className="chat-note" style={{ margin: 0 }}>
-              {t('mockBanner')}
-            </p>
-          )}
           <ChatHeader remaining={remaining} tutorName={tutorName} avatar={avatar} onHistory={openHistory} ensureConsent={ensureConsent} />
           <div role="log" aria-label={t('log')} tabIndex={0} className="chat-log">
             <div className="chat-shortcuts" role="group" aria-label={shortcut('label')}>
@@ -224,7 +225,7 @@ function ChatSession({ opened, mod, onNavigate, onNewChat, photoStudy }: { photo
               </>
             )}
             {messages.map((m) => (
-              <MessageBubble key={m.id} message={m} tutorName={tutorName} avatar={avatar} onResend={(id) => { followOnSend(); void resend(id); }} />
+              <MessageBubble key={m.id} message={m} chat={m.blocks?.length ? { messages, locked: busy || remaining?.turns === 0, shown: follow, send: (text, o) => { followOnSend(); void send(text, o); } } : undefined} tutorName={tutorName} avatar={avatar} onResend={(id) => { followOnSend(); void resend(id); }} />
             ))}
             <div ref={tail} />
           </div>
@@ -258,7 +259,7 @@ function ChatSession({ opened, mod, onNavigate, onNewChat, photoStudy }: { photo
       </Suspense>}
       {consentAsk && (
         <AiConsentDialog
-          version={version}
+          version={AI_PROVIDERS_VERSION}
           wants={consentAsk.wants}
           onDone={(r) => {
             const ok = r.confirmed && (consentAsk.wants === 'voice' ? r.voice : r.camera);

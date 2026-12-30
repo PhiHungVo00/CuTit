@@ -31,7 +31,7 @@ export default function BubbleIntro({ reminder, onClose }: { reminder: boolean; 
       const viewport = main.getBoundingClientRect();
       const callout = bubble.getBoundingClientRect();
       const sharesColumn = callout.left < viewport.right && callout.right > viewport.left;
-      const next = sharesColumn ? Math.max(0, Math.ceil(viewport.bottom + reserved - callout.top) + 8) : 0;
+      const next = sharesColumn ? Math.max(0, Math.ceil(viewport.bottom - callout.top) + 8) : 0;
       if (next !== reserved) {
         reserved = next;
         main.style.setProperty('--bubble-space', `${reserved}px`);

@@ -4,20 +4,15 @@
  * Mọi thân gửi đi và phản hồi nhận về đều qua Zod của `@vietlearning/contracts/api` (không tự định nghĩa lại).
  * Không giữ khóa bí mật nào.
  */
-import type { ZodTypeAny, z } from 'zod';
+import type { ZodType, z } from 'zod';
+import { AgeDeclareRequestSchema, AgeDeclareResponseSchema, type AgeDeclareResponse } from '@vietlearning/contracts/api/account';
 import {
-  AgeDeclareRequestSchema,
-  AgeDeclareResponseSchema,
   AttachmentUploadResponseSchema,
   AttachmentUrlResponseSchema,
   CHAT_LIMITS,
   ConversationIdParamsSchema,
   ConversationListSchema,
   ConversationSchema,
-  FriendRequestCreateSchema,
-  FriendRequestListSchema,
-  FriendQuestSchema,
-  FriendsResponseSchema,
   GroupCreateSchema,
   GroupLeaveRequestSchema,
   GroupMemberChangeSchema,
@@ -38,26 +33,33 @@ import {
   SocialMeSchema,
   SocialSettingsSchema,
   SocialSettingsUpdateSchema,
-  CallStartSchema,
-  CallStartResponseSchema,
-  CallJoinResponseSchema,
-  CallStatsSchema,
-  IceServersResponseSchema,
-  type AgeDeclareResponse,
-  type CallStart,
   type Conversation,
   type MessagePage,
   type PushToken,
   type ReportCreate,
   type SendMessageRequest,
   type SocialSettings
-} from '@vietlearning/contracts/api';
+} from '@vietlearning/contracts/api/chat-social';
+import {
+  CallStartSchema,
+  CallStartResponseSchema,
+  CallJoinResponseSchema,
+  CallStatsSchema,
+  IceServersResponseSchema,
+  type CallStart
+} from '@vietlearning/contracts/api/calls';
+import {
+  FriendRequestCreateSchema,
+  FriendRequestListSchema,
+  FriendQuestSchema,
+  FriendsResponseSchema
+} from '@vietlearning/contracts/api/friends';
 import { GatewayRequestError, request, send, type RequestTokenProvider } from '../index.js';
 
 export type SendMessageResponse = z.infer<typeof SendMessageResponseSchema>;
 
 /** Thân gửi đi sai contract => lỗi `invalid-request` NGAY (không gọi mạng); không phản chiếu giá trị đã nhập */
-function check<S extends ZodTypeAny>(schema: S, value: unknown, what: string): z.infer<S> {
+function check<S extends ZodType>(schema: S, value: unknown, what: string): z.infer<S> {
   const parsed = schema.safeParse(value);
   if (!parsed.success) throw new GatewayRequestError('invalid-request', `${what} không hợp lệ`);
   return parsed.data;
@@ -76,7 +78,7 @@ function createSocialRestRaw(getOutboxToken?: RequestTokenProvider) {
   const act = async (path: string, method: 'POST' | 'PUT' | 'DELETE', body?: unknown, signal?: AbortSignal): Promise<void> => {
     await send(path, method, body, signal);
   };
-  const json = <S extends ZodTypeAny>(path: string, method: 'GET' | 'POST' | 'PUT' | 'DELETE', schema: S, body?: unknown, signal?: AbortSignal, getToken?: RequestTokenProvider): Promise<z.infer<S>> =>
+  const json = <S extends ZodType>(path: string, method: 'GET' | 'POST' | 'PUT' | 'DELETE', schema: S, body?: unknown, signal?: AbortSignal, getToken?: RequestTokenProvider): Promise<z.infer<S>> =>
     request(path, { method, body, schema, signal, getToken });
 
   return {

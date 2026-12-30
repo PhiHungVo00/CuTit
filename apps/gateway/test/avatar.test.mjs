@@ -4,6 +4,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { boot, befriend, member } from './social-helpers.mjs';
+import { issueTokens } from '../dist/services/auth/tokens.js';
 
 /** Ảnh đại diện: chỉ JPEG/WebP theo nội dung, ≤ 40 KB, chỉ chính chủ và bạn bè xem được, xóa theo yêu cầu */
 let ctx;
@@ -86,10 +87,11 @@ for (const by of ['quan hệ', 'tài khoản']) {
     assert.equal(hidden.body, missing.body);
     assert.equal(hidden.headers['cache-control'], missing.headers['cache-control']);
 
-    const recovery = ctx.app.jwt.sign({ sub: owner.userId, typ: 'access' }, { expiresIn: 900 });
-    const restored = await ctx.call({ headers: { authorization: `Bearer ${recovery}` } }, 'POST', '/v1/me/restore');
+    const { accessToken } = await issueTokens(ctx.app, await ctx.db(), owner.userId);
+    const recovery = { headers: { authorization: `Bearer ${accessToken}` } };
+    const restored = await ctx.call(recovery, 'POST', '/v1/me/restore');
     assert.equal(restored.statusCode, 200, restored.body);
-    assert.deepEqual((await get(owner, owner.userId)).rawPayload, JPEG);
+    assert.deepEqual((await get(recovery, owner.userId)).rawPayload, JPEG);
     assert.deepEqual((await read()).rawPayload, JPEG);
   });
 }

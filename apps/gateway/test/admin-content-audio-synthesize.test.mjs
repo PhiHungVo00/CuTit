@@ -4,7 +4,9 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { eq } from 'drizzle-orm';
+import { BUNDLED, speakableTexts } from '@vietlearning/content';
 import { schema } from '../dist/db/client.js';
+import { buildAudioMap } from '../dist/services/content/audioPacks.js';
 import { seedFromBundled } from '../dist/services/content/seed.js';
 import { bearer, enrollFully, grant, makeAdminApp, registerUser } from './admin-helpers.mjs';
 
@@ -81,14 +83,11 @@ test('Tạo âm thanh: yêu cầu chưa xác thực chịu trần IP chung của
 });
 
 test('Tạo âm thanh: gọi TTS của Gateway, lưu bản chờ duyệt nguồn worker, có nhật ký', async (t) => {
+  // (phần dưới giữ nguyên; thêm ca riêng cho nguồn local mặc định ở cuối tệp)
   const tts = fakeTts();
   const { db, editor, support, reviewer, call } = await context(t, tts);
   assert.equal((await call(support, '/audio/synthesize', { text: 'Tôi ăn cơm', dialect: 'south' })).statusCode, 403);
   assert.equal((await call(editor, '/audio/synthesize', { text: '', dialect: 'south' })).statusCode, 400);
-  const intro = await call(editor, '/audio/synthesize', { text: 'cá', dialect: 'south' });
-  assert.equal(intro.statusCode, 422);
-  assert.equal(intro.json().error, 'intro_dialect');
-
   const res = await call(editor, '/audio/synthesize', { text: 'Tôi ăn cơm'.normalize('NFD'), dialect: 'south' });
   assert.equal(res.statusCode, 201, res.body);
   const entry = res.json();
@@ -99,6 +98,18 @@ test('Tạo âm thanh: gọi TTS của Gateway, lưu bản chờ duyệt nguồn
   assert.deepEqual(tts.calls, [{ text: 'Tôi ăn cơm', dialect: 'south' }]);
   const [audit] = await db.select().from(schema.adminAuditLog).where(eq(schema.adminAuditLog.action, 'content.audio_synthesize'));
   assert.equal(audit.targetId, entry.id);
+
+  for (const dialect of ['central', 'south']) {
+    const intro = await call(editor, '/audio/synthesize', { text: 'bò', dialect });
+    assert.equal(intro.statusCode, 201, intro.body);
+    assert.equal(intro.json().needsHuman, true);
+    assert.deepEqual(tts.calls.at(-1), { text: 'bò', dialect });
+    const approved = await call(reviewer, `/audio/${intro.json().id}/approve`);
+    assert.equal(approved.statusCode, 200, approved.body);
+    const packs = await db.transaction((tx) => buildAudioMap(tx, BUNDLED));
+    assert.equal(packs[`u0a-${dialect}`]?.['bò'], intro.json().key);
+    assert.equal(packs['u0a-north']?.['bò'], undefined);
+  }
 
   // tiếng một âm tiết và miền Trung luôn cần người nghe (luật D9)
   assert.equal((await call(editor, '/audio/synthesize', { text: 'cá', dialect: 'north' })).json().needsHuman, true);
@@ -111,6 +122,27 @@ test('Tạo âm thanh: gọi TTS của Gateway, lưu bản chờ duyệt nguồn
   const self = await call(reviewer, `/audio/${own.id}/approve`);
   assert.equal(self.statusCode, 403, self.body);
   assert.deepEqual(await db.select().from(schema.contentJobs), []);
+});
+
+test('Gói âm thanh miền Trung dùng bản Bắc đã duyệt khi thiếu bản Trung ở unit Nhập môn', async (t) => {
+  const { db, editor, reviewer, call } = await context(t, fakeTts());
+  const introText = 'bò';
+  const regularText = speakableTexts('u1', 'central')[0];
+  assert.ok(regularText);
+
+  const northKeys = new Map();
+  for (const text of [introText, regularText]) {
+    const created = await call(editor, '/audio/synthesize', { text, dialect: 'north' });
+    assert.equal(created.statusCode, 201, created.body);
+    const { id, key } = created.json();
+    const approved = await call(reviewer, `/audio/${id}/approve`);
+    assert.equal(approved.statusCode, 200, approved.body);
+    northKeys.set(text, key);
+  }
+
+  const packs = await db.transaction((tx) => buildAudioMap(tx, BUNDLED));
+  assert.equal(packs['u0a-central']?.[introText], northKeys.get(introText));
+  assert.equal(packs['u1-central']?.[regularText], undefined);
 });
 
 test('Tạo âm thanh: chưa bật TTS => 503 tts_disabled; âm thanh quá dài => 422', async (t) => {
@@ -126,7 +158,7 @@ test('Tạo âm thanh: chưa bật TTS => 503 tts_disabled; âm thanh quá dài 
   assert.equal(tooLong.statusCode, 422, tooLong.body);
 });
 
-test('mặc định máy chủ: có khóa Gemini thì bật Tạo âm thanh và nhập AI, TTS của người học vẫn tắt; tắt được bằng cấu hình', async () => {
+test('mặc định máy chủ: không khóa Gemini thì Tạo âm thanh tắt; có khóa thì Gemini; TTS người học vẫn tắt; tắt được bằng cấu hình', async () => {
   const { loadConfig } = await import('../dist/config.js');
   const { createContentTtsProvider, createTtsProvider } = await import('../dist/providers/tts.js');
   const key = 'AIza' + 'x'.repeat(35);
@@ -134,6 +166,7 @@ test('mặc định máy chủ: có khóa Gemini thì bật Tạo âm thanh và 
   assert.equal(none.CONTENT_TTS_PROVIDER, 'none');
   assert.equal(none.CONTENT_AI_IMPORT_ENABLED, false);
   assert.equal(createContentTtsProvider(none), null);
+  assert.equal(createTtsProvider(none), null, 'TTS của người học vẫn tắt mặc định');
 
   const on = loadConfig({ NODE_ENV: 'test', GEMINI_API_KEY: key });
   assert.equal(on.CONTENT_TTS_PROVIDER, 'gemini');
@@ -145,4 +178,17 @@ test('mặc định máy chủ: có khóa Gemini thì bật Tạo âm thanh và 
   assert.equal(createContentTtsProvider(off), null);
   assert.equal(off.CONTENT_AI_IMPORT_ENABLED, false);
   assert.equal(loadConfig({ NODE_ENV: 'test', LLM_CHAIN: 'groq' }).CONTENT_AI_IMPORT_ENABLED, true);
+});
+
+test('Tạo âm thanh với CONTENT_TTS_PROVIDER=local gọi VieNeu trên máy; máy chủ đọc chưa chạy => 502 tts_unavailable kèm chỉ dẫn', async (t) => {
+  const ctx = await makeAdminApp({ CONTENT_TTS_PROVIDER: 'local', TTS_BASE_URL: 'http://127.0.0.1:9/v1' });
+  t.after(() => ctx.close());
+  await seedFromBundled(await ctx.db());
+  await registerUser(ctx, 'soan.local');
+  await grant(ctx, 'soan.local', 'editor');
+  const headers = bearer((await enrollFully(ctx, 'soan.local')).accessToken);
+  const res = await ctx.app.inject({ method: 'POST', url: '/admin/v1/content/audio/synthesize', headers, payload: { text: 'Tôi ăn cơm', dialect: 'north' } });
+  assert.equal(res.statusCode, 502, res.body);
+  assert.equal(res.json().error, 'tts_unavailable');
+  assert.match(res.json().message ?? '', /Không kết nối được dịch vụ đọc/);
 });

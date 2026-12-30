@@ -6,6 +6,11 @@ import {
   AppVersionResponseSchema,
   AppVersionsConfigSchema,
   AppUpdateRequiredErrorSchema,
+  GatewayAppChannelSchema,
+  GatewayAppVersionQuerySchema,
+  GatewayAppVersionResponseSchema,
+  GatewayAppUpdateRequiredErrorSchema,
+  GatewayAppVersionsConfigSchema,
   APP_BUILD_HEADER,
   APP_CHANNEL_HEADER
 } from '../dist/api/index.js';
@@ -110,4 +115,22 @@ test('Config: minBuildEnforceAt — "ngày mai" và thiếu offset bị từ ch�
 test('Config: thiếu minBuildEnforceAt (undefined) bị từ chối — phải ghi rõ null', () => {
   const { minBuildEnforceAt, ...rest } = channelCfg();
   assert.equal(AppVersionsConfigSchema.safeParse(config({ web: rest })).success, false);
+});
+
+test('Gateway schema hỗ trợ kênh rn, giữ nguyên AppChannelSchema cho web/admin', () => {
+  assert.deepEqual(GatewayAppChannelSchema.options, ['web', 'play', 'apk', 'rn']);
+  assert.deepEqual(AppChannelSchema.options, ['web', 'play', 'apk']);
+  assert.equal(GatewayAppVersionQuerySchema.parse({ channel: 'rn', build: '7' }).build, 7);
+  assert.equal(GatewayAppVersionResponseSchema.safeParse(response({ channel: 'rn' })).success, true);
+  assert.equal(GatewayAppUpdateRequiredErrorSchema.safeParse({ error: 'app_update_required', minBuild: 5, channel: 'rn' }).success, true);
+  // Tệp cũ không có rn vẫn hợp lệ
+  assert.equal(GatewayAppVersionsConfigSchema.safeParse(config()).success, true);
+  // Có rn kèm downloadUrl + apkFile hợp lệ
+  const rn = channelCfg({
+    downloadUrl: 'https://example.com/rn',
+    apkFile: { url: 'https://example.com/rn.apk', sha256: SHA, sizeBytes: 99 }
+  });
+  assert.equal(GatewayAppVersionsConfigSchema.safeParse(config({ rn })).success, true);
+  // web/play vẫn không được có apkFile/downloadUrl
+  assert.equal(GatewayAppVersionsConfigSchema.safeParse(config({ web: channelCfg({ downloadUrl: 'https://example.com/x' }) })).success, false);
 });

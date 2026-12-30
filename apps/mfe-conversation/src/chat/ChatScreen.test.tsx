@@ -1,27 +1,30 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { learnerStore } from '@vietlearning/state';
 
 const sendTurn = vi.hoisted(() => vi.fn());
 const hist = vi.hoisted(() => ({
-  AI_PROVIDERS_VERSION: 2,
   listConversations: vi.fn(),
   recentMessages: vi.fn(),
   createConversation: vi.fn(),
   appendMessage: vi.fn(),
+  promoteFailedUser: vi.fn(),
   setSummary: vi.fn(),
   deleteConversation: vi.fn(),
   deleteAll: vi.fn()
 }));
 vi.mock('@vietlearning/shared/audio', () => ({ playSfx: vi.fn() }));
-vi.mock('@vietlearning/native', () => ({ canOpenAppSettings: () => false, openAppSettings: vi.fn(), capturePhoto: vi.fn(), getDeviceSpeech: () => ({ speak: vi.fn() }) }));
+vi.mock('@vietlearning/native', () => ({ canOpenAppSettings: () => false, openAppSettings: vi.fn(), capturePhoto: vi.fn(), getDeviceSpeech: () => ({ speak: vi.fn().mockResolvedValue(undefined), stop: vi.fn().mockResolvedValue(undefined) }) }));
 vi.mock('@vietlearning/state/chat-history', () => hist);
 vi.mock('./chatClient', async (orig) => ({ ...(await orig<typeof import('./chatClient')>()), sendTurn, summarizeConversation: vi.fn() }));
 
 import { ChatScreen } from './ChatScreen';
+import { CallScreen } from '../call/CallScreen';
 
 const show = (url = '/hoi-thoai') => render(<MemoryRouter initialEntries={[url]}><ChatScreen /></MemoryRouter>);
+const aiDialog = { name: 'Cu Tít dùng dịch vụ AI nào?' };
+const agree = (dialog: HTMLElement) => fireEvent.click(within(dialog).getByRole('button', { name: 'Đã hiểu, tiếp tục' }));
 
 beforeEach(() => {
   sendTurn.mockReset();
@@ -66,12 +69,24 @@ describe('ChatScreen', () => {
     expect(hist.createConversation).not.toHaveBeenCalled();
   });
 
-  it('chế độ giả lập (mock:true) ⇒ dải cố định trên đầu chat', async () => {
-    sendTurn.mockResolvedValue({ reply: 'câu mẫu', completedTasks: [], newWords: [], mock: true });
+  it('Gateway cũ mock:true ⇒ giữ lời người học, báo lỗi và gửi lại được khi AI thật trở lại', async () => {
+    hist.appendMessage.mockResolvedValueOnce({ id: 'saved-1' });
+    hist.promoteFailedUser.mockResolvedValueOnce(true);
+    sendTurn.mockResolvedValueOnce({ reply: 'câu mẫu', completedTasks: [], newWords: [], mock: true })
+      .mockResolvedValueOnce({ reply: 'Chào bạn thật!', completedTasks: [], newWords: [], mock: false });
     show();
-    fireEvent.change(await screen.findByLabelText('Tin nhắn'), { target: { value: 'a' } });
+    fireEvent.change(await screen.findByLabelText('Tin nhắn'), { target: { value: 'Lời của tôi' } });
     fireEvent.click(screen.getByRole('button', { name: 'Gửi' }));
-    expect((await screen.findByTestId('mock-banner')).textContent).toContain('giả lập');
+    expect((await screen.findByRole('alert')).textContent).toContain('Có lỗi xảy ra. Vui lòng thử lại.');
+    expect(screen.getByText('Lời của tôi')).toBeTruthy();
+    expect(screen.queryByText('câu mẫu')).toBeNull();
+    expect(screen.queryByTestId('mock-banner')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Gửi lại' }));
+    expect(await screen.findByText('Chào bạn thật!')).toBeTruthy();
+    expect(screen.getAllByText('Lời của tôi')).toHaveLength(1);
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(sendTurn.mock.calls[1][0].history).toEqual([]);
+    await waitFor(() => expect(hist.promoteFailedUser).toHaveBeenCalledWith('cNEW', 'saved-1'));
   });
 
   it('mở lịch sử ⇒ liệt kê cuộc; chưa đồng ý AI ⇒ gọi video hiện hộp đồng ý', async () => {
@@ -82,5 +97,65 @@ describe('ChatScreen', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Đóng' }));
     fireEvent.click(screen.getByRole('button', { name: 'Gọi video' }));
     expect(await screen.findByRole('dialog', { name: 'Cu Tít dùng dịch vụ AI nào?' })).toBeTruthy();
+  });
+
+  it.each([
+    { name: 'Chụp ảnh gửi Cu Tít', press: fireEvent.click },
+    { name: 'Giữ để nói', press: (button: HTMLElement) => {
+      fireEvent.pointerDown(button);
+      fireEvent.pointerUp(button);
+    } }
+  ])('$name ⇒ hỏi lại người đã đồng ý bản 2 đúng một lần', async ({ name, press }) => {
+    learnerStore.setState({ consents: { voice: true, camera: true, 'aiProviders.v2': true } });
+    show();
+    const button = await screen.findByRole('button', { name });
+
+    press(button);
+    agree(screen.getByRole('dialog', aiDialog));
+    expect(learnerStore.getState().consents['aiProviders.v3']).toBe(true);
+
+    press(button);
+    expect(screen.queryByRole('dialog', aiDialog)).toBeNull();
+  });
+
+  it('bấm gọi sau khi nâng bản đồng ý micro ⇒ chỉ hỏi một lần ngay trong chat', async () => {
+    learnerStore.setState({ consents: { 'aiProviders.v2': true } });
+    render(
+      <MemoryRouter initialEntries={['/hoi-thoai']}>
+        <Routes>
+          <Route path="/hoi-thoai" element={<ChatScreen />} />
+          <Route path="/goi-thoai" element={<CallScreen />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Gọi thường' }));
+    agree(screen.getByRole('dialog', aiDialog));
+    expect(learnerStore.getState().consents).toMatchObject({ voice: true, 'aiProviders.v3': true });
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Bắt đầu gọi' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(await screen.findByTestId('call-status')).toBeTruthy();
+  });
+
+  it('kho lịch sử không nạp được ⇒ vẫn hỏi và ghi đúng bản 3', async () => {
+    const loadFailure = vi.fn(() => {
+      throw new Error('Không nạp được kho lịch sử');
+    });
+    vi.doMock('@vietlearning/state/chat-history', loadFailure);
+    try {
+      learnerStore.setState({ consents: { voice: true, camera: true, 'aiProviders.v2': true } });
+      show();
+      const button = await screen.findByRole('button', { name: 'Chụp ảnh gửi Cu Tít' });
+      expect(loadFailure).toHaveBeenCalledTimes(1);
+      fireEvent.click(button);
+      agree(screen.getByRole('dialog', aiDialog));
+      expect(learnerStore.getState().consents['aiProviders.v3']).toBe(true);
+
+      fireEvent.click(button);
+      expect(screen.queryByRole('dialog', aiDialog)).toBeNull();
+    } finally {
+      vi.doUnmock('@vietlearning/state/chat-history');
+    }
   });
 });

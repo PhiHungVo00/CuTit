@@ -1,6 +1,4 @@
-import { deviceSettingsStore } from '@vietlearning/state';
 import type { SfxName } from '@vietlearning/shared/audio';
-import { bindMusicSettings } from '../theme/deviceBindings';
 import { isNativeApp } from '../native/platform';
 
 /**
@@ -11,13 +9,10 @@ import { isNativeApp } from '../native/platform';
 let ready: Promise<typeof import('@vietlearning/shared/audio')> | undefined;
 
 export function loadAudio(): Promise<typeof import('@vietlearning/shared/audio')> {
-  return (ready ??= (async () => {
-    const [audio, native] = await Promise.all([import('@vietlearning/shared/audio'), import('@vietlearning/native').catch(() => undefined)]);
-    // env = cầu nối native (chế độ chuông cho chuông cuộc gọi, app khác đang phát nhạc, audio focus)
-    audio.configureAudio(() => deviceSettingsStore.getState(), native?.getAudioEnv());
-    bindMusicSettings(deviceSettingsStore, audio.music);
-    return audio;
-  })());
+  return (ready ??= Promise.all([
+    import('./configureAudio'),
+    import('@vietlearning/native').catch(() => undefined)
+  ]).then(([{ configureAudio }, native]) => configureAudio(native?.getAudioEnv())));
 }
 
 function unlockLazy(): void {

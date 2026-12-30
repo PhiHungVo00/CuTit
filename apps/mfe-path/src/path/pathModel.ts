@@ -3,7 +3,7 @@
  * mọi bài đều mở; “Học tiếp” bỏ qua chủ đề đã vượt, nhưng bỏ qua khác với đã làm bài.
  */
 import { isIntroUnit, type Course, type Lesson, type ToneId, type Unit } from '@vietlearning/content';
-import { defaultVisible, type LessonFilter } from './visibility';
+import { defaultVisible, isInactive, type LessonFilter } from './visibility';
 
 export type LessonStatus = 'done' | 'skipped' | 'next' | 'open';
 type Done = Record<string, unknown>;
@@ -12,7 +12,8 @@ const isCleared = (unit: Unit, lessonId: string, done: Done, testedOut: Record<s
 
 export function introSkipped(course: Course, done: Done, testedOut: Record<string, string>, skipIntro: boolean): boolean {
   return skipIntro || course.units.some((unit) =>
-    !isIntroUnit(unit) && (Boolean(testedOut[unit.id]) || unit.lessons.some((lesson) => Boolean(done[lesson.id]))),
+    !isIntroUnit(unit) && !isInactive(unit)
+      && (Boolean(testedOut[unit.id]) || unit.lessons.some((lesson) => !isInactive(lesson) && Boolean(done[lesson.id]))),
   );
 }
 
@@ -59,7 +60,7 @@ export function weakestTone(stats: Record<string, { n: number; sum: number }>): 
 /** Ngưỡng đạt của bài kiểm tra vượt unit */
 export const TEST_OUT_PASS = 0.8;
 
-/** Kiểm tra vượt cấp tính trên trọn đề, không áp dụng cách bỏ qua câu nghe/nói của bài thường. */
+/** Kiểm tra vượt cấp: `expected` là số câu đã hiện (bỏ câu thuộc loại bài đã tắt trong Cài đặt); phải trả lời đủ và đúng ≥ 80%. */
 export function testOutResult(expected: number, outcome: { total: number; firstTryCorrect: number }) {
   const complete = expected > 0 && outcome.total === expected;
   const accuracy = expected > 0 ? outcome.firstTryCorrect / expected : 0;

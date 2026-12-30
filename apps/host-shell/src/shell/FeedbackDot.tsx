@@ -18,24 +18,29 @@ export const FEEDBACK_UNREAD_EVENT = 'becutit:feedback-unread';
 const LABEL = { vi: 'Có tin mới', en: 'New reply' } as const;
 
 export default function FeedbackDot() {
-  const [count, setCount] = useState(0);
+  const [hasUnread, setHasUnread] = useState(false);
   const lang = useUiLanguage();
   const { pathname } = useLocation();
   const [host, setHost] = useState<Element | null>(null);
   useEffect(() => {
-    let gotEvent = false;
-    const on = (e: Event) => ((gotEvent = true), setCount(Math.max(0, Math.floor(Number((e as CustomEvent<number>).detail) || 0))));
-    window.addEventListener(FEEDBACK_UNREAD_EVENT, on);
-    let alive = true;
+    // Kết quả lúc mở app hết hiệu lực khi đã nhận sự kiện mới hoặc khi component unmount.
+    let acceptInitialCount = true;
+    const onUnread = (event: Event) => {
+      acceptInitialCount = false;
+      setHasUnread(Number((event as CustomEvent<number>).detail) >= 1);
+    };
+    window.addEventListener(FEEDBACK_UNREAD_EVENT, onUnread);
     if (navigator.onLine) {
       unreadFeedbackCount().then(
-        (n) => alive && !gotEvent && setCount(n),
+        (count) => {
+          if (acceptInitialCount && count > 0) setHasUnread(true);
+        },
         () => undefined
       );
     }
     return () => {
-      alive = false;
-      window.removeEventListener(FEEDBACK_UNREAD_EVENT, on);
+      acceptInitialCount = false;
+      window.removeEventListener(FEEDBACK_UNREAD_EVENT, onUnread);
     };
   }, []);
 
@@ -47,13 +52,13 @@ export default function FeedbackDot() {
   return (
     <>
       {SOCIAL_ENTRY_ENABLED && /^\/ban-be\/?$/.test(pathname) && <ChatUnreadProbe />}
-      {host && count > 0 && createPortal(
-    <>
-      <span aria-hidden="true" style={{ position: 'absolute', top: 0, right: -3, width: 10, height: 10, borderRadius: '50%', background: '#C0553A' }} />
-      <span className="sr-only">{LABEL[lang]}</span>
-    </>,
-    host
-  )}
+      {host && hasUnread && createPortal(
+        <>
+          <span aria-hidden="true" style={{ position: 'absolute', top: 0, right: -3, width: 10, height: 10, borderRadius: '50%', background: '#C0553A' }} />
+          <span className="sr-only">{LABEL[lang]}</span>
+        </>,
+        host
+      )}
     </>
   );
 }

@@ -4,6 +4,7 @@ import { createSigner } from 'fast-jwt';
 import { loadConfig } from '../dist/config.js';
 import { buildApp } from '../dist/app.js';
 import { TTSCacheProxy, ttsCacheKey } from '../dist/cache/TTSCacheProxy.js';
+import { fixtureAiProvider, tutorFixtureReply } from './fixtures/ai.mjs';
 
 const SECRET = 'test-secret-that-is-at-least-32-characters-long';
 // Các test route AI ở đây không nói về xác thực: chạy ẩn danh (AUTH_REQUIRED=false); test xác thực bật lại
@@ -73,7 +74,7 @@ test('Validation: body rỗng bị 400 thay vì 200', async () => {
 });
 
 test('Contract: /chat/turn trả turnId dạng uuid', async () => {
-  const a = await app();
+  const a = await app({}, { llm: fixtureAiProvider(tutorFixtureReply('Chào bạn!')).provider, vision: null, stt: null });
   const res = await a.inject({
     method: 'POST',
     url: '/v1/chat/turn',

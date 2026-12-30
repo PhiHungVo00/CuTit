@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { installFakeMicStartHook } from './fake-mic';
-import { continueTeaching, VI } from './lesson-helpers';
+import { continueTeaching, solveLesson, VI } from './lesson-helpers';
 
 /** GĐ2 — nói lại câu (A3) và phòng tập thanh điệu. Chạy cả Pixel 7 và màn 320 px. */
 
@@ -50,8 +50,12 @@ async function fakeMic(page: Page) {
   });
 }
 
-/** Đi qua các câu trước bài “nói lại câu” (chọn đại / ghép đại / bỏ qua), dừng khi gặp nút đọc câu */
-async function goToSpeakItem(page: Page) {
+/**
+ * Đi qua các câu trước bài “nói lại câu” (chọn đại / ghép đại / bỏ qua câu nghe), dừng khi gặp nút đọc câu.
+ * Câu luyện thanh đứng trước: bấm “Không nói được” thì các câu nói còn lại trong lượt cũng để dành (như Duolingo),
+ * nên ghi âm thật bằng micro giả; `stopAtTone` thì dừng ngay ở câu luyện thanh.
+ */
+async function goToSpeakItem(page: Page, stopAtTone = false) {
   const section = page.locator('section[aria-labelledby="ct-ex-q"]');
   for (let guard = 0; guard < 20; guard++) {
     await expect(section.locator('#ct-ex-q')).toBeVisible();
@@ -60,7 +64,16 @@ async function goToSpeakItem(page: Page) {
     await expect(section.locator('[aria-busy="true"]')).toHaveCount(0);
     if (await continueTeaching(section, VI.teachNext)) continue;
     if (await section.getByRole('button', { name: 'Bắt đầu đọc câu' }).isVisible()) return section;
-    const skip = section.getByRole('button', { name: /Không (nghe|nói) được lúc này/ });
+    const toneMic = section.getByRole('button', { name: 'Bắt đầu ghi âm' });
+    if (await toneMic.isVisible()) {
+      if (stopAtTone) return section;
+      await toneMic.click();
+      await page.waitForTimeout(1200);
+      await section.getByRole('button', { name: 'Dừng ghi âm' }).click();
+      await section.getByRole('status').getByRole('button', { name: 'Tiếp →' }).click();
+      continue;
+    }
+    const skip = section.getByRole('button', { name: /Không nghe được lúc này/ });
     const bank = section.getByRole('group', { name: 'Các từ để ghép' });
     if (await skip.isVisible()) {
       await skip.click();
@@ -94,7 +107,7 @@ const crafted = {
 };
 
 test.describe('GĐ2 Nói lại câu (A3)', () => {
-  test('ghi âm câu → Gateway chấm (mock) → kết quả tô màu từng từ, thanh lệch, thử lại, tiếp', async ({ page }) => {
+  test('ghi âm câu → Gateway báo bận → thử lại, kết quả tô màu từng từ, thanh lệch, tiếp', async ({ page }) => {
     test.setTimeout(60_000);
     await fakeMic(page);
     await page.goto('/bai-hoc/u1l3');
@@ -106,14 +119,22 @@ test.describe('GĐ2 Nói lại câu (A3)', () => {
     await section.getByRole('button', { name: 'Bắt đầu đọc câu' }).click();
     await section.getByRole('button', { name: 'Đồng ý và ghi âm' }).click();
     await page.waitForTimeout(1500);
+    const unavailable = page.waitForResponse(response => response.url().includes('/v1/speech/assess') && response.request().method() === 'POST');
     await section.getByRole('button', { name: 'Dừng ghi âm' }).click();
-    // Gateway thật của e2e không có khóa AI => mock: không chấm chữ, câu không tính đúng/sai
-    const result = section.getByRole('status');
-    await expect(result).toContainText('chưa nối nhận dạng giọng nói', { timeout: 15_000 });
+    // Gateway thật của e2e tiêm tình huống nguồn bận A3, không trả kết quả mẫu.
+    const failed = await unavailable;
+    expect(failed.status()).toBe(503);
+    const errorBody = await failed.json();
+    expect(errorBody.error).toBe('llm_busy');
+    for (const field of ['score', 'mock', 'transcript', 'words']) expect(errorBody).not.toHaveProperty(field);
+    await expect(section.getByRole('alert')).toContainText('Chưa chấm được. Thử lại hoặc bỏ qua.', { timeout: 15_000 });
+    await expect(section.getByRole('list', { name: 'Kết quả từng từ' })).toHaveCount(0);
+    await expect(section.getByRole('button', { name: /Không nói được lúc này/ })).toBeEnabled();
+    await expect(section.getByRole('button', { name: 'Bắt đầu đọc câu' })).toBeEnabled();
 
     // Lần 2: Gateway (giả lập qua route) trả kết quả có đủ trạng thái
     await page.route('**/v1/speech/assess', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(crafted) }));
-    await section.getByRole('button', { name: 'Thử lại' }).click();
+    const result = section.getByRole('status');
     await section.getByRole('button', { name: 'Bắt đầu đọc câu' }).click();
     await page.waitForTimeout(1200);
     await section.getByRole('button', { name: 'Dừng ghi âm' }).click();
@@ -131,21 +152,26 @@ test.describe('GĐ2 Nói lại câu (A3)', () => {
     await expect(section.getByRole('button', { name: 'Bắt đầu đọc câu' })).toHaveCount(0);
   });
 
-  test('micro bị từ chối => báo lỗi, vẫn bỏ qua được (không kẹt bài)', async ({ page }) => {
+  test('micro bị từ chối => báo lỗi, bỏ qua được, câu nói còn lại để dành (không kẹt bài)', async ({ page }) => {
+    test.setTimeout(60_000);
     await page.addInitScript(() => {
-      localStorage.setItem('becutit.learner', JSON.stringify({ state: { consents: { voice: true } }, version: 2 }));
+      localStorage.setItem('becutit.learner', JSON.stringify({ state: { consents: { voice: true } }, version: 3 }));
       navigator.mediaDevices.getUserMedia = async () => {
         throw new DOMException('denied', 'NotAllowedError');
       };
     });
     await page.goto('/bai-hoc/u1l3');
-    const section = await goToSpeakItem(page);
-    await section.getByRole('button', { name: 'Bắt đầu đọc câu' }).click();
-    const consent = section.getByRole('button', { name: 'Đồng ý và ghi âm' });
-    if (await consent.isVisible({ timeout: 500 }).catch(() => false)) await consent.click();
+    // Câu nói đầu tiên của bài là câu luyện thanh: micro bị từ chối thì báo lỗi và bỏ qua được.
+    const section = await goToSpeakItem(page, true);
+    await section.getByRole('button', { name: 'Bắt đầu ghi âm' }).click();
     await expect(section.getByRole('alert')).toContainText('micro');
     await section.getByRole('button', { name: /Không nói được lúc này/ }).click();
+    // Như Duolingo: câu nói còn lại của lượt này để dành luôn, không bắt mở micro lần nữa; bài chưa tính xong.
     await expect(section.getByRole('button', { name: 'Bắt đầu đọc câu' })).toHaveCount(0);
+    // Làm hết bài: hàm giải bài gặp thẻ “còn câu nói chưa làm” thì tắt Bài nói trong Cài đặt học rồi quay lại.
+    await solveLesson(page, VI);
+    const speaking = await page.evaluate(() => JSON.parse(localStorage.getItem('becutit.device') ?? '{}').state?.speakingExercises);
+    expect(speaking, 'bài phải dừng ở thẻ còn câu nói chưa làm').toBe(false);
   });
 });
 

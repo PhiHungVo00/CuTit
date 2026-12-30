@@ -1,31 +1,22 @@
-import { readFile, realpath } from 'node:fs/promises';
-import { isAbsolute, join, relative, sep } from 'node:path';
-import { buffer } from 'node:stream/consumers';
+import { join } from 'node:path';
 import type { FastifyPluginAsync } from 'fastify';
-import type { BlobStore } from '../services/blob/BlobStore.js';
+import { z } from 'zod';
 import { FluentNameParamsSchema } from '@vietlearning/contracts/api';
+import type { DbProvider } from '../db/client.js';
 import { parseOr400 } from '../lib/validate.js';
-import { readFluent } from '../services/content/images.js';
+import type { BlobStore } from '../services/blob/BlobStore.js';
+import { IMAGE_FILE_RE as IMAGE_FILE, readFluent, readMediaFile } from '../services/content/images.js';
+import { publicMediaAllowed } from '../services/content/publicAssets.js';
+import { releasedMediaPack } from '../services/content/publish.js';
 import { WorkflowError } from '../services/content/workflow.js';
 
-const IMAGE_FILE = /^[a-f0-9]{64}\.(svg|webp)$/;
 const PACK_FILE = /^[\w-]{1,40}\.json$/;
-
-/** Tên đã được kiểm theo từng route. Chặn cả liên kết tệp hoặc thư mục trỏ ra ngoài kho. */
-async function readMedia(dir: string, name: string): Promise<Buffer | null> {
-  try {
-    const root = await realpath(dir);
-    const file = await realpath(join(root, name));
-    const fromRoot = relative(root, file);
-    if (fromRoot === '..' || fromRoot.startsWith(`..${sep}`) || isAbsolute(fromRoot)) return null;
-    return await readFile(file);
-  } catch {
-    return null;
-  }
-}
+const PackVersionQuerySchema = z.object({
+  v: z.string().regex(/^[1-9]\d*$/).transform(Number).pipe(z.number().int().min(1).max(2_147_483_647)).optional(),
+});
 
 /** Ảnh khóa học công khai cho thẻ <img> và trình tải gói ảnh theo unit. */
-export const mediaRoutes: FastifyPluginAsync<{ dir: string; blob: BlobStore }> = async (server, { dir, blob }) => {
+export const mediaRoutes: FastifyPluginAsync<{ dir: string; blob: BlobStore; db: DbProvider }> = async (server, { dir, blob, db }) => {
   server.get('/media/fluent/:fluentName', async (req, reply) => {
     const params = parseOr400(FluentNameParamsSchema, req.params, reply);
     if (!params) return reply;
@@ -45,8 +36,9 @@ export const mediaRoutes: FastifyPluginAsync<{ dir: string; blob: BlobStore }> =
   server.get<{ Params: { file: string } }>('/media/:file', async ({ params }, reply) => {
     const extension = IMAGE_FILE.exec(params.file)?.[1];
     if (!extension) return reply.status(404).send({ error: 'not_found' });
+    if (!(await publicMediaAllowed(await db.get(), dir, params.file))) return reply.status(404).send({ error: 'not_found' });
     const object = await blob.get(`content/media/${params.file}`);
-    const image = object?.stream ?? await readMedia(dir, params.file);
+    const image = object?.stream ?? await readMediaFile(dir, params.file);
     if (!image) return reply.status(404).send({ error: 'not_found' });
 
     if (extension === 'svg') reply.header('content-security-policy', "default-src 'none'; style-src 'unsafe-inline'");
@@ -58,16 +50,23 @@ export const mediaRoutes: FastifyPluginAsync<{ dir: string; blob: BlobStore }> =
       .send(image);
   });
 
-  server.get<{ Params: { file: string } }>('/media/packs/:file', async ({ params }, reply) => {
+  server.get<{ Params: { file: string } }>('/media/packs/:file', async (request, reply) => {
+    const { params } = request;
     if (!PACK_FILE.test(params.file)) return reply.status(404).send({ error: 'not_found' });
-    const object = await blob.get(`content/media/packs/${params.file}`);
-    const data = object ? await buffer(object.stream) : await readMedia(dir, join('packs', params.file));
-    if (!data) return reply.status(404).send({ error: 'not_found' });
-    let pack: unknown;
-    try {
-      pack = JSON.parse(data.toString('utf8'));
-    } catch {
-      return reply.status(404).send({ error: 'not_found' });
+    const query = parseOr400(PackVersionQuerySchema, request.query, reply);
+    if (!query) return reply;
+    const unitId = params.file.slice(0, -'.json'.length);
+    const released = await releasedMediaPack(await db.get(), unitId, query.v);
+    if (released === null) return reply.status(404).send({ error: 'not_found' });
+    let pack: unknown = released;
+    if (pack === undefined) {
+      const data = await readMediaFile(dir, join('packs', params.file));
+      if (!data) return reply.status(404).send({ error: 'not_found' });
+      try {
+        pack = JSON.parse(data.toString('utf8'));
+      } catch {
+        return reply.status(404).send({ error: 'not_found' });
+      }
     }
     return reply
       .header('cross-origin-resource-policy', 'cross-origin')

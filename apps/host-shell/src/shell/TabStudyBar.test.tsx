@@ -22,11 +22,13 @@ describe('Thanh Chuỗi ngày và XP', () => {
     const today = new Date();
     const yesterday = new Date(today);
     yesterday.setDate(today.getDate() - 1);
-    const activity = count === 0 ? {} : { [dayKey(today)]: 600 };
-    if (count === 2) activity[dayKey(yesterday)] = 600;
-    learnerStore.setState({ activity });
+    // Chuỗi chỉ tính ngày có XP (xong bài); phút học thêm vào không đổi số ngày
+    const xpByDay: Record<string, number> = count === 0 ? {} : { [dayKey(today)]: 5 };
+    if (count === 2) xpByDay[dayKey(yesterday)] = 5;
+    learnerStore.setState({ activity: { [dayKey(today)]: 600 } });
+    progressStore.setState({ xpByDay });
     render(<MemoryRouter><TabStudyBar /></MemoryRouter>);
-    const link = screen.getByRole('link', { name: `See progress: ${label} 0 XP` });
+    const link = screen.getByRole('link', { name: `See progress: ${label} ${count * 5} XP` });
     expect(link.getAttribute('href')).toBe('/tien-do');
     expect(within(link).getByTestId('streak').parentElement?.textContent).toBe(label);
   });

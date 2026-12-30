@@ -1,9 +1,9 @@
 import type { ContentManifest } from '@vietlearning/contracts/course';
+import { CONTENT_CACHE, MANIFEST_KEY, ORIGIN } from './cacheKeys';
+
+export { CONTENT_CACHE } from './cacheKeys';
 
 /** Cache Storage của gói nội dung: `manifest.json` + `packs/<hash>.json` (khóa là URL giả, không bao giờ qua mạng). */
-export const CONTENT_CACHE = 'becutit-content-v1';
-const ORIGIN = 'https://content.becutit.invalid';
-const MANIFEST_KEY = `${ORIGIN}/manifest.json`;
 const packKey = (hash: string) => `${ORIGIN}/packs/${hash}.json`;
 const PACK_RE = /\/packs\/([a-f0-9]{64})\.json$/;
 

@@ -7,7 +7,7 @@
  * Khung đến trong lúc đang bù chỉ vào bộ đệm (áp sau, theo thứ tự). Bù lỗi (mất mạng) => giữ bộ đệm, KHÔNG áp tin
  * lệch; `resync()` (sau nối lại) bù tiếp. Mỗi cuộc trò chuyện độc lập: lỗ ở cuộc này không chặn cuộc khác.
  */
-import { CHAT_LIMITS, type Conversation, type Message, type MessagePage, type WsServerFrame } from '@vietlearning/contracts/api';
+import { CHAT_LIMITS, type Conversation, type Message, type MessagePage, type WsServerFrame } from '@vietlearning/contracts/api/chat-social';
 
 export interface SyncEvent {
   cid: string;

@@ -10,6 +10,12 @@ import { createStore } from 'zustand/vanilla';
 import { createJSONStorage, persist, type StateStorage } from 'zustand/middleware';
 import { calculateSM2 } from '@vietlearning/shared';
 
+export const VOICE_CONSENT_VERSION = 4;
+export const CAMERA_CONSENT_VERSION = 2;
+export const LIVE_CONSENT_VERSION = 1;
+export const LIVE_VIDEO_CONSENT_VERSION = 1;
+export { AI_PROVIDERS_VERSION } from './consentVersions.js';
+
 export type Dialect = 'north' | 'central' | 'south';
 export type Skill = 'pronunciation' | 'honorific' | 'drill' | 'sentence' | 'dialect' | 'vision' | 'conversation';
 export type CorrectionLevel = 'gentle' | 'strict' | 'off';
@@ -74,6 +80,8 @@ export interface LearnerState {
   activity: Record<string, number>;
   /** Người học đã đọc thông báo quyền riêng tư của tính năng nào (vd. 'voice') */
   consents: Record<string, boolean>;
+  /** Bản lưu cũ còn quyền camera cần đối chiếu với hộp AI v3 trên server. */
+  cameraConsentNeedsRefresh: boolean;
 
   completeOnboarding(p: Omit<Profile, 'onboarded' | 'skipIntro'> & { skipIntro?: boolean }): void;
   setPreferences(p: Partial<Preferences>): void;
@@ -101,7 +109,8 @@ const initialData = () => ({
   srs: {} as Record<string, SrsCard>,
   attempts: [] as Attempt[],
   activity: {} as Record<string, number>,
-  consents: {} as Record<string, boolean>
+  consents: {} as Record<string, boolean>,
+  cameraConsentNeedsRefresh: false
 });
 
 /** localStorage có thể bị chặn (chế độ riêng tư): khi đó lưu trong RAM, app vẫn chạy */
@@ -179,17 +188,34 @@ export const learnerStore = createStore<LearnerState>()(
         }),
 
       giveConsent: (key) => set((s) => ({ consents: { ...s.consents, [key]: true } })),
-      revokeConsent: (key) => set((s) => ({ consents: Object.fromEntries(Object.entries(s.consents).filter(([k]) => k !== key)) })),
+      revokeConsent: (key) => set((s) => {
+        const consents = { ...s.consents };
+        if (key === 'live' || key === 'liveVideo' || key === 'camera') {
+          // Giữ dấu từng đồng ý cho Live và phân biệt việc rút camera với việc bỏ bản cũ khi nâng phiên bản.
+          if (consents[key] !== undefined) consents[key] = false;
+          if (key === 'live' && consents.liveVideo !== undefined) consents.liveVideo = false;
+        } else {
+          delete consents[key];
+        }
+        return key === 'camera' ? { consents, cameraConsentNeedsRefresh: false } : { consents };
+      }),
 
       reset: () => set(initialData())
     }),
     {
       name: 'becutit.learner',
-      version: 2,
+      version: 4,
       storage: createJSONStorage(safeStorage),
-      // 2: giọng nói giờ đi qua Groq trước => bỏ lần đồng ý cũ để hỏi lại một lần; dữ liệu khác giữ nguyên
-      migrate: (old) => {
-        delete (old as Partial<LearnerState> | null)?.consents?.voice;
+      migrate: (old, version) => {
+        const saved = old as Partial<LearnerState> | null;
+        const consents = saved?.consents;
+        if (consents) {
+          if (version < 3) delete consents.voice;
+          if (version < 4 && consents['aiProviders.v3'] !== true && consents.camera === true) {
+            delete consents.camera;
+            return { ...saved, cameraConsentNeedsRefresh: true };
+          }
+        }
         return old;
       },
       // Gộp sâu với mặc định: bản lưu cũ thiếu trường mới (vd. uiLanguage) vẫn nhận giá trị mặc định
@@ -199,7 +225,7 @@ export const learnerStore = createStore<LearnerState>()(
         const languageChosen = p.languageChosen ?? (p.preferences?.uiLanguage !== undefined && p.preferences.uiLanguage !== deviceLanguage());
         return { ...current, ...p, languageChosen, profile: { ...current.profile, ...p.profile }, preferences: { ...current.preferences, ...p.preferences } };
       },
-      partialize: (s) => ({ profile: s.profile, preferences: s.preferences, languageChosen: s.languageChosen, srs: s.srs, attempts: s.attempts, activity: s.activity, consents: s.consents })
+      partialize: (s) => ({ profile: s.profile, preferences: s.preferences, languageChosen: s.languageChosen, srs: s.srs, attempts: s.attempts, activity: s.activity, consents: s.consents, cameraConsentNeedsRefresh: s.cameraConsentNeedsRefresh })
     }
   )
 );

@@ -11,7 +11,7 @@
  *
  * Không giữ token hay khóa nào: token luôn lấy từ phiên hiện có (cấu hình Gateway) ở mỗi lần cần.
  */
-import type { Message, WsServerFrame } from '@vietlearning/contracts/api';
+import type { Message, WsServerFrame } from '@vietlearning/contracts/api/chat-social';
 import { createOutbox, type Outbox, type OutboxInput, type OutboxItem, type OutboxOptions, type SentEvent } from './outbox.js';
 import { createRealtime, type Realtime, type RealtimeOptions, type RealtimeState } from './ws.js';
 import { createSocialRest, type SocialRest } from './rest.js';

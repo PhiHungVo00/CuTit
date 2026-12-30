@@ -71,10 +71,10 @@ describe('Cổng điều kiện chat', () => {
     expect(await screen.findByText('NỘI DUNG CHAT')).toBeTruthy();
   });
 
-  it('khách ⇒ lời mời tạo tài khoản (link /dang-nhap), không vào chat', async () => {
+  it('khách ⇒ lời mời tạo tài khoản (mở thẳng tab đăng ký), không vào chat', async () => {
     show(fakeClient({ me: async () => me('guest') }).client);
     const cta = await screen.findByRole('link', { name: 'Tạo tài khoản' });
-    expect(cta.getAttribute('href')).toBe('/dang-nhap');
+    expect(cta.getAttribute('href')).toBe('/dang-nhap?tab=dang-ky');
     expect(screen.queryByText('NỘI DUNG CHAT')).toBeNull();
   });
 

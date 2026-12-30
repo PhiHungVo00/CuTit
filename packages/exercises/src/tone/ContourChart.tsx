@@ -7,6 +7,7 @@ interface ContourChartProps {
   /** contour của người học, null nếu chưa ghi âm */
   learner: readonly number[] | null;
   label: string;
+  referenceOnly?: boolean;
 }
 
 const Y_MIN = -10;
@@ -20,7 +21,7 @@ function token(el: Element, name: string, fallback: string): string {
  * Biểu đồ cao độ vẽ bằng Canvas (TDD: không dùng thư viện biểu đồ nặng).
  * Vẽ lại khi dữ liệu đổi hoặc khi giao diện sáng/tối đổi; nét vẽ sắc nét theo devicePixelRatio.
  */
-export const ContourChart = memo(function ContourChart({ reference, learner, label }: ContourChartProps) {
+export const ContourChart = memo(function ContourChart({ reference, learner, label, referenceOnly }: ContourChartProps) {
   const t = useT();
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
@@ -115,10 +116,10 @@ export const ContourChart = memo(function ContourChart({ reference, learner, lab
         <span className="flex items-center gap-2">
           <span aria-hidden="true" className="inline-block h-0 w-6 border-t-[3px] border-dashed border-ink-soft" /> {t('legendSample')}
         </span>
-        <span className="flex items-center gap-2">
+        {!referenceOnly && <span className="flex items-center gap-2">
           <span aria-hidden="true" className="inline-block h-0 w-6 border-t-[3px] border-accent" /> {t('legendYou')}
-        </span>
-        <span className="text-ink-muted">{t('yAxis')}</span>
+        </span>}
+        {!referenceOnly && <span className="text-ink-muted">{t('yAxis')}</span>}
       </figcaption>
     </figure>
   );

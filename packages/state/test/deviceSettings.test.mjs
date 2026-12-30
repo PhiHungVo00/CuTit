@@ -22,7 +22,8 @@ test('trackForHour chia sáng/chiều/tối theo giờ', () => {
 
 test('mặc định đúng, trừ theme được di trú từ khóa cũ becutit.theme=dark', () => {
   assert.deepEqual(DEFAULT_DEVICE_SETTINGS, {
-    theme: 'light', sfx: true, haptics: true, music: true, musicTrack: 'rotate', musicVolume: 0.35, reducedMotion: false, seenBubbleIntro: false, lastHomeReminderDay: null
+    theme: 'light', sfx: true, haptics: true, music: true, musicTrack: 'rotate', musicVolume: 0.35, reducedMotion: false, seenBubbleIntro: false, lastHomeReminderDay: null,
+    listeningExercises: true, speakingExercises: true
   });
   const s = deviceSettingsStore.getState();
   assert.equal(s.theme, 'dark'); // người dùng cũ giữ giao diện tối

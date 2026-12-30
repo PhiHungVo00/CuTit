@@ -165,11 +165,13 @@ public class CallForegroundService extends Service {
         PendingIntent end = PendingIntent.getService(this, 1,
                 new Intent(this, CallForegroundService.class).setAction(ACTION_HANGUP), PendingIntent.FLAG_IMMUTABLE);
         return new NotificationCompat.Builder(this, CHANNEL)
-                .setSmallIcon(android.R.drawable.stat_sys_phone_call)
+                .setSmallIcon(R.drawable.ic_stat_ongoing_call)
+                .setColor(getColor(R.color.call_answer))
+                .setLargeIcon(NotificationBadge.draw(this, intent.getStringExtra(EXTRA_PEER)))
                 .setContentTitle(title)
                 .setContentText(peer)
                 .setContentIntent(open)
-                .addAction(android.R.drawable.ic_menu_close_clear_cancel, hangup, end)
+                .addAction(R.drawable.ic_action_end_call, hangup, end)
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
                 .setCategory(NotificationCompat.CATEGORY_CALL)

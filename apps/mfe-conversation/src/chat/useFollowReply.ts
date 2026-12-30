@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 import type { ChatMessage } from './useChatSession';
 
 const NEAR_TAIL = 48;
@@ -45,15 +45,19 @@ export function useFollowReply(messages: readonly ChatMessage[], logOnly = false
     return () => doc.removeEventListener('scroll', onScroll, true);
   }, [logOnly]);
 
-  useLayoutEffect(() => {
+  const follow = useCallback(() => {
     const anchor = tail.current;
-    if (!anchor || !messages.length || !following.current) return;
+    if (!anchor || !following.current) return;
     const viewport = region(anchor, logOnly);
     if (!viewport) return;
     const distance = tailDistance(anchor, viewport, logOnly);
     // Token tới liên tục: không khởi động lại hoạt ảnh cuộn ở mỗi token.
     if (distance > 0) viewport.scrollTop += distance;
-  }, [messages, logOnly]);
+  }, [logOnly]);
 
-  return { tail, followOnSend: () => { following.current = true; } };
+  useLayoutEffect(() => {
+    if (messages.length) follow();
+  }, [messages, follow]);
+
+  return { tail, follow, followOnSend: () => { following.current = true; } };
 }
