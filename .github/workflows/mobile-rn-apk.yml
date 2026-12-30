@@ -1,0 +1,584 @@
+name: APK React Native và smoke Android
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'apps/mobile/**'
+      - '.github/workflows/mobile-rn-apk.yml'
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: mobile-rn-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android-smoke:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 85
+    env:
+      TURBO_TELEMETRY_DISABLED: '1'
+      ANDROID_SERIAL: emulator-5554
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Dựng API client và Gateway
+        env:
+          COREPACK_ENABLE_AUTO_PIN: '0'
+        run: |
+          corepack enable pnpm
+          pnpm install --frozen-lockfile
+          pnpm exec turbo run build --filter=@vietlearning/api-client... --filter=@vietlearning/gateway... --filter=@vietlearning/shared... --env-mode=loose
+
+      - name: Cài thư viện RN và kiểm kiểu
+        working-directory: apps/mobile
+        run: |
+          npm ci
+          npm run typecheck
+          node --check scripts/emulator-smoke.mjs
+          node --check scripts/smoke-gateway.mjs
+
+      - name: Dựng APK debug x86_64
+        working-directory: apps/mobile/android
+        run: |
+          # compileSdk 37 / NDK: để Android Gradle plugin tự tải (giấy phép đã nhận sẵn trên runner).
+          chmod +x gradlew
+          ./gradlew assembleDebug -PreactNativeArchitectures=x86_64 --no-daemon
+
+      - name: Tải APK debug
+        uses: actions/upload-artifact@v6
+        with:
+          name: cutit-rn-debug-x86_64
+          path: apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Khởi động Gateway thử trên cổng 4030
+        run: |
+          node apps/mobile/scripts/smoke-gateway.mjs >"$RUNNER_TEMP/cutit-rn-gateway.log" 2>&1 &
+          gateway_pid=$!
+          for ((attempt = 0; attempt < 60; attempt++)); do
+            if curl --silent --fail --max-time 2 http://127.0.0.1:4030/healthz/db >/dev/null; then
+              exit 0
+            fi
+            if ! kill -0 "$gateway_pid" 2>/dev/null; then
+              break
+            fi
+            sleep 1
+          done
+          echo 'Gateway thử chưa sẵn sàng trên cổng 4030.' >&2
+          tail -n 30 "$RUNNER_TEMP/cutit-rn-gateway.log"
+          exit 1
+
+      - name: Kiểm thử Jest React Native với Gateway thử thật
+        timeout-minutes: 10
+        working-directory: apps/mobile
+        env:
+          RN_CONTENT_TEST_GATEWAY: http://127.0.0.1:4030
+        run: npm test -- --runInBand
+
+      - name: Thiết bị âm thanh ảo cho máy ảo
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq pulseaudio pulseaudio-utils libpulse0 xvfb xauth libxcb-cursor0 libxkbcommon-x11-0 >/dev/null
+          pulseaudio --start --exit-idle-time=-1
+          # Chỉ dùng socket PulseAudio của user runner, không nghe TCP hay dùng micro vật lý của máy khác.
+          pulse_reported="$(LC_ALL=C pactl info | sed -n 's/^Server String: //p')"
+          pulse_socket="${pulse_reported#unix:}"
+          if [[ "$pulse_socket" != /* || ! -S "$pulse_socket" || ! -O "$pulse_socket" ]]; then
+            echo 'Không tìm thấy socket PulseAudio cục bộ của runner.' >&2
+            exit 1
+          fi
+          export PULSE_SERVER="unix:$pulse_socket"
+          pactl -s "$PULSE_SERVER" info >/dev/null
+          printf 'PULSE_SERVER=%s\n' "$PULSE_SERVER" >> "$GITHUB_ENV"
+          sink_module="$(pactl load-module module-null-sink sink_name=cutit rate=44100 channels=2)"
+          printf '%s\n' "$sink_module" > "$RUNNER_TEMP/cutit-rn-pulse-modules"
+          # Không trộn tiếng phát từ app vào nguồn mic thử thực của host.
+          playback_module="$(pactl load-module module-null-sink sink_name=cutit-playback rate=44100 channels=2)"
+          printf '%s\n' "$playback_module" >> "$RUNNER_TEMP/cutit-rn-pulse-modules"
+          pactl set-default-sink cutit-playback
+          pactl set-default-source cutit.monitor
+          pactl set-source-mute cutit.monitor 0
+          pactl set-source-volume cutit.monitor 100%
+          # Phát một âm đều vào loa ảo để micro ảo (monitor) có tín hiệu.
+          sine_module="$(pactl load-module module-sine sink=cutit frequency=440)"
+          printf '%s\n' "$sine_module" >> "$RUNNER_TEMP/cutit-rn-pulse-modules"
+          echo '--- pactl info ---'
+          pactl info | grep -E '^(Server String|Default Sink|Default Source):' || true
+          echo '--- pactl list short sinks ---'
+          pactl list short sinks || true
+          echo '--- pactl list short sources ---'
+          pactl list short sources || true
+          echo '--- pactl list short sink-inputs ---'
+          pactl list short sink-inputs || true
+          # Đối chứng bắt buộc phía host: ghi PCM thật từ cutit.monitor trước khi khởi động máy ảo.
+          command -v parec >/dev/null
+          host_pcm="$RUNNER_TEMP/cutit-host-mic.pcm"
+          timeout 8s parec --device=cutit.monitor --format=s16le --rate=16000 --channels=1 | head -c 16000 >"$host_pcm" || true
+          node -e "
+              const fs = require('node:fs');
+              const buf = fs.readFileSync(process.argv[1]);
+              const n = Math.floor(buf.length / 2);
+              let sq = 0, peak = 0;
+              for (let i = 0; i < n; i++) {
+                const s = buf.readInt16LE(i * 2);
+                sq += s * s;
+                const a = Math.abs(s);
+                if (a > peak) peak = a;
+              }
+              const rms = n ? Math.sqrt(sq / n) / 32768 : 0;
+              console.log('host cutit.monitor: samples=' + n + ' rms=' + rms.toFixed(4) + ' peak=' + (peak / 32768).toFixed(4));
+              if (n < 1600 || !Number.isFinite(rms) || rms < 0.01) {
+                throw new Error('Nguồn thu PulseAudio host thiếu PCM có tín hiệu');
+              }
+          " "$host_pcm"
+          rm -f "$host_pcm"
+
+      - name: Khởi động AVD Android 35
+        id: avd
+        timeout-minutes: 15
+        run: |
+          test -c /dev/kvm
+          if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then
+            sudo chown "$(id -u)" /dev/kvm
+            sudo chmod u+rw /dev/kvm
+          fi
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/cutit-rn-avd"
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          mkdir -p "$ANDROID_AVD_HOME"
+          image='system-images;android-35;google_apis;x86_64'
+          sdkmanager --install emulator "$image"
+          avdmanager create avd --name cutit-rn-smoke --device pixel_7 --package "$image" <<< no
+          avd_config="$ANDROID_AVD_HOME/cutit-rn-smoke.avd/config.ini"
+          if grep -q '^hw.audioInput=' "$avd_config"; then
+            sed -i 's/^hw.audioInput=.*/hw.audioInput=yes/' "$avd_config"
+          else
+            echo 'hw.audioInput=yes' >> "$avd_config"
+          fi
+          emulator -accel-check
+          # R09 có module virtio_snd; kernel không cung cấp HDA Intel.
+          # Giữ Virtio, cấp PCM thật từ nguồn PulseAudio của host.
+          feature_help="$(emulator -help-feature 2>&1)"
+          if ! grep -Fq -- '-feature -HVF' <<< "$feature_help"; then
+            echo 'Emulator không xác nhận cú pháp feature theo tên.' >&2
+            exit 1
+          fi
+          for config in "$ANDROID_HOME/emulator/lib/advancedFeatures.ini" "$ANDROID_HOME/system-images/android-35/google_apis/x86_64/advancedFeatures.ini"; do
+            if ! grep -Eq '^[[:space:]]*VirtioSndCard[[:space:]]*=[[:space:]]*on[[:space:]]*$' "$config"; then
+              echo 'Không xác nhận được feature VirtioSndCard trên emulator/system image.' >&2
+              exit 1
+            fi
+          done
+          echo '--- emulator audio help ---'
+          emulator -version | head -n 3 || true
+          emulator -help-all | grep -iE 'audio|sound|mic|pulse|qemu' | head -n 60 || true
+          adb start-server
+          # Linux -no-window chọn qemu-system-x86_64-headless: run 52117674277 báo
+          # "Could not init pa audio driver" dù nguồn host có tín hiệu. Dùng bản đầy đủ
+          # có PulseAudio trên Xvfb, vẫn không tương tác màn hình máy thật.
+          command -v xvfb-run >/dev/null
+          command -v xauth >/dev/null
+          headful="$ANDROID_HOME/emulator/qemu/linux-x86_64/qemu-system-x86_64"
+          test -x "$headful"
+          headful="$(readlink -f "$headful")"
+          pactl -s "$PULSE_SERVER" info >/dev/null
+          # API35 restricts /proc/asound for the ordinary adb shell. Prefer
+          # unprivileged kernel topology; a debug-only root read is permitted only
+          # for the disposable, named CI AVD and is undone before app testing.
+          guest_uid_is() {
+            local expected="$1" deadline=$((SECONDS + 20))
+            while ((SECONDS < deadline)); do
+              if [[ "$(timeout 3s adb -s emulator-5554 shell id -u 2>/dev/null | tr -d '\r' || true)" == "$expected" ]]; then
+                return 0
+              fi
+              sleep 1
+            done
+            return 1
+          }
+          named_ci_guest() {
+            [[ "${GITHUB_ACTIONS:-}" == true && "${ANDROID_SERIAL:-}" == emulator-5554 &&
+               "$ANDROID_AVD_HOME" == "$RUNNER_TEMP/cutit-rn-avd" &&
+               "$image" == 'system-images;android-35;google_apis;x86_64' ]] &&
+              timeout 5s adb -s emulator-5554 emu avd name | tr -d '\r' | grep -Fxq 'cutit-rn-smoke'
+          }
+          disposable_debug_guest() {
+            named_ci_guest &&
+              [[ "$(timeout 5s adb -s emulator-5554 shell getprop ro.kernel.qemu | tr -d '\r')" == 1 &&
+                 "$(timeout 5s adb -s emulator-5554 shell getprop ro.build.version.sdk | tr -d '\r')" == 35 &&
+                 "$(timeout 5s adb -s emulator-5554 shell getprop ro.build.type | tr -d '\r')" == userdebug &&
+                 "$(timeout 5s adb -s emulator-5554 shell getprop ro.debuggable | tr -d '\r')" == 1 &&
+                 "$(timeout 5s adb -s emulator-5554 shell getprop ro.secure | tr -d '\r')" == 1 ]]
+          }
+          read_guest_proc() {
+            timeout 5s adb -s emulator-5554 shell 'cat /proc/asound/cards && printf "\nCUTIT_PCM_BOUNDARY\n" && cat /proc/asound/pcm' | tr -d '\r'
+          }
+          read_guest_sysfs() {
+            timeout 5s adb -s emulator-5554 shell '
+              found=0
+              for card in /sys/class/sound/card[0-9]*; do
+                [ -d "$card" ] || exit 1
+                index=${card##*/card}
+                case "$index" in ""|*[!0-9]*) exit 1;; esac
+                [ -L "$card/device/driver" ] || exit 1
+                driver=$(readlink -f "$card/device/driver") || exit 1
+                [ -d "$driver" ] || exit 1
+                printf "card %s %s\n" "$index" "${driver##*/}"
+                found=1
+                for pcm in /sys/class/sound/pcmC"$index"D[0-9]*; do
+                  [ -d "$pcm" ] || continue
+                  case "${pcm##*/}" in
+                    pcmC"$index"D[0-9]*c) printf "pcm %s capture\n" "$index";;
+                    pcmC"$index"D[0-9]*p) printf "pcm %s playback\n" "$index";;
+                  esac
+                done
+              done
+              [ "$found" = 1 ]' | tr -d '\r'
+          }
+          verify_guest_proc() {
+            local topology="$1" cards pcm card
+            [[ "$topology" == *$'\nCUTIT_PCM_BOUNDARY\n'* ]] || return 1
+            cards="${topology%%$'\nCUTIT_PCM_BOUNDARY\n'*}"
+            pcm="${topology#*$'\nCUTIT_PCM_BOUNDARY\n'}"
+            [[ -n "$cards" && -n "$pcm" && "$pcm" != *CUTIT_PCM_BOUNDARY* ]] || return 1
+            if grep -Eiq 'HDA[- ]Intel|Intel[- ]HDA' <<< "$cards"; then return 1; fi
+            card="$(awk '/^[[:space:]]*[0-9]+[[:space:]]+\[/ && tolower($0) ~ /virtio/ {print $1}' <<< "$cards")"
+            [[ "$card" =~ ^[0-9]+$ ]] || return 1
+            awk -v card="$card" '
+              $1 ~ /^[0-9]+-[0-9]+:$/ {
+                card_num=$1; sub(/-.*/, "", card_num)
+                if (card_num+0 == card+0) {
+                  if ($0 ~ /capture[[:space:]]+[1-9][0-9]*/) capture=1
+                  if ($0 ~ /playback[[:space:]]+[1-9][0-9]*/) playback=1
+                }
+              }
+              END {exit !(capture && playback)}' <<< "$pcm"
+          }
+          verify_guest_sysfs() {
+            local topology="$1"
+            awk '
+              $1 == "card" && NF == 3 && $2 ~ /^[0-9]+$/ {
+                if (seen[$2]++) invalid=1
+                if ($3 == "snd_hda_intel") invalid=1
+                if ($3 == "virtio_snd" || $3 == "virtio-snd") {virtio=$2; ++virtio_count}
+                next
+              }
+              $1 == "pcm" && NF == 3 && $2 ~ /^[0-9]+$/ && ($3 == "capture" || $3 == "playback") {
+                pcm[$2, $3]=1; next
+              }
+              {invalid=1}
+              END {exit !(virtio_count == 1 && !invalid && pcm[virtio,"capture"] && pcm[virtio,"playback"])}' <<< "$topology"
+          }
+          restore_guest_shell() {
+            # Always undo the diagnostic elevation, even if the read failed.
+            if ! timeout 10s adb -s emulator-5554 unroot >/dev/null 2>&1 ||
+               ! guest_uid_is 2000 || ! named_ci_guest; then
+              echo 'Không xác nhận được ADB shell bình thường sau chẩn đoán; dừng trước smoke.' >&2
+              return 1
+            fi
+            echo 'SMOKE_AUDIO_DEVICE adbRestoredShell=true' >&2
+          }
+          read_guest_proc_once_as_root() (
+            if ! disposable_debug_guest || ! guest_uid_is 2000; then
+              echo 'Không đủ điều kiện AVD CI userdebug riêng để đọc card; dừng trước smoke.' >&2
+              exit 1
+            fi
+            # EXIT also runs on a failed read/root command; never install or record as root.
+            trap 'status=$?; trap - EXIT; if ! restore_guest_shell; then exit 1; fi; exit "$status"' EXIT
+            trap 'exit 130' INT
+            trap 'exit 143' TERM
+            if ! timeout 10s adb -s emulator-5554 root >/dev/null 2>&1 ||
+               ! guest_uid_is 0 || ! named_ci_guest; then
+              echo 'ADB root chẩn đoán không thành công trên AVD CI riêng.' >&2
+              exit 1
+            fi
+            read_guest_proc
+          )
+          verify_guest_virtio() {
+            local topology
+            if ! named_ci_guest || ! guest_uid_is 2000; then return 1; fi
+            if topology="$(read_guest_proc 2>/dev/null)"; then
+              verify_guest_proc "$topology" || return 1
+              echo 'SMOKE_AUDIO_DEVICE guestVirtio=true capture=true playback=true evidence=proc-shell'
+            elif topology="$(read_guest_sysfs 2>/dev/null)" && verify_guest_sysfs "$topology"; then
+              echo 'SMOKE_AUDIO_DEVICE guestVirtio=true capture=true playback=true evidence=sysfs-shell'
+            else
+              if ! topology="$(read_guest_proc_once_as_root)"; then return 1; fi
+              verify_guest_proc "$topology" || return 1
+              echo 'SMOKE_AUDIO_DEVICE guestVirtio=true capture=true playback=true evidence=proc-debug'
+            fi
+            named_ci_guest && guest_uid_is 2000
+          }
+          boot_avd() {
+            echo 'Khởi động emulator đầy đủ qua Xvfb, micro Virtio nối nguồn cutit.monitor'
+            # Không đặt QEMU_AUDIO_DRV/QEMU_PA_* và không bơm mic qua gRPC: hai kiểu đó làm audio HAL
+            # của máy ảo lỗi đọc PCM liên tục, còn -audio pa cùng PULSE_* thì ghi được tiếng.
+            PULSE_SINK=cutit-playback PULSE_SOURCE=cutit.monitor QT_QPA_PLATFORM=xcb \
+            xvfb-run -a -s '-screen 0 1600x2600x24 -nolisten tcp' \
+            emulator -avd cutit-rn-smoke -port 5554 -accel on -gpu software \
+              -no-snapshot -no-boot-anim -feature VirtioSndCard -verbose -audio pa -allow-host-audio -camera-back none -camera-front none -no-metrics "$@" \
+              >"$RUNNER_TEMP/cutit-rn-emulator.log" 2>&1 &
+            emulator_pid=$!
+            printf '%s\n' "$emulator_pid" > "$RUNNER_TEMP/cutit-rn-xvfb.pid"
+            boot_deadline=$((SECONDS + 300))
+            while ((SECONDS < boot_deadline)); do
+              if ! kill -0 "$emulator_pid" 2>/dev/null; then
+                break
+              fi
+              if grep -Eq 'Could not init .*pa.*audio driver' "$RUNNER_TEMP/cutit-rn-emulator.log"; then
+                echo 'Emulator không khởi tạo được backend PulseAudio; dừng trước smoke.' >&2
+                return 1
+              fi
+              if [[ "$(timeout 5s adb -s emulator-5554 shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)" == 1 ]] &&
+                 timeout 5s adb -s emulator-5554 shell pm path android >/dev/null 2>&1; then
+                # Kiểm tra chính executable của tiến trình AVD này, không suy đoán từ tên launcher.
+                qemu_pid=""
+                while IFS= read -r candidate; do
+                  if [[ "$(readlink -f "/proc/$candidate/exe" 2>/dev/null || true)" == "$headful" ]] &&
+                     grep -azFxq "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" "/proc/$candidate/environ" 2>/dev/null; then
+                    qemu_pid="$candidate"
+                    break
+                  fi
+                done < <(pgrep -f 'qemu-system-x86_64' || true)
+                if [[ -z "$qemu_pid" ]]; then
+                  echo 'Không xác nhận được tiến trình QEMU đầy đủ của cutit-rn-smoke.' >&2
+                  return 1
+                fi
+                echo "QEMU executable đã kiểm: $headful"
+                printf '%s\n' "$qemu_pid" > "$RUNNER_TEMP/cutit-rn-qemu.pid"
+                if ! timeout 5s adb -s emulator-5554 emu avd name | tr -d '\r' | grep -Fxq 'cutit-rn-smoke'; then
+                  echo 'Không xác nhận được tên AVD CI sau boot.' >&2
+                  return 1
+                fi
+                # Xác nhận tham số QEMU đã sinh, không chỉ tin tùy chọn launcher.
+                # QEMU có thể truyền argv nội bộ thay vì ghi vào /proc/cmdline.
+                if ! python3 - "$qemu_pid" "$RUNNER_TEMP/cutit-rn-emulator.log" <<'PY'
+          import re, sys
+          from pathlib import Path
+          proc = Path('/proc') / sys.argv[1] / 'cmdline'
+          direct = proc.read_bytes().decode('utf-8', 'replace').split('\0')
+          direct_sound = [direct[i + 1] for i, arg in enumerate(direct[:-1]) if arg == '-soundhw']
+          log = Path(sys.argv[2]).read_text(errors='replace')
+          # -verbose ghi đúng argv[] QEMU trong AOSP; chỉ đọc cặp tham số soundhw.
+          block = log.rsplit('QEMU options list:', 1)[-1] if 'QEMU options list:' in log else ''
+          args = dict((int(index), arg) for index, arg in re.findall(r'argv\[(\d+)\]\s*=\s*"([^"]*)"', block))
+          logged_sound = [args.get(index + 1) for index, arg in args.items() if arg == '-soundhw']
+          if (direct_sound and direct_sound != ['virtio-snd-pci']) or (logged_sound and logged_sound != ['virtio-snd-pci']):
+              sys.exit(1)
+          if direct_sound != ['virtio-snd-pci'] and logged_sound != ['virtio-snd-pci']:
+              sys.exit(1)
+          print('SMOKE_AUDIO_DEVICE qemuSoundhwVirtio=true')
+          PY
+                then
+                  echo 'Không xác nhận được QEMU soundhw=virtio-snd-pci (thu + phát thật); dừng trước smoke.' >&2
+                  return 1
+                fi
+                if ! verify_guest_virtio; then
+                  echo 'Không xác nhận được card Virtio thật của guest API35 với cả thu và phát dưới ADB shell bình thường; dừng trước smoke.' >&2
+                  return 1
+                fi
+                # Nguồn thu là cutit.monitor của PulseAudio riêng trên runner, không ghi đè dữ liệu trong app.
+                hostmic="$(adb -s emulator-5554 emu avd hostmicon | tr -d '\r')"
+                if [[ "$hostmic" != OK* ]]; then
+                  echo 'Không bật được nguồn micro của máy ảo; dừng trước smoke.' >&2
+                  return 1
+                fi
+                echo 'SMOKE_AUDIO_DEVICE hostMicEnabled=true'
+                printf '%s\n' "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+                return 0
+              fi
+              sleep 2
+            done
+            echo 'Android 35 chưa khởi động xong.' >&2
+            return 1
+          }
+
+          boot_avd
+          # Preflight độc lập trước smoke chính: vẫn ghi PCM thật qua giao diện QA.
+          # Chỉ boot lại một lần khi có cả PCM im lặng và lỗi đọc ranchu HAL mới.
+          preflight_status=0
+          timeout 7m node apps/mobile/scripts/emulator-smoke.mjs --preflight-mic || preflight_status=$?
+          if [[ "$preflight_status" == 42 ]]; then
+            echo 'Audio HAL máy ảo lỗi; khởi động lại đúng AVD CI một lần trước smoke.'
+            if ! timeout 5s adb -s emulator-5554 emu avd name | tr -d '\r' | grep -Fxq 'cutit-rn-smoke'; then
+              echo 'Không xác nhận được tên AVD CI để khởi động lại.' >&2
+              exit 1
+            fi
+            timeout 15s adb -s emulator-5554 emu kill
+            stop_deadline=$((SECONDS + 30))
+            while ((SECONDS < stop_deadline)) && { kill -0 "$qemu_pid" 2>/dev/null || kill -0 "$emulator_pid" 2>/dev/null; }; do
+              sleep 1
+            done
+            if kill -0 "$qemu_pid" 2>/dev/null || kill -0 "$emulator_pid" 2>/dev/null; then
+              echo 'AVD CI chưa dừng hẳn, không khởi động máy ảo thứ hai.' >&2
+              exit 1
+            fi
+            wait "$emulator_pid" 2>/dev/null || true
+            mv "$RUNNER_TEMP/cutit-rn-emulator.log" "$RUNNER_TEMP/cutit-rn-emulator-preflight-first.log"
+            # Cùng AVD dùng riêng trên runner, không snapshot/cấu hình thiết bị khác.
+            boot_avd -wipe-data
+            preflight_status=0
+            CUTIT_MIC_PREFLIGHT_ATTEMPT=2 timeout 7m node apps/mobile/scripts/emulator-smoke.mjs --preflight-mic || preflight_status=$?
+          fi
+          if [[ "$preflight_status" == 43 ]]; then
+            # App fixture đã được dọn sạch, có thể lấy bằng chứng từ smoke chính một lần.
+            # Không xem lượt preflight lỗi là đạt; bước chốt bắt buộc giữ job đỏ.
+            printf 'preflight_status=ordinary-failure\n' >> "$GITHUB_OUTPUT"
+            echo 'Mic preflight lỗi chưa rõ nguyên nhân; smoke chính chỉ để lấy bằng chứng, job vẫn đỏ.' >&2
+          elif [[ "$preflight_status" != 0 ]]; then
+            echo 'Mic preflight/HAL hoặc dọn fixture lỗi; dừng smoke.' >&2
+            exit "$preflight_status"
+          else
+            printf 'preflight_status=passed\n' >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Smoke React Native
+        timeout-minutes: 40
+        run: |
+          probe_log="$RUNNER_TEMP/cutit-rn-audio-probe.log"
+          : > "$probe_log"
+          # Theo dõi luồng thu âm trên host (PulseAudio) và phía Android trong lúc smoke chạy.
+          (
+            prev=""
+            while true; do
+              so="$(pactl list short source-outputs 2>/dev/null || true)"
+              flinger="$(timeout 3s adb -s emulator-5554 shell dumpsys media.audio_flinger 2>/dev/null | grep -E 'Input thread|RecordThread|AudioRecord|source|vn\.edu\.uit\.becutit\.rn' | head -n 12 || true)"
+              cur="source-outputs: ${so:-<none>}"
+              if [[ -n "$so" || -n "$flinger" || "$cur" != "$prev" ]]; then
+                printf '[%s] %s\n' "$(date -u +%H:%M:%S)" "$cur" >> "$probe_log"
+                if [[ -n "$so" ]]; then
+                  pactl list source-outputs 2>/dev/null | grep -E '^(Source Output #|	Source:|	Mute:|	Volume:|		application\.name|		media\.name|		application\.process\.binary)' >> "$probe_log" || true
+                fi
+                if [[ -n "$flinger" ]]; then
+                  printf '  android: %s\n' "$(printf '%s' "$flinger" | tr '\n' ' | ' | cut -c1-400)" >> "$probe_log"
+                fi
+                prev="$cur"
+              fi
+              sleep 1
+            done
+          ) &
+          probe_pid=$!
+          set +e
+          timeout 39m node apps/mobile/scripts/emulator-smoke.mjs
+          smoke_exit=$?
+          set -e
+          kill "$probe_pid" 2>/dev/null || true
+          wait "$probe_pid" 2>/dev/null || true
+          exit "$smoke_exit"
+
+      - name: Chẩn đoán âm thanh máy ảo
+        if: ${{ always() && steps.avd.outcome == 'success' }}
+        run: |
+          echo '--- pactl list short sinks ---'
+          pactl list short sinks || true
+          echo '--- pactl list short sources ---'
+          pactl list short sources || true
+          echo '--- pactl list short sink-inputs ---'
+          pactl list short sink-inputs || true
+          echo '--- pactl list short source-outputs ---'
+          pactl list short source-outputs || true
+          echo '--- pactl list sources (summary) ---'
+          pactl list sources | grep -E '^(Source #|	State:|	Name:|	Description:|	Mute:|	Volume:)' || true
+          echo '--- Biến môi trường tiến trình qemu ---'
+          emu_pid="$(pgrep -f 'qemu-system' | head -n 1 || true)"
+          if [[ -n "$emu_pid" && -r "/proc/$emu_pid/environ" ]]; then
+            tr '\0' '\n' < "/proc/$emu_pid/environ" | grep -E '^(QEMU_AUDIO_DRV|PULSE_SINK|PULSE_SOURCE)=' | sort || true
+          else
+            echo 'Không tìm thấy tiến trình qemu-system đang chạy.'
+          fi
+          echo '--- Snapshot lúc smoke chạy (cutit-rn-audio-probe.log) ---'
+          if [[ -f "$RUNNER_TEMP/cutit-rn-audio-probe.log" ]]; then
+            # Giữ cả thời điểm nguồn thu hoạt động; tail cuối có thể bỏ mất lúc ghi âm ở đầu smoke.
+            grep -E 'source-outputs: [^<]' "$RUNNER_TEMP/cutit-rn-audio-probe.log" | head -n 30 || true
+            tail -n 120 "$RUNNER_TEMP/cutit-rn-audio-probe.log" || true
+          else
+            echo 'Không có file probe.'
+          fi
+          echo '--- Chỉ số log emulator ---'
+          if [[ -f "$RUNNER_TEMP/cutit-rn-emulator.log" ]]; then
+            printf 'pulseInitErrors=%s\n' "$(grep -Ec 'Could not init .*pa.*audio driver' "$RUNNER_TEMP/cutit-rn-emulator.log" || true)"
+          fi
+          echo '--- Đối chứng lại cutit.monitor sau smoke ---'
+          if command -v parec >/dev/null 2>&1; then
+            host_pcm="$RUNNER_TEMP/cutit-host-mic-after.pcm"
+            timeout 3s parec --device=cutit.monitor --format=s16le --rate=16000 --channels=1 | head -c 16000 >"$host_pcm" || true
+            node -e "
+              const fs = require('node:fs');
+              const buf = fs.readFileSync(process.argv[1]);
+              const n = Math.floor(buf.length / 2);
+              let sq = 0, peak = 0;
+              for (let i = 0; i < n; i++) {
+                const s = buf.readInt16LE(i * 2);
+                sq += s * s;
+                const a = Math.abs(s);
+                if (a > peak) peak = a;
+              }
+              const rms = n ? Math.sqrt(sq / n) / 32768 : 0;
+              console.log('host cutit.monitor (after): samples=' + n + ' rms=' + rms.toFixed(4) + ' peak=' + (peak / 32768).toFixed(4));
+            " "$host_pcm" || true
+            rm -f "$host_pcm"
+          fi
+
+      - name: Smoke gọi thoại
+        if: ${{ always() && steps.avd.outcome == 'success' }}
+        timeout-minutes: 10
+        run: timeout 9m node apps/mobile/scripts/call-smoke.mjs
+
+      - name: Chốt bắt buộc mic preflight
+        if: ${{ always() && steps.avd.outcome == 'success' }}
+        env:
+          PREFLIGHT_STATUS: ${{ steps.avd.outputs.preflight_status }}
+        run: |
+          if [[ "$PREFLIGHT_STATUS" != passed ]]; then
+            echo 'Mic preflight thất bại. Kết quả smoke chính chỉ là bằng chứng bổ sung; job không đạt.' >&2
+            exit 1
+          fi
+
+      - name: Tải ảnh màn hình thử nghiệm
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v6
+        with:
+          name: cutit-rn-screenshots
+          path: ${{ runner.temp }}/cutit-rn-screenshots/*.png
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Dừng máy ảo và nguồn âm thử
+        if: ${{ always() }}
+        run: |
+          if [[ -f "$RUNNER_TEMP/cutit-rn-xvfb.pid" ]] &&
+             adb -s emulator-5554 emu avd name 2>/dev/null | tr -d '\r' | grep -Fxq 'cutit-rn-smoke'; then
+            adb -s emulator-5554 emu kill >/dev/null 2>&1 || true
+          fi
+          # Chỉ kết thúc tiến trình đã ghi PID và còn đúng tên AVD, không pkill toàn host.
+          for pid_file in cutit-rn-qemu.pid cutit-rn-xvfb.pid; do
+            if [[ -f "$RUNNER_TEMP/$pid_file" ]]; then
+              pid="$(cat "$RUNNER_TEMP/$pid_file")"
+              if [[ "$pid" =~ ^[0-9]+$ ]] &&
+                 grep -azFxq "ANDROID_AVD_HOME=$RUNNER_TEMP/cutit-rn-avd" "/proc/$pid/environ" 2>/dev/null; then
+                kill "$pid" 2>/dev/null || true
+              fi
+            fi
+          done
+          if [[ -f "$RUNNER_TEMP/cutit-rn-pulse-modules" ]]; then
+            while IFS= read -r module; do
+              if [[ "$module" =~ ^[0-9]+$ ]]; then pactl unload-module "$module" || true; fi
+            done < <(tac "$RUNNER_TEMP/cutit-rn-pulse-modules")
+          fi
+          rm -f "$RUNNER_TEMP/cutit-host-mic.pcm" "$RUNNER_TEMP/cutit-host-mic-after.pcm"
