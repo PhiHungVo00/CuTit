@@ -17,7 +17,9 @@ export type SentenceBank = CourseSentence & { grammar?: string; grammarEn?: stri
 export type { ToneId } from '../../../../packages/content/src/pitch/PitchReferenceFlyweight';
 export { findTeachContent, introChoicePools, isIntroUnit, rimeText } from '../../../../packages/content/src/course/intro';
 export { introPieceIds, introSpellingTwins, introToneSiblings } from '../../../../packages/content/src/course/introPieces';
-export { getDialectEntries } from '../../../../packages/content/src/dialects/dialectMap';
+export { dialogueForLesson, type Dialogue, type DialogueNode } from '../../../../packages/content/src/course/dialogues';
+export { packDialect } from '../../../../packages/content/src/course/speakable';
+export { getDialectEntries, localizeText } from '../../../../packages/content/src/dialects/dialectMap';
 export { getHonorificPairs } from '../../../../packages/content/src/honorifics/HonorificInterpreter';
 
 import type { ToneId } from '../../../../packages/content/src/pitch/PitchReferenceFlyweight';

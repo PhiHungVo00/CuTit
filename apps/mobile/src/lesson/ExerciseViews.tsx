@@ -11,7 +11,7 @@ import { AssessResponseSchema, type AssessResponse } from '@vietlearning/contrac
 import { checkSentenceOrder, type SentenceItem } from '@vietlearning/contracts/a8';
 import type { ToneAnalysisResult } from '../../../../packages/audio-dsp/src/pitch/analyze';
 import { SPEAK_PASS, toneVerdict } from '../../../../packages/audio-dsp/src/pitch/passing';
-import { playSample, stopSample } from '../audio/playSample';
+import { playSample, stopSample, type Dialect } from '../audio/playSample';
 import { session, onAccountLocked } from '../auth/session';
 import {
   Image,
@@ -185,6 +185,8 @@ function FeedbackBox({
   explain,
   nextLabel,
   onNext,
+  secondaryAction,
+  headerAction,
   children,
 }: {
   children?: ReactNode;
@@ -196,6 +198,8 @@ function FeedbackBox({
   extra?: string;
   nextLabel?: string;
   onNext(): void;
+  secondaryAction?: { label: string; onPress(): void; testID?: string };
+  headerAction?: ReactNode;
 }) {
   const t = exerciseMessages.useT();
   return (
@@ -243,15 +247,25 @@ function FeedbackBox({
             </Text>
           ) : null}
         </View>
+        {headerAction}
       </View>
       {children}
       {explain && !correct ? <ExplainButton question={explain} /> : null}
-      <View style={styles.feedbackBtnWrap}>
-        <PrimaryButton
-          testID="lesson-next"
-          label={nextLabel ?? t('next')}
-          onPress={onNext}
-        />
+      <View style={secondaryAction ? [styles.feedbackBtnWrap, styles.twoRow] : styles.feedbackBtnWrap}>
+        {secondaryAction ? (
+          <QuietButton
+            testID={secondaryAction.testID}
+            label={secondaryAction.label}
+            onPress={secondaryAction.onPress}
+          />
+        ) : null}
+        <View style={secondaryAction ? styles.flex1 : undefined}>
+          <PrimaryButton
+            testID="lesson-next"
+            label={nextLabel ?? t('next')}
+            onPress={onNext}
+          />
+        </View>
       </View>
     </View>
   );
@@ -509,12 +523,14 @@ export function ChoiceExerciseView({
 export function ToneExerciseView({
   item,
   pack,
+  voice,
   onDone,
   onSkip,
   xpTone,
   retryAtEnd,
 }: {
   pack?: string;
+  voice?: Dialect;
   retryAtEnd?: boolean;
   /** Bản ghi đầu tiên của câu, để máy chủ tự chấm cho XP xác thực. */
   xpTone?: (clip: PcmResult) => void;
@@ -580,10 +596,10 @@ export function ToneExerciseView({
           <QuietButton
             label={t('playSample')}
             icon
-            onPress={() => void playSample(item.word, { pack })}
+            onPress={() => void playSample(item.word, { pack, dialect: voice })}
             disabled={recording}
           />
-          <SlowButton onPress={() => void playSample(item.word, { pack, slow: true })} disabled={recording} />
+          <SlowButton onPress={() => void playSample(item.word, { pack, dialect: voice, slow: true })} disabled={recording} />
         </View>
       </View>
 
@@ -807,6 +823,7 @@ export function AssembleExerciseView({
   const [rime, setRime] = useState<string | null>(null);
   const [tone, setTone] = useState<ToneId | null>(null);
   const [checked, setChecked] = useState(false);
+  const [audioUnavailable, setAudioUnavailable] = useState(false);
 
   const ready = onset !== null && rime !== null && tone !== null;
   const matches =
@@ -850,9 +867,20 @@ export function AssembleExerciseView({
           testID="assemble-listen"
           label={t('playSample')}
           icon
-          onPress={() => void playSample(item.text, { pack })}
+          onPress={() => {
+            setAudioUnavailable(false);
+            void playSample(item.text, {
+              pack,
+              onUnavailable: () => setAudioUnavailable(true),
+            });
+          }}
         />
       </View>
+      {audioUnavailable ? (
+        <Text testID="assemble-audio-unavailable" accessibilityRole="alert" style={styles.caption}>
+          {t('noPictureAudio')}
+        </Text>
+      ) : null}
       <View style={styles.assemblePreview}>
         {toneOnly ? (
           <View
@@ -1006,11 +1034,13 @@ export function AssembleExerciseView({
 export function BuildExerciseView({
   item,
   seed,
+  pack,
   retryAtEnd,
   onDone,
 }: {
   item: Extract<ExerciseItem, { kind: 'build' }>;
   seed: number;
+  pack?: string;
   retryAtEnd?: boolean;
   onDone(r: ExerciseResult): void;
 }) {
@@ -1117,6 +1147,20 @@ export function BuildExerciseView({
               ? t('retryAtEnd')
               : undefined
           }
+          headerAction={correct ? (
+            <View style={styles.twoRow}>
+              <Pressable
+                testID="build-listen-sentence"
+                accessibilityRole="button"
+                accessibilityLabel={t('listenSentence')}
+                onPress={() => void playSample(expected, { pack })}
+                style={({ pressed }) => [styles.quietBtn, pressed && styles.quietBtnPressed]}
+              >
+                <SpeakerIcon size={20} color={theme.colors.ink} />
+              </Pressable>
+              <SlowButton onPress={() => void playSample(expected, { pack, slow: true })} />
+            </View>
+          ) : undefined}
           explain={{
             kind: 'build',
             question: item.prompt,
@@ -1419,6 +1463,19 @@ function SpeakQuestion({ item, pack, retryAtEnd, onDone, onSkip, xpSpeak }: Spea
   };
   const locked = recording || starting || sending;
   const errorText = recorder.error ?? message;
+  const retrySpeak = () => {
+    attempt.current?.abort?.abort();
+    attempt.current = null;
+    activeResult.current = undefined;
+    pendingStart.current = false;
+    sendingRef.current = false;
+    setResult(undefined);
+    setDetail(undefined);
+    setMessage('');
+    setUnavailable(false);
+    void recorder.cancel();
+  };
+  const allowRepeat = retryAtEnd === undefined;
 
   return (
     <View style={styles.exBody}>
@@ -1461,6 +1518,7 @@ function SpeakQuestion({ item, pack, retryAtEnd, onDone, onSkip, xpSpeak }: Spea
           title={t(result.correct ? ((result.score ?? 0) >= 90 ? 'verdict.good' : 'verdict.ok') : 'verdict.bad')}
           body={t('speakScore', { score: result.score ?? 0 })}
           extra={!result.correct && retryAtEnd ? t('retryAtEnd') : undefined}
+          secondaryAction={allowRepeat ? { testID: 'lesson-speak-retry', label: t('speakRetry'), onPress: retrySpeak } : undefined}
           onNext={() => { const a = attempt.current; if (a) void advanceOnce(a, result); }}>
           {detail ? <SpeakResult result={detail} /> : null}
         </FeedbackBox>
