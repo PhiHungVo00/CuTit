@@ -71,3 +71,43 @@ test('đáp án ngắn nằm cùng hàng; chọn đúng hiện lời khen và gi
   }).map(word => word.textContent));
   expect(splitWords).toEqual([]);
 });
+
+test('đáp án quiz dài tự xuống dòng ở 320px không tràn ngang; gợi ý vẫn nowrap; cờ chuỗi có sprite', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  const longOption = 'Chào cô buổi sáng, chúc cô ngày vui ạ!';
+  await page.route('**/v1/chat/turn', async (route) => {
+    const events = [
+      { type: 'token', text: 'Thử chọn câu lịch sự nhé!' },
+      {
+        type: 'blocks',
+        blocks: [{
+          id: 'quiz-long-1',
+          type: 'quiz_choice',
+          title: 'Luyện tập nhanh',
+          payload: {
+            prompt: 'Khi gặp cô giáo buổi sáng, bạn nên nói câu nào?',
+            options: [longOption, 'Chào cô ạ, chúc cô khỏe mạnh.'],
+            answerIndex: 0,
+            reason: 'Câu đầy đủ kính ngữ.'
+          }
+        }]
+      },
+      {
+        type: 'done',
+        turnId: 'e2055b6c-c0bb-478b-aa32-000000000099',
+        reply: 'Thử chọn câu lịch sự nhé!',
+        completedTasks: [],
+        mock: false
+      }
+    ];
+    await route.fulfill({ headers: { 'content-type': 'text/event-stream' }, body: events.map((e) => `data: ${JSON.stringify(e)}\n\n`).join('') });
+  });
+  await page.goto('/hoi-thoai');
+  await expect(page.locator('.chat-suggest .chat-chip').first()).toHaveCSS('white-space', 'nowrap');
+  await expect(page.locator('.cu-screen.fill symbol#cu-flag')).toHaveCount(1);
+  await say(page, 'Đố câu dài');
+  const longBtn = page.getByRole('button', { name: longOption });
+  await expect(longBtn).toBeVisible({ timeout: 20_000 });
+  await expect(longBtn).toHaveCSS('white-space', 'normal');
+  expect(await fits(page)).toEqual({ overflow: 0, small: [] });
+});

@@ -18,7 +18,7 @@ export interface PushTokenDeps extends RouteDeps {
  */
 export const pushTokenRoutes: FastifyPluginAsync<PushTokenDeps> = async (server, { settings, db, config, eligibility: gate, clock }) => {
   const eligibility = gate ?? closedChatEligibility;
-  const perRoute = { config: { rateLimit: { max: config.CHAT_RATE_LIMIT_PER_MINUTE, timeWindow: '1 minute' } } };
+  const perRoute = { config: { rateLimit: { max: async () => (await settings.read()).effective.CHAT_RATE_LIMIT_PER_MINUTE, timeWindow: '1 minute' } } };
   const enabled = async (): Promise<void> => {
     if (!(await settings.enabled('chat'))) throw new GatewayError(404, 'chat_disabled', 'Tính năng nhắn tin chưa được bật');
     if (!(await settings.enabled('push'))) throw new GatewayError(503, 'provider_unavailable', 'Thông báo đẩy chưa khả dụng');
