@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useAppPageText } from '../content/useAppPageText';
 import { gatewayBaseUrl } from '@vietlearning/api-client';
 import { session } from '../auth/session';
+import { useUiLanguage } from '../i18n';
 import { DAILY_QUEST_PREVIEW } from '../lesson/DailyQuestReview';
 import { useSocialChatAvailable } from '../friends/SocialRoutes';
 import {
@@ -105,18 +106,22 @@ function foldGuide(text: string) {
 
 export function GuidePage({ onBack, open, previousRoute, replace, route }: SubRouteProps) {
   const t = useAppPageText('page-guide', guideMessages.useT());
+  const lang = useUiLanguage();
   const query = route?.split('?')[1] ?? '';
   const firstVisit = /(?:^|&)fromWelcome=1(?:&|$)/.test(query);
-  const goBackToSettings = () => {
-    if (previousRoute?.split('?')[0] === '/cai-dat') {
+  const fromHelp = /(?:^|&)fromHelp=1(?:&|$)/.test(query);
+  const backRoute = fromHelp ? '/tro-giup' : '/cai-dat';
+  const goBack = () => {
+    if (previousRoute?.split('?')[0] === backRoute) {
       onBack();
     } else if (replace) {
-      replace('/cai-dat');
+      replace(backRoute);
     } else {
-      open('/cai-dat');
+      open(backRoute);
     }
   };
   const [searchQuery, setSearchQuery] = useState('');
+  const [searchFocused, setSearchFocused] = useState(false);
   const [openGroups, setOpenGroups] = useState<Partial<Record<GuideKey, boolean>>>({});
   const [hasSession, setHasSession] = useState(false);
   useEffect(() => {
@@ -152,39 +157,55 @@ export function GuidePage({ onBack, open, previousRoute, replace, route }: SubRo
     <DetailPage
       title={t('title')}
       eyebrow=""
-      back={`← ${t('backSettings')}`}
+      back={`← ${t(fromHelp ? 'backHelp' : 'backSettings')}`}
       hideBack={firstVisit}
       withArrowIcon={false}
-      zone="trail"
+      zone="passport"
       backTestID="guide-back"
-      onBack={goBackToSettings}
+      onBack={goBack}
     >
       <View style={styles.guideSearchWrap}>
         <Text style={styles.guideSearchLabel}>{t('search')}</Text>
-        <TextInput
-          testID="guide-search"
-          accessibilityLabel={t('search')}
-          style={styles.guideSearchInput}
-          value={searchQuery}
-          onChangeText={setSearchQuery}
-          autoComplete="off"
-          autoCapitalize="none"
-          autoCorrect={false}
-          returnKeyType="search"
-          clearButtonMode="while-editing"
-        />
+        <View style={styles.guideField}>
+          <TextInput
+            testID="guide-search"
+            accessibilityLabel={t('search')}
+            style={[styles.guideSearchInput, searchFocused && styles.guideSearchFocused]}
+            value={searchQuery}
+            onChangeText={value => {
+              if (Boolean(value.trim()) !== searching) setOpenGroups({});
+              setSearchQuery(value);
+            }}
+            autoComplete="off"
+            autoCapitalize="none"
+            autoCorrect={false}
+            returnKeyType="search"
+            onFocus={() => setSearchFocused(true)}
+            onBlur={() => setSearchFocused(false)}
+          />
+          {searchQuery.length > 0 && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={lang === 'en' ? 'Clear search' : 'Xóa tìm kiếm'}
+              onPress={() => { setOpenGroups({}); setSearchQuery(''); }}
+              style={styles.guideClear}
+            >
+              <Text style={styles.guideClearText}>×</Text>
+            </Pressable>
+          )}
+        </View>
       </View>
 
       <View style={styles.guideList}>
         {groups.map(({ title, label, topics }) => {
-          const expanded = searching || Boolean(openGroups[title]);
+          const expanded = openGroups[title] ?? searching;
           return (
-            <View key={title} style={styles.guideGroup}>
+            <View key={`${title}:${searching}`} style={styles.guideGroup}>
               <Pressable
                 testID={`guide-group-${title}`}
                 accessibilityRole="button"
                 accessibilityState={{ expanded }}
-                onPress={() => setOpenGroups(prev => ({ ...prev, [title]: !prev[title] }))}
+                onPress={() => setOpenGroups(prev => ({ ...prev, [title]: !(prev[title] ?? searching) }))}
                 style={({ pressed }) => [styles.guideSummary, pressed && styles.pressed]}
               >
                 <Text style={styles.guideArrow}>{expanded ? '▼' : '▶'}</Text>
@@ -601,20 +622,27 @@ const styles = StyleSheet.create({
   guideSearchLabel: {
     fontFamily: theme.fonts.bodyBold,
     fontSize: 15,
-    lineHeight: 20,
+    lineHeight: 23.25,
     color: theme.colors.ink,
     includeFontPadding: false,
   },
+  guideField: { position: 'relative' },
+  guideSearchFocused: { outlineWidth: 2, outlineColor: theme.colors.accentText, outlineOffset: 2 },
+  guideClear: { position: 'absolute', right: 0, top: 0, bottom: 0, width: 44, alignItems: 'center', justifyContent: 'center' },
+  guideClearText: { color: '#315e9a', fontSize: 20, fontWeight: '700' },
   guideSearchInput: {
     minHeight: 44,
     borderWidth: 1,
     borderColor: theme.colors.inkMuted,
     borderRadius: theme.radius.md,
     backgroundColor: theme.colors.surface,
-    paddingHorizontal: 12,
+    paddingLeft: 12,
+    paddingRight: 44,
     paddingVertical: 8,
     fontFamily: theme.fonts.body,
     fontSize: 16,
+    lineHeight: 24,
+    includeFontPadding: false,
     color: theme.colors.ink,
   },
   guideList: { gap: 0 },
@@ -626,23 +654,23 @@ const styles = StyleSheet.create({
     minHeight: 48,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 4,
     paddingVertical: 12,
   },
   guideArrow: {
     fontSize: 11,
     color: theme.colors.ink,
-    width: 14,
+    width: 11,
   },
   guideSummaryText: {
     flex: 1,
     fontFamily: theme.fonts.bodyExtraBold,
-    fontSize: 16,
-    lineHeight: 22,
+    fontSize: 15,
+    lineHeight: 23.25,
     color: theme.colors.ink,
     includeFontPadding: false,
   },
-  guideTopics: { paddingBottom: 4 },
+  guideTopics: { gap: 0 },
   guideInsetNote: {
     paddingLeft: 12,
     paddingVertical: 8,
@@ -668,21 +696,24 @@ const styles = StyleSheet.create({
   guideStepRow: {
     flexDirection: 'row',
     alignItems: 'flex-start',
-    gap: 6,
+    gap: 4,
     paddingLeft: 4,
   },
   guideStepNum: {
     fontFamily: theme.fonts.body,
     fontSize: 15,
-    lineHeight: 22,
+    lineHeight: 23.25,
     color: theme.colors.ink,
-    width: 18,
+    minWidth: 18,
+    flexShrink: 0,
+    includeFontPadding: false,
   },
   guideStepText: {
     flex: 1,
+    includeFontPadding: false,
     fontFamily: theme.fonts.body,
     fontSize: 15,
-    lineHeight: 22,
+    lineHeight: 23.25,
     color: theme.colors.ink,
   },
   guideOpenLink: {

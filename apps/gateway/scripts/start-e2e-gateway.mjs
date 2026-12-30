@@ -189,6 +189,14 @@ try {
         throw Object.assign(new GatewayError(503, 'llm_busy', 'Cu Tít đang bận, thử lại sau ít giây'), { providerCalls: 0 });
       }
       return { text: 'Xin chào bạn', confidence: 1, tokens: 0, provider: 'test-e2e-stt' };
+    },
+    // The consent-v4 route is intentionally fail-closed when no v4 chain is
+    // configured. Give isolated browser tests an explicit local v4 adapter;
+    // it uses the same deterministic transcript and runs the Gateway's consent
+    // check immediately before the simulated provider dispatch.
+    async transcribeModernV4(audio, beforeDispatch) {
+      await beforeDispatch();
+      return this.transcribe(audio);
     }
   };
   const config = loadConfig(env);
@@ -208,7 +216,7 @@ try {
     ...(dbProvider ? { db: dbProvider, blob } : {}),
     llm: fixtureTutorProvider('test-e2e-chat').provider,
     vision: fixtureTutorProvider('test-e2e-vision').provider,
-    stt: fixtureStt, sttConsent4: null, tts: null, identity: null
+    stt: fixtureStt, sttConsent4: fixtureStt, tts: null, identity: null
   });
   if (verifiedXpVersion !== null && await app.contentReady !== verifiedXpVersion) {
     throw new Error('Gateway E2E chưa nạp bản phát hành XP.');
