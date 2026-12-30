@@ -218,7 +218,7 @@ function ChatSession({ opened, mod, ownerScope, onNewChat, photoStudy }: { photo
                       </div>
                     </div>
                     <p className="chat-pick">{t('samplePick')}</p>
-                    <div className="chat-chips">
+                    <div className="chat-chips" data-tour="chat-suggestions">
                       {([t('sampleQ1'), t('sampleQ2')] as const).map((q) => (
                         <button key={q} type="button" className="chat-chip" lang="vi" onClick={() => { followOnSend(); void send(q); }}>
                           <CuIcon id="chat" />
@@ -236,7 +236,7 @@ function ChatSession({ opened, mod, ownerScope, onNewChat, photoStudy }: { photo
               <p className="sr-only" aria-live="polite">
                 {announce}
               </p>
-              <div className="chat-dock">
+              <div className="chat-dock" data-tour="chat-write">
                 <Composer
                   menuLabel={shortcut('label')}
                   photoStudy={photoStudy ? { label: shortcut('vocabulary'), open: () => setStudyOpen(true) } : undefined}

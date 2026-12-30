@@ -39,6 +39,9 @@ async function newPage({ fresh = false, lang = 'vi' } = {}) {
     if (!skipIntro) return;
     localStorage.setItem('becutit.welcome', '1');
     localStorage.setItem('becutit.learner-tour', '1');
+    for (const id of ['luyen-tap-chung', 'hoi-thoai', 'ban-be', 'ho-so', 'on-tap', 'phat-am', 'ghep-cau', 'xung-ho', 'nhap-vai', 'bai-hoc']) {
+      localStorage.setItem(`becutit.tour.${id}`, '1');
+    }
     if (!localStorage.getItem('becutit.device'))
       localStorage.setItem('becutit.device', JSON.stringify({ version: 1, state: { theme: 'light', seenBubbleIntro: true, reducedMotion: true } }));
     if (!localStorage.getItem('becutit.learner'))
