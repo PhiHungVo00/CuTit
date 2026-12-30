@@ -3,7 +3,6 @@ import { Button } from '@vietlearning/ui';
 import { APP_PAGE_MESSAGES } from '@vietlearning/content/pages';
 import {
   APP_GUIDE_TOPIC_PREFIX,
-  APP_PAGE_MESSAGE_MAX_LENGTH,
   AUTHORING_CONTENT_KINDS,
   PITCH_CONTOUR_MAX_POINTS,
   PITCH_CONTOUR_MAX_SEMITONE,
@@ -468,9 +467,9 @@ export function ItemFields({ api, kind, doc, set, errors, pending }: {
   </>;
 }
 
-export function ValueField({ label, value, error, options, number, min, max, step, maxLength, placeholder, multiline, rows, hint, wide, onChange }: {
+export function ValueField({ label, value, error, options, number, min, max, step, placeholder, multiline, rows, hint, wide, onChange }: {
   label: string; value: string; error?: string; options?: readonly Option[];
-  number?: boolean; min?: number; max?: number; step?: number; maxLength?: number;
+  number?: boolean; min?: number; max?: number; step?: number;
   multiline?: boolean; rows?: number; hint?: string; wide?: boolean; placeholder?: string;
   onChange(value: string): void;
 }) {
@@ -483,8 +482,8 @@ export function ValueField({ label, value, error, options, number, min, max, ste
     {hint && <p id={id + '-hint'} className="small muted content-field-hint">{hint}</p>}
     {options ? <select {...props} onChange={(event) => onChange(event.target.value)}>
       {options.map(([value, name]) => <option key={value} value={value}>{name ? t(name) : value === 'ai' ? 'AI' : value === 'fluent' ? 'Fluent' : value}</option>)}
-    </select> : multiline ? <textarea {...props} rows={rows ?? 6} maxLength={maxLength} placeholder={placeholder} onChange={(event) => onChange(event.target.value)} />
-      : <input {...props} type={number ? 'number' : 'text'} min={min} max={max} step={step} maxLength={maxLength} onChange={(event) => onChange(event.target.value)} />}
+    </select> : multiline ? <textarea {...props} rows={rows ?? 6} placeholder={placeholder} onChange={(event) => onChange(event.target.value)} />
+      : <input {...props} type={number ? 'number' : 'text'} min={min} max={max} step={step} onChange={(event) => onChange(event.target.value)} />}
     {error && <p id={id + '-error'} className="content-field-error">{error}</p>}
   </div>;
 }
@@ -532,11 +531,11 @@ function AppPageFields({ doc, set, errors }: {
         const rows = (text: string) => Math.min(8, Math.max(3, Math.ceil(Math.max(text.length, 1) / 80)));
         return <li className="content-task-row" key={key}>
           <div className="content-fields content-page-fields">
-            <ValueField label={`${t('fieldVi')}: ${label(baseVi)}`} value={viValue} maxLength={APP_PAGE_MESSAGE_MAX_LENGTH}
+            <ValueField label={`${t('fieldVi')}: ${label(baseVi)}`} value={viValue}
               placeholder={guideTopic ? baseVi : undefined}
               error={errors[`vi.${key}`]} multiline={long} rows={rows(viValue || baseVi || '')} wide={long}
               onChange={(value) => update('vi', key, value)} />
-            <ValueField label={`${t('fieldEn')}: ${label(baseEn)}`} value={enValue} maxLength={APP_PAGE_MESSAGE_MAX_LENGTH}
+            <ValueField label={`${t('fieldEn')}: ${label(baseEn)}`} value={enValue}
               placeholder={guideTopic ? baseEn : undefined}
               error={errors[`en.${key}`]} multiline={long} rows={rows(enValue || baseEn || '')} wide={long}
               onChange={(value) => update('en', key, value)} />
