@@ -255,7 +255,7 @@ const PAGES = {
   'bai-hoc': ['tourLesson', 'lesson-progress', 'lesson-activity']
 } as const satisfies Record<PageTourId, readonly [string, ...string[]]>;
 
-const HOME = ['tourHome', 'tab-hoc', 'tab-luyen-tap', 'tab-cu-tit', 'tab-ban-be', 'tab-ho-so', 'home-map', 'home-lesson'] as const;
+const HOME = ['tourHome', 'tab-hoc', 'tab-luyen-tap', 'tab-cu-tit', 'tab-ban-be', 'tab-ho-so', 'home-map', 'home-lesson', 'home-guide'] as const;
 
 function useTour(id: PageTourId | 'hoc'): Tour {
   const text = useAppPageText('page-guide');
@@ -264,21 +264,24 @@ function useTour(id: PageTourId | 'hoc'): Tour {
   const [key, ...targets] = id === 'hoc' ? HOME : PAGES[id];
   const lines = text(key).split(/\r?\n/);
   const fallback = APP_PAGE_MESSAGES['page-guide'][language][key].split('\n');
-  return {
-    id,
-    steps: targets.map((target, index) => {
-      const [title, copy] = (lines[index] || '').split(' | ');
-      const [defaultTitle, defaultCopy] = fallback[index].split(' | ');
-      const actions: Action[] | undefined = target === 'home-lesson' ? [
-        { label: t('start'), to: (anchor) => {
-          const href = anchor.getAttribute('href');
-          return href && /^\/bai-hoc\/[\w-]+$/.test(href) ? href : null;
-        } },
-        { label: t('book'), to: '/huong-dan', state: { fromWelcome: true } }
-      ] : undefined;
-      return { target, title: title?.trim() || defaultTitle, copy: copy?.trim() || defaultCopy, actions };
-    })
-  };
+  const steps = targets.map((target, index) => {
+    const [title, copy] = (lines[index] || '').split(' | ');
+    const [defaultTitle, defaultCopy] = fallback[index].split(' | ');
+    const actions: Action[] | undefined = target === 'home-lesson' ? [
+      { label: t('start'), to: (anchor) => {
+        const href = anchor.getAttribute('href');
+        return href && /^\/bai-hoc\/[\w-]+$/.test(href) ? href : null;
+      } },
+      { label: t('book'), to: '/huong-dan', state: { fromWelcome: true } }
+    ] : undefined;
+    return { target, title: title?.trim() || defaultTitle, copy: copy?.trim() || defaultCopy, actions };
+  });
+  // Giữ vị trí các dòng nội dung đã phát hành và kết tour ở nút mở bài.
+  if (id === 'hoc') {
+    const guide = steps.pop()!;
+    steps.splice(-1, 0, guide);
+  }
+  return { id, steps };
 }
 
 function ConfiguredTour({ id, ...props }: { id: PageTourId | 'hoc'; onClose: () => void; paused?: boolean }) {

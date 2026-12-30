@@ -32,9 +32,11 @@ export function PathHome() {
   const activity = useLearner((s) => s.activity);
   const srs = useLearner((s) => s.srs);
   const lessons = useProgress((s) => s.lessons);
+  const lessonsDone = useProgress((s) => s.lessonsDone);
   const testedOut = useProgress((s) => s.testedOut);
   const goal = useProgress((s) => s.dailyGoal);
   const skipIntro = useLearner((s) => s.profile.skipIntro);
+  const onboarded = useLearner((s) => s.profile.onboarded);
   const dialect = useLearner((s) => s.preferences.dialect);
   const [freezeUsed, setFreezeUsed] = useState(0);
   const [painted, setPainted] = useState(false);
@@ -135,6 +137,9 @@ export function PathHome() {
           {resume ? t('resumeLesson') : isNew ? t('startFirst') : t(activeStatus === 'next' ? 'continue' : 'enterStop')}
           {(resume || !isNew) && <span className="sr-only">: {lessonName(next)}</span>} <CuIcon id="back" viewBox="0 0 24 24" className="ct-path-arrow" />
         </Link>
+        {isNew && !lessonsDone && !resume && !onboarded && (
+          <Link to="/bat-dau" className="ct-mission-placement">{t('firstPlacement')}</Link>
+        )}
       </div>
     </div>
   );
