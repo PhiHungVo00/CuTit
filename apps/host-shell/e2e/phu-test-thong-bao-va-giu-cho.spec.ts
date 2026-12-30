@@ -85,6 +85,7 @@ test.describe('Thông báo dịch vụ (ServiceBanner) từ Gateway', () => {
     const secondCheck = page.waitForResponse((r) => new URL(r.url()).pathname === '/v1/app/version' && r.status() === 200);
     await page.reload();
     await secondCheck;
+    await expect(page.getByRole('heading', { name: /Chào bạn!|Ngôn ngữ/ }).first()).toBeVisible();
     await expect(page.getByRole('status').filter({ hasText: 'Tính năng AI đang tạm ngưng' })).toHaveCount(0);
     await expect(page.getByText('Hệ thống bảo trì 22:00 <b>thuần</b>')).toHaveCount(0);
   });
@@ -157,6 +158,7 @@ test.describe('Thông báo một lần (NoticeBanner)', () => {
     expect(await page.evaluate((k) => localStorage.getItem(k), NOTICE_KEY)).toBeNull();
 
     await page.reload();
+    await expect(page.getByRole('heading', { name: 'Chào bạn!' })).toBeVisible();
     await expect(dialog).toHaveCount(0);
 
     // Gieo lại để kiểm nút Xem điều hướng tới /tai-khoan-bi-khoa

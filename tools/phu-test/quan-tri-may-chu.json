@@ -82,6 +82,14 @@
   "boQua": [
     {"source":"apps/gateway/src/routes/admin/index.ts","lyDo":"đã nêu trong features (đăng ký chung); không có route riêng"},
     {"source":"apps/admin/src/main.tsx","lyDo":"điểm vào, không phải màn"},
-    {"source":"apps/admin/src/appClients.ts","lyDo":"hiển thị trong MetricsPage (AppClientsSection), phủ bởi test Metrics"}
+    {"source":"apps/admin/src/appClients.ts","lyDo":"hiển thị trong MetricsPage (AppClientsSection), phủ bởi test Metrics"},
+    {"source":"apps/admin/src/AdminSpotlight.tsx","lyDo":"Mốc 30/12: thành phần con đã có từ trước, chưa đối chiếu riêng từng tệp. Tệp MỚI phải có test cạnh tệp hoặc khai báo."},
+    {"source":"apps/admin/src/content/ContentArtwork.tsx","lyDo":"Mốc 30/12: thành phần con đã có từ trước, chưa đối chiếu riêng từng tệp. Tệp MỚI phải có test cạnh tệp hoặc khai báo."},
+    {"source":"apps/admin/src/content/ExerciseForm.tsx","lyDo":"Mốc 30/12: thành phần con đã có từ trước, chưa đối chiếu riêng từng tệp. Tệp MỚI phải có test cạnh tệp hoặc khai báo."},
+    {"source":"apps/admin/src/content/ItemFields.tsx","lyDo":"Mốc 30/12: thành phần con đã có từ trước, chưa đối chiếu riêng từng tệp. Tệp MỚI phải có test cạnh tệp hoặc khai báo."},
+    {"source":"apps/admin/src/i18n.tsx","lyDo":"Mốc 30/12: thành phần con đã có từ trước, chưa đối chiếu riêng từng tệp. Tệp MỚI phải có test cạnh tệp hoặc khai báo."},
+    {"source":"apps/admin/src/metrics/AppClientsSection.tsx","lyDo":"Mốc 30/12: thành phần con đã có từ trước, chưa đối chiếu riêng từng tệp. Tệp MỚI phải có test cạnh tệp hoặc khai báo."},
+    {"source":"apps/admin/src/ops.tsx","lyDo":"Mốc 30/12: thành phần con đã có từ trước, chưa đối chiếu riêng từng tệp. Tệp MỚI phải có test cạnh tệp hoặc khai báo."},
+    {"source":"apps/admin/src/users/UserAvatar.tsx","lyDo":"Mốc 30/12: thành phần con đã có từ trước, chưa đối chiếu riêng từng tệp. Tệp MỚI phải có test cạnh tệp hoặc khai báo."}
   ]
 }

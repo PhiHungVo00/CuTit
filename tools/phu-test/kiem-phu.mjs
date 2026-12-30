@@ -41,11 +41,14 @@ export function requiredSources(root) {
   const res = [];
   const ts = (p) => /\.tsx?$/.test(p) && !isTestFile(p);
   for (const f of walk(root, 'apps/gateway/src/routes')) if (ts(f)) res.push(f);
-  for (const f of walk(root, 'apps/admin/src')) if (ts(f) && /(Page|Workspace)\.tsx$/.test(f)) res.push(f);
+  // Component ngoài screens/: có test cạnh tệp (X.test.tsx) thì coi như đã phủ, không thì phải khai báo.
+  const hasSibling = (f) => existsSync(join(root, f.replace(/\.tsx$/, '.test.tsx')));
+  const component = (f) => /\.tsx$/.test(f) && !isTestFile(f) && !hasSibling(f);
+  for (const f of walk(root, 'apps/admin/src')) if (ts(f) && (/(Page|Workspace)\.tsx$/.test(f) || component(f))) res.push(f);
   for (const f of walk(root, 'apps/host-shell/src/screens')) if (ts(f)) res.push(f);
   const apps = existsSync(join(root, 'apps')) ? readdirSync(join(root, 'apps')) : [];
   for (const a of apps.filter((n) => n.startsWith('mfe-')).sort()) {
-    for (const f of walk(root, `apps/${a}/src/screens`)) if (ts(f)) res.push(f);
+    for (const f of walk(root, `apps/${a}/src`)) if ((f.startsWith(`apps/${a}/src/screens/`) && ts(f)) || component(f)) res.push(f);
   }
   return res.sort();
 }
