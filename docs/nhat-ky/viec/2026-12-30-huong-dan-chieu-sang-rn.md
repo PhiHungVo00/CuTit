@@ -71,3 +71,4 @@
 - Tạm ẩn rồi hiện lại giữ nguyên bước; màn Chat tự cuộn tới câu gợi ý; tính đúng vị trí khi có dải thông báo phía trên.
 - Sửa lại ghi chú phía trên: đích `friends-compete` đã gắn vào nút Thi đua; mã đã được commit và gộp.
 - Đã kiểm: `tsc` (không lỗi ngoài tệp test), jest mobile 756 đạt, 5 bỏ qua. Chưa thử trên máy thật.
+- Tệp đã sửa: `apps/mobile/App.tsx`, `src/chat/ChatScreen.tsx`, `src/shell/WelcomeIntro.tsx`, `src/shell/tourTargets.ts`.
