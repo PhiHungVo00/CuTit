@@ -34,6 +34,7 @@ import { purgeDiligence } from './services/social/diligence.js';
 import { meRoutes } from './routes/me.js';
 import { meExportRoutes } from './routes/meExport.js';
 import { meAvatarRoutes } from './routes/meAvatar.js';
+import { meProfileNoticeRoutes } from './routes/meProfileNotices.js';
 import { quotaRoutes } from './routes/quota.js';
 import { liveRoutes } from './routes/live.js';
 import { GeminiLiveProvider, type LiveProvider } from './providers/live.js';
@@ -638,6 +639,7 @@ export async function buildApp(config: GatewayConfig, opts: BuildOptions = {}): 
       await v1.register(chatReportRoutes, { ...deps, eligibility: opts.chatEligibility ?? chatEligibility });
       await v1.register(meAgeRoutes, deps);
       await v1.register(meAvatarRoutes, deps);
+      await v1.register(meProfileNoticeRoutes, deps);
       await v1.register(meExportRoutes, deps);
       await v1.register(chatAttachmentRoutes, { ...deps, eligibility: opts.chatEligibility ?? chatEligibility });
       await v1.register(pushTokenRoutes, { ...deps, eligibility: opts.chatEligibility ?? chatEligibility });
