@@ -30,3 +30,16 @@ Vai trò biên tập/hỗ trợ, báo cáo chat, nhập tệp, tải/duyệt âm
 Mất mạng lúc bấm **Tạo** mục mới: chữ vẫn còn (ổn).
 Khóa tài khoản, gỡ ảnh/tên, gửi thông báo có bước xác nhận (đọc mã).
 `ItemFields.tsx` cắt ngầm quá 4000 ký tự đã có luồng khác giữ, không xét.
+
+## Đã sửa (30/12, chủ dự án duyệt sửa hết 6 mục và cho chủ app tự duyệt)
+
+Phần "Cách thử" ở trên là đợt đi thử ban đầu. Đợt sửa này (#602, PR #600):
+
+- **Gateway:** chủ app (owner) tự duyệt được nội dung và tiếng đọc của mình, có nhật ký (`workflow.ts`, `content.ts`, `audio.ts`, `contentAudio.ts`, `audioOverview.ts`); nhãn câu và tình huống là tiếng Việt (`labelOf`).
+- **Trang quản trị** (agy viết, chế độ chỉ sửa tệp theo lời chủ dự án): hỏi trước khi bỏ chữ đang soạn, hết phiên thì đăng nhập lại đè lên trên; "Tải bản mới nhất" chỉ hiện khi xung đột; câu báo đúng việc; bài học hiện chữ tiếng Việt; cảnh báo từ trùng; menu gấp ở màn ≤ 760px (hướng dẫn tự mở menu).
+
+**Đã kiểm trên máy:** vitest trang quản trị 202/202; e2e trang quản trị 28 qua, 1 bỏ qua (sự kiện nhóm, cờ tắt), 1 bài nhập bảng tính gặp HTTP 429 khi chạy cả bộ và qua khi chạy riêng; test Gateway nội dung, tiếng đọc, nhãn; ảnh trước/sau trên máy chủ cục bộ.
+
+**Chưa kiểm:** hết phiên và xung đột hai người sửa trên trình duyệt thật (chỉ có test đơn vị), vai trò biên tập/hỗ trợ bằng tay, điện thoại thật.
+
+**Chưa làm (ngoài 6 mục):** tải lại trang vẫn về màn đầu; chữ kỹ thuật; hai màn Số liệu và Bật/tắt còn rất dài; chuỗi bước đưa từ mới tới người học còn dài.
