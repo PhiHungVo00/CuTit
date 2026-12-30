@@ -112,13 +112,14 @@ export async function listMyFeedback(signal?: AbortSignal): Promise<MyFeedbackLi
 }
 
 /**
- * GET /v1/feedback/mine/unread-count — số góp ý có lời nhắn chưa đọc (chấm đỏ).
+ * GET /v1/feedback/mine/unread-count — số góp ý có lời nhắn chưa đọc và số lời nhắc về ảnh, tên (chấm đỏ).
  * Chưa có phiên trên máy => 0 và KHÔNG gọi mạng: hỏi chấm đỏ không được tự tạo tài khoản khách
  * (người chưa có tài khoản thì chưa thể có lời nhắn).
  */
-export async function unreadFeedbackCount(signal?: AbortSignal): Promise<number> {
-  if (!(await getAuthSession().info())) return 0;
-  return (await request('/v1/feedback/mine/unread-count', { schema: UnreadCountSchema, signal })).count;
+export async function unreadCounts(signal?: AbortSignal): Promise<{ count: number; profile: number }> {
+  if (!(await getAuthSession().info())) return { count: 0, profile: 0 };
+  const { count, profile = 0 } = await request('/v1/feedback/mine/unread-count', { schema: UnreadCountSchema, signal });
+  return { count, profile };
 }
 
 /** POST /v1/feedback/:id/read — đánh dấu đã đọc (204) */

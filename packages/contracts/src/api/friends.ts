@@ -159,11 +159,15 @@ export const FriendRequestStatusSchema = z.enum(FRIEND_REQUEST_STATUSES);
 export const FriendRequestCreateSchema = z.object({ handle: HandleSchema });
 export type FriendRequestCreate = z.infer<typeof FriendRequestCreateSchema>;
 
-/** Lời mời tới tôi: chỉ thấy tên hiển thị của người gửi (không userId) */
+/** Lời mời tới tôi: chỉ thấy tên hiển thị của người gửi và bạn chung (không userId) */
 export const FriendRequestSchema = z.object({
   id: UuidSchema,
   from: z.object({ displayName: z.string() }),
-  createdAt: IsoDateTimeSchema
+  createdAt: IsoDateTimeSchema,
+  /** Vắng mặt khi không có bạn chung, hoặc Gateway cũ chưa trả */
+  mutualFriends: z.number().int().nonnegative().optional(),
+  /** Tối đa hai người bạn chung, đều là bạn của người xem và đang bật gợi ý */
+  mutualNames: z.array(z.string()).max(2).optional()
 });
 export type FriendRequest = z.infer<typeof FriendRequestSchema>;
 export const FriendRequestListSchema = z.object({ requests: z.array(FriendRequestSchema) });
@@ -175,7 +179,13 @@ export const FriendQuestActiveRequestSchema = z.object({ questActive: z.boolean(
 
 // ---------- Dự án 4 Task 3: phản hồi của lời mời / chặn (bổ sung; chỉ thêm, không đổi gì cũ) ----------
 /** POST /v1/friends/requests: `accepted` khi hai lời mời chéo nhau (A→B và B→A) được ghép thành bạn ngay */
-export const FriendRequestCreateResponseSchema = z.object({ status: z.enum(['pending', 'accepted']) });
+export const FriendRequestCreateResponseSchema = z.object({
+  status: z.enum(['pending', 'accepted']),
+  /** Lời mời của mình đang chờ, để hủy khi bấm nhầm. Gateway cũ không trả. */
+  requestId: UuidSchema.optional()
+});
 export type FriendRequestCreateResponse = z.infer<typeof FriendRequestCreateResponseSchema>;
 /** POST /v1/friends/requests/:id/decline */
 export const FriendRequestDeclineResponseSchema = z.object({ declined: z.literal(true) });
+/** DELETE /v1/friends/requests/:id: người gửi rút lại lời mời đang chờ */
+export const FriendRequestCancelResponseSchema = z.object({ canceled: z.literal(true) });
