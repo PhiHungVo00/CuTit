@@ -30,3 +30,8 @@ Ngày 30/12/2026 · Phiên Codex · Issue #599 · Nhánh `claude/project-thread-
 - `PathHome.tsx`, `path.css` và từ điển lộ trình thêm liên kết `/bat-dau` trong thẻ bài đầu, ngay dưới nút bắt đầu. Liên kết ẩn khi đã có tiến độ, đã xếp lớp hoặc đang làm dở bài hiện tại. Hàng bản đồ giãn theo chiều cao thẻ.
 - Bổ sung ca đơn vị trong `Home.test.tsx` và `PathHome.test.tsx`. Ca e2e trong `home-checkpoint.spec.ts` kiểm tra nhãn, đường dẫn, điều kiện ẩn, vùng chạm và bố cục ở 320 và 360 px. Các ca tour kiểm tra thêm đích mới và cập nhật tổng số lên tám bước.
 - Rà tĩnh đường dẫn, bố cục và nội dung tour. Chưa chạy build, kiểm thử, chụp ảnh hay đo dung lượng theo yêu cầu của phiên. Các trần dung lượng giữ nguyên.
+
+## Người giao kiểm lại (30/12)
+- Build đạt; unit test host-shell 532/532; e2e host-shell (tắt chat) 579 đạt, 5 đỏ: nhóm chat đỏ do bản dựng tắt chat (bật `VITE_CHAT_ENABLED=true` thì xanh), còn lại là test cũ theo số bước mới, đã sửa và chạy lại.
+- Ảnh duyệt: `docs/anh-duyet/2026-12-30/chieu-sang/` (3 tấm ghép).
+- **Chưa đạt:** 4 trần dung lượng vượt (chờ chủ dự án duyệt nâng), chưa chạy lại toàn bộ e2e sau các lần sửa cuối, chưa làm app React Native, chưa thử máy thật.
