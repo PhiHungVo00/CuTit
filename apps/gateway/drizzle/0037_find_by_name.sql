@@ -1,0 +1,1 @@
+ALTER TABLE "social_profiles" ADD COLUMN "findable_by_name" boolean DEFAULT false NOT NULL;
