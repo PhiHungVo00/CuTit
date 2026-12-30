@@ -7,9 +7,10 @@
  */
 import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { ttsVoiceId, type Dialect, type TtsProvider } from '../../providers/tts.js';
+import { getCourse } from '@vietlearning/content';
+import type { Dialect, TtsProvider } from '../../providers/tts.js';
 import { syllables } from '../assessment/text.js';
-import type { FileAudioStore } from './audioStore.js';
+import { PACK_FILE_RE, type FileAudioStore } from './audioStore.js';
 import { autoVerdict, prebuildAudioKey, runPrebuild, type StateEntry } from './prebuild.js';
 import { rimeReading, synthesisParts } from './prebuildText.js';
 import { joinWavs } from './prebuildWav.js';
@@ -122,20 +123,83 @@ async function approvedElsewhere(store: FileAudioStore, key: string, dialect: Di
   return false;
 }
 
+/** Python worker emits complete RIFF/WAV PCM16 mono 24 kHz files. Do not
+ * trust the accompanying transcription if the new audio itself is malformed,
+ * has fewer than two complete frames, or is entirely digital silence. This
+ * validates bytes only; it is not a pronunciation or voice-identity test. */
+function validColabWav(bytes: Uint8Array): boolean {
+  if (bytes.length < 48) return false;
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const tag = (offset: number) => String.fromCharCode(...bytes.subarray(offset, offset + 4));
+  if (tag(0) !== 'RIFF' || tag(8) !== 'WAVE' || view.getUint32(4, true) !== bytes.length - 8) return false;
+  let fmt = false, data = false, offset = 12;
+  while (offset + 8 <= bytes.length) {
+    const id = tag(offset), size = view.getUint32(offset + 4, true), start = offset + 8;
+    offset = start + size + size % 2;
+    if (offset > bytes.length) return false;
+    if (id === 'fmt ') {
+      if (fmt || size < 16 || view.getUint16(start, true) !== 1 || view.getUint16(start + 2, true) !== 1 ||
+          view.getUint32(start + 4, true) !== 24000 || view.getUint32(start + 8, true) !== 48000 ||
+          view.getUint16(start + 12, true) !== 2 || view.getUint16(start + 14, true) !== 16) return false;
+      fmt = true;
+    } else if (id === 'data') {
+      if (!fmt || data || size < 4 || size % 2 !== 0 || !bytes.subarray(start, start + size).some(byte => byte !== 0)) return false;
+      data = true;
+    }
+  }
+  return fmt && data && offset === bytes.length;
+}
+
+/** Treat a returned batch as untrusted. Validate the entire exporter contract
+ * before using a job's pack or key in a path, and require the current selected
+ * source texts (including an explicit --texts-file for a custom list). */
+function validateImportJobs(raw: unknown, tts: TtsProvider, texts: (pack: string, dialect: Dialect) => readonly string[]): ColabJob[] {
+  const invalid = () => new Error('Lô âm thanh không khớp cấu hình hoặc nội dung hiện tại');
+  if (!raw || typeof raw !== 'object') throw invalid();
+  const batch = raw as Partial<ColabJobs>;
+  if (batch.version !== 1 || batch.model !== tts.model || !Array.isArray(batch.jobs)) throw invalid();
+  const known = new Set([...getCourse().units.map(unit => unit.id), 'tones', 'chung']);
+  const selected = new Map<string, ReadonlySet<string>>();
+  const seen = new Set<string>();
+  for (const job of batch.jobs) {
+    if (!job || typeof job !== 'object' || typeof job.pack !== 'string' || !known.has(job.pack) ||
+        !['north', 'central', 'south'].includes(job.dialect) || !PACK_FILE_RE.test(`${job.pack}-${job.dialect}.json`) ||
+        typeof job.text !== 'string' || !job.text || job.text !== job.text.normalize('NFC').trim()) throw invalid();
+    const scope = JSON.stringify([job.pack, job.dialect]);
+    let allowed = selected.get(scope);
+    if (!allowed) {
+      allowed = new Set(texts(job.pack, job.dialect).map(text => text.normalize('NFC').trim()));
+      selected.set(scope, allowed);
+    }
+    if (!allowed.has(job.text)) throw invalid();
+    const expected = toJob(job.text, job.pack, job.dialect, tts);
+    if (job.key !== expected.key || job.voice !== expected.voice || job.pad !== expected.pad ||
+        !Array.isArray(job.parts) || job.parts.length !== expected.parts.length ||
+        !job.parts.every((part, i) => part === expected.parts[i])) throw invalid();
+    const id = JSON.stringify([job.pack, job.dialect, job.key]);
+    if (seen.has(id)) throw invalid();
+    seen.add(id);
+  }
+  return batch.jobs;
+}
+
 export async function importResults(o: {
   dir: string;
   tts: TtsProvider;
   store: FileAudioStore;
   texts: (pack: string, dialect: Dialect) => readonly string[];
 }): Promise<ImportSummary> {
-  const { jobs } = JSON.parse(await readFile(join(o.dir, 'jobs.json'), 'utf8')) as ColabJobs;
+  const jobs = validateImportJobs(JSON.parse(await readFile(join(o.dir, 'jobs.json'), 'utf8')), o.tts, o.texts);
+  const keys = new Set(jobs.map(job => job.key));
   const results = new Map<string, { heard: string; seconds: number }>();
   for (const line of (await readFile(join(o.dir, 'results.jsonl'), 'utf8')).split('\n')) {
     if (!line.trim()) continue;
     // Colab ngắt giữa chừng có thể để lại dòng cụt: bỏ qua, câu đó tính là thiếu.
     try {
-      const r = JSON.parse(line) as { key: string; heard: string; seconds: number };
-      results.set(r.key, r);
+      const r = JSON.parse(line) as { key?: unknown; heard?: unknown; seconds?: unknown } | null;
+      if (!r || typeof r.key !== 'string' || !keys.has(r.key) || typeof r.heard !== 'string' ||
+          typeof r.seconds !== 'number' || !Number.isFinite(r.seconds) || r.seconds < 0) continue;
+      results.set(r.key, { heard: r.heard, seconds: r.seconds });
     } catch {
       continue;
     }
@@ -145,10 +209,6 @@ export async function importResults(o: {
   let seconds = 0;
   let timed = 0;
   const touched = new Map<string, { pack: string; dialect: Dialect }>();
-
-  // Kiểm hết trước khi ghi: khóa phải khớp giọng/cách chia vế hiện tại, nếu không thì tệp thuộc bản cũ.
-  const stale = jobs.find((j) => j.key !== prebuildAudioKey(j.text, j.dialect, o.tts));
-  if (stale) throw new Error(`Khóa không khớp cấu hình giọng hiện tại (${ttsVoiceId(o.tts, stale.dialect)}): “${stale.text}”`);
 
   for (const job of jobs) {
     const result = results.get(job.key);
@@ -161,9 +221,10 @@ export async function importResults(o: {
       }
     }
     let wav: Uint8Array | null = null;
-    if (result && chunks.length === job.parts.length) {
+    if (result && chunks.length === job.parts.length && chunks.every(validColabWav)) {
       try {
-        wav = chunks.length > 1 ? joinWavs(chunks, 0.2) : chunks[0];
+        const joined = chunks.length > 1 ? joinWavs(chunks, 0.2) : chunks[0];
+        wav = joined && validColabWav(joined) ? joined : null;
       } catch {
         wav = null; // một vế hỏng: bỏ câu này, các câu khác vẫn nhập
       }
