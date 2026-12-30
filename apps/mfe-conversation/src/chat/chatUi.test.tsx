@@ -111,14 +111,12 @@ describe('Composer', () => {
     expect(screen.getByText(/hết thời lượng nhận giọng nói/)).toBeTruthy();
   });
 
-  it('menu "+" gom nhập vai, học từ trong ảnh, hội thoại mẫu; Escape đóng menu và trả focus về "+"', () => {
+  it('menu "+" gom nhập vai, học từ trong ảnh; Escape đóng menu và trả focus về "+"', () => {
     const openStudy = vi.fn();
-    const toggleSample = vi.fn();
     comp({
       menuLabel: 'Lối tắt trò chuyện',
       roleplayTo: '/nhap-vai',
-      photoStudy: { label: 'Học từ trong ảnh', open: openStudy },
-      sampleToggle: { expanded: true, label: 'Góc kể chuyện đầu ngõ', toggle: toggleSample }
+      photoStudy: { label: 'Học từ trong ảnh', open: openStudy }
     });
     const more = screen.getByRole('button', { name: 'Thêm tiện ích' });
     fireEvent.click(more);
@@ -131,10 +129,6 @@ describe('Composer', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Học từ trong ảnh' }));
     expect(openStudy).toHaveBeenCalledTimes(1);
     expect(document.activeElement).toBe(more);
-
-    fireEvent.click(more);
-    fireEvent.click(screen.getByRole('button', { name: 'Góc kể chuyện đầu ngõ' }));
-    expect(toggleSample).toHaveBeenCalledTimes(1);
   });
 
   it('nhãn menu "+" đổi sang tiếng Anh', () => {
@@ -185,16 +179,6 @@ describe('Composer', () => {
       rerender(<MemoryRouter><Composer {...props} /></MemoryRouter>);
       expect(screen.queryByText(/Đã đủ 15 giây/)).toBeNull();
     });
-  });
-
-  it('photoRef cho phép thẻ lối tắt bên ngoài dùng chung luồng chụp ảnh và hỏi quyền', async () => {
-    capturePhoto.mockResolvedValue({ base64: 'QUJD', previewUrl: 'blob:p' });
-    const photoRef = { current: null as (() => void) | null };
-    const { onSend } = comp({ photoRef });
-    expect(photoRef.current).toBeTruthy();
-    act(() => { photoRef.current?.(); });
-    await waitFor(() => expect(onSend).toHaveBeenCalled());
-    expect(onSend).toHaveBeenCalledWith('Đây là hình mình chụp.', { image: { base64: 'QUJD', previewUrl: 'blob:p' }, kind: 'image' });
   });
 
   it('gửi chữ bằng nút Gửi', () => {

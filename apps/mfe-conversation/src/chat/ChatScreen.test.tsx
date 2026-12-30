@@ -174,7 +174,7 @@ describe('ChatScreen', () => {
     expect(container.querySelector('.cu-screen.fill symbol#cu-flag')).toBeTruthy();
   });
 
-  it('mới vào hiện mẫu sẵn kiểu Cu Tít, 4 thẻ chọn nổi khối, hỏi đồng ý khi gọi hoặc gửi ảnh', async () => {
+  it('mới vào chỉ hiện thẻ chào, câu nhắc và chip câu mẫu; không có thanh hội thoại mẫu hay lưới 4 thẻ; lối tắt nằm trong menu "+"', async () => {
     sendTurn.mockResolvedValue({ reply: 'Chào bạn!', completedTasks: [], newWords: [], mock: false });
     const { container } = render(
       <MemoryRouter initialEntries={['/hoi-thoai']}>
@@ -182,49 +182,44 @@ describe('ChatScreen', () => {
       </MemoryRouter>
     );
 
-    const sampleToggle = await screen.findByRole('button', { name: /Góc kể chuyện đầu ngõ/ });
-    expect(sampleToggle.getAttribute('aria-expanded')).toBe('true');
+    expect(await screen.findByText('Chọn một câu để hỏi Cu Tít')).toBeTruthy();
+    expect(container.querySelector('.chat-sample')).toBeNull();
+    expect(container.querySelector('.chat-actions')).toBeNull();
     expect(container.querySelector('.chat-hello-card')).toBeTruthy();
-    expect(screen.getByText('Chọn một câu để hỏi Cu Tít')).toBeTruthy();
+    expect(container.querySelectorAll('.chat-chips .chat-chip')).toHaveLength(2);
 
-    const quickGroup = screen.getByRole('group', { name: 'Tiện ích nhanh' });
-    expect(within(quickGroup).getByRole('link', { name: 'Nhập vai' }).getAttribute('href')).toBe('/nhap-vai');
-    fireEvent.click(within(quickGroup).getByRole('button', { name: 'Học từ trong ảnh' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Thêm tiện ích' }));
+    const menu = screen.getByRole('group', { name: 'Lối tắt trò chuyện' });
+    expect(within(menu).getByRole('link', { name: 'Nhập vai' }).getAttribute('href')).toBe('/nhap-vai');
+    expect(within(menu).getByRole('button', { name: 'Chụp ảnh gửi Cu Tít' })).toBeTruthy();
+    expect(within(menu).queryByRole('button', { name: /Góc kể chuyện/ })).toBeNull();
+    fireEvent.click(within(menu).getByRole('button', { name: 'Học từ trong ảnh' }));
     expect(await screen.findByRole('button', { name: 'Đóng học từ' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Đóng học từ' }));
-
-    fireEvent.click(within(quickGroup).getByRole('button', { name: 'Gửi ảnh' }));
-    expect(await screen.findByRole('dialog', aiDialog)).toBeTruthy();
-    fireEvent.click(within(screen.getByRole('dialog', aiDialog)).getByRole('button', { name: 'Để sau' }));
-
-    fireEvent.click(within(quickGroup).getByRole('button', { name: 'Gọi Cu Tít' }));
-    expect(await screen.findByRole('dialog', aiDialog)).toBeTruthy();
-    fireEvent.click(within(screen.getByRole('dialog', aiDialog)).getByRole('button', { name: 'Để sau' }));
-
-    fireEvent.click(sampleToggle);
-    expect(sampleToggle.getAttribute('aria-expanded')).toBe('false');
-    expect(container.querySelector('.chat-hello-card')).toBeNull();
-    fireEvent.click(sampleToggle);
-    expect(container.querySelector('.chat-hello-card')).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: 'Chào người lớn thế nào?' }));
     await waitFor(() => expect(sendTurn).toHaveBeenCalled());
     expect(sendTurn.mock.calls[0][0].userText).toBe('Chào người lớn thế nào?');
-    expect(container.querySelector('.chat-sample')).toBeNull();
+    expect(container.querySelector('.chat-hello-card')).toBeNull();
   });
 
-  it('mẫu sẵn và thẻ chọn hiển thị đúng tiếng Anh', async () => {
+  it('mẫu sẵn và menu "+" hiển thị đúng tiếng Anh', async () => {
     learnerStore.getState().setPreferences({ uiLanguage: 'en' });
-    render(
+    const { container } = render(
       <MemoryRouter initialEntries={['/hoi-thoai']}>
         <ChatScreen photoStudy={() => <div />} />
       </MemoryRouter>
     );
-    const quickGroup = await screen.findByRole('group', { name: 'Quick actions' });
-    expect(within(quickGroup).getByRole('button', { name: 'Send a photo' })).toBeTruthy();
-    expect(within(quickGroup).getByRole('button', { name: 'Learn words from a photo' })).toBeTruthy();
-    expect(within(quickGroup).getByRole('link', { name: 'Role-play' })).toBeTruthy();
-    expect(within(quickGroup).getByRole('button', { name: 'Call Cu Tít' })).toBeTruthy();
+    expect(await screen.findByText('Pick a question to ask Cu Tít')).toBeTruthy();
+    expect(container.querySelector('.chat-sample')).toBeNull();
+    expect(container.querySelector('.chat-actions')).toBeNull();
+    expect(screen.getByRole('button', { name: 'How do I greet an elder?' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'How do I ask a price at the market?' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'More actions' }));
+    const menu = screen.getByRole('group', { name: 'Chat shortcuts' });
+    expect(within(menu).getByRole('button', { name: 'Take a photo for Cu Tít' })).toBeTruthy();
+    expect(within(menu).getByRole('button', { name: 'Learn words from a photo' })).toBeTruthy();
+    expect(within(menu).getByRole('link', { name: 'Role-play' })).toBeTruthy();
   });
 
   it('visualViewport: bỏ qua khi zoom hoặc chưa focus ô nhập; trừ phần thanh tab dưới khung chat', async () => {

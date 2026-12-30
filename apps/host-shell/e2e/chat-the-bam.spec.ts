@@ -103,11 +103,13 @@ test('mẫu sẵn và đáp án quiz dài tự xuống dòng ở 320px không tr
     await route.fulfill({ headers: { 'content-type': 'text/event-stream' }, body: events.map((e) => `data: ${JSON.stringify(e)}\n\n`).join('') });
   });
   await page.goto('/hoi-thoai');
-  await expect(page.locator('.chat-sample')).toBeVisible();
+  await expect(page.locator('.chat-sample')).toHaveCount(0);
+  await expect(page.locator('.chat-actions')).toHaveCount(0);
   await expect(page.locator('.chat-hello-card')).toBeVisible();
+  await expect(page.locator('.chat-pick')).toBeVisible();
+  await expect(page.locator('.chat-chips .chat-chip')).toHaveCount(2);
   await expect(page.locator('.chat-chips .chat-chip').first()).toHaveCSS('white-space', 'normal');
-  await expect(page.locator('.chat-actions .chat-chip')).toHaveCount(4);
-  for (const sel of ['.chat-tools button', '.chat-sample', '.chat-chips .chat-chip', '.chat-actions .chat-chip', '.chat-btn.plus']) {
+  for (const sel of ['.chat-tools button', '.chat-chips .chat-chip', '.chat-btn.plus']) {
     await expect(page.locator(sel).first()).not.toHaveCSS('box-shadow', 'none');
   }
   await expect(page.locator('.cu-screen.fill symbol#cu-flag')).toHaveCount(1);
