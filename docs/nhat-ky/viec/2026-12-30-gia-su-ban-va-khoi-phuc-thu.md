@@ -18,3 +18,10 @@ Phiên Claude "Sửa gia sư AI hay báo bận", issue #604. Không sửa mã �
 ## Chưa kiểm
 - Khôi phục vào PostgreSQL 17 thật; đo RTO.
 - Đường dự phòng qua API của bản đang chạy (chỉ làm được sau khi đổi cấu hình).
+
+## Đã áp dụng sau khi chủ dự án duyệt (30/12, khoảng 16:11–16:17 giờ Việt Nam)
+Thay cho các dòng "chưa làm" và "chờ duyệt" ở trên.
+- `LLM_CHAIN` và `VISION_CHAIN` trên api-thu: thêm `groq:qwen/qwen3.8-27b`. Env cũ: `gateway.env.truoc-groq-20261230T091146Z`; lùi = trả tệp này rồi khởi động lại `becutit-gateway`. `healthz`, `healthz/db` 200.
+- 4 lượt `/v1/chat/turn` bằng tài khoản khách (đã xóa): đều 200; một lượt Gemini lỗi và Groq trả lời thay.
+- Sentry Cron `sao-luu-dem`; `BACKUP_PING_URL` trong `backup.env` (bản cũ `backup.env.truoc-ping-20261230T091633Z`). Chạy tay một lượt sao lưu (`becutit-20261230T091633Z`), Sentry nhận `ok`.
+- Chưa kiểm: ảnh qua API đang chạy; email khi sao lưu hỏng.
