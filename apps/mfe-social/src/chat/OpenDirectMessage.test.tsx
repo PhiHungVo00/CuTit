@@ -39,7 +39,7 @@ it('mở cuộc trò chuyện theo id quan hệ bạn bè, rồi có thể mở 
 it('giữ điều kiện có tên bạn bè trước khi gọi API tạo cuộc trò chuyện', async () => {
   const createDm = vi.fn();
   show(fakeClient({ me: async () => ({ ...eligibleMe, ineligible: 'no_handle', handle: null }), createDm }));
-  expect(await screen.findByLabelText('Tên bạn (handle)')).toBeTruthy();
+  expect(await screen.findByLabelText('@tên để tìm kiếm')).toBeTruthy();
   expect(createDm).not.toHaveBeenCalled();
 });
 

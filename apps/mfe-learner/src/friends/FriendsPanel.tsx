@@ -183,8 +183,7 @@ export function FriendsPanel({ api = gatewayApi, messagingEnabled = false, sugge
 
   if (!data.displayName) return (
     <section className="card stack">
-      <p className="note">{t('nameSetup')}</p>
-      <Link className="cta" to="/ho-so/ten-hien-thi" state={{ returnTo: '/ban-be' }}>{t('nameSetupLink')}</Link>
+      <Link className="cta" to="/ban-be/tim">{t('nameSetupLink')}</Link>
     </section>
   );
 

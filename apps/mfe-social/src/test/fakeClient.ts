@@ -53,7 +53,7 @@ export function fakeClient(over: Partial<SocialRest> = {}, opts: { state?: ConnS
     acceptInvite: never('acceptInvite'),
     blockUser: async () => undefined,
     report: never('report'),
-    listFriends: async () => ({ friends: [] }),
+    listFriends: async () => ({ displayName: 'Minh', friends: [] }),
     createDm: never('createDm'),
     createGroup: never('createGroup'),
     listGroupMembers: async () => ({ members: [], nextCursor: null }),
