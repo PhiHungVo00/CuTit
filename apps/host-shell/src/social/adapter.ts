@@ -1,5 +1,6 @@
 import type { Realtime, SocialRest as ApiSocialRest } from '@vietlearning/api-client/social';
 import type { ChatOutbox, SocialClient, SocialRest } from '@vietlearning/mfe-social';
+import { avatars } from './avatars';
 
 /**
  * Ánh xạ client có kiểu của api-client sang giao diện mà mfe-social dùng (`mfe-social/src/client/types.ts`).
@@ -31,7 +32,15 @@ export function adaptSocialClient({ rest, realtime, outbox, baseUrl }: AdapterDe
     restore: (id) => rest.restoreMessage(id),
     listFriendRequests: () => rest.listFriendRequests(),
     createFriendRequest: (handle) => rest.sendFriendRequest(handle),
-    respondFriendRequest: (id, accept) => (accept ? rest.acceptFriendRequest(id) : rest.declineFriendRequest(id)),
+    respondFriendRequest: async (id, accept) => (accept ? (await rest.acceptFriendRequest(id)).id : void (await rest.declineFriendRequest(id))),
+    cancelFriendRequest: (id) => rest.cancelFriendRequest(id),
+    personPhoto: async (of, signal) => (await avatars()).friendAvatarUrl(of, signal),
+    listFriendSuggestions: () => rest.listFriendSuggestions(),
+    inviteSuggestion: (id) => rest.inviteSuggestion(id),
+    dismissSuggestion: (id) => rest.dismissSuggestion(id),
+    setSuggestible: async (on) => void (await rest.updateSettings({ suggestible: on })),
+    setDisplayName: (name) => rest.setDisplayName(name),
+    myInvite: async () => (await rest.listFriends()).invite ?? rest.createInvite(),
     acceptInvite: async (code) => ({ friend: { displayName: (await rest.acceptInvite(code)).displayName } }),
     blockUser: (userId) => rest.blockUser(userId),
     report: (req) => rest.report(req),

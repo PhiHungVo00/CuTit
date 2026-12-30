@@ -39,7 +39,7 @@ final class ScreenshotTests: XCTestCase {
         tap(web.links["Luyện tập"])
         capture("03-luyen-tap", showing: link(startingWith: "Ôn ngay:"))
         tap(web.links["Bạn bè"])
-        capture("04-ban-be", showing: link(startingWith: "Tìm bạn và lời mời"))
+        capture("04-ban-be", showing: link(startingWith: "Thêm bạn"))
         tap(web.links["Hồ sơ"])
         capture("05-ho-so", showing: web.staticTexts["Bạn học tiếng Việt"])
     }
