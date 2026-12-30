@@ -101,21 +101,25 @@ describe('ChatScreen', () => {
   });
 
   it.each([
-    { name: 'Chụp ảnh gửi Cu Tít', press: fireEvent.click },
-    { name: 'Giữ để nói', press: (button: HTMLElement) => {
+    { name: 'Chụp ảnh gửi Cu Tít', openMenu: true, press: fireEvent.click },
+    { name: 'Giữ để nói', openMenu: false, press: (button: HTMLElement) => {
       fireEvent.pointerDown(button);
       fireEvent.pointerUp(button);
     } }
-  ])('$name ⇒ hỏi lại người đã đồng ý bản 2 đúng một lần', async ({ name, press }) => {
+  ])('$name ⇒ hỏi lại người đã đồng ý bản 2 đúng một lần', async ({ name, openMenu, press }) => {
     learnerStore.setState({ consents: { voice: true, camera: true, 'aiProviders.v2': true } });
     show();
-    const button = await screen.findByRole('button', { name });
+    await screen.findByLabelText('Tin nhắn');
+    const getButton = () => {
+      if (openMenu) fireEvent.click(screen.getByRole('button', { name: 'Thêm tiện ích' }));
+      return screen.getByRole('button', { name });
+    };
 
-    press(button);
+    press(getButton());
     agree(screen.getByRole('dialog', aiDialog));
     expect(learnerStore.getState().consents['aiProviders.v3']).toBe(true);
 
-    press(button);
+    press(getButton());
     expect(screen.queryByRole('dialog', aiDialog)).toBeNull();
   });
 
@@ -147,13 +151,17 @@ describe('ChatScreen', () => {
     try {
       learnerStore.setState({ consents: { voice: true, camera: true, 'aiProviders.v2': true } });
       show();
-      const button = await screen.findByRole('button', { name: 'Chụp ảnh gửi Cu Tít' });
+      await screen.findByLabelText('Tin nhắn');
+      const getButton = () => {
+        fireEvent.click(screen.getByRole('button', { name: 'Thêm tiện ích' }));
+        return screen.getByRole('button', { name: 'Chụp ảnh gửi Cu Tít' });
+      };
       expect(loadFailure).toHaveBeenCalledTimes(1);
-      fireEvent.click(button);
+      fireEvent.click(getButton());
       agree(screen.getByRole('dialog', aiDialog));
       expect(learnerStore.getState().consents['aiProviders.v3']).toBe(true);
 
-      fireEvent.click(button);
+      fireEvent.click(getButton());
       expect(screen.queryByRole('dialog', aiDialog)).toBeNull();
     } finally {
       vi.doUnmock('@vietlearning/state/chat-history');

@@ -1,10 +1,10 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { AI_PROVIDERS_VERSION, defineMessages, learnerStore, useLearner } from '@vietlearning/state';
-import { CU_CAST, CuFrame, CuIcon } from '@vietlearning/ui/cu';
+import { CU_CAST } from '@vietlearning/ui/cu';
 import '@vietlearning/ui/cu-chat.css';
 import { AiConsentDialog, aiConsentKey } from './AiConsentDialog';
-import { ChatHeader, useTutorCall } from './ChatHeader';
+import { ChatHeader } from './ChatHeader';
 import { Composer } from './Composer';
 import { MessageBubble } from './MessageBubble';
 import { useChatSession, type ChatMessage } from './useChatSession';
@@ -24,8 +24,8 @@ type HistoryModule = Awaited<ReturnType<typeof loadHistory>>;
 /** Số tin cuối đọc khi mở lại cuộc cũ (cuộc 100+ tin vẫn mở nhanh; chỉ 10 lượt + tóm tắt được gửi đi) */
 const OPEN_LIMIT = 50;
 const { useT: useShortcutT } = defineMessages(
-  { label: 'Lối tắt trò chuyện', call: 'Gọi thoại', photo: 'Gửi ảnh', vocabulary: 'Học từ trong ảnh' },
-  { label: 'Chat shortcuts', call: 'Voice call', photo: 'Send a photo', vocabulary: 'Learn words from a photo' }
+  { label: 'Lối tắt trò chuyện', vocabulary: 'Học từ trong ảnh' },
+  { label: 'Chat shortcuts', vocabulary: 'Learn words from a photo' }
 );
 
 interface Opened {
@@ -39,7 +39,8 @@ interface Opened {
 }
 
 /**
- * Màn hình M1 kiểu Messenger: chat chữ/giọng/ảnh với Cu Tít, lịch sử nhiều cuộc, gọi thường/gọi video.
+ * Màn hình M1 kiểu Messenger/iMessage: một thanh đầu gọn, vùng tin nhắn chiếm hết chiều cao,
+ * gợi ý câu hỏi ngay trên ô nhập, ô nhập dính đáy. Desktop giữ khung 3 cột.
  * URL: `?tinh-huong=<id>` mở cuộc mới gắn tình huống; `?cuoc=<id>` mở lại cuộc cũ.
  */
 type PhotoStudy = (close: () => void) => ReactNode;
@@ -106,6 +107,26 @@ function ChatAsideIfWide() {
   return wide && <Suspense fallback={null}><ChatAside /></Suspense>;
 }
 
+/** Đẩy khung chat lên khi bàn phím ảo (iOS/WebView không tự co 100dvh) mở. */
+function useKeyboardInset() {
+  const [kb, setKb] = useState(0);
+  useEffect(() => {
+    const vv = window.visualViewport;
+    if (!vv) return;
+    const sync = () => {
+      const gap = Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop));
+      setKb(gap > 80 ? gap : 0);
+    };
+    vv.addEventListener('resize', sync);
+    vv.addEventListener('scroll', sync);
+    return () => {
+      vv.removeEventListener('resize', sync);
+      vv.removeEventListener('scroll', sync);
+    };
+  }, []);
+  return kb;
+}
+
 function ChatSession({ opened, mod, ownerScope, onNewChat, photoStudy }: { photoStudy?: PhotoStudy; opened: Opened; mod: HistoryModule | null; ownerScope: ChatOwnerBinding; onNewChat: () => void }) {
   const t = useT();
   const shortcut = useShortcutT();
@@ -114,6 +135,7 @@ function ChatSession({ opened, mod, ownerScope, onNewChat, photoStudy }: { photo
   const avatar = persona !== 'co_giao';
 
   const [samples, setSamples] = useState(true);
+  const kb = useKeyboardInset();
 
   // Cuộc được tạo ở tin đầu tiên (không để lại cuộc rỗng khi người học chỉ mở màn rồi thoát)
   const convId = useRef(opened.conversationId);
@@ -148,10 +170,8 @@ function ChatSession({ opened, mod, ownerScope, onNewChat, photoStudy }: { photo
     []
   );
 
-  const photoButton = useRef<HTMLButtonElement>(null);
   const [studyOpen, setStudyOpen] = useState(false);
   const closePhotoStudy = useCallback(() => setStudyOpen(false), []);
-  const call = useTutorCall(ensureConsent);
 
   // --- lịch sử ---
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -172,68 +192,65 @@ function ChatSession({ opened, mod, ownerScope, onNewChat, photoStudy }: { photo
     }
   }, [messages, tutorName]);
 
+  const empty = messages.length === 0;
+
   return (
     <>
-      <CuFrame fill zone="story" eyebrow={t('chatEyebrow')} title={t('chatHero', { name: tutorName })} folio={{ prop: 'letter-note', label: t('chatFolio') }}>
-        <section className="card chat-card" aria-label={tutorName}>
-          <ChatHeader remaining={remaining} tutorName={tutorName} avatar={avatar} onHistory={() => setHistoryOpen(true)} ensureConsent={ensureConsent} />
-          <div role="log" aria-label={t('log')} tabIndex={0} className="chat-log">
-            <div className="chat-shortcuts" role="group" aria-label={shortcut('label')}>
-              <Link to="/nhap-vai" className="chat-chip">{t('roleplayLink')}</Link>
-              <button type="button" className="chat-chip" onClick={() => void call(0)}>{shortcut('call')}</button>
-              <button type="button" className="chat-chip" disabled={busy || remaining?.visionImages === 0} onClick={() => photoButton.current?.click()}>{shortcut('photo')}</button>
-            </div>
-            {messages.length === 0 && (
-              <>
-                <button type="button" className="chat-sample" aria-expanded={samples} onClick={() => setSamples((v) => !v)}>
-                  <CuIcon id="chat" />
-                  <span>
-                    <small>{t('sampleEyebrow')}</small>
-                    <strong>{t('sampleTitle')}</strong>
-                  </span>
-                  <svg aria-hidden="true" viewBox="0 0 24 24" className={samples ? 'open' : undefined}>
-                    <path d="m9 6 6 6-6 6" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
-                  </svg>
-                </button>
-                {samples ? (
-                  <>
-                    <div className="chat-hello-card">
-                      {avatar && <img className="cast" src={CU_CAST.wave} alt="" width={64} height={72} />}
-                      <div>
-                        <small>CU TÍT</small>
+      <div className="cu cu-screen fill" style={kb ? { paddingBottom: kb } : undefined}>
+        <div className="workspace" data-zone="story">
+          <div className="panel">
+            <section className="chat-card" aria-label={tutorName}>
+              <ChatHeader remaining={remaining} tutorName={tutorName} avatar={avatar} onHistory={() => setHistoryOpen(true)} ensureConsent={ensureConsent} />
+              <div role="log" aria-label={t('log')} tabIndex={0} className="chat-log">
+                {empty && (
+                  <div className="chat-empty">
+                    {avatar && <img className="cast" src={CU_CAST.wave} alt="" width={88} height={99} />}
+                    {samples ? (
+                      <>
+                        <h2>{t('sampleTitle')}</h2>
                         <p lang="vi">{t('sampleHello')}</p>
-                      </div>
-                    </div>
-                    <p className="chat-pick">{t('samplePick')}</p>
-                    <div className="chat-chips">
-                      {([t('sampleQ1'), t('sampleQ2')] as const).map((q) => (
-                        <button key={q} type="button" className="chat-chip" lang="vi" onClick={() => { followOnSend(); void send(q); }}>
-                          <CuIcon id="chat" />
-                          {q}
-                        </button>
-                      ))}
-                    </div>
-                  </>
-                ) : (
-                  <div className="chat-row">
-                    {avatar && <img className="cast" src={CU_CAST.wave} alt="" width={40} height={44} />}
-                    <p className="chat-bub chat-hello">{t('chatEmpty', { name: tutorName })}</p>
+                      </>
+                    ) : (
+                      <p>{t('chatEmpty', { name: tutorName })}</p>
+                    )}
                   </div>
                 )}
-              </>
-            )}
-            {messages.map((m) => (
-              <MessageBubble key={m.id} message={m} chat={m.blocks?.length ? { messages, locked: busy || remaining?.turns === 0, shown: follow, send: (text, o) => { followOnSend(); void send(text, o); } } : undefined} tutorName={tutorName} avatar={avatar} onResend={(id) => { followOnSend(); void resend(id); }} />
-            ))}
-            <div ref={tail} />
+                {messages.map((m) => (
+                  <MessageBubble key={m.id} message={m} chat={m.blocks?.length ? { messages, locked: busy || remaining?.turns === 0, shown: follow, send: (text, o) => { followOnSend(); void send(text, o); } } : undefined} tutorName={tutorName} avatar={avatar} onResend={(id) => { followOnSend(); void resend(id); }} />
+                ))}
+                <div ref={tail} />
+              </div>
+              <p className="sr-only" aria-live="polite">
+                {announce}
+              </p>
+              <div className="chat-dock">
+                {empty && samples && (
+                  <div className="chat-suggest" role="group" aria-label={t('samplePick')}>
+                    {([t('sampleQ1'), t('sampleQ2')] as const).map((q) => (
+                      <button key={q} type="button" className="chat-chip" lang="vi" onClick={() => { followOnSend(); void send(q); }}>
+                        {q}
+                      </button>
+                    ))}
+                  </div>
+                )}
+                <Composer
+                  menuLabel={shortcut('label')}
+                  photoStudy={photoStudy ? { label: shortcut('vocabulary'), open: () => setStudyOpen(true) } : undefined}
+                  roleplayTo="/nhap-vai"
+                  sampleToggle={empty ? { expanded: samples, label: t('sampleTitle'), toggle: () => setSamples((v) => !v) } : undefined}
+                  busy={busy}
+                  remaining={remaining}
+                  placeholder={t('composerPlaceholder')}
+                  ensureConsent={ensureConsent}
+                  onSend={(text, o) => { followOnSend(); void send(text, o); }}
+                  onCancel={cancel}
+                />
+              </div>
+            </section>
+            <ChatAsideIfWide />
           </div>
-          <p className="sr-only" aria-live="polite">
-            {announce}
-          </p>
-          <Composer photoButton={photoButton} photoStudy={photoStudy ? { label: shortcut('vocabulary'), open: () => setStudyOpen(true) } : undefined} busy={busy} remaining={remaining} placeholder={t('composerPlaceholder')} ensureConsent={ensureConsent} onSend={(text, o) => { followOnSend(); void send(text, o); }} onCancel={cancel} />
-        </section>
-        <ChatAsideIfWide />
-      </CuFrame>
+        </div>
+      </div>
       {studyOpen && photoStudy?.(closePhotoStudy)}
       {historyOpen && <Suspense fallback={null}>
         <StoredHistorySheet

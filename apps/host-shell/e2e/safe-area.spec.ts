@@ -10,15 +10,15 @@ const screens = [
   { path: '/luyen-tap-chung', title: 'Luyện tập' },
   { path: '/ban-be', title: 'Bạn bè' },
   { path: '/ho-so', title: 'Hồ sơ' },
-  { path: '/hoi-thoai', title: /Cu Tít/, height: 550, gap: 8 },
+  { path: '/hoi-thoai', title: /Cu Tít/, height: 550, gap: 0, head: '.shell-main .chat-strip' },
 ];
 
-for (const { path, title, height, gap = 14 } of screens) {
+for (const { path, title, height, gap = 14, head = '.shell-main .app-head' } of screens) {
   test(`${path} cộng lề an toàn đúng một lần`, async ({ page }) => {
     if (height) await page.setViewportSize({ width: 393, height });
     await page.goto(path);
     await expect(page.locator('#view-title')).toHaveText(title);
-    const header = page.locator('.shell-main .app-head').first();
+    const header = page.locator(head).first();
     const study = page.locator('.shell-main .tab-study > a');
     const tabs = page.getByRole('navigation', { name: 'Điều hướng chính' });
     await expect(study).toBeVisible();
