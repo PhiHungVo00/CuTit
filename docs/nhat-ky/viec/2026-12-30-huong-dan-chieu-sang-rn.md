@@ -63,3 +63,11 @@
   - Chưa chạy app trên Android/iOS thực tế và chưa chụp ảnh đối chiếu với `docs/anh-duyet/2026-12-30/chieu-sang/*.png`.
   - Chưa xem trực tiếp các tệp ảnh `.png` mẫu trong `docs/anh-duyet/2026-12-30/chieu-sang/` (không được phép liệt kê thư mục bằng lệnh shell).
   - Người giao cần chạy typecheck, jest và kiểm trực quan trên thiết bị/máy ảo, gửi lại lỗi nếu có.
+
+## Sửa sau rà code (PR tiếp theo PR 618)
+
+- Đổi bước hoặc xoay máy thì xét lại mọi đích; đo lại đều đặn khi màn tải chậm hoặc bố cục xê dịch.
+- Nút Back Android không còn kết thúc hướng dẫn chưa hiện.
+- Tạm ẩn rồi hiện lại giữ nguyên bước; màn Chat tự cuộn tới câu gợi ý; tính đúng vị trí khi có dải thông báo phía trên.
+- Sửa lại ghi chú phía trên: đích `friends-compete` đã gắn vào nút Thi đua; mã đã được commit và gộp.
+- Đã kiểm: `tsc` (không lỗi ngoài tệp test), jest mobile 756 đạt, 5 bỏ qua. Chưa thử trên máy thật.

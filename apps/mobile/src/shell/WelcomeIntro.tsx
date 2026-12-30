@@ -189,6 +189,7 @@ export function TourOverlay({
   const closingRef = useRef(false);
   const attemptedRef = useRef(new Set<TourTargetId>());
   const skippedRef = useRef(new Set<TourTargetId>());
+  const seenStepRef = useRef('');
   const stepsKey = tour.steps.map(s => s.target).join(',');
 
   useEffect(() => {
@@ -225,6 +226,13 @@ export function TourOverlay({
   useEffect(() => {
     let active = true;
     const timers: ReturnType<typeof setTimeout>[] = [];
+    // Đổi bước hoặc xoay máy thì xét lại mọi đích (đích đã cuộn khuất vẫn quay lại được), như bản web.
+    const stepKey = `${index}:${winWidth}x${winHeight}`;
+    if (seenStepRef.current !== stepKey) {
+      seenStepRef.current = stepKey;
+      attemptedRef.current.clear();
+      skippedRef.current.clear();
+    }
 
     const measure = async () => {
       if (!active || closingRef.current) return;
@@ -268,7 +276,7 @@ export function TourOverlay({
       for (const item of candidates) {
         if (!attemptedRef.current.has(item.target)) {
           attemptedRef.current.add(item.target);
-          const scrolled = await revealTourTarget(item.target, item.box, view);
+          const scrolled = await revealTourTarget(item.target, item.box, view, area);
           if (!active || closingRef.current) return;
           if (scrolled) {
             timers.push(setTimeout(() => { void measure(); }, 180));
@@ -286,13 +294,15 @@ export function TourOverlay({
           .map(entry => entry.index);
         const tipWidth = Math.min(336, Math.max(0, view.width - 20));
         const tip = placeTourTip(view, hole, { width: tipWidth, height: tipHeight });
-        setLayout({
+        const found = {
           index: item.index,
           order,
           hole,
           tip,
           area: { width: area.width, height: area.height },
-        });
+        };
+        // Đo lại định kỳ: chỉ vẽ lại khi bố cục thật sự đổi.
+        setLayout(prev => (JSON.stringify(prev) === JSON.stringify(found) ? prev : found));
         return;
       }
 
@@ -301,14 +311,17 @@ export function TourOverlay({
 
     void measure();
     // Chờ đích nạp trễ (dữ liệu màn Bạn bè / layout ScrollView) mà không bật nền tối sớm.
-    for (const delay of [120, 350, 800]) {
+    for (const delay of [120, 350]) {
       timers.push(setTimeout(() => {
         if (!openedRef.current) void measure();
       }, delay));
     }
+    // Mạng chậm thì đích lên sau, và bố cục có thể xê dịch khi đang mở: đo lại đều đặn (web dùng MutationObserver).
+    const watch = paused ? undefined : setInterval(() => { void measure(); }, 700);
 
     return () => {
       active = false;
+      clearInterval(watch);
       for (const timer of timers) clearTimeout(timer);
     };
   }, [bottomInset, index, paused, stepsKey, tipHeight, topInset, winHeight, winWidth]);
@@ -479,7 +492,8 @@ export function PageTour({ id, replay = 0, topInset = 0, bottomInset = 0, paused
     onClose?.();
   }, [onClose]);
 
-  if (!active || paused) return null;
+  // Tạm ẩn (cuộc gọi đến, thông báo) thì giữ nguyên bước đang xem: TourOverlay tự ẩn khi `paused`.
+  if (!active) return null;
   return (
     <TourOverlay
       key={`${id}:${replay}`}
