@@ -13,6 +13,7 @@ export * from './speech.js';
 export * from './friends.js';
 export * from './appVersion.js';
 export * from './feedback.js';
+export * from './profileNotice.js';
 export * from './admin.js';
 export * from './adminStaff.js';
 export * from './adminStats.js';

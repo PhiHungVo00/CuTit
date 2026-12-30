@@ -25,6 +25,7 @@ const SENDER = 'nguoi.gop.y';
 const MODERATOR = 'chu.chat.thu';
 const SUPPORT = 'ho.tro.thu';
 const ACCOUNT_OWNER = 'chu.taikhoan.thu';
+const NAMED = 'nguoi.dat.ten';
 const IDENTITY_OWNER = 'chu.anhten.thu';
 const ACCOUNT_SUPPORT = 'hotro.taikhoan.thu';
 const EDITOR = 'bien.tap.thu';
@@ -453,6 +454,11 @@ test('luồng đầy đủ: đăng ký mã 6 số lần đầu → hàng chờ �
   await page.getByRole('button', { name: 'Bật/tắt và giới hạn', exact: true }).click();
   await expect(page.getByRole('region', { name: 'Cấu hình nhà cung cấp' })).toBeVisible();
   if (SHOTS) await page.screenshot({ path: join(SHOTS, '6-bat-tat-va-gioi-han.png'), fullPage: true, animations: 'disabled' });
+  // công tắc Gợi ý kết bạn nằm cùng các công tắc khác
+  const suggestions = page.getByRole('switch', { name: 'Gợi ý kết bạn' });
+  await expect(suggestions).toBeVisible();
+  await suggestions.scrollIntoViewIfNeeded();
+  await shot(page, '6b-cong-tac-goi-y-ket-ban');
 
   // tải lại trang: khôi phục phiên bằng cookie HttpOnly, không hỏi lại mã; không có token trong kho trình duyệt
   await page.reload();
@@ -529,15 +535,16 @@ test('tài khoản người học: chủ app tìm, khóa có lý do rồi mở k
   await other.close();
 });
 
-test('chủ app thấy người học dùng app nào, gỡ ảnh đại diện và đặt lại tên', async ({ page }) => {
-  const guest = async (channel: string, build: string) =>
-    (await (await api('/v1/auth/guest', 'POST', {}, undefined, { 'x-app-channel': channel, 'x-app-build': build })).json()) as { userId: string; accessToken: string };
-  const learner = await guest('rn', '2000001');
+test('chủ app thấy người học dùng app nào, nhắc đổi ảnh và tên; người học tự đổi; gỡ thì người học được báo', async ({ page, browser }) => {
+  const from = (channel: string, build: string) => ({ 'x-app-channel': channel, 'x-app-build': build });
+  const guest = (channel: string, build: string) => api('/v1/auth/guest', 'POST', {}, undefined, from(channel, build));
+  const learner = (await (await api('/v1/auth/register', 'POST', { username: NAMED, password: PW }, undefined, from('rn', '2000001'))).json()) as { userId: string; accessToken: string; refreshToken: string };
   await guest('apk', '1000078');
   await guest('web', '1000078');
   await fixture('/v1/friends/profile', 'PUT', { displayName: 'Tên cần đổi' }, learner.accessToken);
   expect((await api('/v1/me/avatar', 'PUT', { image: AVATAR }, learner.accessToken)).status).toBe(204);
-  const both = async (name: string, focus: Locator) => {
+  const both = async (name: string, focus: Locator, at = page) => {
+    const page = at;
     await noA11yViolations(page);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
     await focus.scrollIntoViewIfNeeded();
@@ -565,15 +572,64 @@ test('chủ app thấy người học dùng app nào, gỡ ảnh đại diện v
   const picture = page.getByRole('img', { name: 'Ảnh đại diện của Tên cần đổi' });
   await expect.poll(() => picture.evaluate((e: HTMLImageElement) => e.naturalWidth)).toBe(96);
   await both('tai-khoan-anh-dai-dien', picture);
-  await page.getByRole('button', { name: 'Gỡ ảnh đại diện' }).click();
-  await both('tai-khoan-xac-nhan-go-anh', page.getByRole('button', { name: 'Gỡ ảnh', exact: true }));
-  await page.getByRole('button', { name: 'Gỡ ảnh', exact: true }).click();
-  await expect(page.getByText('Đã gỡ ảnh đại diện.')).toBeVisible();
-  expect((await api('/v1/me/avatar', 'GET', undefined, learner.accessToken)).status).toBe(404);
-  await page.getByRole('button', { name: 'Đặt lại tên hiển thị' }).click();
-  await page.getByRole('button', { name: 'Đặt lại tên', exact: true }).click();
-  await expect(page.getByText('Đã đặt lại tên hiển thị.')).toBeVisible();
-  await expect(page.getByRole('heading', { level: 2, name: 'Người học', exact: true })).toBeVisible();
+
+  // Nhắc đổi tên và đổi ảnh: người học vẫn dùng bình thường, thấy lời nhắn trong Hồ sơ rồi tự đổi
+  await page.getByRole('button', { name: 'Nhắc đổi tên' }).click();
+  await page.getByLabel('Lý do, người học sẽ thấy').selectOption('impersonation');
+  await both('nhac-doi-ten', page.getByRole('button', { name: 'Gửi lời nhắc' }));
+  await page.getByRole('button', { name: 'Gửi lời nhắc' }).click();
+  await expect(page.getByText('Đã gửi lời nhắc.')).toBeVisible();
+  await page.getByRole('button', { name: 'Nhắc đổi ảnh' }).click();
+  await page.getByLabel('Lý do, người học sẽ thấy').selectOption('personal_info');
+  await page.getByRole('button', { name: 'Gửi lời nhắc' }).click();
+  await expect(page.getByText(/Lộ thông tin riêng\. Người học chưa xem\./)).toBeVisible();
+  await both('tai-khoan-da-nhac', page.getByText('Lời nhắc về ảnh'));
+
+  const context = await browser.newContext({ locale: 'vi-VN' });
+  try {
+    const app = await context.newPage();
+    await app.addInitScript((auth) => {
+      localStorage.setItem('becutit.welcome', '1');
+      localStorage.setItem('becutit.learner-tour', '1');
+      if (localStorage.getItem('becutit.auth')) return;
+      localStorage.setItem('becutit.auth', auth);
+      localStorage.setItem('becutit.learner', JSON.stringify({ version: 1, state: { profile: { onboarded: true, skipIntro: true } } }));
+    }, JSON.stringify({ userId: learner.userId, refreshToken: learner.refreshToken, recoveryCode: null, kind: 'account', providers: ['password'] }));
+    await app.goto(`${LEARNER_ORIGIN}/ho-so`);
+    const notes = app.getByRole('region', { name: 'Lời nhắn về hồ sơ' });
+    await expect(notes.getByRole('heading')).toHaveCount(2);
+    await both('nguoi-hoc-thay-loi-nhac', notes, app);
+    await notes.getByRole('button', { name: 'Để sau' }).last().click();
+    await expect(notes.getByRole('heading')).toHaveCount(1);
+    const rename = notes.getByRole('link', { name: 'Đổi tên' });
+    if (await rename.count()) await rename.click();
+    else await app.goto(`${LEARNER_ORIGIN}/ho-so/ten-hien-thi`);
+    await app.getByLabel('Tên hiển thị cho bạn bè').fill('Tên mới của tôi');
+    await app.getByRole('button', { name: 'Lưu tên' }).click();
+    await expect(app.getByRole('heading', { level: 2, name: 'Tên mới của tôi' })).toBeVisible();
+
+    // Mở lại chi tiết: quản trị thấy người học đã đổi; ảnh vi phạm nặng thì gỡ và người học được báo
+    await page.reload();
+    await page.getByRole('navigation').getByRole('button', { name: 'Tài khoản' }).click();
+    await page.getByRole('searchbox').fill(learner.userId);
+    await page.getByRole('button', { name: 'Tìm', exact: true }).click();
+    await page.getByRole('button', { name: /Tên mới của tôi/ }).click();
+    await expect(page.getByText(/Mạo danh người khác\. Người học đã đổi\./)).toBeVisible();
+    await page.getByRole('button', { name: 'Nhắc đổi ảnh' }).click();
+    await page.getByRole('button', { name: 'Gỡ ảnh đại diện' }).click();
+    await both('tai-khoan-xac-nhan-go-anh', page.getByRole('button', { name: 'Gỡ ảnh', exact: true }));
+    await page.getByRole('button', { name: 'Gỡ ảnh', exact: true }).click();
+    await expect(page.getByText('Đã gỡ ảnh đại diện.')).toBeVisible();
+    expect((await api('/v1/me/avatar', 'GET', undefined, learner.accessToken)).status).toBe(404);
+    await app.goto(`${LEARNER_ORIGIN}/ho-so`);
+    await expect(notes.getByRole('heading', { name: 'Ảnh đại diện của bạn đã được gỡ' })).toBeVisible();
+    await both('nguoi-hoc-duoc-bao-go-anh', notes, app);
+    await notes.getByRole('button', { name: 'Đã hiểu' }).click();
+    await expect(notes).toHaveCount(0);
+    await both('nguoi-hoc-khong-co-loi-nhac', app.getByRole('heading', { level: 1 }), app);
+  } finally {
+    await context.close();
+  }
 });
 
 test('support xử lý góp ý được, nhưng không thấy và bị Gateway từ chối báo cáo chat, nhật ký', async ({ page }) => {

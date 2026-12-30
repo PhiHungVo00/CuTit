@@ -3,6 +3,7 @@ export { ChatListScreen } from './chat/ConversationList';
 export { ChatScreen } from './chat/ConversationScreen';
 export { OpenDirectMessageScreen } from './chat/OpenDirectMessageEntry';
 export { FindFriendScreen, InviteScreen } from './friends/FriendEntry';
+export { FriendDiscovery } from './friends/DiscoveryEntry';
 export { CreateGroupScreen } from './groups/CreateGroupEntry';
 export { CHAT_UNREAD_EVENT } from './state/useSocial';
 export type { SocialClient, SocialRest, SocialRealtime, ChatOutbox, ConnState } from './client/types';

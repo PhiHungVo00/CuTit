@@ -8,7 +8,7 @@ import { useT } from '../settings/i18n';
 const ChibiAvatarBuilder = lazy(() => import('./ChibiAvatarBuilder'));
 
 /** Khách vẫn được phối nhân vật trên máy, chỉ tài khoản mới đổi ảnh trên máy chủ. */
-export function AvatarEditor({ deps = defaultDeps, finish, saved = false, nameSaved = false }: { deps?: AuthDeps; finish?: (saved: boolean) => void; saved?: boolean; nameSaved?: boolean }) {
+export function AvatarEditor({ deps = defaultDeps, finish, saved = false, nameSaved = false, onPhoto }: { onPhoto?: () => void; deps?: AuthDeps; finish?: (saved: boolean) => void; saved?: boolean; nameSaved?: boolean }) {
   const t = useT();
   const studio = !!finish;
   const [identity, setIdentity] = useState<{ name?: string | null; handle?: string | null }>();
@@ -121,7 +121,10 @@ export function AvatarEditor({ deps = defaultDeps, finish, saved = false, nameSa
           if (owner.current === uid) setSrc(photo);
         }).catch(() => undefined);
       }
-      if (owner.current === uid && kind !== 'chibi') setShowSaved(true);
+      if (owner.current === uid && kind !== 'chibi') {
+        setShowSaved(true);
+        onPhoto?.();
+      }
       return owner.current === uid;
     } catch {
       if (owner.current === uid && kind !== 'chibi') setFailed(true);

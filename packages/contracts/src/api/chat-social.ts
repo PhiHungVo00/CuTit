@@ -111,6 +111,8 @@ export type ChatUserRef = z.infer<typeof ChatUserRefSchema>;
 // ---------- Handle + cài đặt riêng tư ----------
 export const SocialSettingsSchema = z.object({
   discoverable: z.boolean(),
+  /** được gợi ý cho bạn của bạn và người cùng nhóm học; vắng mặt = Gateway cũ chưa có mục gợi ý */
+  suggestible: z.boolean().optional(),
   showOnline: z.boolean(),
   showReadReceipts: z.boolean(),
   showPushPreview: z.boolean()
