@@ -1,0 +1,610 @@
+/* CSS lười riêng cho màn Thông báo (/thong-bao). Nạp cùng chunk NotificationsRoute, không vào gói đầu hay nhóm CSS khác. */
+
+.cu .cu-notif-ws {
+  --notif-brand: #245e49;
+  --notif-brand-deep: #16432f;
+  --notif-brand-soft: #2f745a;
+  --notif-dot: #b83a28;
+  --notif-unread-bg: #f2f8ef;
+  --notif-unread-border: #286249;
+  --workspace-top: 14px;
+  max-width: 720px;
+}
+
+/* ---------- Đầu màn màu thương hiệu ---------- */
+.cu .cu-notif-hero {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: clamp(14px, 3vw, 22px) clamp(14px, 3.2vw, 24px);
+  margin-bottom: 16px;
+  border-radius: 20px;
+  border: 1px solid #1d4e3b;
+  border-bottom: 4px solid var(--notif-brand-deep);
+  background: linear-gradient(135deg, var(--notif-brand) 0%, #1d4d3b 58%, var(--notif-brand-soft) 100%);
+  color: #fffdf4;
+  overflow: hidden;
+  isolation: isolate;
+}
+
+.cu .cu-notif-hero::before {
+  content: '';
+  position: absolute;
+  inset: auto -36px -48px auto;
+  width: 172px;
+  height: 172px;
+  border-radius: 50%;
+  background: rgb(255 253 244 / 0.1);
+  z-index: -1;
+  pointer-events: none;
+}
+
+.cu .cu-notif-hero::after {
+  content: '';
+  position: absolute;
+  inset: -28px auto auto -28px;
+  width: 112px;
+  height: 112px;
+  border-radius: 50%;
+  background: rgb(255 223 150 / 0.12);
+  z-index: -1;
+  pointer-events: none;
+}
+
+.cu .cu-notif-hero-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.cu .cu-notif-title {
+  margin: 0;
+  font: 800 clamp(26px, 6.2vw, 38px) / 1.05 var(--display);
+  letter-spacing: -0.02em;
+  color: #fffdf4;
+}
+
+.cu .cu-notif-stat-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+}
+
+.cu .cu-notif-stat {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 12px 5px 10px;
+  border-radius: 999px;
+  background: #ffdf96;
+  color: #29372f;
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1.2;
+  box-shadow: 0 2px 0 rgb(22 67 47 / 0.35);
+}
+
+.cu .cu-notif-stat--calm {
+  background: rgb(22 67 47 / 0.45);
+  color: #fffdf4;
+  border: 1px solid rgb(255 253 244 / 0.38);
+  box-shadow: none;
+}
+
+.cu .cu-notif-stat-num {
+  font: 800 20px / 1 var(--display);
+  font-variant-numeric: tabular-nums;
+  color: #16432f;
+}
+
+.cu .cu-notif-stat-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--notif-dot);
+  flex: none;
+  animation: cu-notif-pulse 1.8s ease-in-out infinite;
+}
+
+.cu .cu-notif-mark-all {
+  min-height: 44px;
+  padding: 6px 12px;
+  border-radius: 12px;
+  border: 1px solid rgb(255 253 244 / 0.52);
+  background: rgb(22 67 47 / 0.42);
+  color: #fffdf4;
+  font: 700 13px / 1.2 var(--display);
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: background var(--fast), transform var(--fast);
+}
+
+.cu .cu-notif-mark-all:hover {
+  background: rgb(22 67 47 / 0.62);
+}
+
+.cu .cu-notif-mark-all:focus-visible {
+  outline: 3px solid #ffdf96;
+  outline-offset: 2px;
+}
+
+.cu .cu-notif-art {
+  position: relative;
+  flex: 0 0 clamp(78px, 24vw, 114px);
+  height: clamp(82px, 25vw, 114px);
+  display: grid;
+  place-items: end center;
+  pointer-events: none;
+}
+
+.cu .cu-notif-art::before {
+  content: '';
+  position: absolute;
+  inset: 6px 4px 4px 6px;
+  border-radius: 50%;
+  background: rgb(255 253 244 / 0.18);
+  border: 1.5px dashed rgb(255 223 150 / 0.65);
+}
+
+.cu .cu-notif-mascot {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: bottom center;
+  filter: drop-shadow(0 3px 6px rgb(0 0 0 / 0.22));
+}
+
+.cu .cu-notif-letter {
+  position: absolute;
+  left: -4px;
+  bottom: 6px;
+  width: clamp(38px, 11vw, 52px);
+  height: auto;
+  transform: rotate(-10deg);
+  filter: drop-shadow(0 2px 4px rgb(0 0 0 / 0.22));
+}
+
+/* ---------- Bộ lọc chip ---------- */
+.cu .cu-notif-filters {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  margin: 0 0 14px;
+  padding: 2px 0 6px;
+  scrollbar-width: none;
+}
+
+.cu .cu-notif-filters::-webkit-scrollbar {
+  display: none;
+}
+
+.cu .cu-notif-chip {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 6px 13px;
+  border-radius: 999px;
+  border: 1.5px solid var(--line);
+  background: var(--card);
+  color: var(--ink);
+  font: 700 13px / 1.2 var(--display);
+  white-space: nowrap;
+  touch-action: manipulation;
+  transition: background var(--fast), border-color var(--fast), color var(--fast);
+}
+
+.cu .cu-notif-chip:hover {
+  border-color: var(--green);
+  background: var(--moss);
+}
+
+.cu .cu-notif-chip[aria-pressed='true'] {
+  background: var(--green);
+  border-color: var(--green);
+  color: #fffdf4;
+}
+
+.cu .cu-notif-chip:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.cu .cu-notif-chip-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: rgb(41 55 47 / 0.1);
+  font-size: 11px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.cu .cu-notif-chip[aria-pressed='true'] .cu-notif-chip-count {
+  background: rgb(255 253 244 / 0.24);
+  color: #fffdf4;
+}
+
+/* ---------- Nhóm "Mới" & "Đã xem" ---------- */
+.cu .cu-notif-group {
+  margin-bottom: 18px;
+}
+
+.cu .cu-notif-group-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 10px;
+  padding-inline: 2px;
+  font: 800 15px / 1.2 var(--display);
+  color: var(--ink);
+}
+
+.cu .cu-notif-group-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: var(--line);
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.cu .cu-notif-group-badge--new {
+  background: var(--notif-dot);
+  color: #fffdf4;
+}
+
+.cu .cu-notif-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 10px;
+}
+
+/* ---------- Thẻ thông báo ---------- */
+.cu .cu-notif-item {
+  min-width: 0;
+}
+
+.cu .cu-notif-card {
+  position: relative;
+  display: grid;
+  grid-template-columns: 46px minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+  min-height: 44px;
+  padding: 13px 14px;
+  border-radius: 16px;
+  border: 1.5px solid var(--line);
+  background: var(--card);
+  color: var(--ink);
+  text-decoration: none;
+  touch-action: manipulation;
+  box-shadow: 0 2px 0 var(--line);
+  transition: transform var(--fast), box-shadow var(--fast), border-color var(--fast), background var(--fast);
+}
+
+.cu .cu-notif-card:hover {
+  border-color: var(--green);
+  transform: translateY(-1px);
+  box-shadow: 0 3px 0 color-mix(in srgb, var(--green) 28%, var(--line));
+}
+
+.cu .cu-notif-card:active {
+  transform: translateY(1px);
+  box-shadow: 0 1px 0 var(--line);
+}
+
+.cu .cu-notif-card:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.cu .cu-notif-card--unread {
+  background: var(--notif-unread-bg);
+  border-color: var(--notif-unread-border);
+  border-left: 5px solid var(--notif-dot);
+  box-shadow: 0 3px 0 color-mix(in srgb, var(--green) 24%, transparent);
+}
+
+.cu .cu-notif-icon {
+  position: relative;
+  width: 46px;
+  height: 46px;
+  border-radius: 14px;
+  border: 1.5px solid var(--notif-ic-line, var(--line));
+  background: var(--notif-ic-bg, var(--moss));
+  color: var(--notif-ic-ink, var(--green));
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+
+.cu .cu-notif-icon svg {
+  width: 24px;
+  height: 24px;
+  stroke-width: 2;
+}
+
+.cu .cu-notif-card:not(.cu-notif-card--unread) .cu-notif-icon {
+  opacity: 0.85;
+}
+
+.cu .cu-notif-card[data-kind='friend'] {
+  --notif-ic-bg: #e3eff5;
+  --notif-ic-line: #9dc5dc;
+  --notif-ic-ink: #1d5a7a;
+}
+
+.cu .cu-notif-card[data-kind='avatar'],
+.cu .cu-notif-card[data-kind='name'] {
+  --notif-ic-bg: #fbede6;
+  --notif-ic-line: #eab4a0;
+  --notif-ic-ink: #8f331f;
+}
+
+.cu .cu-notif-card[data-kind='feedback'] {
+  --notif-ic-bg: #ede7f7;
+  --notif-ic-line: #c4b0e0;
+  --notif-ic-ink: #55327d;
+}
+
+.cu .cu-notif-card[data-kind='announcement'] {
+  --notif-ic-bg: #fdf1cf;
+  --notif-ic-line: #e5c166;
+  --notif-ic-ink: #6b4208;
+}
+
+.cu .cu-notif-dot {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--notif-dot);
+  border: 2px solid var(--notif-unread-bg);
+}
+
+.cu .cu-notif-body {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.cu .cu-notif-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  line-height: 1.2;
+}
+
+.cu .cu-notif-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--notif-ic-bg, var(--moss));
+  color: var(--notif-ic-ink, var(--green));
+  font-weight: 800;
+  font-size: 11px;
+  letter-spacing: 0.02em;
+}
+
+.cu .cu-notif-unread-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--notif-dot);
+  color: #fffdf4;
+  font-weight: 800;
+  font-size: 11px;
+}
+
+.cu .cu-notif-time {
+  margin-left: auto;
+  color: var(--muted);
+  font-weight: 600;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.cu .cu-notif-card-title {
+  display: block;
+  font: 800 16px / 1.28 var(--display);
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.cu .cu-notif-card-desc {
+  display: block;
+  font-size: 13.5px;
+  line-height: 1.45;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.cu .cu-notif-action-row {
+  display: flex;
+  align-items: center;
+  margin-top: 3px;
+}
+
+.cu .cu-notif-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 11px;
+  border-radius: 10px;
+  background: var(--moss);
+  border: 1px solid color-mix(in srgb, var(--green) 32%, var(--line));
+  color: var(--green);
+  font: 800 13px / 1.2 var(--display);
+}
+
+.cu .cu-notif-card--unread .cu-notif-action {
+  background: #e1f1e3;
+  border-color: var(--green);
+  color: #194735;
+}
+
+.cu .cu-notif-card:not(.cu-notif-card--unread) .cu-notif-action {
+  background: transparent;
+  border-color: var(--line);
+  color: var(--muted);
+}
+
+.cu .cu-notif-action svg {
+  width: 14px;
+  height: 14px;
+}
+
+/* ---------- Trạng thái trống / ngoại tuyến / tải ---------- */
+.cu .cu-notif-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 28px 18px;
+  border-radius: 20px;
+  border: 1.5px dashed var(--book-rim);
+  background: var(--card);
+  text-align: center;
+}
+
+.cu .cu-notif-state-img {
+  width: 112px;
+  height: 112px;
+  object-fit: contain;
+}
+
+.cu .cu-notif-state-title {
+  margin: 0;
+  font: 800 20px / 1.25 var(--display);
+  color: var(--ink);
+}
+
+.cu .cu-notif-state-copy {
+  margin: 0;
+  max-width: 30ch;
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.cu .cu-notif-state-btn {
+  margin-top: 6px;
+  min-height: 46px;
+  text-decoration: none;
+}
+
+.cu .cu-notif-skel-list {
+  display: grid;
+  gap: 10px;
+}
+
+.cu .cu-notif-skel {
+  height: 88px;
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  background: linear-gradient(90deg, #f3f1ea 25%, #ebe8dd 50%, #f3f1ea 75%);
+  background-size: 200% 100%;
+  animation: cu-notif-shimmer 1.3s ease-in-out infinite;
+}
+
+@keyframes cu-notif-pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.55; transform: scale(0.85); }
+}
+
+@keyframes cu-notif-shimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+@container (width <= 380px) {
+  .cu .cu-notif-hero {
+    gap: 8px;
+    padding: 12px 12px 14px;
+  }
+
+  .cu .cu-notif-art {
+    flex-basis: 76px;
+    height: 80px;
+  }
+
+  .cu .cu-notif-letter {
+    width: 34px;
+    left: -2px;
+    bottom: 2px;
+  }
+
+  .cu .cu-notif-card {
+    grid-template-columns: 40px minmax(0, 1fr);
+    gap: 10px;
+    padding: 12px;
+  }
+
+  .cu .cu-notif-icon {
+    width: 40px;
+    height: 40px;
+    border-radius: 12px;
+  }
+
+  .cu .cu-notif-icon svg {
+    width: 21px;
+    height: 21px;
+  }
+
+  .cu .cu-notif-time {
+    margin-left: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cu .cu-notif-stat-dot,
+  .cu .cu-notif-skel {
+    animation: none;
+  }
+
+  .cu .cu-notif-card,
+  .cu .cu-notif-chip,
+  .cu .cu-notif-mark-all {
+    transition: none;
+  }
+}
+
+html[data-reduced-motion='true'] .cu .cu-notif-stat-dot,
+html[data-reduced-motion='true'] .cu .cu-notif-skel {
+  animation: none !important;
+}
+
+html[data-reduced-motion='true'] .cu .cu-notif-card,
+html[data-reduced-motion='true'] .cu .cu-notif-chip,
+html[data-reduced-motion='true'] .cu .cu-notif-mark-all {
+  transition: none !important;
+}

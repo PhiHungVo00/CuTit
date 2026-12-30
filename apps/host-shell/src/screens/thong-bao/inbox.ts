@@ -16,7 +16,7 @@ export type InboxItem = {
   | { kind: 'announcement'; vi: [string, string]; en: [string, string] }
 );
 
-/** Mỗi nguồn có thể chưa được Gateway hỗ trợ. Chỉ bỏ các nguồn trả lỗi. */
+/** Mỗi nguồn có thể chưa được Gateway hỗ trợ. Chỉ bỏ các nguồn trả lỗi; lỗi cả bốn thì ném để màn báo lỗi. */
 export async function loadInbox(signal: AbortSignal): Promise<InboxItem[]> {
   const sources = await Promise.allSettled([
     request('/v1/friends/requests', { schema: FriendRequestListSchema, signal }).then(({ requests }) =>
@@ -44,6 +44,7 @@ export async function loadInbox(signal: AbortSignal): Promise<InboxItem[]> {
       }))
     )
   ]);
+  if (sources.every((source) => source.status === 'rejected')) throw new Error('inbox_unavailable');
   return sources.flatMap((source) => source.status === 'fulfilled' ? source.value : [])
     .sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
 }
