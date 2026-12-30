@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { CU_CAST, shareInvite } from '@vietlearning/ui/cu';
+import type { FriendSearchResult } from '@vietlearning/contracts/api/friend-search';
 import type { SocialClient, SocialMe } from '../client/types';
 import { errCode, isOffline } from '../client/errors';
 import { useT } from '../i18n';
@@ -8,6 +9,13 @@ import { Gate } from '../privacy/Gate';
 import { isValidHandle, normalizeHandle } from '../privacy/handle';
 import { ScreenFrame, card, input, linkBtn, Notice, primaryBtn } from '../ui';
 import { FriendDiscovery, friendsChanged, SuggestMeSwitch } from './Discovery';
+
+const SearchResults = lazy(() => import('./Search').then((m) => ({ default: m.SearchResults })));
+const FindableByNameSwitch = lazy(() => import('./Search').then((m) => ({ default: m.FindableByNameSwitch })));
+
+const SEARCH_MIN = 2;
+const SEARCH_MAX = 40;
+const SEARCH_DELAY_MS = 300;
 
 /** 'https://…/moi/ABCD2345' | 'abcd-2345' => mã mời; còn lại là tên bạn bè (tên không bao giờ có gạch ngang hay '/') */
 function readCode(typed: string): string | null {
@@ -20,10 +28,45 @@ function Find({ client, me }: { client: SocialClient; me: SocialMe }) {
   const t = useT();
   const tf = useFriendT();
   const [value, setValue] = useState('');
+  const [searchOff, setSearchOff] = useState(false);
+  const [found, setFound] = useState<{ q: string; results: FriendSearchResult[] } | null>(null);
+  const seqRef = useRef(0);
   const [busy, setBusy] = useState<'find' | 'link' | null>(null);
   const [msg, setMsg] = useState<{ tone: 'info' | 'error'; text: string } | null>(null);
   const [linkMsg, setLinkMsg] = useState<{ tone: 'info' | 'error'; text: string } | null>(null);
   const [copied, setCopied] = useState(false);
+
+  const code = readCode(value);
+  const trimmed = value.trim();
+  const canSearch = !searchOff && !code && trimmed.length >= SEARCH_MIN && trimmed.length <= SEARCH_MAX;
+  const showSubmit = code !== null || searchOff;
+  const showResults = canSearch && found !== null && found.q === trimmed;
+
+  useEffect(() => {
+    const mySeq = ++seqRef.current;
+    if (!canSearch) {
+      setFound(null);
+      return;
+    }
+    const stop = new AbortController();
+    const timer = window.setTimeout(() => {
+      client.rest.searchPeople(trimmed, stop.signal).then(
+        (r) => {
+          if (!stop.signal.aborted && mySeq === seqRef.current) setFound({ q: trimmed, results: r.results });
+        },
+        (e) => {
+          if (stop.signal.aborted || mySeq !== seqRef.current) return;
+          if (e instanceof Error && e.name === 'AbortError') return;
+          setFound(null);
+          setSearchOff(true);
+        }
+      );
+    }, SEARCH_DELAY_MS);
+    return () => {
+      window.clearTimeout(timer);
+      stop.abort();
+    };
+  }, [client, trimmed, canSearch]);
 
   const joinByCode = async (code: string) => {
     const { friend } = await client.rest.acceptInvite(code);
@@ -82,28 +125,48 @@ function Find({ client, me }: { client: SocialClient; me: SocialMe }) {
         }} />
       </span>
     }>
-      <FriendDiscovery client={client} chat={me.chatAvailable !== false} />
-      <section className={card} aria-labelledby="friend-find-title">
-        <h2 id="friend-find-title" className="m-0">{tf('find.missing')}</h2>
+      <section className={card}>
         <form
           className="stack"
           onSubmit={(e) => {
             e.preventDefault();
-            void submit();
+            if (showSubmit) void submit();
           }}
         >
           <label htmlFor="friend-handle" className="lbl">
             {tf('find.label')}
           </label>
-          <input id="friend-handle" className={input} value={value} autoCapitalize="none" autoCorrect="off" spellCheck={false} aria-describedby="friend-handle-hint" onChange={(e) => setValue(e.target.value)} />
-          <p id="friend-handle-hint" className="note">
-            {tf('find.hint')}
-          </p>
+          <input
+            id="friend-handle"
+            className={input}
+            value={value}
+            placeholder={tf('find.placeholder')}
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
+            aria-describedby={searchOff ? 'friend-handle-hint' : undefined}
+            onChange={(e) => {
+              setValue(e.target.value);
+              if (msg) setMsg(null);
+            }}
+          />
+          {searchOff && (
+            <p id="friend-handle-hint" className="note">
+              {tf('find.hint')}
+            </p>
+          )}
           {msg && <Notice tone={msg.tone}>{msg.text}</Notice>}
-          <button type="submit" className={primaryBtn} disabled={busy !== null || !value.trim()}>
-            {busy === 'find' ? tf('find.sending') : tf('find.submit')}
-          </button>
+          {showSubmit && (
+            <button type="submit" className={primaryBtn} disabled={busy !== null || !value.trim()}>
+              {busy === 'find' ? tf('find.sending') : tf('find.submit')}
+            </button>
+          )}
         </form>
+        {showResults && (
+          <Suspense fallback={null}>
+            <SearchResults client={client} query={found.q} results={found.results} chat={me.chatAvailable !== false} />
+          </Suspense>
+        )}
         <button type="button" className="quiet block" aria-describedby="friend-link-hint" disabled={busy !== null} onClick={() => void sendLink()}>
           {busy === 'link' ? tf('find.sending') : tf('find.link')}
         </button>
@@ -116,7 +179,11 @@ function Find({ client, me }: { client: SocialClient; me: SocialMe }) {
           </div>
         )}
       </section>
+      <FriendDiscovery client={client} chat={me.chatAvailable !== false} />
       <SuggestMeSwitch client={client} initial={me.settings.suggestible} />
+      <Suspense fallback={null}>
+        <FindableByNameSwitch client={client} />
+      </Suspense>
     </ScreenFrame>
   );
 }

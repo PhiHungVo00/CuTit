@@ -13,6 +13,7 @@ import type {
   WsServerFrame
 } from '@vietlearning/contracts/api';
 import type { FriendSuggestion } from '@vietlearning/contracts/api/friend-suggestions';
+import type { FriendSearchResult } from '@vietlearning/contracts/api/friend-search';
 
 /**
  * Giao diện client mà mfe-social dùng (Dự án 4, Task 7). Chỉ `import type` từ contracts => không kéo zod vào chunk chat.
@@ -64,6 +65,10 @@ export interface SocialRest {
   personPhoto(of: { kind: 'request' | 'suggestion'; id: string }, signal: AbortSignal): Promise<string | null>;
   listFriendSuggestions(): Promise<{ suggestions: FriendSuggestion[] }>;
   inviteSuggestion(id: string): Promise<SentFriendRequest>;
+  searchPeople(q: string, signal?: AbortSignal): Promise<{ results: FriendSearchResult[] }>;
+  inviteFound(id: string, q: string): Promise<SentFriendRequest>;
+  getSearchSetting(): Promise<{ findableByName: boolean }>;
+  setFindableByName(on: boolean): Promise<void>;
   dismissSuggestion(id: string): Promise<void>;
   /** Cho người khác thấy mình trong Gợi ý */
   setSuggestible(on: boolean): Promise<void>;
