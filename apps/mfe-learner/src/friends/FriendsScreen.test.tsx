@@ -39,6 +39,9 @@ describe('FriendsScreen', () => {
     const link = screen.getByRole('link', { name: 'Tin nhắn' });
     expect(link.getAttribute('href')).toBe('/tin-nhan');
     expect(screen.getByRole('link', { name: 'Thêm bạn' }).getAttribute('href')).toBe('/ban-be/tim');
+    const compete = screen.getByRole('link', { name: 'Thi đua' });
+    expect(compete.getAttribute('href')).toBe('/thi-dua');
+    expect(compete.className).not.toContain('cta');
     window.dispatchEvent(new CustomEvent('becutit:chat-unread', { detail: 2 }));
     expect(await screen.findByText('Có tin nhắn chưa đọc')).toBeTruthy();
     window.dispatchEvent(new CustomEvent('becutit:chat-unread', { detail: 0 }));
