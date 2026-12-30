@@ -697,7 +697,7 @@ function ChatSessionScreen({
                   </Text>
                 </View>
               </View>
-              <Text style={[styles.overline, styles.pick]}>
+              <Text style={styles.overline}>
                 {t('samplePick')}
               </Text>
               <View style={styles.suggestions}>

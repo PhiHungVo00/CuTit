@@ -188,7 +188,7 @@ const styles = StyleSheet.create({
     backgroundColor: theme.colors.bookLayer,
     borderRadius: theme.radius.lg,
     paddingBottom: 2,
-    marginBottom: 12,
+    marginBottom: 14,
   },
   head: {
     backgroundColor: theme.colors.zoneFriends,
@@ -197,6 +197,8 @@ const styles = StyleSheet.create({
     borderLeftWidth: 3,
     borderLeftColor: theme.colors.panelEdge,
     borderRadius: theme.radius.lg,
+    minHeight: 76,
+    justifyContent: 'center',
     paddingHorizontal: 9,
     paddingVertical: 8,
     gap: 7,
