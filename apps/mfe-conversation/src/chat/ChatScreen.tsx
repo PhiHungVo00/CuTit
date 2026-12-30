@@ -1,7 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { AI_PROVIDERS_VERSION, defineMessages, learnerStore, useLearner } from '@vietlearning/state';
-import { CU_CAST, CuSprite } from '@vietlearning/ui/cu';
+import { CU_CAST, CuIcon, CuSprite } from '@vietlearning/ui/cu';
 import '@vietlearning/ui/cu-chat.css';
 import { ChatHeader } from './ChatHeader';
 import { Composer } from './Composer';
@@ -139,7 +139,6 @@ function ChatSession({ opened, mod, ownerScope, onNewChat, photoStudy }: { photo
   const tutorName = persona === 'co_giao' ? t('teacherName') : 'Bé Cu Tít';
   const avatar = persona !== 'co_giao';
 
-  const [samples, setSamples] = useState(true);
   const frameRef = useRef<HTMLDivElement>(null);
   const kb = useKeyboardInset(frameRef);
 
@@ -210,17 +209,24 @@ function ChatSession({ opened, mod, ownerScope, onNewChat, photoStudy }: { photo
               <ChatHeader remaining={remaining} tutorName={tutorName} avatar={avatar} onHistory={() => setHistoryOpen(true)} ensureConsent={ensureConsent} />
               <div role="log" aria-label={t('log')} tabIndex={0} className="chat-log">
                 {empty && (
-                  <div className="chat-empty">
-                    {avatar && <img className="cast" src={CU_CAST.wave} alt="" width={88} height={99} />}
-                    {samples ? (
-                      <>
-                        <h2>{t('sampleTitle')}</h2>
+                  <>
+                    <div className="chat-hello-card">
+                      {avatar && <img className="cast" src={CU_CAST.wave} alt="" />}
+                      <div>
+                        <small>{tutorName}</small>
                         <p lang="vi">{t('sampleHello')}</p>
-                      </>
-                    ) : (
-                      <p>{t('chatEmpty', { name: tutorName })}</p>
-                    )}
-                  </div>
+                      </div>
+                    </div>
+                    <p className="chat-pick">{t('samplePick')}</p>
+                    <div className="chat-chips">
+                      {([t('sampleQ1'), t('sampleQ2')] as const).map((q) => (
+                        <button key={q} type="button" className="chat-chip" lang="vi" onClick={() => { followOnSend(); void send(q); }}>
+                          <CuIcon id="chat" />
+                          {q}
+                        </button>
+                      ))}
+                    </div>
+                  </>
                 )}
                 {messages.map((m) => (
                   <MessageBubble key={m.id} message={m} chat={m.blocks?.length ? { messages, locked: busy || remaining?.turns === 0, shown: follow, send: (text, o) => { followOnSend(); void send(text, o); } } : undefined} tutorName={tutorName} avatar={avatar} onResend={(id) => { followOnSend(); void resend(id); }} />
@@ -231,20 +237,10 @@ function ChatSession({ opened, mod, ownerScope, onNewChat, photoStudy }: { photo
                 {announce}
               </p>
               <div className="chat-dock">
-                {empty && samples && (
-                  <div className="chat-suggest" role="group" aria-label={t('samplePick')}>
-                    {([t('sampleQ1'), t('sampleQ2')] as const).map((q) => (
-                      <button key={q} type="button" className="chat-chip" lang="vi" onClick={() => { followOnSend(); void send(q); }}>
-                        {q}
-                      </button>
-                    ))}
-                  </div>
-                )}
                 <Composer
                   menuLabel={shortcut('label')}
                   photoStudy={photoStudy ? { label: shortcut('vocabulary'), open: () => setStudyOpen(true) } : undefined}
                   roleplayTo="/nhap-vai"
-                  sampleToggle={empty ? { expanded: samples, label: t('sampleTitle'), toggle: () => setSamples((v) => !v) } : undefined}
                   busy={busy}
                   remaining={remaining}
                   placeholder={t('composerPlaceholder')}

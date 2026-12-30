@@ -243,6 +243,16 @@ describe('ProfileScreen', () => {
     expect(screen.getAllByRole('link').find((a) => a.getAttribute('href') === '/tro-giup')!.textContent).toContain('Help & feedback');
   });
 
+  it('có dòng "Thi đua" trỏ tới /thi-dua (vi và en)', () => {
+    show();
+    const link = screen.getAllByRole('link').find((a) => a.getAttribute('href') === '/thi-dua')!;
+    expect(link.textContent).toContain('Thi đua');
+    cleanup();
+    lang('en');
+    show();
+    expect(screen.getAllByRole('link').find((a) => a.getAttribute('href') === '/thi-dua')!.textContent).toContain('Compete');
+  });
+
   it('có góp ý chưa đọc => chấm đỏ ở dòng Góp ý (có chữ cho trình đọc màn hình); không có => không chấm', async () => {
     unreadFeedbackCount.mockResolvedValue(2);
     show();

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import type { Conversation, SocialClient } from '../client/types';
 import { errCode } from '../client/errors';
 import { useT } from '../i18n';
@@ -6,6 +6,8 @@ import { useGT } from './i18n';
 import { card, iconBtn, input, Notice, primaryBtn, secondaryBtn } from '../ui';
 import { AddMembers } from './AddMembers';
 import { MemberList, useMembers } from './MemberList';
+
+const ReportForm = lazy(() => import('../privacy/BlockReport').then((m) => ({ default: m.ReportForm })));
 
 const TITLE_MAX = 60;
 /** Từ ngưỡng này Gateway tắt thông báo sẵn (người dùng bật lại được). Khớp spec 5.6. */
@@ -25,6 +27,7 @@ export function GroupInfo({ client, conv, onClose, onLeft }: { client: SocialCli
   const [renaming, setRenaming] = useState(false);
   const [adding, setAdding] = useState(false);
   const [leaving, setLeaving] = useState(false);
+  const [reporting, setReporting] = useState(false);
   const [successor, setSuccessor] = useState('');
   const [muted, setMuted] = useState(conv.muted);
   const [busy, setBusy] = useState(false);
@@ -160,6 +163,27 @@ export function GroupInfo({ client, conv, onClose, onLeft }: { client: SocialCli
             </button>
           )}
         </section>
+
+        {reporting ? (
+          <Suspense fallback={<Notice>{t('loading')}</Notice>}>
+            <ReportForm
+              client={client}
+              target={{
+                type: 'group',
+                conversationId: cid,
+                name: conv.title ?? t('list.group'),
+                members: list.members.map((m) => ({ id: m.id, displayName: m.displayName }))
+              }}
+              onClose={() => setReporting(false)}
+            />
+          </Suspense>
+        ) : (
+          <section className={card}>
+            <button type="button" className={secondaryBtn} onClick={() => setReporting(true)}>
+              {t('safety.reportGroup')}
+            </button>
+          </section>
+        )}
       </div>
     </div>
   );

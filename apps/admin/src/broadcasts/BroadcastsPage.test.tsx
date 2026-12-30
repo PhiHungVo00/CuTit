@@ -18,6 +18,7 @@ const draft: BroadcastItem = {
   startedAt: null,
   sentAt: null,
   cancelledAt: null,
+  hiddenAt: null,
   previewedAt: null,
   targetCount: 0,
   sentCount: 0,
@@ -58,7 +59,8 @@ it('hiện số liệu gộp, tạo nháp → xem trước → xác nhận kèm 
     updateBroadcast: vi.fn().mockResolvedValue(draft),
     previewBroadcast: vi.fn().mockResolvedValue(previewRes),
     confirmBroadcast: vi.fn().mockResolvedValue(scheduled),
-    cancelBroadcast: vi.fn().mockResolvedValue({ ...scheduled, status: 'cancelled' })
+    cancelBroadcast: vi.fn().mockResolvedValue({ ...scheduled, status: 'cancelled' }),
+    setBroadcastVisibility: vi.fn().mockResolvedValue(scheduled)
   };
 
   render(
@@ -102,4 +104,54 @@ it('hiện số liệu gộp, tạo nháp → xem trước → xác nhận kèm 
       code: '123456'
     })
   );
+});
+
+it('bản tin đã gửi: bấm Ẩn khỏi hộp thư và Hiện lại', async () => {
+  const sent: BroadcastItem = {
+    ...draft,
+    id: '22222222-2222-2222-2222-222222222222',
+    status: 'sent',
+    sentAt: '2026-12-27T01:00:00.000Z',
+    sentCount: 2,
+    hiddenAt: null
+  };
+  const hidden: BroadcastItem = { ...sent, hiddenAt: '2026-12-27T02:00:00.000Z' };
+  const stats = {
+    providerReady: true,
+    pushEnabled: true,
+    broadcastEnabled: true,
+    minAppBuild: 0,
+    optedInDevices: { total: 5, vi: 3, en: 2 },
+    sentLast24h: 0,
+    maxPerDay: 1,
+    lastSentAt: sent.sentAt
+  };
+  const client = {
+    broadcasts: vi.fn()
+      .mockResolvedValueOnce({ items: [sent], stats })
+      .mockResolvedValueOnce({ items: [hidden], stats })
+      .mockResolvedValueOnce({ items: [sent], stats }),
+    createBroadcast: vi.fn(),
+    updateBroadcast: vi.fn(),
+    previewBroadcast: vi.fn(),
+    confirmBroadcast: vi.fn(),
+    cancelBroadcast: vi.fn(),
+    setBroadcastVisibility: vi.fn()
+      .mockResolvedValueOnce(hidden)
+      .mockResolvedValueOnce(sent)
+  };
+
+  render(
+    <I18nProvider initial="vi">
+      <BroadcastsPage client={client} />
+    </I18nProvider>
+  );
+
+  fireEvent.click(await screen.findByRole('button', { name: 'Ẩn khỏi hộp thư' }));
+  await waitFor(() => expect(client.setBroadcastVisibility).toHaveBeenCalledWith(sent.id, { hidden: true }));
+  expect(await screen.findByText(/Đã ẩn khỏi hộp thư/)).toBeTruthy();
+
+  fireEvent.click(screen.getByRole('button', { name: 'Hiện lại' }));
+  await waitFor(() => expect(client.setBroadcastVisibility).toHaveBeenCalledWith(sent.id, { hidden: false }));
+  expect(await screen.findByRole('button', { name: 'Ẩn khỏi hộp thư' })).toBeTruthy();
 });

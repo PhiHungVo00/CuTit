@@ -188,6 +188,8 @@ test('hai bạn gọi thoại, nhận audio hai chiều và gọi lại được
       await info.attach('trang-thai-webrtc', { body: JSON.stringify(media), contentType: 'application/json' });
     }
     await lan.page.getByRole('button', { name: 'Kết thúc cuộc gọi', exact: true }).click();
+    // Tự cúp máy thì ở lại màn kết thúc (còn báo cáo được cuộc gọi), bấm mới về tin nhắn.
+    await lan.page.getByRole('button', { name: 'Quay lại tin nhắn' }).click();
     await expect(lan.page).toHaveURL(/\/tin-nhan$/);
     await expect(mai.page.getByText('Cuộc gọi đã kết thúc.', { exact: true })).toBeVisible();
     await mai.page.getByRole('button', { name: 'Quay lại tin nhắn' }).click();

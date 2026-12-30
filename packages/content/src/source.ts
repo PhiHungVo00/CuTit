@@ -38,6 +38,7 @@ import type { CultureCard } from './culture/culture.js';
 import type { HonorificPairItem } from './honorifics/HonorificInterpreter.js';
 import type { DialectEntry } from './dialects/dialectMap.js';
 import type { ToneSet } from './pitch/toneSets.js';
+import type { ToneReference } from './pitch/PitchReferenceFlyweight.js';
 import type { AppPage } from './pages/appPages.js';
 
 export interface DeprecatedLearnerIds {
@@ -66,6 +67,7 @@ export interface ContentBundle {
   honorificPairs?: HonorificPairItem[];
   dialectEntries?: DialectEntry[];
   toneSets?: ToneSet[];
+  pitchReferences?: ToneReference[];
   appPages?: AppPage[];
   /** Mã mục gốc/đã phát hành bị ngừng dùng để `withPublished` không hiện lại bản đóng gói. */
   deprecatedLearnerIds?: DeprecatedLearnerIds;

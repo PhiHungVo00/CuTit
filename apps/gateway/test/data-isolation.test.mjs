@@ -302,6 +302,7 @@ const CASES = [
   own('GET /v1/srs/due', 200),
   own('GET /v1/analytics/summary', 200, { check: (r) => assert.deepEqual([r.studyMinutes, r.streakDays], [0, 0]) }),
   own('GET /v1/preferences', 200),
+  own('GET /v1/announcements', 200, { why: 'thông báo chung của chủ app, không gắn người nhận' }),
   own('PUT /v1/preferences', 200, { body: () => ({ voiceId: 'v', speed: 1, dialect: 'north', correctionLevel: 'gentle', persona: 'p', uiLanguage: 'en' }) }),
   // trùng clientEventId và itemRef với b: ghi vào kho của a, không đụng thẻ của b
   own('POST /v1/sync', 200, {
