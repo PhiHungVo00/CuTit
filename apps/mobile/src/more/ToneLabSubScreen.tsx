@@ -10,6 +10,7 @@ import { playSfx } from '../audio/appAudio';
 import { useEffect, useState } from 'react';
 import {
   Image,
+  Linking,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -44,7 +45,7 @@ export function ToneLabSubScreen({ onBack }: SubRouteProps) {
   const lang = useUiLanguage();
   const [target, setTarget] = useState<ToneId>('sac');
   const recorder = usePcmRecorder({ discardAfterUse: true });
-  const { state, result, error, start, stop } = recorder;
+  const { state, result, error, errorCode, start, stop } = recorder;
   const [analysis, setAnalysis] = useState<Awaited<ReturnType<typeof analyzeRecording>>>();
   const [analyzing, setAnalyzing] = useState(false);
   const [captureTone, setCaptureTone] = useState<ToneId>('sac');
@@ -235,6 +236,17 @@ export function ToneLabSubScreen({ onBack }: SubRouteProps) {
         {error ? (
           <View accessibilityRole="alert" style={styles.oops}>
             <Text style={styles.oopsText}>{error}</Text>
+            {errorCode === 'permission-denied' ? (
+              <Pressable
+                testID="tone-lab-open-settings"
+                accessibilityRole="button"
+                accessibilityLabel={t('openSettings')}
+                onPress={() => { void Linking.openSettings().catch(() => undefined); }}
+                style={({ pressed }) => [styles.settingsBtn, pressed && styles.pressedSoft]}
+              >
+                <Text style={styles.sampleBtnText}>{t('openSettings')}</Text>
+              </Pressable>
+            ) : null}
           </View>
         ) : null}
 
@@ -479,6 +491,19 @@ const styles = StyleSheet.create({
     lineHeight: 19,
     color: theme.colors.dangerInk,
     includeFontPadding: false,
+  },
+  settingsBtn: {
+    marginTop: 8,
+    minHeight: 44,
+    alignSelf: 'flex-start',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: theme.colors.line,
+    backgroundColor: theme.colors.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   resultBox: {
     marginTop: 12,

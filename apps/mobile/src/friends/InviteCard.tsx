@@ -13,11 +13,12 @@ import { theme } from '../theme';
 /** Mở thẳng màn nhập mã đã điền sẵn trên web (cùng link với nút Gửi link mời của web) */
 const INVITE_LINK = 'https://app.becutit.me/moi/';
 
-export async function shareInvite(code: string, text: string): Promise<void> {
+export async function shareInvite(code: string, text: string): Promise<'shared' | 'dismissed' | 'failed'> {
   try {
-    await Share.share({ message: `${text}\n${INVITE_LINK}${encodeURIComponent(code)}` });
+    const result = await Share.share({ message: `${text}\n${INVITE_LINK}${encodeURIComponent(code)}` });
+    return result.action === Share.sharedAction ? 'shared' : 'dismissed';
   } catch {
-    // Người dùng hủy hoặc thiết bị không chia sẻ được: mã vẫn hiện để đọc cho nhau.
+    return 'failed';
   }
 }
 

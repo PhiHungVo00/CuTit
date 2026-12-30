@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import {
   ActivityIndicator,
+  Linking,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -39,10 +40,12 @@ export function CallScreen({ target, onBack }: { target?: CallTarget; onBack?():
     'signed-out': lang === 'en' ? 'Not signed in' : 'Chưa đăng nhập',
     loading: lang === 'en' ? 'Loading friends…' : 'Đang tải danh sách bạn…',
     ready: lang === 'en' ? 'Ready to call' : 'Sẵn sàng gọi',
+    prepare: lang === 'en' ? 'Ready to call' : 'Sẵn sàng gọi',
     calling: lang === 'en' ? 'Calling…' : 'Đang gọi…',
     ringing: tc('call.incoming'),
     connecting: tc('call.connecting'),
     connected: tc('call.active'),
+    denied: tc('call.deniedTitle'),
     ended: tc('call.endedHangup'),
     error: tc('call.endedError'),
   };
@@ -57,12 +60,16 @@ export function CallScreen({ target, onBack }: { target?: CallTarget; onBack?():
     camOn,
     camAvailable,
     speaker,
+    listenOnly,
+    relayOff,
     stats,
     streams,
     video,
     refresh,
     startCall,
     accept,
+    begin,
+    switchToVideo,
     decline,
     hangUp,
     toggleMute,
@@ -70,6 +77,84 @@ export function CallScreen({ target, onBack }: { target?: CallTarget; onBack?():
     switchCamera,
     toggleSpeaker,
   } = useTrialCall(target);
+
+  if (status === 'prepare') {
+    const displayName = peerName?.trim() || tc(video ? 'call.prepareVideo' : 'call.prepareVoice');
+    const prepareLabel = tc(video ? 'call.prepareVideo' : 'call.prepareVoice');
+    const canSwitchToVideo = !video && Boolean(target?.conversationId);
+    return (
+      <CallStage
+        title={displayName}
+        status={prepareLabel}
+        statusTestID="call-status"
+        pill
+        avatar={displayName}
+        avatarId={peerId}
+        blue={Boolean(target?.callId)}
+        onBack={onBack}
+        backLabel={tc('call.back')}
+        bar={
+          <>
+            {canSwitchToVideo ? (
+              <QuietButton
+                testID="call-prepare-to-video"
+                label={tc('call.toVideo')}
+                onPress={() => switchToVideo()}
+              />
+            ) : (
+              <QuietButton
+                label={tc('call.back')}
+                onPress={onBack ?? refresh}
+              />
+            )}
+            <PrimaryButton
+              testID="call-prepare-start"
+              label={tc(target?.callId ? 'call.join' : 'call.start')}
+              onPress={() => begin(false)}
+            />
+          </>
+        }
+      >
+        <Text testID="call-prepare-rationale" style={styles.rationale}>
+          {tc(video ? 'call.rationaleCam' : 'call.rationaleMic')}
+        </Text>
+      </CallStage>
+    );
+  }
+
+  if (status === 'denied') {
+    return (
+      <ScrollView
+        style={styles.scroll}
+        contentContainerStyle={styles.endedContent}
+        keyboardShouldPersistTaps="handled"
+      >
+        <MoreZoneHeader zone="friends" eyebrow={tf('frame.eyebrow')} title={tc('call.deniedTitle')} marginBottom={0} />
+        <Text testID="call-denied-body" accessibilityRole="alert" style={styles.endedNotice}>
+          {tc('call.deniedBody')}
+        </Text>
+        <PrimaryButton
+          testID="call-open-settings"
+          fullWidth
+          label={tc('call.openSettings')}
+          onPress={() => void Linking.openSettings().catch(() => undefined)}
+        />
+        <QuietButton
+          testID="call-try-again"
+          fullWidth
+          label={tc('call.tryAgain')}
+          onPress={() => begin(false)}
+        />
+        <QuietButton
+          testID="call-listen-only"
+          fullWidth
+          label={tc('call.listenOnly')}
+          onPress={() => begin(true)}
+        />
+        {onBack ? <QuietButton fullWidth label={tc('call.back')} onPress={onBack} /> : null}
+      </ScrollView>
+    );
+  }
 
   const isActiveCall = ACTIVE_STATUSES.includes(status);
 
@@ -82,6 +167,7 @@ export function CallScreen({ target, onBack }: { target?: CallTarget; onBack?():
     const statusLabel = isIncoming
       ? tc(video ? 'call.incomingKindVideo' : 'call.incomingKindVoice')
       : STATUS_LABELS[status];
+    const canSwitchToVideo = !isIncoming && !video && !camAvailable && Boolean(target?.conversationId);
 
     return (
       <CallStage
@@ -91,6 +177,7 @@ export function CallScreen({ target, onBack }: { target?: CallTarget; onBack?():
         detail={detail}
         pill={!isIncoming}
         avatar={hasRemoteVideo ? undefined : displayName}
+        avatarId={hasRemoteVideo ? undefined : peerId}
         blue={isIncoming}
         ring={!hasRemoteVideo && isRinging}
         onBack={onBack ? hangUp : undefined}
@@ -163,6 +250,15 @@ export function CallScreen({ target, onBack }: { target?: CallTarget; onBack?():
                   accessibilityLabel={tc(camOn ? 'call.camOff' : 'call.camOn')}
                   onPress={toggleCamera}
                 />
+              ) : canSwitchToVideo ? (
+                <CallCtl
+                  testID="call-to-video"
+                  tone="neutral"
+                  icon="video"
+                  caption={tc('call.toVideo')}
+                  accessibilityLabel={tc('call.toVideo')}
+                  onPress={switchToVideo}
+                />
               ) : null}
               <CallCtl
                 testID="call-hangup"
@@ -188,6 +284,16 @@ export function CallScreen({ target, onBack }: { target?: CallTarget; onBack?():
               />
             ))}
           </View>
+        ) : null}
+        {listenOnly ? (
+          <Text testID="call-listen-only-badge" accessibilityRole="text" style={styles.badgeLine}>
+            {tc('call.listenOnlyBadge')}
+          </Text>
+        ) : null}
+        {relayOff ? (
+          <Text testID="call-relay-off" accessibilityRole="alert" style={styles.badgeLine}>
+            {tc('call.relayOff')}
+          </Text>
         ) : null}
         {stats ? (
           <Text testID="call-stats" style={styles.statsLine}>
@@ -352,6 +458,27 @@ export function CallScreen({ target, onBack }: { target?: CallTarget; onBack?():
 
 const styles = StyleSheet.create({
   endedContent: { paddingTop: 14, paddingHorizontal: 13, paddingBottom: 24, gap: 13 },
+  rationale: {
+    maxWidth: 320,
+    textAlign: 'center',
+    fontFamily: theme.fonts.body,
+    fontSize: 14,
+    lineHeight: 20,
+    color: theme.colors.inkSoft,
+    paddingHorizontal: 12,
+  },
+  badgeLine: {
+    maxWidth: 320,
+    textAlign: 'center',
+    fontFamily: theme.fonts.bodyBold,
+    fontSize: 12.5,
+    lineHeight: 18,
+    color: theme.colors.ink,
+    backgroundColor: theme.colors.surface2,
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+  },
   endedNotice: {
     borderRadius: 12, paddingVertical: 10, paddingHorizontal: 12,
     backgroundColor: theme.colors.surface2, color: theme.colors.ink,

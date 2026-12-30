@@ -5,6 +5,8 @@
  */
 import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { request } from '@vietlearning/api-client';
+import { VoiceListResponseSchema } from '@vietlearning/contracts/api/endpoints';
 import {
   getSpeechPreferences,
   playSample,
@@ -20,6 +22,7 @@ import { CuIcon, type CuIconId } from '../ui/CuIcon';
 import { MoreBackButton, MoreIcon, MoreZoneHeader } from './MoreParts';
 import type { SubRouteProps } from './index';
 import { ExerciseSettings } from './SettingsPages';
+import { SyncLine } from './SyncLine';
 import { updateDeviceSettings, useDeviceSettings } from './deviceSettings';
 import { PrefRadioGroup, QuietButton, SettingPaper, WebSlider } from './WebControls';
 import { getAppVersion } from '../update/appInfo';
@@ -188,6 +191,8 @@ export function StudySettingsSubScreen({ onBack }: SubRouteProps) {
   const [prefs, setPrefs] = useState<SpeechPreferences>();
   const settings = useDeviceSettings();
   const [error, setError] = useState('');
+  const [speakError, setSpeakError] = useState<string | null>(null);
+  const [remoteVoices, setRemoteVoices] = useState<Array<{ id: string; name: string; dialect: Dialect }> | null>(null);
   const apply = (patch: Parameters<typeof updateDeviceSettings>[0]) => {
     setError('');
     void updateDeviceSettings(patch).catch(() =>
@@ -196,6 +201,25 @@ export function StudySettingsSubScreen({ onBack }: SubRouteProps) {
   };
   useEffect(() => {
     void getSpeechPreferences().then(setPrefs);
+  }, []);
+  useEffect(() => {
+    let active = true;
+    const controller = new AbortController();
+    void request('/v1/speech/voices', {
+      schema: VoiceListResponseSchema,
+      signal: controller.signal,
+    })
+      .then(list => {
+        if (!active || !list.length) return;
+        setRemoteVoices(
+          list.map(v => ({ id: v.id, name: v.name, dialect: v.dialect as Dialect })),
+        );
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+      controller.abort();
+    };
   }, []);
 
   const update = (next: SpeechPreferences) => {
@@ -214,6 +238,30 @@ export function StudySettingsSubScreen({ onBack }: SubRouteProps) {
     return fallback;
   };
   const tryLabel = tl('tryVoice').replace(/^[^\p{L}\p{N}]+/u, '').trim();
+  const allVoices =
+    remoteVoices ??
+    (['north', 'central', 'south'] as Dialect[]).flatMap(dialect =>
+      speechVoices[dialect].map(v => ({ id: v.id, name: voiceName(v.id, v.name), dialect })),
+    );
+  const voicesForDialect = prefs
+    ? allVoices.filter(v => v.dialect === prefs.dialect)
+    : [];
+  const shownVoices = voicesForDialect.length ? voicesForDialect : allVoices;
+
+  const listen = () => {
+    setSpeakError(null);
+    void playSample(
+      'Xin chào, mình là Bé Cu Tít. Hôm nay mình cùng học tiếng Việt nhé!',
+      {
+        baseRate: 1,
+        onUnavailable: () => setSpeakError(tl('voiceFailed')),
+      },
+    ).catch((err: unknown) => {
+      const code = (err as { code?: string } | null)?.code;
+      if (code === 'interrupted') return;
+      setSpeakError(code === 'no-vietnamese-voice' ? tl('noViVoice') : tl('voiceFailed'));
+    });
+  };
 
   return (
     <ScrollView
@@ -230,6 +278,7 @@ export function StudySettingsSubScreen({ onBack }: SubRouteProps) {
       <View style={styles.backWrap}>
         <MoreBackButton label={ts('settingsBack')} onPress={onBack} />
       </View>
+      <SyncLine />
       {prefs ? (
         <SettingPaper>
           <View style={styles.studySection}>
@@ -241,14 +290,20 @@ export function StudySettingsSubScreen({ onBack }: SubRouteProps) {
                 value: dialect,
                 label: tl(`dialect.${dialect}`),
               }))}
-              onChange={dialect =>
-                update({ ...prefs, dialect, voiceId: speechVoices[dialect][0].id })
-              }
+              onChange={dialect => {
+                const first = allVoices.find(v => v.dialect === dialect);
+                const keep = allVoices.some(v => v.id === prefs.voiceId && v.dialect === dialect);
+                update({
+                  ...prefs,
+                  dialect,
+                  voiceId: keep ? prefs.voiceId : (first?.id ?? speechVoices[dialect][0].id),
+                });
+              }}
             />
             <PrefRadioGroup
               legend={tl('voiceLegend')}
               value={prefs.voiceId}
-              options={speechVoices[prefs.dialect].map(voice => ({
+              options={shownVoices.map(voice => ({
                 value: voice.id,
                 label: voiceName(voice.id, voice.name),
               }))}
@@ -270,13 +325,13 @@ export function StudySettingsSubScreen({ onBack }: SubRouteProps) {
               fullWidth
               icon={<MoreIcon id="speaker" size={18} />}
               label={tryLabel}
-              onPress={() =>
-                void playSample(
-                  'Xin chào, mình là Bé Cu Tít. Hôm nay mình cùng học tiếng Việt nhé!',
-                  { baseRate: 1 },
-                )
-              }
+              onPress={listen}
             />
+            {speakError ? (
+              <Text accessibilityRole="alert" style={styles.speakError}>
+                {speakError}
+              </Text>
+            ) : null}
           </View>
 
           <View style={styles.studySection}>
@@ -458,5 +513,15 @@ const styles = StyleSheet.create({
     color: theme.colors.inkMuted,
     paddingLeft: 4,
     includeFontPadding: false,
+  },
+  speakError: {
+    fontFamily: theme.fonts.bodyBold,
+    fontSize: 14,
+    lineHeight: 20,
+    color: theme.colors.dangerInk,
+    backgroundColor: theme.colors.dangerSoft,
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
   },
 });

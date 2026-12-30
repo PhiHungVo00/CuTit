@@ -13,7 +13,7 @@ const mockPushListeners = new Set<(event: { type: string }) => void>();
 const mockToken = jest.fn(async () => 'test-owner-token');
 const mockRequest = jest.fn();
 const mockSend = jest.fn();
-const mockAvatar = jest.fn(async () => undefined);
+const mockAvatar = jest.fn<Promise<string | undefined>, []>(async () => undefined);
 const mockLearning = {
   xpByDay: {}, frozenDays: [], studySecondsByDay: {}, srs: {}, badges: [],
 } as unknown as LearningState;
@@ -80,6 +80,7 @@ jest.mock('../src/lesson/learningStore', () => ({
 }));
 
 import { ProfileScreen } from '../src/profile/ProfileScreen';
+import { rememberProfileSave } from '../src/profile/profileChanges';
 import { TabStudyBar } from '../src/shell/TabStudyBar';
 import { TabBar } from '../src/shell/TabBar';
 
@@ -106,8 +107,11 @@ beforeEach(() => {
   mockWidth = 390;
   mockDebug = false;
   mockOwner = null;
-  mockRequest.mockImplementation(async path =>
-    path === '/v1/feedback/mine/unread-count' ? { count: 0 } : { displayName: 'QA' });
+  mockRequest.mockImplementation(async path => {
+    if (path === '/v1/feedback/mine/unread-count') return { count: 0 };
+    if (path === '/v1/chat/settings') return { handle: 'qa_handle' };
+    return { displayName: 'QA' };
+  });
 });
 afterEach(async () => {
   if (tree) await act(async () => { tree.unmount(); });
@@ -222,6 +226,33 @@ test('profile row and tab share one current-owner unread request and foreground 
   expect(nodes('profile-feedback-unread')).toHaveLength(0);
 });
 
+test('removes the current picture from Edit profile and confirms the save', async () => {
+  mockOwner = { userId: 'user-a', kind: 'account', recoveryCode: null, providers: [] };
+  mockAvatar.mockResolvedValueOnce('data:image/jpeg;base64,AA==');
+  mockSend.mockResolvedValueOnce({ status: 204 });
+  await act(async () => { tree = create(<ProfileScreen onOpen={jest.fn()} />); });
+  expect(action('Xóa ảnh')).toBeUndefined();
+  const edit = tree.root.findAllByType('Pressable' as never).find(node => node.props.accessibilityState?.expanded === false)!;
+  await act(async () => { edit.props.onPress(); });
+  await act(async () => { action('Xóa ảnh').props.onPress(); });
+  expect(mockSend).toHaveBeenCalledWith('/v1/me/avatar', 'DELETE', undefined, expect.any(AbortSignal), undefined, false, expect.any(Object));
+  expect(action('Xóa ảnh')).toBeUndefined();
+  expect(text()).toContain('Đã lưu thay đổi ảnh đại diện.');
+});
+
+test.each([
+  ['avatarSaved', 'Đã lưu thay đổi ảnh đại diện.'],
+  ['displayNameSaved', 'Đã lưu tên hiển thị.'],
+] as const)('shows a successful %s once when returning to Profile', async (change, message) => {
+  mockOwner = { userId: 'user-a', kind: 'account', recoveryCode: null, providers: [] };
+  rememberProfileSave(mockOwner.userId, change);
+  await act(async () => { tree = create(<ProfileScreen onOpen={jest.fn()} />); });
+  expect(text()).toContain(message);
+  await act(async () => { tree.unmount(); });
+  await act(async () => { tree = create(<ProfileScreen onOpen={jest.fn()} />); });
+  expect(text()).not.toContain(message);
+});
+
 test('profile notices: same words as web, own badge, open the change screens, dismiss clears the tab dot', async () => {
   mockOwner = { userId: 'user-a', kind: 'account', recoveryCode: null, providers: [] };
   const at = '2026-12-29T01:00:00.000Z';
@@ -255,4 +286,43 @@ test('profile notices: same words as web, own badge, open the change screens, di
   expect(mockSend.mock.calls.map(([path, method]) => `${method} ${path}`)).toEqual([
     'POST /v1/me/profile-notices/n1/dismiss', 'POST /v1/me/profile-notices/n2/dismiss',
   ]);
+});
+
+test('account identity shows @handle under display name instead of Tài khoản, hides when missing and clears on user change', async () => {
+  mockOwner = { userId: 'user-a', kind: 'account', recoveryCode: null, providers: [] };
+  mockRequest.mockImplementation(async (path: string) => {
+    if (path === '/v1/feedback/mine/unread-count') return { count: 0 };
+    if (path === '/v1/chat/settings') return { handle: 'wbbowna32de280' };
+    return { displayName: 'Người học thử' };
+  });
+  await act(async () => { tree = create(<ProfileScreen onOpen={jest.fn()} />); });
+  expect(text()).toContain('Người học thử');
+  expect(text()).toContain('@wbbowna32de280');
+  expect(text()).not.toContain('Tài khoản');
+  expect(nodes('profile-handle')).toHaveLength(1);
+  const [, settingsOpts] = mockRequest.mock.calls.find(call => call[0] === '/v1/chat/settings')!;
+  expect(await settingsOpts.getToken()).toBe('test-owner-token');
+  expect(mockToken).toHaveBeenCalledWith(mockOwner, undefined);
+
+  await act(async () => {
+    mockOwner = { userId: 'user-b', kind: 'account', recoveryCode: null, providers: [] };
+    mockRequest.mockImplementation(async (path: string) => {
+      if (path === '/v1/feedback/mine/unread-count') return { count: 0 };
+      if (path === '/v1/chat/settings') return { handle: null };
+      return { displayName: 'Bạn mới' };
+    });
+    mockUserListeners.forEach(fn => fn());
+  });
+  expect(settingsOpts.signal.aborted).toBe(true);
+  expect(text()).not.toContain('@wbbowna32de280');
+  expect(text()).not.toContain('Tài khoản');
+  expect(nodes('profile-handle')).toHaveLength(0);
+
+  await act(async () => {
+    mockOwner = { userId: 'guest-1', kind: 'guest', recoveryCode: null, providers: [] };
+    mockRequest.mockClear();
+    mockUserListeners.forEach(fn => fn());
+  });
+  expect(mockRequest.mock.calls.some(([path]) => path === '/v1/chat/settings')).toBe(false);
+  expect(text()).toContain('Đang dùng thử, chưa có tài khoản');
 });

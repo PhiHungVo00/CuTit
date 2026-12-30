@@ -48,7 +48,16 @@ jest.mock('react-native', () => ({
     },
   },
 }));
-jest.mock('@vietlearning/api-client', () => ({ request: (...args: unknown[]) => mockRequest(...args) }));
+jest.mock('@vietlearning/api-client', () => ({
+  GatewayRequestError: class GatewayRequestError extends Error {
+    kind: string;
+    constructor(kind: string, message: string) { super(message); this.kind = kind; }
+  },
+  request: (...args: unknown[]) => mockRequest(...args),
+}));
+jest.mock('@vietlearning/shared/audio/focus', () => ({ isAudioBusy: () => false }));
+jest.mock('../src/audio/appAudio', () => ({ playSfx: jest.fn() }));
+jest.mock('../src/more/deviceSettings', () => ({ getDeviceSettings: () => ({ sfx: true }) }));
 jest.mock('@vietlearning/api-client/social', () => ({ createRealtime: (...args: unknown[]) => mockFactory(...args as []) }));
 jest.mock('../src/friends/SocialRoutes', () => ({ social: { getSocialMe: () => mockGetSocialMe() } }));
 jest.mock('../src/update/realtime', () => ({ appRealtimeDefaults: () => ({}) }));

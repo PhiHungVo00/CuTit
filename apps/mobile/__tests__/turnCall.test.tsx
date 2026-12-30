@@ -102,6 +102,7 @@ jest.mock('../src/chat/historyStore', () => ({
 }));
 jest.mock('../src/lesson/learningStore', () => ({
   addCard: (...args: unknown[]) => mockAddCard(...args),
+  recordAttempt: jest.fn(),
   useLearningState: () => ({ srs: {} }),
 }));
 jest.mock('../src/more/DetailParts', () => ({ DetailButton: 'DetailButton' }));
@@ -140,7 +141,11 @@ beforeEach(() => {
   mockLive = undefined;
   mockAppListeners.clear();
   mockEmitter.clear();
-  mockRequest.mockResolvedValue({ turns: { used: 3, limit: 20 } });
+  mockRequest.mockImplementation(async (path: string) =>
+    path === '/v1/live/status'
+      ? { enabled: true, remainingSeconds: 120, maxCallSeconds: 180 }
+      : { turns: { used: 3, limit: 20 } },
+  );
   mockPlay.mockImplementation(() => new Promise<void>(resolve => { finishSpeaking = resolve; }));
   mockTranscribe.mockResolvedValue({ text: 'Tôi muốn uống phở', mock: false });
   mockSendTurn.mockResolvedValue(reply('Bạn muốn ăn phở à?', { remaining: { turns: 16 } }));
@@ -287,4 +292,17 @@ test('rời app khi đang nghe thì đóng micro và chờ bấm nói tiếp', a
   await act(async () => { for (const cb of mockAppListeners) cb('background'); });
   expect(mockRecorder.cancel).toHaveBeenCalled();
   expect(find('call-resume-btn')).toBeTruthy();
+});
+
+test('#15 live disabled or remainingSeconds < 60 skips LiveTutorCall and goes straight to regular call', async () => {
+  mockRequest.mockImplementation(async (path: string) =>
+    path === '/v1/live/status'
+      ? { enabled: true, remainingSeconds: 30, maxCallSeconds: 180 }
+      : { turns: { used: 3, limit: 20 } },
+  );
+  await act(async () => { renderer = create(<TutorCallScreen video={false} onBack={jest.fn()} onHome={jest.fn()} />); });
+  await press('call-start-btn');
+  expect(mockLive).toBeUndefined();
+  expect(find('live-fallback').props.children).toBe(convCallMessages.t('liveQuota'));
+  expect(mockRecorder.start).toHaveBeenCalledTimes(1);
 });

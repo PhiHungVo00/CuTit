@@ -114,27 +114,28 @@ function androidNodes() {
     Object.fromEntries(Array.from(node.matchAll(/([\w-]+)="([^"]*)"/g), ([, key, value]) => [key, value])));
 }
 
-function androidNode(id, label = '') {
-  const nodes = androidNodes().filter((node) => node.package === app && node.enabled === 'true');
-  return nodes.find((node) => node['resource-id'] === id || node['resource-id'] === `${app}:id/${id}`) ??
-    nodes.find((node) => label && (node['content-desc'] === label || node.text === label));
+function androidNode(id, label = '', nodes = androidNodes()) {
+  const enabled = nodes.filter((node) => node.package === app && node.enabled === 'true');
+  return enabled.find((node) => node['resource-id'] === id || node['resource-id'] === `${app}:id/${id}`) ??
+    enabled.find((node) => label && (node['content-desc'] === label || node.text === label));
 }
 
 async function tapAndroid(id, label, scroll = false) {
   let swipes = 0;
   const node = await waitFor(() => {
+    const nodes = androidNodes();
     // Hướng dẫn chiếu sáng hiện lần đầu ở mỗi màn và che thao tác: bỏ qua rồi tìm tiếp.
-    const skip = androidNode('tour-skip')?.bounds?.match(/^\[(\d+),(\d+)\]\[(\d+),(\d+)\]$/)?.slice(1).map(Number);
-    if (skip) {
+    const skip = androidNode('tour-skip', '', nodes)?.bounds?.match(/^\[(\d+),(\d+)\]\[(\d+),(\d+)\]$/)?.slice(1).map(Number);
+    if (skip && skip[2] > skip[0] && skip[3] > skip[1]) {
       adb('shell', 'input', 'tap', String((skip[0] + skip[2]) >> 1), String((skip[1] + skip[3]) >> 1));
       return undefined;
     }
-    const target = androidNode(id, label);
+    const target = androidNode(id, label, nodes);
     if (!scroll) return target;
     // Mục cần bấm nằm cuối trang Hồ sơ: cuộn tới khi nút nằm trọn phía trên thanh tab.
     // Nút bị cuộn khuất có khung cao 0: chỉ nhận khi khung hợp lệ và nằm trọn trên thanh tab.
     const box = target?.bounds?.match(/^\[(\d+),(\d+)\]\[(\d+),(\d+)\]$/)?.slice(1).map(Number);
-    const tabTop = Number(androidNode('tab-profile')?.bounds?.match(/^\[\d+,(\d+)\]/)?.[1]);
+    const tabTop = Number(androidNode('tab-profile', '', nodes)?.bounds?.match(/^\[\d+,(\d+)\]/)?.[1]);
     if (box && box[2] > box[0] && box[3] > box[1] && (!tabTop || box[3] <= tabTop)) return target;
     if (swipes < 8) {
       const size = adb('shell', 'wm', 'size').toString().match(/(\d+)x(\d+)/g)?.at(-1);
@@ -299,11 +300,16 @@ try {
   ] });
   const page = await browser.newPage({ baseURL: web, locale: 'vi-VN', permissions: ['microphone'] });
   page.setDefaultTimeout(20_000);
-  const webSocketReady = await observeWeb(page);
-  // Hướng dẫn chiếu sáng (PR 612) là hộp thoại chặn thao tác: đánh dấu đã xem như người dùng cũ.
+  // Đánh dấu đã xem màn chào và hướng dẫn chiếu sáng từng màn (khớp welcomeFlag.ts).
+  // để hộp thoại modal `dialog.learner-spotlight` trên /ban-be, /ho-so không che liên kết mở tin nhắn.
   await page.addInitScript(() => {
-    for (const key of ['becutit.learner-tour', 'becutit.tour.ho-so', 'becutit.tour.ban-be']) localStorage.setItem(key, '1');
+    localStorage.setItem('becutit.welcome', '1');
+    localStorage.setItem('becutit.learner-tour', '1');
+    for (const id of ['luyen-tap-chung', 'hoi-thoai', 'ban-be', 'ho-so', 'on-tap', 'phat-am', 'ghep-cau', 'xung-ho', 'nhap-vai', 'bai-hoc']) {
+      localStorage.setItem(`becutit.tour.${id}`, '1');
+    }
   });
+  const webSocketReady = await observeWeb(page);
 
   phase = 'Đăng nhập web và mở tin nhắn với Android';
   await page.goto('/dang-nhap');
