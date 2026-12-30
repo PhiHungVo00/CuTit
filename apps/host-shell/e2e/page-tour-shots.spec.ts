@@ -23,7 +23,7 @@ async function captureTour(page: Page, id: keyof typeof tours, device: string) {
   const tour = page.locator(`dialog[data-tour-id="${id}"][open]`);
   await expect(tour.locator('.spotlight-hole')).toBeVisible();
   const count = tour.locator('.spotlight-count');
-  if (id === 'hoc') await expect(count).toHaveText('Bước 1 / 7');
+  if (id === 'hoc') await expect(count).toHaveText('Bước 1 / 8');
   const total = Number((await count.textContent())?.split('/')[1]);
   expect(total).toBeGreaterThanOrEqual(2);
   for (let step = 1; step <= total; step++) {
