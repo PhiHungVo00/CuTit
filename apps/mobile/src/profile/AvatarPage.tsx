@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
-import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Image, NativeModules, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { send } from '@vietlearning/api-client';
 import {
+  AVATAR_MAX_BYTES,
   AVATAR_NO_CONTENT,
   AvatarPutBodySchema,
   ME_AVATAR_PATH,
@@ -13,6 +14,7 @@ import { settingsFullMessages } from '../i18n/learner';
 import { useUiLanguage } from '../i18n';
 import type { SubRouteProps } from '../more';
 import { PrimaryButton, QuietButton } from '../more/WebControls';
+import { useOnlineStatus } from '../shell/networkStatus';
 import { theme } from '../theme';
 import { CuIcon } from '../ui/CuIcon';
 import {
@@ -154,12 +156,18 @@ export function AvatarPage({ onBack }: SubRouteProps) {
   const t = avatarMessages.useT();
   const ts = settingsFullMessages.useT();
   const lang = useUiLanguage();
+  const online = useOnlineStatus();
   const [owner, setOwner] = useState<AuthUser | null>();
   const [pick, setPick] = useState<ChibiChoices>(initialChibi);
   const [category, setCategory] = useState<Category>('preset');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [hasAvatar, setHasAvatar] = useState(false);
+
+  const picker = NativeModules.CuTitMediaPicker as
+    | { pickImage(maxEdge: number): Promise<{ uri: string; size: number } | null>; cleanup(uri: string): void }
+    | undefined;
+  const canPickPhoto = Boolean(picker?.pickImage);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -179,8 +187,49 @@ export function AvatarPage({ onBack }: SubRouteProps) {
 
   const canSave = owner?.kind === 'account';
 
+  const pickPhoto = async () => {
+    if (busy || !canSave || !online || !owner || !picker?.pickImage) return;
+    setBusy(true);
+    setError('');
+    let pickedUri: string | undefined;
+    try {
+      const picked = await picker.pickImage(256);
+      if (!picked) return;
+      pickedUri = picked.uri;
+      if (picked.size > AVATAR_MAX_BYTES) throw new Error('avatar_too_big');
+      const res = await fetch(picked.uri);
+      const blob = await res.blob();
+      if (blob.size > AVATAR_MAX_BYTES) throw new Error('avatar_too_big');
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onerror = reject;
+        reader.onload = () => (typeof reader.result === 'string' ? resolve(reader.result) : reject(new Error('read_failed')));
+        reader.readAsDataURL(blob);
+      });
+      const base64 = dataUrl.includes(',') ? dataUrl.slice(dataUrl.indexOf(',') + 1) : dataUrl;
+      const body = AvatarPutBodySchema.parse({ image: base64 });
+      const result = await send(
+        '/v1' + ME_AVATAR_PATH,
+        'PUT',
+        body,
+        undefined,
+        undefined,
+        false,
+        { getToken: rejected => session.getAccountToken(owner.userId, rejected) },
+      );
+      if (result.status !== AVATAR_NO_CONTENT) throw new Error();
+      setHasAvatar(true);
+      onBack();
+    } catch {
+      setError(ts('avatarFail'));
+    } finally {
+      if (pickedUri) picker.cleanup(pickedUri);
+      setBusy(false);
+    }
+  };
+
   const save = async (remove = false) => {
-    if (busy || !canSave || !owner) return;
+    if (busy || !canSave || !online || !owner) return;
     setBusy(true);
     setError('');
     try {
@@ -401,11 +450,11 @@ export function AvatarPage({ onBack }: SubRouteProps) {
 
       {/* Chân trang */}
       <View style={styles.footer}>
-        <Text style={styles.footerHint}>{t(canSave ? 'replace' : 'guest')}</Text>
+        <Text style={styles.footerHint}>{t(!canSave ? 'guest' : !online ? 'offline' : 'replace')}</Text>
         <View style={styles.actions}>
           <PrimaryButton
             label={t(busy ? 'saving' : 'save')}
-            disabled={!canSave || busy}
+            disabled={!canSave || !online || busy}
             onPress={() => void save()}
             style={styles.saveBtn}
           />
@@ -416,11 +465,20 @@ export function AvatarPage({ onBack }: SubRouteProps) {
             style={styles.cancelBtn}
           />
         </View>
+        {canSave && canPickPhoto ? (
+          <QuietButton
+            testID="avatar-pick-photo"
+            fullWidth
+            label={busy ? ts('avatarBusy') : ts('avatarPick')}
+            disabled={!online || busy}
+            onPress={() => void pickPhoto()}
+          />
+        ) : null}
         {canSave && hasAvatar ? (
           <QuietButton
             fullWidth
             label={ts('avatarRemove')}
-            disabled={busy}
+            disabled={!online || busy}
             onPress={() => void save(true)}
           />
         ) : null}
