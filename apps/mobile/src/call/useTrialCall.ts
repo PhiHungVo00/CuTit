@@ -22,7 +22,7 @@ import {
   type CallStats,
 } from './nativeMedia';
 
-type Status = 'signed-out' | 'loading' | 'ready' | 'calling' | 'ringing' | 'connecting' | 'connected' | 'ended' | 'error';
+type Status = 'signed-out' | 'loading' | 'ready' | 'prepare' | 'calling' | 'ringing' | 'connecting' | 'connected' | 'denied' | 'ended' | 'error';
 type Friend = { id: string; name: string };
 export type CallTarget = { callId?: string; conversationId?: string; video: boolean; accept?: boolean };
 type CallView = {
@@ -36,6 +36,8 @@ type CallView = {
   camOn: boolean;
   camAvailable: boolean;
   speaker: boolean;
+  listenOnly: boolean;
+  relayOff: boolean;
   stats: CallStats | null;
   video: boolean;
   streams: Record<string, NativeStream>;
@@ -70,6 +72,8 @@ const initialView: CallView = {
   camOn: true,
   camAvailable: false,
   speaker: false,
+  listenOnly: false,
+  relayOff: false,
   stats: null,
   video: false,
   streams: {},
@@ -102,6 +106,17 @@ function describeError(error: unknown): string {
     return socialCallMessages.t(code && Object.hasOwn(callErrors, code) ? callErrors[code] : 'call.err.generic');
   }
   return error instanceof Error ? error.message : socialCallMessages.t('call.err.generic');
+}
+
+const CAM_OFF_MANY_THRESHOLD = 5;
+
+function isPermissionDeniedError(err: unknown): boolean {
+  if (!(err instanceof Error)) return false;
+  return (
+    err.message === 'mic-permission-denied' ||
+    err.name === 'NotAllowedError' ||
+    err.name === 'PermissionDeniedError'
+  );
 }
 
 function newAttempt(id: string | null, exit: Exit, cid?: string, video = false): Attempt {
@@ -157,6 +172,8 @@ function createTrialCall(publish: (view: CallView) => void, target?: CallTarget)
         camOn: true,
         camAvailable: false,
         speaker: false,
+        listenOnly: false,
+        relayOff: false,
         streams: {},
       });
     }
@@ -174,6 +191,10 @@ function createTrialCall(publish: (view: CallView) => void, target?: CallTarget)
       if (patch.peerName || patch.peerId) update(patch);
     }
     if (call.video) update({ streams: Object.fromEntries(Object.entries(view.streams).filter(([id]) => ids.includes(id))) });
+    if (call.video && call.stream && ids.length >= CAM_OFF_MANY_THRESHOLD && view.camOn) {
+      toggleCameraTrack(call.stream, false);
+      update({ camOn: false, detail: socialCallMessages.t('call.camOffMany') });
+    }
     if (ids.some((id) => id !== selfId) && view.status === 'calling') {
       update({ status: 'connecting', detail: socialCallMessages.t('call.connecting') });
       timeConnection(call);
@@ -241,10 +262,17 @@ function createTrialCall(publish: (view: CallView) => void, target?: CallTarget)
     if (target?.callId) {
       active = newAttempt(target.callId, 'decline', undefined, target.video);
       update({ status: 'ringing', detail: null, video: target.video, lastCallId: target.callId });
-      if (target.accept) void accept();
+      if (target.accept) update({ status: 'prepare', detail: null, video: target.video, lastCallId: target.callId });
     } else if (target?.conversationId && !started) {
       started = true;
-      void startCall(undefined, target.conversationId, target.video);
+      update({ status: 'prepare', detail: null, video: target.video });
+      void rest.getConversation(target.conversationId).then((conversation) => {
+        if (closed || active) return;
+        update({
+          peerName: conversation.peer?.displayName ?? conversation.title ?? null,
+          peerId: conversation.peer?.id ?? null,
+        });
+      }).catch(() => undefined);
     } else {
       update({ status: 'ready', detail: null });
     }
@@ -325,17 +353,32 @@ function createTrialCall(publish: (view: CallView) => void, target?: CallTarget)
     }
   }
 
-  async function attachMicrophone(call: Attempt) {
+  async function attachMicrophone(call: Attempt, listenOnly = false) {
+    if (listenOnly) {
+      call.stream = null;
+      void setSpeakerphone(call.video);
+      update({ camAvailable: false, camOn: false, speaker: call.video, listenOnly: true });
+      return true;
+    }
     if (Platform.OS === 'android') {
       const permissions = [PermissionsAndroid.PERMISSIONS.RECORD_AUDIO];
       const requested = call.video ? [...permissions, PermissionsAndroid.PERMISSIONS.CAMERA] : permissions;
       const result = await PermissionsAndroid.requestMultiple(requested);
-      if (!requested.every(permission => result[permission] === PermissionsAndroid.RESULTS.GRANTED)) {
-        throw new Error(socialCallMessages.t('call.deniedTitle'));
+      if (result[PermissionsAndroid.PERMISSIONS.RECORD_AUDIO] !== PermissionsAndroid.RESULTS.GRANTED) {
+        throw new Error('mic-permission-denied');
+      }
+      if (call.video && result[PermissionsAndroid.PERMISSIONS.CAMERA] !== PermissionsAndroid.RESULTS.GRANTED) {
+        update({ detail: socialCallMessages.t('call.camDenied') });
       }
     }
     if (!isCurrent(call)) return false;
-    const stream = await openMicrophone(call.video);
+    let stream: NativeStream;
+    try {
+      stream = await openMicrophone(call.video);
+    } catch (err) {
+      if (isPermissionDeniedError(err)) throw new Error('mic-permission-denied');
+      throw err;
+    }
     if (!isCurrent(call)) {
       stopMicrophone(stream);
       return false;
@@ -343,16 +386,36 @@ function createTrialCall(publish: (view: CallView) => void, target?: CallTarget)
     call.stream = stream;
     const camAvailable = stream.getVideoTracks().length > 0;
     void setSpeakerphone(call.video);
-    update({ camAvailable, camOn: camAvailable, speaker: call.video });
+    update({ camAvailable, camOn: camAvailable, speaker: call.video, listenOnly: false });
     return true;
   }
 
-  async function connectMedia(call: Attempt, id: string, info: CallJoinInfo, stream: NativeStream) {
+  function handleMediaError(call: Attempt, error: unknown) {
+    if (isPermissionDeniedError(error)) {
+      if (active !== call) return;
+      active = null;
+      update({
+        status: 'denied',
+        detail: socialCallMessages.t('call.deniedBody'),
+        muted: false,
+        camOn: false,
+        camAvailable: false,
+        speaker: false,
+        listenOnly: false,
+        streams: {},
+      });
+      return;
+    }
+    finish('error', describeError(error));
+  }
+
+  async function connectMedia(call: Attempt, id: string, info: CallJoinInfo, stream: NativeStream | null) {
     if (info.mode !== 'mesh') throw new Error(socialCallMessages.t('call.err.generic'));
     const ws = socket;
     if (!ws || !selfId) throw new Error(socialCallMessages.t('call.endedError'));
     const ice = await rest.getIceServers(id).catch(() => null);
     if (!isCurrent(call)) return;
+    if (ice && ice.relayAvailable === false) update({ relayOff: true });
     const descriptions = new Set<string>();
     const pendingIce = new Map<string, Signal['data'][]>();
     const mesh = new MeshTransport({
@@ -388,7 +451,8 @@ function createTrialCall(publish: (view: CallView) => void, target?: CallTarget)
       },
     });
     // MeshTransport chỉ cần getTracks từ stream của react-native-webrtc.
-    await mesh.join(info, stream as unknown as Parameters<MeshTransport['join']>[1]);
+    const mediaStream = (stream ?? { getTracks: () => [] }) as unknown as Parameters<MeshTransport['join']>[1];
+    await mesh.join(info, mediaStream);
     if (!isCurrent(call)) {
       mesh.leave();
       return;
@@ -431,7 +495,7 @@ function createTrialCall(publish: (view: CallView) => void, target?: CallTarget)
     }, 25_000);
   }
 
-  async function startCall(friendId?: string, conversationId?: string, video = false) {
+  async function startCall(friendId?: string, conversationId?: string, video = false, listenOnly = false) {
     if (active || socket?.state !== 'online') return;
     const friend = view.friends.find((candidate) => candidate.id === friendId);
     if (!friend && !conversationId) return;
@@ -441,13 +505,15 @@ function createTrialCall(publish: (view: CallView) => void, target?: CallTarget)
     update({
       status: 'calling',
       detail: socialCallMessages.t('call.connecting'),
-      peerName: friend?.name ?? null,
-      peerId: friend?.id ?? null,
+      peerName: friend?.name ?? view.peerName ?? null,
+      peerId: friend?.id ?? view.peerId ?? null,
       lastCallId: null,
       muted: false,
-      camOn: video,
+      camOn: video && !listenOnly,
       camAvailable: false,
       speaker: video,
+      listenOnly,
+      relayOff: false,
       stats: null,
       video,
       streams: {},
@@ -455,8 +521,11 @@ function createTrialCall(publish: (view: CallView) => void, target?: CallTarget)
     try {
       const conversation = conversationId ? await rest.getConversation(conversationId) : await rest.createDm(friend!.id);
       if (!isCurrent(call)) return;
-      update({ peerName: conversation.peer?.displayName ?? conversation.title ?? friend?.name ?? null });
-      if (!isCurrent(call) || !await attachMicrophone(call) || !call.stream) return;
+      update({
+        peerName: conversation.peer?.displayName ?? conversation.title ?? friend?.name ?? null,
+        peerId: conversation.peer?.id ?? friend?.id ?? view.peerId ?? null,
+      });
+      if (!isCurrent(call) || !await attachMicrophone(call, listenOnly)) return;
       const result = await rest.startCall({ conversationId: conversation.id, kind: video ? 'video' : 'voice' });
       if (!isCurrent(call)) {
         exitCall(result.callId, 'leave', true, owner);
@@ -470,18 +539,23 @@ function createTrialCall(publish: (view: CallView) => void, target?: CallTarget)
       }
       if (isCurrent(call)) await connectMedia(call, result.callId, result.join, call.stream);
     } catch (error) {
-      if (isCurrent(call)) finish('error', describeError(error));
+      if (isCurrent(call)) handleMediaError(call, error);
     }
   }
 
-  async function accept() {
-    const call = active;
-    const id = call?.id;
-    if (!call || !id || view.status !== 'ringing' || socket?.state !== 'online') return;
-    update({ status: 'connecting', detail: socialCallMessages.t('call.connecting') });
+  async function accept(listenOnly = false) {
+    let call = active;
+    let id = call?.id;
+    if (!call && target?.callId && (view.status === 'prepare' || view.status === 'denied')) {
+      call = newAttempt(target.callId, 'decline', undefined, view.video);
+      active = call;
+      id = call.id;
+    }
+    if (!call || !id || (view.status !== 'ringing' && view.status !== 'prepare' && view.status !== 'denied') || socket?.state !== 'online') return;
+    update({ status: 'connecting', detail: socialCallMessages.t('call.connecting'), listenOnly, relayOff: false });
     const owner = selfId;
     try {
-      if (!await attachMicrophone(call) || !call.stream) return;
+      if (!await attachMicrophone(call, listenOnly)) return;
       call.exit = 'leave';
       timeConnection(call);
       const result = await rest.joinCall(id);
@@ -493,16 +567,39 @@ function createTrialCall(publish: (view: CallView) => void, target?: CallTarget)
       applyParticipants(call, call.participants);
       await connectMedia(call, id, result.join, call.stream);
     } catch (error) {
-      if (isCurrent(call)) finish('error', describeError(error));
+      if (isCurrent(call)) handleMediaError(call, error);
     }
+  }
+
+  function begin(listenOnly = false, overrideVideo?: boolean) {
+    const nextVideo = overrideVideo ?? view.video;
+    if (overrideVideo !== undefined) update({ video: overrideVideo });
+    if (target?.callId) {
+      void accept(listenOnly);
+    } else if (target?.conversationId) {
+      void startCall(undefined, target.conversationId, nextVideo, listenOnly);
+    }
+  }
+
+  function switchToVideo() {
+    if (view.status === 'prepare' || view.status === 'denied') {
+      update({ video: true });
+      return;
+    }
+    const cid = active?.cid ?? target?.conversationId;
+    if (!cid || view.video) return;
+    finish('ended', '', true);
+    void startCall(undefined, cid, true, false);
   }
 
   return {
     refresh,
     startCall,
     accept,
+    begin,
+    switchToVideo,
     decline() {
-      if (view.status === 'ringing') finish('ended', socialCallMessages.t('call.endedDeclined'));
+      if (view.status === 'ringing' || view.status === 'prepare') finish('ended', socialCallMessages.t('call.endedDeclined'));
     },
     hangUp() {
       finish('ended', socialCallMessages.t('call.endedHangup'));
@@ -543,6 +640,8 @@ export function useTrialCall(target?: CallTarget): CallView & {
   refresh(): void;
   startCall(friendId: string): void;
   accept(): void;
+  begin(listenOnly?: boolean, overrideVideo?: boolean): void;
+  switchToVideo(): void;
   decline(): void;
   hangUp(): void;
   toggleMute(): void;
@@ -570,6 +669,8 @@ export function useTrialCall(target?: CallTarget): CallView & {
     refresh: () => { void controller.current?.refresh(); },
     startCall: (id) => { void controller.current?.startCall(id); },
     accept: () => { void controller.current?.accept(); },
+    begin: (listenOnly, overrideVideo) => controller.current?.begin(listenOnly, overrideVideo),
+    switchToVideo: () => controller.current?.switchToVideo(),
     decline: () => controller.current?.decline(),
     hangUp: () => controller.current?.hangUp(),
     toggleMute: () => controller.current?.toggleMute(),
