@@ -81,6 +81,8 @@ test.describe('Hướng dẫn người học lần đầu và xem lại', () => 
     expect(await page.evaluate(() => navigator.onLine)).toBe(false);
     await page.reload();
     await expect(heading).toBeVisible();
+    await page.getByRole('searchbox', { name: 'Tìm nhanh' }).fill('ghep cau');
+    await expect(page.getByRole('link', { name: 'Mở · Ghép câu' })).toHaveAttribute('href', '/ghep-cau');
     await page.getByRole('link', { name: 'Thử hướng dẫn trên màn hình' }).click();
     await expect(tour(page)).toBeVisible();
     await holeFor(page, '.tabbar a[href="/"]');
@@ -116,7 +118,14 @@ test.describe('Hướng dẫn người học lần đầu và xem lại', () => 
       await p.getByRole('link', { name: /How to use Cu Tít/ }).click();
       await expect(p.getByRole('heading', { level: 1, name: 'How to use Cu Tít' })).toBeVisible();
       const guide = p.locator('.learner-guide');
-      const buttons = await guide.getByRole('link').evaluateAll((items) => items.map((item) => item.getBoundingClientRect().height));
+      const summary = guide.locator('summary').filter({ hasText: /^Vietnamese reference$/ });
+      await summary.focus();
+      await p.keyboard.press('Enter');
+      await expect(guide.getByRole('link', { name: 'Open · Forms of address' })).toBeVisible();
+      await guide.getByRole('searchbox', { name: 'Quick search' }).fill('tone gym');
+      await expect(guide.getByRole('link', { name: 'Open · Tone gym' })).toHaveAttribute('href', '/phong-thanh');
+      const buttons = await guide.getByRole('link').evaluateAll((items) => items
+        .filter((item) => item.getClientRects().length > 0).map((item) => item.getBoundingClientRect().height));
       expect(Math.min(...buttons)).toBeGreaterThanOrEqual(44);
       const axe = await new AxeBuilder({ page: p }).include('.learner-guide').withTags(tags).analyze();
       expect(axe.violations.map((v) => v.id)).toEqual([]);
