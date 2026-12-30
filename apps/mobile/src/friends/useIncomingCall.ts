@@ -1,18 +1,28 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import { createRealtime } from '@vietlearning/api-client/social';
 import { CALL_LIMITS } from '@vietlearning/contracts/api/calls';
 import type { WsServerFrame } from '@vietlearning/contracts/api/chat-social';
+import { isAudioBusy } from '@vietlearning/shared/audio/focus';
+import { playSfx } from '../audio/appAudio';
 import { session } from '../auth/session';
+import { getDeviceSettings } from '../more/deviceSettings';
 import { appRealtimeDefaults } from '../update/realtime';
 import { social } from './SocialRoutes';
-import { invalidateInboxFromRealtime } from './useInboxRealtime';
+import {
+  invalidateInboxFromRealtime,
+  publishRealtimeConnectionState,
+} from './useInboxRealtime';
 
 type Invite = Extract<WsServerFrame, { t: 'call.invite' }>;
+
+/** Nhịp lặp chuông gọi đến (0,5s âm thông báo + 2,5s nghỉ, khớp web `ringtone.ts`). */
+const RING_INTERVAL_MS = 3000;
 
 export function useIncomingCall(enabled: boolean) {
   const [invite, setInvite] = useState<Invite>();
   const [revision, setRevision] = useState(0);
+  const stopRingRef = useRef<() => void>(() => undefined);
   useEffect(() => session.onUserChange(() => setRevision(current => current + 1)), []);
 
   useEffect(() => {
@@ -21,13 +31,46 @@ export function useIncomingCall(enabled: boolean) {
     const controller = new AbortController();
     let socket: ReturnType<typeof createRealtime> | undefined;
     let expire: ReturnType<typeof setTimeout> | undefined;
+    let ringTimer: ReturnType<typeof setInterval> | undefined;
+    let activeUserId: string | undefined;
+    let activeInviteId: string | undefined;
     let running = false;
+
+    const stopRing = () => {
+      if (ringTimer !== undefined) {
+        clearInterval(ringTimer);
+        ringTimer = undefined;
+      }
+    };
+    stopRingRef.current = stopRing;
+
+    const canRing = () =>
+      !controller.signal.aborted &&
+      AppState.currentState === 'active' &&
+      socket?.state === 'online' &&
+      getDeviceSettings().sfx &&
+      !isAudioBusy();
+
+    const startRing = (expiresAt: number) => {
+      stopRing();
+      if (!canRing() || Date.now() >= expiresAt) return;
+      playSfx('thong_bao');
+      ringTimer = setInterval(() => {
+        if (!canRing() || Date.now() >= expiresAt) {
+          stopRing();
+          return;
+        }
+        playSfx('thong_bao');
+      }, RING_INTERVAL_MS);
+    };
+
     const read = async () => {
       if (running || socket || controller.signal.aborted) return;
       running = true;
       try {
         const user = await session.info();
         if (user?.kind !== 'account' || controller.signal.aborted) return;
+        activeUserId = user.userId;
         const me = await social.getSocialMe(controller.signal);
         if (controller.signal.aborted || me.chatAvailable === false || me.ineligible) return;
         socket = createRealtime({
@@ -41,10 +84,13 @@ export function useIncomingCall(enabled: boolean) {
             },
           },
         });
-        // Cùng socket đã xác thực chủ phiên; hộp thư nhận tín hiệu đọc lại,
+        // Cùng socket đã xác thực chủ phiên; hộp thư nhận tín hiệu đọc lại và trạng thái kết nối,
         // không sao chép payload/tăng số chưa đọc ở phía call.
         let previous = socket.state;
+        publishRealtimeConnectionState(user.userId, socket.state);
         socket.onState(state => {
+          publishRealtimeConnectionState(user.userId, state);
+          if (state !== 'online') stopRing();
           if (state === 'online' && previous !== 'online' &&
               !controller.signal.aborted && AppState.currentState === 'active') {
             invalidateInboxFromRealtime(user.userId);
@@ -57,10 +103,22 @@ export function useIncomingCall(enabled: boolean) {
           }
           if (frame.t === 'call.invite') {
             clearTimeout(expire);
+            activeInviteId = frame.callId;
             setInvite(frame);
-            expire = setTimeout(() => setInvite(undefined), CALL_LIMITS.ringMs);
+            const expiresAt = Date.now() + CALL_LIMITS.ringMs;
+            startRing(expiresAt);
+            expire = setTimeout(() => {
+              activeInviteId = undefined;
+              stopRing();
+              setInvite(undefined);
+            }, CALL_LIMITS.ringMs);
           } else if (frame.t === 'call.end') {
-            setInvite(current => current?.callId === frame.callId ? undefined : current);
+            if (activeInviteId === frame.callId) {
+              activeInviteId = undefined;
+              clearTimeout(expire);
+              stopRing();
+            }
+            setInvite(current => (current?.callId === frame.callId ? undefined : current));
           }
         });
         socket.connect();
@@ -72,11 +130,29 @@ export function useIncomingCall(enabled: boolean) {
     };
     const app = AppState.addEventListener('change', state => {
       if (state === 'active') void read();
-      else setInvite(undefined);
+      else {
+        stopRing();
+        setInvite(undefined);
+      }
     });
     void read();
-    return () => { controller.abort(); app.remove(); socket?.close(); clearTimeout(expire); };
+    return () => {
+      controller.abort();
+      app.remove();
+      stopRing();
+      stopRingRef.current = () => undefined;
+      if (activeUserId) publishRealtimeConnectionState(activeUserId, 'closed');
+      socket?.close();
+      clearTimeout(expire);
+    };
   }, [enabled, revision]);
 
-  return { invite, clear: () => setInvite(undefined), refreshEligibility: () => setRevision(current => current + 1) };
+  return {
+    invite,
+    clear: () => {
+      stopRingRef.current();
+      setInvite(undefined);
+    },
+    refreshEligibility: () => setRevision(current => current + 1),
+  };
 }
