@@ -2,9 +2,12 @@
  * Thanh trên chung cho 5 tab: chuông thông báo (trái) + chuỗi ngày và điểm XP (phải).
  * Khớp `apps/host-shell/src/shell/TabStudyBar.tsx` và `NotificationCount.tsx`.
  */
+import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { tabStudyBarMessages } from '../i18n/shell';
+import { clearXpArrival, getXpArrival } from '../lesson/xpArrival';
+import { getDeviceSettings } from '../more/deviceSettings';
 import { useInbox } from '../notifications/useInbox';
 import { theme } from '../theme';
 import { CuIcon } from '../ui/CuIcon';
@@ -27,6 +30,29 @@ export function TabStudyBar({
   refreshKey,
 }: TabStudyBarProps) {
   const t = tabStudyBarMessages.useT();
+  const [displayedXp, setDisplayedXp] = useState(xp);
+  useEffect(() => {
+    const arrival = getXpArrival(xp);
+    const reduceMotion = Boolean(getDeviceSettings().reducedMotion);
+    if (!arrival || reduceMotion) {
+      if (arrival) clearXpArrival(arrival);
+      setDisplayedXp(xp);
+      return;
+    }
+    clearXpArrival(arrival);
+    const start = Date.now();
+    const duration = 650;
+    const from = arrival.from;
+    const to = arrival.to;
+    setDisplayedXp(from);
+    const timer = setInterval(() => {
+      const progress = Math.min(1, (Date.now() - start) / duration);
+      const eased = 1 - Math.pow(1 - progress, 3);
+      setDisplayedXp(Math.round(from + (to - from) * eased));
+      if (progress >= 1) clearInterval(timer);
+    }, 32);
+    return () => clearInterval(timer);
+  }, [xp]);
   const unit = t(streak === 1 ? 'one' : 'many');
   const { items } = useInbox(refreshKey);
   const unreadCount = items.filter(item => item.unread).length;
@@ -71,7 +97,7 @@ export function TabStudyBar({
             <Text style={styles.streakText}><Text testID="streak">{streak}</Text> {unit}</Text>
           </View>
           <View style={styles.xpPill}>
-            <Text style={styles.xpText}><Text testID="xp">{xp}</Text> XP</Text>
+            <Text style={styles.xpText}><Text testID="xp">{displayedXp}</Text> XP</Text>
           </View>
         </Pressable>
       </View>

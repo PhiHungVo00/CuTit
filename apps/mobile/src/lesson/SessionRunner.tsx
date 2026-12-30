@@ -67,6 +67,7 @@ export interface SessionRunnerProps {
   seedKey: string;
   title: string;
   pack?: string;
+  toneVoice?: Dialect;
   review?: boolean;
   maxRetries?: number;
   initialState?: SessionState;
@@ -82,6 +83,7 @@ export function SessionRunner({
   seedKey,
   title,
   pack,
+  toneVoice,
   review = false,
   maxRetries,
   initialState,
@@ -294,6 +296,7 @@ export function SessionRunner({
           {item.kind === 'tone' && (
             <ToneExerciseView
               pack={pack}
+              voice={toneVoice}
               retryAtEnd={!review && state.maxRetries ? entry.attempt <= state.maxRetries : undefined}
               key={state.pos}
               item={item}
@@ -331,6 +334,7 @@ export function SessionRunner({
               key={state.pos}
               item={item}
               seed={seed}
+              pack={pack}
               retryAtEnd={!review && state.maxRetries ? entry.attempt <= state.maxRetries : undefined}
               onDone={onDone}
             />
