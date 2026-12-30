@@ -8,6 +8,7 @@ import { quotaDay } from '../dist/pipeline/QuotaStore.js';
 import { GatewayError } from '../dist/pipeline/RequestPipeline.js';
 import { FileAudioStore } from '../dist/services/tts/audioStore.js';
 import { ttsCacheKey } from '../dist/cache/TTSCacheProxy.js';
+import { GeminiTtsProvider, ttsVoiceId } from '../dist/providers/tts.js';
 import { makeApp, guest, testDbProvider } from './helpers.mjs';
 
 // A local synthetic valid PCM WAV; never invokes a speech service.
@@ -106,6 +107,46 @@ for (const prebuilt of [true, false]) {
     assert.equal(calls, prebuilt ? 0 : 1);
   });
 }
+
+test('Gemini 3.8 invalid provider bytes/body never produce audio URL, cache file or charged learner quota', async t => {
+  const silent = Buffer.from(wav); silent.fill(0, 44);
+  const inline = (mimeType, bytes) => new Response(JSON.stringify({ candidates: [{ content: { parts: [{ inlineData: { mimeType, data: bytes.toString('base64') } }] } }] }));
+  const marker = 'synthetic-upstream-private-marker';
+  const responses = [
+    () => inline('audio/wav', silent),
+    () => inline('audio/l16;rate=24000', Buffer.from([1, 0])),
+    () => new Response(`not JSON ${marker}`),
+    () => inline(`application/${marker}`, Buffer.from([1, 0, 2, 0])),
+    () => inline('audio/wav', wav),
+  ];
+  let calls = 0;
+  const actualAdapter = new GeminiTtsProvider('fixture-only-key', 'gemini-3.8-flash-tts', 'Kore', 1000, async () => responses[calls++]());
+  const ctx = await setup(t, { tts: actualAdapter });
+  const text = 'rẽ';
+  const key = ttsCacheKey({ text, voiceId: ttsVoiceId(actualAdapter, 'north'), speed: 1, dialect: 'north' });
+  const expectedFile = `http://localhost/audio/${key}.wav`;
+  for (let i = 0; i < responses.length - 1; i++) {
+    const got = await ctx.send(text);
+    assert.equal(got.statusCode, 502);
+    assert.equal(got.json().error, 'tts_bad_output');
+    assert.equal(got.json().audioUrl, undefined);
+    assert.ok(!got.body.includes(marker));
+    assert.equal(await ctx.usage(), 0);
+    assert.equal((await ctx.file(expectedFile)).statusCode, 404);
+    assert.equal(calls, i + 1);
+  }
+  const first = await ctx.send(text);
+  assert.equal(first.statusCode, 200);
+  assert.equal(first.json().cached, false);
+  assert.deepEqual((await ctx.file(first.json().audioUrl)).rawPayload, wav);
+  assert.equal(await ctx.usage(), text.length);
+  const cached = await ctx.send(text);
+  assert.equal(cached.statusCode, 200);
+  assert.equal(cached.json().cached, true);
+  assert.equal(cached.json().audioUrl, first.json().audioUrl);
+  assert.equal(await ctx.usage(), text.length * 2);
+  assert.equal(calls, responses.length);
+});
 
 test('TTS đang chạy qua 00:00 VN: lỗi hoàn đúng ngày đã giữ, không hoàn lượt thành công cũ', async t => {
   let now = new Date('2026-12-28T16:59:59.000Z');
