@@ -119,6 +119,7 @@ test('chủ app tắt tìm theo tên: 404, cài đặt riêng tư vẫn đổi �
     assert.equal(r.json().error, 'search_disabled');
     assert.equal((await off.call(me, 'PUT', '/v1/friends/search-setting', { findableByName: true })).statusCode, 200);
   } finally {
+    await (await off.db()).delete(schema.adminRuntimeSettings); // CI Postgres dùng chung CSDL giữa các tệp test
     await off.close();
   }
 });
