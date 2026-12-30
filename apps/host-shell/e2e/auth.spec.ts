@@ -52,6 +52,7 @@ test.describe('Dự án 3 — đăng nhập tài khoản', () => {
 
     const code = page.getByTestId('backup-code');
     await expect(code).toHaveText(/^[0-9A-Z]{4}(-[0-9A-Z]{4}){3}$/, { timeout: 15_000 });
+    await expect(page.getByRole('heading', { name: 'Đã tạo tài khoản', level: 1 })).toBeVisible();
     backupCode = (await code.textContent())!;
     const go = page.getByRole('button', { name: 'Tiếp tục', exact: true });
     await expect(go).toBeDisabled();
