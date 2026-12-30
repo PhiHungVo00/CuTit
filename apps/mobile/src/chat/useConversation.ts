@@ -8,13 +8,14 @@ import type {
   UiAction,
 } from '@vietlearning/contracts/api/chat';
 import { sanitizeAgentBlocks } from '../../../../packages/ui/src/agent-blocks/sanitize';
+import { EventBus } from '@vietlearning/shared';
 import { getUiLanguage } from '../i18n';
 import { secureUuid } from '../crypto/secureUuid';
 import { recordAttempt } from '../lesson/learningStore';
 import { chatFailure } from './chatFailure';
 import { chatOwner, sendTurn, summarize, type Done } from './chatGateway';
 import { session, type AuthUser } from '../auth/session';
-import { appendRealChatTurn, deleteChatHistory, listChatHistory, saveChatSummary, type HistoryThread } from './historyStore';
+import { appendRealChatTurn, archiveFailedChatText, deleteChatHistory, listChatHistory, saveChatSummary, type HistoryThread } from './historyStore';
 type Owner = Pick<AuthUser, 'userId' | 'kind'>;
 const sameOwner = (a?: Owner | null, b?: Owner | null) => !!a && !!b && a.userId === b.userId && a.kind === b.kind;
 
@@ -118,6 +119,7 @@ export function useConversation(options: ConversationOptions = {}) {
       setPhase(undefined);
       setHistoryStatus('loading');
       setScopeVersion(v => v + 1);
+      EventBus.getInstance().emit('cutit:thinking', { thinking: false });
       // Kể cả phiên hết hạn: ẩn ngay, không tự xóa dữ liệu được giữ.
       void identify();
     });
@@ -173,7 +175,12 @@ export function useConversation(options: ConversationOptions = {}) {
     if (active.current) return;
     const row = rows.find(item => item.id === initialConversationId && !item.scenarioId);
     if (row && renderedOwner && isCurrent(renderedOwner, renderedRevision)) {
-      switchConversation({ id: row.id, summary: row.summary, turnsSince: row.turnsSince, messages: row.messages });
+      switchConversation({
+        id: row.id,
+        summary: row.summary,
+        turnsSince: row.turnsSince,
+        messages: row.messages.map(m => m.status === 'failed' ? { ...m, failure: { text: '', retry: true } } : m),
+      });
     }
   }, [initialConversationId, historyStatus, rows, scopeVersion]);
 
@@ -193,6 +200,7 @@ export function useConversation(options: ConversationOptions = {}) {
     active.current = controller;
     awaitingOwner.current = controller;
     setPhase('sending');
+    EventBus.getInstance().emit('cutit:thinking', { thinking: true });
     const user: Message = {
       id: options.existing?.id ?? ++sequence,
       role: 'user',
@@ -361,6 +369,21 @@ export function useConversation(options: ConversationOptions = {}) {
             ),
         );
         if (!controller.signal.aborted) {
+          const isMockFallback = error instanceof GatewayRequestError && error.code === 'llm_busy' && error.status === 503;
+          if (!calling && !isMockFallback && owner.current && isCurrent(owner.current, revision)) {
+            void archiveFailedChatText(
+              owner.current.userId,
+              {
+                id: current.current.id,
+                ...(scenarioId ? { scenarioId } : {}),
+                turnsSince: current.current.turnsSince,
+                user: { id: user.id, text: user.text, uiAction: user.uiAction },
+              },
+              () => !!owner.current && isCurrent(owner.current, revision),
+            ).then(saved => {
+              if (saved && owner.current) void refreshHistory(owner.current, revision);
+            }).catch(() => undefined);
+          }
           listeners.current.onTurnFailed?.({
             text: failure.text,
             quota: error instanceof GatewayRequestError && error.code === 'quota_exceeded',
@@ -370,6 +393,7 @@ export function useConversation(options: ConversationOptions = {}) {
         if (awaitingOwner.current === controller) awaitingOwner.current = null;
         if (active.current === controller) {
           active.current = null;
+          EventBus.getInstance().emit('cutit:thinking', { thinking: false });
           if (mounted.current && generation.current === revision) setPhase(undefined);
         }
       }
@@ -390,7 +414,12 @@ export function useConversation(options: ConversationOptions = {}) {
     open: (thread: HistoryThread) => {
       const row = rows.find(item => item.id === thread.id && !item.scenarioId);
       if (row && renderedOwner && isCurrent(renderedOwner, renderedRevision)) {
-        switchConversation({ id: row.id, summary: row.summary, turnsSince: row.turnsSince, messages: row.messages });
+        switchConversation({
+          id: row.id,
+          summary: row.summary,
+          turnsSince: row.turnsSince,
+          messages: row.messages.map(m => m.status === 'failed' ? { ...m, failure: { text: '', retry: true } } : m),
+        });
       }
     },
     newChat: () => { if (generation.current === renderedRevision) switchConversation(newConversation()); },
