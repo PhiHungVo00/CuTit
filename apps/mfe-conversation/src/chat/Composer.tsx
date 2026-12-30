@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type MutableRefObject } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { canOpenAppSettings, openAppSettings, capturePhoto } from '@vietlearning/native';
 import type { Remaining } from '@vietlearning/contracts/api';
@@ -24,17 +24,13 @@ export interface ComposerProps {
   photoStudy?: { label: string; open: () => void };
   /** Đường dẫn màn nhập vai */
   roleplayTo?: string;
-  /** Bật/tắt góc kể chuyện mẫu khi chưa có tin nhắn */
-  sampleToggle?: { expanded: boolean; label: string; toggle: () => void };
-  /** Cho phép lối tắt đầu màn mở chụp ảnh dùng chung luồng hỏi đồng ý camera */
-  photoRef?: MutableRefObject<(() => void) | null>;
 }
 
 /**
- * Ô soạn kiểu app nhắn tin: menu "+" gom tiện ích phụ (chụp ảnh, học từ trong ảnh, nhập vai, mẫu),
+ * Ô soạn kiểu app nhắn tin: menu "+" gom tiện ích phụ (chụp ảnh, học từ trong ảnh, nhập vai),
  * ô chữ, nút giữ để nói, nút gửi. Chữ nghe được đưa vào ô để người học xem/sửa rồi mới gửi.
  */
-export function Composer({ busy, remaining, placeholder, ensureConsent, onSend, onCancel, menuLabel, photoStudy, roleplayTo, sampleToggle, photoRef }: ComposerProps) {
+export function Composer({ busy, remaining, placeholder, ensureConsent, onSend, onCancel, menuLabel, photoStudy, roleplayTo }: ComposerProps) {
   const t = useT();
   const [draft, setDraft] = useState('');
   const [note, setNote] = useState('');
@@ -138,14 +134,6 @@ export function Composer({ busy, remaining, placeholder, ensureConsent, onSend, 
     }
   };
 
-  useEffect(() => {
-    if (!photoRef) return;
-    photoRef.current = () => void takePhoto();
-    return () => {
-      photoRef.current = null;
-    };
-  });
-
   const openPhotoStudy = () => {
     setMenuOpen(false);
     // Trả focus về nút "+" trước khi mở dialog để đóng dialog không rơi focus.
@@ -212,20 +200,6 @@ export function Composer({ busy, remaining, placeholder, ensureConsent, onSend, 
               <Icon name="nhap-vai" size={20} />
               <span>{t('roleplayLink')}</span>
             </Link>
-          )}
-          {sampleToggle && (
-            <button
-              type="button"
-              className="chat-menu-item"
-              aria-pressed={sampleToggle.expanded}
-              onClick={() => {
-                sampleToggle.toggle();
-                setMenuOpen(false);
-              }}
-            >
-              <Icon name="chat" size={20} />
-              <span>{sampleToggle.label}</span>
-            </button>
           )}
         </div>
       )}

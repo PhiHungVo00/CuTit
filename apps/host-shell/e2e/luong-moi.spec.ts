@@ -82,14 +82,11 @@ test('Cu Tít: một thanh đầu gọn, menu "+" gom lối tắt phụ, xin đ�
   await page.goto('/camera');
   await expect(page).toHaveURL(/\/hoi-thoai$/);
   await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
-  await expect(page.locator('.chat-sample')).toBeVisible();
+  await expect(page.locator('.chat-sample')).toHaveCount(0);
+  await expect(page.locator('.chat-actions')).toHaveCount(0);
   await expect(page.locator('.chat-hello-card')).toBeVisible();
   await expect(page.locator('.chat-pick')).toBeVisible();
-  const quick = page.getByRole('group', { name: 'Tiện ích nhanh' });
-  await expect(quick.getByRole('button', { name: 'Gửi ảnh' })).toBeVisible();
-  await expect(quick.getByRole('button', { name: 'Học từ trong ảnh' })).toBeVisible();
-  await expect(quick.getByRole('link', { name: 'Nhập vai' })).toHaveAttribute('href', '/nhap-vai');
-  await expect(quick.getByRole('button', { name: 'Gọi Cu Tít' })).toBeVisible();
+  await expect(page.locator('.chat-chips .chat-chip')).toHaveCount(2);
   const voiceCall = page.getByRole('button', { name: 'Gọi thường' });
   await expect(voiceCall).toBeVisible();
   await expect(page.getByRole('button', { name: 'Gọi video' })).toBeVisible();
@@ -101,16 +98,12 @@ test('Cu Tít: một thanh đầu gọn, menu "+" gom lối tắt phụ, xin đ�
   await consent.getByRole('button', { name: 'Để sau' }).click();
   await expect(page).toHaveURL(/\/hoi-thoai$/);
 
-  await quick.getByRole('button', { name: 'Gửi ảnh' }).click();
-  await expect(consent.getByRole('switch', { name: /ảnh|camera/i })).toBeChecked();
-  await consent.getByRole('button', { name: 'Để sau' }).click();
-
   const more = page.getByRole('button', { name: 'Thêm tiện ích' });
   await more.click();
   const menu = page.getByRole('group', { name: 'Lối tắt trò chuyện' });
   await expect(menu.getByRole('link', { name: 'Nhập vai' })).toHaveAttribute('href', '/nhap-vai');
   await expect(menu.getByRole('button', { name: 'Học từ trong ảnh' })).toBeVisible();
-  const sizes = await page.locator('.chat-tools button, .chat-bar :is(button, a, input), .chat-sample, .chat-chips button, .chat-actions :is(button, a)').evaluateAll((controls) =>
+  const sizes = await page.locator('.chat-tools button, .chat-bar :is(button, a, input), .chat-chips button').evaluateAll((controls) =>
     controls.map((control) => {
       const { width, height } = control.getBoundingClientRect();
       return Math.min(width, height);
