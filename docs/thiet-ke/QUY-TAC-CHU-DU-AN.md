@@ -3,6 +3,13 @@
 > **Đọc trước khi sửa giao diện hoặc giao việc viết code.** Ghi ngày 11/12/2026 để các phiên sau không quên.
 > Chủ dự án đổi ý thì sửa ngay tệp này, ghi ngày. Khi tệp này trái với tài liệu cũ hơn, tệp này thắng.
 
+## Quy tắc thêm ngày 29/12/2026 (mọi AI làm trong repo)
+
+1. **Đẩy lên GitHub sớm.** Xong mỗi bước thì commit và đẩy lên nhánh đang làm, kèm nhật ký việc (`docs/nhat-ky/viec/`). Phiên có hết hạn mức thì phần đang làm không mất.
+2. **Sửa cả web lẫn app React Native.** Tính năng mới hay bản sửa đều làm ở cả hai; web, app và trang quản trị luôn đồng bộ với nhau.
+3. **Màn React Native giống web thì không cần gửi duyệt.** Người làm tự so với web rồi tự duyệt. Đổi giao diện web, quản trị, landing vẫn gửi ảnh cho chủ dự án duyệt như cũ.
+4. **Để người học tự do và chủ động.** Họ tự làm được những việc của mình, như đổi tên và ảnh; quản trị vẫn quản lý được.
+
 ## Giao diện
 
 | # | Quy tắc |
@@ -21,6 +28,8 @@ Báo cáo thay đổi nhìn thấy được bằng bảng hoặc ảnh so sánh:
 ## Giao việc viết code
 
 Claude rà soát, chạy kiểm thử và làm git; công cụ ngoài viết mã. **Ngoại lệ tới hết 31/12/2026** (23/12): Claude được viết code không đổi giao diện.
+
+**Ghi chú 29/12/2026:** chủ dự án nhờ Claude (kênh đồ-án-mobile) tiếp quản phần phát triển tới khi xong các phần dang dở. Trong thời gian đó Claude được viết code, kể cả giao diện; quy tắc duyệt ảnh và gộp nhánh giữ nguyên. Bảng công cụ dưới đây không đổi.
 
 Chủ dự án chốt 25/12/2026 (thay các thứ tự công cụ trước đó):
 
