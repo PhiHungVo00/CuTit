@@ -1,8 +1,9 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Button } from '@vietlearning/ui';
 import type { AdminSessionInfo } from '@vietlearning/contracts/api';
 import { useI18n } from './i18n.js';
 import { can, errorText, type SessionHandle } from './session.js';
+import { UnsavedChangesProvider, useUnsaved } from './unsaved.js';
 import { LoginPage } from './auth/LoginPage.js';
 import { QueuePage } from './queue/QueuePage.js';
 import { AuditPage } from './audit/AuditPage.js';
@@ -38,11 +39,38 @@ type NavEntry = { id: View; icon: OpsIcon; label: string; desc: string };
  * Phiên chấm dứt giữa chừng (refresh hỏng) ⇒ `handle.onExpired` ⇒ về màn đăng nhập kèm thông báo.
  */
 export function App({ handle }: { handle: SessionHandle }) {
+  return (
+    <UnsavedChangesProvider>
+      <AppInner handle={handle} />
+    </UnsavedChangesProvider>
+  );
+}
+
+/** Hộp thoại modal thật (lớp trên cùng), Esc không đóng được. */
+function ReauthDialog({ label, children }: { label: string; children: ReactNode }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const dialog = ref.current;
+    if (!dialog || dialog.open) return;
+    if (typeof dialog.showModal === 'function') dialog.showModal();
+    else dialog.setAttribute('open', '');
+  }, []);
+  return <dialog ref={ref} className="ops-reauth-backdrop" aria-label={label} onCancel={(event) => event.preventDefault()}
+    onClose={(event) => { if (event.currentTarget.isConnected) event.currentTarget.showModal?.(); }}>{children}</dialog>;
+}
+
+function AppInner({ handle }: { handle: SessionHandle }) {
   const { lang, t, toggle } = useI18n();
+  const unsaved = useUnsaved();
   const { client } = handle;
   const content = useMemo(() => contentApi(client), [client]);
   const releases = useMemo(() => releaseApi(client), [client]);
   const [phase, setPhase] = useState<Phase>({ t: 'boot' });
+  const phaseRef = useRef(phase);
+  phaseRef.current = phase;
+  const [reauthOpen, setReauthOpen] = useState(false);
+  const [reauthError, setReauthError] = useState<string>();
+  const [menuOpen, setMenuOpen] = useState(false);
   const [view, setView] = useState<View>('queue');
   const [releaseTarget, setReleaseTarget] = useState<string>();
   const [reviewRequest, setReviewRequest] = useState(0);
@@ -63,9 +91,15 @@ export function App({ handle }: { handle: SessionHandle }) {
   }, []);
 
   useEffect(() => handle.onExpired(() => {
+    if (phaseRef.current.t === 'main' && unsaved.hasDirty()) {
+      setReauthOpen(true);
+      return;
+    }
+    setReauthOpen(false);
+    setMenuOpen(false);
     setReviewRequest(0);
     setPhase({ t: 'login', notice: 'expired' });
-  }), [handle]);
+  }), [handle, unsaved]);
 
   const finishLogin = useCallback(async () => {
     try {
@@ -75,16 +109,53 @@ export function App({ handle }: { handle: SessionHandle }) {
     }
   }, [client, t]);
 
-  const logout = async () => {
+  const finishReauth = useCallback(async () => {
+    try {
+      const info = await client.session();
+      const current = phaseRef.current;
+      setReauthError(undefined);
+      setReauthOpen(false);
+      if (current.t === 'main' && current.info.userIdShort !== info.userIdShort) {
+        unsaved.clearAll();
+        setMenuOpen(false);
+        setView('queue');
+        setReleaseTarget(undefined);
+        setReviewRequest(0);
+      }
+      setPhase({ t: 'main', info });
+    } catch (e) {
+      // Giữ nguyên màn đang soạn và hộp đăng nhập; chỉ báo lỗi để thử lại.
+      setReauthError(errorText(t, e));
+    }
+  }, [client, t, unsaved]);
+
+  const discardAndLogin = () => {
+    unsaved.clearAll();
+    setReauthOpen(false);
+    setMenuOpen(false);
+    setView('queue');
+    setReleaseTarget(undefined);
+    setReviewRequest(0);
+    setPhase({ t: 'login', notice: 'expired' });
+  };
+
+  const doLogout = async () => {
     try {
       await client.logout();
     } catch {
       /* mạng lỗi vẫn thoát ở máy này; cookie sẽ tự hết hạn */
     }
+    unsaved.clearAll();
+    setReauthOpen(false);
+    setMenuOpen(false);
     setView('queue');
     setReleaseTarget(undefined);
     setReviewRequest(0);
     setPhase({ t: 'login', notice: 'loggedOut' });
+  };
+
+  const logout = () => {
+    unsaved.confirmDiscard(() => void doLogout());
   };
 
   // Màn đăng nhập tự mang khung rail + hero (AccessFrame), không nằm trong `.shell`
@@ -158,53 +229,83 @@ export function App({ handle }: { handle: SessionHandle }) {
     const section = groups.find((group) => group.entries.includes(cur));
     const illustrated = section?.id !== 'operations';
     const navigate = (id: View) => {
-      if (id !== cur.id) {
+      if (id === cur.id) {
+        setMenuOpen(false);
+        return;
+      }
+      unsaved.confirmDiscard(() => {
+        setMenuOpen(false);
         setReleaseTarget(undefined);
         setReviewRequest(0);
+        setView(id);
+      });
+    };
+    const openReview = () => {
+      if (cur.id === 'content') {
+        setMenuOpen(false);
+        setReleaseTarget(undefined);
+        setReviewRequest((request) => request + 1);
+        return;
       }
-      setView(id);
+      unsaved.confirmDiscard(() => {
+        setMenuOpen(false);
+        setReleaseTarget(undefined);
+        setReviewRequest((request) => request + 1);
+        setView('content');
+      });
     };
     const openReleaseItem = (id: string) => {
       setReleaseTarget(id);
       setReviewRequest(0);
       setView(id === 'vi-a1' || /^u\d/.test(id) ? 'units' : 'content');
     };
+    const locked = reauthOpen ? { inert: '', style: { visibility: 'hidden' as const } } : {};
     return (
       <div className="ops-wrap">
-        <aside className="ops-rail">
-          <div className="ops-brand">
-            <span aria-hidden="true"><img src="/cutit-logo.png" width={44} height={44} alt="" /></span>
-            <div><b>Cu Tít</b><small>{t('railBrandSub')}</small></div>
+        <aside className="ops-rail" {...locked}>
+          <div className="ops-rail-bar">
+            <div className="ops-brand">
+              <span aria-hidden="true"><img src="/cutit-logo.png" width={44} height={44} alt="" /></span>
+              <div><b>Cu Tít</b><small>{t('railBrandSub')}</small></div>
+            </div>
+            <button
+              type="button"
+              className="ops-menu-toggle"
+              aria-expanded={menuOpen}
+              aria-controls="ops-rail-drawer"
+              onClick={() => setMenuOpen((open) => !open)}
+            >
+              <OpsGlyph name="sliders" />
+              <span>{t('navMenu')}</span>
+            </button>
           </div>
-          <p className="ops-rail-caption">{t('railCaption')}</p>
-          <nav id="ops-nav" className="ops-nav-grouped" aria-label={t('appName')}>
-            {groups.map((group) => (
-              <div key={group.id} className="ops-nav-group" role="group" aria-labelledby={`ops-nav-${group.id}`}>
-                <p className="ops-nav-group-label" id={`ops-nav-${group.id}`}>{group.label}</p>
-                <div className="ops-nav-group-items">
-                  {group.entries.map((n) => (
-                    <button key={n.id} type="button" data-admin-guide={`nav-${n.id}`} aria-current={cur.id === n.id ? 'page' : undefined} onClick={() => navigate(n.id)}>
-                      <OpsGlyph name={n.icon} />
-                      <span>{n.label}</span>
-                    </button>
-                  ))}
-                  {group.id === 'learning' && mayReview && (
-                    <button type="button" className="ops-nav-review" onClick={() => {
-                      setReleaseTarget(undefined);
-                      setReviewRequest((request) => request + 1);
-                      setView('content');
-                    }}>
-                      <OpsGlyph name="check" />
-                      <span>{t('navReview')}</span>
-                    </button>
-                  )}
+          <div id="ops-rail-drawer" className={menuOpen ? 'ops-rail-drawer is-open' : 'ops-rail-drawer'}>
+            <p className="ops-rail-caption">{t('railCaption')}</p>
+            <nav id="ops-nav" className="ops-nav-grouped" aria-label={t('appName')}>
+              {groups.map((group) => (
+                <div key={group.id} className="ops-nav-group" role="group" aria-labelledby={`ops-nav-${group.id}`}>
+                  <p className="ops-nav-group-label" id={`ops-nav-${group.id}`}>{group.label}</p>
+                  <div className="ops-nav-group-items">
+                    {group.entries.map((n) => (
+                      <button key={n.id} type="button" data-admin-guide={`nav-${n.id}`} aria-current={cur.id === n.id ? 'page' : undefined} onClick={() => navigate(n.id)}>
+                        <OpsGlyph name={n.icon} />
+                        <span>{n.label}</span>
+                      </button>
+                    ))}
+                    {group.id === 'learning' && mayReview && (
+                      <button type="button" className="ops-nav-review" onClick={openReview}>
+                        <OpsGlyph name="check" />
+                        <span>{t('navReview')}</span>
+                      </button>
+                    )}
+                  </div>
                 </div>
-              </div>
-            ))}
-          </nav>
-          {sessionControls}
+              ))}
+            </nav>
+            {sessionControls}
+          </div>
         </aside>
-        <main className="ops-main">
+        <main className="ops-main" {...locked}>
           <div className={`ops-hero${illustrated ? ' content-hero' : ''}`}>
             <div className="ops-hero-copy">
               <p className="eyebrow"><span className="ops-lamp" aria-hidden="true" />{section?.label}</p>
@@ -215,8 +316,9 @@ export function App({ handle }: { handle: SessionHandle }) {
               {illustrated ? <ContentArtwork scene={cur.id === 'release' ? 'release' : cur.id === 'units' ? 'lessons' : 'library'} /> : <CardBookProp />}
             </div>
           </div>
-          <AdminGuide key={guideScope(phase.info)} info={phase.info} entries={nav} current={cur.id} />
-          <div key={cur.id} className="ops-swap">
+          <AdminGuide key={guideScope(phase.info)} info={phase.info} entries={nav} current={cur.id} menuOpen={menuOpen} onMenuOpenChange={setMenuOpen} />
+          {/* Khóa theo tài khoản: người khác đăng nhập lại thì không thấy bản nháp của người trước. */}
+          <div key={`${phase.info.userIdShort}:${cur.id}`} className="ops-swap">
             <Suspense fallback={<p role="status">{t('loading')}</p>}>
               {cur.id === 'content' ? <ContentListPage api={content} roles={roles} initialItemId={releaseTarget} reviewRequest={reviewRequest} /> :
                 cur.id === 'units' ? <UnitLessonPage api={content} roles={roles} exportJson={client.contentExport} initialUnitId={releaseTarget === 'vi-a1' ? undefined : releaseTarget} /> :
@@ -235,6 +337,26 @@ export function App({ handle }: { handle: SessionHandle }) {
             </Suspense>
           </div>
         </main>
+        {reauthOpen && (
+          <ReauthDialog label={t('loginTitle')}>
+            <div className="ops-case ops-reauth-dialog">
+              <div className="ops-case-inner">
+                <LoginPage
+                  embedded
+                  client={client}
+                  notice={t('noticeExpiredKeepDraft')}
+                  onDone={() => void finishReauth()}
+                />
+                {reauthError && <p role="alert" className="error">{reauthError}</p>}
+                <div className="row gap content-actions">
+                  <Button type="button" variant="secondary" onClick={discardAndLogin}>
+                    {t('unsavedDiscardAndLogin')}
+                  </Button>
+                </div>
+              </div>
+            </div>
+          </ReauthDialog>
+        )}
       </div>
     );
   }

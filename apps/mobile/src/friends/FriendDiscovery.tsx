@@ -1,9 +1,9 @@
 /**
- * Lời mời đến + Gợi ý kết bạn, mỗi người một hàng, một lần bấm.
+ * Lời mời đến + Những người bạn có thể biết: ảnh to, tên, bạn chung là ai, một lần bấm.
  * Chuyển từ `apps/mfe-social/src/friends/Discovery.tsx`; luật chọn người nằm ở Gateway.
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { GatewayRequestError } from '@vietlearning/api-client';
 import type { FriendSuggestion } from '@vietlearning/contracts/api/friend-suggestions';
 import type { FriendRequest } from '@vietlearning/contracts/api/friends';
@@ -12,12 +12,24 @@ import { friendDiscoveryMessages } from '../i18n/friendDiscovery';
 import { friendsMessages } from '../i18n/social';
 import { QuietButton, SettingPaper, SettingSwitchRow } from '../more/WebControls';
 import { theme } from '../theme';
-import { CuIcon } from '../ui/CuIcon';
-import { AvatarCircle } from './FriendParts';
+import { FriendAvatar } from './FriendAvatar';
 import { social } from './SocialRoutes';
 
-const FIRST = 3;
-type Mark = 'busy' | 'invited' | 'accepted';
+const FIRST = 5;
+const STRIP = 10;
+/** `id` = lời mời vừa gửi (để hủy) hoặc quan hệ bạn vừa có (để nhắn tin) */
+type Mark = { is: 'busy' | 'invited' | 'accepted'; id?: string };
+type T = ReturnType<typeof friendDiscoveryMessages.useT>;
+
+/** Vì sao người này hiện ra. Nêu tên bạn chung để người xem nhận ra ngay. */
+function why(t: T, p: { mutualFriends?: number; mutualNames?: string[]; sharedGroup?: string | null }): string {
+  const n = p.mutualFriends ?? 0;
+  const [a, b] = p.mutualNames ?? [];
+  const mutual = !n ? '' : !a ? t(n === 1 ? 'mutualOne' : 'mutual', { n })
+    : n === 1 ? t('mutualName', { a })
+      : n === 2 && b ? t('mutualTwo', { a, b }) : t('mutualMore', { a, n: n - 1 });
+  return [mutual, p.sharedGroup ? t('group', { title: p.sharedGroup }) : ''].filter(Boolean).join(' · ');
+}
 
 const without = <T,>(all: Record<string, T>, id: string) => {
   const rest = { ...all };
@@ -26,13 +38,20 @@ const without = <T,>(all: Record<string, T>, id: string) => {
 };
 
 /**
- * Màn Thêm bạn hiện cả hai mục. Tab Bạn bè hiện riêng từng mục (`only`): hỏi điều kiện trước, lỗi thì ẩn vì tab còn nội
- * dung khác. `revision` đổi thì tải lại (vừa có bạn mới ở chỗ khác trên màn).
+ * Màn Thêm bạn hiện cả hai mục dạng hàng. Tab Bạn bè hiện riêng từng mục (`only`), gợi ý là dải thẻ lướt ngang: hỏi điều
+ * kiện trước, lỗi thì ẩn vì tab còn nội dung khác. Hai mục luôn tách khối, chữ trên nút khác nhau, để không ai bấm nhầm
+ * mời cả loạt khi đang trả lời lời mời. `revision` đổi thì tải lại (vừa có bạn mới ở chỗ khác trên màn).
  */
-export function FriendDiscovery({ only, revision = 0, onFriendsChanged }: { only?: 'requests' | 'suggestions'; revision?: number; onFriendsChanged?: () => void }) {
+export function FriendDiscovery({ only, revision = 0, onFriendsChanged, onMessage }: {
+  only?: 'requests' | 'suggestions';
+  revision?: number;
+  onFriendsChanged?: () => void;
+  /** Có thì sau khi chấp nhận hiện nút Nhắn tin */
+  onMessage?: (friendshipId: string) => void;
+}) {
   const t = friendDiscoveryMessages.useT();
   const [requests, setRequests] = useState<FriendRequest[] | null>(null);
-  const [people, setPeople] = useState<FriendSuggestion[]>([]);
+  const [people, setPeople] = useState<FriendSuggestion[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [marks, setMarks] = useState<Record<string, Mark>>({});
@@ -48,7 +67,7 @@ export function FriendDiscovery({ only, revision = 0, onFriendsChanged }: { only
     running.current.clear();
     setFailed(false);
     setRequests(null);
-    setPeople([]);
+    setPeople(null);
     setMarks({});
     setError('');
     const load = async () => {
@@ -67,7 +86,7 @@ export function FriendDiscovery({ only, revision = 0, onFriendsChanged }: { only
       if (only !== 'requests') {
         social.listFriendSuggestions(signal).then(
           result => { if (!signal.aborted) setPeople(result.suggestions); },
-          () => {},
+          () => { if (!signal.aborted) setPeople([]); },
         );
       }
     };
@@ -82,15 +101,17 @@ export function FriendDiscovery({ only, revision = 0, onFriendsChanged }: { only
     };
   }, [attempt, only, revision]);
 
-  /** Khóa riêng từng hàng: chạm hai lần chỉ gửi một, còn hàng khác vẫn bấm được */
-  const act = async (id: string, work: (signal: AbortSignal) => Promise<Mark | 'remove'>) => {
+  /** Khóa riêng từng người: chạm hai lần chỉ gửi một, còn người khác vẫn bấm được. Lỗi thì trả nút về như trước. */
+  const act = async (id: string, work: (signal: AbortSignal) => Promise<Mark | 'remove' | null>) => {
     const signal = lifetime.current?.signal;
     if (!signal || running.current.has(id)) return;
     running.current.add(id);
-    setMarks(m => ({ ...m, [id]: 'busy' }));
+    const before = marks[id];
+    const mark = (next?: Mark | null) => setMarks(m => (next ? { ...m, [id]: next } : without(m, id)));
+    mark({ is: 'busy' });
     setError('');
     const remove = () => {
-      setPeople(list => list.filter(p => p.id !== id));
+      setPeople(list => list && list.filter(p => p.id !== id));
       setRequests(list => list && list.filter(r => r.id !== id));
     };
     try {
@@ -98,12 +119,12 @@ export function FriendDiscovery({ only, revision = 0, onFriendsChanged }: { only
       if (signal.aborted) return;
       if (result === 'remove') remove();
       else {
-        setMarks(m => ({ ...m, [id]: result }));
-        if (result === 'accepted') onFriendsChanged?.();
+        mark(result);
+        if (result?.is === 'accepted') onFriendsChanged?.();
       }
     } catch (err) {
       if (signal.aborted) return;
-      setMarks(m => without(m, id));
+      mark(before);
       const known = err instanceof GatewayRequestError ? err : undefined;
       if (known?.code === 'suggestion_gone' || known?.code === 'request_not_found') {
         remove();
@@ -115,12 +136,44 @@ export function FriendDiscovery({ only, revision = 0, onFriendsChanged }: { only
     }
   };
 
-  const why = (p: FriendSuggestion) =>
-    [
-      p.mutualFriends > 0 ? (p.mutualFriends === 1 ? t('mutualOne') : t('mutual', { n: p.mutualFriends })) : '',
-      p.sharedGroup ? t('group', { title: p.sharedGroup }) : '',
-    ].filter(Boolean).join(' · ');
-  const shown = all ? people : people.slice(0, FIRST);
+  const invite = (p: FriendSuggestion) => act(p.id, async signal => {
+    const { status, requestId } = await social.inviteSuggestion(p.id, signal);
+    return status === 'accepted' ? { is: 'accepted' } : { is: 'invited', id: requestId };
+  });
+  const strip = only === 'suggestions';
+  const shown = all ? people : people?.slice(0, strip ? STRIP : FIRST);
+  const suggested = shown?.map(p => {
+    const mark = marks[p.id];
+    return (
+      <Person key={p.id} kind="suggestion" id={p.id} name={p.displayName} note={why(t, p)} card={strip}>
+        {mark && mark.is !== 'busy' ? (
+          <>
+            <Text accessibilityLiveRegion="polite" style={[styles.note, strip && styles.center]}>{t(mark.is)}</Text>
+            {mark.is === 'invited' && mark.id ? (
+              <RowButton
+                stacked={strip}
+                label={t('cancel')}
+                name={p.displayName}
+                onPress={() => void act(p.id, async signal => (await social.cancelFriendRequest(mark.id!, signal), null))}
+              />
+            ) : null}
+          </>
+        ) : (
+          <>
+            <RowButton main stacked={strip} label={t(mark ? 'working' : 'invite')} name={p.displayName} disabled={!!mark} onPress={() => void invite(p)} />
+            <RowButton
+              stacked={strip}
+              label={t('remove')}
+              spoken={t('dismiss', { name: p.displayName })}
+              name={p.displayName}
+              disabled={!!mark}
+              onPress={() => void act(p.id, async signal => (await social.dismissSuggestion(p.id, signal), 'remove'))}
+            />
+          </>
+        )}
+      </Person>
+    );
+  });
 
   return (
     <>
@@ -133,71 +186,50 @@ export function FriendDiscovery({ only, revision = 0, onFriendsChanged }: { only
       {error ? (
         <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.error}>{error}</Text>
       ) : null}
-      {!only && !failed && requests?.length === 0 ? <Text style={styles.note}>{t('none')}</Text> : null}
+      {!only && requests?.length === 0 && people?.length === 0 ? <Text style={styles.note}>{t('none')}</Text> : null}
       {requests?.length ? (
         <SettingPaper>
-          <Text testID="friend-requests-title" accessibilityRole="header" style={styles.title}>{t('requests')}</Text>
-          {requests.map(r => (
-            <Person key={r.id} name={r.from.displayName} note={t('wants')} wide>
-              {marks[r.id] === 'accepted' ? (
-                <Text accessibilityLiveRegion="polite" style={styles.note}>{t('accepted')}</Text>
-              ) : (
-                <>
-                  <RowButton
-                    label={t('accept')}
-                    name={r.from.displayName}
-                    disabled={marks[r.id] === 'busy'}
-                    onPress={() => void act(r.id, async signal => (await social.acceptFriendRequest(r.id, signal), 'accepted'))}
-                  />
-                  <RowButton
-                    label={t('decline')}
-                    name={r.from.displayName}
-                    disabled={marks[r.id] === 'busy'}
-                    onPress={() => void act(r.id, async signal => (await social.declineFriendRequest(r.id, signal), 'remove'))}
-                  />
-                </>
-              )}
-            </Person>
-          ))}
-        </SettingPaper>
-      ) : null}
-      {people.length > 0 ? (
-        <SettingPaper>
-          <Text testID="friend-suggestions-title" accessibilityRole="header" style={styles.title}>{t('suggestions')}</Text>
-          {shown.map(p => {
-            const mark = marks[p.id];
+          <Text testID="friend-requests-title" accessibilityRole="header" style={styles.title}>{t('requests', { n: requests.length })}</Text>
+          {requests.map(r => {
+            const mark = marks[r.id];
+            const name = r.from.displayName;
             return (
-              <Person key={p.id} name={p.displayName} note={why(p)}>
-                {mark && mark !== 'busy' ? (
-                  <Text accessibilityLiveRegion="polite" style={styles.note}>{t(mark)}</Text>
+              <Person key={r.id} kind="request" id={r.id} name={name} note={why(t, r) || t('wants')}>
+                {mark?.is === 'accepted' ? (
+                  <>
+                    <Text accessibilityLiveRegion="polite" style={styles.note}>{t('accepted')}</Text>
+                    {onMessage && mark.id ? <RowButton main label={t('message')} name={name} onPress={() => onMessage(mark.id!)} /> : null}
+                  </>
                 ) : (
                   <>
                     <RowButton
-                      icon
-                      label={mark === 'busy' ? t('working') : t('invite')}
-                      name={p.displayName}
-                      disabled={mark === 'busy'}
-                      onPress={() =>
-                        void act(p.id, async signal => ((await social.inviteSuggestion(p.id, signal)).status === 'accepted' ? 'accepted' : 'invited'))
-                      }
+                      main
+                      label={t('accept')}
+                      name={name}
+                      disabled={mark?.is === 'busy'}
+                      onPress={() => void act(r.id, async signal => ({ is: 'accepted', id: (await social.acceptFriendRequest(r.id, signal)).id }))}
                     />
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel={t('dismiss', { name: p.displayName })}
-                      accessibilityState={{ disabled: mark === 'busy' }}
-                      disabled={mark === 'busy'}
-                      onPress={() => void act(p.id, async signal => (await social.dismissSuggestion(p.id, signal), 'remove'))}
-                      style={({ pressed }) => [styles.dismiss, pressed && styles.pressed]}
-                    >
-                      <Text style={styles.dismissText}>✕</Text>
-                    </Pressable>
+                    <RowButton
+                      label={t('decline')}
+                      name={name}
+                      disabled={mark?.is === 'busy'}
+                      onPress={() => void act(r.id, async signal => (await social.declineFriendRequest(r.id, signal), 'remove'))}
+                    />
                   </>
                 )}
               </Person>
             );
           })}
-          {people.length > shown.length ? (
-            <QuietButton fullWidth label={t('more', { n: people.length - shown.length })} onPress={() => setAll(true)} />
+        </SettingPaper>
+      ) : null}
+      {people?.length ? (
+        <SettingPaper>
+          <Text testID="friend-suggestions-title" accessibilityRole="header" style={styles.title}>{t('suggestions')}</Text>
+          {strip ? (
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.track}>{suggested}</ScrollView>
+          ) : suggested}
+          {!strip && people.length > shown!.length ? (
+            <QuietButton fullWidth label={t('more', { n: people.length - shown!.length })} onPress={() => setAll(true)} />
           ) : null}
         </SettingPaper>
       ) : null}
@@ -205,32 +237,41 @@ export function FriendDiscovery({ only, revision = 0, onFriendsChanged }: { only
   );
 }
 
-/** `wide`: hàng có hai nút chữ, máy hẹp thì nút xuống dòng dưới thay vì bóp tên người (như web) */
-function Person({ name, note, wide = false, children }: { name: string; note: string; wide?: boolean; children: ReactNode }) {
+/** Một người: ảnh to, tên, lý do quen, hai nút cạnh nhau bên dưới. `card` = thẻ đứng trong dải lướt ngang. */
+function Person({ kind, id, name, note, card = false, children }: { kind: 'request' | 'suggestion'; id: string; name: string; note: string; card?: boolean; children: ReactNode }) {
+  if (card) {
+    return (
+      <View style={styles.tile}>
+        <FriendAvatar kind={kind} id={id} name={name} px={76} />
+        <Text style={[styles.name, styles.center]} numberOfLines={2}>{name}</Text>
+        <Text style={[styles.note, styles.center, styles.grow]} numberOfLines={3}>{note}</Text>
+        <View style={styles.stackedActions}>{children}</View>
+      </View>
+    );
+  }
   return (
-    <View style={[styles.row, wide && styles.rowWide]}>
-      <AvatarCircle name={name} />
-      <View style={[styles.copy, wide && styles.copyWide]}>
+    <View style={styles.row}>
+      <FriendAvatar kind={kind} id={id} name={name} px={60} />
+      <View style={styles.copy}>
         <Text style={styles.name}>{name}</Text>
         <Text style={styles.note}>{note}</Text>
+        <View style={styles.actions}>{children}</View>
       </View>
-      <View style={styles.actions}>{children}</View>
     </View>
   );
 }
 
-/** Trình đọc màn hình nghe cả tên người, vì nhiều hàng có nút cùng chữ */
-function RowButton({ label, name, icon = false, disabled, onPress }: { label: string; name: string; icon?: boolean; disabled: boolean; onPress: () => void }) {
+/** `main` = nút nên bấm của hàng: nền xanh nhạt, không phải nút đậm thứ hai của màn. Trình đọc màn hình nghe cả tên người. */
+function RowButton({ label, spoken, name, main = false, stacked = false, disabled = false, onPress }: { label: string; spoken?: string; name: string; main?: boolean; stacked?: boolean; disabled?: boolean; onPress: () => void }) {
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${label} ${name}`}
+      accessibilityLabel={spoken ?? `${label} ${name}`}
       accessibilityState={{ disabled }}
       disabled={disabled}
       onPress={onPress}
-      style={({ pressed }) => [styles.rowButton, disabled && styles.dimmed, pressed && styles.pressed]}
+      style={({ pressed }) => [styles.rowButton, !stacked && styles.half, main && styles.main, disabled && styles.dimmed, pressed && styles.pressed]}
     >
-      {icon ? <CuIcon id="people" size={18} /> : null}
       <Text style={styles.rowButtonText}>{label}</Text>
     </Pressable>
   );
@@ -314,19 +355,33 @@ const styles = StyleSheet.create({
   },
   row: {
     flexDirection: 'row',
-    alignItems: 'center',
-    gap: 7,
+    alignItems: 'flex-start',
+    gap: 12,
     paddingVertical: 4,
-  },
-  rowWide: {
-    flexWrap: 'wrap',
   },
   copy: {
     flex: 1,
     minWidth: 0,
   },
-  copyWide: {
-    flexBasis: 100,
+  track: {
+    gap: 10,
+    paddingBottom: 4,
+  },
+  tile: {
+    width: 150,
+    alignItems: 'center',
+    gap: 4,
+    paddingTop: 14,
+    paddingHorizontal: 10,
+    paddingBottom: 10,
+    borderRadius: 14,
+    backgroundColor: theme.colors.canvas,
+  },
+  center: {
+    textAlign: 'center',
+  },
+  grow: {
+    flexGrow: 1,
   },
   name: {
     fontFamily: theme.fonts.display,
@@ -349,24 +404,33 @@ const styles = StyleSheet.create({
   actions: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    justifyContent: 'flex-end',
     alignItems: 'center',
     gap: 8,
-    flexShrink: 1,
-    marginLeft: 'auto',
+    marginTop: 6,
+  },
+  stackedActions: {
+    alignSelf: 'stretch',
+    gap: 8,
+    marginTop: 6,
+  },
+  half: {
+    flexGrow: 1,
+    flexBasis: 84,
   },
   rowButton: {
-    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 6,
-    minHeight: 48,
-    paddingHorizontal: 11,
-    paddingVertical: 7,
+    minHeight: 44,
+    paddingHorizontal: 8,
+    paddingVertical: 6,
     borderRadius: theme.radius.md,
     borderWidth: 1,
     borderColor: theme.colors.line,
     backgroundColor: theme.colors.surface,
+  },
+  main: {
+    backgroundColor: theme.colors.surface2,
+    borderColor: theme.colors.accent,
   },
   rowButtonText: {
     fontFamily: theme.fonts.display,
@@ -374,21 +438,6 @@ const styles = StyleSheet.create({
     lineHeight: 15.4,
     color: theme.colors.ink,
     includeFontPadding: false,
-  },
-  dismiss: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    borderWidth: 1,
-    borderColor: theme.colors.line,
-    backgroundColor: theme.colors.surface,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  dismissText: {
-    fontSize: 15,
-    lineHeight: 18,
-    color: theme.colors.ink,
   },
   dimmed: {
     opacity: 0.55,

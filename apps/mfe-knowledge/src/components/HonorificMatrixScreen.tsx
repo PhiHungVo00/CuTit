@@ -101,6 +101,7 @@ export function HonorificMatrixScreen({ theme, onPairChange, back }: HonorificMa
               drawerButtonRef.current = e.currentTarget;
               openDrawer();
             }}
+            data-tour="honorific-table"
             aria-haspopup="dialog"
           >
             {t('pairsButton')}
@@ -117,7 +118,7 @@ export function HonorificMatrixScreen({ theme, onPairChange, back }: HonorificMa
           </div>
           <CuProp id="card-book" className="mini-detail" />
         </header>
-        <div className="replies people-tabs" role="group" aria-label={t('whoLabel')}>
+        <div className="replies people-tabs" data-tour="honorific-people" role="group" aria-label={t('whoLabel')}>
           {WHO.map((w) => (
             <button key={w.id} type="button" className="quiet" aria-pressed={activeWho?.id === w.id} onClick={() => applyWho(w)}>
               <CuIcon id="user" />
@@ -125,7 +126,7 @@ export function HonorificMatrixScreen({ theme, onPairChange, back }: HonorificMa
             </button>
           ))}
         </div>
-        <figure className="lookup-note" role="status">
+        <figure className="lookup-note" role="status" data-tour="honorific-example">
           <span aria-hidden="true">
             <img className="cast" src={cast} alt="" width={57} height={60} />
           </span>

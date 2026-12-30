@@ -4,7 +4,8 @@ import { AUTHORING_CONTENT_KINDS, type AuthoringContentKind } from '@vietlearnin
 import { ContentOriginSchema, ContentStatusSchema, type ContentEntry, type StaffRoleValue } from '@vietlearning/contracts/api';
 import { useI18n } from '../i18n';
 import { OpsGlyph } from '../ops';
-import { contentError, type ContentApi } from './api';
+import { useUnsaved } from '../unsaved';
+import { contentError, type ContentApi, type ItemDetail } from './api';
 import { ContentEmpty } from './ContentArtwork';
 import { creatableKinds } from './ItemFields';
 import { ItemEditor, statusClass } from './ItemEditor';
@@ -22,6 +23,7 @@ export function ContentListPage({ api, roles, initialItemId, reviewRequest = 0 }
   reviewRequest?: number;
 }) {
   const { t } = useI18n();
+  const { confirmDiscard } = useUnsaved();
   const [kind, setKind] = useState<AuthoringContentKind | ''>('');
   const [status, setStatus] = useState<ContentEntry['status'] | ''>(reviewRequest ? 'in_review' : '');
   const [origin, setOrigin] = useState<ContentEntry['origin'] | ''>('');
@@ -75,9 +77,16 @@ export function ContentListPage({ api, roles, initialItemId, reviewRequest = 0 }
     [api, kind, status, origin, query, offset, reload], 200,
   );
   const detail = useContentRequest(() => id ? api.detail(id) : undefined, [api, id]);
-  const created = (item: { current: { id: string } }) => {
+  const created = (item: ItemDetail) => {
     setSelection({ id: item.current.id });
     setReload((n) => n + 1);
+  };
+  const selectItem = (itemId: string, listScroll?: number) => {
+    if (selection && 'id' in selection && selection.id === itemId) {
+      if (listScroll !== undefined) setSelection({ id: itemId, listScroll });
+      return;
+    }
+    confirmDiscard(() => setSelection({ id: itemId, listScroll }), 'content');
   };
 
   return <div className="content-layout">
@@ -112,7 +121,7 @@ export function ContentListPage({ api, roles, initialItemId, reviewRequest = 0 }
       {list.data && <>{list.data.items.length === 0 ? <ContentEmpty scene="library" title={t('contentEmpty')} hint={t('contentEmptyHint')} /> :
         <ul className="items content-cards">{list.data.items.map((item) => <li key={item.id}>
           <button ref={item.id === id ? selectedCard : undefined} type="button" className="item" aria-current={item.id === id}
-            onClick={() => setSelection({ id: item.id, listScroll: window.scrollY })}>
+            onClick={() => selectItem(item.id, window.scrollY)}>
             <span className="ops-event-mark" aria-hidden="true"><OpsGlyph name="book" /></span>
             <span className="content-card-copy"><span className="excerpt">{item.label}</span>
               <span className="small muted">{item.id} · {t(kindLabels[item.kind])}</span>
@@ -133,7 +142,10 @@ export function ContentListPage({ api, roles, initialItemId, reviewRequest = 0 }
       </button>}
       <label className="content-create">{t('contentNew')}
         <select value={selection && 'newKind' in selection ? selection.newKind : ''} onChange={(event) => {
-          if (event.target.value) setSelection({ newKind: event.target.value as AuthoringContentKind });
+          const nextKind = event.target.value as AuthoringContentKind;
+          if (!nextKind) return;
+          if (selection && 'newKind' in selection && selection.newKind === nextKind) return;
+          confirmDiscard(() => setSelection({ newKind: nextKind }), 'content');
         }}>
           <option value="" disabled>{t('contentPickKind')}</option>
           {creatableKinds.map((value) => <option key={value} value={value}>{t(kindLabels[value])}</option>)}
@@ -141,8 +153,10 @@ export function ContentListPage({ api, roles, initialItemId, reviewRequest = 0 }
       </label>
       {selection && 'newKind' in selection && (selection.newKind === 'media'
         ? canEditContent(roles) && <MediaPicker api={api} onSaved={created} />
-        : <ItemEditor key={selection.newKind} api={api} roles={roles} kind={selection.newKind} onSaved={created} />)}
+        : <ItemEditor key={selection.newKind} api={api} roles={roles} kind={selection.newKind} unsavedScope="content"
+            onSaved={created} onOpenItem={(targetId) => selectItem(targetId)} />)}
       {id && detail.data && <ItemEditor key={id} api={api} roles={roles} kind={detail.data.current.kind} detail={detail.data}
+        unsavedScope="content"
         title={list.data?.items.find((item) => item.id === id)?.label}
         onSaved={() => setReload((n) => n + 1)}
         onRemoved={() => setReload((n) => n + 1)} />}

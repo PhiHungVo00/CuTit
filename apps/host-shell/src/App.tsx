@@ -16,6 +16,9 @@ import { recordRoute } from './shell/routeTrail';
 import { SOCIAL_ENTRY_ENABLED } from './social/flag';
 import { useDeferredWidget } from './components/useDeferredWidget';
 import { afterPaint } from '@vietlearning/shared';
+import { isNativeApp } from './native/platform';
+import { pageTourId } from './shell/pageTourId';
+import { tourSeen } from './shell/welcomeFlag';
 
 const loadNotice = () => import('./notice/NoticeBanner');
 // Chấm đỏ "có lời nhắn chưa đọc" trên tab Hồ sơ (Góp ý): chunk lười, hỏi Gateway sau lần vẽ đầu
@@ -28,6 +31,7 @@ const loadStudyBar = () => import('./shell/TabStudyBar');
 // Hàng rào cập nhật: chunk lười, chỉ bản production; vẫn nạp khi offline (SW/gói cài đặt mang sẵn)
 // vì hàng rào còn phải hiện lúc mất mạng nên tham số online của useDeferredWidget để true.
 const loadDeferredUpdateLayer = () => import('./update/DeferredUpdateLayer');
+const loadPageTour = () => import('./shell/LearnerSpotlight').then(({ PageTour }) => ({ default: PageTour }));
 
 function useAfterFirstPaint(delayMs = 1200): boolean {
   const [ready, setReady] = useState(false);
@@ -69,7 +73,10 @@ export function App() {
   const online = useOnline();
   const [notice, setNotice] = useState(readNotice);
   useEffect(() => onNotice(setNotice), []);
-  const { pathname } = useLocation();
+  const { pathname, search, state } = useLocation();
+  const tourId = isNativeApp ? undefined : pageTourId(pathname);
+  const { Component: PageTour } = useDeferredWidget(loadPageTour,
+    painted && !!tourId && (state?.screenTour === true || !tourSeen(tourId)), online);
   const navigate = useNavigate();
   useStudyTimer();
   const t = useT();
@@ -146,6 +153,7 @@ export function App() {
       {showContext && DesktopContext && <DesktopContext />}
       {IncomingCallHost && <IncomingCallHost />}
       {FeedbackDot && <FeedbackDot />}
+      {painted && tourId && PageTour && <PageTour key={pathname + search} id={tourId} />}
     </div>
   );
 }
