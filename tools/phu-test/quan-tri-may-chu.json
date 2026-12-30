@@ -38,6 +38,7 @@
     {"id":"gw-feedback","source":"apps/gateway/src/routes/feedback.ts","route":"/v1/feedback","tests":["apps/gateway/test/feedback.test.mjs"]},
     {"id":"gw-friendChallenges","source":"apps/gateway/src/routes/friendChallenges.ts","route":"/v1/friend-challenges","tests":["apps/gateway/test/friend-challenges.test.mjs"]},
     {"id":"gw-friends","source":"apps/gateway/src/routes/friends.ts","route":"/v1/friends/*","tests":["apps/gateway/test/friends.test.mjs","apps/gateway/test/friend-requests.test.mjs","apps/gateway/test/friends-concurrency.test.mjs"]},
+    {"id":"gw-friendSearch","source":"apps/gateway/src/routes/friendSearch.ts","route":"/v1/friends/search","tests":["apps/gateway/test/friend-search.test.mjs","apps/gateway/test/data-isolation.test.mjs"]},
     {"id":"gw-identities","source":"apps/gateway/src/routes/identities.ts","route":"/v1/auth/identities","tests":["apps/gateway/test/auth-google.test.mjs","apps/gateway/test/auth-password.test.mjs"]},
     {"id":"gw-live","source":"apps/gateway/src/routes/live.ts","route":"/v1/live","tests":["apps/gateway/test/live.test.mjs","apps/gateway/test/live-provider.test.mjs"]},
     {"id":"gw-me","source":"apps/gateway/src/routes/me.ts","route":"/v1/me","tests":["apps/gateway/test/auth-delete-restore.test.mjs","apps/gateway/test/data-isolation.test.mjs"]},
