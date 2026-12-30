@@ -183,7 +183,7 @@ export const adminContentImportRoutes: FastifyPluginAsync<RouteDeps & { guard: G
     const params = parseOr400(ContentImportJobIdSchema, req.params, reply);
     if (!params) return reply;
     const d = await db.get();
-    await expireZipPreviews(d, blob, clock(), req.log, params.jobId);
+    await expireZipPreviews(d, blob, clock(), req.log, params.jobId, req.admin!.userId);
     const [job] = await d.select().from(jobs).where(and(
       eq(jobs.id, params.jobId), eq(jobs.kind, 'import'), eq(jobs.createdBy, req.admin!.userId)
     ));
@@ -200,7 +200,7 @@ export const adminContentImportRoutes: FastifyPluginAsync<RouteDeps & { guard: G
     try {
       const d = await db.get();
       const now = clock();
-      await expireZipPreviews(d, blob, now, req.log, params.jobId);
+      await expireZipPreviews(d, blob, now, req.log, params.jobId, req.admin!.userId);
       const { accepted, deleteZip } = await acceptImport(d, params.jobId, req.admin!.userId, body.rows, now, {
         ...auditContext(req, params.jobId), action: 'content.import.accept', meta: { rows: body.rows },
       }, { blob, capBytes: config.CONTENT_BLOB_CAP_MB * 1024 ** 2 });
