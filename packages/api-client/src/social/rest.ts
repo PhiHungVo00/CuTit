@@ -49,6 +49,7 @@ import {
   type CallStart
 } from '@vietlearning/contracts/api/calls';
 import { FriendSuggestionListSchema } from '@vietlearning/contracts/api/friend-suggestions';
+import { FriendSearchResponseSchema, FriendSearchSettingSchema } from '@vietlearning/contracts/api/friend-search';
 import {
   FriendInviteResponseSchema,
   FriendRequestCreateResponseSchema,
@@ -119,6 +120,11 @@ function createSocialRestRaw(getOutboxToken?: RequestTokenProvider) {
     setQuestActive: (friendshipId: string, questActive: boolean, signal?: AbortSignal) => act(`/v1/friends/${enc(friendshipId)}/quest-active`, 'POST', { questActive }, signal),
 
     listFriendSuggestions: (signal?: AbortSignal) => json('/v1/friends/suggestions', 'GET', FriendSuggestionListSchema, undefined, signal),
+    searchPeople: (q: string, signal?: AbortSignal) => json('/v1/friends/search', 'POST', FriendSearchResponseSchema, { q }, signal),
+    getSearchSetting: (signal?: AbortSignal) => json('/v1/friends/search-setting', 'GET', FriendSearchSettingSchema, undefined, signal),
+    setFindableByName: (findableByName: boolean, signal?: AbortSignal) => act('/v1/friends/search-setting', 'PUT', { findableByName }, signal),
+    inviteFound: (id: string, q: string, signal?: AbortSignal) =>
+      json(`/v1/friends/search/${encodeURIComponent(id)}/invite`, 'POST', FriendRequestCreateResponseSchema, { q }, signal),
     inviteSuggestion: (id: string, signal?: AbortSignal) =>
       json(`/v1/friends/suggestions/${enc(id)}/invite`, 'POST', FriendRequestCreateResponseSchema, undefined, signal),
     dismissSuggestion: (id: string, signal?: AbortSignal) => act(`/v1/friends/suggestions/${enc(id)}`, 'DELETE', undefined, signal),
