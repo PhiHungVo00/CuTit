@@ -1,10 +1,22 @@
 import { useId, useState } from 'react';
 import { Button } from '@vietlearning/ui';
 import { APP_PAGE_MESSAGES } from '@vietlearning/content/pages';
-import { APP_GUIDE_TOPIC_PREFIX, APP_PAGE_MESSAGE_MAX_LENGTH, AUTHORING_CONTENT_KINDS, draftSchemaFor, schemaFor, type AuthoringContentKind, type ContentKind } from '@vietlearning/contracts/course';
+import {
+  APP_GUIDE_TOPIC_PREFIX,
+  APP_PAGE_MESSAGE_MAX_LENGTH,
+  AUTHORING_CONTENT_KINDS,
+  PITCH_CONTOUR_MAX_POINTS,
+  PITCH_CONTOUR_MAX_SEMITONE,
+  PITCH_CONTOUR_MIN_POINTS,
+  PITCH_CONTOUR_MIN_SEMITONE,
+  draftSchemaFor,
+  schemaFor,
+  type AuthoringContentKind,
+  type ContentKind,
+} from '@vietlearning/contracts/course';
 import { useI18n, type T } from '../i18n';
 import { ReferenceInput } from './ReferenceInput';
-import { DialogueFields, PlacementFields, SituationFields, StoryFields, ToneSetFields } from './StructuredFields';
+import { DialogueFields, PitchReferenceFields, PlacementFields, SituationFields, StoryFields, ToneSetFields } from './StructuredFields';
 import { honorificRelationLabels, listenerGenderLabels, speakerGenderLabels, targetDialectLabels, toneLabels } from './labels';
 import type { ContentApi } from './api';
 
@@ -134,12 +146,23 @@ const templates = {
     { name: 'promptEn', label: 'fieldPlacementPromptEn', multiline: true },
   ],
   tone_set: [{ name: 'base', label: 'fieldToneBase' }],
+  pitch_reference: [
+    { name: 'name', label: 'fieldPitchNameVi', maxLength: 160 },
+    { name: 'nameEn', label: 'fieldPitchNameEn', maxLength: 160 },
+    { name: 'mark', label: 'fieldPitchMarkVi', maxLength: 160 },
+    { name: 'markEn', label: 'fieldPitchMarkEn', maxLength: 160 },
+    { name: 'syllable', label: 'fieldPitchSyllable', maxLength: 160 },
+    { name: 'meaning', label: 'fieldPitchMeaningVi', maxLength: 160 },
+    { name: 'meaningEn', label: 'fieldPitchMeaningEn', maxLength: 160 },
+    { name: 'description', label: 'fieldPitchDescriptionVi', multiline: true, maxLength: 300 },
+    { name: 'descriptionEn', label: 'fieldPitchDescriptionEn', multiline: true, maxLength: 300 },
+  ],
   app_page: [],
 } as const satisfies Partial<Record<AuthoringContentKind, readonly Field[]>>;
 
 export type EditableKind = keyof typeof templates;
 export const editableKinds = AUTHORING_CONTENT_KINDS.filter(isEditableKind);
-export const creatableKinds = editableKinds.filter((kind) => kind !== 'app_page');
+export const creatableKinds = editableKinds.filter((kind) => kind !== 'app_page' && kind !== 'pitch_reference');
 
 export function isEditableKind(kind: AuthoringContentKind): kind is EditableKind {
   return Object.hasOwnProperty.call(templates, kind);
@@ -177,6 +200,11 @@ export function initialDoc(kind: AuthoringContentKind): Doc {
     case 'dialect_entry': return { north: '', central: '', south: '', meaning: '' };
     case 'placement_question': return { level: 1, prompt: '', promptEn: '', options: ['', '', '', ''], answer: 0 };
     case 'tone_set': return { base: '', forms: {} };
+    case 'pitch_reference': return {
+      id: 'ngang', name: '', nameEn: '', mark: '', markEn: '', syllable: '',
+      meaning: '', meaningEn: '', description: '', descriptionEn: '',
+      contour: Array(10).fill(0),
+    };
     case 'app_page': return { id: 'page-terms', vi: {}, en: {} };
     default: return {};
   }
@@ -198,7 +226,10 @@ export type ValidationErrorKey =
   | 'fieldStartMissing'
   | 'fieldAppPageEmpty'
   | 'fieldAppPageTooMany'
-  | 'fieldPageTextTooLong';
+  | 'fieldPageTextTooLong'
+  | 'fieldPitchContourCount'
+  | 'fieldPitchContourRange'
+  | 'fieldPitchContourNumber';
 
 const nonEmpty = (value: unknown) => typeof value === 'string' && value.trim().length > 0;
 function validateContext(raw: unknown, prefix: string, errors: Record<string, ValidationErrorKey>) {
@@ -264,6 +295,22 @@ export function validateDoc(kind: AuthoringContentKind, doc: Doc, creating: bool
         errors[name] = 'fieldAgeRange';
       }
     }
+  }
+  if (kind === 'tone_set') {
+    // validated by schema
+  }
+  if (kind === 'pitch_reference') {
+    const contour = Array.isArray(doc.contour) ? doc.contour : [];
+    if (contour.length < PITCH_CONTOUR_MIN_POINTS || contour.length > PITCH_CONTOUR_MAX_POINTS) {
+      errors.contour = 'fieldPitchContourCount';
+    }
+    contour.forEach((pt, idx) => {
+      if (typeof pt !== 'number' || !Number.isFinite(pt)) {
+        errors[`contour.${idx}`] = 'fieldPitchContourNumber';
+      } else if (pt < PITCH_CONTOUR_MIN_SEMITONE || pt > PITCH_CONTOUR_MAX_SEMITONE) {
+        errors[`contour.${idx}`] = 'fieldPitchContourRange';
+      }
+    });
   }
   if (kind === 'app_page') {
     for (const side of ['vi', 'en'] as const) {
@@ -416,6 +463,7 @@ export function ItemFields({ api, kind, doc, set, errors, pending }: {
     {kind === 'roleplay_scenario' && <RoleplayTasksField doc={doc} set={set} errors={errors} />}
     {kind === 'placement_question' && <PlacementFields doc={doc} set={set} errors={errors} />}
     {kind === 'tone_set' && <ToneSetFields doc={doc} set={set} errors={errors} />}
+    {kind === 'pitch_reference' && <PitchReferenceFields doc={doc} set={set} errors={errors} />}
     {kind === 'app_page' && <AppPageFields doc={doc} set={set} errors={errors} />}
   </>;
 }

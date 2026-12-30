@@ -7,6 +7,8 @@
  * cần đối chiếu với bản ghi người bản ngữ (hàng chờ Q14).
  */
 import toneData from '../data/tones.json' with { type: 'json' };
+import { contentRevision, getContentSource } from '../source.js';
+import { withPublished } from '../withPublished.js';
 
 export type ToneId = 'ngang' | 'huyen' | 'sac' | 'hoi' | 'nga' | 'nang';
 
@@ -22,19 +24,33 @@ export interface ToneReference {
   meaningEn: string;
   descriptionEn: string;
   contour: readonly number[];
+  reviewed?: boolean;
 }
 
-// Bảng dựng lười ở lần gọi đầu: nạp module (qua @vietlearning/content) không phải trả chi phí đóng băng dữ liệu
+export const BUNDLED_PITCH_REFERENCES: readonly ToneReference[] = Object.freeze(
+  (toneData as ToneReference[]).map((t) => Object.freeze({ ...t, contour: Object.freeze([...t.contour]) }))
+);
+
+// Bảng dựng lười theo revision nội dung: thiếu bản phát hành thì dùng bản đóng gói `tones.json`.
+let cachedRev = -1;
 let references: { tones: readonly ToneReference[]; byId: Map<ToneId, ToneReference> } | undefined;
 
 function getReferences() {
-  if (!references) {
+  const rev = contentRevision();
+  if (!references || cachedRev !== rev) {
+    const published = getContentSource().pitchReferences;
+    const merged = withPublished(BUNDLED_PITCH_REFERENCES, published);
     const tones = Object.freeze(
-      (toneData as ToneReference[]).map((t) => Object.freeze({ ...t, contour: Object.freeze([...t.contour]) }))
+      merged.map((t) => Object.freeze({ ...t, contour: Object.freeze([...t.contour]) }))
     );
     references = { tones, byId: new Map(tones.map((t) => [t.id, t])) };
+    cachedRev = rev;
   }
   return references;
+}
+
+export function getPitchReferences(): readonly ToneReference[] {
+  return getReferences().tones;
 }
 
 export class PitchReferenceFlyweight {
