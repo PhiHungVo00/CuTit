@@ -537,11 +537,11 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     paddingHorizontal: 14,
     paddingVertical: 11,
+    marginBottom: 12,
   },
   insetCopy: {
     flex: 1,
     minWidth: 0,
-    gap: 4,
   },
   eyebrow: {
     fontFamily: theme.fonts.bodyExtraBold,
@@ -553,8 +553,8 @@ const styles = StyleSheet.create({
   },
   insetLead: {
     fontFamily: theme.fonts.body,
-    fontSize: 13,
-    lineHeight: 18.5,
+    fontSize: 12,
+    lineHeight: 18.6,
     color: theme.colors.inkMuted,
     includeFontPadding: false,
   },
@@ -577,7 +577,7 @@ const styles = StyleSheet.create({
     minHeight: 44,
     paddingHorizontal: 4,
     paddingVertical: 6,
-    borderRadius: 13,
+    borderRadius: theme.radius.md,
     borderWidth: 1,
     borderColor: 'transparent',
     alignItems: 'center',

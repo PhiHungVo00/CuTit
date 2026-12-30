@@ -301,7 +301,7 @@ export function MoreZoneHeader({
   const bg = ZONE_BG[zone];
   return (
     <View style={[styles.headShadow, { marginBottom }]}>
-      <View style={[styles.head, { backgroundColor: bg }]}>
+      <View style={[styles.head, eyebrow ? styles.headWithEyebrow : null, { backgroundColor: bg }]}>
         <View style={styles.headCopy}>
           {eyebrow ? (
             <View style={[styles.eyebrowRow, { backgroundColor: bg }]}>
@@ -384,8 +384,11 @@ const styles = StyleSheet.create({
     borderLeftWidth: 3,
     borderLeftColor: theme.colors.panelEdge,
     borderRadius: theme.radius.lg,
-    paddingHorizontal: 10,
-    paddingVertical: 9,
+    paddingHorizontal: 9,
+    paddingVertical: 8,
+  },
+  headWithEyebrow: {
+    minHeight: 76,
   },
   headCopy: {
     flex: 1,

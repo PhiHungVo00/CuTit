@@ -40,7 +40,7 @@ export function TabBar({ active, onSelect, bottomInset = 0 }: TabBarProps) {
   return (
     <View
       accessibilityRole="tablist"
-      style={[styles.rail, { paddingBottom: 6 + bottomInset }]}
+      style={[styles.rail, { paddingBottom: 5 + bottomInset }]}
     >
       <View style={styles.nav}>
         {TABS.map(tab => {
@@ -92,18 +92,17 @@ const styles = StyleSheet.create({
   nav: {
     flexDirection: 'row',
     alignItems: 'stretch',
-    gap: 2,
+    gap: 8,
   },
   navBtn: {
     flex: 1,
-    minHeight: 48,
+    minHeight: 56,
     borderRadius: theme.radius.md,
     borderWidth: 1,
-    paddingVertical: 4,
-    paddingHorizontal: 2,
+    paddingVertical: 3,
     alignItems: 'center',
-    justifyContent: 'center',
-    gap: 2,
+    justifyContent: 'space-between',
+    gap: 4,
   },
   navBtnActive: {
     backgroundColor: theme.colors.surface2,
@@ -133,11 +132,12 @@ const styles = StyleSheet.create({
   },
   label: {
     fontFamily: theme.fonts.display,
-    fontSize: 10.5,
-    lineHeight: 13,
+    fontSize: 10,
+    lineHeight: 15.5,
     letterSpacing: 0.02,
     color: theme.colors.inkMuted,
     textAlign: 'center',
+    includeFontPadding: false,
   },
   labelActive: {
     color: theme.colors.ink,

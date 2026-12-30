@@ -112,7 +112,7 @@ export function SettingsSubScreen({ onBack, open }: SubRouteProps) {
       <View style={styles.paper}>
         <View style={styles.insetHead}>
           <View style={styles.insetCopy}>
-            <Text style={styles.insetEyebrow}>{t('settingsEyebrow')}</Text>
+            <Text style={styles.insetEyebrow}>{t('settingsPaperEyebrow')}</Text>
             <Text style={styles.insetTitle}>{t('settingsHeadline')}</Text>
           </View>
           <View style={styles.insetProp} pointerEvents="none">
@@ -404,7 +404,6 @@ const styles = StyleSheet.create({
     borderColor: theme.colors.line,
     borderRadius: theme.radius.lg,
     paddingHorizontal: 16,
-    paddingTop: 13,
     paddingBottom: 6,
     overflow: 'hidden',
   },
@@ -417,9 +416,10 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: theme.colors.line,
     borderRadius: 14,
-    paddingHorizontal: 12,
-    paddingVertical: 9,
-    marginBottom: 6,
+    minHeight: 65,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    marginBottom: 24,
   },
   insetCopy: {
     flex: 1,
@@ -431,6 +431,7 @@ const styles = StyleSheet.create({
     fontSize: 10,
     lineHeight: 14,
     letterSpacing: 1.3,
+    textTransform: 'uppercase',
     color: theme.colors.accentText,
     includeFontPadding: false,
   },
@@ -500,18 +501,19 @@ const styles = StyleSheet.create({
   },
   rowHint: {
     fontFamily: theme.fonts.body,
-    fontSize: 11.5,
-    lineHeight: 16,
+    fontSize: 11,
+    lineHeight: 17,
     color: theme.colors.inkMuted,
     marginTop: 1,
     includeFontPadding: false,
   },
   chev: {
-    fontFamily: theme.fonts.display,
-    fontSize: 26,
-    lineHeight: 26,
+    fontFamily: theme.fonts.displayBold,
+    fontSize: 24,
+    lineHeight: 24,
     color: theme.colors.inkMuted,
-    paddingLeft: 4,
+    width: 14,
+    textAlign: 'center',
     includeFontPadding: false,
   },
   speakError: {
