@@ -25,3 +25,12 @@ Phiên Claude luồng âm thanh ba miền. Chủ dự án: "sửa cho hết gi�
 - 59 câu vẫn dùng giọng máy (nhiều câu dài kính ngữ, từ ngắn miền Trung). Cách tiếp: thêm bộ nghe thứ ba (PhoWhisper, cần tải mô hình, chờ chủ dự án cho phép) hoặc chủ dự án nghe chọn bằng trang `chon.html`.
 - PR #439 chưa gộp (chế độ tự động chặn lệnh gộp).
 - Sao lưu state máy cục bộ: `codex-212/apps/gateway/.data/tts-state-truoc-ung-vien-2612.tgz`, `tts-state-truoc-chon-2712.tgz`.
+
+## Bổ sung 27–30/12: PhoWhisper làm bộ nghe thứ ba (bản 17)
+- Chủ dự án cho tải (27/12 16:13) và tự đăng nhập Hugging Face. Mô hình `vinai/PhoWhisper-medium` (BSD-3) đổi sang CTranslate2 int8 ở `~/.becutit/models/phowhisper-medium-ct2` (775 MB); thư viện đổi mô hình ở venv riêng `~/.becutit/pw-conv`, không đụng venv giọng.
+- Đo trước trên 60 bản đã đạt (20 mỗi miền) với 3 loại mẫu sai: khác câu, đổi một phụ âm đầu, đổi một dấu thanh. Luật chặt (`khớp nguyên văn` hoặc `cặp từ địa phương`):
+  - nhận khi một trong hai lượt (tham lam, beam 5) đạt: đúng 33/60, lọt 0/60 khác câu, **1/54 đổi phụ âm** ("một ngọt"), 0/60 đổi thanh → không dùng;
+  - nhận khi **cả hai lượt** đạt: đúng 25/60, lọt 0/60, 0/54, 0/60 → dùng cách này.
+- Chọn được 12 câu (Bắc 3, Trung 6, Nam 3). Nhãn state: `checkedBy: phowhisper`, `rule: "PhoWhisper nghe mù bản ứng viên: khớp nguyên văn cả hai lượt"`.
+- Máy chủ: sao lưu `tts-packs-truoc-2712b.tgz`, `noi-dung-truoc-am-thanh-20261230.json`, `blob-goi-truoc-am-thanh-20261230.tgz`; phát hành **bản 17** trên bản 16 (bài không đổi, 0 mất tiếng, 0 thay giọng Bắc). Gói phục vụ 521/489/512; 12 WAV mới trả 200.
+- Còn giọng máy: Bắc 2, Trung 34, Nam 11 (47 câu).
