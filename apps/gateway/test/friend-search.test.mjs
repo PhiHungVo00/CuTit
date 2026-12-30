@@ -40,12 +40,38 @@ test('người lạ chỉ hiện khi tự bật tìm theo tên; gõ không dấu
   for (const secret of [hung.userId, hung.handle]) assert.ok(!body.includes(secret), secret);
 });
 
-test('đúng nguyên @tên thì ra; một phần @tên thì không', async () => {
+test('@tên người lạ không tra được ở đây (đường mời có đếm lượt sai); bạn bè thì ra', async () => {
   const me = await member(ctx, 'HToi');
   const far = await member(ctx, 'HXa');
-  assert.deepEqual(await names(me, far.handle), ['HXa']);
+  assert.deepEqual(await names(me, far.handle), []);
+  assert.deepEqual(await names(me, '@' + far.handle), []);
+  await befriend(ctx, me, far);
   assert.deepEqual(await names(me, '@' + far.handle.toUpperCase()), ['HXa']);
-  assert.deepEqual(await names(me, far.handle.slice(0, -1)), []);
+});
+
+test('tên có dấu ngoài tiếng Việt vẫn ra', async () => {
+  const me = await member(ctx, 'NToi');
+  for (const name of ['Müller Anh', 'François Lê', '민수 Kim']) {
+    await findable(await member(ctx, name));
+    assert.deepEqual(await names(me, name), [name], name);
+  }
+});
+
+test('người đang bị khóa chat không mời được bằng mã cũ; người đã hủy kết bạn không tìm lại qua bạn chung', async () => {
+  const me = await member(ctx, 'KToi');
+  const mid = await member(ctx, 'Kim Cau');
+  const far = await member(ctx, 'Kim Dich');
+  await befriend(ctx, me, mid);
+  await befriend(ctx, mid, far);
+  const hit = (await search(me, 'kim dich'))[0];
+  const d = await ctx.db();
+  await d.insert(schema.friendSuggestionDismissals).values({ userId: far.userId, dismissedId: me.userId });
+  assert.deepEqual(await names(me, 'kim dich'), []);
+  await d.delete(schema.friendSuggestionDismissals);
+  await d.insert(schema.chatRestrictions).values({ userId: me.userId, kind: 'chat_ban', reason: 'test' });
+  clearChatEligibilityCache();
+  const r = await ctx.call(me, 'POST', `/v1/friends/search/${hit.id}/invite`, { q: 'kim dich' });
+  assert.equal(r.statusCode, 403, r.body);
 });
 
 test('bạn bè và bạn của bạn luôn tìm được, có trạng thái; chặn và tắt tìm thấy thì biến mất', async () => {
