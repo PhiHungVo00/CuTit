@@ -22,6 +22,7 @@ import type {
 import { sanitizeAgentBlocks } from '../../../../packages/ui/src/agent-blocks/sanitize';
 import { EventBus } from '@vietlearning/shared';
 import { CuIcon } from '../ui/CuIcon';
+import { tourTarget } from '../shell/tourTargets';
 import { conversationMessages } from '../i18n/tools';
 import { AgentBlockView } from './AgentBlockView';
 import { ChatAside } from './ChatAside';
@@ -617,7 +618,7 @@ function ChatSessionScreen({
             )}
             {noPhoto && <Text numberOfLines={1} style={[styles.stripMeta, styles.warning]}>{noPhotoText}</Text>}
           </View>
-          <View style={[styles.tools, narrow && styles.toolsNarrow]}>
+          <View ref={tourTarget('chat-tools')} collapsable={false} style={[styles.tools, narrow && styles.toolsNarrow]}>
             <IconButton
               icon="phone"
               label={t('voiceCall')}
@@ -700,7 +701,7 @@ function ChatSessionScreen({
               <Text style={[styles.overline, styles.pick]}>
                 {t('samplePick')}
               </Text>
-              <View style={styles.suggestions}>
+              <View ref={tourTarget('chat-suggestions')} collapsable={false} style={styles.suggestions}>
                 {questions.map(question => (
                   <Chip key={question} onPress={() => followSend(question)}>
                     <CuIcon id="chat" size={18} />
@@ -840,7 +841,7 @@ function ChatSessionScreen({
               )}
             </View>
           )}
-          <View style={[styles.form, narrow && styles.formNarrow]}>
+          <View ref={tourTarget('chat-write')} collapsable={false} style={[styles.form, narrow && styles.formNarrow]}>
             <IconButton
               icon="plus"
               label={t('moreActions')}
