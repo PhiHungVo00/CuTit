@@ -21,7 +21,6 @@ final class RnStartupTests: XCTestCase {
 
   private func tap(_ item: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
     // Profile/Login là ScrollView; đợi nội dung xuất hiện rồi tìm phần tử ngoài màn hình.
-    dismissTourIfPresent()
     if item.waitForExistence(timeout: 5), item.isHittable {
       item.tap()
       return
@@ -62,7 +61,8 @@ final class RnStartupTests: XCTestCase {
       RunLoop.current.run(until: Date().addingTimeInterval(0.5))
     }
     if guest.exists { tap(guest); require(skip) }
-    if skip.exists { tap(skip); _ = bubble.waitForExistence(timeout: 5) }
+    // Bấm thẳng: tap() sẽ tự đóng hướng dẫn trước, làm chính nút này biến mất.
+    if skip.exists { skip.tap(); _ = bubble.waitForExistence(timeout: 5) }
     if bubble.exists && bubble.isHittable { bubble.tap() }
   }
 
