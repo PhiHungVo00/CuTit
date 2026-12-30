@@ -149,6 +149,7 @@ function AppContent() {
   const learningReady = useLearningReady();
   const [photoStudy, setPhotoStudy] = useState(false);
   const [activeTab, setActiveTab] = useState<TabId>('hoc');
+  const [chatTarget, setChatTarget] = useState<{ scenarioId?: string; conversationId?: string }>({});
   const [subScreen, setSubScreen] = useState<SubScreen | null>(null);
   const [routeStack, setRouteStack] = useState<string[]>([]);
 
@@ -185,6 +186,13 @@ function AppContent() {
     const tabTarget = TAB_ROUTES[path];
     if (tabTarget) {
       if (route === '/?learnerTour=1') replayTour();
+      if (tabTarget === 'cu-tit') {
+        const qp = new URLSearchParams(query ?? '');
+        setChatTarget({
+          scenarioId: qp.get('tinh-huong') ?? undefined,
+          conversationId: qp.get('cuoc') ?? undefined,
+        });
+      }
       setRouteStack([]);
       setSubScreen(null);
       setActiveTab(tabTarget);
@@ -345,7 +353,8 @@ function AppContent() {
       case 'luyen-tap':
         return <PracticeScreen onOpenRoute={openRoute} />;
       case 'cu-tit':
-        return <ChatScreen onRoleplay={() => openRoute('/nhap-vai')} onOpenRoute={openRoute}
+        return <ChatScreen scenarioId={chatTarget.scenarioId} initialConversationId={chatTarget.conversationId}
+          onRoleplay={() => openRoute('/nhap-vai')} onOpenRoute={openRoute}
           capturePhoto={canPickStudyPhoto ? signal => pickStudyPhoto(true, signal) : undefined}
           onPhotoStudy={canPickStudyPhoto ? () => setPhotoStudy(true) : undefined}
           onCall={video => openRoute(`/goi-thoai?video=${video ? 1 : 0}`)} />;
