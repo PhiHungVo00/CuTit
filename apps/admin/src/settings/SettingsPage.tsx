@@ -68,7 +68,8 @@ const FEATURE_LABEL: Record<AdminFeatureKey, I18nKey> = {
   friendVideoCalls: 'feat_friendVideoCalls',
   visionCamera: 'feat_visionCamera',
   visionChatImage: 'feat_visionChatImage',
-  friendSuggestions: 'feat_friendSuggestions'
+  friendSuggestions: 'feat_friendSuggestions',
+  dailyQuest: 'feat_dailyQuest'
 };
 
 const LIMIT_LABEL: Record<AdminRuntimeLimitKey, I18nKey> = {

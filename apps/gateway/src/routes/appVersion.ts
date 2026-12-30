@@ -1,5 +1,5 @@
 import type { FastifyPluginAsync } from 'fastify';
-import { GatewayAppVersionQuerySchema, GatewayAppVersionResponseSchema } from '@vietlearning/contracts/api';
+import { AppCapabilitiesResponseSchema, GatewayAppVersionQuerySchema, GatewayAppVersionResponseSchema } from '@vietlearning/contracts/api';
 import { parseOr400, respond } from '../lib/validate.js';
 import { EMPTY_CHANNEL, type AppVersionStore } from '../services/appVersion/store.js';
 import { isAnyAiPaused, type RuntimeSettings } from '../services/admin/runtimeSettings.js';
@@ -14,6 +14,14 @@ export const appVersionRoutes: FastifyPluginAsync<{
   settings?: RuntimeSettings;
   clock?: () => Date;
 }> = async (server, { store, settings, clock = () => new Date() }) => {
+  // Same public IP-rate-limited app scope as version; no token, user lookup or guest creation.
+  server.get('/capabilities', async (_req, reply) => {
+    reply.header('cache-control', 'no-store');
+    const dailyQuest = await settings?.dailyQuestAvailability();
+    if (dailyQuest === undefined) return reply.status(503).send({ error: 'app_capabilities_unavailable' });
+    return respond(AppCapabilitiesResponseSchema, { dailyQuest });
+  });
+
   server.get('/version', async (req, reply) => {
     const q = parseOr400(GatewayAppVersionQuerySchema, req.query, reply);
     if (!q) return reply;

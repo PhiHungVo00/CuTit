@@ -59,6 +59,7 @@ export function runtimeCeilings(
     chatImages: config.CHAT_ENABLED,
     chatVoice: config.CHAT_ENABLED,
     friendSuggestions: config.CHAT_ENABLED,
+    dailyQuest: true,
     googleSignIn: google,
     LIVE_MAX_SESSIONS_PER_DAY: config.LIVE_MAX_SESSIONS_PER_DAY,
     MAX_CHAT_TURNS_PER_DAY: config.MAX_CHAT_TURNS_PER_DAY,
@@ -132,6 +133,8 @@ function mergeOverrides(currentRaw: unknown, update: AdminSettingsUpdate): Recor
 export class RuntimeSettings {
   private lastGood: RuntimeSettingsSnapshot;
   private expiresAt = 0;
+  // The public capability must not present startup defaults or failed refreshes as authoritative.
+  private settingsVerified = false;
   private pending?: Promise<RuntimeSettingsSnapshot>;
 
   constructor(
@@ -226,6 +229,7 @@ export class RuntimeSettings {
       // A refresh begun before a local write must never repopulate the cache.
       if (this.pending !== pending) return this.read();
       this.pending = undefined;
+      this.settingsVerified = Boolean(settings);
       if (settings) this.lastGood = settings;
       this.expiresAt = this.now() + CACHE_MS;
       return this.withLiveAppVersions(this.lastGood);
@@ -233,6 +237,12 @@ export class RuntimeSettings {
     const pending = Promise.resolve().then(refresh);
     this.pending = pending;
     return pending;
+  }
+
+  /** A public capability is unknown until a successful DB read/write has been observed. */
+  async dailyQuestAvailability(): Promise<boolean | undefined> {
+    await this.read();
+    return this.settingsVerified && this.expiresAt > this.now() ? this.lastGood.effective.dailyQuest : undefined;
   }
 
   async enabled(key: AdminFeatureKey): Promise<boolean> {
@@ -268,6 +278,7 @@ export class RuntimeSettings {
     this.pending = undefined;
     this.expiresAt = 0;
     this.lastGood = result;
+    this.settingsVerified = true;
     return this.withLiveAppVersions(result);
   }
 }

@@ -262,7 +262,7 @@ export const AdminFeatureKeySchema = z.enum([
   'tutorCards', 'tutorQuiz', 'tutorQuickReplies', 'messagePush', 'callPush',
   'broadcastPush', 'friendCalls', 'chatImages', 'chatVoice', 'googleSignIn',
   'liveVideo', 'friendVoiceCalls', 'friendVideoCalls', 'visionCamera', 'visionChatImage',
-  'friendSuggestions'
+  'friendSuggestions', 'dailyQuest'
 ]);
 export type AdminFeatureKey = z.infer<typeof AdminFeatureKeySchema>;
 
@@ -319,7 +319,8 @@ const AdditionalFeaturesSchema = z.object({
   friendVideoCalls: z.boolean(),
   visionCamera: z.boolean(),
   visionChatImage: z.boolean(),
-  friendSuggestions: z.boolean()
+  friendSuggestions: z.boolean(),
+  dailyQuest: z.boolean()
 });
 const AllFeaturesSchema = FeaturesSchema.merge(AdditionalFeaturesSchema);
 // Gateway cũ không gửi các trường mới. UI chỉ cho sửa những trường Gateway thực sự trả về.
@@ -395,7 +396,7 @@ const OverridesSchema = AllRuntimeLimitsSchema.extend({
   messagePush: Off, callPush: Off, broadcastPush: Off, friendCalls: Off,
   chatImages: Off, chatVoice: Off, googleSignIn: Off,
   liveVideo: Off, friendVoiceCalls: Off, friendVideoCalls: Off,
-  visionCamera: Off, visionChatImage: Off, friendSuggestions: Off,
+  visionCamera: Off, visionChatImage: Off, friendSuggestions: Off, dailyQuest: Off,
   appVersions: AppVersionsOverridesSchema,
   maintenance: AdminMaintenanceSchema
 }).partial().strip();
@@ -417,7 +418,7 @@ export const AdminSettingsUpdateSchema = z.object({
   messagePush: Off.nullish(), callPush: Off.nullish(), broadcastPush: Off.nullish(), friendCalls: Off.nullish(),
   chatImages: Off.nullish(), chatVoice: Off.nullish(), googleSignIn: Off.nullish(),
   liveVideo: Off.nullish(), friendVoiceCalls: Off.nullish(), friendVideoCalls: Off.nullish(),
-  visionCamera: Off.nullish(), visionChatImage: Off.nullish(), friendSuggestions: Off.nullish(),
+  visionCamera: Off.nullish(), visionChatImage: Off.nullish(), friendSuggestions: Off.nullish(), dailyQuest: Off.nullish(),
   LIVE_MAX_SESSIONS_PER_DAY: Count.nullish(),
   MAX_CHAT_TURNS_PER_DAY: Count.nullish(),
   MAX_LLM_TOKENS_PER_DAY: Count.nullish(),

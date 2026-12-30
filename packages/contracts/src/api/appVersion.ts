@@ -121,6 +121,10 @@ export const GatewayAppVersionResponseSchema = AppVersionResponseSchema.extend({
 });
 export type GatewayAppVersionResponse = z.infer<typeof GatewayAppVersionResponseSchema>;
 
+/** Công tắc học cục bộ, không chứa trạng thái hoặc dữ liệu của người học. */
+export const AppCapabilitiesResponseSchema = z.object({ dailyQuest: z.boolean() }).strict();
+export type AppCapabilitiesResponse = z.infer<typeof AppCapabilitiesResponseSchema>;
+
 export const GatewayAppUpdateRequiredErrorSchema = AppUpdateRequiredErrorSchema.extend({
   channel: GatewayAppChannelSchema
 });

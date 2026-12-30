@@ -207,6 +207,8 @@ export async function loadMetrics(db: Db, effective: RuntimeSettingsSnapshot['ef
         accepted: jobCounts!.accepted
       }
     },
-    features: AdminFeatureKeySchema.options.map((key) => ({ key, on: effective[key] }))
+    // Daily quests are local-only (no telemetry). Keep the legacy metrics enum
+    // compatible with already-open older admin clients; the toggle is in Settings.
+    features: AdminFeatureKeySchema.options.filter((key) => key !== 'dailyQuest').map((key) => ({ key, on: effective[key] }))
   });
 }

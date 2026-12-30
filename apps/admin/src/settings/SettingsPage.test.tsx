@@ -102,8 +102,37 @@ describe('SettingsPage', () => {
     expect(screen.queryByRole('switch', { name: 'Gọi video bạn bè' })).toBeNull();
     expect(screen.queryByRole('switch', { name: 'Camera học từ vựng' })).toBeNull();
     expect(screen.queryByRole('switch', { name: 'Ảnh gửi trong chat Cu Tít' })).toBeNull();
+    expect(screen.queryByRole('switch', { name: 'Nhiệm vụ hôm nay' })).toBeNull();
     expect(screen.queryByLabelText('Trần mềm thành viên mỗi nhóm học')).toBeNull();
     expect(screen.queryByLabelText('Tỉ lệ thư dành riêng cho đặt lại mật khẩu')).toBeNull();
+  });
+
+  it('hiển thị và lưu công tắc nhiệm vụ độc lập với chat, bật lại bằng null', async () => {
+    const old = base();
+    const on = base({ ceilings: { ...old.ceilings, chat: false, dailyQuest: true }, effective: { ...old.effective, chat: false, dailyQuest: true } });
+    const off = { ...on, effective: { ...on.effective, dailyQuest: false }, overrides: { dailyQuest: false as const } };
+    const update = vi.fn().mockResolvedValueOnce(off).mockResolvedValueOnce(on);
+    renderPage(vi.fn().mockResolvedValue(on), update);
+    const toggle = await screen.findByRole('switch', { name: 'Nhiệm vụ hôm nay' }) as HTMLInputElement;
+    expect(toggle.checked).toBe(true);
+    expect(toggle.disabled).toBe(false);
+    fireEvent.click(toggle);
+    fireEvent.submit(toggle.closest('form')!);
+    let dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getAllByRole('button').at(-1)!);
+    await waitFor(() => expect(update).toHaveBeenNthCalledWith(1, { dailyQuest: false }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    const disabled = screen.getByRole('switch', { name: 'Nhiệm vụ hôm nay' }) as HTMLInputElement;
+    expect(disabled.checked).toBe(false);
+    expect(disabled.disabled).toBe(false);
+    fireEvent.click(disabled);
+    fireEvent.submit(disabled.closest('form')!);
+    dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getAllByRole('button').at(-1)!);
+    await waitFor(() => expect(update).toHaveBeenNthCalledWith(2, { dailyQuest: null }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    fireEvent.click(screen.getByRole('button', { name: 'đổi' }));
+    expect((await screen.findByRole('switch', { name: 'Daily quests' }) as HTMLInputElement).checked).toBe(true);
   });
 
   it('báo máy chủ chưa hỗ trợ khi Gateway cũ trả 404', async () => {
