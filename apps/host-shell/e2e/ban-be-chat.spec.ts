@@ -28,7 +28,7 @@ test('hai người bạn mở chat từ màn Bạn bè và nhận tin ngoại tu
     const mai = await socialLearner(browser, baseURL, 'Mai');
     try {
       await mai.page.goto('/ban-be');
-      await mai.page.getByRole('button', { name: 'Tạo mã mời', exact: true }).click();
+      await mai.page.getByRole('button', { name: 'Gửi link mời', exact: true }).click();
       const inviteCode = mai.page.getByTestId('friend-invite-code');
       await expect(inviteCode).toHaveText(/^[A-Z0-9]{4}-?[A-Z0-9]{4}$/);
       await lan.page.goto('/moi');
@@ -119,20 +119,19 @@ test('tìm bạn bằng handle, chấp nhận lời mời, báo cáo và chặn 
     const lan = await learner('Lan');
     const mai = await learner('Mai');
     await lan.page.goto('/ban-be/tim');
-    const handle = lan.page.getByLabel('Tên bạn (handle)');
-    const send = lan.page.getByRole('button', { name: 'Gửi lời mời', exact: true });
+    const handle = lan.page.getByLabel('Tên bạn bè hoặc mã mời');
+    const send = lan.page.getByRole('button', { name: 'Kết bạn', exact: true });
     await handle.fill('khong.ton.tai');
     await send.click();
-    await expect(lan.page.getByText('Không tìm thấy người này. Kiểm tra lại tên bạn.')).toBeVisible();
+    await expect(lan.page.getByText('Không tìm thấy. Kiểm tra lại tên hoặc xin bạn một mã mới.')).toBeVisible();
     await handle.fill(mai.handle);
     await send.click();
     await expect(lan.page.getByText(/^Đã gửi lời mời\./)).toBeVisible();
 
     await mai.page.goto('/ban-be/tim');
-    await mai.page.getByRole('button', { name: 'Lời mời đến (1)', exact: true }).click();
     const request = mai.page.getByRole('listitem').filter({ hasText: 'Lan' });
     await request.getByRole('button', { name: 'Chấp nhận', exact: true }).click();
-    await expect(mai.page.getByText('Đã chấp nhận Lan.', { exact: true })).toBeVisible();
+    await expect(request.getByText('Đã là bạn', { exact: true })).toBeVisible();
     await mai.page.goto('/ban-be');
     await mai.page.getByRole('link', { name: 'Nhắn tin với Lan' }).click();
     await expect(mai.page).toHaveURL(/\/tin-nhan\/[a-f0-9-]{36}$/i);
@@ -153,7 +152,7 @@ test('tìm bạn bằng handle, chấp nhận lời mời, báo cáo và chặn 
     await panel.getByRole('button', { name: 'Có, chặn', exact: true }).click();
     await expect(mai.page).toHaveURL(/\/tin-nhan$/);
     await mai.page.goto('/ban-be');
-    await expect(mai.page.getByRole('button', { name: 'Tạo mã mời', exact: true })).toBeVisible();
+    await expect(mai.page.getByRole('button', { name: 'Gửi link mời', exact: true })).toBeVisible();
     await expect(mai.page.getByRole('link', { name: 'Nhắn tin với Lan' })).toHaveCount(0);
     await composer.fill('Thử gửi sau khi bị chặn');
     await composer.press('Enter');

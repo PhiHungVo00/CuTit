@@ -14,7 +14,7 @@ import {
 } from '@vietlearning/contracts/api';
 import { schema, type Db } from '../../db/client.js';
 import { GatewayError } from '../../pipeline/RequestPipeline.js';
-import { isBlockedEitherWay, lockUsers } from './blocks.js';
+import { isBlockedEitherWay, lockUsers, stopSuggesting } from './blocks.js';
 import { hasDiligencePair } from './diligence.js';
 
 /**
@@ -22,7 +22,7 @@ import { hasDiligencePair } from './diligence.js';
  * số phút học trong tuần (từ daily_activity), không bao giờ userId, lỗi, điểm hay XP của nhau.
  * Tiến độ/streak KHÔNG lưu: tính lúc đọc => xóa tài khoản (cascade) là đóng góp biến mất theo.
  */
-const { users, socialProfiles, friendInvites, friendships, dailyActivity, verifiedXpChoices } = schema;
+const { users, socialProfiles, friendInvites, friendships, friendRequests, dailyActivity, verifiedXpChoices } = schema;
 type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
 
 /** Giới hạn số tuần nhìn lại khi tính streak chung (2 năm) */
@@ -122,6 +122,19 @@ export async function acceptInvite(db: Db, userId: string, code: string, today: 
     if (await isBlockedEitherWay(tx, userId, inv.inviter)) throw new GatewayError(404, FriendErrorCode.inviteInvalid, 'Mã mời không đúng hoặc đã hết hạn');
     const f = await createFriendship(tx, userId, inv.inviter, now);
     if (!f.created) throw new GatewayError(409, FriendErrorCode.alreadyFriends, 'Hai bạn đã là bạn học');
+    // Lời mời bằng tên còn chờ giữa hai người coi như xong, không để "Muốn kết bạn với bạn" nằm cạnh người đã là bạn
+    await tx
+      .update(friendRequests)
+      .set({ status: 'accepted', resolvedAt: now })
+      .where(
+        and(
+          eq(friendRequests.status, 'pending'),
+          or(
+            and(eq(friendRequests.fromUserId, userId), eq(friendRequests.toUserId, inv.inviter)),
+            and(eq(friendRequests.fromUserId, inv.inviter), eq(friendRequests.toUserId, userId))
+          )
+        )
+      );
     return f.id;
   });
   return (await friendQuest(db, userId, friendshipId, today))!;
@@ -231,8 +244,12 @@ export async function setGoal(db: Db, userId: string, friendshipId: string, goal
 }
 
 export async function removeFriend(db: Db, userId: string, friendshipId: string): Promise<void> {
-  const del = await db.delete(friendships).where(and(eq(friendships.id, friendshipId), mine(userId))).returning({ id: friendships.id });
-  if (!del.length) throw new GatewayError(404, FriendErrorCode.friendNotFound, 'Không tìm thấy bạn học');
+  await db.transaction(async (tx) => {
+    const [f] = await tx.delete(friendships).where(and(eq(friendships.id, friendshipId), mine(userId))).returning({ a: friendships.userA, b: friendships.userB });
+    if (!f) throw new GatewayError(404, FriendErrorCode.friendNotFound, 'Không tìm thấy bạn học');
+    // Vừa hủy kết bạn thì đừng gợi ý hai người cho nhau nữa; muốn kết lại vẫn mời bằng tên hoặc mã được
+    await stopSuggesting(tx, userId, f.a === userId ? f.b : f.a, new Date());
+  });
 }
 
 /** Bật/tắt nhiệm vụ tuần của một cặp. Bật khi một trong hai bên đã đủ 5 nhiệm vụ => `friend_limit`. */

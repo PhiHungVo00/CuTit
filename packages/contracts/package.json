@@ -46,6 +46,10 @@
       "types": "./dist/api/friends.d.ts",
       "default": "./dist/api/friends.js"
     },
+    "./api/friend-suggestions": {
+      "types": "./dist/api/friendSuggestions.d.ts",
+      "default": "./dist/api/friendSuggestions.js"
+    },
     "./api/endpoints": {
       "types": "./dist/api/endpoints.d.ts",
       "default": "./dist/api/endpoints.js"
