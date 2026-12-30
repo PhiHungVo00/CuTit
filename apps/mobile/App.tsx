@@ -59,6 +59,7 @@ import { PushBanner } from './src/push/PushPromptCard';
 import { openAnnouncementFromDeepLink, startPushWiring } from './src/push/pushWiring';
 import { AccountNotice, useAccountNotice } from './src/shell/AccountNotice';
 import { ScreenErrorBoundary } from './src/shell/ScreenErrorBoundary';
+import { recordRoute } from './src/shell/routeTrail';
 import { ServiceNotice } from './src/shell/ServiceNotice';
 import { setUpdatePath, startUpdates } from './src/update/start';
 import { UpdateLayer } from './src/update/UpdateLayer';
@@ -158,6 +159,7 @@ function AppContent() {
   currentRouteRef.current = currentRoutePath;
   useEffect(() => {
     setUpdatePath(currentRoutePath);
+    recordRoute(currentRoutePath);
   }, [currentRoutePath]);
   const onCallRoute = Boolean(activeRoute?.startsWith('/goi/') || activeRoute?.startsWith('/goi-thoai'));
   const incoming = useIncomingCall(!photoStudy && !onCallRoute && subScreen !== 'call');
@@ -585,7 +587,7 @@ function AppContent() {
 
   return <>
     <AccountNotice notice={notice} clear={clearNotice} path={currentRoutePath} open={openRoute} topInset={screenInsets.top} />
-    <ScreenErrorBoundary resetKey={currentRoutePath} onReport={() => openRoute('/gop-y')}>
+    <ScreenErrorBoundary resetKey={currentRoutePath} onReport={() => openRoute('/gop-y?loai=loi')}>
       <ScreenView render={renderScreen} />
     </ScreenErrorBoundary>
     <PushBanner topInset={safeAreaInsets.top} onOpen={openRoute} />
