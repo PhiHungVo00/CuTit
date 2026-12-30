@@ -1,5 +1,5 @@
 import { getRoleplayScenarios } from '../../../../packages/content/src/scenarios/scenarios';
-import { useReduceMotion } from './deviceSettings';
+import { getDeviceSettings, readDeviceSettings, useReduceMotion } from './deviceSettings';
 import { getSpeechPreferences, playSample, stopSample, type Dialect } from '../audio/playSample';
 /**
  * Màn Nhập vai (`/nhap-vai`) — dựng theo web `RoleplayScreen.tsx`
@@ -9,6 +9,7 @@ import { getSpeechPreferences, playSample, stopSample, type Dialect } from '../a
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import {
   Image,
+  Linking,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -35,7 +36,7 @@ import { sanitizeAgentBlocks } from '../../../../packages/ui/src/agent-blocks/sa
 import { session, type AuthUser } from '../auth/session';
 import { handleUpdateRequiredBody } from '../update/bridge';
 import { chatFailure } from '../chat/chatFailure';
-import { AgentBlockView } from '../chat/ChatScreen';
+import { AgentBlockView } from '../chat/AgentBlockView';
 import { chatOwner } from '../chat/chatGateway';
 import { appendRealChatTurn, listChatHistory, type HistoryThread } from '../chat/historyStore';
 import { ListenControls } from '../chat/ListenControls';
@@ -44,7 +45,7 @@ import { buildSummary } from '../chat/summaryItems';
 import { useChatVoice } from '../chat/useChatVoice';
 import { celebrateFinish, currentStreak } from '../lesson/answerFeedback';
 import { findLesson } from '../lesson/contentData';
-import { completeLesson, recordAttempt } from '../lesson/learningStore';
+import { completeLesson, getLearningState, recordAttempt } from '../lesson/learningStore';
 import { conversationMessages } from '../i18n/tools';
 import { useUiLanguage } from '../i18n';
 import { secureUuid } from '../crypto/secureUuid';
@@ -104,6 +105,9 @@ function streamRoleplayTurn(
     targetDialect: 'north' | 'central' | 'south';
     userText: string;
     history: ChatHistoryItem[];
+    persona: string;
+    correctionLevel: 'gentle' | 'strict' | 'off';
+    learnerLevel: number;
   },
   token: string,
   lang: 'vi' | 'en',
@@ -125,7 +129,7 @@ function streamRoleplayTurn(
       return;
     }
     const xhr = new XMLHttpRequest();
-    const { baseUrl, appBuild, appChannel, timeoutMs } = gatewayConfig();
+    const { baseUrl, appBuild, appChannel, timeoutMs, onAccountLocked } = gatewayConfig();
     let offset = 0;
     let buffer = '';
     let settled = false;
@@ -199,13 +203,16 @@ function streamRoleplayTurn(
         } catch {
           // Bỏ qua nếu thân lỗi rỗng.
         }
+        const code =
+          typeof details?.error === 'string' ? details.error : undefined;
         if (xhr.status === 426) handleUpdateRequiredBody(details);
+        if (code === 'account_locked') onAccountLocked?.();
         fail(
           new GatewayRequestError(
             kindForStatus(xhr.status),
             'Gateway trả lỗi',
             xhr.status,
-            typeof details?.error === 'string' ? details.error : undefined,
+            code,
             details,
           ),
         );
@@ -273,6 +280,7 @@ function RoleplaySession({
   exit.current = onExit;
   const [draft, setDraft] = useState('');
   const [busy, setBusy] = useState(false);
+  const [turnPhase, setTurnPhase] = useState<'sending' | 'replying'>();
   const [done, setDone] = useState<number[]>([]);
   const [corrections, setCorrections] = useState<ChatCorrection[]>([]);
   const [words, setWords] = useState<NewWord[]>([]);
@@ -331,6 +339,7 @@ function RoleplaySession({
       { id: tutorId, role: 'tutor' as const, text: '', pending: true },
     ]);
     setBusy(true);
+    setTurnPhase('sending');
     const controller = new AbortController();
     abortRef.current = controller;
 
@@ -341,6 +350,13 @@ function RoleplaySession({
       boundOwner.current = owner;
       const live = () => !leaving.current && !controller.signal.aborted &&
         sameRoleplayOwner(boundOwner.current, owner) && !session.blockedReason();
+      const settings = typeof readDeviceSettings === 'function'
+        ? await readDeviceSettings().catch(() => (typeof getDeviceSettings === 'function' ? getDeviceSettings() : undefined))
+        : (typeof getDeviceSettings === 'function' ? getDeviceSettings() : undefined);
+      const learnerLevel = Math.max(
+        1,
+        Math.min(6, (typeof getLearningState === 'function' ? getLearningState() : undefined)?.onboarding?.level ?? 1),
+      );
       let token = await session.getUserToken(owner);
       let pendingCorrections: ChatCorrection[] = [];
       let pendingBlocks: AgentUIBlock[] | undefined;
@@ -354,11 +370,15 @@ function RoleplaySession({
             targetDialect,
             userText: text,
             history,
+            persona: settings?.persona ?? 'be_cu_tit',
+            correctionLevel: settings?.correctionLevel ?? 'gentle',
+            learnerLevel,
           },
           tok,
           lang,
           event => {
             if (!live()) return;
+            setTurnPhase('replying');
             if (event.type === 'token') {
               setMessages(prev =>
                 prev.map(m =>
@@ -403,7 +423,7 @@ function RoleplaySession({
               : m,
         ),
       );
-      recordAttempt('conversation', pendingCorrections.length === 0);
+      if (typeof recordAttempt === 'function') recordAttempt('conversation', pendingCorrections.length === 0);
       if (pendingCorrections.length) setCorrections(prev => [...prev, ...pendingCorrections]);
       if (result.completedTasks?.length) {
         setDone(prev =>
@@ -437,6 +457,7 @@ function RoleplaySession({
       if (abortRef.current === controller) abortRef.current = null;
       if (!leaving.current) {
         setBusy(false);
+        setTurnPhase(undefined);
         clearTimeout(scrollTimer.current);
         scrollTimer.current = setTimeout(() => onScrollEnd(!reduceMotion), 80);
       }
@@ -538,7 +559,15 @@ function RoleplaySession({
                   </Text>
                 </View>
                 {m.role !== 'user' && !m.pending && !m.error && m.text ? (
-                  <ListenControls label={t('listen')} slowLabel={t('listenSlow')} onListen={slow => void playSample(m.text, { dialect: targetDialect, slow })} />
+                  <ListenControls
+                    label={t('listen')}
+                    slowLabel={t('listenSlow')}
+                    onListen={async slow => {
+                      let ok = true;
+                      await playSample(m.text, { dialect: targetDialect, slow, onUnavailable: () => { ok = false; } });
+                      return ok;
+                    }}
+                  />
                 ) : null}
                 {m.role !== 'user' && m.blocks?.map(block => (
                   <AgentBlockView key={block.id} block={block} onOpenRoute={onOpenRoute} />
@@ -574,8 +603,29 @@ function RoleplaySession({
           )}
         </View>
 
+        {busy ? (
+          <Text accessibilityLiveRegion="polite" style={styles.voiceNote}>
+            {t(turnPhase === 'sending' ? 'state.UPLOADING' : 'state.STREAMING')}
+          </Text>
+        ) : null}
+        {voice.recording || voice.uploading ? (
+          <Text accessibilityLiveRegion="polite" style={styles.voiceNote}>
+            {t(voice.recording ? 'recHint' : 'transcribing')}
+          </Text>
+        ) : null}
         {voice.note ? (
-          <Text style={styles.voiceNote}>{voice.note}</Text>
+          <View style={styles.voiceNoteWrap}>
+            <Text style={styles.voiceNote}>{voice.note}</Text>
+            {voice.errorCode === 'permission-denied' ? (
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => void Linking.openSettings().catch(() => undefined)}
+                style={({ pressed }) => [styles.retryBtn, pressed && styles.pressedSoft]}
+              >
+                <Text style={styles.retryBtnText}>{t('openSettings')}</Text>
+              </Pressable>
+            ) : null}
+          </View>
         ) : null}
 
         <View style={styles.composerRow}>
@@ -594,10 +644,13 @@ function RoleplaySession({
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={t(voice.recording ? 'stopRec' : 'speak')}
+            accessibilityState={{ disabled: busy || voice.uploading }}
+            disabled={busy || voice.uploading}
             onPress={voice.toggle}
             style={[
               styles.micBtn,
               voice.recording && styles.micBtnRecording,
+              (busy || voice.uploading) && styles.sendBtnDisabled,
             ]}
           >
             <Text style={[styles.composerBtnText, voice.recording && styles.composerBtnTextOn]}>
@@ -1263,6 +1316,9 @@ const styles = StyleSheet.create({
     padding: 12,
     borderRadius: 12,
     backgroundColor: theme.colors.dangerSoft,
+  },
+  voiceNoteWrap: {
+    gap: 6,
   },
   retryBtn: {
     alignSelf: 'flex-start',
