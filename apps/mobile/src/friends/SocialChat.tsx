@@ -16,7 +16,7 @@ import {
 } from 'react-native';
 import { GatewayRequestError, request, send } from '@vietlearning/api-client';
 import { createRealtime, createSocialRest } from '@vietlearning/api-client/social';
-import { CHAT_LIMITS, REPORT_REASONS, SocialMeSchema, MessagePageSchema, ConversationSchema, type Conversation, type Message, type ReportCreate } from '@vietlearning/contracts/api/chat-social';
+import { CHAT_LIMITS, SocialMeSchema, MessagePageSchema, ConversationSchema, type Conversation, type Message } from '@vietlearning/contracts/api/chat-social';
 import type { FriendQuest } from '@vietlearning/contracts/api/friends';
 import { authErrorMessage, session } from '../auth/session';
 import { appRealtimeDefaults } from '../update/realtime';
@@ -43,6 +43,7 @@ import {
   type QueuedMediaPayload,
 } from './ConversationParts';
 import { GroupInfoScreen } from './GroupInfoScreen';
+import { ReportForm } from './ReportForm';
 import { useInboxRealtime } from './useInboxRealtime';
 import { social, useSocialAction, type SocialProps } from './SocialRoutes';
 import { ChatAttachment } from './ChatAttachment';
@@ -401,7 +402,7 @@ function FriendPicker({ picked, setPicked, disabled }: {
       ? picked.filter(id => id !== friend.id) : [...picked, friend.id])} />)}</>;
 }
 
-type Target = { userId: string; messageId?: string };
+type Target = { type: 'message' | 'profile'; userId: string; messageId?: string; name?: string };
 type ChatProps = SocialProps & { cid: string };
 
 function mergeMessages(current: Message[], incoming: Message[]) {
@@ -1063,7 +1064,7 @@ function ConversationSession({ cid, onBack, open, owner, ownerError, retryOwner 
     setPending(current => current.filter(item => item.clientMsgId !== clientMsgId));
   };
 
-  const confirmBlock = (target: Target, targetName?: string) =>
+  const confirmBlock = (target: { userId: string }, targetName?: string) =>
     appAlert(
       t('safety.block'),
       targetName
@@ -1311,7 +1312,14 @@ function ConversationSession({ cid, onBack, open, owner, ownerError, retryOwner 
               label={t('safety.report')}
               onPress={() => {
                 setShowSafety(false);
-                setReport({ userId: conversation.peer!.id });
+                setReport({ type: 'message', userId: conversation.peer!.id, name: conversation.peer!.displayName });
+              }}
+            />
+            <DetailButton
+              label={t('safety.reportProfile')}
+              onPress={() => {
+                setShowSafety(false);
+                setReport({ type: 'profile', userId: conversation.peer!.id, name: conversation.peer!.displayName });
               }}
             />
             <DetailButton
@@ -1346,14 +1354,28 @@ function ConversationSession({ cid, onBack, open, owner, ownerError, retryOwner 
       ) : null}
 
       {report ? (
-        <View style={chatStyles.strip}>
-          <ReportPanel
-            key={report.messageId ?? report.userId}
-            cid={cid}
-            target={report}
+        <ScrollView style={[chatStyles.strip, { maxHeight: '80%' }]} keyboardShouldPersistTaps="handled">
+          <ReportForm
+            key={`${report.type}:${report.messageId ?? report.userId}`}
+            target={
+              report.type === 'profile'
+                ? {
+                    type: 'profile',
+                    reportedUserId: report.userId,
+                    conversationId: cid,
+                    name: report.name ?? conversation?.peer?.displayName ?? t('chat.title'),
+                  }
+                : {
+                    type: 'message',
+                    conversationId: cid,
+                    reportedUserId: report.userId,
+                    messageId: report.messageId,
+                    name: report.name ?? conversation?.peer?.displayName ?? t('chat.title'),
+                  }
+            }
             onClose={() => setReport(undefined)}
           />
-        </View>
+        </ScrollView>
       ) : null}
 
       {/* Danh sách tin nhắn */}
@@ -1500,7 +1522,7 @@ function ConversationSession({ cid, onBack, open, owner, ownerError, retryOwner 
                     <>
                       <Pressable
                         accessibilityRole="button"
-                        onPress={() => setReport({ userId: message.sender!.id, messageId: message.id })}
+                        onPress={() => setReport({ type: 'message', userId: message.sender!.id, messageId: message.id, name: message.sender!.displayName })}
                         style={chatStyles.metaChip}
                       >
                         <Text style={chatStyles.metaChipText}>{t('safety.report')}</Text>
@@ -1918,38 +1940,3 @@ const chatStyles = StyleSheet.create({
   disabled: { opacity: 0.5 },
   pressed: { opacity: 0.8 },
 });
-
-function ReportPanel({ cid, target, onClose }: { cid: string; target: Target; onClose(): void }) {
-  const t = socialFullMessages.useT();
-  const lang = useUiLanguage();
-  const [reason, setReason] = useState<ReportCreate['reason']>();
-  const [note, setNote] = useState('');
-  const [done, setDone] = useState(false);
-  const action = useSocialAction();
-  const reasonLabel: Record<ReportCreate['reason'], string> = {
-    spam: t('safety.reason.spam'),
-    harassment: t('safety.reason.harassment'),
-    sexual: t('safety.reason.sexual'),
-    minor_safety: t('safety.reason.minor_safety'),
-    scam: t('safety.reason.scam'),
-    other: t('safety.reason.other'),
-  };
-  return <DetailCard>
-    <DetailText title>{t('safety.report')}</DetailText>
-    {!done && <>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-        {REPORT_REASONS.map(value => <DetailButton key={value} label={reasonLabel[value]} selected={value === reason} onPress={() => setReason(value)} />)}
-      </View>
-      <DetailField accessibilityLabel={t('safety.note')} placeholder={t('safety.note')}
-        value={note} onChangeText={setNote} maxLength={CHAT_LIMITS.reportNoteMax} editable={!action.busy} />
-      <DetailButton primary label={t('safety.send')} disabled={!reason || action.busy} onPress={() => void action.run(async signal => {
-        if (!reason) return;
-        await social.report({ conversationId: cid, reportedUserId: target.userId, messageId: target.messageId, reason, note }, signal);
-        setDone(true);
-        return t('safety.sent');
-      })} />
-    </>}
-    {action.notice && <DetailText>{action.notice}</DetailText>}
-    <DetailButton label={done ? (lang === 'en' ? 'Close' : 'Đóng') : t('safety.cancel')} onPress={onClose} />
-  </DetailCard>;
-}
