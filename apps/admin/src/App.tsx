@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Button } from '@vietlearning/ui';
 import type { AdminSessionInfo } from '@vietlearning/contracts/api';
 import { useI18n } from './i18n.js';
@@ -46,6 +46,18 @@ export function App({ handle }: { handle: SessionHandle }) {
   );
 }
 
+/** Hộp thoại modal thật (lớp trên cùng), Esc không đóng được. */
+function ReauthDialog({ label, children }: { label: string; children: ReactNode }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const dialog = ref.current;
+    if (!dialog || dialog.open) return;
+    if (typeof dialog.showModal === 'function') dialog.showModal();
+    else dialog.setAttribute('open', '');
+  }, []);
+  return <dialog ref={ref} className="ops-reauth-backdrop" aria-label={label} onCancel={(event) => event.preventDefault()}>{children}</dialog>;
+}
+
 function AppInner({ handle }: { handle: SessionHandle }) {
   const { lang, t, toggle } = useI18n();
   const unsaved = useUnsaved();
@@ -56,6 +68,7 @@ function AppInner({ handle }: { handle: SessionHandle }) {
   const phaseRef = useRef(phase);
   phaseRef.current = phase;
   const [reauthOpen, setReauthOpen] = useState(false);
+  const [reauthError, setReauthError] = useState<string>();
   const [menuOpen, setMenuOpen] = useState(false);
   const [view, setView] = useState<View>('queue');
   const [releaseTarget, setReleaseTarget] = useState<string>();
@@ -99,6 +112,7 @@ function AppInner({ handle }: { handle: SessionHandle }) {
     try {
       const info = await client.session();
       const current = phaseRef.current;
+      setReauthError(undefined);
       setReauthOpen(false);
       if (current.t === 'main' && current.info.userIdShort !== info.userIdShort) {
         unsaved.clearAll();
@@ -109,8 +123,8 @@ function AppInner({ handle }: { handle: SessionHandle }) {
       }
       setPhase({ t: 'main', info });
     } catch (e) {
-      setReauthOpen(false);
-      setPhase({ t: 'bootError', message: errorText(t, e) });
+      // Giữ nguyên màn đang soạn và hộp đăng nhập; chỉ báo lỗi để thử lại.
+      setReauthError(errorText(t, e));
     }
   }, [client, t, unsaved]);
 
@@ -321,7 +335,7 @@ function AppInner({ handle }: { handle: SessionHandle }) {
           </div>
         </main>
         {reauthOpen && (
-          <div className="ops-reauth-backdrop" role="dialog" aria-modal="true" aria-label={t('loginTitle')}>
+          <ReauthDialog label={t('loginTitle')}>
             <div className="ops-case ops-reauth-dialog">
               <div className="ops-case-inner">
                 <LoginPage
@@ -330,6 +344,7 @@ function AppInner({ handle }: { handle: SessionHandle }) {
                   notice={t('noticeExpiredKeepDraft')}
                   onDone={() => void finishReauth()}
                 />
+                {reauthError && <p role="alert" className="error">{reauthError}</p>}
                 <div className="row gap content-actions">
                   <Button type="button" variant="secondary" onClick={discardAndLogin}>
                     {t('unsavedDiscardAndLogin')}
@@ -337,7 +352,7 @@ function AppInner({ handle }: { handle: SessionHandle }) {
                 </div>
               </div>
             </div>
-          </div>
+          </ReauthDialog>
         )}
       </div>
     );
