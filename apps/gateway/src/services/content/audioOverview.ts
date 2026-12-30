@@ -111,7 +111,7 @@ export async function audioCoverage(db: Db): Promise<AdminAudioCoverage> {
   }
 }
 
-export async function audioReviewQueue(db: Db, viewer: string, mayReview: boolean, offset: number): Promise<AdminAudioQueue> {
+export async function audioReviewQueue(db: Db, viewer: string, mayReview: boolean, offset: number, selfReview = false): Promise<AdminAudioQueue> {
   const t = schema.contentAudio;
   const pageSize = 20;
   const rows = await db.select({
@@ -121,7 +121,7 @@ export async function audioReviewQueue(db: Db, viewer: string, mayReview: boolea
     .orderBy(asc(t.createdAt), asc(t.id)).limit(pageSize + 1).offset(offset);
   return {
     items: rows.slice(0, pageSize).map(({ editedBy, createdAt, ...item }) => ({
-      ...item, createdAt: createdAt.toISOString(), canReview: mayReview && editedBy !== viewer,
+      ...item, createdAt: createdAt.toISOString(), canReview: mayReview && (selfReview || editedBy !== viewer),
     })),
     nextOffset: rows.length > pageSize ? offset + pageSize : null,
   };
