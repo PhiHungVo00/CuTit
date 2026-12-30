@@ -4,6 +4,8 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { conv, eligibleMe, fakeClient, ids } from '../test/fakeClient';
 import { ChatScreen } from './ConversationScreen';
 import { OpenDirectMessageScreen } from './OpenDirectMessage';
+// Gate tải màn đặt tên bằng lazy(): nạp sẵn để findBy không hết 1 giây vì lần biên dịch đầu.
+import '../privacy/HandleSetup';
 
 const friendshipId = '44444444-4444-4444-8444-444444444444';
 const conversation = conv({ id: ids.c1, peer: { id: ids.u2, displayName: 'Lan' } });
@@ -39,7 +41,7 @@ it('mở cuộc trò chuyện theo id quan hệ bạn bè, rồi có thể mở 
 it('giữ điều kiện có tên bạn bè trước khi gọi API tạo cuộc trò chuyện', async () => {
   const createDm = vi.fn();
   show(fakeClient({ me: async () => ({ ...eligibleMe, ineligible: 'no_handle', handle: null }), createDm }));
-  expect(await screen.findByLabelText('Tên bạn (handle)')).toBeTruthy();
+  expect(await screen.findByLabelText('@tên để tìm kiếm')).toBeTruthy();
   expect(createDm).not.toHaveBeenCalled();
 });
 

@@ -6,7 +6,7 @@ import { WELCOME_SEEN_STATE } from './welcome-state';
 const path = '/ho-so/ten-hien-thi';
 const field = 'Tên hiển thị cho bạn bè';
 
-test('Hồ sơ đặt tên mới và đổi tên; Bạn bè chỉ đọc, vẫn dùng được khi tắt chat', async ({ browser, baseURL }, info) => {
+test('Bạn bè đặt cả hai tên trên một màn; Hồ sơ đổi tên hiển thị', async ({ browser, baseURL }, info) => {
   test.skip(info.project.name !== 'pixel-7', 'ca này tự đo 320 và desktop');
   test.setTimeout(75_000);
   const handle = 'ten.' + randomBytes(5).toString('hex');
@@ -20,22 +20,25 @@ test('Hồ sơ đặt tên mới và đổi tên; Bạn bè chỉ đọc, vẫn 
     const main = page.locator('main');
     await page.goto('/ban-be');
     await expect(main.getByRole('button', { name: 'Đổi tên', exact: true })).toHaveCount(0);
-    const link = main.getByRole('link', { name: 'Mở Hồ sơ để đặt tên' });
-    await expect(link).toHaveAttribute('href', path);
+    const link = main.getByRole('link', { name: 'Đặt tên để kết bạn' });
+    await expect(link).toHaveAttribute('href', '/ban-be/tim');
     await link.click();
-    await expect(page).toHaveURL(/\/ho-so\/ten-hien-thi$/);
-    await expect(page.locator('.tabbar a[aria-current=page]')).toHaveAttribute('href', '/ho-so');
-    const input = main.getByLabel(field);
-    await expect(input).toHaveValue('');
-    await input.fill('ten@example.net');
+    await expect(page).toHaveURL(/\/ban-be\/tim$/);
+    const setupName = main.getByLabel('Tên bạn bè nhìn thấy');
+    const setupHandle = main.getByLabel('@tên để tìm kiếm');
+    await expect(setupName).toHaveValue('');
+    await expect(setupHandle).toHaveValue(handle);
+    await setupName.fill('ten@example.net');
     await main.getByRole('button', { name: 'Lưu tên' }).click();
     await expect(main.getByRole('alert')).toContainText('Tên chưa hợp lệ');
-    await expect(input).toHaveAttribute('aria-invalid', 'true');
-    await input.fill('   Tít An   ');
+    await expect(setupName).toHaveAttribute('aria-invalid', 'true');
+    await setupName.fill('   Tít An   ');
     await main.getByRole('button', { name: 'Lưu tên' }).click();
+    await expect(main.getByRole('heading', { name: 'Thêm bạn', exact: true, level: 1 })).toBeVisible();
+    await main.getByRole('button', { name: 'Quay lại' }).click();
     await expect(page).toHaveURL(/\/ban-be$/);
     await expect(main.getByRole('button', { name: 'Gửi link mời' })).toBeVisible();
-    await expect(main.getByRole('link', { name: 'Mở Hồ sơ để đặt tên' })).toHaveCount(0);
+    await expect(link).toHaveCount(0);
     await expect(main.getByRole('link', { name: 'Thêm bạn' })).toBeVisible();
 
     await page.setViewportSize({ width: 1280, height: 850 });
@@ -44,6 +47,7 @@ test('Hồ sơ đặt tên mới và đổi tên; Bạn bè chỉ đọc, vẫn 
     await main.getByText('Sửa hồ sơ', { exact: true }).click();
     await expect(rename).toHaveAttribute('href', path);
     await rename.click();
+    const input = main.getByLabel(field);
     await expect(input).toHaveValue('Tít An');
     await input.fill('Không lưu');
     await main.getByRole('link', { name: 'Quay lại', exact: true }).click();
@@ -60,12 +64,12 @@ test('Hồ sơ đặt tên mới và đổi tên; Bạn bè chỉ đọc, vẫn 
   } finally { await context.close(); }
 });
 
-test('người mới ở Tin nhắn được chỉ đến đúng Hồ sơ để đặt tên; @handle tách riêng', async ({ browser, baseURL }, info) => {
+test('người mới ở Tin nhắn đặt cả hai tên tại chỗ', async ({ browser, baseURL }, info) => {
   test.skip(info.project.name !== 'pixel-7', 'luồng thiết lập chat thử một lần');
   test.skip(process.env.VITE_CHAT_ENABLED !== 'true', 'ca này chỉ dùng khi bản test bật chat');
   test.setTimeout(60_000);
   const handle = 'ten.' + randomBytes(5).toString('hex');
-  const { accessToken } = await socialRequest<{ accessToken: string }>('/v1/auth/register', 'POST', undefined, {
+  await socialRequest('/v1/auth/register', 'POST', undefined, {
     username: handle, password: 'mat-khau-e2e-9x'
   });
   const context = await browser.newContext({ baseURL, storageState: WELCOME_SEEN_STATE, locale: 'vi-VN' });
@@ -73,17 +77,8 @@ test('người mới ở Tin nhắn được chỉ đến đúng Hồ sơ để 
     const page = await context.newPage();
     await signInSocialLearner(page, handle);
     await page.goto('/tin-nhan');
-    const editHandle = page.locator('#handle');
-    await editHandle.fill(handle);
-    await page.locator('main').getByRole('button', { name: 'Lưu tên' }).click();
-    await expect(page.getByRole('alert').filter({ hasText: 'Hãy đặt tên hiển thị trong Hồ sơ trước.' })).toBeVisible();
-    await page.getByRole('link', { name: 'Mở Hồ sơ để đặt tên' }).click();
-    await expect(page).toHaveURL(/\/ho-so\/ten-hien-thi$/);
-    await page.getByLabel(field).fill('Bạn Mới');
-    await page.locator('main').getByRole('button', { name: 'Lưu tên' }).click();
-    await expect(page).toHaveURL(/\/tin-nhan$/);
-    await expect(editHandle).toBeVisible();
-    await editHandle.fill(handle);
+    await expect(page.getByLabel('@tên để tìm kiếm')).toHaveValue(handle);
+    await page.getByLabel('Tên bạn bè nhìn thấy').fill('Bạn Mới');
     await page.locator('main').getByRole('button', { name: 'Lưu tên' }).click();
     await expect(page.locator('main').getByRole('heading', { name: 'Tin nhắn', exact: true, level: 1 })).toBeVisible();
   } finally { await context.close(); }
