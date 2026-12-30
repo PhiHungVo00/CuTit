@@ -5,7 +5,7 @@ import { CU_CAST } from '@vietlearning/ui/cu';
 import { useT } from '../i18n';
 import { HistoryIcon, VideoIcon } from './icons';
 
-export function useTutorCall(ensureConsent: (cap: 'voice' | 'camera') => Promise<boolean>) {
+function useTutorCall(ensureConsent: (cap: 'voice' | 'camera') => Promise<boolean>) {
   const navigate = useNavigate();
   return async (video: 0 | 1) => {
     if (await ensureConsent(video ? 'camera' : 'voice')) navigate(`/goi-thoai?video=${video}`);

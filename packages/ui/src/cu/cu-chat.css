@@ -9,28 +9,22 @@
 .chat-strip .cast{width:40px;height:40px}
 .chat-who{flex:1;min-width:0}
 .chat-who>*{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.chat-strip .name,.chat-sample strong{font:800 18px/1.15 var(--display)}
+.chat-strip .name{font:800 18px/1.15 var(--display)}
 .chat-strip p{margin-top:1px;font-size:12px;line-height:1.25;color:var(--muted)}
 .chat-strip p.low,.chat-bar p.warn{color:var(--rust);font-weight:800}
 .chat-tools{flex:none;display:flex;gap:6px}
-:is(.chat-btn,.chat-chip,.chat-sample){--b:var(--book-rim);border:1px solid var(--b);border-bottom-width:2px;background:var(--card);color:var(--ink);box-shadow:0 3px 0 var(--b);transition:transform var(--fast),box-shadow var(--fast)}
-:is(.chat-btn,.chat-chip,.chat-sample):active:not(:disabled){transform:translateY(2px);box-shadow:0 1px 0 var(--b)}
+:is(.chat-btn,.chat-chip){--b:var(--book-rim);border:1px solid var(--b);border-bottom-width:2px;background:var(--card);color:var(--ink);box-shadow:0 3px 0 var(--b);transition:transform var(--fast),box-shadow var(--fast)}
+:is(.chat-btn,.chat-chip):active:not(:disabled){transform:translateY(2px);box-shadow:0 1px 0 var(--b)}
 :is(.chat-btn,.chat-chip):disabled{opacity:.45;box-shadow:none}
 .chat-btn{display:grid;place-items:center;flex:none;width:44px;height:44px;border-radius:50%}
 .chat-btn.go{--b:var(--shadow);background:var(--btn);border-color:var(--btn);color:var(--btnt)}
 .chat-btn.go:disabled{background:var(--line);border-color:var(--line);color:var(--muted);opacity:1}
-.chat-btn.plus svg,.chat-sample>svg:last-child{transition:transform var(--base)}
+.chat-btn.plus svg{transition:transform var(--base)}
 .chat-btn.plus[aria-expanded=true]{background:var(--moss)}
 .chat-btn.plus[aria-expanded=true] svg{transform:rotate(45deg)}
 .chat-btn[aria-pressed=true]{--b:var(--rust);background:var(--error);color:var(--rust);box-shadow:0 1px 0 var(--b);transform:translateY(2px)}
 .chat-log{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;gap:12px;padding:12px}
-.chat-sample{flex:none;display:flex;align-items:center;gap:10px;width:100%;padding:9px 12px;border-radius:16px;background:var(--zone-story);text-align:left}
-.chat-sample>svg:first-child{width:28px;height:28px}
-.chat-sample>svg:last-child{width:18px;height:18px}
-.chat-sample>svg.open{transform:rotate(90deg)}
-.chat-sample span{flex:1;min-width:0}
-.chat-sample strong{display:block}
-:is(.chat-sample,.chat-hello-card,.chat-bub) small,.chat-pick{display:block;font-size:10px;font-weight:800;letter-spacing:.09em;text-transform:uppercase;color:var(--green)}
+:is(.chat-hello-card,.chat-bub) small,.chat-pick{display:block;font-size:10px;font-weight:800;letter-spacing:.09em;text-transform:uppercase;color:var(--green)}
 .chat-hello-card,.chat-bub{border:1px solid var(--line);border-radius:18px 18px 18px 6px}
 .chat-hello-card{flex:none;display:flex;align-items:center;gap:10px;padding:8px 12px 8px 8px}
 .chat-hello-card .cast{width:60px;height:68px;border-radius:14px;background:var(--zone-story)}
@@ -47,10 +41,8 @@
 .chat-fail span{min-width:0}
 .chat-dock{flex:none;position:relative;padding:8px 8px 10px;border-top:1px solid var(--line);background:var(--card)}
 .chat-chips{flex:none;display:flex;flex-wrap:wrap;gap:8px}
-.chat-actions{display:grid;grid-template-columns:repeat(auto-fit,minmax(128px,1fr));gap:8px}
 :is(.chat-chip,.chat-menu-item){display:flex;align-items:center;gap:8px;font-size:14px;line-height:1.2;font-weight:700;text-align:left;text-decoration:none}
 .chat-chip{flex:0 1 auto;min-width:0;max-width:100%;min-height:44px;padding:6px 12px;border-radius:16px;white-space:normal;overflow-wrap:anywhere}
-.chat-actions .chat-chip{min-height:48px;padding:8px 10px;font-weight:800}
 .chat-bar{gap:6px}
 .chat-bar form{display:flex;align-items:center;gap:6px}
 .chat-bar input{flex:1;min-width:0;min-height:44px;padding:0 14px;border:1px solid var(--line);border-radius:22px;background:var(--paper);font-size:16px}
@@ -61,7 +53,6 @@
 .chat-menu-item{width:100%;min-height:48px;gap:12px;padding:0 12px;border:0;border-radius:12px;background:0 0;color:var(--ink)}
 .chat-menu-item:hover:not(:disabled){background:var(--moss)}
 .chat-menu-item:disabled{opacity:.4}
-.chat-menu-item[aria-pressed=true]{color:var(--green)}
 :is(.chat-menu-item,.chat-chip):focus-visible{outline:2px solid var(--focus);outline-offset:-2px}
 .chat-aside{display:none}
 @media(max-width:380px){.chat-strip{padding:6px 4px 9px 8px;gap:6px}.chat-strip .cast{width:34px;height:34px}.chat-strip .name{font-size:16px}.chat-tools,.chat-bar form{gap:4px}}
