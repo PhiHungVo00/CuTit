@@ -17,19 +17,22 @@ const SEARCH_MIN = 2;
 const SEARCH_MAX = 40;
 const SEARCH_DELAY_MS = 300;
 
-/** 'https://…/moi/ABCD2345' | 'abcd-2345' => mã mời; còn lại là tên bạn bè (tên không bao giờ có gạch ngang hay '/') */
+const asCode = (s: string) => s.replace(/[\s-]/g, '').toUpperCase();
+/** Chắc chắn là mã mời: link '/moi/…' hoặc 'abcd-2345' */
 function readCode(typed: string): string | null {
   const s = typed.trim();
-  const code = /\/moi\/([a-z0-9-]+)/i.exec(s)?.[1] ?? (/^[a-z0-9]{4}[-\s][a-z0-9]{4}$/i.test(s) ? s : null);
-  return code && code.replace(/[\s-]/g, '').toUpperCase();
+  const code = /\/moi\/([a-z0-9-]+)/i.exec(s)?.[1] ?? (/^[a-z0-9]{4}-[a-z0-9]{4}$/i.test(s) ? s : null);
+  return code && asCode(code);
 }
+/** 'abcd 2345' có thể là mã mà cũng có thể là tên ("Minh Tuan"): vẫn tìm tên, không thấy ai mới mời dùng làm mã */
+const spacedCode = (typed: string) => (/^[a-z0-9]{4}\s[a-z0-9]{4}$/i.test(typed.trim()) ? asCode(typed.trim()) : null);
 
 function Find({ client, me }: { client: SocialClient; me: SocialMe }) {
   const t = useT();
   const tf = useFriendT();
   const [value, setValue] = useState('');
   const [searchOff, setSearchOff] = useState(false);
-  const [found, setFound] = useState<{ q: string; results: FriendSearchResult[] } | null>(null);
+  const [found, setFound] = useState<{ q: string; results: FriendSearchResult[] | null } | null>(null);
   const seqRef = useRef(0);
   const [busy, setBusy] = useState<'find' | 'link' | null>(null);
   const [msg, setMsg] = useState<{ tone: 'info' | 'error'; text: string } | null>(null);
@@ -39,8 +42,11 @@ function Find({ client, me }: { client: SocialClient; me: SocialMe }) {
   const code = readCode(value);
   const trimmed = value.trim();
   const canSearch = !searchOff && !code && trimmed.length >= SEARCH_MIN && trimmed.length <= SEARCH_MAX;
-  const showSubmit = code !== null || searchOff;
-  const showResults = canSearch && found !== null && found.q === trimmed;
+  const current = canSearch && found !== null && found.q === trimmed ? found : null;
+  const results = current?.results;
+  // Nút gửi: mã/link; gõ '@tên'; hoặc tìm không ra ai (hay tìm lỗi) mà chữ gõ có thể là @tên hay mã
+  const sendable = spacedCode(value) !== null || isValidHandle(normalizeHandle(value));
+  const showSubmit = code !== null || searchOff || (sendable && (trimmed.startsWith('@') || (current !== null && !results?.length)));
 
   useEffect(() => {
     const mySeq = ++seqRef.current;
@@ -57,8 +63,9 @@ function Find({ client, me }: { client: SocialClient; me: SocialMe }) {
         (e) => {
           if (stop.signal.aborted || mySeq !== seqRef.current) return;
           if (e instanceof Error && e.name === 'AbortError') return;
-          setFound(null);
-          setSearchOff(true);
+          // Chỉ tắt hẳn khi chủ app tắt hoặc Gateway cũ chưa có; mất mạng hay quá lượt thì lần gõ sau thử lại
+          if (errCode(e) === 'search_disabled' || errCode(e) === 'chat_disabled' || (e as { status?: number }).status === 404) setSearchOff(true);
+          setFound({ q: trimmed, results: null });
         }
       );
     }, SEARCH_DELAY_MS);
@@ -74,7 +81,7 @@ function Find({ client, me }: { client: SocialClient; me: SocialMe }) {
     return tf('invite.ok', { name: friend.displayName });
   };
   const add = async (): Promise<string> => {
-    const code = readCode(value);
+    const code = readCode(value) ?? spacedCode(value);
     if (code) return joinByCode(code);
     const handle = normalizeHandle(value);
     try {
@@ -88,7 +95,7 @@ function Find({ client, me }: { client: SocialClient; me: SocialMe }) {
     }
   };
   const submit = async () => {
-    if (!readCode(value) && !isValidHandle(normalizeHandle(value))) return setMsg({ tone: 'error', text: tf('find.badHandle') });
+    if (!readCode(value) && !spacedCode(value) && !isValidHandle(normalizeHandle(value))) return setMsg({ tone: 'error', text: tf('find.badHandle') });
     setBusy('find');
     setMsg(null);
     try {
@@ -162,9 +169,9 @@ function Find({ client, me }: { client: SocialClient; me: SocialMe }) {
             </button>
           )}
         </form>
-        {showResults && (
+        {results && (
           <Suspense fallback={null}>
-            <SearchResults client={client} query={found.q} results={found.results} chat={me.chatAvailable !== false} />
+            <SearchResults client={client} query={trimmed} results={results} chat={me.chatAvailable !== false} />
           </Suspense>
         )}
         <button type="button" className="quiet block" aria-describedby="friend-link-hint" disabled={busy !== null} onClick={() => void sendLink()}>

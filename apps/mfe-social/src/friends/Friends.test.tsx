@@ -106,7 +106,7 @@ describe('Tìm bạn bằng handle', () => {
     expect(await screen.findByText(`Tên bạn bè của bạn: ${eligibleMe.handle}`)).toBeTruthy();
   });
 
-  it.each([['ABCD-2345'], ['abcd 2345'], ['https://app.becutit.me/moi/ABCD2345']])('một ô nhận cả mã mời: %s ⇒ không tự nhận, bấm mới kết bạn', async (typed) => {
+  it.each([['ABCD-2345'], ['https://app.becutit.me/moi/ABCD2345']])('một ô nhận cả mã mời: %s ⇒ không tự nhận, bấm mới kết bạn', async (typed) => {
     const accept = vi.fn(async () => ({ friend: { displayName: 'Minh' } }));
     const create = vi.fn();
     const searchPeople = vi.fn();
@@ -118,6 +118,17 @@ describe('Tìm bạn bằng handle', () => {
     expect((await screen.findByRole('status')).textContent).toBe('Đã kết bạn với Minh!');
     expect(accept).toHaveBeenCalledWith('ABCD2345');
     expect(create).not.toHaveBeenCalled();
+  });
+
+  it.each([['abcd 2345'], ['ABCD2345']])('%s có thể là tên hay mã: tìm tên trước, không thấy ai mới hiện nút', async (typed) => {
+    const accept = vi.fn(async () => ({ friend: { displayName: 'Minh' } }));
+    const searchPeople = vi.fn(async () => ({ results: [] }));
+    find({ acceptInvite: accept, searchPeople, createFriendRequest: async () => Promise.reject({ status: 404, code: 'handle_not_found' }) });
+    fireEvent.change(await screen.findByLabelText('Tìm bạn'), { target: { value: typed } });
+    fireEvent.click(await screen.findByRole('button', { name: 'Kết bạn' }));
+    expect((await screen.findByRole('status')).textContent).toBe('Đã kết bạn với Minh!');
+    expect(searchPeople).toHaveBeenCalled();
+    expect(accept).toHaveBeenCalledWith('ABCD2345');
   });
 
   it('mã gõ liền trông như một tên: tìm tên trước, không có ai thì thử như mã; cả hai đều sai vẫn một câu trung tính', async () => {
