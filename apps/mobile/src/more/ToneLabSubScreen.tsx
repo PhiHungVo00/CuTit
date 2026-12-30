@@ -20,6 +20,7 @@ import {
 import { ContourChart } from '../lesson/ContourChart';
 import { SpeakerIcon } from '../lesson/LessonIcons';
 import { usePcmRecorder } from '../record/usePcmRecorder';
+import { useRecordLevel } from '../record/useRecordLevel';
 import { analyzeRecording } from '../record/analyzeRecording';
 import { toneVerdict } from '../../../../packages/audio-dsp/src/pitch/passing';
 import { recordLearningAttempt } from '../lesson/learningStore';
@@ -48,6 +49,7 @@ export function ToneLabSubScreen({ onBack }: SubRouteProps) {
   const [analyzing, setAnalyzing] = useState(false);
   const [captureTone, setCaptureTone] = useState<ToneId>('sac');
   const recording = state === 'recording';
+  const level = useRecordLevel(recording);
   const tone = getToneReference(target);
   const toneName = lang === 'en' ? tone.nameEn : tone.name;
   const toneMark = lang === 'en' ? tone.markEn : tone.mark;
@@ -220,6 +222,20 @@ export function ToneLabSubScreen({ onBack }: SubRouteProps) {
           <Text style={styles.micBtnText}>
             {t(recording ? 'stopShort' : 'recShort')}
           </Text>
+          {recording ? (
+            <View
+              testID="tone-lab-mic-ring"
+              pointerEvents="none"
+              accessible={false}
+              style={[
+                styles.micRing,
+                {
+                  transform: [{ scale: 1 + level * 0.35 }],
+                  opacity: 0.35 + level * 0.5,
+                },
+              ]}
+            />
+          ) : null}
         </Pressable>
 
         <Text accessibilityLiveRegion="polite" style={styles.statusText}>
@@ -453,6 +469,16 @@ const styles = StyleSheet.create({
   micBtnRecording: {
     backgroundColor: theme.colors.danger,
     boxShadow: `0 3px 0 ${theme.colors.dangerInk}`,
+  },
+  micRing: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    borderRadius: 38,
+    borderWidth: 3,
+    borderColor: theme.colors.danger,
   },
   micBtnText: {
     fontFamily: theme.fonts.display,
