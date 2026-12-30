@@ -6,8 +6,10 @@ import { runtimeSettingsEn, runtimeSettingsVi } from './settings/runtimeMessages
  * gắn với dữ liệu người học). Kiểu an toàn: bản `en` phải có đúng các khóa của `vi`.
  */
 import { createContext, useContext, useMemo, useState, type ReactNode } from 'react';
+import { moderationMessages } from './moderationMessages.js';
 
 const vi = {
+  ...moderationMessages.vi,
   ...runtimeSettingsVi,
   ...appVersionRnVi,
   ...appClientsVi,
@@ -949,6 +951,7 @@ const en: Record<Key, string> = {
   ...runtimeSettingsEn,
   ...appVersionRnEn,
   ...appClientsEn,
+  ...moderationMessages.en,
   navGroupLearning: "Learning content",
   navGroupEvents: "Events",
   navGroupOperations: "Operations",

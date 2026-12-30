@@ -10,7 +10,7 @@ const sample: AdminStats = {
   placement: { started: 42, completed: 12, levels: [1, 0, 0, 10, 0, 0], unknownLevel: 1 },
   diligence: { invited: 2, accepted: 3, completedRuns: 4 },
   challenges: { rounds: 8, completed: 4, expired: 3 },
-  events: { registrations: 12, completed: 6 },
+  events: { registrations: 12, completed: 6, byState: { draft: 3, pending: 0, approved: 1, scheduled: 2, live: 4, finalized: 5, cancelled: 6 } },
   turn: { month: '2026-12', relaySeconds: 203, estimatedGb: 0.002, budgetGb: 8 },
   storage: {
     chat: { usedBytes: 1024 ** 2, limitBytes: 2 * 1024 ** 2 },
@@ -47,9 +47,13 @@ it('hiển thị nhóm số liệu, cảnh báo, số đo thiếu và đổi ng�
   expect(screen.getByText('Chưa đo được / 1 MiB')).toBeTruthy();
   expect(screen.getByText('85% đã dùng (mốc 80%)')).toBeTruthy();
   expect(screen.getByRole('region', { name: 'Phiên đăng nhập còn hiệu lực' })).toBeTruthy();
+  const events = within(screen.getByRole('region', { name: 'Sự kiện nhóm theo trạng thái' }));
+  expect(events.getByText('Đang diễn ra').nextElementSibling?.textContent).toBe('4');
+  expect(events.getByText('Chờ duyệt').nextElementSibling?.textContent).toBe('0');
   expect(within(screen.getByRole('region', { name: 'Nguồn từ thách đấu' })).getByText('12')).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'đổi' }));
   expect(await screen.findByRole('heading', { name: 'Feature statistics' })).toBeTruthy();
+  expect(screen.getByRole('region', { name: 'Group events by status' })).toBeTruthy();
   expect(screen.getByText('Unavailable / 1 MiB')).toBeTruthy();
   expect(stats).toHaveBeenCalledOnce();
   rerender(view(stats, 1));
