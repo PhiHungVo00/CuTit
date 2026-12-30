@@ -122,4 +122,8 @@ Bản thử đang đặt `LLM_CHAIN=gemini`, tức là không có nguồn dự p
 | `groq:qwen/qwen3.8-27b` | 0,5–0,8 s | 4/4 trả lời, khoảng 900 token mỗi lượt |
 | `groq:openai/gpt-oss-120b` | 1,0–1,4 s | 4/4 trả lời, khoảng 1.500 token mỗi lượt |
 
-Cách sửa đề xuất, chỉ đổi cấu hình: `LLM_CHAIN=gemini,groq:qwen/qwen3.8-27b`. Gemini vẫn đứng đầu (6 giây), Groq nhận phần còn lại (3 giây). Groq đã có trong chính sách quyền riêng tư và lời xin đồng ý ("Groq khi Google bận"). Trần 8.000 token/phút của gói miễn phí cho khoảng 8 lượt dự phòng mỗi phút.
+Cách sửa đề xuất, chỉ đổi cấu hình: `LLM_CHAIN=gemini,groq:qwen/qwen3.8-27b`. Gemini vẫn đứng đầu (6 giây), Groq nhận phần còn lại (3 giây). Groq đã có trong chính sách quyền riêng tư và lời xin đồng ý ("Groq khi Google bận"). Trần 8.000 token/phút của gói miễn phí: tối đa khoảng 8 lượt dự phòng mỗi phút khi lịch sử trống, thực tế chỉ vài lượt vì prompt có lịch sử dài hơn.
+
+Hai điểm đi kèm:
+- **Ảnh:** `VISION_CHAIN=gemini` cũng chỉ một nguồn. Đề xuất `VISION_CHAIN=gemini,groq:qwen/qwen3.8-27b`; đã thử ép Gemini lỗi, Groq đọc đúng ảnh mẫu sau 1,5 s (khoảng 2.200 token).
+- **Nhập bài bằng AI (quản trị)** dùng chung `LLM_CHAIN`: khi có nguồn thứ hai, lượt sửa đầu ra sai định dạng chuyển sang Groq thay vì hỏi lại Gemini, đoạn tài liệu lớn có thể vượt trần token của Groq. Muốn tách chuỗi riêng thì làm sau PR #553.
