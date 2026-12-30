@@ -353,6 +353,11 @@ test('chỉ owner đặt lại tên bạn bè, ghi đúng một nhật ký và c
     assert.deepEqual(await chatEligibility(d, u.userId, ctx.clock()), { ok: false, reason: 'no_handle' });
     assert.equal((await send(ctx, url, owner)).statusCode, 200);
     assert.equal((await send(ctx, `/admin/v1/users/${crypto.randomUUID()}/handle/reset`, owner)).statusCode, 404);
+    const reuse = await setHandle('tenvicu');
+    assert.equal(reuse.statusCode, 409, reuse.body);
+    assert.equal(reuse.json().error, 'handle_taken');
+    const [reserved] = await d.select().from(s.reservedUsernames).where(eq(s.reservedUsernames.username, 'tenvicu'));
+    assert.ok(reserved && reserved.until > ctx.clock());
     assert.equal((await setHandle('tenmoi')).statusCode, 200);
     const logs = await d.select().from(s.adminAuditLog).where(eq(s.adminAuditLog.action, 'user.handle_reset'));
     assert.deepEqual(logs.map((log) => log.targetId), [u.userId]);

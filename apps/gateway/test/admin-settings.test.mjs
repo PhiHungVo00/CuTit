@@ -652,7 +652,7 @@ test('owner settings affect each learner feature and quota at runtime', { timeou
   });
 });
 
-test('ba tuyến dùng hạn mức được cập nhật trong lúc Gateway chạy', async () => {
+test('các tuyến dùng hạn mức được cập nhật trong lúc Gateway chạy', async () => {
   const ctx = await makeAdminApp({ CHAT_ENABLED: 'true', DILIGENCE_ENABLED: 'true' }, {
     chatEligibility: async () => ({ ok: true })
   });
@@ -661,20 +661,23 @@ test('ba tuyến dùng hạn mức được cập nhật trong lúc Gateway ch�
     const { accessToken: owner } = await enrollFully(ctx, 'chu.app');
     const learner = await registerUser(ctx, 'ban.hoc');
     const routes = [
-      ['/v1/chat/attachments', 415],
-      ['/v1/diligence/choice', 400],
-      ['/v1/diligence/xp/choice', 400]
+      ['POST', '/v1/chat/attachments', 415],
+      ['GET', '/v1/push/preferences', 200],
+      ['GET', '/v1/chat/warnings', 200],
+      ['POST', '/v1/chat/push-capability', 503],
+      ['POST', '/v1/diligence/choice', 400],
+      ['POST', '/v1/diligence/xp/choice', 400]
     ];
-    const request = (url) => ctx.app.inject({
-      method: 'POST', url, headers: bearer(learner.appAccessToken), payload: {}
+    const request = (method, url) => ctx.app.inject({
+      method, url, headers: bearer(learner.appAccessToken), ...(method === 'POST' ? { payload: {} } : {})
     });
-    for (const [url, status] of routes) assert.equal((await request(url)).statusCode, status, url);
+    for (const [method, url, status] of routes) assert.equal((await request(method, url)).statusCode, status, `${method} ${url}`);
     const updated = await ctx.app.inject({
       method: 'PUT', url: '/admin/v1/settings', headers: bearer(owner),
       payload: { CHAT_RATE_LIMIT_PER_MINUTE: 1, FRIEND_INVITE_RATE_LIMIT_PER_MINUTE: 1 }
     });
     assert.equal(updated.statusCode, 200, updated.body);
-    for (const [url] of routes) assert.equal((await request(url)).statusCode, 429, url);
+    for (const [method, url] of routes) assert.equal((await request(method, url)).statusCode, 429, `${method} ${url}`);
   } finally {
     await ctx.close();
   }
