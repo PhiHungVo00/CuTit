@@ -25,7 +25,7 @@
 
 | Nhóm Play | Loại Play | Thu thập? | Chia sẻ? | Xử lý tạm thời? | Bắt buộc/Tùy chọn | Mục đích (theo danh mục Play) | Ghi chú |
 |---|---|---|---|---|---|---|---|
-| Personal info | **Name** | Có | Không | Không | Tùy chọn | App functionality | Tên hiển thị tự đặt cho Bạn học (Play coi biệt danh là “Name”); chỉ bạn đã kết bạn thấy |
+| Personal info | **Name** | Có | Không | Không | Tùy chọn | App functionality | Tên hiển thị tự đặt cho Bạn học (Play coi biệt danh là “Name”); bạn đã kết bạn, người mình gửi lời mời và (khi bật “Gợi ý mình cho người khác”) bạn của bạn bè, người cùng nhóm học thấy, kèm ảnh đại diện và tên bạn chung |
 | Personal info | **User IDs** | Có | Không | Không | Bắt buộc | App functionality, Account management | UUID ngẫu nhiên của tài khoản khách; không email/SĐT |
 | Personal info | Email, Phone, Address, … | Không | — | — | — | — | |
 | Location | Approximate / Precise | Không | — | — | — | — | IP chỉ dùng cho giới hạn tần suất, không suy ra vị trí |
