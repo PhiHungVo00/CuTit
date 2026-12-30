@@ -5,10 +5,6 @@ import { errCode } from '../client/errors';
 import { useT } from '../i18n';
 import { ScreenFrame, card, input, primaryBtn } from '../ui';
 
-const stripAt = (s: string) => s.trim().replace(/^@/, '');
-export const normalizeHandle = (s: string) => stripAt(s).toLowerCase();
-export const isValidHandle = (h: string) => HandleSchema.safeParse(h).success;
-
 export function HandleSetup({ client, suggested, needsHandle, needsDisplayName, onDone, back }: {
   client: SocialClient;
   suggested: string | null;
@@ -28,7 +24,7 @@ export function HandleSetup({ client, suggested, needsHandle, needsDisplayName, 
   const save = async () => {
     if (busy) return;
     const displayName = askName ? DisplayNameSchema.safeParse(name) : null;
-    const handle = needsHandle ? HandleSchema.safeParse(stripAt(value)) : null;
+    const handle = needsHandle ? HandleSchema.safeParse(value.trim().replace(/^@/, '')) : null;
     setNameErr(displayName?.success === false ? 'badName' : null);
     setHandleErr(handle?.success === false ? 'bad' : null);
     if (displayName?.success === false || handle?.success === false) return;

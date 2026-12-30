@@ -1,10 +1,12 @@
-import { useEffect, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, type ReactNode } from 'react';
 import { EmptyState } from '@vietlearning/ui';
 import type { SocialClient, SocialMe } from '../client/types';
 import { useT } from '../i18n';
 import { useLoad } from '../state/useSocial';
 import { ScreenFrame, ctaLink, secondaryBtn, primaryBtn } from '../ui';
-import { HandleSetup } from './HandleSetup';
+
+// Chỉ người chưa đặt tên mới cần màn này: nạp lười để không tính vào gói mở Tin nhắn.
+const HandleSetup = lazy(() => import('./HandleSetup').then((m) => ({ default: m.HandleSetup })));
 
 type Bad = { status: 'loading' } | { status: 'error'; offline: boolean; unavailable: boolean };
 
@@ -64,7 +66,11 @@ export function Gate({ client, title, children, friendsOnly, back = '/ho-so' }: 
   if (!friendsOnly && d.chatAvailable === false)
     return <StatusScreen title={title} state={{ status: 'error', offline: false, unavailable: true }} onRetry={me.reload} back="/ban-be" />;
   if (reason === 'no_handle' || needsDisplayName)
-    return <HandleSetup client={client} back={back} suggested={d.suggestedHandle} needsHandle={reason === 'no_handle'} needsDisplayName={needsDisplayName} onDone={me.reload} />;
+    return (
+      <Suspense fallback={<StatusScreen title={title} state={{ status: 'loading' }} onRetry={me.reload} back={back} />}>
+        <HandleSetup client={client} back={back} suggested={d.suggestedHandle} needsHandle={reason === 'no_handle'} needsDisplayName={needsDisplayName} onDone={me.reload} />
+      </Suspense>
+    );
   switch (reason) {
     case 'guest':
       return (
