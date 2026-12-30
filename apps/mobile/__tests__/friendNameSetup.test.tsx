@@ -77,6 +77,10 @@ jest.mock('../src/friends/FriendDiscovery', () => ({
   FriendDiscovery: 'FriendDiscovery',
   SuggestMeSwitch: 'SuggestMeSwitch',
 }));
+jest.mock('../src/friends/FriendSearch', () => ({
+  SearchResults: 'SearchResults',
+  FindableByNameSwitch: 'FindableByNameSwitch',
+}));
 jest.mock('../src/friends/SocialChat', () => ({
   ConversationPage: 'ConversationPage',
   InboxPage: 'InboxPage',
