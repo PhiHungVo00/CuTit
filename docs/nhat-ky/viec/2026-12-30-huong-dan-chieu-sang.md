@@ -22,3 +22,11 @@ Ngày 30/12/2026 · Phiên Codex · Issue #599 · Nhánh `claude/project-thread-
 - Rà tĩnh các đích, route và cấu trúc nội dung. Cả hai ngôn ngữ có cùng số khóa, 54 mục tra cứu gốc có nhiều dòng.
 - Chưa chạy build, unit test, kiểm tra ranh giới, size-limit, Playwright hay chụp PNG theo chế độ chỉ đọc/sửa. Cần đo gói đầu, chunk hướng dẫn và các nhóm màn sau khi build.
 - Ca chụp dùng `CUTIT_TOUR_SHOTS=1` và spec `page-tour-shots.spec.ts` trên project `pixel-7`. Spec lưu từng bước có mặt ở trạng thái thử vào `docs/anh-duyet/2026-12-30/chieu-sang/`, cùng ba tour desktop 1280 px.
+
+## Bổ sung lối vào trên màn Học
+
+- `Home.tsx`, `global.css` và từ điển shell thêm liên kết tròn `?` 44 × 44 px, có nhãn Việt–Anh và mở `/huong-dan`. Hàng tiêu đề chừa ô riêng cho vòng mục tiêu trong `#path-head-slot` ngay từ lần vẽ đầu.
+- `LearnerSpotlight.tsx` và `app-pages.json` thêm một bước rọi nút `?` trước bước mở bài. Dòng mới được nối cuối giá trị `tourHome` để các bản nội dung đã phát hành giữ đúng thứ tự đối chiếu và dùng chữ dự phòng cho bước mới.
+- `PathHome.tsx`, `path.css` và từ điển lộ trình thêm liên kết `/bat-dau` trong thẻ bài đầu, ngay dưới nút bắt đầu. Liên kết ẩn khi đã có tiến độ, đã xếp lớp hoặc đang làm dở bài hiện tại. Hàng bản đồ giãn theo chiều cao thẻ.
+- Bổ sung ca đơn vị trong `Home.test.tsx` và `PathHome.test.tsx`. Ca e2e trong `home-checkpoint.spec.ts` kiểm tra nhãn, đường dẫn, điều kiện ẩn, vùng chạm và bố cục ở 320 và 360 px. Các ca tour kiểm tra thêm đích mới và cập nhật tổng số lên tám bước.
+- Rà tĩnh đường dẫn, bố cục và nội dung tour. Chưa chạy build, kiểm thử, chụp ảnh hay đo dung lượng theo yêu cầu của phiên. Các trần dung lượng giữ nguyên.

@@ -43,6 +43,7 @@ test.describe('Hướng dẫn người học lần đầu và xem lại', () => 
       ['Bạn bè', '.tabbar a[href="/ban-be"]'],
       ['Hồ sơ', '.tabbar a[href="/ho-so"]'],
       ['Bản đồ học', '[data-tour="home-map"]'],
+      ['Hướng dẫn sử dụng', '[data-tour="home-guide"]'],
       ['Học tiếp', '[data-tour="home-lesson"]']
     ];
     for (const [i, [name, sel]] of steps.entries()) {
