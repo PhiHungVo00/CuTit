@@ -37,6 +37,8 @@ import { ChatHistoryScreen } from './ChatHistoryScreen';
 const wave = require('../assets/cutit/cutit-chao.webp');
 
 export type ChatScreenProps = {
+  scenarioId?: string;
+  initialConversationId?: string;
   onRoleplay?: () => void;
   onOpenRoute?: (route: string) => void;
   onCall?: (video: boolean) => void;
@@ -449,8 +451,11 @@ function Bubble({
 }
 
 export function ChatScreen(props: ChatScreenProps = {}) {
-  const chat = useConversation();
-  return <ChatSessionScreen key={chat.scopeVersion + ":" + chat.conversation.id} {...props} chat={chat} />;
+  const chat = useConversation({
+    scenarioId: props.scenarioId,
+    initialConversationId: props.initialConversationId,
+  });
+  return <ChatSessionScreen key={`${chat.scopeVersion}:${props.scenarioId ?? ''}:${props.initialConversationId ?? ''}:${chat.conversation.id}`} {...props} chat={chat} />;
 }
 
 function ChatSessionScreen({

@@ -113,6 +113,14 @@ async function closeExact(owner: LiveOwner, id: string) {
 const VIDEO_BUFFER_LIMIT = 256 * 1024;
 const SETUP_TIMEOUT_MS = 4000;
 
+export type LiveWordsResult = NewWord[] | 'error' | 'quota';
+export type LoadLiveWords = (signal: AbortSignal) => Promise<LiveWordsResult>;
+export type LiveFallbackData = {
+  messages?: Caption[];
+  turns?: number;
+  loadWords?: LoadLiveWords;
+};
+
 export function LiveTutorCall({
   video: initialVideo,
   onBack,
@@ -122,7 +130,7 @@ export function LiveTutorCall({
   video: boolean;
   onBack(): void;
   onHome(): void;
-  onFallback(reason: string): void;
+  onFallback(reason: string, data?: LiveFallbackData): void;
 }) {
   const t = liveCallMessages.useT();
   const chat = conversationMessages.useT();
@@ -169,12 +177,17 @@ export function LiveTutorCall({
   const activeCaptionRef = useRef<Partial<Record<'user' | 'tutor', number>>>({});
   const nextCaptionIdRef = useRef(0);
   const tutorRespondedRef = useRef(false);
+  const turnsRef = useRef(0);
   const endingRef = useRef(false);
   const retriedRef = useRef(false);
   const fallbackRef = useRef(onFallback);
   fallbackRef.current = onFallback;
   const renderedScope = scopeRef.current;
   const renderedEpoch = uiEpoch.current;
+
+  useEffect(() => {
+    turnsRef.current = turns;
+  }, [turns]);
 
   useEffect(() => {
     mutedRef.current = muted;
@@ -494,9 +507,48 @@ export function LiveTutorCall({
     function fail(reason: string) {
       if (!active()) return;
       const upgrading = scope.upgradingVideo;
+      const savedCaptions = captionsRef.current;
+      const savedTurns = turnsRef.current;
+      const savedOwner = scope.owner;
+      const hasTutor = savedCaptions.some(c => c.role === 'tutor' && c.text.trim().length > 0);
+      const loadWords: LoadLiveWords | undefined = savedOwner && hasTutor
+        ? async (wordSignal: AbortSignal) => {
+            const payload = savedCaptions
+              .filter(c => c.text.trim().length > 0)
+              .slice(-60)
+              .map(c => ({ role: (c.role === 'tutor' ? 'assistant' : 'user') as 'assistant' | 'user', text: c.text.slice(0, 500) }));
+            const parsed = LiveWordsRequestSchema.safeParse({ turns: payload });
+            if (!parsed.success) return 'error';
+            const getWordToken = async (rejected?: string) => {
+              wordSignal.throwIfAborted();
+              if (!(await confirmOwner(savedOwner))) throw new Error('live-owner-changed');
+              const tok = await session.getUserToken(savedOwner, rejected);
+              if (!tok || !(await confirmOwner(savedOwner))) throw new Error('live-owner-changed');
+              wordSignal.throwIfAborted();
+              return tok;
+            };
+            try {
+              const res = await request('/v1/live/words', {
+                method: 'POST',
+                body: parsed.data,
+                schema: LiveWordsResponseSchema,
+                signal: wordSignal,
+                getToken: getWordToken,
+              });
+              return res.newWords;
+            } catch (err) {
+              if (err instanceof GatewayRequestError && err.kind === 'quota') return 'quota';
+              return 'error';
+            }
+          }
+        : undefined;
       invalidate();
       if (upgrading) setNotice(t('cameraUnavailable'));
-      else fallbackRef.current(reason);
+      else if (savedCaptions.length || savedTurns || loadWords) {
+        fallbackRef.current(reason, { messages: savedCaptions, turns: savedTurns, loadWords });
+      } else {
+        fallbackRef.current(reason);
+      }
     }
 
     const connectSocket = (creds: { url: string; token: string; model: string }, handle?: string) => {
