@@ -15,6 +15,7 @@ import {
 import { pathFullMessages } from '../i18n/lesson';
 import { useUiLanguage } from '../i18n';
 import { theme } from '../theme';
+import { tourTarget, useTourScroll } from '../shell/tourTargets';
 import { CuIcon } from '../ui/CuIcon';
 import { answerFeedback, celebrateFinish, currentStreak } from './answerFeedback';
 import { mistakeRefs, toneDrill } from './buildExercise';
@@ -214,6 +215,7 @@ export function ReviewScreen({
   onOpen,
 }: ReviewScreenProps) {
   const t = pathFullMessages.useT();
+  const tourScroll = useTourScroll(['review-intro', 'review-cards', 'review-mistakes', 'review-tones']);
   const lang = useUiLanguage();
   const learning = useLearningState();
   const [mode, setMode] = useState<ReviewMode>({ kind: 'menu' });
@@ -279,6 +281,9 @@ export function ReviewScreen({
 
   return (
     <ScrollView
+      ref={tourScroll.scrollRef}
+      onScroll={tourScroll.onScroll}
+      scrollEventThrottle={32}
       testID="review-scroll"
       style={styles.scroll}
       contentContainerStyle={[styles.content, { paddingTop: 14 + topInset }]}
@@ -328,7 +333,7 @@ export function ReviewScreen({
       <View style={styles.mockShadow}>
         <View style={styles.mockCard}>
           {/* Hero tím có nét đứt đáy (.mock-hero) */}
-          <View style={styles.mockHero}>
+          <View ref={tourTarget('review-intro')} collapsable={false} style={styles.mockHero}>
             <View style={styles.mockHeroCopy}>
               <Text style={styles.heroEyebrow}>{t('reviewEyebrow')}</Text>
               <Text style={styles.heroTitle}>{t('reviewHeroTitle')}</Text>
@@ -368,7 +373,7 @@ export function ReviewScreen({
                 </Text>
               </View>
 
-              <View style={styles.mockActions}>
+              <View ref={tourTarget('review-cards')} collapsable={false} style={styles.mockActions}>
                 <Pressable
                   testID="review-go-path"
                   accessibilityRole="button"
@@ -422,7 +427,7 @@ export function ReviewScreen({
                       </Text>
                       <Text style={styles.sampleDeckFront}>{due[0].front}</Text>
                     </View>
-                    <View style={styles.sectionActions}>
+                    <View ref={tourTarget('review-cards')} collapsable={false} style={styles.sectionActions}>
                       <Pressable
                         accessibilityRole="button"
                         onPress={() =>
@@ -463,7 +468,7 @@ export function ReviewScreen({
                   {t('mistakesTitle')} ({recent.length})
                 </Text>
                 {recent.length > 0 ? (
-                  <View style={styles.sectionActions}>
+                  <View ref={tourTarget('review-mistakes')} collapsable={false} style={styles.sectionActions}>
                     <Pressable
                       accessibilityRole="button"
                       onPress={() =>
@@ -500,7 +505,7 @@ export function ReviewScreen({
                   </View>
                   <Text style={styles.featureTabText}>{t('kickTone')}</Text>
                 </View>
-                <Text style={styles.sectionTitle}>{t('toneTitle')}</Text>
+                <Text ref={tourTarget('review-tones')} style={styles.sectionTitle}>{t('toneTitle')}</Text>
                 {weak ? (
                   <>
                     <Text style={styles.sectionDesc}>
