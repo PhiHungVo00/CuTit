@@ -5,7 +5,7 @@
  */
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { NativeModules, Platform } from 'react-native';
-import type { ConfirmedOwnerDeletion } from '@vietlearning/api-client/session';
+import type { ConfirmedOwnerDeletion } from '@vietlearning/api-client/session-native';
 import { socialOutboxStore } from '../friends/socialOutboxStore';
 import { clearConfirmedLegacyArchive } from '../migration/legacyArchiveCleanup';
 import { clearLocalFeedbackDraft } from '../more/feedbackDraftStore';

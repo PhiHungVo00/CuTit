@@ -4,10 +4,10 @@ import {
   type KeyValue,
 } from '@vietlearning/api-client';
 import {
-  getAuthSession,
+  getNativeAuthSession,
   setGoogleIdTokenProvider,
   type SignInResult,
-} from '@vietlearning/api-client/session';
+} from '@vietlearning/api-client/session-native';
 import type {
   AuthProvider,
   AuthRegisterResponse,
@@ -174,7 +174,7 @@ export function configureAuth(options?: { baseUrl?: string; storage?: KeyValue }
   });
 }
 
-export const session = getAuthSession();
+export const session = getNativeAuthSession();
 // Lazy to avoid loading owner-scoped stores before the migration entry gate.
 // The shared hook fires only after a verified same-owner server deletion.
 session.onConfirmedOwnerDeletion(ctx => import('./ownerDeletionCleanup').then(m=>m.confirmAndClearOwnerDeletion(ctx)));

@@ -24,8 +24,6 @@ export type UserChangeReason =
   | 'recovered'
   | 'deleted'
   | 'remote-deleted'
-  /** Local owner scopes revoke before confirmed cleanup; only used when host registers deletion hook. */
-  | 'deletion-confirmed'
   | 'signed-in'
   | 'merged'
   | 'signed-out'
@@ -37,8 +35,6 @@ export interface UserChange {
   reason: UserChangeReason;
   /** null khi tài khoản vừa bị xóa / đăng xuất */
   userId: string | null;
-  /** Exact owner confirmed deleted; provided when host registered cleanup hook. */
-  deletedOwnerId?: string;
 }
 
 /** Kết quả Google: xong, hoặc cần người dùng chọn gộp (vé sống 10 phút) */
@@ -46,13 +42,6 @@ export type SignInResult =
   | ({ status: 'signed_in' } & Omit<AuthSignedIn, 'status'>)
   | { status: 'needs_merge'; mergeTicket: string; target: { createdAt: string; hasProgress: true } };
 
-export type ConfirmedOwnerDeletion = {
-  userId: string;
-  kind: 'guest' | 'account';
-  reason: 'deleted' | 'remote-deleted';
-  deleteAt: string | null;
-};
-export type DeleteAccountResult = { deleteAt: string | null; localCleanupPending?: true };
 export interface AuthSession {
   /** S4.1: toàn bộ dữ liệu của chính người đang dùng máy, dạng chữ JSON đúng như máy chủ gửi */
   exportData(): Promise<string>;
@@ -66,22 +55,13 @@ export interface AuthSession {
   handleUnauthorized(): Promise<boolean>;
   /** Thông tin đã lưu trên máy (không gọi mạng) */
   info(): Promise<{ userId: string; recoveryCode: string | null; kind: 'guest' | 'account'; providers: AuthProvider[] } | null>;
-  /** Metadata-only exact stored owner check for a durably confirmed deletion.
-   * Does not return credentials or create/refresh a session; malformed state is not absence.
-   */
-  hasStoredOwner(ownerId:string):Promise<boolean>;
   /** Nhập mã khôi phục trên máy mới => chuyển sang tài khoản đó */
   recover(code: string): Promise<string>;
   /**
    * Xóa tài khoản trên server rồi xóa phiên trên máy. mode 'grace' = khóa ngay, xóa hẳn sau 30 ngày (khôi phục được);
    * 'now' (mặc định, như trước dự án 3) = xóa hẳn ngay. Trả hạn xóa (grace) hoặc null.
    */
-  deleteAccount(mode?: 'grace' | 'now', expectedOwner?: { userId: string; kind: 'guest' | 'account' }): Promise<DeleteAccountResult>;
-  /** Only after an actual same-owner acknowledged deletion, before local credential removal.
-   * Failure never restores the revoked session; host must preserve unresolved data/marker.
-   * Not called for ordinary logout, expired sessions, unknown errors or wrong owners.
-   */
-  onConfirmedOwnerDeletion(cb: (deletion: ConfirmedOwnerDeletion) => Promise<void>): () => void;
+  deleteAccount(mode?: 'grace' | 'now'): Promise<{ deleteAt: string | null }>;
   /** Tên đăng nhập/mật khẩu. Đang là khách => nâng cấp chính khách đó (giữ userId). backupCode chỉ hiện một lần */
   register(username: string, password: string): Promise<AuthRegisterResponse>;
   login(username: string, password: string): Promise<AuthSignedIn>;
