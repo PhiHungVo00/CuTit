@@ -7,7 +7,7 @@ import { AppState, Image, StyleSheet, Text, View } from 'react-native';
 import { send } from '@vietlearning/api-client';
 import {
   AVATAR_MAX_BYTES, AVATAR_NO_CONTENT, AvatarContentTypeSchema, AvatarParamsSchema,
-  DILIGENCE_AVATAR_PATH, DiligenceAvatarParamsSchema, FRIEND_AVATAR_PATH, ME_AVATAR_PATH, REQUEST_AVATAR_PATH, SUGGESTION_AVATAR_PATH,
+  DILIGENCE_AVATAR_PATH, DiligenceAvatarParamsSchema, FRIEND_AVATAR_PATH, ME_AVATAR_PATH, REQUEST_AVATAR_PATH, SUGGESTION_AVATAR_PATH, USER_AVATAR_PATH,
 } from '@vietlearning/contracts/api/avatar';
 import { FriendSuggestionIdSchema } from '@vietlearning/contracts/api/friend-suggestions';
 import { onAccountLocked, session } from '../auth/session';
@@ -20,7 +20,9 @@ export type FriendAvatarTarget =
   | { kind: 'request'; id: string }
   /** người được gợi ý, theo mã gợi ý */
   | { kind: 'suggestion'; id: string }
-  | { kind: 'diligence'; id: string; side: 'self' | 'peer' };
+  | { kind: 'diligence'; id: string; side: 'self' | 'peer' }
+  /** ảnh người dùng theo userId (hộp thư, chat, nhóm, màn gọi) */
+  | { kind: 'user'; id: string };
 
 const REFRESH_MS = 15_000;
 const AVATAR_WINDOW_MS = 60_000;
@@ -41,10 +43,10 @@ type AvatarRequest = {
  * Each route has its own rolling budget/backoff, with overall concurrency 3.
  */
 export function createFriendAvatarScheduler() {
-  const routes: readonly AvatarRoute[] = ['own', 'friend', 'request', 'suggestion', 'diligence'];
+  const routes: readonly AvatarRoute[] = ['own', 'friend', 'request', 'suggestion', 'diligence', 'user'];
   const makeBucket = () => ({ starts: [] as number[], queued: [] as AvatarRequest[], retryAt: 0 });
   const buckets: Record<AvatarRoute, ReturnType<typeof makeBucket>> = {
-    own: makeBucket(), friend: makeBucket(), request: makeBucket(), suggestion: makeBucket(), diligence: makeBucket(),
+    own: makeBucket(), friend: makeBucket(), request: makeBucket(), suggestion: makeBucket(), diligence: makeBucket(), user: makeBucket(),
   };
   let inFlight = 0;
   let cursor = 0;
@@ -146,6 +148,10 @@ export function friendAvatarPath(target: FriendAvatarTarget): string | null {
     const parsed = FriendSuggestionIdSchema.safeParse(target.id);
     return parsed.success ? '/v1' + SUGGESTION_AVATAR_PATH.replace(':id', parsed.data) : null;
   }
+  if (target.kind === 'user') {
+    const parsed = AvatarParamsSchema.safeParse({ id: target.id });
+    return parsed.success ? '/v1' + USER_AVATAR_PATH.replace(':id', parsed.data.id) : null;
+  }
   const parsed = DiligenceAvatarParamsSchema.safeParse({ id: target.id, side: target.side });
   return parsed.success ? '/v1' + DILIGENCE_AVATAR_PATH.replace(':id', parsed.data.id).replace(':side', parsed.data.side) : null;
 }
@@ -238,7 +244,7 @@ export function FriendAvatar(props: Props) {
   useEffect(() => {
     setValue(null);
     const target: FriendAvatarTarget | null = kind === 'own' ? { kind }
-      : (kind === 'friend' || kind === 'request' || kind === 'suggestion') && id ? { kind, id }
+      : (kind === 'friend' || kind === 'request' || kind === 'suggestion' || kind === 'user') && id ? { kind, id }
       : kind === 'diligence' && id && side ? { kind, id, side } : null;
     if (!target || !friendAvatarPath(target)) return;
 
