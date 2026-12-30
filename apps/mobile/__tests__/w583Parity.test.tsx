@@ -165,6 +165,49 @@ describe('GuidePage full searchable guide', () => {
     });
     expect(byId(root, 'guide-no-results')).toHaveLength(1);
   });
+
+  test('back button matches web vi/en label and returns to /cai-dat even when opened from /tro-giup', async () => {
+    const onBack = jest.fn();
+    const open = jest.fn();
+    const replace = jest.fn();
+    await act(async () => {
+      renderer = create(
+        <GuidePage
+          onBack={onBack}
+          open={open}
+          replace={replace}
+          previousRoute="/tro-giup"
+          route="/huong-dan?fromHelp=1"
+        />,
+      );
+      await tick();
+    });
+    const backBtn = byId(renderer!.root, 'guide-back')[0]!;
+    expect(backBtn.findAll(n => n.props.children === '← Về Cài đặt').length).toBeGreaterThan(0);
+
+    await act(async () => { pressId(renderer!.root, 'guide-back'); });
+    expect(replace).toHaveBeenCalledWith('/cai-dat');
+    expect(onBack).not.toHaveBeenCalled();
+
+    // English label
+    await act(async () => {
+      setUiLanguage('en');
+      await tick();
+    });
+    const backBtnEn = byId(renderer!.root, 'guide-back')[0]!;
+    expect(backBtnEn.findAll(n => n.props.children === '← Back to Settings').length).toBeGreaterThan(0);
+
+    // When opened from /cai-dat, pops stack via onBack
+    await act(async () => {
+      renderer?.unmount();
+      renderer = create(
+        <GuidePage onBack={onBack} open={open} replace={replace} previousRoute="/cai-dat" route="/huong-dan" />,
+      );
+      await tick();
+    });
+    await act(async () => { pressId(renderer!.root, 'guide-back'); });
+    expect(onBack).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('NotificationsScreen (/thong-bao)', () => {
