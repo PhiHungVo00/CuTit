@@ -102,6 +102,7 @@ jest.mock('../src/chat/historyStore', () => ({
 }));
 jest.mock('../src/lesson/learningStore', () => ({
   addCard: (...args: unknown[]) => mockAddCard(...args),
+  recordAttempt: jest.fn(),
   useLearningState: () => ({ srs: {} }),
 }));
 jest.mock('../src/more/DetailParts', () => ({ DetailButton: 'DetailButton' }));

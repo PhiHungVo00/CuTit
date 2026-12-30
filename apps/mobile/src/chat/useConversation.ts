@@ -10,6 +10,7 @@ import type {
 import { sanitizeAgentBlocks } from '../../../../packages/ui/src/agent-blocks/sanitize';
 import { getUiLanguage } from '../i18n';
 import { secureUuid } from '../crypto/secureUuid';
+import { recordAttempt } from '../lesson/learningStore';
 import { chatFailure } from './chatFailure';
 import { chatOwner, sendTurn, summarize, type Done } from './chatGateway';
 import { session, type AuthUser } from '../auth/session';
@@ -54,12 +55,17 @@ function context(messages: Message[], limit: number): ChatHistoryItem[] {
 export type ConversationOptions = {
   /** 'call' = gọi theo lượt: báo mode cho Gateway và không lưu vào lịch sử trò chuyện, như web. */
   mode?: 'chat' | 'call';
+  scenarioId?: string;
+  initialConversationId?: string;
   onTurnDone?: (done: Done) => void;
   onTurnFailed?: (failure: { text: string; quota: boolean }) => void;
 };
 
 export function useConversation(options: ConversationOptions = {}) {
   const calling = options.mode === 'call';
+  const scenarioId = options.scenarioId;
+  const initialConversationId = options.initialConversationId;
+  const openedInitial = useRef<string | undefined>(undefined);
   const listeners = useRef(options);
   listeners.current = options;
   const [conversation, setConversation] = useState(newConversation);
@@ -161,6 +167,16 @@ export function useConversation(options: ConversationOptions = {}) {
     publish(next);
   }
 
+  useEffect(() => {
+    if (!initialConversationId || historyStatus !== 'ready' || openedInitial.current === `${scopeVersion}:${initialConversationId}`) return;
+    openedInitial.current = `${scopeVersion}:${initialConversationId}`;
+    if (active.current) return;
+    const row = rows.find(item => item.id === initialConversationId && !item.scenarioId);
+    if (row && renderedOwner && isCurrent(renderedOwner, renderedRevision)) {
+      switchConversation({ id: row.id, summary: row.summary, turnsSince: row.turnsSince, messages: row.messages });
+    }
+  }, [initialConversationId, historyStatus, rows, scopeVersion]);
+
   function send(
     raw: string,
     options: {
@@ -223,6 +239,7 @@ export function useConversation(options: ConversationOptions = {}) {
             userText: text,
             history,
             summary: thread.summary,
+            ...(scenarioId ? { scenarioId } : {}),
             imageBase64: user.image?.base64,
             uiAction: user.uiAction,
             ...(calling ? { mode: 'call' as const } : {}),
@@ -284,11 +301,16 @@ export function useConversation(options: ConversationOptions = {}) {
         };
         publish(completed);
         listeners.current.onTurnDone?.(done);
+        // Trắc nghiệm tính đúng/sai thật; câu gợi ý do AI soạn sẵn thì không tính là người học tự nói.
+        const action = user.uiAction;
+        if (action?.blockType !== 'quick_replies') {
+          recordAttempt('conversation', action ? action.chosenIndex === action.answerIndex : !correction);
+        }
         if (calling) return;
         // Ghi chỉ cặp user/tutor vừa được done thật xác nhận; media ở RAM không qua kho.
         try {
           const persisted = await appendRealChatTurn(bound.userId, {
-            id: completed.id, turnsSince: completed.turnsSince, mock: done.mock,
+            id: completed.id, ...(scenarioId ? { scenarioId } : {}), turnsSince: completed.turnsSince, mock: done.mock,
             user: { ...user, correction }, tutor: { id: tutor.id, role: 'tutor', text: done.reply, blocks },
           }, () => isCurrent(bound, revision) && current.current.id === completed.id);
           if (persisted) await refreshHistory(bound, revision);

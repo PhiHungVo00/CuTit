@@ -47,6 +47,7 @@ export async function sendTurn(
     userText: string;
     history: ChatHistoryItem[];
     summary?: string;
+    scenarioId?: string;
     imageBase64?: string;
     uiAction?: UiAction;
     /** 'call' = gọi theo lượt: gia sư trả lời văn nói ngắn. */

@@ -25,14 +25,17 @@ import {
 import {
   ChatEventSchema,
   VoiceTurnRequestSchema,
+  type AgentUIBlock,
   type ChatCorrection,
   type ChatEvent,
   type ChatHistoryItem,
   type NewWord,
 } from '@vietlearning/contracts/api/chat';
+import { sanitizeAgentBlocks } from '../../../../packages/ui/src/agent-blocks/sanitize';
 import { session, type AuthUser } from '../auth/session';
 import { handleUpdateRequiredBody } from '../update/bridge';
 import { chatFailure } from '../chat/chatFailure';
+import { AgentBlockView } from '../chat/ChatScreen';
 import { chatOwner } from '../chat/chatGateway';
 import { appendRealChatTurn, listChatHistory, type HistoryThread } from '../chat/historyStore';
 import { ListenControls } from '../chat/ListenControls';
@@ -41,7 +44,7 @@ import { buildSummary } from '../chat/summaryItems';
 import { useChatVoice } from '../chat/useChatVoice';
 import { celebrateFinish, currentStreak } from '../lesson/answerFeedback';
 import { findLesson } from '../lesson/contentData';
-import { completeLesson } from '../lesson/learningStore';
+import { completeLesson, recordAttempt } from '../lesson/learningStore';
 import { conversationMessages } from '../i18n/tools';
 import { useUiLanguage } from '../i18n';
 import { secureUuid } from '../crypto/secureUuid';
@@ -87,7 +90,9 @@ type RoleplayMessage = {
   pending?: boolean;
   mock?: boolean;
   correction?: ChatCorrection;
+  blocks?: AgentUIBlock[];
   error?: string;
+  canRetry?: boolean;
 };
 
 type DoneEvent = Extract<ChatEvent, { type: 'done' }>;
@@ -244,12 +249,14 @@ function TaskMark({ done }: { done: boolean }) {
 function RoleplaySession({
   scenario,
   onExit,
+  onOpenRoute,
   lessonId,
   archived,
   onScrollEnd,
 }: {
   scenario: RoleplayScenario;
   onExit: () => void;
+  onOpenRoute: (route: string) => void;
   /** Cuộn cả màn tới lời mới nhất, như web. */
   onScrollEnd: (animated: boolean) => void;
   lessonId?: string;
@@ -305,22 +312,23 @@ function RoleplaySession({
   const targetDialect =
     scenario.targetDialect === 'all' ? learnerDialect : scenario.targetDialect;
 
-  const sendMessage = async () => {
-    const text = draft.trim().slice(0, 500);
+  const sendMessage = async (retry?: { id: number; text: string }) => {
+    const text = (retry ? retry.text : draft).trim().slice(0, 500);
     if (!text || busy || abortRef.current || leaving.current) return;
-    setDraft('');
+    if (!retry) setDraft('');
     voice.clearNote();
-    const userId = ++seqRef.current;
+    const userId = retry?.id ?? ++seqRef.current;
     const tutorId = ++seqRef.current;
     const history: ChatHistoryItem[] = messages
-      .filter(m => !m.pending && !m.error && !m.mock && m.text)
+      .filter(m => m.id !== userId && !m.pending && !m.error && !m.mock && m.text)
       .slice(-10)
       .map(m => ({ role: m.role, text: m.text.slice(0, 500) }));
 
     setMessages(prev => [
-      ...prev,
-      { id: userId, role: 'user', text },
-      { id: tutorId, role: 'tutor', text: '', pending: true },
+      ...(retry
+        ? prev.map(m => (m.id === userId ? { ...m, error: undefined, canRetry: undefined, correction: undefined } : m))
+        : [...prev, { id: userId, role: 'user' as const, text }]),
+      { id: tutorId, role: 'tutor' as const, text: '', pending: true },
     ]);
     setBusy(true);
     const controller = new AbortController();
@@ -335,8 +343,10 @@ function RoleplaySession({
         sameRoleplayOwner(boundOwner.current, owner) && !session.blockedReason();
       let token = await session.getUserToken(owner);
       let pendingCorrections: ChatCorrection[] = [];
+      let pendingBlocks: AgentUIBlock[] | undefined;
       const run = (tok: string) => {
         pendingCorrections = [];
+        pendingBlocks = undefined;
         return streamRoleplayTurn(
           {
             sessionId,
@@ -357,6 +367,8 @@ function RoleplaySession({
               );
             } else if (event.type === 'correction') {
               pendingCorrections.push(event.correction);
+            } else if (event.type === 'blocks') {
+              pendingBlocks = sanitizeAgentBlocks(event.blocks);
             }
           },
           controller.signal,
@@ -385,12 +397,13 @@ function RoleplaySession({
       setMessages(prev =>
         prev.map(m =>
           m.id === tutorId
-            ? { ...m, text: result.reply, pending: false, mock: false }
+            ? { ...m, text: result.reply, pending: false, mock: false, blocks: pendingBlocks }
             : m.id === userId
               ? { ...m, correction: pendingCorrections.at(-1) }
               : m,
         ),
       );
+      recordAttempt('conversation', pendingCorrections.length === 0);
       if (pendingCorrections.length) setCorrections(prev => [...prev, ...pendingCorrections]);
       if (result.completedTasks?.length) {
         setDone(prev =>
@@ -408,17 +421,17 @@ function RoleplaySession({
         id: sessionId, scenarioId: scenario.id,
         turnsSince: (archived?.thread.turnsSince ?? 0) + turns.current, mock: result.mock,
         user: { id: userId, role: 'user', text, correction: pendingCorrections.at(-1) },
-        tutor: { id: tutorId, role: 'tutor', text: result.reply },
+        tutor: { id: tutorId, role: 'tutor', text: result.reply, blocks: pendingBlocks },
       }, live).catch(() => undefined);
     } catch (err) {
       if (leaving.current) return;
       const info = controller.signal.aborted
-        ? { text: lang === 'en' ? 'Stopped.' : 'Đã dừng.' }
+        ? { text: lang === 'en' ? 'Stopped.' : 'Đã dừng.', retry: true }
         : chatFailure(err);
       setMessages(prev =>
         prev
           .filter(m => m.id !== tutorId)
-          .map(m => (m.id === userId ? { ...m, error: info.text } : m)),
+          .map(m => (m.id === userId ? { ...m, error: info.text, canRetry: info.retry } : m)),
       );
     } finally {
       if (abortRef.current === controller) abortRef.current = null;
@@ -527,6 +540,9 @@ function RoleplaySession({
                 {m.role !== 'user' && !m.pending && !m.error && m.text ? (
                   <ListenControls label={t('listen')} slowLabel={t('listenSlow')} onListen={slow => void playSample(m.text, { dialect: targetDialect, slow })} />
                 ) : null}
+                {m.role !== 'user' && m.blocks?.map(block => (
+                  <AgentBlockView key={block.id} block={block} onOpenRoute={onOpenRoute} />
+                ))}
                 {m.correction ? (
                   <View style={styles.correctionBox}>
                     <Text style={styles.correctionTitle}>
@@ -538,7 +554,20 @@ function RoleplaySession({
                   </View>
                 ) : null}
                 {m.error ? (
-                  <Text style={styles.bubbleError}>{m.error}</Text>
+                  <View accessibilityRole="alert" style={styles.errorAlert}>
+                    <Text style={styles.bubbleError}>{m.error}</Text>
+                    {m.canRetry ? (
+                      <Pressable
+                        testID="roleplay-retry"
+                        accessibilityRole="button"
+                        disabled={busy}
+                        onPress={() => void sendMessage({ id: m.id, text: m.text })}
+                        style={({ pressed }) => [styles.retryBtn, pressed && styles.pressedSoft]}
+                      >
+                        <Text style={styles.retryBtnText}>{t('retry')}</Text>
+                      </Pressable>
+                    ) : null}
+                  </View>
                 ) : null}
               </View>
             ))
@@ -703,6 +732,7 @@ export function RoleplaySubScreen({ open, onBack, route, scenarioId, lessonId }:
           scenario={scenario}
           lessonId={archived ? undefined : lessonId}
           archived={archived}
+          onOpenRoute={open}
           onScrollEnd={animated => scrollRef.current?.scrollToEnd({ animated })}
           onExit={lessonId || archived ? onBack : () => setScenario(null)}
         />
@@ -1226,6 +1256,29 @@ const styles = StyleSheet.create({
     fontSize: 22,
     lineHeight: 26,
     color: theme.colors.ink,
+  },
+  errorAlert: {
+    gap: 8,
+    marginTop: 6,
+    padding: 12,
+    borderRadius: 12,
+    backgroundColor: theme.colors.dangerSoft,
+  },
+  retryBtn: {
+    alignSelf: 'flex-start',
+    minHeight: 44,
+    justifyContent: 'center',
+    paddingHorizontal: 14,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: theme.colors.lineStrong,
+    backgroundColor: theme.colors.surface,
+  },
+  retryBtnText: {
+    fontFamily: theme.fonts.display,
+    fontSize: 15,
+    color: theme.colors.ink,
+    includeFontPadding: false,
   },
   lessonDone: { marginTop: 8, fontFamily: theme.fonts.bodyExtraBold, fontSize: 15, lineHeight: 23, color: theme.colors.ink },
   caption: {

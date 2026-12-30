@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react';
-import { Platform } from 'react-native';
 import { appAlert } from '../ui/appAlert';
 import { GatewayRequestError } from '@vietlearning/api-client';
 import { usePcmRecorder } from '../record/usePcmRecorder';
@@ -79,10 +78,6 @@ export function useChatVoice(onTranscript: (text: string) => void) {
       return;
     }
     setNote('');
-    if (Platform.OS !== 'android') {
-      setNote(t('voice.unsupported'));
-      return;
-    }
     if (getDeviceSettings().voiceConsent) {
       void start();
       return;
