@@ -467,7 +467,8 @@ function ChatSessionScreen({
 }: ChatScreenProps & { chat: ReturnType<typeof useConversation> }) {
   const t = conversationMessages.useT();
   const reduceMotion = useReduceMotion();
-  const { width } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
+  const compact = height <= 560;
   const narrow = width <= 380;
   // Khớp CSS web: .cu .workspace #view-title (clamp(23px, 6.5cqw, 31px) khi <= 600px) thắng .chat-strip .name
   const titleFontSize = width <= 600 ? Math.min(31, Math.max(23, width * 0.065)) : 18;
@@ -480,7 +481,9 @@ function ChatSessionScreen({
   const noPhotoText = t('noPhotoLeft');
   const noSpeechText = t('noSpeechLeft');
   const [draft, setDraft] = useState('');
+  const [inputFocused, setInputFocused] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [dockHeight, setDockHeight] = useState(63);
   const [history, setHistory] = useState(false);
   const [photoError, setPhotoError] = useState('');
   const photoPending = useRef<AbortController | null>(null);
@@ -566,14 +569,14 @@ function ChatSessionScreen({
   return (
     <KeyboardAvoidingView
       style={styles.screen}
-      behavior="padding"
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       testID="tutor-chat-avoiding"
     >
       <View style={styles.card}>
-        <View style={[styles.strip, narrow && styles.stripNarrow]}>
+        <View style={[styles.strip, narrow && styles.stripNarrow, compact && styles.compactStrip]}>
           <Image
             source={wave}
-            style={[styles.stripAvatar, narrow && styles.stripAvatarNarrow]}
+            style={[styles.stripAvatar, narrow && styles.stripAvatarNarrow, compact && styles.compactAvatar]}
             resizeMode="contain"
             accessible={false}
           />
@@ -626,7 +629,7 @@ function ChatSessionScreen({
           testID="chat-log"
           accessibilityLabel={t('log')}
           style={styles.log}
-          contentContainerStyle={styles.logItems}
+          contentContainerStyle={[styles.logItems, compact && styles.compactLogItems]}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
           scrollEventThrottle={32}
@@ -705,12 +708,70 @@ function ChatSessionScreen({
         {menuOpen && (
           <Pressable
             accessibilityLabel={t('historyClose')}
-            style={styles.menuBackdrop}
+            style={[styles.menuBackdrop, { bottom: dockHeight }]}
             onPress={() => setMenuOpen(false)}
           />
         )}
 
-        <View style={styles.dock}>
+        {menuOpen && (
+          <View
+            testID="chat-more-menu"
+            accessibilityLabel={t('chatShortcutsLabel')}
+            style={[styles.menu, { bottom: dockHeight + 6 }]}
+          >
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t('takePhoto')}
+              accessibilityState={{ disabled: busy || noPhoto || !capturePhoto }}
+              disabled={busy || noPhoto || !capturePhoto}
+              onPress={() => void takePhoto()}
+              style={({ pressed }) => [
+                styles.menuItem,
+                (busy || noPhoto || !capturePhoto) && styles.menuItemDisabled,
+                pressed && !(busy || noPhoto || !capturePhoto) && styles.menuItemPressed,
+              ]}
+            >
+              <ChatIcon name="camera" size={20} />
+              <Text style={styles.menuItemText}>{t('takePhoto')}</Text>
+            </Pressable>
+            {onPhotoStudy && (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={t('photoStudyLabel')}
+                onPress={() => {
+                  setMenuOpen(false);
+                  onPhotoStudy();
+                }}
+                style={({ pressed }) => [
+                  styles.menuItem,
+                  pressed && styles.menuItemPressed,
+                ]}
+              >
+                <ChatIcon name="hoc" size={20} />
+                <Text style={styles.menuItemText}>{t('photoStudyLabel')}</Text>
+              </Pressable>
+            )}
+            {onRoleplay && (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={t('roleplayLink')}
+                onPress={() => {
+                  setMenuOpen(false);
+                  onRoleplay();
+                }}
+                style={({ pressed }) => [
+                  styles.menuItem,
+                  pressed && styles.menuItemPressed,
+                ]}
+              >
+                <ChatIcon name="nhap-vai" size={20} />
+                <Text style={[styles.menuItemText, styles.menuLinkText]}>{t('roleplayLink')}</Text>
+              </Pressable>
+            )}
+          </View>
+        )}
+
+        <View style={styles.dock} onLayout={({ nativeEvent }) => setDockHeight(nativeEvent.layout.height)}>
           {busy && (
             <Text accessibilityLiveRegion="polite" style={styles.note}>
               {t(chat.phase === 'sending' ? 'state.UPLOADING' : 'state.STREAMING')}
@@ -733,63 +794,6 @@ function ChatSessionScreen({
               {photoError}
             </Text>
           )}
-          {menuOpen && (
-            <View
-              testID="chat-more-menu"
-              accessibilityLabel={t('chatShortcutsLabel')}
-              style={styles.menu}
-            >
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={t('takePhoto')}
-                accessibilityState={{ disabled: busy || noPhoto || !capturePhoto }}
-                disabled={busy || noPhoto || !capturePhoto}
-                onPress={() => void takePhoto()}
-                style={({ pressed }) => [
-                  styles.menuItem,
-                  (busy || noPhoto || !capturePhoto) && styles.menuItemDisabled,
-                  pressed && !(busy || noPhoto || !capturePhoto) && styles.menuItemPressed,
-                ]}
-              >
-                <ChatIcon name="camera" size={20} />
-                <Text style={styles.menuItemText}>{t('takePhoto')}</Text>
-              </Pressable>
-              {onPhotoStudy && (
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={t('photoStudyLabel')}
-                  onPress={() => {
-                    setMenuOpen(false);
-                    onPhotoStudy();
-                  }}
-                  style={({ pressed }) => [
-                    styles.menuItem,
-                    pressed && styles.menuItemPressed,
-                  ]}
-                >
-                  <ChatIcon name="hoc" size={20} />
-                  <Text style={styles.menuItemText}>{t('photoStudyLabel')}</Text>
-                </Pressable>
-              )}
-              {onRoleplay && (
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={t('roleplayLink')}
-                  onPress={() => {
-                    setMenuOpen(false);
-                    onRoleplay();
-                  }}
-                  style={({ pressed }) => [
-                    styles.menuItem,
-                    pressed && styles.menuItemPressed,
-                  ]}
-                >
-                  <ChatIcon name="nhap-vai" size={20} />
-                  <Text style={styles.menuItemText}>{t('roleplayLink')}</Text>
-                </Pressable>
-              )}
-            </View>
-          )}
           <View style={[styles.form, narrow && styles.formNarrow]}>
             <IconButton
               icon="plus"
@@ -807,7 +811,9 @@ function ChatSessionScreen({
               placeholder={voice.recording ? t('listening') : t('composerPlaceholder')}
               placeholderTextColor="#979F99"
               returnKeyType="send"
-              style={styles.input}
+              style={[styles.input, inputFocused && styles.inputFocused]}
+              onFocus={() => setInputFocused(true)}
+              onBlur={() => setInputFocused(false)}
               value={draft}
             />
             <IconButton
