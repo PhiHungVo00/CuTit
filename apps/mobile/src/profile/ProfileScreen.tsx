@@ -25,6 +25,7 @@ import { getCurrentStreak, useLearningState } from '../lesson/learningStore';
 import type { SubScreen } from '../screens/HomeScreen';
 import { theme } from '../theme';
 import { CuIcon, type CuIconId } from '../ui/CuIcon';
+import { MoreIcon } from '../more/MoreParts';
 import { ProfileInsights } from './ProfileInsights';
 import { ownAvatar } from './AvatarPage';
 import { useUnreadBadge } from '../push/useUnreadBadge';
@@ -380,6 +381,23 @@ export function ProfileScreen({ onOpen, onOpenRoute }: ProfileScreenProps) {
         >
           <CuIcon id="flag" size={20} />
           <Text style={styles.linkLabel}>{t('rowProgress')}</Text>
+          <Text style={styles.chev} accessible={false}>
+            ›
+          </Text>
+        </Pressable>
+        <Pressable
+          testID="profile-compete"
+          accessibilityRole="button"
+          accessibilityLabel={lang === 'en' ? 'Compete' : 'Thi đua'}
+          onPress={() => openRoute('/thi-dua')}
+          style={({ pressed }) => [
+            styles.linkRow,
+            styles.linkRowBorder,
+            pressed && styles.pressedSoft,
+          ]}
+        >
+          <MoreIcon id="sparkle" size={20} />
+          <Text style={styles.linkLabel}>{lang === 'en' ? 'Compete' : 'Thi đua'}</Text>
           <Text style={styles.chev} accessible={false}>
             ›
           </Text>

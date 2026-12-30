@@ -12,7 +12,9 @@ const paths = {
   ],
   mic: ['M5 11a7 7 0 0 0 14 0 M12 18v3'],
   send: ['m4 12 16-8-6 16-3-7z'],
+  plus: ['M12 5v14', 'M5 12h14'],
   chevron: ['m9 6 6 6-6 6'],
+  'nhap-vai': ICON_PATHS['nhap-vai'],
   'cai-dat': ICON_PATHS['cai-dat'],
   hoc: ICON_PATHS.hoc,
   'ban-be': ICON_PATHS['ban-be'],
@@ -28,23 +30,31 @@ export type ChatIconName = keyof typeof paths;
 export function ChatIcon({
   name,
   expanded,
+  rotated,
   size: sizeOverride,
   color,
 }: {
   name: ChatIconName;
   expanded?: boolean;
+  rotated?: boolean;
   size?: number;
   color?: string;
 }) {
   const chevron = name === 'chevron';
-  const size = sizeOverride ?? (chevron ? 18 : 20);
+  const size = sizeOverride ?? (chevron ? 18 : 22);
   const stroke = color ?? (name === 'send' ? '#FFFDF4' : '#29372F');
   return (
     <Svg
       width={size}
       height={size}
       viewBox="0 0 24 24"
-      style={expanded ? { transform: [{ rotate: '90deg' }] } : undefined}
+      style={
+        expanded
+          ? { transform: [{ rotate: '90deg' }] }
+          : rotated
+            ? { transform: [{ rotate: '45deg' }] }
+            : undefined
+      }
     >
       {paths[name].map(d => (
         <Path

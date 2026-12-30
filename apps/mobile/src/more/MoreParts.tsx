@@ -303,10 +303,12 @@ export function MoreZoneHeader({
     <View style={[styles.headShadow, { marginBottom }]}>
       <View style={[styles.head, { backgroundColor: bg }]}>
         <View style={styles.headCopy}>
-          <View style={[styles.eyebrowRow, { backgroundColor: bg }]}>
-            <View style={styles.eyebrowMark} />
-            <Text style={styles.eyebrowText}>{eyebrow}</Text>
-          </View>
+          {eyebrow ? (
+            <View style={[styles.eyebrowRow, { backgroundColor: bg }]}>
+              <View style={styles.eyebrowMark} />
+              <Text style={styles.eyebrowText}>{eyebrow}</Text>
+            </View>
+          ) : null}
           <Text accessibilityRole="header" style={styles.title}>
             {title}
           </Text>
