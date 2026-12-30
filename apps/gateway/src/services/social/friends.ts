@@ -16,6 +16,7 @@ import { schema, type Db } from '../../db/client.js';
 import { GatewayError } from '../../pipeline/RequestPipeline.js';
 import { isBlockedEitherWay, lockUsers, stopSuggesting } from './blocks.js';
 import { hasDiligencePair } from './diligence.js';
+import { resolveProfileNotices } from '../account/profileNotices.js';
 
 /**
  * GĐ4c — bạn học HỢP TÁC. Mọi hàm nhận userId của principal đã xác thực; bạn bè chỉ đọc được tên hiển thị +
@@ -45,10 +46,15 @@ async function displayNameOf(db: Db | Tx, userId: string): Promise<string | null
 }
 
 export async function setDisplayName(db: Db, userId: string, displayName: string, now = new Date()): Promise<string> {
-  await db
-    .insert(socialProfiles)
-    .values({ userId, displayName, updatedAt: now })
-    .onConflictDoUpdate({ target: socialProfiles.userId, set: { displayName, updatedAt: now } });
+  await db.transaction(async (tx) => {
+    const [old] = await tx.select({ n: socialProfiles.displayName }).from(socialProfiles).where(eq(socialProfiles.userId, userId)).for('update');
+    await tx
+      .insert(socialProfiles)
+      .values({ userId, displayName, updatedAt: now })
+      .onConflictDoUpdate({ target: socialProfiles.userId, set: { displayName, updatedAt: now } });
+    // Lưu lại đúng tên cũ thì lời nhắc đổi tên vẫn còn
+    if (old?.n !== displayName) await resolveProfileNotices(tx, userId, 'name', now);
+  });
   return displayName;
 }
 

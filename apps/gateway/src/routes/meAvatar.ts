@@ -7,6 +7,7 @@ import { schema } from '../db/client.js';
 import type { RouteDeps } from '../app.js';
 import { parseOr400 } from '../lib/validate.js';
 import { GatewayError, requireUserId } from '../pipeline/RequestPipeline.js';
+import { resolveProfileNotices } from '../services/account/profileNotices.js';
 import { avatarFormats, avatarKey, deleteAvatar } from '../services/blob/avatar.js';
 import { isBlockedEitherWay } from '../services/social/blocks.js';
 import { diligenceAvatarOwner } from '../services/social/diligence.js';
@@ -39,6 +40,7 @@ export const meAvatarRoutes: FastifyPluginAsync<RouteDeps> = async (server, { co
           .onConflictDoUpdate({ target: recipes.userId, set: { design: chibi } });
       } else await tx.delete(recipes).where(eq(recipes.userId, userId));
       await write();
+      await resolveProfileNotices(tx, userId, 'avatar', clock());
     });
   };
 

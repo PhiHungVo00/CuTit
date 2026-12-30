@@ -12,6 +12,7 @@ import {
 } from './feedback.js';
 import { CHAT_LIMITS, ReportActionSchema, ReportReasonSchema, ReportStatusSchema } from './chat-social.js';
 import { AppVersionNotesSchema, GatewayAppChannelSchema, MAINTENANCE_MESSAGE_MAX } from './appVersion.js';
+import { AdminProfileNoticeSchema } from './profileNotice.js';
 
 /**
  * Dự án 5a — Trang quản trị `/admin/v1` (spec §5.4–5.6). KHÔNG dùng Bearer của app: access JWT `typ:'admin'`
@@ -596,7 +597,9 @@ export const AdminUserDetailSchema = AdminUserItemSchema.extend({
   /** Các app còn phiên sống của người này, dùng gần nhất trước. Gateway cũ không gửi */
   apps: z.array(AdminAppClientSchema.extend({ lastUsedAt: IsoDate })).max(8).optional(),
   /** Có ảnh đại diện hay không; xem ảnh qua `GET /admin/v1/users/:id/avatar/url` */
-  hasAvatar: z.boolean().optional()
+  hasAvatar: z.boolean().optional(),
+  /** Lời nhắc gần nhất về ảnh và về tên. Gateway cũ không gửi */
+  profileNotices: z.array(AdminProfileNoticeSchema).max(2).optional()
 });
 export type AdminUserDetail = z.infer<typeof AdminUserDetailSchema>;
 
@@ -631,6 +634,7 @@ export const AUDIT_ACTIONS = [
   'user.avatar_view',
   'user.avatar_remove',
   'user.name_reset',
+  'user.profile_notice',
   'content.create',
   'content.update',
   'content.submit',
