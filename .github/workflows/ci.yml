@@ -297,7 +297,7 @@ jobs:
             kind: host
             filters: --filter=@vietlearning/host-shell... --filter=@vietlearning/gateway...
             specs: e2e/diligence.spec.ts e2e/diligence-list.spec.ts
-            extra_env: FRIEND_INVITE_RATE_LIMIT_PER_MINUTE=120
+            extra_env: FRIEND_INVITE_RATE_LIMIT_PER_MINUTE=120 E2E_VERIFIED_XP_SEED_CONTENT=true
             size: 'true'
             shots: verified-test-390.png verified-days-320.png compact-after-390.png
             port: 44261
