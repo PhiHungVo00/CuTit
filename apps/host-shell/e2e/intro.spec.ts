@@ -21,6 +21,7 @@ test('khách mới thấy Nguyên âm đầu danh sách chương và học hết
   const start = page.getByRole('link', { name: 'Bắt đầu bài đầu tiên' });
   await expect(start).toHaveAttribute('href', '/bai-hoc/u0al1');
   await start.click();
+  await page.locator('dialog[data-tour-id="bai-hoc"]').getByRole('button', { name: 'Bỏ qua' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'a và o' })).toBeVisible();
   await solveFirstIntroLesson(page);
   await expect(page.getByText('Đúng ngay lần đầu: 100%')).toBeVisible();
@@ -131,6 +132,7 @@ async function playDraftIntro(page: Page, audioDir?: string) {
   await page.keyboard.press('Escape');
   await page.getByRole('link', { name: /Bắt đầu bài đầu tiên|Học tiếp/ }).click();
   await expect(page).toHaveURL(/\/bai-hoc\/u0al1$/);
+  await page.locator('dialog[data-tour-id="bai-hoc"]').getByRole('button', { name: 'Bỏ qua' }).click();
 
   async function listen(text: string) {
     const button = page.getByRole('button', { name: 'Nghe', exact: true });

@@ -333,6 +333,8 @@ test('soạn, duyệt, phát hành: app đang làm bài chỉ dùng bản mới 
   await learner.addInitScript(() => {
     localStorage.setItem('becutit.welcome', '1');
     localStorage.setItem('becutit.learner-tour', '1');
+    // Hướng dẫn chiếu sáng từng màn (PR 612): đánh dấu đã xem để không che nút trong bài.
+    for (const id of ['bai-hoc', 'hoi-thoai', 'ban-be', 'ho-so']) localStorage.setItem(`becutit.tour.${id}`, '1');
     if (localStorage.getItem('becutit.learner')) return;
     localStorage.setItem('becutit.learner', JSON.stringify({
       version: 1, state: { profile: { onboarded: true, skipIntro: true } }
@@ -482,7 +484,7 @@ test('luồng đầy đủ: đăng ký mã 6 số lần đầu → hàng chờ �
   await page.getByRole('button', { name: 'Đăng nhập' }).click();
   await expect(page.getByRole('heading', { name: 'Góp ý chờ xử lý' })).toBeVisible();
 
-  // Task 8: soạn và gửi duyệt qua API thật, rồi kiểm quy tắc không tự duyệt của Gateway.
+  // Task 8: soạn và gửi duyệt qua API thật, rồi chủ app tự duyệt bài của mình.
   await page.getByRole('button', { name: 'Kho nội dung', exact: true }).click();
   await page.getByRole('combobox', { name: 'Soạn mục mới' }).selectOption('word');
   await page.getByLabel('Tiếng Việt', { exact: true }).fill('cải thìa thử nghiệm');
@@ -490,7 +492,7 @@ test('luồng đầy đủ: đăng ký mã 6 số lần đầu → hàng chờ �
   await page.getByRole('button', { name: 'Tạo bản nháp' }).click();
   await page.getByRole('button', { name: 'Gửi duyệt', exact: true }).click();
   await page.getByRole('button', { name: 'Duyệt', exact: true }).click();
-  await expect(page.getByRole('alert')).toContainText('Hãy nhờ người khác duyệt mục bạn vừa sửa.');
+  await expect(page.getByText('Đã duyệt.')).toBeVisible();
 
   expect(violations).toEqual([]);
 });
@@ -591,6 +593,8 @@ test('chủ app thấy người học dùng app nào, nhắc đổi ảnh và t�
     await app.addInitScript((auth) => {
       localStorage.setItem('becutit.welcome', '1');
       localStorage.setItem('becutit.learner-tour', '1');
+      // Hướng dẫn chiếu sáng từng màn (PR 612): đánh dấu đã xem để không che nút trong bài.
+      for (const id of ['bai-hoc', 'hoi-thoai', 'ban-be', 'ho-so']) localStorage.setItem(`becutit.tour.${id}`, '1');
       if (localStorage.getItem('becutit.auth')) return;
       localStorage.setItem('becutit.auth', auth);
       localStorage.setItem('becutit.learner', JSON.stringify({ version: 1, state: { profile: { onboarded: true, skipIntro: true } } }));
@@ -828,6 +832,7 @@ test('nhập JSON xem trước từng dòng, lưu nháp đã chọn và xuất u
 
   await page.setViewportSize({ width: 360, height: 800 });
   await checkExportAlignment('Phiên bản nội dung', 'Xuất JSON');
+  await page.getByRole('button', { name: 'Menu', exact: true }).click();
   await page.getByRole('button', { name: 'English', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Saved 3 items as drafts' })).toBeVisible();
   await checkExportAlignment('Content version', 'Export JSON');
@@ -835,6 +840,7 @@ test('nhập JSON xem trước từng dòng, lưu nháp đã chọn và xuất u
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
   await page.getByRole('button', { name: 'Tiếng Việt', exact: true }).click();
   await page.getByRole('button', { name: 'Đi tới Kho nội dung', exact: true }).click();
+  await page.getByRole('button', { name: 'Menu', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Kho nội dung', exact: true })).toHaveAttribute('aria-current', 'page');
   await page.setViewportSize({ width: 1120, height: 780 });
   await page.getByLabel('Tìm nội dung').fill('cà tím');

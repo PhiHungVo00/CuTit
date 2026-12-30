@@ -160,6 +160,15 @@
 .cu .ct-map .mission { min-width: 0; }
 .cu .ct-map .mission::before, .cu .ct-map .mission::after { content: none; }
 .cu .ct-map .mission .cta { scroll-margin-block: 8px; padding-inline: 10px; gap: 6px; }
+.cu .mission .ct-mission-placement {
+  display: grid;
+  align-content: center;
+  min-height: 44px;
+  margin-top: 8px;
+  color: var(--green);
+  font-size: 13px;
+  text-decoration: underline;
+}
 .cu .ct-path svg.ct-path-arrow {
   width: 16px;
   height: 16px;

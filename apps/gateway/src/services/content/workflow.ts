@@ -47,8 +47,14 @@ export function labelOf(id: string, doc: unknown): string {
   const d = (doc ?? {}) as Record<string, unknown>;
   const page = APP_PAGES.find((item) => item.id === id);
   if (page) return page.vi.title ?? page.vi.termsTitle ?? id;
-  for (const k of ['vi', 'title', 'text', 'translation', 'syllable', 'ipa', 'altVi', 'relationName', 'north', 'prompt', 'base', 'name']) if (typeof d[k] === 'string' && d[k]) return d[k] as string;
-  if (Array.isArray(d.tokens)) return (d.tokens as { text?: string }[]).map((t) => t.text ?? '').join(' ').trim() || id;
+  // Câu: ghép từ theo đáp án đầu (tiếng Việt), đừng rơi xuống `translation` tiếng Anh.
+  if (Array.isArray(d.tokens)) {
+    const tokens = d.tokens as { text?: string }[];
+    const order = (d.accepted as number[][] | undefined)?.[0];
+    const joined = (order ? order.map((i) => tokens[i]) : tokens).map((t) => t?.text ?? '').join(' ').trim();
+    if (joined) return joined;
+  }
+  for (const k of ['vi', 'title', 'scene', 'text', 'translation', 'syllable', 'ipa', 'altVi', 'relationName', 'north', 'prompt', 'base', 'name']) if (typeof d[k] === 'string' && d[k]) return d[k] as string;
   return id;
 }
 
@@ -213,10 +219,10 @@ export async function submitItem(tx: Tx, id: string, actorUserId: string, now: D
   return row;
 }
 
-/** Duyệt: bản `approved` cũ → `superseded`, bản này → `approved` với `doc.reviewed = true`. Không tự duyệt bài mình sửa. */
-export async function approveItem(tx: Tx, id: string, reviewerId: string, now: Date, baseHash: string, deps: MediaDeps): Promise<EntryRow> {
+/** Duyệt: bản `approved` cũ → `superseded`, bản này → `approved` với `doc.reviewed = true`. Chỉ chủ app (`selfReview`) được duyệt bài mình sửa. */
+export async function approveItem(tx: Tx, id: string, reviewerId: string, now: Date, baseHash: string, deps: MediaDeps, selfReview = false): Promise<EntryRow> {
   const e = await editingFor(tx, id, 'in_review', baseHash);
-  if (e.editedBy === reviewerId) throw new WorkflowError(403, 'self_review');
+  if (!selfReview && e.editedBy === reviewerId) throw new WorkflowError(403, 'self_review');
   const kind = e.kind as ContentKind;
   await assertRefs(tx, kind, id, e.doc);
   await assertMediaFile(kind, e.doc, deps);

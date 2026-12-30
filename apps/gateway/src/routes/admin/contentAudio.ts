@@ -1,3 +1,4 @@
+import { hasRole } from '../../services/admin/roles.js';
 import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
 import {
   ContentAudioEntrySchema, ContentAudioIdSchema, ContentAudioListSchema, ContentAudioQuerySchema,
@@ -23,10 +24,15 @@ export const adminContentAudioRoutes: FastifyPluginAsync<RouteDeps & { guard: Gu
     return { actorUserId: req.admin!.userId, actorKind: 'user' as const, ipHash: ctx.ip ? audit.hashIp(ctx.ip) : null, userAgent: ctx.userAgent ?? null };
   }
 
+  const isOwner = (req: FastifyRequest) => hasRole(req.admin!.roles, 'owner');
+  // Chủ app được duyệt cả bản của mình; service tính `canReview` theo luật hai người.
+  const forViewer = <T extends { status: string; canReview: boolean }>(req: FastifyRequest, entry: T): T =>
+    isOwner(req) ? { ...entry, canReview: entry.status === 'in_review' } : entry;
+
   server.get('/audio', { preHandler: edit }, async (req, reply) => {
     const query = parseOr400(ContentAudioQuerySchema, req.query, reply);
     if (!query) return reply;
-    return respond(ContentAudioListSchema, { items: await listAudio(await db.get(), query, req.admin!.userId) });
+    return respond(ContentAudioListSchema, { items: (await listAudio(await db.get(), query, req.admin!.userId)).map((e) => forViewer(req, e)) });
   });
 
   server.post('/audio', { preHandler: edit }, async (req, reply) => {
@@ -58,7 +64,7 @@ export const adminContentAudioRoutes: FastifyPluginAsync<RouteDeps & { guard: Gu
     const input = parseOr400(ContentAudioUploadSchema, fields, reply);
     if (!input) return reply;
     const row = await uploadAudio(await db.get(), blob, data, input, config.CONTENT_BLOB_CAP_MB * 1024 ** 2, clock(), staff(req));
-    return reply.status(201).send(respond(ContentAudioEntrySchema, row));
+    return reply.status(201).send(respond(ContentAudioEntrySchema, forViewer(req, row)));
   });
 
   // Xem trước WAV (kể cả bản chờ duyệt) qua phiên quản trị, không cache.
@@ -83,7 +89,7 @@ export const adminContentAudioRoutes: FastifyPluginAsync<RouteDeps & { guard: Gu
       if (!params) return reply;
       const body = decision === 'reject' ? parseOr400(ContentRejectRequestSchema, req.body, reply) : undefined;
       if (body === null) return reply;
-      return respond(ContentAudioEntrySchema, await reviewAudio(await db.get(), params.id, decision, staff(req), body?.reason));
+      return respond(ContentAudioEntrySchema, await reviewAudio(await db.get(), params.id, decision, staff(req), body?.reason, isOwner(req)));
     });
   }
 
@@ -95,6 +101,6 @@ export const adminContentAudioRoutes: FastifyPluginAsync<RouteDeps & { guard: Gu
     if (!body) return reply;
     if (!tts || !(await settings.enabled('tts'))) return reply.status(503).send({ error: 'tts_disabled' });
     const row = await synthesizeAudio(await db.get(), blob, tts, body, config.CONTENT_BLOB_CAP_MB * 1024 ** 2, clock(), staff(req));
-    return reply.status(201).send(respond(ContentAudioEntrySchema, row));
+    return reply.status(201).send(respond(ContentAudioEntrySchema, forViewer(req, row)));
   });
 };

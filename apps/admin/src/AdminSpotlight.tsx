@@ -40,8 +40,12 @@ function place(rect: DOMRect | undefined, w: number, h: number, fitHeight: (widt
   return { hole, top: Math.max(edge, top - gap - Math.min(panelHeight, maxHeight)), left: x, width, maxHeight };
 }
 
-export function AdminSpotlight({ steps, labels, onExit }: {
-  steps: readonly AdminStep[]; labels: Controls; onExit: () => void;
+export function AdminSpotlight({ steps, labels, onExit, canTarget, onBeforeStep }: {
+  steps: readonly AdminStep[];
+  labels: Controls;
+  onExit: () => void;
+  canTarget?: (selector: string) => boolean;
+  onBeforeStep?: (step: AdminStep) => void;
 }) {
   const [index, setIndex] = useState(0);
   const [position, setPosition] = useState<Position>();
@@ -141,7 +145,9 @@ export function AdminSpotlight({ steps, labels, onExit }: {
   const hole = position?.hole;
   function move(direction: number) {
     for (let next = index + direction; next >= 0 && next < steps.length; next += direction) {
-      if (findAdminTarget(steps[next]!.target)) {
+      const candidate = steps[next]!;
+      if (findAdminTarget(candidate.target) || canTarget?.(candidate.target)) {
+        onBeforeStep?.(candidate);
         setIndex(next);
         return;
       }

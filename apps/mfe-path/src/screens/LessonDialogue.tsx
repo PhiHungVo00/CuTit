@@ -3,7 +3,7 @@ import { DialogueRunner, type DialogueOutcome } from '@vietlearning/exercises';
 import { getCourse, type Lesson } from '@vietlearning/content';
 import { useUiLanguage } from '@vietlearning/state';
 import { Button } from '@vietlearning/ui';
-import type { ComponentProps } from 'react';
+import { useState, type ComponentProps } from 'react';
 import { useT } from '../i18n';
 import type { SessionOutcome } from '../session/SessionRunner';
 import { LessonScene } from './Cast';
@@ -17,6 +17,8 @@ export default function LessonDialogue({ dialogue, lesson, onDone, onSeeSummary 
   const t = useT();
   const navigate = useNavigate();
   const en = useUiLanguage() === 'en';
+  const [tourStarted, setTourStarted] = useState(false);
+  const tourReady = !tourStarted && !onSeeSummary;
   const unit = getCourse().units.find((entry) => entry.id === dialogue.unit);
   const finish = (outcome: DialogueOutcome) => {
     // Điểm xưng hô dùng cùng thang 10 câu của bài thường để xét huy hiệu.
@@ -27,14 +29,15 @@ export default function LessonDialogue({ dialogue, lesson, onDone, onSeeSummary 
 
   return (
     <>
-      <header className="app-head">
+      <header className="app-head" data-tour={tourReady ? 'lesson-progress' : undefined}>
         <div>
           <p className="eyebrow">{en ? unit?.titleEn : unit?.title}</p>
           <h1 id="view-title">{en ? lesson.titleEn : lesson.title}</h1>
         </div>
         <LessonScene />
       </header>
-      <section className="q-card card lesson-paper">
+      <section className="q-card card lesson-paper" data-tour={tourReady ? 'lesson-activity' : undefined}
+        onClickCapture={tourReady ? () => setTourStarted(true) : undefined}>
         <div className="q-top">
           <button type="button" className="quiet" onClick={() => navigate('/')} aria-label={t('close')}>
             <span aria-hidden="true">←</span>
