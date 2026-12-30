@@ -17,7 +17,7 @@ import './broadcasts.css';
 
 type Client = Pick<
   AdminClient,
-  'broadcasts' | 'createBroadcast' | 'updateBroadcast' | 'previewBroadcast' | 'confirmBroadcast' | 'cancelBroadcast'
+  'broadcasts' | 'createBroadcast' | 'updateBroadcast' | 'previewBroadcast' | 'confirmBroadcast' | 'cancelBroadcast' | 'setBroadcastVisibility'
 >;
 
 const COPY = {
@@ -40,6 +40,7 @@ const COPY = {
     bodyEn: 'Nội dung tiếng Anh',
     targetPath: 'Màn mở khi chạm',
     localeFilter: 'Đối tượng ngôn ngữ',
+    inboxAudience: 'Bản tin gửi thành công cho mọi ngôn ngữ sẽ xuất hiện trong màn Thông báo của người học.',
     localeAll: 'Tất cả (VI + EN)',
     localeVi: 'Chỉ Tiếng Việt',
     localeEn: 'Chỉ English',
@@ -63,6 +64,11 @@ const COPY = {
     confirmSchedule: 'Xác nhận hẹn giờ',
     cancel: 'Đóng',
     cancelCampaign: 'Hủy chiến dịch',
+    hideInbox: 'Ẩn khỏi hộp thư',
+    showInbox: 'Hiện lại',
+    hiddenTag: 'Đã ẩn khỏi hộp thư',
+    hiddenDone: 'Đã ẩn bản tin khỏi hộp thư người học.',
+    shownDone: 'Đã hiện lại bản tin trong hộp thư người học.',
     listTitle: 'Danh sách chiến dịch',
     empty: 'Chưa có thông báo hàng loạt nào.',
     colTitle: 'Tiêu đề',
@@ -108,6 +114,7 @@ const COPY = {
     bodyEn: 'Message (English)',
     targetPath: 'Open screen on tap',
     localeFilter: 'Audience language',
+    inboxAudience: 'Announcements sent successfully to all languages appear in the learner’s Notifications screen.',
     localeAll: 'All (VI + EN)',
     localeVi: 'Vietnamese only',
     localeEn: 'English only',
@@ -131,6 +138,11 @@ const COPY = {
     confirmSchedule: 'Confirm schedule',
     cancel: 'Close',
     cancelCampaign: 'Cancel broadcast',
+    hideInbox: 'Hide from inbox',
+    showInbox: 'Show again',
+    hiddenTag: 'Hidden from inbox',
+    hiddenDone: 'Broadcast hidden from learner inbox.',
+    shownDone: 'Broadcast restored to learner inbox.',
     listTitle: 'Broadcast history',
     empty: 'No broadcast notifications yet.',
     colTitle: 'Title',
@@ -325,6 +337,23 @@ export function BroadcastsPage({ client }: { client: Client }) {
     }
   }
 
+  async function toggleVisibility(item: BroadcastItem) {
+    if (working) return;
+    const hide = !item.hiddenAt;
+    setWorking(true);
+    setError('');
+    setNotice('');
+    try {
+      await client.setBroadcastVisibility(item.id, { hidden: hide });
+      setNotice(hide ? c.hiddenDone : c.shownDone);
+      await load();
+    } catch (err) {
+      setError(errorText(t, err));
+    } finally {
+      setWorking(false);
+    }
+  }
+
   const readyToSend = Boolean(stats && stats.providerReady && stats.pushEnabled && stats.broadcastEnabled);
 
   return (
@@ -439,6 +468,7 @@ export function BroadcastsPage({ client }: { client: Client }) {
                       <option value="vi">{c.localeVi}</option>
                       <option value="en">{c.localeEn}</option>
                     </select>
+                    <span className="small muted">{c.inboxAudience}</span>
                   </label>
                 </div>
                 <div className="row gap content-actions">
@@ -504,7 +534,8 @@ export function BroadcastsPage({ client }: { client: Client }) {
             <article key={item.id} className="broadcast-item">
               <strong>{lang === 'vi' ? item.titleVi : item.titleEn}</strong>
               <p className="muted">
-                {c[`st_${item.status}`]} · {c.path_[item.targetPath]} · {item.localeFilter.toUpperCase()} ·{' '}
+                {c[`st_${item.status}`]}
+                {item.hiddenAt ? ` · ${c.hiddenTag}` : ''} · {c.path_[item.targetPath]} · {item.localeFilter.toUpperCase()} ·{' '}
                 {fmtDate(item.sentAt ?? item.scheduledAt ?? item.createdAt)}
               </p>
               <p className="small muted">
@@ -540,6 +571,11 @@ export function BroadcastsPage({ client }: { client: Client }) {
                 {(item.status === 'draft' || item.status === 'scheduled' || item.status === 'sending') && (
                   <Button type="button" variant="secondary" disabled={working} onClick={() => void cancelItem(item.id)}>
                     {c.cancelCampaign}
+                  </Button>
+                )}
+                {item.status === 'sent' && ((item.localeFilter === 'all' && item.sentCount > 0) || Boolean(item.hiddenAt)) && (
+                  <Button type="button" variant="secondary" disabled={working} onClick={() => void toggleVisibility(item)}>
+                    {item.hiddenAt ? c.showInbox : c.hideInbox}
                   </Button>
                 )}
               </div>

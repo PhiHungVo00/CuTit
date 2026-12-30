@@ -1,4 +1,10 @@
 import { Button } from '@vietlearning/ui';
+import {
+  PITCH_CONTOUR_MAX_POINTS,
+  PITCH_CONTOUR_MAX_SEMITONE,
+  PITCH_CONTOUR_MIN_POINTS,
+  PITCH_CONTOUR_MIN_SEMITONE,
+} from '@vietlearning/contracts/course';
 import { useI18n } from '../i18n';
 import { formalityLabels, honorificRelationLabels, listenerGenderLabels, speakerGenderLabels, toneLabels } from './labels';
 import type { Doc, FieldOption } from './ItemFields';
@@ -510,5 +516,68 @@ export function ToneSetFields({ doc, set, errors }: { doc: Doc; set: SetDoc; err
         value={asString(asObject(forms[tone])[lang])} error={errors[`forms.${tone}.${lang}`]}
         onChange={(value) => update(tone, lang, value)} />)}
     </div>)}
+  </fieldset>;
+}
+
+export function PitchReferenceFields({ doc, set, errors }: { doc: Doc; set: SetDoc; errors: Errors }) {
+  const { t } = useI18n();
+  const points = Array.isArray(doc.contour) ? doc.contour : [];
+  const updatePoint = (index: number, raw: string) => {
+    const next = [...points];
+    next[index] = raw.trim() === '' ? NaN : Number(raw);
+    set('contour', next);
+  };
+  const validNums = points.filter((v): v is number => typeof v === 'number' && Number.isFinite(v));
+  const svgW = 280;
+  const svgH = 84;
+  const polyline = validNums.length >= 2 && validNums.length === points.length
+    ? validNums.map((v, i) => {
+        const x = (i / Math.max(1, validNums.length - 1)) * (svgW - 16) + 8;
+        const clamped = Math.max(PITCH_CONTOUR_MIN_SEMITONE, Math.min(PITCH_CONTOUR_MAX_SEMITONE, v));
+        const y = svgH - 8 - ((clamped - PITCH_CONTOUR_MIN_SEMITONE) / (PITCH_CONTOUR_MAX_SEMITONE - PITCH_CONTOUR_MIN_SEMITONE)) * (svgH - 16);
+        return `${x.toFixed(1)},${y.toFixed(1)}`;
+      }).join(' ')
+    : null;
+  return <fieldset className="content-group">
+    <legend>{t('fieldPitchContour')}</legend>
+    <p className="small muted content-section-hint">
+      {t('fieldPitchContourHint', {
+        min: PITCH_CONTOUR_MIN_POINTS,
+        max: PITCH_CONTOUR_MAX_POINTS,
+        lo: PITCH_CONTOUR_MIN_SEMITONE,
+        hi: PITCH_CONTOUR_MAX_SEMITONE,
+      })}
+    </p>
+    {polyline && (
+      <svg width={svgW} height={svgH} viewBox={`0 0 ${svgW} ${svgH}`} role="img" aria-label={t('fieldPitchContour')}>
+        <line x1={8} y1={svgH / 2} x2={svgW - 8} y2={svgH / 2} stroke="currentColor" strokeOpacity={0.25} strokeDasharray="4 4" />
+        <polyline fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" points={polyline} />
+      </svg>
+    )}
+    {errors.contour && <p className="content-field-error" role="alert">{errors.contour}</p>}
+    <div className="content-fields">
+      {points.map((pt, i) => (
+        <div className="content-token" key={i}>
+          <ValueField
+            label={t('fieldPitchContourPoint', { n: i + 1 })}
+            value={typeof pt === 'number' && Number.isFinite(pt) ? String(pt) : ''}
+            error={errors[`contour.${i}`]}
+            number
+            min={PITCH_CONTOUR_MIN_SEMITONE}
+            max={PITCH_CONTOUR_MAX_SEMITONE}
+            step={0.1}
+            onChange={(raw) => updatePoint(i, raw)}
+          />
+          <Button type="button" variant="secondary" disabled={points.length <= PITCH_CONTOUR_MIN_POINTS}
+            onClick={() => set('contour', points.filter((_, idx) => idx !== i))}>
+            {t('unitsRemove', { label: i + 1 })}
+          </Button>
+        </div>
+      ))}
+    </div>
+    <Button type="button" variant="secondary" disabled={points.length >= PITCH_CONTOUR_MAX_POINTS}
+      onClick={() => set('contour', [...points, 0])}>
+      {t('fieldPitchAddPoint')}
+    </Button>
   </fieldset>;
 }

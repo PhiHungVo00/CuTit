@@ -252,6 +252,7 @@
       "topicSettings": "Cài đặt trải nghiệm học\nChọn “Ngôn ngữ” để đổi tiếng giao diện. Vào “Học” để đổi phương ngữ, giọng đọc hoặc tùy chọn bài nghe, bài nói.\nDùng “Âm thanh” và “Chuyển động” để chỉnh âm, rung và hiệu ứng.",
       "topicReminders": "Đặt giờ nhắc học\nỞ lộ trình, mở “Thêm” rồi “Huy hiệu & nhắc học”.\nTrong “Mục tiêu & nhắc học”, chọn giờ ở “Nhắc học mỗi ngày”, chạm “Bật nhắc” và cho phép thông báo nếu máy hỏi.",
       "topicNotifications": "Thông báo tin nhắn, cập nhật và sự kiện\nTrên thiết bị hỗ trợ, chọn “Bật thông báo” khi Tin nhắn mời bật thông báo cho cuộc trò chuyện.\nTrong “Quyền riêng tư”, tìm “Tin tức từ Bé Cu Tít” để bật hoặc tắt tin cập nhật và sự kiện nếu có.",
+      "topicInbox": "Xem thông báo trong app\nChạm chuông trên thanh trên cùng. Số cạnh chuông là số thông báo chưa đọc.\nChọn một thông báo để mở lời mời kết bạn, lời nhắc hồ sơ, góp ý đã được trả lời hoặc đường dẫn của bản tin.",
       "topicUpdate": "Cập nhật ứng dụng\nMở “Cài đặt” rồi chạm “Kiểm tra cập nhật” khi có mạng.\nNếu có bản mới, làm theo lời nhắc cập nhật trên thiết bị.",
       "topicHelp": "Trợ giúp và hướng dẫn trên màn hình\nVào “Trợ giúp & góp ý” để mở lại hướng dẫn.\nChọn hàng hướng dẫn trên màn hình nếu muốn Cu Tít chỉ từng chỗ ngay trong app.",
       "topicFeedback": "Góp ý hoặc báo lỗi\nMô tả điều bạn muốn góp ý hoặc các bước dẫn tới lỗi.\nGửi góp ý rồi xem phản hồi trong danh sách góp ý của bạn.",
@@ -269,7 +270,8 @@
       "topicStudySettings": "Chỉnh giọng đọc và bài nghe, bài nói\nChọn phương ngữ và giọng đọc rồi nghe thử. Bạn cũng có thể chỉnh tốc độ đọc.\nNếu máy thiếu loa hoặc micro, có thể tắt “Bài nghe” hoặc “Bài nói” trên máy này.",
       "topicAppearance": "Chỉnh giao diện màu\nMở mục “Giao diện” để xem lựa chọn màu.\nChọn “Sáng” hoặc lựa chọn khác đang có trên thiết bị.",
       "topicSound": "Chỉnh âm thanh và rung\nTrong “Âm thanh”, bật hoặc tắt “Âm hiệu ứng”, “Rung” hay “Nhạc nền”.\nNếu bật nhạc nền, chỉnh âm lượng theo ý bạn.",
-      "topicMotion": "Giảm chuyển động\nMở mục “Chuyển động”.\nBật “Giảm chuyển động” để giảm chuyển cảnh và hiệu ứng động."
+      "topicMotion": "Giảm chuyển động\nMở mục “Chuyển động”.\nBật “Giảm chuyển động” để giảm chuyển cảnh và hiệu ứng động.",
+      "topicCompete": "Thi đua cùng bạn\nMở mục “Thi đua” từ màn Bạn bè hoặc Hồ sơ để xem các hoạt động đang bật.\nChọn “Thử thách từ vựng”, “Sự kiện nhóm”, “Chăm chỉ” hoặc “Chuỗi cùng bạn” rồi làm theo cách chơi của từng mục."
     },
     "en": {
       "eyebrow": "Learner guide",
@@ -339,6 +341,7 @@
       "topicSettings": "Learning and app settings\nChoose “Language” to change the app language. Open the learning settings for dialect, voice, listening and speaking options.\nUse the sound and motion settings to adjust audio, vibration and effects.",
       "topicReminders": "Set study reminders\nOn the path, open “More”, then “Badges & reminders”.\nUnder your goals and reminders, choose a time for the daily reminder, turn it on and allow notifications if prompted.",
       "topicNotifications": "Message, update and event notifications\nOn supported devices, turn on notifications when Messages offers to notify you about conversations.\nIn “Privacy”, find “Updates from Bé Cu Tít” to turn notices about updates and events on or off when available.",
+      "topicInbox": "See in-app notifications\nTap the bell in the top bar. The number beside it shows how many notifications are unread.\nSelect a notification to open friend requests, profile reminders, feedback replies or the page linked in an announcement.",
       "topicUpdate": "Update the app\nOpen “Settings” and tap “Check for updates” while online.\nIf a new version is available, follow the update prompt on your device.",
       "topicHelp": "Help and the on-screen tour\nOpen “Help & feedback” to return to this guide.\nChoose the on-screen tour to have Cu Tít show you around the app.",
       "topicFeedback": "Send feedback or report a bug\nDescribe your suggestion or the steps that led to the problem.\nSubmit your feedback and check your feedback list for replies.",
@@ -356,7 +359,8 @@
       "topicStudySettings": "Adjust voices, listening and speaking exercises\nChoose a dialect and voice and listen to the sample. You can also adjust the speaking rate.\nIf you don’t have a speaker or microphone, you can turn off listening or speaking exercises on this device.",
       "topicAppearance": "Change the colour theme\nOpen the appearance settings to see the available colour themes.\nChoose “Light” or another option available on your device.",
       "topicSound": "Adjust sound and vibration\nIn the sound settings, turn sound effects, vibration or background music on or off.\nIf background music is on, adjust its volume to suit you.",
-      "topicMotion": "Reduce motion\nOpen the motion settings.\nTurn on “Reduce motion” to limit transitions and animated effects."
+      "topicMotion": "Reduce motion\nOpen the motion settings.\nTurn on “Reduce motion” to limit transitions and animated effects.",
+      "topicCompete": "Compete with friends\nOpen “Compete” from Friends or Profile to see the activities currently enabled.\nChoose “Vocabulary challenge”, “Group events”, “Study habits” or “Friend Streak” and follow each section’s rules."
     }
   },
   "page-help": {
