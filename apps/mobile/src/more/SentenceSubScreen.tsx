@@ -1,4 +1,5 @@
 import { getDueCards, getLearningState, recordLearningAttempt, useLearningReady, useLearningState, type LearningState } from '../lesson/learningStore';
+import { answerFeedback } from '../lesson/answerFeedback';
 import { playSample } from '../audio/playSample';
 /**
  * Màn Ghép câu (`/ghep-cau`) — dựng theo web `SentenceBuilderScreen.tsx`
@@ -142,6 +143,7 @@ function SentenceExercise({
       lang,
     );
     setResult(r);
+    answerFeedback(r.valid);
     recordLearningAttempt({
       skill: 'sentence', itemRef: `sentence:${item.id}`, front: item.translation,
       back: r.correctOrder.join(' '), correct: r.valid, quality: r.valid ? 4 : 1,

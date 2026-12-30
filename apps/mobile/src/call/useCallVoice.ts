@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { NativeEventEmitter, NativeModules } from 'react-native';
 import { GatewayRequestError } from '@vietlearning/api-client';
 import { transcribe } from '../chat/chatGateway';
 import { usePcmRecorder } from '../record/usePcmRecorder';
@@ -20,6 +21,7 @@ export function useCallVoice({ onText, onError, onSpoken }: {
   const recorder = usePcmRecorder({ discardAfterUse: true, speechEndpoint: true });
   const { state, result, errorCode, start, stop, cancel, endpointSupported } = recorder;
   const [transcribing, setTranscribing] = useState(false);
+  const [level, setLevel] = useState(0);
   const request = useRef<AbortController | null>(null);
   const handlers = useRef({ onText, onError, onSpoken });
   handlers.current = { onText, onError, onSpoken };
@@ -33,6 +35,25 @@ export function useCallVoice({ onText, onError, onSpoken }: {
   useEffect(() => {
     if (state === 'error' && errorCode) handlers.current.onError(errorCode);
   }, [state, errorCode]);
+
+  useEffect(() => {
+    if (state !== 'recording') {
+      setLevel(0);
+      return;
+    }
+    const native = NativeModules.CuTitRecord as { addListener?(name: string): void; removeListeners?(n: number): void } | undefined;
+    if (!native?.addListener) return;
+    const emitter = new NativeEventEmitter(native as never);
+    const sub = emitter.addListener('pcmRecordLevel', (event: { rms?: number }) => {
+      if (typeof event?.rms === 'number' && Number.isFinite(event.rms)) {
+        setLevel(Math.min(1, Math.max(0, event.rms * 6)));
+      }
+    });
+    return () => {
+      sub.remove();
+      setLevel(0);
+    };
+  }, [state]);
 
   useEffect(() => {
     if (!result) return;
@@ -71,11 +92,13 @@ export function useCallVoice({ onText, onError, onSpoken }: {
   return {
     recording: state === 'recording',
     transcribing,
+    level,
     start,
     cancel: () => {
       request.current?.abort();
       request.current = null;
       setTranscribing(false);
+      setLevel(0);
       void cancel();
     },
   };

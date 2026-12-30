@@ -8,6 +8,7 @@ import { DetailPage } from '../more/DetailParts';
 import { PrimaryButton, QuietButton, SettingPaper, WebField } from '../more/WebControls';
 import type { SubRouteProps } from '../more';
 import { theme } from '../theme';
+import { rememberProfileSave } from './profileChanges';
 
 export function DisplayNameScreen({ onBack }: SubRouteProps) {
   const t = displayNameMessages.useT();
@@ -16,10 +17,22 @@ export function DisplayNameScreen({ onBack }: SubRouteProps) {
   const [saving, setSaving] = useState(false);
   const [ready, setReady] = useState(false);
   const [revision, setRevision] = useState(0);
-  const binding = useRef<{ getToken: RequestTokenProvider; signal: AbortSignal } | null>(null);
+  const binding = useRef<{ ownerId: string; getToken: RequestTokenProvider; signal: AbortSignal } | null>(null);
+  useEffect(() => {
+    const off = session.onUserChange(() => {
+      binding.current = null;
+      setName('');
+      setSaving(false);
+      setReady(false);
+      setErrorKey('');
+      setRevision(n => n + 1);
+    });
+    return off;
+  }, []);
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
+    setReady(false);
     const load = async () => {
       if (!(await session.info())) await session.getToken();
       const owner = await session.info();
@@ -31,7 +44,7 @@ export function DisplayNameScreen({ onBack }: SubRouteProps) {
         signal,
       });
       if (!signal.aborted) {
-        binding.current = { getToken, signal };
+        binding.current = { ownerId: owner.userId, getToken, signal };
         setName(profile.displayName ?? '');
         setReady(true);
       }
@@ -57,14 +70,20 @@ export function DisplayNameScreen({ onBack }: SubRouteProps) {
     setErrorKey('');
     try {
       await request('/v1/friends/profile', {
-        ...options,
+        getToken: options.getToken,
+        signal: options.signal,
         method: 'PUT',
         body: { displayName: input.data },
         schema: FriendProfileResponseSchema,
       });
-      if (!options.signal.aborted) onBack();
-    } catch {
-      if (!options.signal.aborted) setErrorKey('saveFailed');
+      if (!options.signal.aborted && binding.current === options) {
+        rememberProfileSave(options.ownerId, 'displayNameSaved');
+        onBack();
+      }
+    } catch (err) {
+      if (!options.signal.aborted) {
+        setErrorKey((err as { status?: number } | null)?.status === 400 ? 'bad' : 'saveFailed');
+      }
     } finally {
       if (!options.signal.aborted) setSaving(false);
     }

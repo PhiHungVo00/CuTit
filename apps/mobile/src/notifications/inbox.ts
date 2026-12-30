@@ -68,7 +68,23 @@ export async function loadInbox(signal: AbortSignal): Promise<InboxItem[]> {
       })),
     ),
   ]);
-  if (sources.every(source => source.status === 'rejected')) throw new Error('inbox_unavailable');
+  if (sources.every(source => source.status === 'rejected')) {
+    const reasons = sources.map(s => (s as PromiseRejectedResult).reason);
+    const allOffline = reasons.every(reason => {
+      const kind = (reason as { kind?: string } | null)?.kind;
+      return kind === 'offline' || kind === 'timeout';
+    });
+    if (allOffline) {
+      const offlineErr = reasons.find(
+        r => r && typeof r === 'object' && 'kind' in r && (r.kind === 'offline' || r.kind === 'timeout'),
+      );
+      if (offlineErr) throw offlineErr;
+      const err = new Error('inbox_offline');
+      (err as Error & { kind?: string }).kind = 'offline';
+      throw err;
+    }
+    throw new Error('inbox_unavailable');
+  }
   return sources
     .flatMap(source => (source.status === 'fulfilled' ? source.value : []))
     .sort((a, b) => Date.parse(b.at) - Date.parse(a.at));

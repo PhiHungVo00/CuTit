@@ -59,6 +59,7 @@ import { PushBanner } from './src/push/PushPromptCard';
 import { openAnnouncementFromDeepLink, startPushWiring } from './src/push/pushWiring';
 import { AccountNotice, useAccountNotice } from './src/shell/AccountNotice';
 import { ScreenErrorBoundary } from './src/shell/ScreenErrorBoundary';
+import { recordRoute } from './src/shell/routeTrail';
 import { ServiceNotice } from './src/shell/ServiceNotice';
 import { setUpdatePath, startUpdates } from './src/update/start';
 import { UpdateLayer } from './src/update/UpdateLayer';
@@ -151,6 +152,7 @@ function AppContent() {
   const learningReady = useLearningReady();
   const [photoStudy, setPhotoStudy] = useState(false);
   const [activeTab, setActiveTab] = useState<TabId>('hoc');
+  const [chatTarget, setChatTarget] = useState<{ scenarioId?: string; conversationId?: string }>({});
   const [subScreen, setSubScreen] = useState<SubScreen | null>(null);
   const [routeStack, setRouteStack] = useState<string[]>([]);
   const [tourReplay, setTourReplay] = useState<{ id: PageTourId; nonce: number } | null>(null);
@@ -162,6 +164,7 @@ function AppContent() {
   currentRouteRef.current = currentRoutePath;
   useEffect(() => {
     setUpdatePath(currentRoutePath);
+    recordRoute(currentRoutePath);
   }, [currentRoutePath]);
   const onCallRoute = Boolean(activeRoute?.startsWith('/goi/') || activeRoute?.startsWith('/goi-thoai'));
   const incoming = useIncomingCall(!photoStudy && !onCallRoute && subScreen !== 'call');
@@ -208,6 +211,12 @@ function AppContent() {
     const tabTarget = TAB_ROUTES[path];
     if (tabTarget) {
       if (replayLearner) replayTour();
+      if (tabTarget === 'cu-tit') {
+        setChatTarget({
+          scenarioId: queryParams?.get('tinh-huong') ?? undefined,
+          conversationId: queryParams?.get('cuoc') ?? undefined,
+        });
+      }
       setRouteStack([]);
       setSubScreen(null);
       setActiveTab(tabTarget);
@@ -370,7 +379,8 @@ function AppContent() {
       case 'luyen-tap':
         return <PracticeScreen onOpenRoute={openRoute} />;
       case 'cu-tit':
-        return <ChatScreen onRoleplay={() => openRoute('/nhap-vai')} onOpenRoute={openRoute}
+        return <ChatScreen scenarioId={chatTarget.scenarioId} initialConversationId={chatTarget.conversationId}
+          onRoleplay={() => openRoute('/nhap-vai')} onOpenRoute={openRoute}
           capturePhoto={canPickStudyPhoto ? signal => pickStudyPhoto(true, signal) : undefined}
           onPhotoStudy={canPickStudyPhoto ? () => setPhotoStudy(true) : undefined}
           onCall={video => openRoute(`/goi-thoai?video=${video ? 1 : 0}`)} />;
@@ -392,7 +402,7 @@ function AppContent() {
       const video = /(?:^|&)video=1(?:&|$)/.test(query);
       const cid = /(?:^|&)cid=([0-9a-f-]+)(?:&|$)/i.exec(query)?.[1];
       return <View style={[styles.container, { paddingTop: safeAreaInsets.top, paddingBottom: safeAreaInsets.bottom }]}>
-        {path === '/goi-thoai' ? <TutorCallScreen key={activeRoute} video={video} onBack={popRoute} onHome={() => openRoute('/')} />
+        {path === '/goi-thoai' ? <TutorCallScreen key={activeRoute} video={video} onBack={popRoute} onHome={() => openRoute('/')} onOpenRoute={openRoute} />
           : <CallScreen key={activeRoute} onBack={popRoute}
             target={path === '/goi/moi' ? { conversationId: cid, video }
               : { callId: path.slice(5), video, accept: /(?:^|&)accept=1(?:&|$)/.test(query) }} />}
@@ -611,7 +621,7 @@ function AppContent() {
 
   return <>
     <AccountNotice notice={notice} clear={clearNotice} path={currentRoutePath} open={openRoute} topInset={screenInsets.top} />
-    <ScreenErrorBoundary resetKey={currentRoutePath} onReport={() => openRoute('/gop-y')}>
+    <ScreenErrorBoundary resetKey={currentRoutePath} onReport={() => openRoute('/gop-y?loai=loi')}>
       <ScreenView render={renderScreen} />
     </ScreenErrorBoundary>
     <PushBanner topInset={safeAreaInsets.top} onOpen={openRoute} />

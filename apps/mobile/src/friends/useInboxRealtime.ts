@@ -1,16 +1,25 @@
 import { useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
-import { request } from '@vietlearning/api-client';
+import { GatewayRequestError, request } from '@vietlearning/api-client';
 import { ConversationListSchema, type Conversation, type WsServerFrame } from '@vietlearning/contracts/api/chat-social';
 import { authErrorMessage, session, type AuthUser } from '../auth/session';
+
+export type RealtimeConnectionState = 'idle' | 'connecting' | 'online' | 'reconnecting' | 'closed';
 
 // Socket nhận cuộc gọi vốn đã được App quản lý. Chỉ chuyển tín hiệu đọc lại
 // của đúng chủ phiên, KHÔNG phát socket khác và KHÔNG giữ nội dung tin.
 const listeners = new Set<(owner: string) => void>();
+const stateListeners = new Set<(owner: string, state: RealtimeConnectionState) => void>();
+let currentSocketState: { owner: string; state: RealtimeConnectionState } | undefined;
 
 export function invalidateInboxFromRealtime(owner: string, frame?: Pick<WsServerFrame, 't'>): void {
   if (frame && !['msg', 'recall', 'restore', 'read', 'conv', 'member', 'friend'].includes(frame.t)) return;
   listeners.forEach(fn => fn(owner));
+}
+
+export function publishRealtimeConnectionState(owner: string, state: RealtimeConnectionState): void {
+  currentSocketState = state === 'closed' ? undefined : { owner, state };
+  stateListeners.forEach(fn => fn(owner, state));
 }
 
 const REFRESH_DELAY_MS = 2000;
@@ -21,6 +30,8 @@ export function useInboxRealtime() {
   const [cursor, setCursor] = useState<string | null>();
   const [busy, setBusy] = useState(true);
   const [notice, setNotice] = useState('');
+  const [offline, setOffline] = useState(false);
+  const [connState, setConnState] = useState<RealtimeConnectionState>('idle');
   const loadRef = useRef<(more?: string) => void>(() => undefined);
 
   useEffect(() => {
@@ -42,6 +53,8 @@ export function useInboxRealtime() {
       setItems(undefined);
       setCursor(undefined);
       setNotice('');
+      setOffline(false);
+      setConnState('idle');
       setBusy(true);
     };
     const closeOwner = () => {
@@ -76,6 +89,7 @@ export function useInboxRealtime() {
       const { signal } = reading;
       setBusy(true);
       setNotice('');
+      setOffline(false);
       try {
         const info = await session.info();
         if (signal.aborted || closed || !active) return;
@@ -97,12 +111,17 @@ export function useInboxRealtime() {
         });
         if (!await current(signal, viewer)) return;
         nextCursor = page.nextCursor;
+        setOffline(false);
         setItems(prev => more
           ? [...(prev ?? []), ...page.conversations.filter(item => !prev?.some(old => old.id === item.id))]
           : page.conversations);
         setCursor(page.nextCursor);
       } catch (error) {
-        if (!signal.aborted && active && !closed) setNotice(authErrorMessage(error));
+        if (!signal.aborted && active && !closed) {
+          const isOff = error instanceof GatewayRequestError && (error.kind === 'offline' || error.kind === 'timeout');
+          setOffline(isOff);
+          setNotice(authErrorMessage(error));
+        }
       } finally {
         if (operation !== reading) return;
         operation = undefined;
@@ -122,7 +141,18 @@ export function useInboxRealtime() {
     const offFrame = (id: string) => {
       if (owner?.userId === id && !closed && active) schedule();
     };
+    const offConn = (id: string, state: RealtimeConnectionState) => {
+      if (owner?.userId === id && !closed && active) {
+        setConnState(state);
+        if (state === 'online') setOffline(false);
+      }
+    };
     listeners.add(offFrame);
+    stateListeners.add(offConn);
+    void session.info().then(info => {
+      if (closed || !active || !info || info.kind !== 'account') return;
+      if (currentSocketState?.owner === info.userId) setConnState(currentSocketState.state);
+    }).catch(() => undefined);
     const app = AppState.addEventListener('change', status => {
       const next = status === 'active';
       if (next === active) return;
@@ -139,9 +169,10 @@ export function useInboxRealtime() {
       offBeforeEnd();
       offUser();
       listeners.delete(offFrame);
+      stateListeners.delete(offConn);
       app.remove();
     };
   }, []);
 
-  return { items, cursor, busy, notice, load: (more?: string) => loadRef.current(more) };
+  return { items, cursor, busy, notice, offline, connState, load: (more?: string) => loadRef.current(more) };
 }

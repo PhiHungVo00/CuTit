@@ -12,7 +12,7 @@ import { MoreBackButton, MoreZoneHeader } from '../more/MoreParts';
 import { theme } from '../theme';
 import { ChallengePanel } from './ChallengePanel';
 import { DiligencePanel } from './DiligencePanel';
-import { resolveFriendActivityFlags, type FriendActivityFlags } from './featureFlags';
+import { isEventSharingEnabled, resolveFriendActivityFlags, type FriendActivityFlags } from './featureFlags';
 import { FriendsEmptyState } from './FriendParts';
 import { dayKey, friendsApi, loadFriendActivityFlags, type FriendsApi } from './friendsApi';
 import { PrivateEventsPanel } from './PrivateEventsPanel';
@@ -280,7 +280,7 @@ export function CompeteScreen({
             data.friends.length > 0 ? (
               <View testID="compete-events" style={styles.section}>
                 <Text style={styles.note}>{t('howEvents')}</Text>
-                <PrivateEventsPanel />
+                <PrivateEventsPanel sharingEnabled={isEventSharingEnabled(canMessage, resolved)} />
                 <Pressable
                   accessibilityRole="button"
                   onPress={() => open('/tin-nhan')}
