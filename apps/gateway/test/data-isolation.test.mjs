@@ -172,6 +172,8 @@ async function seed() {
   w.placement = randomUUID();
   ok(await send(w.b, 'POST', '/v1/placement/next', { sessionId: w.placement }));
   ok(await send(w.b, 'PUT', '/v1/me/avatar', { image: JPG.toString('base64'), chibi: '00000000' }));
+  // d đang mời b và nằm trong gợi ý của c: hai lối xem ảnh khi chưa là bạn
+  ok(await send(w.d, 'PUT', '/v1/me/avatar', { image: JPG.toString('base64') }));
 
   // hạn mức AI đã dùng hôm nay
   await db.insert(schema.aiUsage).values(['turn', 'llm', 'stt'].map((capability) => ({ userId: w.b.userId, usageDayUtc: quotaDay(), capability, units: 6 })));
@@ -205,6 +207,10 @@ async function seed() {
   w.dmAE = ok(await send(w.a, 'POST', '/v1/chat/conversations', { peerFriendshipId: w.ae })).id;
   await say(w.e, w.dmAE, 'chao An');
   w.groupAE = ok(await send(w.a, 'POST', '/v1/chat/conversations', { title: 'nhom cua An', memberIds: [w.e.userId] })).id;
+
+  // nhóm của c, d, e: đủ để c có hai người trong Gợi ý kết bạn mà không động tới bạn bè của b
+  const [mates] = await db.insert(schema.conversations).values({ kind: 'group', title: 'nhom goi y bi mat', createdBy: w.c.userId }).returning({ id: schema.conversations.id });
+  await db.insert(schema.conversationMembers).values([w.c, w.d, w.e].map((u, i) => ({ conversationId: mates.id, userId: u.userId, role: i ? 'member' : 'owner', joinedAt: long })));
 
   // sự kiện riêng trong nhóm của b: một đã kết thúc (có bảng điểm), một đang diễn ra
   const questions = Array.from({ length: 5 }, (_, i) => ({ prompt: `cau bi mat ${i}`, options: ['1', '2', '3', '4'], correct: 0 }));
@@ -283,6 +289,10 @@ const own = (route, status, o = {}) => ({ route, status, ...o });
 /** `p` = tham số đường dẫn · `q` = query · `body` · `form` · `prep` chạy trước · `owner` = [người có quyền, mã mong đợi, đổi DB?] · `proof` kiểm thêm sau cùng
  *  `as` = người gửi thay cho a · `links` = được tạo dòng gắn với b · `may` = dòng của người khác mà ca này được đổi (đầu dòng trong `dump`) */
 const deny = (route, o = {}) => ({ route, status: DENY, ...o });
+/** Mã gợi ý trong danh sách của c: gắn với người xem nên a cầm được cũng vô dụng */
+const suggestedToC = async (displayName) => {
+  w.suggestion = ok(await send(w.c, 'GET', '/v1/friends/suggestions')).suggestions.find((s) => s.displayName === displayName).id;
+};
 const msg = (extra) => ({ clientMsgId: randomUUID(), ...extra });
 
 const CASES = [
@@ -319,6 +329,7 @@ const CASES = [
   own('POST /v1/friends/invite', 200),
   own('POST /v1/friends/accept', 404, { body: () => ({ code: 'ABCD2345' }), why: 'mã mời là quyền do người mời trao; mã sai thì không được gì' }),
   own('GET /v1/friends/requests', 200, { check: (r) => assert.deepEqual(r.requests, []) }),
+  own('GET /v1/friends/suggestions', 200, { check: (r) => assert.deepEqual(r.suggestions, []) }),
   own('GET /v1/chat/settings', 200),
   own('PUT /v1/chat/settings', 200, { body: () => ({ showReadReceipts: false }) }),
   own('PUT /v1/chat/handle', 409, {
@@ -381,6 +392,8 @@ const CASES = [
 
   // ===== bạn bè =====
   deny('GET /v1/friends/:id/avatar', { p: () => ({ id: w.bc }), owner: ['c', 200] }),
+  deny('GET /v1/friends/requests/:id/avatar', { p: () => ({ id: w.request }), owner: ['b', 200] }),
+  deny('GET /v1/friends/suggestions/:id/avatar', { prep: () => suggestedToC('Dung Bi Mat'), p: () => ({ id: w.suggestion }), owner: ['c', 200] }),
   deny('GET /v1/users/:id/avatar', { p: () => ({ id: w.b.userId }), owner: ['c', 200] }),
   deny('GET /v1/diligence/:id/avatar/:side', { p: () => ({ id: w.bc, side: 'peer' }), owner: ['c', 200] }),
   deny('PUT /v1/friends/:id/goal', { p: () => ({ id: w.bc }), body: () => ({ goalMinutes: 120 }), owner: ['b', 200] }),
@@ -469,7 +482,13 @@ const CASES = [
   // ===== hủy quan hệ =====
   deny('POST /v1/friends/requests/:id/accept', { p: () => ({ id: w.request }) }),
   deny('POST /v1/friends/requests/:id/decline', { p: () => ({ id: w.request }), owner: ['b', 200] }),
+  // chỉ người gửi rút được: lời mời mới của d, vì lời mời trước b vừa từ chối
+  deny('DELETE /v1/friends/requests/:id', {
+    prep: async () => { w.request = ok(await send(w.d, 'POST', '/v1/friends/requests', { handle: w.b.handle })).requestId; },
+    p: () => ({ id: w.request }), owner: ['d', 200] }),
   deny('DELETE /v1/friends/:id', { p: () => ({ id: w.bc }), owner: ['b', 200] }),
+  deny('POST /v1/friends/suggestions/:id/invite', { prep: () => suggestedToC('Dung Bi Mat'), p: () => ({ id: w.suggestion }), owner: ['c', 200] }),
+  deny('DELETE /v1/friends/suggestions/:id', { prep: () => suggestedToC('Em Ban An'), p: () => ({ id: w.suggestion }), owner: ['c', 200] }),
   { route: 'POST /v1/friends/requests', status: 200, links: true, why: 'gửi lời mời là quyền của mọi người; b tự quyết', body: () => ({ handle: w.b.handle }) },
   { route: 'PUT /v1/chat/blocks/:userId', status: 200, links: true, why: 'chặn chỉ ghi danh sách của a', p: () => ({ userId: w.b.userId }) },
   { route: 'DELETE /v1/chat/blocks/:userId', status: 200, prep: async () => ok(await send(w.b, 'PUT', `/v1/chat/blocks/${w.d.userId}`)),
