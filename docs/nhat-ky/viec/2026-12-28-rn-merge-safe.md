@@ -1,0 +1,7 @@
+# Chặn gộp khách RN khi chưa đồng bộ (28/12/2026)
+
+- Nền: #413 4303f108, sau patch owner-fence riêng 921c53a6. Không sửa giao diện/luồng điều hướng iOS.
+- Kiểm thử UI LoginScreen thật + syncEngine thật, kho/phiên/HTTP fixture cô lập. Trước sửa, bấm "Gộp tiến độ" khi flush lỗi vẫn gọi merge (1 lần); đổi sang phiên khác vẫn gọi merge (1). Test 2 thất bại đúng nguyên nhân, control thành công/explicit discard 2 pass.
+- Vé Google gắn chủ khách đã xác nhận trước và sau Google, kiểm lại khi chọn. Keep merge yêu cầu flush thành công, ready, pending=failed=0, không signout/error. Kiểm lại trong khóa đổi chủ, đúng chủ khách, state hash đã xác nhận và queue rỗng; nếu thay đổi trong lúc merge đang bay thì lưu quarantine, giữ dữ liệu/ID/bóng trước thay, không kéo tài khoản mới hoặc giả thành công. Discard là lựa chọn riêng, đúng khách của vé, không áp với kho khác/chưa rõ chủ. Keep-local logout B không hủy pending sign-out A hoặc xóa queue A.
+- Targeted 34/34 (8 UI thật + 26 sync), typecheck pass; full Jest với Gateway localhost PGlite RAM fixture, healthz/db HTTP200, **34/34 suites, 344/344 tests**, không skip. Không gọi mạng ngoài, không dữ liệu/chi phí thật.
+- Scope riêng: LoginScreen.tsx, syncEngine.ts, syncEngine.test.ts, loginMerge.test.tsx, nhật ký. Chưa push/gộp; cần review kết hợp CI. Không kết luận đã nâng cấp dữ liệu máy thật. Local owner conflict còn cần luồng phục hồi rõ ràng, không giả tiến độ.

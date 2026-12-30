@@ -1,0 +1,199 @@
+# Fixture cùng ID/chứng chỉ thử trên runner dùng một lần. Không khóa ký production, không tải lên APK.
+name: React Native · kiểm cài đè giữ dữ liệu Android
+on:
+  workflow_dispatch:
+    inputs:
+      source_commit:
+        description: SHA main cần nghiệm thu (40 ký tự)
+        required: true
+        type: string
+  pull_request:
+    paths:
+      - 'apps/mobile/**'
+      - 'apps/host-shell/android/**'
+      - 'apps/host-shell/capacitor.config.ts'
+      - '.github/workflows/mobile-rn-migration.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rn-migration-fixture-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  legacy-android-upgrade:
+    if: >-
+      github.repository == 'PhiHungVo00/CuTit' &&
+      ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      CUTIT_SYNTHETIC_MIGRATION_FIXTURE: '1'
+      ANDROID_SERIAL: emulator-5554
+      TURBO_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.pull_request.head.sha || inputs.source_commit }}
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Xác nhận nguồn fixture đúng SHA
+        env:
+          SOURCE: ${{ github.event.pull_request.head.sha || inputs.source_commit }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          [[ "$SOURCE" =~ ^[a-f0-9]{40}$ ]]
+          test "$(git rev-parse HEAD)" = "$SOURCE"
+          if [[ "$EVENT" == workflow_dispatch ]]; then
+            test "$GITHUB_SHA" = "$SOURCE"
+            test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$SOURCE"
+          fi
+          echo "Nguồn fixture: $SOURCE" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Dựng packages và ứng dụng Capacitor chỉ chứa dữ liệu synthetic
+        env:
+          COREPACK_ENABLE_AUTO_PIN: '0'
+          NODE_ENV: production
+        run: |
+          set -euo pipefail
+          corepack enable pnpm
+          test "$(pnpm --version)" = '12.9.1'
+          pnpm install --frozen-lockfile
+          pnpm exec turbo run build --filter=@vietlearning/api-client... --filter=@vietlearning/shared... --env-mode=loose
+          node apps/mobile/scripts/migration-fixture/prepare-legacy.mjs
+          pnpm --filter @vietlearning/host-shell exec cap sync android
+          # Không đọc cấu hình ký của người dùng dù runner tình cờ có tệp đó.
+          export BECUTIT_SIGNING_PROPERTIES="$RUNNER_TEMP/fixture-do-not-create.properties"
+          test ! -e "$BECUTIT_SIGNING_PROPERTIES"
+          INIT="$PWD/apps/mobile/scripts/migration-fixture/legacy/legacy-fixture.init.gradle"
+          cd apps/host-shell/android
+          chmod +x gradlew
+          ./gradlew assemblePlayDebug -I "$INIT" --no-daemon
+          mkdir -p "$RUNNER_TEMP/fixture-unsigned"
+          mapfile -t files < <(find app/build/outputs/apk/play/debug -maxdepth 1 -type f -name '*.apk')
+          test "${#files[@]}" = 1
+          cp "${files[0]}" "$RUNNER_TEMP/fixture-unsigned/old.apk"
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Dựng RN release fixture và APK instrumentation cùng scope thử
+        env:
+          GATEWAY_URL: https://fixture.invalid
+          NODE_ENV: production
+        run: |
+          set -euo pipefail
+          VERSION=$(node --input-type=module -e 'import {readFileSync} from "node:fs"; import {nextVersion} from "./apps/host-shell/scripts/release-plan.mjs"; const old=JSON.parse(readFileSync("apps/host-shell/package.json","utf8")).version; process.stdout.write(nextVersion("1.0.0",old));')
+          cd apps/mobile
+          npm ci --include=dev
+          npm run typecheck
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleRelease assembleReleaseAndroidTest -PrnReleaseVersion="$VERSION" -PrnMigrationFixture=true -PreactNativeArchitectures=x86_64 --no-daemon
+          mapfile -t release < <(find app/build/outputs/apk/release -maxdepth 1 -type f -name '*.apk')
+          mapfile -t tests < <(find app/build/outputs/apk/androidTest/release -maxdepth 1 -type f -name '*.apk')
+          test "${#release[@]}" = 1 && test "${#tests[@]}" = 1
+          cp "${release[0]}" "$RUNNER_TEMP/fixture-unsigned/new.apk"
+          cp "${tests[0]}" "$RUNNER_TEMP/fixture-unsigned/test.apk"
+      - name: Ký ba APK chỉ bằng chứng chỉ fixture sinh tạm
+        run: |
+          set -euo pipefail
+          umask 077
+          fail() { printf '::error::Fixture signing: %s\n' "$1" >&2; exit 1; }
+          test -n "${ANDROID_HOME:-}" || fail 'ANDROID_HOME missing'
+          BT="$ANDROID_HOME/build-tools/37.0.0"
+          for tool in aapt apksigner zipalign; do
+            test -x "$BT/$tool" || fail "build-tools 37.0.0 missing $tool"
+          done
+          echo 'Fixture signing: required build-tools available'
+          IN="$RUNNER_TEMP/fixture-unsigned"
+          OUT="$RUNNER_TEMP/fixture-signed"
+          mkdir "$OUT" || fail 'could not create fixture output directory'
+          FIXTURE_ID=vn.edu.uit.becutit.migrationfixture
+          for f in old new test; do
+            expected="$FIXTURE_ID"
+            if [[ "$f" == test ]]; then expected="$FIXTURE_ID.test"; fi
+            actual=$("$BT/aapt" dump badging "$IN/$f.apk" 2>/dev/null | sed -n "s/^package: name='\([^']*\)'.*/\1/p") || fail "$f APK package metadata unreadable"
+            [[ "$actual" =~ ^[A-Za-z0-9_.]+$ ]] || fail "$f APK package ID missing or malformed"
+            printf 'Fixture package %s: %s (expected %s)\n' "$f" "$actual" "$expected"
+            test "$actual" = "$expected" || fail "$f APK package ID mismatch"
+          done
+          KEY="$RUNNER_TEMP/migration-fixture.p12"
+          trap 'rm -f "$KEY"' EXIT
+          FIXTURE_PASS=$(openssl rand -hex 20) || fail 'ephemeral passphrase generation failed'
+          [[ "$FIXTURE_PASS" =~ ^[a-f0-9]{40}$ ]] || fail 'ephemeral passphrase invalid'
+          export FIXTURE_PASS
+          keytool -genkeypair -alias fixture -keyalg RSA -keysize 2048 -storetype PKCS12 -keystore "$KEY" \
+            -storepass:env FIXTURE_PASS -keypass:env FIXTURE_PASS -validity 2 -dname 'CN=CuTit Synthetic Fixture' >/dev/null 2>&1 || fail 'ephemeral keytool generation failed'
+          # Vân tay lấy từ chứng chỉ công khai sinh tạm, độc lập với APK.
+          expected_cert=$(keytool -exportcert -alias fixture -keystore "$KEY" -storepass:env FIXTURE_PASS 2>/dev/null | sha256sum | cut -d' ' -f1) || fail 'ephemeral certificate export or fingerprint calculation failed'
+          [[ "$expected_cert" =~ ^[a-f0-9]{64}$ ]] || fail 'ephemeral certificate fingerprint malformed'
+          production_cert=a4bb2dff036097982f9f7d83bae524c2ea457cd40c41aa45d16eb23dd4e9776d
+          test "$expected_cert" != "$production_cert" || fail 'fixture certificate matched production pin'
+          echo 'Fixture signing: ephemeral certificate generated and fingerprint validated'
+          for f in old new test; do
+            "$BT/zipalign" -f -P 16 4 "$IN/$f.apk" "$OUT/$f-aligned.apk" >/dev/null 2>&1 || fail "$f APK zipalign failed"
+            "$BT/apksigner" sign --ks "$KEY" --ks-key-alias fixture --ks-pass env:FIXTURE_PASS --key-pass env:FIXTURE_PASS \
+              --out "$OUT/$f.apk" "$OUT/$f-aligned.apk" >/dev/null 2>&1 || fail "$f APK signing failed"
+            verified=$("$BT/apksigner" verify --verbose --print-certs "$OUT/$f.apk" 2>/dev/null) || fail "$f APK signature verification failed"
+            signer_count=$(printf '%s\n' "$verified" | sed -n 's/^Number of signers: //p') || fail "$f APK signer count unreadable"
+            [[ "$signer_count" == 1 ]] || fail "$f APK does not have exactly one signer"
+            # Build Tools 37 shows the signature scheme instead of numbering the signer.
+            cert_count=$(printf '%s\n' "$verified" | awk '/ certificate SHA-256 digest: / { n++ } END { print n+0 }') || fail "$f APK signer fingerprints unreadable"
+            [[ "$cert_count" == 1 ]] || fail "$f APK does not have exactly one signer certificate"
+            actual_cert=$(printf '%s\n' "$verified" | sed -nE 's/^(Signer #1|V2 Signer:|V3\.0 Signer:) certificate SHA-256 digest: //p') || fail "$f APK signer fingerprint unreadable"
+            [[ "$actual_cert" =~ ^[a-f0-9]{64}$ ]] || fail "$f APK signer fingerprint malformed"
+            test "$actual_cert" = "$expected_cert" || fail "$f APK signer fingerprint mismatch"
+            echo "Fixture signing: $f APK verified with one expected ephemeral signer"
+            rm -f "$OUT/$f-aligned.apk" || fail "$f aligned temporary APK cleanup failed"
+          done
+          unset FIXTURE_PASS
+          printf 'CUTIT_FIXTURE_CERT_SHA256=%s\nCUTIT_PRODUCTION_CERT_SHA256=%s\n' "$expected_cert" "$production_cert" >> "$GITHUB_ENV" || fail 'fixture fingerprint export to job environment failed'
+      - name: Khởi động AVD riêng Android 35 và cài đè thật giữ dữ liệu
+        id: fixture
+        timeout-minutes: 35
+        run: |
+          set -euo pipefail
+          test -c /dev/kvm
+          if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then
+            sudo chown "$(id -u)" /dev/kvm
+            sudo chmod u+rw /dev/kvm
+          fi
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/cutit-migration-avd"
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          mkdir "$ANDROID_AVD_HOME"
+          image='system-images;android-35;google_apis;x86_64'
+          sdkmanager --install emulator "$image"
+          avdmanager create avd --name cutit-migration-fixture --package "$image" <<< no
+          emulator -accel-check
+          adb start-server
+          emulator -avd cutit-migration-fixture -port 5554 -accel on -gpu software -no-window -no-audio \
+            -no-snapshot -no-boot-anim -camera-back none -camera-front none -no-metrics \
+            >"$RUNNER_TEMP/migration-emulator.log" 2>&1 &
+          emulator_pid=$!
+          stop() { kill "$emulator_pid" 2>/dev/null || true; }
+          trap stop EXIT
+          boot_deadline=$((SECONDS + 300))
+          while ((SECONDS < boot_deadline)); do
+            kill -0 "$emulator_pid"
+            if [[ "$(timeout 5s adb -s "$ANDROID_SERIAL" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)" == 1 ]] &&
+               timeout 5s adb -s "$ANDROID_SERIAL" shell pm path android >/dev/null 2>&1; then
+              booted=true
+              break
+            fi
+            sleep 2
+          done
+          test "${booted:-false}" = true
+          test "$(adb -s "$ANDROID_SERIAL" emu avd name | head -1 | tr -d '\r')" = cutit-migration-fixture
+          OUT="$RUNNER_TEMP/fixture-signed"
+          node apps/mobile/scripts/migration-fixture/run-upgrade.mjs "$OUT/old.apk" "$OUT/new.apk" "$OUT/test.apk"
+          echo 'Fixture cài đè thật cùng ID và chứng chỉ thử, các assertions dữ liệu/owner/chạy lại đã qua.' >> "$GITHUB_STEP_SUMMARY"
