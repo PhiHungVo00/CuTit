@@ -117,7 +117,7 @@ it('hiện thông báo Gateway cũ trả 404 khi tìm nội dung đã duyệt', 
   expect((await screen.findByRole('alert')).textContent).toContain('Máy chủ chưa hỗ trợ');
 });
 
-it('danh sách bài tập hiện chữ tiếng Việt kèm mã nhỏ, cache theo mã và fallback khi lỗi', async () => {
+it('danh sách bài tập hiện chữ tiếng Việt kèm mã nhỏ, không gọi chi tiết từng mục, thiếu nhãn thì hiện mã', async () => {
   const course = entry('vi-a1', 'course', { id: 'vi-a1', unitIds: ['u1'] });
   const unit = entry('u1', 'unit', {
     id: 'u1', level: 'A1', title: 'Chủ đề 1', titleEn: 'Unit 1', icon: '🌱', reviewed: true,
@@ -133,29 +133,30 @@ it('danh sách bài tập hiện chữ tiếng Việt kèm mã nhỏ, cache theo
     }],
     testOut: [],
   });
-  const word = entry('w1', 'word', { id: 'w1', vi: 'xin chào', en: 'hello', reviewed: true });
-  const sentence = entry('cs1', 'sentence', {
-    id: 'cs1', topic: 'chào', level: 1, translation: 'Hello teacher',
-    tokens: [{ text: 'cô', tag: 'n' }, { text: 'Chào', tag: 'v' }], accepted: [[1, 0]],
-  });
-  const dialect = entry('d1', 'dialect_entry', { id: 'd1', north: 'dứa', central: 'thơm', south: 'khóm', meaning: 'pineapple' });
+  const labelled: Record<string, ItemSummary[]> = {
+    unit: [summary(unit)],
+    word: [{ ...summary(unit), id: 'w1', kind: 'word', label: 'xin chào' }],
+    sentence: [{ ...summary(unit), id: 'cs1', kind: 'sentence', label: 'Chào cô' }],
+    dialect_entry: [{ ...summary(unit), id: 'd1', kind: 'dialect_entry', label: 'dứa' }],
+  };
   const detailMock = vi.fn(async (id: string) => {
     if (id === 'vi-a1') return detail(course);
     if (id === 'u1') return detail(unit);
-    if (id === 'w1') return detail(word);
-    if (id === 'cs1') return detail(sentence);
-    if (id === 'd1') return detail(dialect);
     throw new Error('not found');
   });
-  const api = makeApi({ detail: detailMock, list: vi.fn(async () => ({ items: [summary(unit)], total: 1 })) });
+  const listMock = vi.fn(async (query?: { kind?: string }) => {
+    const items = labelled[query?.kind ?? ''] ?? [];
+    return { items, total: items.length };
+  });
+  const api = makeApi({ detail: detailMock, list: listMock });
 
   render(<UnitLessonPage api={api} roles={['editor']} initialUnitId="u1" />);
   expect(await screen.findByText('Chào cô')).toBeTruthy();
   expect(screen.getAllByText('xin chào')).toHaveLength(2);
-  expect(screen.getByText('dứa → khóm')).toBeTruthy();
+  expect(screen.getByText('dứa')).toBeTruthy();
   expect(screen.getByText('w-missing')).toBeTruthy();
-  expect(detailMock.mock.calls.filter(([id]) => id === 'w1')).toHaveLength(1);
-  expect(detailMock.mock.calls.filter(([id]) => id === 'w-missing')).toHaveLength(1);
+  expect(detailMock.mock.calls.map(([id]) => id).filter((id) => id !== 'vi-a1' && id !== 'u1')).toEqual([]);
+  expect(listMock.mock.calls.filter(([query]) => query?.kind === 'word')).toHaveLength(1);
 });
 
 it('hỏi khi còn thay đổi chưa lưu ở chủ đề mà chọn chủ đề khác', async () => {
