@@ -16,6 +16,7 @@ const mockSpeak = jest.fn<Promise<void>, [string, number]>(async () => undefined
 const mockPlay = jest.fn<Promise<void>, [string, number]>(async () => undefined);
 
 let mockUiLang: 'vi' | 'en' = 'vi';
+let mockWindowWidth = 800;
 let mockRecorderError: string | null = null;
 let mockRecorderErrorCode: string | null = null;
 
@@ -103,6 +104,7 @@ jest.mock('react-native', () => {
     StyleSheet: { create: <T,>(s: T): T => s, absoluteFill: {} },
     Text: 'Text',
     TextInput: 'TextInput',
+    useWindowDimensions: () => ({ width: mockWindowWidth }),
     View: 'View',
     PanResponder: { create: () => ({ panHandlers: {} }) },
     AccessibilityInfo: {
@@ -274,14 +276,15 @@ describe('HonorificSubScreen (#4, #18, #19)', () => {
 });
 
 describe('PracticeScreen (#23c)', () => {
-  test('renders practiceFolio label in header', () => {
+  test.each([[800, true], [411, false]])('renders practiceFolio at width %i when expected: %s', (width, hasFolio) => {
+    mockWindowWidth = width;
     const { PracticeScreen } = require('../src/practice/PracticeScreen');
     let tree!: ReactTestRenderer;
     act(() => {
       tree = create(<PracticeScreen onOpenRoute={jest.fn()} />);
     });
     const texts = tree.root.findAllByType('Text' as never).map(t => t.children.join(''));
-    expect(texts).toContain('Sổ ôn');
+    expect(texts.includes('Sổ ôn')).toBe(hasFolio);
     act(() => tree.unmount());
   });
 });

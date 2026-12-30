@@ -177,7 +177,6 @@ export const styles = StyleSheet.create({
     flexShrink: 0,
   },
   greetingWords: { flex: 1, minWidth: 0, gap: 2 },
-  pick: { marginTop: 2, marginBottom: -4 },
   suggestions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   copy: {
     fontFamily: body,

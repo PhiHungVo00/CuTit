@@ -9,6 +9,7 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import Svg, { Line } from 'react-native-svg';
@@ -43,6 +44,7 @@ export interface PracticeScreenProps {
 
 export function PracticeScreen({ onOpenRoute }: PracticeScreenProps = {}) {
   const t = exploreMessages.useT();
+  const { width } = useWindowDimensions();
   const openCard = (card: PracticeCardItem) => {
     onOpenRoute?.(`/${card.key}`);
   };
@@ -65,10 +67,12 @@ export function PracticeScreen({ onOpenRoute }: PracticeScreenProps = {}) {
               {t('exploreTitle')}
             </Text>
           </View>
-          <View accessible={false} importantForAccessibility="no-hide-descendants" style={styles.folio}>
-            <MoreIcon id="card-book-prop" width={40} height={33} />
-            <Text style={styles.folioText}>{t('practiceFolio')}</Text>
-          </View>
+          {width > 600 ? (
+            <View accessible={false} importantForAccessibility="no-hide-descendants" style={styles.folio}>
+              <MoreIcon id="card-book-prop" width={40} height={33} />
+              <Text style={styles.folioText}>{t('practiceFolio')}</Text>
+            </View>
+          ) : null}
         </View>
       </View>
 
@@ -238,8 +242,9 @@ const styles = StyleSheet.create({
     borderLeftWidth: 3,
     borderLeftColor: theme.colors.panelEdge,
     borderRadius: theme.radius.lg,
-    paddingHorizontal: 11,
-    paddingVertical: 10,
+    minHeight: 76,
+    paddingHorizontal: 9,
+    paddingVertical: 8,
   },
   headCopy: {
     flex: 1,
@@ -376,7 +381,7 @@ const styles = StyleSheet.create({
   heroDesc: {
     fontFamily: theme.fonts.body,
     fontSize: 13,
-    lineHeight: 19.5,
+    lineHeight: 20,
     color: theme.colors.inkMuted,
     marginBottom: 10,
     includeFontPadding: false,

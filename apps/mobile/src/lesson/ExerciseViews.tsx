@@ -316,13 +316,13 @@ export function TeachCardView({
           {item.syllableInfo ? (
             <Text style={styles.teachSyllable}>{item.syllableInfo}</Text>
           ) : null}
+          {item.key.startsWith('teach:syllable:') ? <TeachTone syllableId={item.key.slice('teach:syllable:'.length)} /> : null}
           {item.meaning ? (
             <Text style={styles.teachMeaning}>{item.meaning}</Text>
           ) : null}
         </View>
       </View>
 
-      {item.key.startsWith('teach:syllable:') ? <TeachTone syllableId={item.key.slice('teach:syllable:'.length)} /> : null}
       {item.image ? <LessonImage id={item.image} /> : null}
       {item.note ? <Text style={styles.teachNote}>{item.note}</Text> : null}
 
@@ -1719,7 +1719,7 @@ const styles = StyleSheet.create({
     borderLeftColor: theme.colors.bookRim,
     borderRadius: theme.radius.md,
     paddingHorizontal: 14,
-    paddingVertical: 14,
+    paddingVertical: 12,
     minHeight: 82,
     justifyContent: 'center',
   },
@@ -1730,7 +1730,7 @@ const styles = StyleSheet.create({
   teachGlyph: {
     fontFamily: theme.fonts.display,
     fontSize: 60,
-    lineHeight: 68,
+    lineHeight: 60,
     color: theme.colors.ink,
     includeFontPadding: false,
   },
@@ -2219,6 +2219,8 @@ const styles = StyleSheet.create({
   },
   quietBtnSoft: {
     backgroundColor: theme.colors.surface2,
+    borderColor: theme.colors.lineStrong,
+    paddingHorizontal: 20,
   },
   quietBtnPressed: {
     opacity: 0.8,
