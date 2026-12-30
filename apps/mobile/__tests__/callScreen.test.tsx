@@ -11,6 +11,8 @@ const mockTrialCall = {
   detail: null as string | null,
   friends: [] as { id: string; name: string }[],
   peerName: 'Lan',
+  peerId: null as string | null,
+  lastCallId: null as string | null,
   muted: false,
   camOn: true,
   camAvailable: false,
@@ -97,6 +99,14 @@ jest.mock('../src/more/DetailParts', () => ({
   DetailButton: 'DetailButton',
 }));
 
+jest.mock('../src/more/MoreParts', () => ({
+  MoreZoneHeader: 'MoreZoneHeader',
+}));
+jest.mock('../src/more/WebControls', () => ({
+  PrimaryButton: 'PrimaryButton',
+  QuietButton: 'QuietButton',
+}));
+
 const { CallScreen } = require('../src/screens/CallScreen') as typeof import('../src/screens/CallScreen');
 const { CallCtl, CallStage } = require('../src/call/CallStage') as typeof import('../src/call/CallStage');
 const {
@@ -122,6 +132,8 @@ beforeEach(() => {
     detail: null,
     friends: [],
     peerName: 'Lan',
+    peerId: null,
+    lastCallId: null,
     muted: false,
     camOn: true,
     camAvailable: false,
@@ -137,6 +149,27 @@ afterEach(async () => {
   renderer = undefined;
   consoleError.mockRestore();
   delete actEnvironment.IS_REACT_ACT_ENVIRONMENT;
+});
+
+test('opens the report for the completed call and restores the end actions when closed', async () => {
+  mockTrialCall.status = 'ended';
+  mockTrialCall.lastCallId = 'call-1';
+  mockTrialCall.peerId = 'peer-1';
+  const back = jest.fn();
+
+  await act(async () => {
+    renderer = create(<CallScreen target={{ video: false }} onBack={back} />);
+  });
+  const root = renderer!.root;
+  await act(async () => { root.findByProps({ testID: 'call-report-open' }).props.onPress(); });
+
+  const form = root.findByType('ReportForm' as never);
+  expect(form.props.target).toEqual({ type: 'call', callId: 'call-1', reportedUserId: 'peer-1', name: 'Lan' });
+  expect(root.findAllByProps({ label: 'call.back' })).toHaveLength(0);
+
+  await act(async () => { form.props.onClose(); });
+  await act(async () => { root.findByProps({ label: 'call.back' }).props.onPress(); });
+  expect(back).toHaveBeenCalledTimes(1);
 });
 
 test('renders pulsing rings and big icon buttons when ringing incoming call', async () => {
