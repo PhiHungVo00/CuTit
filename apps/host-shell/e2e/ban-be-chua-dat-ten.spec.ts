@@ -35,7 +35,7 @@ test('kết bạn bằng mã, người kia chưa đặt tên bạn bè: báo rõ
     await shot(binh.page, '2-nguoi-nhan-man-ban-be');
 
     await binh.page.getByRole('link', { name: 'Nhắn tin với An' }).click();
-    await expect(binh.page.getByLabel('Tên bạn (handle)')).toBeVisible({ timeout: 15_000 });
+    await expect(binh.page.getByLabel('@tên để tìm kiếm')).toBeVisible({ timeout: 15_000 });
     await shot(binh.page, '3-nguoi-nhan-dat-ten');
     await binh.page.getByRole('button', { name: 'Lưu tên' }).click();
     await expect(binh.page.getByRole('textbox', { name: 'Nhập tin nhắn…' })).toBeVisible({ timeout: 15_000 });
