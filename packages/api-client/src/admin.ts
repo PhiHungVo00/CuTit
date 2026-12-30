@@ -193,6 +193,7 @@ export interface AdminClient {
   userAvatarUrl(id: string): Promise<SignedUrl>;
   removeUserAvatar(id: string): Promise<AdminUserDetail>;
   resetUserName(id: string): Promise<AdminUserDetail>;
+  resetUserHandle(id: string): Promise<AdminUserDetail>;
   audit(q?: AdminAuditQuery): Promise<AuditListResponse>;
   contentJobs(q?: AdminContentJobsQuery): Promise<AdminContentJobsResponse>;
   retryContentJob(jobId: string, file: File): Promise<{ jobId: string }>;
@@ -425,6 +426,7 @@ export function createAdminClient(baseUrl: string, opts: AdminClientOptions = {}
     userAvatarUrl: async (id) => checkedUrl(await authed(`/admin/v1/users/${encodeURIComponent(id)}/avatar/url`, 'GET', undefined, SignedUrlSchema)),
     removeUserAvatar: (id) => authed(`/admin/v1/users/${encodeURIComponent(id)}/avatar/remove`, 'POST', undefined, AdminUserDetailSchema),
     resetUserName: (id) => authed(`/admin/v1/users/${encodeURIComponent(id)}/name/reset`, 'POST', undefined, AdminUserDetailSchema),
+    resetUserHandle: (id) => authed(`/admin/v1/users/${encodeURIComponent(id)}/handle/reset`, 'POST', undefined, AdminUserDetailSchema),
     audit: (q = {}) => authed(`/admin/v1/audit${qs({ action: q.action, from: q.from, to: q.to, cursor: q.cursor, limit: q.limit })}`, 'GET', undefined, AuditListResponseSchema),
     contentJobs: (q = {}) => authed(`/admin/v1/jobs${qs({ kind: q.kind, status: q.status, cursor: q.cursor, limit: q.limit })}`, 'GET', undefined, AdminContentJobsResponseSchema),
     retryContentJob: (jobId, file) => {
