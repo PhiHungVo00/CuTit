@@ -81,6 +81,10 @@ jest.mock('../src/call/useTrialCall', () => ({
 }));
 jest.mock('../src/i18n/social', () => ({
   socialCallMessages: { useT: () => (key: string) => key },
+  socialFullMessages: { useT: () => (key: string) => key },
+}));
+jest.mock('../src/friends/ReportForm', () => ({
+  ReportForm: 'ReportForm',
 }));
 jest.mock('../src/i18n/shell', () => ({
   shellFullMessages: { useT: () => (key: string) => key },
