@@ -1,0 +1,380 @@
+name: React Native iOS Simulator
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'apps/mobile/**'
+      - '.github/rn-ios/**'
+      - '.github/workflows/mobile-rn-ios.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mobile-rn-ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ios-smoke:
+    # Runner macOS tiêu chuẩn miễn phí cho repo công khai. Ký ad hoc cho Simulator, không Apple ID.
+    runs-on: macos-26
+    timeout-minutes: 85
+    env:
+      TURBO_TELEMETRY_DISABLED: '1'
+      # AsyncStorage 3.2.1 SharedAsyncStorage prebuilt: Swift 6.3.3.
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+
+      - name: Kiểm Xcode, Swift và iPhone Simulator tương thích
+        id: ios-simulator-preflight
+        run: |
+          if [[ "$(uname -m)" != arm64 || ! -d "$DEVELOPER_DIR" ]]; then
+            echo 'Cần runner macOS arm64 tiêu chuẩn có sẵn Xcode 26.6.' >&2
+            exit 1
+          fi
+          XCODE_INFO="$(xcodebuild -version)"
+          printf '%s\n' "$XCODE_INFO"
+          if ! grep -Fxq 'Xcode 26.6' <<< "$XCODE_INFO" || ! grep -Fxq 'Build version 17F113' <<< "$XCODE_INFO"; then
+            echo 'Xcode 26.6 (17F113) chưa được chọn.' >&2
+            exit 1
+          fi
+          SWIFT_INFO="$(xcrun swiftc -version)"
+          printf '%s\n' "$SWIFT_INFO"
+          if ! grep -Eq '^Apple Swift version 6\.3\.3([[:space:]]|$)' <<< "$SWIFT_INFO"; then
+            echo 'SharedAsyncStorage 3.2.1 cần toolchain Swift 6.3.3 tương thích.' >&2
+            exit 1
+          fi
+          SDK_VERSION="$(xcrun --sdk iphonesimulator --show-sdk-version)"
+          echo "iOS Simulator SDK: $SDK_VERSION"
+          if [[ "$SDK_VERSION" != 26.5 ]]; then
+            echo 'Cần iOS Simulator SDK 26.5 của Xcode 26.6.' >&2
+            exit 1
+          fi
+          xcrun simctl list devices available -j | node -e '
+            const list = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
+            const devices = list.devices["com.apple.CoreSimulator.SimRuntime.iOS-26-5"] ?? [];
+            const device = devices.find(d => d.name === "iPhone 17" && d.isAvailable === true && d.udid);
+            if (!device) throw new Error("Không tìm thấy iPhone 17 Simulator iOS 26.5 đã cài sẵn");
+            console.log("IOS_SIMULATOR_UDID=" + device.udid);
+          ' >> "$GITHUB_ENV"
+
+      - name: Dựng API client và Gateway thật
+        env:
+          COREPACK_ENABLE_AUTO_PIN: '0'
+        run: |
+          corepack enable pnpm
+          pnpm install --frozen-lockfile
+          pnpm exec turbo run build --filter=@vietlearning/api-client... --filter=@vietlearning/gateway... --filter=@vietlearning/shared... --env-mode=loose
+
+      - name: Cài RN và kiểm cấu hình iOS
+        working-directory: apps/mobile
+        run: |
+          npm ci
+          npm run typecheck
+          npm test -- --runInBand --runTestsByPath __tests__/themeFonts.test.ts
+          node scripts/validate-ios-gateway.mjs Debug http://localhost:4030
+          node scripts/validate-ios-gateway.mjs Release https://example.test/api
+          if node scripts/validate-ios-gateway.mjs Release http://localhost:4030; then exit 1; fi
+          if node scripts/validate-ios-gateway.mjs Release ''; then exit 1; fi
+          xcodebuild -version
+
+      - name: Cài CocoaPods
+        working-directory: apps/mobile/ios
+        run: pod install
+
+      - name: Chuẩn bị XCUITest cho RN
+        id: ios-test-prep
+        working-directory: apps/mobile/ios
+        run: |
+          # Chỉ ứng dụng Debug Simulator của smoke test được cấp nhóm Keychain riêng.
+          # Không dùng Team ID, chứng chỉ hoặc provisioning profile của bản phát hành.
+          ENTITLEMENTS="$RUNNER_TEMP/cutit-rn-ios-smoke.entitlements"
+          cat >"$ENTITLEMENTS" <<'PLIST'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>application-identifier</key>
+            <string>CUTITSMOKE.vn.edu.uit.becutit.rn</string>
+            <key>keychain-access-groups</key>
+            <array>
+              <string>CUTITSMOKE.vn.edu.uit.becutit.rn</string>
+            </array>
+          </dict>
+          </plist>
+          PLIST
+          /usr/bin/plutil -lint "$ENTITLEMENTS"
+          if ruby -rxcodeproj -e '' 2>/dev/null; then
+            ruby "$GITHUB_WORKSPACE/.github/rn-ios/prepare-tests.rb" "$GITHUB_WORKSPACE/.github/rn-ios/RnStartupTests.swift" "$ENTITLEMENTS" \
+              "$GITHUB_WORKSPACE/.github/rn-ios/CuTitSocialMediaTests.m" "$GITHUB_WORKSPACE/apps/mobile/ios/BeCuTit/CuTitSocialMediaFiles.m" \
+              "$GITHUB_WORKSPACE/.github/rn-ios/CuTitLiveMediaTests.m" "$GITHUB_WORKSPACE/apps/mobile/ios/BeCuTit/CuTitLiveMediaIO.m"
+          else
+            GEM_HOME="$(brew --prefix cocoapods)/libexec" "$(brew --prefix ruby)/bin/ruby" \
+              "$GITHUB_WORKSPACE/.github/rn-ios/prepare-tests.rb" "$GITHUB_WORKSPACE/.github/rn-ios/RnStartupTests.swift" "$ENTITLEMENTS" \
+              "$GITHUB_WORKSPACE/.github/rn-ios/CuTitSocialMediaTests.m" "$GITHUB_WORKSPACE/apps/mobile/ios/BeCuTit/CuTitSocialMediaFiles.m" \
+              "$GITHUB_WORKSPACE/.github/rn-ios/CuTitLiveMediaTests.m" "$GITHUB_WORKSPACE/apps/mobile/ios/BeCuTit/CuTitLiveMediaIO.m"
+          fi
+
+      - name: Khởi động Gateway thật trong RAM (localhost)
+        run: |
+          node apps/mobile/scripts/smoke-gateway.mjs >"$RUNNER_TEMP/cutit-rn-ios-gateway.log" 2>&1 &
+          gateway_pid=$!
+          for ((attempt = 0; attempt < 60; attempt++)); do
+            if curl --silent --fail --max-time 2 http://127.0.0.1:4030/healthz/db >/dev/null; then
+              exit 0
+            fi
+            if ! kill -0 "$gateway_pid" 2>/dev/null; then break; fi
+            sleep 1
+          done
+          echo 'Gateway thật chưa sẵn sàng trên localhost:4030.' >&2
+          exit 1
+
+      - name: Tắt gợi ý mật khẩu mạnh của Simulator
+        run: |
+          # Simulator không có iCloud Keychain. Khi iOS đang chờ gợi ý mật khẩu mạnh cho ô newPassword,
+          # mỗi phím XCUITest gõ thay cả nội dung ô (log: 42/43 lần đổi là "replaced"), còn ô mật khẩu
+          # đăng nhập cùng mã thì nối đủ 43/43. Chỉ tắt AutoFill của Simulator dùng một lần này;
+          # app vẫn khai newPassword như bản thật.
+          UDID="${IOS_SIMULATOR_UDID:?Thiếu Simulator đã kiểm ở bước preflight}"
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl shutdown "$UDID"
+          DATA="$HOME/Library/Developer/CoreSimulator/Devices/$UDID/data"
+          KEY=':restrictedBool:allowPasswordAutoFill:value'
+          changed=0
+          for plist in \
+            "$DATA/Containers/Shared/SystemGroup/systemgroup.com.apple.configurationprofiles/Library/ConfigurationProfiles/UserSettings.plist" \
+            "$DATA/Library/UserConfigurationProfiles/EffectiveUserSettings.plist" \
+            "$DATA/Library/UserConfigurationProfiles/PublicInfo/PublicEffectiveUserSettings.plist"; do
+            if [[ ! -f "$plist" ]]; then echo "AutoFill: chưa có $(basename "$plist")"; continue; fi
+            /usr/libexec/PlistBuddy -c "Set $KEY false" "$plist" 2>/dev/null ||
+              /usr/libexec/PlistBuddy -c "Add $KEY bool false" "$plist"
+            test "$(/usr/libexec/PlistBuddy -c "Print $KEY" "$plist")" = false
+            changed=$((changed + 1))
+          done
+          echo "SMOKE_IOS_AUTOFILL disabledFiles=$changed"
+          test "$changed" -gt 0
+          xcrun simctl bootstatus "$UDID" -b
+
+      - name: Dựng app React Native và chạy đăng ký/đăng nhập thật
+        working-directory: apps/mobile/ios
+        run: |
+          UDID="${IOS_SIMULATOR_UDID:?Thiếu Simulator đã kiểm ở bước preflight}"
+          xcrun simctl bootstatus "$UDID" -b
+          # XCTest tự ghi dòng Type; chỉ che phần nội dung ô tài khoản thử, giữ nguyên trạng thái/xuất log khác.
+          set -o pipefail
+          xcodebuild -workspace BeCuTit.xcworkspace -scheme RnStartupTests -configuration Debug \
+            -destination "platform=iOS Simulator,id=$UDID" -parallel-testing-enabled NO \
+            -derivedDataPath "$RUNNER_TEMP/rn-ios-dd" -resultBundlePath "$RUNNER_TEMP/rn-ios-smoke.xcresult" \
+            CODE_SIGN_IDENTITY=- FORCE_BUNDLING=1 GATEWAY_URL=http://localhost:4030 test 2>&1 | \
+            sed -E "s/(Type )'[^']*'( into \"login-(username|password)\" (TextField|SecureTextField))/\1'[REDACTED]'\2/"
+          APP="$RUNNER_TEMP/rn-ios-dd/Build/Products/Debug-iphonesimulator/BeCuTit.app"
+          test -s "$APP/main.jsbundle"
+          test -s "$APP/exercise.container.bundle"
+          # Kiểm đúng tệp font đã duyệt được copy vào .app và đăng ký trong Info.plist.
+          for resource in Baloo2_700Bold.ttf Baloo2_800ExtraBold.ttf BeVietnamPro_400Regular.ttf BeVietnamPro_500Medium.ttf BeVietnamPro_600SemiBold.ttf BeVietnamPro_700Bold.ttf BeVietnamPro_800ExtraBold.ttf Baloo2-OFL.txt BeVietnamPro-OFL.txt; do
+            test -s "$APP/$resource"
+            cmp "$GITHUB_WORKSPACE/apps/mobile/android/app/src/main/assets/fonts/$resource" "$APP/$resource"
+          done
+          /usr/bin/plutil -extract UIAppFonts json -o - "$APP/Info.plist" | node -e '
+            const names = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
+            const expected = ["Baloo2_700Bold.ttf", "Baloo2_800ExtraBold.ttf", "BeVietnamPro_400Regular.ttf", "BeVietnamPro_500Medium.ttf", "BeVietnamPro_600SemiBold.ttf", "BeVietnamPro_700Bold.ttf", "BeVietnamPro_800ExtraBold.ttf"];
+            if (JSON.stringify(names.sort()) !== JSON.stringify(expected.sort())) throw new Error("UIAppFonts mismatch");
+          '
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CuTitGatewayURL' "$APP/Info.plist")" = http://localhost:4030
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP/Info.plist")" -gt 0
+          # Không upload container/xcresult vì có dữ liệu tài khoản thử trên màn đăng nhập.
+
+      - name: XCTest tệp ảnh và tin thoại thật, độc lập với XCUITest
+        if: ${{ !cancelled() && steps.ios-simulator-preflight.outcome == 'success' && steps.ios-test-prep.outcome == 'success' }}
+        working-directory: apps/mobile/ios
+        run: |
+          set -euo pipefail
+          UDID="${IOS_SIMULATOR_UDID:?Thiếu Simulator đã kiểm ở bước preflight}"
+          xcrun simctl bootstatus "$UDID" -b
+          RESULT="$RUNNER_TEMP/rn-ios-media.xcresult"
+          xcodebuild -workspace BeCuTit.xcworkspace -scheme RnSocialMediaTests -configuration Debug \
+            -destination "platform=iOS Simulator,id=$UDID" -parallel-testing-enabled NO \
+            -only-testing:RnSocialMediaTests/CuTitSocialMediaTests \
+            -derivedDataPath "$RUNNER_TEMP/rn-ios-media-dd" -resultBundlePath "$RESULT" \
+            CODE_SIGN_IDENTITY=- test
+          # Không tải xcresult. Xác nhận đủ ba XCTest thật, không skip/expected failure.
+          xcrun xcresulttool get test-results summary --path "$RESULT" | node -e '
+            const s = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
+            if (s.result !== "Passed" || s.totalTestCount !== 3 || s.passedTests !== 3 || s.failedTests !== 0 || s.skippedTests !== 0 || s.expectedFailures !== 0) {
+              throw new Error("Native social media XCTest count/result mismatch");
+            }
+            console.log("RN_NATIVE_SOCIAL_MEDIA tests=3 passed=3 failed=0 skipped=0 expectedFailures=0");
+          '
+
+      - name: XCTest xử lý âm thanh và khung hình Live thật (fixture không dùng provider)
+        if: ${{ !cancelled() && steps.ios-simulator-preflight.outcome == 'success' && steps.ios-test-prep.outcome == 'success' }}
+        working-directory: apps/mobile/ios
+        run: |
+          set -euo pipefail
+          UDID="${IOS_SIMULATOR_UDID:?Thiếu Simulator đã kiểm ở bước preflight}"
+          xcrun simctl bootstatus "$UDID" -b
+          RESULT="$RUNNER_TEMP/rn-ios-live-media.xcresult"
+          xcodebuild -workspace BeCuTit.xcworkspace -scheme RnLiveMediaTests -configuration Debug \
+            -destination "platform=iOS Simulator,id=$UDID" -parallel-testing-enabled NO \
+            -only-testing:RnLiveMediaTests/CuTitLiveMediaTests \
+            -derivedDataPath "$RUNNER_TEMP/rn-ios-live-media-dd" -resultBundlePath "$RESULT" \
+            CODE_SIGN_IDENTITY=- test
+          # Chỉ fixture chuyển đổi/render/encode thật. Không khẳng định mic/camera/speaker vật lý.
+          xcrun xcresulttool get test-results summary --path "$RESULT" | node -e '
+            const s = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
+            if (s.result !== "Passed" || s.totalTestCount !== 5 || s.passedTests !== 5 || s.failedTests !== 0 || s.skippedTests !== 0 || s.expectedFailures !== 0) {
+              throw new Error("Native Live media XCTest count/result mismatch");
+            }
+            console.log("RN_NATIVE_LIVE_MEDIA tests=5 passed=5 failed=0 skipped=0 expectedFailures=0");
+          '
+
+      - name: Chỉ in mã trạng thái auth thử khi thất bại
+        if: failure()
+        run: |
+          # Gateway thử chỉ in các sự kiện method/path đã allowlist và status.
+          GATEWAY_LOG="$RUNNER_TEMP/cutit-rn-ios-gateway.log"
+          if [[ -f "$GATEWAY_LOG" ]]; then
+            grep -Ex 'SMOKE_AUTH (guest|register|login|refresh|recover|logout|identities) (received|result [1-5][0-9]{2})' "$GATEWAY_LOG" || true
+          fi
+          # Đọc thông tin ký hiện có; chỉ in cờ tồn tại, không in giá trị entitlement.
+          APP="$RUNNER_TEMP/rn-ios-dd/Build/Products/Debug-iphonesimulator/BeCuTit.app"
+          if [[ -d "$APP" ]] && codesign -d "$APP" >/dev/null 2>&1; then
+            echo 'SMOKE_IOS_SIGNING signaturePresent=true'
+            if ! codesign -d --entitlements :- "$APP" 2>/dev/null | /usr/bin/plutil -convert json -o - -- - 2>/dev/null | node -e '
+              try {
+                const entitlements = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
+                if (!entitlements || typeof entitlements !== "object" || Array.isArray(entitlements)) process.exit(1);
+                const has = key => Object.prototype.hasOwnProperty.call(entitlements, key);
+                console.log("SMOKE_IOS_SIGNING entitlementsReadable=true applicationIdentifierPresent=" +
+                  (has("application-identifier") || has("com.apple.application-identifier")) +
+                  " keychainAccessGroupsPresent=" + has("keychain-access-groups") +
+                  " teamIdentifierPresent=" + has("com.apple.developer.team-identifier"));
+              } catch { process.exit(1); }
+            '; then
+              echo 'SMOKE_IOS_SIGNING entitlementsReadable=false'
+            fi
+          else
+            echo 'SMOKE_IOS_SIGNING signatureInspectionSucceeded=false'
+          fi
+          # Chỉ lọc đúng subsystem/category chẩn đoán của Debug Simulator.
+          # Không ghi/upload unified log, chỉ xuất operation cố định và OSStatus số.
+          if [[ -n "${IOS_SIMULATOR_UDID:-}" ]]; then
+            if ! xcrun simctl spawn "$IOS_SIMULATOR_UDID" log show --last 90m --style json \
+              --predicate 'subsystem == "vn.edu.uit.becutit.rn.smoke" AND category == "keychain" AND eventMessage BEGINSWITH "SMOKE_KEYCHAIN "' 2>/dev/null | node -e '
+              try {
+                const rows = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
+                if (!Array.isArray(rows)) process.exit(1);
+                const lines = [];
+                for (const row of rows) {
+                  if (typeof row?.eventMessage !== "string") continue;
+                  const match = /^(SMOKE_KEYCHAIN (?:get|update|add|remove)) (-?\d{1,10})$/.exec(row.eventMessage);
+                  if (!match) continue;
+                  const status = Number(match[2]);
+                  if (!Number.isInteger(status) || status < -2147483648 || status > 2147483647) continue;
+                  lines.push(match[1] + " " + status);
+                }
+                console.log("SMOKE_KEYCHAIN tracePresent=" + (lines.length > 0));
+                for (const line of lines.slice(-100)) console.log(line);
+              } catch { process.exit(1); }
+            '; then
+              echo 'SMOKE_KEYCHAIN traceReadable=false'
+            fi
+            # Quan sát UIKit chỉ từ Debug Simulator được XCUITest bật. Không in
+            # unified log thô, nội dung ô nhập, label hay dữ liệu Autofill.
+            if ! xcrun simctl spawn "$IOS_SIMULATOR_UDID" log show --last 90m --style json \
+              --predicate 'subsystem == "vn.edu.uit.becutit.rn.smoke" AND category == "auth-input" AND eventMessage BEGINSWITH "SMOKE_IOS_INPUT "' 2>/dev/null | node -e '
+              try {
+                const rows = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
+                if (!Array.isArray(rows)) process.exit(1);
+                const pattern = /^SMOKE_IOS_INPUT (username|password) (begin|end|change|keyboardShow|keyboardHide) first=(true|false) secure=(true|false) nonempty=(true|false) content=(username|newPassword|password|other) step=(none|append|shrink|replaced)$/;
+                const lines = rows.flatMap(row => typeof row?.eventMessage === "string" && pattern.test(row.eventMessage) ? [row.eventMessage] : []);
+                console.log("SMOKE_IOS_INPUT tracePresent=" + (lines.length > 0));
+                for (const line of lines.slice(-300)) console.log(line);
+              } catch { process.exit(1); }
+            '; then
+              echo 'SMOKE_IOS_INPUT traceReadable=false'
+            fi
+          fi
+
+      - name: Trích duy nhất ảnh khởi động thử an toàn khi tab thất bại
+        if: failure()
+        run: |
+          RESULT="$RUNNER_TEMP/rn-ios-smoke.xcresult"
+          SAFE="$RUNNER_TEMP/rn-ios-startup-safe.png"
+          rm -f -- "$SAFE"
+          if [[ ! -d "$RESULT" ]]; then exit 0; fi
+          EXPORT_DIR="$(mktemp -d "$RUNNER_TEMP/rn-ios-attachments.XXXXXX")"
+          trap 'rm -rf -- "$EXPORT_DIR"' EXIT
+          # Chỉ xuất cục bộ attachment của đúng test; không in manifest hay upload xcresult.
+          if ! xcrun xcresulttool export attachments --path "$RESULT" --output-path "$EXPORT_DIR" \
+            --test-id 'RnStartupTests/testBundleAndRealSessionPersistence()' >/dev/null 2>&1; then
+            echo 'Không xuất được ảnh khởi động thử; không tải attachment khác.'
+            exit 0
+          fi
+          node - "$EXPORT_DIR" "$SAFE" <<'NODE'
+          const fs = require('node:fs');
+          const path = require('node:path');
+          const [dir, safe] = process.argv.slice(2);
+          const noImage = () => {
+            console.log('Không có đúng một PNG khởi động thử hợp lệ; không tải gì.');
+            process.exit(0);
+          };
+          try {
+            const root = fs.realpathSync(dir);
+            const manifestFile = path.join(root, 'manifest.json');
+            if (!fs.lstatSync(manifestFile).isFile()) noImage();
+            const manifest = JSON.parse(fs.readFileSync(manifestFile, 'utf8'));
+            if (!Array.isArray(manifest) || manifest.length !== 1) noImage();
+            const testIds = new Set([
+              'RnStartupTests/testBundleAndRealSessionPersistence()',
+              'RnStartupTests/testBundleAndRealSessionPersistence',
+              'RnStartupTests.RnStartupTests/testBundleAndRealSessionPersistence()',
+              'RnStartupTests.RnStartupTests/testBundleAndRealSessionPersistence',
+            ]);
+            const [test] = manifest;
+            if (!testIds.has(test?.testIdentifier) || !Array.isArray(test.attachments)) noImage();
+            const matches = [];
+            for (const attachment of test.attachments) {
+              const name = attachment?.suggestedHumanReadableName;
+              if (typeof name === 'string' && /^CuTitSyntheticStartupBeforeCredentials(?:_[0-9A-Fa-f-]+)*(?:\.png)?$/.test(name)) {
+                matches.push(attachment.exportedFileName);
+              }
+            }
+            if (matches.length !== 1) noImage();
+            const [file] = matches;
+            if (typeof file !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9_-]*\.png$/.test(file) || path.basename(file) !== file) noImage();
+            const source = path.join(root, file);
+            const stat = fs.lstatSync(source);
+            if (!stat.isFile() || fs.realpathSync(source) !== source || stat.size < 8 || stat.size > 12 * 1024 * 1024) noImage();
+            const image = fs.readFileSync(source);
+            const png = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+            const end = Buffer.from([0, 0, 0, 0, 73, 69, 78, 68, 174, 66, 96, 130]);
+            if (image.length < 45 || !image.subarray(0, 8).equals(png) ||
+                image.readUInt32BE(8) !== 13 || image.subarray(12, 16).toString('ascii') !== 'IHDR' ||
+                !image.subarray(-12).equals(end)) noImage();
+            const width = image.readUInt32BE(16), height = image.readUInt32BE(20);
+            if (width < 1 || height < 1 || width > 8192 || height > 8192) noImage();
+            // Tệp duy nhất được công bố; không dùng wildcard hay upload thư mục.
+            fs.writeFileSync(safe, image, { flag: 'wx' });
+            console.log('Đã chọn duy nhất PNG khởi động thử trước thông tin đăng nhập.');
+          } catch {
+            noImage();
+          }
+          NODE
+
+      - name: Ảnh khởi động iOS thử (chỉ trước thông tin đăng nhập)
+        if: failure()
+        uses: actions/upload-artifact@v6
+        with:
+          name: cutit-rn-ios-startup-diagnostic
+          path: ${{ runner.temp }}/rn-ios-startup-safe.png
+          if-no-files-found: ignore
+          retention-days: 1

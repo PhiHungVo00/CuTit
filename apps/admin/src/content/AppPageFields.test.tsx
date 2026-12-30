@@ -32,3 +32,25 @@ it('chỉ mở các ô chữ giới thiệu khi soạn trang xóa tài khoản',
   expect(screen.getAllByRole('textbox')).toHaveLength(6);
   expect(screen.getByText(/deletion steps, retention periods and contact details/)).toBeTruthy();
 });
+
+it('thêm ô sửa từng mục hướng dẫn bằng hai ngôn ngữ cho bản phát hành cũ', () => {
+  const set = vi.fn();
+  render(<I18nProvider initial="vi">
+    <ItemFields api={{} as ContentApi} kind="app_page"
+      doc={{ id: 'page-guide', vi: { title: 'Hướng dẫn cũ' }, en: { title: 'Old guide' } }}
+      set={set} errors={{}} pending={vi.fn()} />
+  </I18nProvider>);
+  expect(screen.getByText(/viết tên mục ở dòng đầu/)).toBeTruthy();
+  expect(screen.getByLabelText(/Xem thông báo trong app/)).toBeTruthy();
+  expect(screen.getByLabelText(/See in-app notifications/)).toBeTruthy();
+  expect(screen.getByLabelText(/Thi đua cùng bạn/)).toBeTruthy();
+  expect(screen.getByLabelText(/Compete with friends(?! and)/)).toBeTruthy();
+  const viValue = 'Gọi video\nMở camera khi đã sẵn sàng.';
+  const enValue = 'Video calling\nTurn on your camera when ready.';
+  fireEvent.change(screen.getByLabelText(/Gọi video với Cu Tít/), { target: { value: viValue } });
+  fireEvent.change(screen.getByLabelText(/Video call with Cu Tít/), { target: { value: enValue } });
+  expect(set.mock.calls).toEqual([
+    ['vi', { title: 'Hướng dẫn cũ', topicVideo: viValue }],
+    ['en', { title: 'Old guide', topicVideo: enValue }],
+  ]);
+});

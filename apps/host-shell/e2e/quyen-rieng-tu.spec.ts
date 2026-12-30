@@ -44,6 +44,7 @@ test.describe('Quyền riêng tư và khung Cu Tít', () => {
     await expect(page.getByRole('button', { name: 'Quay lại' }).first()).toBeVisible();
     await page.goto('/camera');
     await expect(page).toHaveURL(/\/hoi-thoai$/);
-    await expect(page.getByRole('button', { name: 'Gửi ảnh', exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Thêm tiện ích' }).click();
+    await expect(page.getByRole('button', { name: 'Chụp ảnh gửi Cu Tít', exact: true })).toBeVisible();
   });
 });

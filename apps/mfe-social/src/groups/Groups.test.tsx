@@ -180,6 +180,25 @@ describe('Quản lý nhóm theo vai trò', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Thêm vào nhóm' }));
     await waitFor(() => expect(addGroupMembers).toHaveBeenCalledWith(ids.c1, [ids.u3]));
   });
+
+  it('báo cáo nhóm từ GroupInfo cho chọn thành viên bị báo cáo', async () => {
+    const report = vi.fn(async () => ({ id: '00000000-0000-4000-8000-000000000001' }));
+    info(groupConv({ myRole: 'member' }), { report });
+    await screen.findByText('Tom');
+    fireEvent.click(screen.getByRole('button', { name: 'Báo cáo nhóm' }));
+    const picker = await screen.findByLabelText('Báo cáo ai?');
+    fireEvent.change(picker, { target: { value: ids.u3 } });
+    fireEvent.click(screen.getByLabelText('Lừa đảo'));
+    fireEvent.click(screen.getByRole('button', { name: 'Gửi báo cáo' }));
+    await waitFor(() =>
+      expect(report).toHaveBeenCalledWith({
+        targetType: 'group',
+        conversationId: ids.c1,
+        reportedUserId: ids.u3,
+        reason: 'scam'
+      })
+    );
+  });
 });
 
 describe('Rời nhóm', () => {

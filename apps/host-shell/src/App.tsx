@@ -127,7 +127,7 @@ export function App() {
       {DeferredUpdateLayer && <DeferredUpdateLayer ready={bubbleReady} online={online} pathname={pathname} />}
 
       <main className={hideTabs ? 'shell-main focus' : 'shell-main'}>
-        {showStudyBar && <div className="tab-study bg-surface">{TabStudyBar && <TabStudyBar />}</div>}
+        {showStudyBar && <div className="tab-study flex bg-surface">{TabStudyBar && <TabStudyBar countReady={dotReady && online} />}</div>}
         <ScreenErrorBoundary resetKey={pathname}>
           <Suspense fallback={<ScreenLoading />}>
             <Routes>

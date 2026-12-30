@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
-import { signInSocialLearner, socialRequest } from './ban-be-helpers';
+import { signInSocialLearner, socialLearner, socialRequest } from './ban-be-helpers';
 
 const solidPng = async (page: Page) => page.evaluate(() => {
   const c = document.createElement('canvas');
@@ -196,7 +196,8 @@ test('Nam/Nữ chỉ đặt mẫu; nón, khăn, kính thay độc lập trên c�
   await expect(scarf).toBeChecked();
 });
 
-test('Bạn bè dùng đúng ảnh đã lưu ở Hồ sơ, không yêu cầu phối lại và không giữ ảnh khi mất mạng', async ({ page, context }) => {
+test('Bạn bè thấy đúng ảnh mình đã lưu ở Hồ sơ, không yêu cầu phối lại và không giữ ảnh khi mất mạng', async ({ page, browser, baseURL }) => {
+  test.setTimeout(60_000);
   const username = 'chibi.' + randomBytes(5).toString('hex');
   const { accessToken } = await socialRequest<{ accessToken: string }>('/v1/auth/register', 'POST', undefined, { username, password: 'mat-khau-e2e-9x' });
   await socialRequest('/v1/friends/profile', 'PUT', accessToken, { displayName: 'An Tít' });
@@ -213,22 +214,28 @@ test('Bạn bè dùng đúng ảnh đã lưu ở Hồ sơ, không yêu cầu ph�
     return [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))];
   });
   const saved = await hash(profilePhoto);
-  const writes: string[] = [];
-  page.on('request', r => {
-    const path = new URL(r.url()).pathname;
-    if (/^\/v1\/(me\/avatar|chat\/conversations|friends)(\/|$)/.test(path) && ['POST', 'PUT', 'DELETE', 'PATCH'].includes(r.method())) writes.push(path);
-  });
-  await page.locator('.tabbar a[href="/ban-be"]').click();
-  const card = page.getByRole('region', { name: 'Hồ sơ bạn bè' });
-  await expect(card.getByRole('heading', { name: 'Bạn là: An Tít' })).toBeVisible();
-  const portrait = card.locator('img');
-  await expect(portrait).toBeVisible();
-  expect(await hash(portrait)).toEqual(saved);
-  await context.setOffline(true);
-  await expect(portrait).toHaveCount(0);
-  await expect(card.locator('.avatar')).toHaveText('A');
-  await context.setOffline(false);
-  await expect(portrait).toBeVisible();
-  expect(await hash(portrait)).toEqual(saved);
-  expect(writes).toEqual([]);
+  const mai = await socialLearner(browser, baseURL, 'Mai');
+  try {
+    const { code } = await socialRequest<{ code: string }>('/v1/friends/invite', 'POST', accessToken);
+    await socialRequest('/v1/friends/accept', 'POST', mai.accessToken, { code });
+    const writes: string[] = [];
+    mai.page.on('request', r => {
+      const path = new URL(r.url()).pathname;
+      if (/^\/v1\/(me\/avatar|chat\/conversations|friends)(\/|$)/.test(path) && ['POST', 'PUT', 'DELETE', 'PATCH'].includes(r.method())) writes.push(path);
+    });
+    await mai.page.locator('.tabbar a[href="/ban-be"]').click();
+    const row = mai.page.getByRole('region', { name: 'Bạn và An Tít' });
+    const portrait = row.locator('img');
+    await expect(portrait).toBeVisible();
+    expect(await hash(portrait)).toEqual(saved);
+    await mai.context.setOffline(true);
+    await expect(portrait).toHaveCount(0);
+    await expect(row.locator('.avatar')).toHaveText('A');
+    await mai.context.setOffline(false);
+    await expect(portrait).toBeVisible();
+    expect(await hash(portrait)).toEqual(saved);
+    expect(writes).toEqual([]);
+  } finally {
+    await mai.context.close();
+  }
 });

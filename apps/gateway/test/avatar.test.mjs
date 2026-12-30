@@ -55,6 +55,33 @@ test('đổi sang WebP thay ảnh cũ; xóa thì hết; ảnh sai nội dung/qu�
   assert.equal((await ctx.call(u, 'PUT', '/v1/me/avatar', { image: '***' })).statusCode, 400);
 });
 
+test('ảnh cạnh gợi ý và lời mời: chỉ người đang thấy họ trong danh sách xem được, hết hiện thì hết xem', async () => {
+  const me = await member(ctx, 'GoiYToi');
+  const mid = await member(ctx, 'GoiYCau');
+  const far = await member(ctx, 'GoiYDich');
+  const stranger = await member(ctx, 'GoiYLa');
+  await befriend(ctx, me, mid);
+  await befriend(ctx, mid, far);
+  await put(me, WEBP);
+  await put(far, JPEG);
+  const photo = (u, path) => ctx.call(u, 'GET', `/v1/friends/${path}/avatar`);
+  const [s] = (await ctx.call(me, 'GET', '/v1/friends/suggestions')).json().suggestions;
+  const seen = await photo(me, `suggestions/${s.id}`);
+  assert.equal(seen.statusCode, 200, seen.body);
+  assert.deepEqual(seen.rawPayload, JPEG);
+  assert.equal(seen.headers['cache-control'], 'private, no-store');
+  assert.equal((await photo(mid, `suggestions/${s.id}`)).statusCode, 404, 'mã gắn với người xem');
+  assert.equal((await photo(me, 'suggestions/khong-phai-ma')).statusCode, 400);
+
+  const { requestId } = (await ctx.call(me, 'POST', `/v1/friends/suggestions/${s.id}/invite`)).json();
+  assert.equal((await photo(me, `suggestions/${s.id}`)).statusCode, 404, 'đã mời thì hết là gợi ý');
+  assert.deepEqual((await photo(far, `requests/${requestId}`)).rawPayload, WEBP, 'người nhận thấy ảnh người mời');
+  assert.equal((await photo(me, `requests/${requestId}`)).statusCode, 404, 'lời mời gửi đi không cho xem ảnh người nhận');
+  assert.equal((await photo(stranger, `requests/${requestId}`)).statusCode, 404);
+  await ctx.call(far, 'POST', `/v1/friends/requests/${requestId}/decline`);
+  assert.equal((await photo(far, `requests/${requestId}`)).statusCode, 404, 'đã xóa lời mời');
+});
+
 test('bỏ kết bạn thì không còn xem được ảnh', async () => {
   const a = await member(ctx, 'Hoa');
   const b = await member(ctx, 'Minh');

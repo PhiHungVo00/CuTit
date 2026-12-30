@@ -1,0 +1,6 @@
+# 28/12/2026 — Sửa kiểm thử smoke RN cho quiz #64 có đáp án xáo thứ tự
+
+- Phiên Dot, PR #413 base `28fa479cf92f7317e691c086fd81eaeaa31e0e76`; kiểm Windows chỉ #413 chạm tệp, main mới `639e976c610a8037a012295fcbfdcbdb8a2c1d79`, 406 nhánh remote, 16 nhánh mới khác chưa gộp không trùng. Tách worktree sạch riêng, không đụng patch C2 hay Gateway.
+- Tái hiện trước khi sửa trên base sạch: `interactiveBlocks.ts` chủ ý Fisher–Yates và cập nhật answerIndex. Smoke cũ cố định thứ tự ['bạn','bán','bàn'] và index 0 nên lỗi ngẫu nhiên (10/11 ở lượt C2). Mẫu cố định 9 lượt hỏi/trả lời HTTP Gateway thật trên loopback/PGlite RAM với tài khoản thử và provider fixture: đáp án đúng ở cả vị trí 0, 1, 2; assertion cũ sai 7/9 nhưng dùng index thực tế trả lời đúng 9/9, phản hồi thật đã kiểm `mock=false`. Không chạy lặp tới khi xanh.
+- Chỉ sửa `apps/mobile/scripts/smoke-gateway.test.mjs`: kiểm đúng 3 lựa chọn và đúng bộ từ (không phụ thuộc thứ tự), index nguyên trỏ đúng “bạn”, gửi index thực tế; giữ kiểm tra prompt, HTTP/auth, seed, phản hồi đúng, provider fixture/no mock, không lộ cấu hình/bí mật và dọn kho thử như trước. Không sửa logic sản phẩm/thay fixture.
+- `node --check`, `git diff --check` sạch; chạy toàn bộ smoke sau sửa đúng một lượt: 11/11 đạt, 0 skip. Patch riêng chờ tích hợp, chưa push/gộp/phát hành, chưa test thiết bị.

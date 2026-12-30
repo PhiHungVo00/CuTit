@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { lazy, Suspense, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { useLearner } from '@vietlearning/state';
 import { streakWithFreezes, useProgress } from '@vietlearning/state/progress';
@@ -9,6 +9,8 @@ import { useT } from '../settings/i18n';
 import { useFeedbackUnread } from '../feedback/useFeedbackUnread';
 import { AvatarEditor } from './AvatarEditor';
 import { ProfileInsights } from './ProfileInsights';
+
+const ProfileNotices = lazy(() => import('./ProfileNotices'));
 
 /** Thẻ "đã thuộc": đã lặp đúng từ 3 lần (SM-2 repetitions >= 3) */
 const MASTERED_REPS = 3;
@@ -31,7 +33,7 @@ export function ProfileScreen({ avatarSaved = false, nameSaved = false }: { avat
   const xpByDay = useProgress((s) => s.xpByDay);
   const frozenDays = useProgress((s) => s.frozenDays);
   const srs = useLearner((s) => s.srs);
-  const { count: unread } = useFeedbackUnread();
+  const { count: unread, profile, refresh } = useFeedbackUnread();
   const badges = useProgress((s) => s.badges);
 
   const streak = streakWithFreezes(activity, xpByDay, frozenDays);
@@ -49,7 +51,8 @@ export function ProfileScreen({ avatarSaved = false, nameSaved = false }: { avat
             <CuIcon id="gear" />
           </Link>
         </header>
-        <AvatarEditor saved={avatarSaved} nameSaved={nameSaved} />
+        {profile > 0 && <Suspense fallback={null}><ProfileNotices key={profile} onChange={refresh} /></Suspense>}
+        <AvatarEditor saved={avatarSaved} nameSaved={nameSaved} onPhoto={refresh} />
         <Link to="/tien-do" className="passport-metrics-link block rounded-xl">
           <span className="sr-only">{t('statsProgress')}</span>
           <ul aria-label={t('statsLabel')} className="passport-metrics">
@@ -63,6 +66,7 @@ export function ProfileScreen({ avatarSaved = false, nameSaved = false }: { avat
         <div className="card">
           <Rows label={t('profileTitle')}>
             <LinkRow icon="flag" label={t('rowProgress')} to="/tien-do" />
+            <LinkRow icon="sparkle" label={t('rowCompete')} to="/thi-dua" />
             <LinkRow icon="chat" label={t('rowHelp')} to="/tro-giup">
               {unread > 0 && <>
                 <span aria-hidden="true" className="dot" />

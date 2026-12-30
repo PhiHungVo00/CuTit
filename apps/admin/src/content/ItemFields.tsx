@@ -1,10 +1,22 @@
 import { useId, useState } from 'react';
 import { Button } from '@vietlearning/ui';
 import { APP_PAGE_MESSAGES } from '@vietlearning/content/pages';
-import { AUTHORING_CONTENT_KINDS, draftSchemaFor, schemaFor, type AuthoringContentKind, type ContentKind } from '@vietlearning/contracts/course';
+import {
+  APP_GUIDE_TOPIC_PREFIX,
+  APP_PAGE_MESSAGE_MAX_LENGTH,
+  AUTHORING_CONTENT_KINDS,
+  PITCH_CONTOUR_MAX_POINTS,
+  PITCH_CONTOUR_MAX_SEMITONE,
+  PITCH_CONTOUR_MIN_POINTS,
+  PITCH_CONTOUR_MIN_SEMITONE,
+  draftSchemaFor,
+  schemaFor,
+  type AuthoringContentKind,
+  type ContentKind,
+} from '@vietlearning/contracts/course';
 import { useI18n, type T } from '../i18n';
 import { ReferenceInput } from './ReferenceInput';
-import { DialogueFields, PlacementFields, SituationFields, StoryFields, ToneSetFields } from './StructuredFields';
+import { DialogueFields, PitchReferenceFields, PlacementFields, SituationFields, StoryFields, ToneSetFields } from './StructuredFields';
 import { honorificRelationLabels, listenerGenderLabels, speakerGenderLabels, targetDialectLabels, toneLabels } from './labels';
 import type { ContentApi } from './api';
 
@@ -134,12 +146,23 @@ const templates = {
     { name: 'promptEn', label: 'fieldPlacementPromptEn', multiline: true },
   ],
   tone_set: [{ name: 'base', label: 'fieldToneBase' }],
+  pitch_reference: [
+    { name: 'name', label: 'fieldPitchNameVi', maxLength: 160 },
+    { name: 'nameEn', label: 'fieldPitchNameEn', maxLength: 160 },
+    { name: 'mark', label: 'fieldPitchMarkVi', maxLength: 160 },
+    { name: 'markEn', label: 'fieldPitchMarkEn', maxLength: 160 },
+    { name: 'syllable', label: 'fieldPitchSyllable', maxLength: 160 },
+    { name: 'meaning', label: 'fieldPitchMeaningVi', maxLength: 160 },
+    { name: 'meaningEn', label: 'fieldPitchMeaningEn', maxLength: 160 },
+    { name: 'description', label: 'fieldPitchDescriptionVi', multiline: true, maxLength: 300 },
+    { name: 'descriptionEn', label: 'fieldPitchDescriptionEn', multiline: true, maxLength: 300 },
+  ],
   app_page: [],
 } as const satisfies Partial<Record<AuthoringContentKind, readonly Field[]>>;
 
 export type EditableKind = keyof typeof templates;
 export const editableKinds = AUTHORING_CONTENT_KINDS.filter(isEditableKind);
-export const creatableKinds = editableKinds.filter((kind) => kind !== 'app_page');
+export const creatableKinds = editableKinds.filter((kind) => kind !== 'app_page' && kind !== 'pitch_reference');
 
 export function isEditableKind(kind: AuthoringContentKind): kind is EditableKind {
   return Object.hasOwnProperty.call(templates, kind);
@@ -177,6 +200,11 @@ export function initialDoc(kind: AuthoringContentKind): Doc {
     case 'dialect_entry': return { north: '', central: '', south: '', meaning: '' };
     case 'placement_question': return { level: 1, prompt: '', promptEn: '', options: ['', '', '', ''], answer: 0 };
     case 'tone_set': return { base: '', forms: {} };
+    case 'pitch_reference': return {
+      id: 'ngang', name: '', nameEn: '', mark: '', markEn: '', syllable: '',
+      meaning: '', meaningEn: '', description: '', descriptionEn: '',
+      contour: Array(10).fill(0),
+    };
     case 'app_page': return { id: 'page-terms', vi: {}, en: {} };
     default: return {};
   }
@@ -198,7 +226,10 @@ export type ValidationErrorKey =
   | 'fieldStartMissing'
   | 'fieldAppPageEmpty'
   | 'fieldAppPageTooMany'
-  | 'fieldPageTextTooLong';
+  | 'fieldPageTextTooLong'
+  | 'fieldPitchContourCount'
+  | 'fieldPitchContourRange'
+  | 'fieldPitchContourNumber';
 
 const nonEmpty = (value: unknown) => typeof value === 'string' && value.trim().length > 0;
 function validateContext(raw: unknown, prefix: string, errors: Record<string, ValidationErrorKey>) {
@@ -264,6 +295,22 @@ export function validateDoc(kind: AuthoringContentKind, doc: Doc, creating: bool
         errors[name] = 'fieldAgeRange';
       }
     }
+  }
+  if (kind === 'tone_set') {
+    // validated by schema
+  }
+  if (kind === 'pitch_reference') {
+    const contour = Array.isArray(doc.contour) ? doc.contour : [];
+    if (contour.length < PITCH_CONTOUR_MIN_POINTS || contour.length > PITCH_CONTOUR_MAX_POINTS) {
+      errors.contour = 'fieldPitchContourCount';
+    }
+    contour.forEach((pt, idx) => {
+      if (typeof pt !== 'number' || !Number.isFinite(pt)) {
+        errors[`contour.${idx}`] = 'fieldPitchContourNumber';
+      } else if (pt < PITCH_CONTOUR_MIN_SEMITONE || pt > PITCH_CONTOUR_MAX_SEMITONE) {
+        errors[`contour.${idx}`] = 'fieldPitchContourRange';
+      }
+    });
   }
   if (kind === 'app_page') {
     for (const side of ['vi', 'en'] as const) {
@@ -416,14 +463,15 @@ export function ItemFields({ api, kind, doc, set, errors, pending }: {
     {kind === 'roleplay_scenario' && <RoleplayTasksField doc={doc} set={set} errors={errors} />}
     {kind === 'placement_question' && <PlacementFields doc={doc} set={set} errors={errors} />}
     {kind === 'tone_set' && <ToneSetFields doc={doc} set={set} errors={errors} />}
+    {kind === 'pitch_reference' && <PitchReferenceFields doc={doc} set={set} errors={errors} />}
     {kind === 'app_page' && <AppPageFields doc={doc} set={set} errors={errors} />}
   </>;
 }
 
-export function ValueField({ label, value, error, options, number, min, max, step, multiline, rows, hint, wide, onChange }: {
+export function ValueField({ label, value, error, options, number, min, max, step, maxLength, placeholder, multiline, rows, hint, wide, onChange }: {
   label: string; value: string; error?: string; options?: readonly Option[];
-  number?: boolean; min?: number; max?: number; step?: number;
-  multiline?: boolean; rows?: number; hint?: string; wide?: boolean;
+  number?: boolean; min?: number; max?: number; step?: number; maxLength?: number;
+  multiline?: boolean; rows?: number; hint?: string; wide?: boolean; placeholder?: string;
   onChange(value: string): void;
 }) {
   const { t } = useI18n();
@@ -435,8 +483,8 @@ export function ValueField({ label, value, error, options, number, min, max, ste
     {hint && <p id={id + '-hint'} className="small muted content-field-hint">{hint}</p>}
     {options ? <select {...props} onChange={(event) => onChange(event.target.value)}>
       {options.map(([value, name]) => <option key={value} value={value}>{name ? t(name) : value === 'ai' ? 'AI' : value === 'fluent' ? 'Fluent' : value}</option>)}
-    </select> : multiline ? <textarea {...props} rows={rows ?? 6} onChange={(event) => onChange(event.target.value)} />
-      : <input {...props} type={number ? 'number' : 'text'} min={min} max={max} step={step} onChange={(event) => onChange(event.target.value)} />}
+    </select> : multiline ? <textarea {...props} rows={rows ?? 6} maxLength={maxLength} placeholder={placeholder} onChange={(event) => onChange(event.target.value)} />
+      : <input {...props} type={number ? 'number' : 'text'} min={min} max={max} step={step} maxLength={maxLength} onChange={(event) => onChange(event.target.value)} />}
     {error && <p id={id + '-error'} className="content-field-error">{error}</p>}
   </div>;
 }
@@ -468,6 +516,8 @@ function AppPageFields({ doc, set, errors }: {
     <p className="small muted content-section-hint">{t('fieldAppPageHint')}</p>
     {pageId === 'page-delete-account' &&
       <p className="small muted content-section-hint">{t('fieldAppPageDeleteAccountHint')}</p>}
+    {pageId === 'page-guide' &&
+      <p className="small muted content-section-hint">{t('fieldAppPageGuideHint')}</p>}
     {errors.vi && <p className="content-field-error" role="alert">{t('fieldVi')}: {errors.vi}</p>}
     {errors.en && <p className="content-field-error" role="alert">{t('fieldEn')}: {errors.en}</p>}
     <ol className="content-order">
@@ -476,14 +526,18 @@ function AppPageFields({ doc, set, errors }: {
         const baseEn = base && Object.prototype.hasOwnProperty.call(base.en, key) ? (base.en as Record<string, string>)[key] : undefined;
         const viValue = typeof viDoc[key] === 'string' ? viDoc[key] as string : '';
         const enValue = typeof enDoc[key] === 'string' ? enDoc[key] as string : '';
-        const long = [baseVi, baseEn, viValue, enValue].some((text) => text !== undefined && (text.length > 80 || text.includes('\n')));
+        const guideTopic = pageId === 'page-guide' && key.startsWith(APP_GUIDE_TOPIC_PREFIX);
+        const label = (text: string | undefined) => guideTopic ? text?.split('\n')[0] ?? key : text ?? key;
+        const long = guideTopic || [baseVi, baseEn, viValue, enValue].some((text) => text !== undefined && (text.length > 80 || text.includes('\n')));
         const rows = (text: string) => Math.min(8, Math.max(3, Math.ceil(Math.max(text.length, 1) / 80)));
         return <li className="content-task-row" key={key}>
           <div className="content-fields content-page-fields">
-            <ValueField label={`${t('fieldVi')}: ${baseVi ?? key}`} value={viValue}
+            <ValueField label={`${t('fieldVi')}: ${label(baseVi)}`} value={viValue} maxLength={APP_PAGE_MESSAGE_MAX_LENGTH}
+              placeholder={guideTopic ? baseVi : undefined}
               error={errors[`vi.${key}`]} multiline={long} rows={rows(viValue || baseVi || '')} wide={long}
               onChange={(value) => update('vi', key, value)} />
-            <ValueField label={`${t('fieldEn')}: ${baseEn ?? key}`} value={enValue}
+            <ValueField label={`${t('fieldEn')}: ${label(baseEn)}`} value={enValue} maxLength={APP_PAGE_MESSAGE_MAX_LENGTH}
+              placeholder={guideTopic ? baseEn : undefined}
               error={errors[`en.${key}`]} multiline={long} rows={rows(enValue || baseEn || '')} wide={long}
               onChange={(value) => update('en', key, value)} />
           </div>

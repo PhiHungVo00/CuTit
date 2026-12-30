@@ -38,6 +38,12 @@ test('Gateway phục vụ tranh và manifest công khai với loại tệp, cach
   t.after(() => app.close());
   const get = (path) => app.inject({ method: 'GET', url: path, headers: { origin: ORIGIN } });
 
+  const fluent = await get('/media/fluent/Cow');
+  assert.equal(fluent.statusCode, 200);
+  assert.match(fluent.headers['content-type'], /^image\/svg\+xml/);
+  assert.equal(fluent.headers['cache-control'], 'public, max-age=3600');
+  assert.match(fluent.body, /<svg\b/);
+
   const pack = await get(`/media/packs/${packFile}`);
   assert.equal(pack.statusCode, 200);
   assert.deepEqual(pack.json(), manifest);
