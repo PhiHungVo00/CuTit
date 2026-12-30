@@ -1,5 +1,6 @@
 {
   "features": [
+    {"id":"ban-be-goi-y-them-ban","source":"apps/host-shell/src/screens/ban-be/FriendDiscoveryRoute.tsx","tests":["apps/host-shell/e2e/ban-be-goi-y.spec.ts"]},
     {
       "id": "xung-ho",
       "source": "apps/host-shell/src/screens/hoc/HonorificScreen.tsx",
