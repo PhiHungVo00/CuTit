@@ -43,11 +43,20 @@ it('giữ điều kiện có tên bạn bè trước khi gọi API tạo cuộc 
   expect(createDm).not.toHaveBeenCalled();
 });
 
-it('cho thử lại khi mất mạng và báo chung khi bạn bè không khả dụng', async () => {
-  const createDm = vi.fn().mockRejectedValueOnce({ kind: 'offline' }).mockRejectedValue({ status: 404, code: 'peer_unavailable' });
-  show(fakeClient({ me: async () => eligibleMe, createDm }));
+it('mất mạng thì thử lại được; bạn kia chưa sẵn sàng thì chỉ cách gỡ và cũng thử lại được', async () => {
+  const createDm = vi.fn().mockRejectedValueOnce({ kind: 'offline' }).mockRejectedValueOnce({ status: 404, code: 'peer_unavailable' }).mockResolvedValue(conversation);
+  show(fakeClient({
+    me: async () => eligibleMe,
+    createDm,
+    listConversations: async () => ({ conversations: [conversation], nextCursor: null }),
+    listMessages: async () => ({ messages: [], hasMore: false })
+  }));
   expect((await screen.findByRole('alert')).textContent).toContain('cần mạng');
   fireEvent.click(screen.getByRole('button', { name: 'Thử lại' }));
-  expect(await screen.findByText('Hiện chưa thể nhắn tin cho bạn này.')).toBeTruthy();
-  expect(createDm).toHaveBeenCalledTimes(2);
+  expect(await screen.findByText('Chưa nhắn tin được với bạn này')).toBeTruthy();
+  // gợi ý chung, không khẳng định lý do ở phía người kia
+  expect(screen.getByRole('alert').textContent).toContain('Có thể bạn ấy chưa mở Tin nhắn');
+  fireEvent.click(screen.getByRole('button', { name: 'Thử lại' }));
+  expect(await screen.findByRole('button', { name: 'Gọi thoại' })).toBeTruthy();
+  expect(createDm).toHaveBeenCalledTimes(3);
 });

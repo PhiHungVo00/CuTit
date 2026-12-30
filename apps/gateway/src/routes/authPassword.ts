@@ -34,6 +34,7 @@ import { OtpService } from '../services/auth/otp.js';
 import { burnPasswordCheck, hashPassword, isWeakLearnerPassword, verifyPassword } from '../services/auth/password.js';
 import { RateCounters } from '../services/auth/rateCounter.js';
 import { formatRecoveryCode, lockUserSessions, newRecoveryCode, sha256 } from '../services/auth/tokens.js';
+import { invalidateChatEligibility } from '../services/social/eligibility.js';
 import { refundMailQuota, tryConsumeMailQuota } from '../services/mail/dailyCap.js';
 import { otpEmail } from '../services/mail/templates.js';
 
@@ -218,6 +219,7 @@ export const passwordAuthRoutes: FastifyPluginAsync<RouteDeps> = async (server, 
       throw err;
     }
     pipeline.forgetUser(userId);
+    invalidateChatEligibility(userId); // hết là khách: mời đặt tên bạn bè ngay, không đợi cổng chat quên sau 60 giây
     audit.record('auth.register', { outcome: 'success', userId, ctx, metadata: { upgraded: Boolean(bearer) } });
     const signed = await signedIn(server, d, userId, now, appClientOf(req));
     return respond(AuthRegisterResponseSchema, { ...signed, backupCode: formatRecoveryCode(backupCode) });

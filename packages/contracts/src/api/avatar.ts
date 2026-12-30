@@ -5,6 +5,10 @@ export const AVATAR_MAX_BYTES = 40 * 1024;
 export const AVATAR_NO_CONTENT = 204;
 export const ME_AVATAR_PATH = '/me/avatar';
 export const FRIEND_AVATAR_PATH = '/friends/:id/avatar';
+/** ảnh người đang mời mình, theo mã lời mời */
+export const REQUEST_AVATAR_PATH = '/friends/requests/:id/avatar';
+/** ảnh người được gợi ý, theo mã gợi ý (`FriendSuggestionParamsSchema`) */
+export const SUGGESTION_AVATAR_PATH = '/friends/suggestions/:id/avatar';
 export const DILIGENCE_AVATAR_PATH = '/diligence/:id/avatar/:side';
 export const USER_AVATAR_PATH = '/users/:id/avatar';
 
