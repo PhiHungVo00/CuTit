@@ -27,6 +27,8 @@ export interface SttAudio {
 export interface SttProvider {
   readonly name: string;
   transcribe(audio: SttAudio): Promise<SttResult>;
+  /** Explicitly validated disclosed modern voice-v4 route only, not legacy/assess. */
+  transcribeModernV4?(audio: SttAudio, beforeDispatch: () => Promise<void>): Promise<SttResult>;
 }
 
 class LlmSttProvider implements SttProvider {
