@@ -9,19 +9,19 @@ export default function ChatAside() {
   const goal = useProgress((st) => st.dailyGoal);
   return (
         <aside className="chat-aside" aria-label={t('asideToday')}>
-          <div>
-            <small>{t('asideToday')}</small>
-            <p className="big">
-              {minutes} <span>{t('asideMinutes', { goal })}</span>
+          <div className="card">
+            <small className="eyebrow">{t('asideToday')}</small>
+            <p className="score">
+              <strong>{minutes}</strong> <span>{t('asideMinutes', { goal })}</span>
             </p>
-            <p className="bar" role="presentation">
-              <span style={{ width: `${Math.min(100, Math.round((minutes / Math.max(1, goal)) * 100))}%` }} />
-            </p>
+            <div className="meter" role="presentation">
+              <i style={{ width: `${Math.min(100, Math.round((minutes / Math.max(1, goal)) * 100))}%` }} />
+            </div>
             <p>{t('asideHint')}</p>
             <Link to="/">{t('asideTasks')}</Link>
           </div>
-          <div className="tip">
-            <small>{t('asideTipEyebrow')}</small>
+          <div className="card">
+            <small className="eyebrow">{t('asideTipEyebrow')}</small>
             <h3>{t('asideTipTitle')}</h3>
             <p>{t('asideTipText')}</p>
             <Link to="/xung-ho">{t('asideTipLink')}</Link>
