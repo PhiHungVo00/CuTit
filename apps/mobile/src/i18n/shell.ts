@@ -148,6 +148,6 @@ export const spotlightMessages = defineMessages(
 
 // Nguồn: apps/host-shell/src/shell/TabStudyBar.tsx
 export const tabStudyBarMessages = defineMessages(
-  { progress: 'Xem tiến độ', one: 'ngày', many: 'ngày' },
-  { progress: 'See progress', one: 'day', many: 'days' },
+  { progress: 'Xem tiến độ', one: 'ngày', many: 'ngày', notifications: 'Thông báo', unreadCount: '{n} chưa đọc' },
+  { progress: 'See progress', one: 'day', many: 'days', notifications: 'Notifications', unreadCount: '{n} unread' },
 );
