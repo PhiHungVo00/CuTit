@@ -83,7 +83,7 @@ Riêng `apps/mobile` không nằm trong workspace pnpm: nó dùng **npm** và `p
 | **Võ Phi Hùng** | **Tech Lead.** host-shell, gateway lõi (auth/db/sync/security), admin, landing, mobile (RN), hạ tầng/CI/docs, merge |
 | **Đỗ Hoàng Hiếu** | mfe-learner, mfe-path, mfe-practice, mfe-social, packages/exercises, onboarding/đăng nhập/bạn bè/lộ trình |
 | **Trịnh Ngọc Ánh** | mfe-conversation, mfe-speech-lab, mfe-vision, packages/audio-dsp, chat/call/consent/A1–A3 |
-| **Huỳnh Anh Quốc** | packages/content, mfe-knowledge |
+| **Huỳnh Anh Quốc** | packages/content, mfe-knowledge, TTS/giọng theo miền, A5/A6/A7, xưng hô/phương ngữ/văn hóa |
 
 ---
 
