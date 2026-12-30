@@ -62,7 +62,8 @@ const FEATURE_KEYS: Record<AdminFeatureKey, I18nKey> = {
   friendVideoCalls: 'feat_friendVideoCalls',
   visionCamera: 'feat_visionCamera',
   visionChatImage: 'feat_visionChatImage',
-  friendSuggestions: 'feat_friendSuggestions'
+  friendSuggestions: 'feat_friendSuggestions',
+  friendSearch: 'feat_friendSearch'
 };
 
 const capLabel = (t: T, capability: string) =>

@@ -25,6 +25,7 @@ import { useUiLanguage } from '../i18n';
 import { getCurrentStreak, useLearningState } from '../lesson/learningStore';
 import type { SubScreen } from '../screens/HomeScreen';
 import { theme } from '../theme';
+import { tourTarget, useTourScroll } from '../shell/tourTargets';
 import { CuIcon, type CuIconId } from '../ui/CuIcon';
 import { MoreIcon } from '../more/MoreParts';
 import { ProfileInsights } from './ProfileInsights';
@@ -93,6 +94,7 @@ export interface ProfileScreenProps {
 
 export function ProfileScreen({ onOpen, onOpenRoute }: ProfileScreenProps) {
   const t = settingsMessages.useT();
+  const tourScroll = useTourScroll(['profile-settings', 'profile-progress']);
   const ts = settingsFullMessages.useT();
   const lang = useUiLanguage();
   const { width } = useWindowDimensions();
@@ -172,6 +174,9 @@ export function ProfileScreen({ onOpen, onOpenRoute }: ProfileScreenProps) {
 
   return (
     <ScrollView
+      ref={tourScroll.scrollRef}
+      onScroll={tourScroll.onScroll}
+      scrollEventThrottle={32}
       testID="profile-scroll"
       style={styles.scroll}
       contentContainerStyle={styles.content}
@@ -184,6 +189,7 @@ export function ProfileScreen({ onOpen, onOpenRoute }: ProfileScreenProps) {
             {t('profileTitle')}
           </Text>
           <Pressable
+            ref={tourTarget('profile-settings')}
             accessibilityRole="button"
             accessibilityLabel={t('rowSettings')}
             onPress={() => openRoute('/cai-dat')}
@@ -354,7 +360,7 @@ export function ProfileScreen({ onOpen, onOpenRoute }: ProfileScreenProps) {
       </View>
 
       {/* Lưới số liệu 2×2 (.passport-metrics) */}
-      <View style={styles.metricsGrid} accessibilityLabel={t('statsLabel')}>
+      <View ref={tourTarget('profile-progress')} collapsable={false} style={styles.metricsGrid} accessibilityLabel={t('statsLabel')}>
         {[0, 2].map(start => (
           <View key={start} style={styles.metricsRow}>
             {stats.slice(start, start + 2).map(stat => (
