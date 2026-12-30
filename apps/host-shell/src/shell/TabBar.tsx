@@ -52,6 +52,7 @@ export function TabBar({ online = true }: { online?: boolean }) {
         <Link
           key={id}
           to={TAB_HOME[id]}
+          data-tour={`tab-${id}`}
           className="nav-btn"
           aria-current={active === id ? 'page' : undefined}
           aria-busy={pending === id || undefined}
