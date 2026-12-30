@@ -1,6 +1,6 @@
 /**
- * Thẻ nhiệm vụ tuần chung của một cặp bạn — khớp `Quest` trong
- * `apps/mfe-learner/src/friends/FriendsPanel.tsx` và `.friend-list` trong `cu-social.css`.
+ * Một người bạn, một hàng: ảnh, tên, tiến độ chung, nhắn tin. Việc ít dùng (đổi mục tiêu, hủy kết bạn) nằm sau ⋯.
+ * Khớp `Friend` trong `apps/mfe-learner/src/friends/FriendsPanel.tsx` và `FriendDetail.tsx`.
  */
 import { useReduceMotion } from '../more/deviceSettings';
 import { useState } from 'react';
@@ -15,7 +15,7 @@ import {
 import { QUEST_GOAL_OPTIONS, type FriendQuest } from '@vietlearning/contracts/api';
 import { theme } from '../theme';
 import { CuIcon } from '../ui/CuIcon';
-import { BusyLabel } from './FriendParts';
+import { BusyLabel, LetterNoteIcon } from './FriendParts';
 import { FriendAvatar } from './FriendAvatar';
 import { friendsMessages } from '../i18n/social';
 
@@ -25,7 +25,7 @@ interface QuestMember {
   minutes: number;
 }
 
-export interface QuestCardProps {
+export interface FriendRowProps {
   friend: FriendQuest;
   busy: boolean;
   pending: 'goal' | 'remove' | null;
@@ -35,7 +35,7 @@ export interface QuestCardProps {
   onMessage?: (friendshipId: string) => void;
 }
 
-export function QuestCard({
+export function FriendRow({
   friend,
   busy,
   pending,
@@ -43,61 +43,19 @@ export function QuestCard({
   onGoal,
   onRemove,
   onMessage,
-}: QuestCardProps) {
+}: FriendRowProps) {
   const t = friendsMessages.useT();
   const reduceMotion = useReduceMotion();
+  const [open, setOpen] = useState(false);
   const [confirm, setConfirm] = useState(false);
+  const questActive = friend.questActive !== false;
   const [goalPickerOpen, setGoalPickerOpen] = useState(false);
   const q = friend.quest;
   const pct = Math.min(100, Math.round((q.totalMinutes / q.goalMinutes) * 100));
   const members: readonly QuestMember[] = q.members;
 
-  return (
-    <View
-      style={styles.card}
-      accessibilityLabel={t('questTitle', { name: friend.displayName })}
-    >
-      <View style={styles.eyebrowRow}>
-        <CuIcon id="people" size={16} />
-        <Text style={styles.eyebrowText}>
-          {t('friendEyebrow').toUpperCase()}
-        </Text>
-      </View>
-
-      <View style={styles.row}>
-        <View style={styles.profileMeta}>
-          <FriendAvatar kind="friend" id={friend.id} name={friend.displayName} />
-          <View style={styles.metaText}>
-            <Text style={styles.questHeading}>
-              {t('questTitle', { name: friend.displayName })}
-            </Text>
-            <Text style={styles.rowDesc}>
-              {t('questWe', { total: q.totalMinutes, goal: q.goalMinutes })}
-            </Text>
-          </View>
-        </View>
-        {messagingEnabled ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={t('messageFriend', { name: friend.displayName })}
-            onPress={() => onMessage?.(friend.id)}
-            style={({ pressed }) => [styles.quietBtn, pressed && styles.pressedSoft]}
-          >
-            <Text style={styles.quietBtnText}>{t('messageShort')}</Text>
-          </Pressable>
-        ) : null}
-      </View>
-
-      {/* Một thanh "chúng ta" — không tách màu theo người để không so sánh ai hơn ai */}
-      <View
-        style={styles.qbar}
-        accessibilityRole="progressbar"
-        accessibilityLabel={t('questWe', { total: q.totalMinutes, goal: q.goalMinutes })}
-        accessibilityValue={{ min: 0, max: q.goalMinutes, now: q.totalMinutes }}
-      >
-        <View style={[styles.qbarFill, { width: `${pct}%` }]} />
-      </View>
-
+  const questDetail = (
+    <>
       <View style={styles.questDetail}>
         <Text style={styles.detailText}>
           {q.completed
@@ -122,7 +80,7 @@ export function QuestCard({
         <Text style={styles.lbl}>{t('goalLabel')}</Text>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={`${t('goalLabel')}: ${t('goalOpt', { n: q.goalMinutes })}`}
+          accessibilityLabel={`${t('goalLabel')}: ${t('mins', { n: q.goalMinutes })}`}
           accessibilityState={{ disabled: busy, busy: pending === 'goal' }}
           disabled={busy}
           onPress={() => setGoalPickerOpen(true)}
@@ -133,7 +91,7 @@ export function QuestCard({
           ]}
         >
           <Text style={styles.goalFieldText}>
-            {t('goalOpt', { n: q.goalMinutes })}
+            {t('mins', { n: q.goalMinutes })}
           </Text>
           <CuIcon id="chevron-down" size={16} color={theme.colors.inkMuted} />
         </Pressable>
@@ -145,58 +103,104 @@ export function QuestCard({
           <Text style={styles.note}>{t('working')}</Text>
         </View>
       ) : null}
-
-      {confirm ? (
-        <View style={styles.stack}>
-          <Text style={styles.confirmText}>
-            {t('removeConfirm', { name: friend.displayName })}
-          </Text>
-          <Pressable
-            accessibilityRole="button"
-            disabled={busy}
-            accessibilityState={{ disabled: busy }}
-            onPress={onRemove}
-            style={({ pressed }) => [
-              styles.ctaBlock,
-              busy && styles.ctaDisabled,
-              pressed && !busy && styles.ctaPressed,
-            ]}
-          >
-            <BusyLabel
-              busy={pending === 'remove'}
-              label={t('removeYes')}
-              busyLabel={t('working')}
-              color={busy ? theme.colors.inkMuted : theme.colors.accentInk}
-              textStyle={[styles.ctaText, busy && styles.ctaTextDisabled]}
-            />
-          </Pressable>
-          <Pressable
-            accessibilityRole="button"
-            disabled={busy}
-            accessibilityState={{ disabled: busy }}
-            onPress={() => setConfirm(false)}
-            style={({ pressed }) => [
-              styles.quietBlock,
-              pressed && !busy && styles.pressedSoft,
-            ]}
-          >
-            <Text style={styles.quietBtnText}>{t('cancel')}</Text>
-          </Pressable>
-        </View>
-      ) : (
+    </>
+  );
+  const removal = confirm ? (
+    <View style={styles.stack}>
+      <Text style={styles.confirmText}>{t('removeConfirm', { name: friend.displayName })}</Text>
+      <View style={styles.pair}>
         <Pressable
           accessibilityRole="button"
           disabled={busy}
           accessibilityState={{ disabled: busy }}
-          onPress={() => setConfirm(true)}
-          style={({ pressed }) => [
-            styles.quietBlock,
-            pressed && !busy && styles.pressedSoft,
-          ]}
+          onPress={() => setConfirm(false)}
+          style={({ pressed }) => [styles.quietBlock, styles.half, pressed && !busy && styles.pressedSoft]}
         >
-          <Text style={styles.quietBtnText}>{t('remove')}</Text>
+          <Text style={styles.quietBtnText}>{t('cancel')}</Text>
         </Pressable>
-      )}
+        <Pressable
+          accessibilityRole="button"
+          disabled={busy}
+          accessibilityState={{ disabled: busy }}
+          onPress={onRemove}
+          style={({ pressed }) => [styles.quietBlock, styles.half, pressed && !busy && styles.pressedSoft]}
+        >
+          <BusyLabel
+            busy={pending === 'remove'}
+            label={t('removeYes')}
+            busyLabel={t('working')}
+            color={theme.colors.inkMuted}
+            textStyle={styles.quietBtnText}
+          />
+        </Pressable>
+      </View>
+    </View>
+  ) : (
+    <Pressable
+      accessibilityRole="button"
+      disabled={busy}
+      accessibilityState={{ disabled: busy }}
+      onPress={() => setConfirm(true)}
+      style={({ pressed }) => [styles.quietBlock, pressed && !busy && styles.pressedSoft]}
+    >
+      <Text style={styles.quietBtnText}>{t('remove')}</Text>
+    </Pressable>
+  );
+
+  return (
+    <View
+      style={styles.friend}
+      accessibilityLabel={t('questTitle', { name: friend.displayName })}
+    >
+      <View style={styles.row}>
+        <FriendAvatar kind="friend" id={friend.id} name={friend.displayName} />
+        <View style={styles.metaText}>
+          <Text style={styles.questHeading}>{friend.displayName}</Text>
+          {questActive ? (
+            <>
+              <Text style={styles.rowDesc}>
+                {t('questWe', { total: q.totalMinutes, goal: q.goalMinutes })}
+              </Text>
+              {/* Một thanh "chúng ta" — không tách màu theo người để không so sánh ai hơn ai */}
+              <View
+                style={styles.qbar}
+                accessibilityRole="progressbar"
+                accessibilityLabel={t('questWe', { total: q.totalMinutes, goal: q.goalMinutes })}
+                accessibilityValue={{ min: 0, max: q.goalMinutes, now: q.totalMinutes }}
+              >
+                <View style={[styles.qbarFill, { width: `${pct}%` }]} />
+              </View>
+            </>
+          ) : null}
+        </View>
+        {messagingEnabled ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t('messageFriend', { name: friend.displayName })}
+            onPress={() => onMessage?.(friend.id)}
+            style={({ pressed }) => [styles.iconBtn, pressed && styles.pressedSoft]}
+          >
+            <LetterNoteIcon width={22} height={18} />
+          </Pressable>
+        ) : null}
+        <Pressable
+          testID={`friend-options-${friend.id}`}
+          accessibilityRole="button"
+          accessibilityLabel={t('options', { name: friend.displayName })}
+          accessibilityState={{ expanded: open }}
+          onPress={() => setOpen(value => !value)}
+          style={({ pressed }) => [styles.iconBtn, pressed && styles.pressedSoft]}
+        >
+          <Text style={styles.dots}>⋯</Text>
+        </Pressable>
+      </View>
+
+      {open ? (
+        <View style={styles.stack}>
+          {questActive ? questDetail : null}
+          {removal}
+        </View>
+      ) : null}
 
       <Modal
         visible={goalPickerOpen}
@@ -233,7 +237,7 @@ export function QuestCard({
                       selected && styles.modalOptionTextSelected,
                     ]}
                   >
-                    {t('goalOpt', { n })}
+                    {t('mins', { n })}
                   </Text>
                 </Pressable>
               );
@@ -253,41 +257,31 @@ export function QuestCard({
 }
 
 const styles = StyleSheet.create({
-  card: {
-    backgroundColor: theme.colors.surface,
-    borderWidth: 1,
-    borderColor: theme.colors.line,
-    borderRadius: theme.radius.lg,
-    padding: 13,
+  friend: {
     gap: 10,
-  },
-  eyebrowRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 7,
-  },
-  eyebrowText: {
-    fontFamily: theme.fonts.bodyExtraBold,
-    fontSize: 10,
-    lineHeight: 14,
-    letterSpacing: 1.3,
-    color: theme.colors.accentText,
-    includeFontPadding: false,
+    paddingVertical: 4,
   },
   row: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
     alignItems: 'center',
-    justifyContent: 'space-between',
     gap: 7,
-    paddingVertical: 4,
   },
-  profileMeta: {
-    flex: 1,
-    minWidth: 0,
-    flexDirection: 'row',
+  iconBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    borderWidth: 1,
+    borderColor: theme.colors.line,
+    backgroundColor: theme.colors.surface,
     alignItems: 'center',
-    gap: 7,
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
+  dots: {
+    fontSize: 20,
+    lineHeight: 24,
+    color: theme.colors.ink,
+    includeFontPadding: false,
   },
   metaText: {
     flex: 1,
@@ -302,13 +296,14 @@ const styles = StyleSheet.create({
   },
   rowDesc: {
     fontFamily: theme.fonts.body,
-    fontSize: 13,
-    lineHeight: 19.5,
+    fontSize: 12,
+    lineHeight: 17,
     color: theme.colors.inkMuted,
     includeFontPadding: false,
   },
   qbar: {
-    height: 12,
+    height: 6,
+    marginTop: 4,
     borderRadius: 8,
     backgroundColor: theme.colors.line,
     overflow: 'hidden',
@@ -398,49 +393,13 @@ const styles = StyleSheet.create({
     color: theme.colors.ink,
     includeFontPadding: false,
   },
-  ctaBlock: {
-    width: '100%',
-    minHeight: 46,
-    borderRadius: theme.radius.md,
-    borderWidth: 1,
-    borderColor: theme.colors.accent,
-    backgroundColor: theme.colors.accent,
-    boxShadow: `0 3px 0 ${theme.colors.btnEdge}`,
-    paddingHorizontal: 18,
-    paddingVertical: 10,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 3,
+  pair: {
+    flexDirection: 'row',
+    gap: 8,
   },
-  ctaPressed: {
-    transform: [{ translateY: 2 }],
-    boxShadow: `0 1px 0 ${theme.colors.btnEdge}`,
-  },
-  ctaDisabled: {
-    backgroundColor: theme.colors.line,
-    borderColor: theme.colors.line,
-    boxShadow: 'none',
-  },
-  ctaText: {
-    fontFamily: theme.fonts.display,
-    fontSize: 17,
-    lineHeight: 19.55,
-    color: theme.colors.accentInk,
-    includeFontPadding: false,
-  },
-  ctaTextDisabled: {
-    color: theme.colors.inkMuted,
-  },
-  quietBtn: {
-    minHeight: 48,
-    borderRadius: theme.radius.md,
-    borderWidth: 1,
-    borderColor: theme.colors.line,
-    backgroundColor: theme.colors.surface,
-    paddingHorizontal: 11,
-    paddingVertical: 7,
-    alignItems: 'center',
-    justifyContent: 'center',
+  half: {
+    flex: 1,
+    width: 'auto',
   },
   quietBlock: {
     width: '100%',

@@ -75,7 +75,7 @@ export function ToneLabScreen({ back }: { /** Nút quay lại do Host cấp (MFE
           </div>
           <CuProp id="tone-staff" className="mini-detail" />
         </header>
-        <div role="radiogroup" aria-labelledby="ct-tone-pick" onKeyDown={onToneKeyDown} className="tone-options">
+        <div role="radiogroup" aria-labelledby="ct-tone-pick" onKeyDown={onToneKeyDown} className="tone-options" data-tour="tone-pick">
           {TONES.map((tn, index) => {
             const active = tn.id === target;
             return (
@@ -111,7 +111,7 @@ export function ToneLabScreen({ back }: { /** Nút quay lại do Host cấp (MFE
             </p>
           </div>
           {/* Chừa 1px vì Chrome đôi lúc đo chiều cao 44px thành 43.99997px. */}
-          <button type="button" className="quiet" onClick={playSample} style={{ flexShrink: 0, minWidth: 44, minHeight: 45 }}>
+          <button type="button" className="quiet" data-tour="tone-listen" onClick={playSample} style={{ flexShrink: 0, minWidth: 44, minHeight: 45 }}>
             <Icon name="loa" size={18} />
             {t('playSample')}
           </button>
@@ -131,7 +131,7 @@ export function ToneLabScreen({ back }: { /** Nút quay lại do Host cấp (MFE
           disabled={status === 'analyzing' || status === 'starting'}
           aria-pressed={recording}
           aria-label={recording ? t('stopRec') : t('startRec')}
-          className="mic"
+          className="mic" data-tour="tone-record"
         >
           {/* Vòng mức âm lượng: người học thấy micro đang nghe */}
           {status === 'recording' && <i aria-hidden="true" style={{ transform: `scale(${1 + level * 0.35})`, opacity: 0.35 + level * 0.5 }} />}
