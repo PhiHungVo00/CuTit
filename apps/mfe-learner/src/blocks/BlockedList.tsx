@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { request } from '@vietlearning/api-client';
+import { getAuthSession } from '@vietlearning/api-client/session';
 import { BLOCKED_LIST_MAX, BlockedUserListSchema, UnblockResponseSchema, type BlockedUser } from '@vietlearning/contracts/api/blocks';
 import { defineMessages } from '@vietlearning/state';
 import { PassportFrame } from '../common/PassportFrame';
@@ -26,11 +27,21 @@ export default function BlockedList() {
   const t = useT();
   const s = useSettings();
   const session = useEventSession();
+  // `session` cũng là null trong lúc đang mở: chỉ nói "cần tài khoản" khi đã biết chắc là khách
+  const [guest, setGuest] = useState(false);
+  useEffect(() => {
+    let active = true;
+    getAuthSession().info()
+      .then((info) => { if (active) setGuest(info?.kind !== 'account'); })
+      .catch(() => { if (active) setGuest(true); });
+    return () => { active = false; };
+  }, []);
+  const waiting = guest ? 'account' : navigator.onLine ? 'loading' : 'loadError';
   return <PassportFrame title={t('heading')} eyebrow={s('settingsEyebrow')}
     backTo="/cai-dat/quyen-rieng-tu" backLabel={s('group.quyen-rieng-tu')} social>
-    <div className="stack" style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
+    <div className="stack" style={{ minWidth: 0, overflowWrap: 'anywhere', marginTop: 12 }}>
       <p className="note">{t('intro')}</p>
-      {session ? <List session={session} /> : <p className="note">{t('account')}</p>}
+      {session ? <List session={session} /> : <p role="status" className="note">{t(waiting)}</p>}
     </div>
   </PassportFrame>;
 }

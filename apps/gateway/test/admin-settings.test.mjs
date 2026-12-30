@@ -236,6 +236,7 @@ test('owner settings affect each learner feature and quota at runtime', { timeou
         assert.equal(metrics.features.find((feature) => feature.key === 'privateEventSharing').on, false);
       }
       if (key === 'chat') {
+        await check(send('GET', '/v1/chat/blocks'), 200); // #608: tạm tắt chat vẫn xem và bỏ chặn được
         await check(send('POST', '/v1/calls', {}), 404, 'chat_disabled');
         assert.equal(await websocketStatus(wsUrl), 404);
         for (const dependent of ['privateEvents', 'privateEventSharing', 'friendChallenges', 'diligence', 'push']) {
