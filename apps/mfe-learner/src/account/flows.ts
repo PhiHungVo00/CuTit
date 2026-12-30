@@ -32,7 +32,7 @@ async function settleAfterSignIn(deps: AuthDeps, r: AuthSignedIn, choice: LocalC
     // đã thay dữ liệu trong pullAndReplace thì thôi; còn lại gửi dữ liệu máy (đổi chủ => tải lên tài khoản) và kéo về
     if (!engine || replaceDone) return; // pullAndReplace/mergeInto đã tự kéo dữ liệu
     if (choice === 'replace') await engine.pullAndReplace();
-    else await quiet(engine.flush({ pull: true }));
+    else await quiet(engine.flush({ pull: true, newOwner: true }));
   };
   if (r.restorable) {
     const s = await deps.session();
@@ -89,7 +89,7 @@ export async function registerAccount(deps: AuthDeps, username: string, password
   const s = await deps.session();
   const r = await s.register(username, password);
   const engine = await deps.engine();
-  if (engine) await quiet(engine.flush({ pull: true }));
+  if (engine) await quiet(engine.flush({ pull: true, newOwner: true }));
   return { backupCode: r.backupCode };
 }
 
