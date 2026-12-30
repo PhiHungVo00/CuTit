@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react';
-import { sharingEnabled } from '../../events/gate';
+import { chatEnabled, sharingEnabled } from '../../events/gate';
 import { Link } from 'react-router-dom';
 import { learnerStore, useLearner } from '@vietlearning/state';
 import { useT } from '../../i18n';
@@ -18,6 +18,9 @@ export function QuyenRiengTu() {
     <>
       {sharingEnabled && <Link className="quiet block" to="/cai-dat/quyen-rieng-tu?muc=bang-diem">
         {vi ? 'Người khác thấy gì' : 'What others see'}
+      </Link>}
+      {chatEnabled && <Link className="quiet block" to="/cai-dat/quyen-rieng-tu?muc=da-chan">
+        {vi ? 'Người đã chặn' : 'Blocked people'}
       </Link>}
       <p className="note">{t('privacyAi')}</p>
       <p className="note">{t('privacyLocal')}</p>

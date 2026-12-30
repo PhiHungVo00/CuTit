@@ -1,5 +1,5 @@
 import { useLocation } from 'react-router-dom';
-import { sharingEnabled } from '../events/gate';
+import { chatEnabled, sharingEnabled } from '../events/gate';
 import { lazy, Suspense, type ComponentType, type ReactNode } from 'react';
 import { PassportFrame } from '../common/PassportFrame';
 import { CuSocialScreen } from '@vietlearning/ui/cu';
@@ -18,6 +18,7 @@ import { useT } from './i18n';
 export type { SettingsGroupId };
 
 const Privacy = sharingEnabled ? lazy(() => import('../events/EventPrivacy')) : null;
+const Blocked = chatEnabled ? lazy(() => import('../blocks/BlockedList')) : null;
 
 /** Mục lục Cài đặt (phương án B): 7 nhóm, chạm vào mở trang con /cai-dat/:nhom */
 export function SettingsIndex({ extraRow }: { extraRow?: ReactNode }) {
@@ -53,6 +54,9 @@ export function SettingsGroup({ id }: { id: SettingsGroupId }) {
   const { search } = useLocation();
   if (Privacy && id === 'quyen-rieng-tu' && new URLSearchParams(search).get('muc') === 'bang-diem') {
     return <Suspense fallback={null}><Privacy /></Suspense>;
+  }
+  if (Blocked && id === 'quyen-rieng-tu' && new URLSearchParams(search).get('muc') === 'da-chan') {
+    return <Suspense fallback={null}><Blocked /></Suspense>;
   }
   const Body = BODY[id];
   if (!Body) {
