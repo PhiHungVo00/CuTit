@@ -41,6 +41,10 @@
       "types": "./dist/diligence.d.ts",
       "default": "./dist/diligence.js"
     },
+    "./profileNotices": {
+      "types": "./dist/profileNotices.d.ts",
+      "default": "./dist/profileNotices.js"
+    },
     "./avatar": {
       "types": "./dist/avatar.d.ts",
       "default": "./dist/avatar.js"
