@@ -80,10 +80,10 @@ Riêng `apps/mobile` không nằm trong workspace pnpm: nó dùng **npm** và `p
 
 | Thành viên | Vai trò |
 | :--- | :--- |
-| **Võ Phi Hùng** | **Tech Lead.** host-shell, gateway lõi (auth/db/sync/security), admin, landing, mobile (RN), hạ tầng/CI/docs, merge |
-| **Đỗ Hoàng Hiếu** | mfe-learner, mfe-path, mfe-practice, mfe-social, packages/exercises, onboarding/đăng nhập/bạn bè/lộ trình |
-| **Trịnh Ngọc Ánh** | mfe-conversation, mfe-speech-lab, mfe-vision, packages/audio-dsp, chat/call/consent/A1–A3 |
-| **Huỳnh Anh Quốc** | packages/content, mfe-knowledge, TTS/giọng theo miền, A5/A6/A7, xưng hô/phương ngữ/văn hóa |
+| **Võ Phi Hùng** | **Tech Lead**, app React Native, backend, trang quản trị và hạ tầng |
+| **Đỗ Hoàng Hiếu** | Lộ trình học, luyện tập, hồ sơ và bạn bè |
+| **Trịnh Ngọc Ánh** | Trò chuyện với AI, luyện phát âm và camera |
+| **Huỳnh Anh Quốc** | Nội dung học, giọng đọc ba miền, xưng hô và văn hóa |
 
 ---
 
