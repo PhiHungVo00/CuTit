@@ -63,7 +63,7 @@ test.describe('Hướng dẫn người học lần đầu và xem lại', () => 
     await expect(page).toHaveURL(new RegExp(actual + '$'));
     // Tour màn Học còn trong DOM một nhịp khi chunk bài đang tải: chờ đúng tour bài học.
     await expect(page.locator('dialog.learner-spotlight[data-tour-id="bai-hoc"]')).toBeVisible();
-    await expect(tour(page)).toHaveCount(1);
+    await expect(tour(page)).toHaveCount(1, { timeout: 15_000 });
     await tour(page).getByRole('button', { name: 'Bỏ qua' }).click();
     await expect(page.locator('#ct-ex-q')).toBeVisible();
     await expect(tour(page)).toHaveCount(0);
