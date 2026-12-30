@@ -4,14 +4,15 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { Image, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import type { NewWord } from '@vietlearning/contracts/api/chat';
 import { CallPage } from '../call/CallPage';
-import { CallView, callViewStyles, menuItem } from '../call/CallView';
-import { LiveTutorCall } from '../call/LiveTutorCall';
+import { CallCaptions, CallView, callViewStyles, menuItem, type CallLine } from '../call/CallView';
+import { LiveTutorCall, type LiveFallbackData, type LiveWordsResult, type LoadLiveWords } from '../call/LiveTutorCall';
 import { useTurnCall } from '../call/useTurnCall';
 import { ChatIcon } from '../chat/ChatIcon';
 import { SessionSummary } from '../chat/SessionSummary';
 import { buildSummary } from '../chat/summaryItems';
-import { convCallMessages, conversationMessages } from '../i18n/tools';
+import { convCallMessages, conversationMessages, liveSummaryMessages } from '../i18n/tools';
 import { DetailButton } from '../more/DetailParts';
 import { getDeviceSettings, updateDeviceSettings, useDeviceSettings } from '../more/deviceSettings';
 import { serviceMessages } from '../shell/serviceStatus';
@@ -45,11 +46,15 @@ function Call({ video, onBack, onHome, onAgain, onSwitchToVideo }: {
 }) {
   const t = conversationMessages.useT();
   const tc = convCallMessages.useT();
+  const ts = liveSummaryMessages.useT();
   const call = useTurnCall();
   const { state, dispatch, voice, voiceError, words, turnsLeft, slow, setSlow, replaySlow, messages } = call;
   const { voiceConsent } = useDeviceSettings();
   const [live, setLive] = useState(false);
   const [fallback, setFallback] = useState<Fallback>();
+  const [fallbackData, setFallbackData] = useState<LiveFallbackData>();
+  const [liveWords, setLiveWords] = useState<LiveWordsResult>();
+  const [wordsAttempt, setWordsAttempt] = useState(0);
   const [subtitles, setSubtitles] = useState(true);
   const [notice, setNotice] = useState('');
   const mounted = useRef(true);
@@ -89,9 +94,11 @@ function Call({ video, onBack, onHome, onAgain, onSwitchToVideo }: {
     if (fallback || regularCallThisSession) startRegular('voice', video);
     else setLive(true);
   };
-  const leaveLive = (reason: string) => {
+  const leaveLive = (reason: string, data?: LiveFallbackData) => {
     setLive(false);
     if (reason === 'declined') regularCallThisSession = true;
+    setFallbackData(data);
+    setLiveWords(undefined);
     setFallback(reason === 'quota_exceeded' ? 'quota'
       : reason === 'declined' || reason === 'live_disabled' || reason === 'mic' ? 'silent' : 'failed');
     if (reason === 'mic') {
@@ -101,6 +108,19 @@ function Call({ video, onBack, onHome, onAgain, onSwitchToVideo }: {
       startRegular('voice', video);
     }
   };
+
+  const fallbackLoadWords: LoadLiveWords | undefined =
+    state.phase === 'ended' && (state.reason === 'hangup' || state.reason === 'max-turns')
+      ? fallbackData?.loadWords
+      : undefined;
+  useEffect(() => {
+    if (!fallbackLoadWords) return;
+    const controller = new AbortController();
+    void fallbackLoadWords(controller.signal).then(result => {
+      if (!controller.signal.aborted) setLiveWords(result);
+    });
+    return () => controller.abort();
+  }, [fallbackLoadWords, wordsAttempt]);
 
   const fallbackNote = fallback === 'quota' || fallback === 'failed'
     ? tc(fallback === 'quota' ? 'liveQuota' : 'liveFailed') : null;
@@ -126,6 +146,14 @@ function Call({ video, onBack, onHome, onAgain, onSwitchToVideo }: {
           </Pressable>
           <Text testID="call-turn-rule" style={styles.rule}>{tc(video ? 'turnRuleVideo' : 'turnRule')}</Text>
           {turnsLeft !== null ? <Text testID="call-turns-left" style={styles.left}>{t('turnsLeft', { n: turnsLeft })}</Text> : null}
+          {fallbackData?.messages?.length ? (
+            <>
+              <Pressable accessibilityRole="button" onPress={() => dispatch({ type: 'HANG_UP' })} style={styles.secondary}>
+                <Text style={styles.secondaryText}>{t('hangUp')}</Text>
+              </Pressable>
+              <CallCaptions messages={fallbackData.messages} />
+            </>
+          ) : null}
         </View>
       </CallPage>
     );
@@ -133,12 +161,14 @@ function Call({ video, onBack, onHome, onAgain, onSwitchToVideo }: {
 
   if (state.phase === 'ended') {
     const corrections = messages.flatMap(m => (m.correction ? [m.correction] : []));
-    const items = buildSummary(corrections, words, text => t('youSaid', { text }));
+    const loadedWords: NewWord[] = Array.isArray(liveWords) ? liveWords : [];
+    const items = buildSummary(corrections, [...loadedWords, ...words], text => t('youSaid', { text }));
+    const totalTurns = state.turns + (fallbackData?.turns ?? 0);
     return (
       <CallPage onBack={onBack}>
         <View style={styles.card}>
           <Text testID="call-summary" accessibilityRole="header" accessibilityLiveRegion="polite" style={styles.summaryTitle}>
-            {t('callSummary', { n: state.turns })}
+            {t('callSummary', { n: totalTurns })}
           </Text>
           {state.reason === 'quota' ? (
             <View accessibilityRole="alert" style={styles.alert}>
@@ -147,6 +177,22 @@ function Call({ video, onBack, onHome, onAgain, onSwitchToVideo }: {
             </View>
           ) : null}
           {state.reason === 'max-turns' ? <Text style={styles.small}>{t('callMaxTurns')}</Text> : null}
+          {fallbackLoadWords && loadedWords.length === 0 && (
+            <View style={styles.alert}>
+              <Text accessibilityLiveRegion={liveWords === undefined ? 'polite' : 'none'} style={styles.small}>
+                {ts(liveWords === undefined ? 'looking' : typeof liveWords === 'string' ? 'error' : 'empty')}
+              </Text>
+              {liveWords === 'error' ? (
+                <DetailButton
+                  label={ts('retry')}
+                  onPress={() => {
+                    setLiveWords(undefined);
+                    setWordsAttempt(n => n + 1);
+                  }}
+                />
+              ) : null}
+            </View>
+          )}
           <SessionSummary items={items} />
           {state.reason !== 'quota' ? (
             <Pressable testID="call-again-btn" accessibilityRole="button" onPress={onAgain} style={styles.primary}>
@@ -189,7 +235,7 @@ function Call({ video, onBack, onHome, onAgain, onSwitchToVideo }: {
         text: tc('turnsShort', { n: turnsLeft }), label: t('turnsLeft', { n: turnsLeft }), testID: 'call-turns-left',
       }}
       level={voice.recording ? 0.4 : 0}
-      messages={messages}
+      messages={[...(fallbackData?.messages ?? []), ...messages] as readonly CallLine[]}
       subtitles={subtitles}
       onSubtitles={() => setSubtitles(on => !on)}
       camera={{

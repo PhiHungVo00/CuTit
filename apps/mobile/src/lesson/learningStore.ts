@@ -951,6 +951,21 @@ export function completeLesson(
   return { xp, freezeEarned };
 }
 
+export function recordAttempt(
+  skill: string,
+  correct: boolean,
+  score?: number,
+  now = new Date(),
+): void {
+  const at = now.toISOString();
+  runMutation(() => {
+    state = {
+      ...state,
+      attempts: [...state.attempts, { skill, itemRef: skill, correct, score, at }].slice(-MAX_ATTEMPTS),
+    };
+  });
+}
+
 export function recordMistake(key: string, now = new Date()): void {
   const at = now.toISOString();
   runMutation(() => {
