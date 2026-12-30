@@ -4,11 +4,13 @@ import { EmptyState } from '@vietlearning/ui';
 import { errCode, isOffline, isUnavailable } from '../client/errors';
 import type { SocialClient } from '../client/types';
 import { useT } from '../i18n';
+import { useT as usePeerT } from './openDirectI18n';
 import { Gate, StatusScreen } from '../privacy/Gate';
-import { ScreenFrame } from '../ui';
+import { ScreenFrame, secondaryBtn } from '../ui';
 
 function Open({ client, friendshipId }: { client: SocialClient; friendshipId: string }) {
   const t = useT();
+  const tp = usePeerT();
   const navigate = useNavigate();
   const [attempt, setAttempt] = useState(0);
   const [failure, setFailure] = useState<{ peerUnavailable: boolean; offline: boolean; unavailable: boolean }>();
@@ -28,10 +30,27 @@ function Open({ client, friendshipId }: { client: SocialClient; friendshipId: st
     };
   }, [attempt, client, friendshipId, navigate]);
 
+  const retry = () => {
+    setFailure(undefined);
+    setAttempt((n) => n + 1);
+  };
+
+  // Gateway cố ý trả MỘT lỗi cho mọi lý do ở phía người kia. Chỉ gợi ý cách gỡ hay gặp nhất, không khẳng định lý do.
   if (failure?.peerUnavailable) {
     return (
       <ScreenFrame title={t('list.title')} back="/ban-be">
-        <EmptyState mood="buon" cast="think" tone="error" title={t('dm.peerUnavailable')} />
+        <EmptyState
+          mood="buon"
+          cast="think"
+          tone="error"
+          title={tp('peerUnavailable')}
+          body={tp('peerHint')}
+          action={
+            <button type="button" className={secondaryBtn} onClick={retry}>
+              {t('retry')}
+            </button>
+          }
+        />
       </ScreenFrame>
     );
   }
@@ -40,10 +59,7 @@ function Open({ client, friendshipId }: { client: SocialClient; friendshipId: st
       title={t('list.title')}
       back="/ban-be"
       state={failure ? { status: 'error', ...failure } : { status: 'loading' }}
-      onRetry={() => {
-        setFailure(undefined);
-        setAttempt((n) => n + 1);
-      }}
+      onRetry={retry}
     />
   );
 }

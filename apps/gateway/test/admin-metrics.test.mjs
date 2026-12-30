@@ -49,6 +49,13 @@ test('số liệu: chỉ chủ app; chỉ số đếm, không định danh ngư�
     ]);
     const [conv] = await d.insert(schema.conversations).values({ kind: 'dm', dmKey: `${u.userId}:peer` }).returning({ id: schema.conversations.id });
     const [group] = await d.insert(schema.conversations).values({ kind: 'group', title: 'private group' }).returning({ id: schema.conversations.id });
+    const [dissolved] = await d.insert(schema.conversations).values({ kind: 'group', title: 'private dissolved group' }).returning({ id: schema.conversations.id });
+    await d.insert(schema.conversationMembers).values([
+      { conversationId: group.id, userId: u.userId, role: 'owner' },
+      { conversationId: dissolved.id, userId: u.userId, role: 'member', leftAt: now }
+    ]);
+    const [peer] = await d.insert(schema.users).values({}).returning({ id: schema.users.id });
+    await d.insert(schema.userBlocks).values({ blockerId: u.userId, blockedId: peer.id });
     await d.insert(schema.chatMessages).values([
       { conversationId: conv.id, seq: 1, kind: 'text', body: 'private message', createdAt: now },
       { conversationId: group.id, seq: 1, kind: 'text', body: 'private group message', createdAt: now },
@@ -88,8 +95,10 @@ test('số liệu: chỉ chủ app; chỉ số đếm, không định danh ngư�
     const r = await get(owner);
     assert.equal(r.statusCode, 200);
     const body = r.json();
-    assert.equal(body.users.total, 1);
+    assert.equal(body.users.total, 2);
     assert.equal(body.social.activeRestrictions, 1);
+    assert.equal(body.social.activeChatGroups, 1);
+    assert.equal(body.social.chatBlocks, 1);
     assert.deepEqual(body.messagesByKind7d, { dm: 1, group: 1 });
     assert.deepEqual(body.feedbackHandled, { last7d: 1, last30d: 2 });
     assert.deepEqual(body.ttsQuota, { accountLimit: 15000, guestLimit: 15000, highestAccountUse: 123, highestGuestUse: 0 });

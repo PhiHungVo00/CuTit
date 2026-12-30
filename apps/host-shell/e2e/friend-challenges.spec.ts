@@ -97,7 +97,7 @@ test('bản thường không lộ thử thách và không gọi API dù có bạ
           (process.env.VITE_PRIVATE_EVENTS_ENABLED !== 'true' && req.url().includes('/v1/private-events'))) calls.push(req.url());
       });
       await lan.page.goto('/ban-be');
-      await expect(lan.page.getByRole('heading', { name: 'Bạn và Mai' })).toBeVisible();
+      await expect(lan.page.getByRole('region', { name: 'Bạn và Mai' })).toBeVisible();
       await expect(region(lan.page)).toHaveCount(0);
       if (process.env.VITE_PRIVATE_EVENTS_ENABLED !== 'true') {
         await expect(lan.page.getByRole('region', { name: 'Sự kiện nhóm' })).toHaveCount(0);

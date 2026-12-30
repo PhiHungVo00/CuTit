@@ -223,6 +223,10 @@ RCT_EXPORT_METHOD(remove:(NSString *)name resolve:(RCTPromiseResolveBlock)resolv
   else reject(@"E_SECURE_STORAGE", @"Secure session cannot be removed", nil);
 }
 
+RCT_EXPORT_BLOCKING_SYNCHRONOUS_METHOD(randomUuid) {
+  return [NSUUID UUID].UUIDString.lowercaseString;
+}
+
 RCT_EXPORT_METHOD(copySensitive:(NSString *)value) {
   [[UIPasteboard generalPasteboard] setItems:@[@{@"public.utf8-plain-text": value}]
                                     options:@{UIPasteboardOptionLocalOnly: @YES,

@@ -32,7 +32,11 @@ function fakeLlm(...answers) {
 
 async function aiContext(t, env = { CONTENT_AI_IMPORT_ENABLED: 'true' }) {
   const directory = await mkdtemp(join(tmpdir(), 'cutit-import-ai-'));
-  const ctx = await makeAdminApp({ BLOB_DIR: directory, ...env });
+  // Chỉ dependency admission của các fixture dương; worker vẫn nhận llm riêng
+  // (gồm ca cố ý thiếu provider để xác nhận worker báo ai_unavailable).
+  const ctx = await makeAdminApp({ BLOB_DIR: directory, ...env }, {
+    llm: env.CONTENT_AI_IMPORT_ENABLED === 'true' ? { name: 'fixture-admission', async generateJson() { assert.fail('admission must not call provider'); } } : null,
+  });
   t.after(async () => {
     await ctx.close();
     await rm(directory, { recursive: true, force: true });
@@ -288,6 +292,10 @@ test('nhập AI: mã unit phải là từ riêng, không phân biệt hoa thư�
   assert.equal((await proposeContent(fakeLlm(output), 'bàiu1')).lessons.length, 0);
   assert.equal((await proposeContent(fakeLlm(output), 'u1bài')).lessons.length, 0);
   assert.equal((await proposeContent(fakeLlm(output), 'Unit 1: Giới thiệu')).lessons.length, 1);
+  // chữ "unit" chung chung hoặc số unit khác không đủ để giữ mã AI tự đặt
+  assert.equal((await proposeContent(fakeLlm(output), 'This unit is about fruit')).lessons.length, 0);
+  assert.equal((await proposeContent(fakeLlm(output), 'Unit 2: Trái cây')).lessons.length, 0);
+  assert.equal((await proposeContent(fakeLlm(output), 'Unit 10: Trái cây')).lessons.length, 0);
 });
 
 test('nhập AI: mã unit ở phần đầu tài liệu dài, bài học ở phần sau vẫn giữ', async () => {
