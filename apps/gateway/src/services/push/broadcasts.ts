@@ -63,6 +63,7 @@ function toItem(row: BroadcastRow): BroadcastItem {
     startedAt: row.startedAt ? row.startedAt.toISOString() : null,
     sentAt: row.sentAt ? row.sentAt.toISOString() : null,
     cancelledAt: row.cancelledAt ? row.cancelledAt.toISOString() : null,
+    hiddenAt: row.hiddenAt ? row.hiddenAt.toISOString() : null,
     previewedAt: row.previewedAt ? row.previewedAt.toISOString() : null,
     targetCount: row.targetCount,
     sentCount: row.sentCount,
@@ -310,6 +311,19 @@ export async function cancelBroadcast(db: Db, id: string, now: Date): Promise<Br
   const [updated] = await db
     .update(broadcasts)
     .set({ status: 'cancelled', cancelledAt: now, leaseToken: null, leaseUntil: null, updatedAt: now })
+    .where(eq(broadcasts.id, id))
+    .returning();
+  return toItem(updated!);
+}
+
+export async function setBroadcastHidden(db: Db, id: string, hidden: boolean, now: Date): Promise<BroadcastItem> {
+  const [existing] = await db.select().from(broadcasts).where(eq(broadcasts.id, id)).for('update');
+  if (!existing) throw new GatewayError(404, 'broadcast_not_found');
+  if (existing.status !== 'sent') throw new GatewayError(409, 'broadcast_invalid_state');
+  const hiddenAt = hidden ? (existing.hiddenAt ?? now) : null;
+  const [updated] = await db
+    .update(broadcasts)
+    .set({ hiddenAt, updatedAt: now })
     .where(eq(broadcasts.id, id))
     .returning();
   return toItem(updated!);

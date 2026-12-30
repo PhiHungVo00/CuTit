@@ -8,7 +8,7 @@ const submitFeedback = vi.fn();
 vi.mock('@vietlearning/api-client/feedback', () => ({
   submitFeedback: (...a: unknown[]) => submitFeedback(...a),
   listMyFeedback: vi.fn(),
-  unreadFeedbackCount: vi.fn(async () => 0),
+  unreadCounts: vi.fn(async () => ({ count: 0, profile: 0 })),
   markFeedbackRead: vi.fn()
 }));
 const prepareImage = vi.fn(async (f: File) => new Blob([f.name], { type: 'image/webp' }));

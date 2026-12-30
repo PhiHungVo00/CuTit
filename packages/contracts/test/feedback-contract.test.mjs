@@ -96,7 +96,8 @@ test('FeedbackContext: recentRoutes ≤ 5, mỗi đường dẫn bắt đầu "/
 
 test('FeedbackContext: nền tảng, ngôn ngữ, lỗi kèm theo', () => {
   ok(FeedbackContextSchema, ctx({ platform: 'web', locale: 'en' }));
-  bad(FeedbackContextSchema, ctx({ platform: 'ios' }));
+  ok(FeedbackContextSchema, ctx({ platform: 'ios' })); // app React Native trên iPhone
+  bad(FeedbackContextSchema, ctx({ platform: 'windows' }));
   bad(FeedbackContextSchema, ctx({ locale: 'fr' }));
   ok(FeedbackContextSchema, ctx({ error: { name: 'TypeError', firstFrame: 'at Foo (bar.js:1:2)' } }));
   bad(FeedbackContextSchema, ctx({ error: { name: 'TypeError' } }));

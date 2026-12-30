@@ -250,7 +250,10 @@ export const refreshTokens = pgTable(
      * cả họ. Token có từ trước migration này: mỗi cái một họ riêng (gen_random_uuid() tính theo từng dòng).
      */
     familyId: uuid('family_id').notNull().defaultRandom(),
-    lastUsedAt: ts('last_used_at')
+    lastUsedAt: ts('last_used_at'),
+    /** Kênh và bản dựng của app lúc cấp token (header x-app-channel, x-app-build); NULL = app cũ không gửi hoặc token có từ trước */
+    appChannel: text('app_channel').$type<'web' | 'play' | 'apk' | 'rn'>(),
+    appBuild: integer('app_build')
   },
   (t) => [index('refresh_tokens_user_idx').on(t.userId), index('refresh_tokens_family_idx').on(t.familyId)]
 );
@@ -412,6 +415,8 @@ export const socialProfiles = pgTable(
     /** lần đổi handle gần nhất (giới hạn 1 lần/30 ngày) */
     handleChangedAt: ts('handle_changed_at'),
     discoverable: boolean('discoverable').notNull().default(true),
+    /** false: không hiện trong Gợi ý kết bạn của ai, và cũng không làm cầu nối "bạn chung" */
+    suggestible: boolean('suggestible').notNull().default(true),
     showOnline: boolean('show_online').notNull().default(true),
     showReadReceipts: boolean('show_read_receipts').notNull().default(true),
     showPushPreview: boolean('show_push_preview').notNull().default(false)
@@ -610,7 +615,7 @@ export type StaffRole = (typeof STAFF_ROLES)[number];
 export type FeedbackContextJson = {
   appVersion: string;
   build: string;
-  platform: 'android' | 'web';
+  platform: 'android' | 'ios' | 'web';
   osVersion: string;
   locale: 'vi' | 'en';
   route: string;
@@ -630,6 +635,8 @@ export const feedbackReports = pgTable(
     kind: text('kind').$type<(typeof FEEDBACK_KINDS)[number]>().notNull(),
     body: text('body').notNull(),
     context: jsonb('context').$type<FeedbackContextJson>().notNull(),
+    /** Kênh app lúc gửi (header x-app-channel): phân biệt app React Native với app Capacitor cùng trên Android */
+    appChannel: text('app_channel').$type<'web' | 'play' | 'apk' | 'rn'>(),
     status: text('status').$type<(typeof FEEDBACK_STATUSES)[number]>().notNull().default('received'),
     userUnread: boolean('user_unread').notNull().default(false),
     createdAt: ts('created_at').notNull().defaultNow(),
@@ -887,6 +894,21 @@ export const userBlocks = pgTable(
   ]
 );
 
+/** 37b. Người mà `user_id` đã bỏ khỏi Gợi ý kết bạn (bấm bỏ, hoặc từng hủy kết bạn): không gợi ý lại */
+export const friendSuggestionDismissals = pgTable(
+  'friend_suggestion_dismissals',
+  {
+    userId: userRef('user_id'),
+    dismissedId: userRef('dismissed_id'),
+    createdAt: ts('created_at').notNull().defaultNow()
+  },
+  (t) => [
+    primaryKey({ columns: [t.userId, t.dismissedId] }),
+    check('friend_suggestion_dismissals_not_self_ck', sql`${t.userId} <> ${t.dismissedId}`),
+    index('friend_suggestion_dismissals_dismissed_idx').on(t.dismissedId)
+  ]
+);
+
 /** 38. Cuộc trò chuyện (1-1 hoặc nhóm). `last_seq` = số thứ tự tin cuối, cấp bằng UPDATE … RETURNING trong transaction. */
 export const conversations = pgTable(
   'conversations',
@@ -1053,13 +1075,17 @@ export const chatReports = pgTable(
   'chat_reports',
   {
     id: uuid('id').primaryKey().defaultRandom(),
+    targetType: text('target_type').$type<'message' | 'profile' | 'group' | 'call'>().notNull().default('message'),
+    targetField: text('target_field').$type<'photo' | 'display_name' | 'handle'>(),
     reporterId: uuid('reporter_id').references(() => users.id, { onDelete: 'set null' }),
     reportedUserId: uuid('reported_user_id').references(() => users.id, { onDelete: 'set null' }),
     conversationId: uuid('conversation_id').references(() => conversations.id, { onDelete: 'set null' }),
     messageId: uuid('message_id').references(() => chatMessages.id, { onDelete: 'set null' }),
+    callId: uuid('call_id').references(() => calls.id, { onDelete: 'set null' }),
     reason: text('reason').$type<'spam' | 'harassment' | 'sexual' | 'minor_safety' | 'scam' | 'other'>().notNull(),
     note: text('note'),
     snapshot: jsonb('snapshot').$type<unknown[]>().notNull().default(sql`'[]'::jsonb`),
+    targetInfo: jsonb('target_info').$type<Record<string, unknown> | null>(),
     status: text('status').$type<'open' | 'reviewing' | 'actioned' | 'dismissed'>().notNull().default('open'),
     createdAt: ts('created_at').notNull().defaultNow(),
     resolvedAt: ts('resolved_at'),
@@ -1067,6 +1093,11 @@ export const chatReports = pgTable(
     action: text('action').$type<'dismiss' | 'warn' | 'restrict'>()
   },
   (t) => [
+    check('chat_reports_target_type_ck', sql`${t.targetType} in ('message', 'profile', 'group', 'call')`),
+    check(
+      'chat_reports_target_field_ck',
+      sql`${t.targetField} is null or (${t.targetType} = 'profile' and ${t.targetField} in ('photo', 'display_name', 'handle'))`
+    ),
     check('chat_reports_reason_ck', sql`${t.reason} in ('spam', 'harassment', 'sexual', 'minor_safety', 'scam', 'other')`),
     check('chat_reports_status_ck', sql`${t.status} in ('open', 'reviewing', 'actioned', 'dismissed')`),
     check('chat_reports_action_ck', sql`${t.action} is null or ${t.action} in ('dismiss', 'warn', 'restrict')`),
@@ -1163,6 +1194,7 @@ export const pushBroadcasts = pgTable(
     startedAt: ts('started_at'),
     sentAt: ts('sent_at'),
     cancelledAt: ts('cancelled_at'),
+    hiddenAt: ts('hidden_at'),
     previewedAt: ts('previewed_at'),
     createdBy: adminActor('created_by'),
     confirmedBy: adminActor('confirmed_by'),
@@ -1305,7 +1337,7 @@ export const contentEntries = pgTable(
     check('content_entries_status_ck', sql`${t.status} in ${CONTENT_STATUS_SQL}`),
     check(
       'content_entries_kind_ck',
-      sql`${t.kind} in ('course', 'unit', 'word', 'sentence', 'letter', 'rime', 'syllable', 'media', 'situation', 'story', 'dialogue', 'roleplay_scenario', 'culture_card', 'honorific_pair', 'dialect_entry', 'app_page', 'placement_question', 'tone_set')`
+      sql`${t.kind} in ('course', 'unit', 'word', 'sentence', 'letter', 'rime', 'syllable', 'media', 'situation', 'story', 'dialogue', 'roleplay_scenario', 'culture_card', 'honorific_pair', 'dialect_entry', 'app_page', 'placement_question', 'tone_set', 'pitch_reference')`
     ),
     check(
       'content_entries_origin_ck',
@@ -1538,6 +1570,22 @@ export const profileChibis = pgTable('profile_chibis', {
   design: text('design').notNull()
 }, (t) => [
   check('profile_chibis_design_ck', sql`${t.design} ~ '^[0-7][0-3][0-4][0-2][0-3][01]{3}$'`)
+]);
+
+/** Lời nhắc của chủ app về ảnh đại diện hoặc tên hiển thị; mỗi mục giữ một dòng mới nhất. Người học tự đổi thì `done_at` được đặt. */
+export const profileNotices = pgTable('profile_notices', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  userId: userRef(),
+  target: text('target').$type<'avatar' | 'name'>().notNull(),
+  kind: text('kind').$type<'change' | 'removed'>().notNull(),
+  reason: text('reason').$type<'offensive' | 'impersonation' | 'personal_info' | 'advertising' | 'other'>().notNull(),
+  createdAt: ts('created_at').notNull().defaultNow(),
+  seenAt: ts('seen_at'),
+  doneAt: ts('done_at')
+}, (t) => [
+  uniqueIndex('profile_notices_user_target_uq').on(t.userId, t.target),
+  check('profile_notices_target_ck', sql`${t.target} in ('avatar', 'name')`),
+  check('profile_notices_kind_ck', sql`${t.kind} in ('change', 'removed')`)
 ]);
 
 /** Đồng ý riêng từng sự kiện. Không sao chép tên, ảnh thật hoặc danh tính đăng nhập. */

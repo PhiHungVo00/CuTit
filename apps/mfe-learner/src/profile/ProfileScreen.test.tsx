@@ -17,9 +17,17 @@ vi.mock('@vietlearning/api-client/session', () => ({
 vi.mock('./profileIdentity', () => ({ readIdentity: auth.readIdentity }));
 vi.mock('@vietlearning/api-client/avatar', () => ({ avatarUrl: vi.fn(async () => null) }));
 
+const notices = vi.hoisted(() => ({ items: [] as { id: string; target: string; kind: string; reason: string; createdAt: string }[], dismissed: [] as string[] }));
+vi.mock('@vietlearning/api-client/profileNotices', () => ({
+  listProfileNotices: async () => [...notices.items],
+  dismissProfileNotice: async (id: string) => {
+    notices.dismissed.push(id);
+    notices.items = notices.items.filter((n) => n.id !== id);
+  }
+}));
 const unreadFeedbackCount = vi.fn(async () => 0);
 vi.mock('@vietlearning/api-client/feedback', () => ({
-  unreadFeedbackCount: () => unreadFeedbackCount(),
+  unreadCounts: async () => ({ count: await unreadFeedbackCount(), profile: notices.items.length }),
   listMyFeedback: vi.fn(),
   markFeedbackRead: vi.fn(),
   submitFeedback: vi.fn()
@@ -41,6 +49,8 @@ beforeEach(() => {
   localStorage.clear();
   unreadFeedbackCount.mockReset();
   unreadFeedbackCount.mockResolvedValue(0);
+  notices.items = [];
+  notices.dismissed = [];
 });
 afterEach(() => {
   cleanup();
@@ -50,6 +60,23 @@ afterEach(() => {
 });
 
 describe('ProfileScreen', () => {
+  const notice = (id: string, target: string, kind: string, reason: string) => ({ id, target, kind, reason, createdAt: '2026-12-29T01:00:00.000Z' });
+
+  it('lời nhắc về ảnh, tên: giọng nhẹ, có nút tới màn đổi, để sau được; không có thì không hiện gì', async () => {
+    notices.items = [notice('a', 'avatar', 'change', 'offensive'), notice('b', 'name', 'removed', 'impersonation')];
+    show();
+    const box = within(await screen.findByRole('region', { name: 'Lời nhắn về hồ sơ' }));
+    expect(box.getByRole('heading', { name: 'Bạn đổi ảnh đại diện khác nhé?' })).toBeTruthy();
+    expect(box.getByRole('link', { name: 'Đổi ảnh' }).getAttribute('href')).toBe('/ho-so/nhan-vat');
+    expect(box.getByRole('heading', { name: 'Tên hiển thị của bạn đã được đặt lại' })).toBeTruthy();
+    expect(box.getByRole('link', { name: 'Đổi tên' }).getAttribute('href')).toBe('/ho-so/ten-hien-thi');
+    fireEvent.click(box.getByRole('button', { name: 'Để sau' }));
+    await waitFor(() => expect(notices.dismissed).toEqual(['a']));
+    fireEvent.click(await screen.findByRole('button', { name: 'Đã hiểu' }));
+    await waitFor(() => expect(screen.queryByRole('region', { name: 'Lời nhắn về hồ sơ' })).toBeNull());
+    expect(notices.dismissed).toEqual(['a', 'b']);
+  });
+
   it('khách thấy một h1, tên mặc định và các mục sửa hồ sơ', async () => {
     show();
     expect(screen.getAllByRole('heading', { level: 1 }).map(h => h.textContent)).toEqual(['Hồ sơ']);
@@ -214,6 +241,16 @@ describe('ProfileScreen', () => {
     lang('en');
     show();
     expect(screen.getAllByRole('link').find((a) => a.getAttribute('href') === '/tro-giup')!.textContent).toContain('Help & feedback');
+  });
+
+  it('có dòng "Thi đua" trỏ tới /thi-dua (vi và en)', () => {
+    show();
+    const link = screen.getAllByRole('link').find((a) => a.getAttribute('href') === '/thi-dua')!;
+    expect(link.textContent).toContain('Thi đua');
+    cleanup();
+    lang('en');
+    show();
+    expect(screen.getAllByRole('link').find((a) => a.getAttribute('href') === '/thi-dua')!.textContent).toContain('Compete');
   });
 
   it('có góp ý chưa đọc => chấm đỏ ở dòng Góp ý (có chữ cho trình đọc màn hình); không có => không chấm', async () => {

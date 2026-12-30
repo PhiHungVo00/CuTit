@@ -10,7 +10,7 @@ import { beginRun, chooseSharing, readPair, readyFor, finishRun } from '../servi
 
 export const diligenceRoutes: FastifyPluginAsync<RouteDeps> = async (server, { db, config, clock, settings }) => {
   const live = config.CHAT_ENABLED && config.DILIGENCE_ENABLED;
-  const limits = { rateLimit: { max: config.FRIEND_INVITE_RATE_LIMIT_PER_MINUTE, timeWindow: '1 minute' } };
+  const limits = { rateLimit: { max: async () => (await settings.read()).effective.FRIEND_INVITE_RATE_LIMIT_PER_MINUTE, timeWindow: '1 minute' } };
   server.addHook('onRequest', async (_req, reply) => { reply.header('Cache-Control', 'private, no-store'); });
   server.get<{ Querystring: { list?: string } }>('/diligence', async req =>
     respond(DiligenceReady, await readyFor(await db.get(), requireUserId(req), clock(), await settings.enabled('diligence'), req.query.list === '1')));

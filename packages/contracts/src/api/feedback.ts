@@ -68,7 +68,7 @@ export const FeedbackContextSchema = z
   .object({
     appVersion: z.string().min(1).max(32),
     build: z.string().min(1).max(64),
-    platform: z.enum(['android', 'web']),
+    platform: z.enum(['android', 'ios', 'web']),
     osVersion: z.string().min(1).max(64),
     locale: z.enum(['vi', 'en']),
     /** màn trước khi vào Góp ý */
@@ -126,6 +126,6 @@ export type MyFeedback = z.infer<typeof MyFeedbackSchema>;
 export const MyFeedbackListSchema = z.object({ items: z.array(MyFeedbackSchema) });
 export type MyFeedbackList = z.infer<typeof MyFeedbackListSchema>;
 
-/** `GET /v1/feedback/mine/unread-count` */
-export const UnreadCountSchema = z.object({ count: z.number().int().min(0) });
+/** `GET /v1/feedback/mine/unread-count`. `profile` = lời nhắc về ảnh, tên chưa đóng (Gateway cũ không gửi) */
+export const UnreadCountSchema = z.object({ count: z.number().int().min(0), profile: z.number().int().min(0).optional() });
 export type UnreadCount = z.infer<typeof UnreadCountSchema>;

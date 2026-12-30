@@ -17,6 +17,8 @@ for (const locale of ['vi-VN', 'en-US']) {
       const signIn = card.getByRole('link', { name: vi ? 'Đăng nhập' : 'Sign in' });
       await expect(register).toBeVisible();
       await expect(signIn).toBeVisible();
+      // Thanh Chuỗi ngày tải lười và cao lên khi cỡ chữ 130%: chờ xong rồi mới đo, kẻo hai nút đo lệch nhịp.
+      await expect(page.locator('.tab-study a').first()).toBeVisible();
       await page.evaluate(() => document.fonts.ready);
       const first = (await register.boundingBox())!;
       const second = (await signIn.boundingBox())!;

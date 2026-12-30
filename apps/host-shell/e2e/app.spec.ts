@@ -589,6 +589,7 @@ test.describe('M4 Camera từ vựng', () => {
     });
     await page.goto('/camera');
     await expect(page).toHaveURL(/\/hoi-thoai$/);
+    await page.getByRole('button', { name: 'Thêm tiện ích' }).click();
     await page.getByRole('button', { name: 'Học từ trong ảnh' }).click();
     const camera = page.getByRole('dialog', { name: 'Camera từ vựng', exact: true });
     await expect(camera).toBeVisible();
@@ -642,6 +643,7 @@ test.describe('M4 Camera từ vựng', () => {
     });
     await page.goto('/camera');
     await expect(page).toHaveURL(/\/hoi-thoai$/);
+    await page.getByRole('button', { name: 'Thêm tiện ích' }).click();
     await page.getByRole('button', { name: 'Học từ trong ảnh' }).click();
     await page.getByRole('button', { name: /Mở camera/ }).click();
     await page.getByRole('button', { name: 'Đồng ý, tiếp tục' }).click();
@@ -773,7 +775,7 @@ test.describe('Giao diện tiếng Anh (người nước ngoài)', () => {
       ['/luyen-tap', 'Sentence drills'],
       ['/ghep-cau', 'Sentence builder'],
       ['/nhap-vai', 'Role-play'],
-      ['/camera', 'Chat with Bé Cu Tít'],
+      ['/camera', 'Bé Cu Tít'],
       ['/ho-so', 'Profile'],
       ['/tien-do', 'My progress'],
       ['/tuy-chinh', 'Settings'],
@@ -786,6 +788,7 @@ test.describe('Giao diện tiếng Anh (người nước ngoài)', () => {
     }
     await page.goto('/camera');
     await expect(page).toHaveURL(/\/hoi-thoai$/);
+    await page.getByRole('button', { name: 'More actions' }).click();
     await page.getByRole('button', { name: 'Learn words from a photo' }).click();
     await expect(page.getByRole('dialog', { name: 'Camera vocabulary' })).toBeVisible();
     await page.goto('/van-hoa');

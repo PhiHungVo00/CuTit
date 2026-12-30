@@ -1,10 +1,12 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { Fragment, useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Button } from '@vietlearning/ui';
 import type { AdminClient } from '@vietlearning/api-client/admin';
-import { USER_LOCK_REASON, type AdminUserDetail, type AdminUserItem, type StaffRoleValue, type UserStatus } from '@vietlearning/contracts/api';
+import { ProfileNoticeReasonSchema, USER_LOCK_REASON, type AdminUserDetail, type AdminUserItem, type ProfileNoticeReason, type StaffRoleValue, type UserStatus } from '@vietlearning/contracts/api';
+import { appChannelLabel, versionOfBuild } from '../appClients.js';
 import { useI18n } from '../i18n.js';
 import { CaseDialog } from '../ops.js';
 import { can, errorText } from '../session.js';
+import { UserAvatar } from './UserAvatar.js';
 
 const STATUSES: UserStatus[] = ['active', 'locked', 'pending_deletion'];
 type Kind = AdminUserItem['kind'];
@@ -13,6 +15,22 @@ type T = ReturnType<typeof useI18n>['t'];
 const nameOf = (t: T, u: AdminUserItem) =>
   u.displayName ?? u.username ?? t(u.kind === 'guest' ? 'userGuestName' : 'userAccountName', { id: u.id.slice(0, 8) });
 const when = (iso: string) => new Date(iso).toLocaleString();
+const appsOf = (t: T, apps: NonNullable<AdminUserDetail['apps']>) =>
+  apps
+    .map((a) => {
+      const app = appChannelLabel(t, a.channel);
+      const version = versionOfBuild(a.build) ?? (a.build === null ? null : `build ${a.build}`);
+      const at = new Date(a.lastUsedAt).toLocaleDateString();
+      return version ? t('userAppLine', { app, version, at }) : t('userAppLineNoVersion', { app, at });
+    })
+    .join('; ') || t('userNoApps');
+const noticeText = (t: T, n: NonNullable<AdminUserDetail['profileNotices']>[number]) =>
+  t('userNoticeLine', {
+    what: t(n.kind === 'change' ? 'userNoticeKind_change' : 'userNoticeKind_removed'),
+    reason: t(`userNoticeReason_${n.reason}`),
+    at: new Date(n.createdAt).toLocaleDateString(),
+    state: t(n.doneAt ? 'userNoticeDone' : n.seenAt ? 'userNoticeSeen' : 'userNoticeWaiting')
+  });
 const statusChip = (s: UserStatus) => (s === 'active' ? 'chip st-done' : 'chip st-warn');
 
 /** Tài khoản người học (S4.2): tìm, lọc, tải thêm; mở dòng ⇒ chi tiết trong hộp thoại. */
@@ -82,7 +100,7 @@ export function UsersPage({ client, roles }: { client: AdminClient; roles: reado
 
   const onUpdated = useCallback(
     (d: AdminUserDetail) =>
-      setItems((prev) => prev.map((i) => (i.id === d.id ? { ...i, status: d.status, chatRestricted: d.chatRestricted } : i))),
+      setItems((prev) => prev.map((i) => (i.id === d.id ? { ...i, status: d.status, displayName: d.displayName, chatRestricted: d.chatRestricted } : i))),
     []
   );
 
@@ -164,7 +182,8 @@ export function UsersPage({ client, roles }: { client: AdminClient; roles: reado
   );
 }
 
-type Step = 'view' | 'reason' | 'confirmLock' | 'confirmUnlock' | 'confirmLiftChat';
+type Step = 'view' | 'reason' | 'confirmLock' | 'confirmUnlock' | 'confirmLiftChat' | 'remindAvatar' | 'remindName' | 'confirmAvatar' | 'confirmName' | 'confirmHandle';
+type Done = 'userLockedDone' | 'userUnlockedDone' | 'userChatLiftedDone' | 'userChatLiftNone' | 'userAvatarRemovedDone' | 'userNameResetDone' | 'userHandleResetDone' | 'userNoticeSentDone';
 
 /** Chi tiết một tài khoản. Mỗi lần GET ghi một dòng nhật ký `user.view`: chỉ tải khi mở, đổi ngôn ngữ không tải lại. */
 function UserDetail({ client, id, roles, onUpdated }: { client: AdminClient; id: string; roles: readonly StaffRoleValue[]; onUpdated: (d: AdminUserDetail) => void }) {
@@ -173,17 +192,19 @@ function UserDetail({ client, id, roles, onUpdated }: { client: AdminClient; id:
   const [error, setError] = useState<string | null>(null);
   const [step, setStep] = useState<Step>('view');
   const [reason, setReason] = useState('');
+  /** Lý do gửi người học, chọn từ danh sách có sẵn: không gõ tự do nên không lỡ viết lời nặng */
+  const [why, setWhy] = useState<ProfileNoticeReason>('offensive');
   const [reasonBad, setReasonBad] = useState(false);
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
-  const [done, setDone] = useState<'userLockedDone' | 'userUnlockedDone' | 'userChatLiftedDone' | 'userChatLiftNone' | null>(null);
+  const [done, setDone] = useState<Done | null>(null);
   const sending = useRef(false);
   const tRef = useRef(t);
   tRef.current = t;
   // Đổi bước thì đưa tiêu điểm bàn phím vào bước mới
   const stepRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (step !== 'view') stepRef.current?.querySelector<HTMLElement>('textarea, button')?.focus();
+    if (step !== 'view') stepRef.current?.querySelector<HTMLElement>('textarea, select, button')?.focus();
   }, [step]);
 
   const load = useCallback(() => {
@@ -212,7 +233,7 @@ function UserDetail({ client, id, roles, onUpdated }: { client: AdminClient; id:
     setDone(null);
     setStep(next);
   };
-  const send = async (call: () => Promise<AdminUserDetail>, ok: 'userLockedDone' | 'userUnlockedDone') => {
+  const send = async (call: () => Promise<AdminUserDetail>, ok: Done) => {
     if (sending.current) return;
     sending.current = true;
     setBusy(true);
@@ -259,7 +280,13 @@ function UserDetail({ client, id, roles, onUpdated }: { client: AdminClient; id:
   };
 
   const name = nameOf(t, d);
-  const row = (label: string, value: string | number) => (
+  const owner = can.lockUsers(roles);
+  const target = step === 'remindAvatar' || step === 'confirmAvatar' ? 'avatar' : 'name';
+  const removal = target === 'avatar'
+    ? { title: t('userAvatarRemoveTitle'), body: t('userAvatarRemoveBody', { name }), btn: t('userAvatarRemoveConfirm'), run: () => send(() => client.removeUserAvatar(id, why), 'userAvatarRemovedDone') }
+    : { title: t('userNameResetTitle'), body: t('userNameResetBody', { name }), btn: t('userNameResetConfirm'), run: () => send(() => client.resetUserName(id, why), 'userNameResetDone') };
+  const handleReset = { title: t('userHandleResetTitle'), body: t('userHandleResetBody', { handle: d.handle ?? '' }), btn: t('userHandleResetConfirm'), run: () => send(() => client.resetUserHandle(id), 'userHandleResetDone') };
+  const row = (label: string, value: ReactNode) => (
     <>
       <dt>{label}</dt>
       <dd>{value}</dd>
@@ -286,6 +313,9 @@ function UserDetail({ client, id, roles, onUpdated }: { client: AdminClient; id:
           {row(t('userCreatedAt'), when(d.createdAt))}
           {row(t('userLastActive'), d.lastActiveAt ? when(d.lastActiveAt) : t('userNeverActive'))}
           {row(t('userFieldSessions'), d.activeSessions)}
+          {d.apps ? row(t('userFieldApps'), appsOf(t, d.apps)) : null}
+          {d.hasAvatar === undefined ? null : row(t('userFieldAvatar'), !d.hasAvatar ? t('userAvatarNo') : owner ? <UserAvatar client={client} id={id} name={name} /> : t('userAvatarYes'))}
+          {d.profileNotices?.map((n) => <Fragment key={n.target}>{row(t(n.target === 'avatar' ? 'userNoticeAvatar' : 'userNoticeName'), noticeText(t, n))}</Fragment>)}
           {d.lock ? row(t('userFieldLockedAt'), when(d.lock.at)) : null}
           {d.lock ? row(t('userFieldLockReason'), d.lock.reason) : null}
           {d.deleteAt ? row(t('userFieldDeleteAt'), when(d.deleteAt)) : null}
@@ -310,7 +340,7 @@ function UserDetail({ client, id, roles, onUpdated }: { client: AdminClient; id:
 
       <p role="status">{done ? t(done) : ''}</p>
 
-      {!can.lockUsers(roles) ? <p className="muted">{t('userOwnerOnly')}</p> : (
+      {!owner ? <p className="muted">{t('userOwnerOnly')}</p> : (
         <div ref={stepRef}>
           {step === 'view' ? (
             <div className="row gap">
@@ -320,6 +350,11 @@ function UserDetail({ client, id, roles, onUpdated }: { client: AdminClient; id:
               {d.chatRestricted
                 ? <Button variant="secondary" onClick={() => go('confirmLiftChat')}>{t('userLiftChatBtn')}</Button>
                 : null}
+              {d.profileNotices && d.hasAvatar ? <Button variant="secondary" onClick={() => go('remindAvatar')}>{t('userRemindAvatarBtn')}</Button> : null}
+              {d.profileNotices && d.displayName && d.displayName !== (d.handle ?? 'Người học')
+                ? <Button variant="secondary" onClick={() => go('remindName')}>{t('userRemindNameBtn')}</Button>
+                : null}
+              {d.handle ? <Button variant="secondary" onClick={() => go('confirmHandle')}>{t('userHandleResetBtn')}</Button> : null}
             </div>
           ) : step === 'reason' ? (
             <form className="users-confirm" onSubmit={toConfirm} noValidate>
@@ -333,6 +368,47 @@ function UserDetail({ client, id, roles, onUpdated }: { client: AdminClient; id:
                 <Button type="button" variant="secondary" onClick={() => go('view')}>{t('userCancelBtn')}</Button>
               </p>
             </form>
+          ) : step === 'confirmHandle' ? (
+            <div className="users-confirm" role="group" aria-labelledby="user-confirm-h">
+              <h3 id="user-confirm-h">{handleReset.title}</h3>
+              <p>{handleReset.body}</p>
+              {actionError ? <p role="alert" className="error">{actionError}</p> : null}
+              <p className="row gap">
+                <Button variant="danger" disabled={busy} onClick={() => void handleReset.run()}>{handleReset.btn}</Button>
+                <Button variant="secondary" disabled={busy} onClick={() => go('view')}>{t('userCancelBtn')}</Button>
+              </p>
+            </div>
+          ) : step === 'remindAvatar' || step === 'remindName' ? (
+            <form className="users-confirm" aria-labelledby="user-confirm-h" onSubmit={(e) => { e.preventDefault(); void send(() => client.sendProfileNotice(id, target, why), 'userNoticeSentDone'); }}>
+              <h3 id="user-confirm-h">{t(target === 'avatar' ? 'userRemindAvatarTitle' : 'userRemindNameTitle')}</h3>
+              <p>{t('userRemindBody')}</p>
+              <label htmlFor="user-notice-reason">{t('userNoticeReasonLabel')}</label>
+              <select id="user-notice-reason" value={why} disabled={busy} onChange={(e) => setWhy(e.target.value as ProfileNoticeReason)}>
+                {ProfileNoticeReasonSchema.options.map((r) => <option key={r} value={r}>{t(`userNoticeReason_${r}`)}</option>)}
+              </select>
+              {actionError ? <p role="alert" className="error">{actionError}</p> : null}
+              <p className="row gap">
+                <Button type="submit" disabled={busy}>{t('userRemindSend')}</Button>
+                <Button type="button" variant="secondary" disabled={busy} onClick={() => go('view')}>{t('userCancelBtn')}</Button>
+              </p>
+              <p className="muted small">
+                {t('userRemovalHint')}{' '}
+                <button type="button" className="linklike" disabled={busy} onClick={() => go(target === 'avatar' ? 'confirmAvatar' : 'confirmName')}>
+                  {t(target === 'avatar' ? 'userAvatarRemoveBtn' : 'userNameResetBtn')}
+                </button>
+              </p>
+            </form>
+          ) : step === 'confirmAvatar' || step === 'confirmName' ? (
+            <div className="users-confirm" role="group" aria-labelledby="user-confirm-h">
+              <h3 id="user-confirm-h">{removal.title}</h3>
+              <p>{removal.body}</p>
+              <p>{t('userNoticeReasonShown', { reason: t(`userNoticeReason_${why}`) })}</p>
+              {actionError ? <p role="alert" className="error">{actionError}</p> : null}
+              <p className="row gap">
+                <Button variant="danger" disabled={busy} onClick={() => void removal.run()}>{removal.btn}</Button>
+                <Button variant="secondary" disabled={busy} onClick={() => go(target === 'avatar' ? 'remindAvatar' : 'remindName')}>{t('userCancelBtn')}</Button>
+              </p>
+            </div>
           ) : step === 'confirmLiftChat' ? (
             <div className="users-confirm" role="group" aria-labelledby="user-confirm-h">
               <h3 id="user-confirm-h">{t('userLiftChatConfirmTitle')}</h3>

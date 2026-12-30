@@ -1,0 +1,18 @@
+# React Native — sửa môi trường kiểm thử micro Android và thẻ Gia sư
+
+**Phạm vi:** PR #413 (draft), không sửa app ghi âm/chấm bài, không hạ ngưỡng RMS, không thay đổi runner trả phí. Không gộp/publish ở việc này.
+
+## Lý do và bằng chứng
+
+- [Run 52117674277](https://github.com/PhiHungVo00/CuTit/actions/runs/52117674277), APK x86_64, kiểm kiểu, Jest RN với Gateway PGlite thật và smoke gọi thoại đều qua; smoke Android tổng thể đỏ hai ca. App AudioRecord trả PCM 16 kHz/1 kênh/16 bit, 7,232 s nhưng RMS 0, trong khi nguồn `cutit.monitor` phía host đo được RMS 0,3534 trước và 0,3536 sau. Log emulator 37.3.10 ghi hai lần `Could not init 'pa' audio driver`, và tiến trình là `qemu-system-x86_64-headless`. Đây là lỗi đường âm thanh máy ảo đã thấy, **chưa** chứng minh micro thiết bị thật hỏng hay đã chạy được.
+- [Ảnh runner Ubuntu 24.04](https://github.com/actions/runner-images/blob/ubuntu24/20261129.29/images/ubuntu/Ubuntu2404-Readme.md) có Xvfb; [tài liệu emulator Android](https://developer.android.com/studio/releases/emulator) phân biệt bản headless Linux, và [mã dựng AOSP QEMU](https://android.googlesource.com/platform/external/qemu/+/2db80f7c1921a6f5d48b998378e3792e16c968a4/CMakeLists.txt) liên kết PulseAudio trên bản đầy đủ. Giữ emulator thật trên runner chuẩn, dùng Xvfb làm màn hình ảo thay vì chọn bản `-no-window`. Kiểm tra đúng executable trong `/proc`, đúng AVD cô lập, socket Unix PulseAudio chính chủ và PCM có tín hiệu phía host; báo lỗi sớm nếu backend không khởi tạo. Giữ nguyên smoke AudioRecord và RMS ≥ 0,001; không đưa file PCM giả vào app.
+- Ảnh lỗi #64 cho thấy lời đáp mẫu và thẻ `Luyện thanh điệu` ở cuối vùng nhìn thấy, không phải mất luôn phản hồi Gateway. Kiểm chứng Gateway PGlite cô lập với đúng chuỗi `do vui thanh dieu` và `supportedBlocks` của RN trả hai block hợp lệ: `pitch_visualizer` rồi `quiz_choice` (“Từ nào có dấu nặng?”, bạn/bán/bàn). Đây là fixture của **Gateway smoke** (`mock:true`), không phải kết quả từ nhà cung cấp AI thật. Thay phép chờ tĩnh bằng thao tác cuộn trong ScrollView tin nhắn, kiểm ba lựa chọn bật, chọn `bạn`, chờ lời đáp tiếp theo rồi kiểm thẻ đã khóa và lý do đúng. Không tạo UI giả hay bỏ ca kiểm thử.
+- #65 (Chính tả) đã qua cả kiểm lưới/preview/nút cuối và ca bỏ qua: artifact `cutit-rn-screenshots` của cùng run có ảnh đầu, nút cuối, và màn còn 6 câu nghe chưa làm. Ảnh cũng phát hiện dấu ghép trên vòng tròn bị tách font Android, là việc hình ảnh riêng cần duyệt và kiểm lại; không sửa trong bản workflow/smoke này.
+
+## Kiểm tra và phần còn lại
+
+- Parse YAML, `bash -n` các khối lệnh, `node --check` smoke script và so sánh ngưỡng/timeout thu âm không đổi. Không thay app, không đổi tiêu chí Ghi âm hay smoke gọi thoại.
+- Cần run mới trên GitHub để xác nhận bản emulator đầy đủ thực sự đưa âm thanh từ host tới AudioRecord, và thẻ #64 thực sự cuộn/chọn/khóa được. Test âm ảo không thay cho micro, quyền camera/push hoặc ghi âm thật trên điện thoại vật lý.
+- Vẫn giữ PR #413 draft tới khi đủ kiểm thử Android/iOS/web và chủ dự án duyệt. Khi Gateway chuyển sang fail-closed thiếu AI, cần fixture test chủ động (không bật mẫu ở môi trường thực) cho smoke #64.
+
+- Đối chứng lần hai [run 52123126822](https://github.com/PhiHungVo00/CuTit/actions/runs/52123126822), head 6a4d6b37 trước bản sửa Android: kiểm kiểu/Jest, thẻ #64, #65, #66/#67 và call smoke đã qua; chỉ ca Ghi âm thất bại. AudioRecord PCM 16kHz/mono/16bit, 6,960 s, 222720 byte, RMS 0; host monitor RMS 0,3535 trước/sau, emulator báo không khởi tạo driver pa hai lần. Vì vậy #64 là hồi quy cuộn/kiểm thẻ đã có, còn micro máy ảo là lỗi tái lập. Bản sửa Xvfb/PulseAudio và smoke cuộn hiện chưa được chạy trên GitHub; không tuyên bố micro đã sửa thật.

@@ -113,6 +113,15 @@ test('chặn vai trò khác và chỉ trả số gộp từ dữ liệu còn lư
     id: eventId, title: 'private-event', state: 'published', version: 1, questions: [],
     startsAt: start, endsAt: now, expiresAt: future, publishedAt: prev, publishedSeq: 1
   });
+  const event = { title: 'private-event-state', version: 1, questions: [], startsAt: prev, endsAt: future, expiresAt: new Date('2026-12-04T00:00:00Z') };
+  const publication = { publishedAt: prev, publishedSeq: 1 };
+  await d.insert(schema.privateEvents).values([
+    { ...event, state: 'draft' },
+    { ...event, state: 'approved' },
+    { ...event, state: 'published', ...publication, startsAt: now },
+    { ...event, state: 'published', ...publication, startsAt: future, endsAt: new Date('2026-12-03T12:00:00Z') },
+    { ...event, state: 'cancelled', ...publication, cancelledAt: now }
+  ]);
   await d.insert(schema.privateEventEntries).values([
     { eventId, userId: a, score: 0 }, { eventId, userId: b }, { eventId, userId: locked, withdrawn: true }
   ]);
@@ -144,7 +153,10 @@ test('chặn vai trò khác và chỉ trả số gộp từ dữ liệu còn lư
   assert.deepEqual(stats.placement, { started: 3, completed: 2, levels: [0, 1, 0, 0, 0, 0], unknownLevel: 1 });
   assert.deepEqual(stats.diligence, { invited: 0, accepted: 1, completedRuns: 1 });
   assert.deepEqual(stats.challenges, { rounds: 1, completed: 1, expired: 1 });
-  assert.deepEqual(stats.events, { registrations: 2, completed: 1 });
+  assert.deepEqual(stats.events, {
+    registrations: 2, completed: 1,
+    byState: { draft: 1, pending: 0, approved: 1, scheduled: 1, live: 1, finalized: 1, cancelled: 1 }
+  });
   assert.deepEqual(stats.turn, { month: '2026-12', relaySeconds: 100, estimatedGb: 0.008, budgetGb: 0.01 });
   assert.deepEqual(stats.sessions, { total: 2, unlinked: 1, google: 1, password: 1, email: 0 });
   assert.deepEqual(stats.accounts7d, {
