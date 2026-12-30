@@ -1575,7 +1575,7 @@ function ConversationSession({ cid, onBack, open, owner, ownerError, retryOwner 
       {trackTyping ? <TypingStrip typingUntil={typingUntil} names={names} /> : null}
 
       {/* Thanh soạn tin gọn kiểu .chat-composer */}
-      {loaded && !blocked ? (
+      {loaded && !blocked && !report ? (
         <View style={chatStyles.composer}>
           {tooLong || mediaNotice ? (
             <Text accessibilityRole="alert" style={chatStyles.composerError}>

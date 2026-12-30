@@ -378,6 +378,7 @@ function AppContent() {
         return <FriendsScreen onOpenProfile={() => openRoute('/ho-so/ten-hien-thi')}
           onOpenFind={() => openRoute('/ban-be/tim')}
           onOpenMessages={() => openRoute('/tin-nhan')}
+          onOpenCompete={() => openRoute('/thi-dua')}
           onMessageFriend={id => openRoute(`/tin-nhan/ban-be/${id}`)} />;
       case 'ho-so':
         return <ProfileScreen onOpen={setSubScreen} onOpenRoute={openRoute} />;

@@ -575,7 +575,7 @@ export const settingsFullMessages = defineMessages(
     rowFeedback: 'Góp ý / Báo lỗi',
     rowFeedbackDot: 'Có tin mới',
     rowMessages: 'Tin nhắn',
-    rowFindAndRequests: 'Tìm bạn và lời mời',
+    rowAddFriend: 'Thêm bạn',
     rowMessagesDot: 'Có tin nhắn chưa đọc',
 
     // Mục lục Cài đặt
@@ -681,7 +681,7 @@ export const settingsFullMessages = defineMessages(
     rowFeedback: 'Feedback / Report a bug',
     rowFeedbackDot: 'New reply',
     rowMessages: 'Messages',
-    rowFindAndRequests: 'Find friends and requests',
+    rowAddFriend: 'Add friends',
     rowMessagesDot: 'Unread messages',
 
     settingsTitle: 'Settings',
