@@ -16,6 +16,7 @@ import type { FriendQuest, FriendsResponse } from '@vietlearning/contracts/api';
 import { session } from '../auth/session';
 import { friendsMessages } from '../i18n/social';
 import { useUiLanguage } from '../i18n';
+import { tourTarget } from '../shell/tourTargets';
 import { theme } from '../theme';
 import { dayKey, friendsApi, type FriendsApi } from './friendsApi';
 import {
@@ -379,6 +380,7 @@ export function FriendsPanel({
             ) : null}
 
             <Pressable
+              ref={tourTarget('friends-invite')}
               accessibilityRole="button"
               disabled={busy !== null}
               accessibilityState={{ disabled: busy !== null }}

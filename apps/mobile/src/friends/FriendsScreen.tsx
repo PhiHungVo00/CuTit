@@ -7,6 +7,7 @@
 import { useEffect, useState } from 'react';
 import { AppState, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { settingsMessages } from '../i18n/messages';
+import { tourTarget, useTourScroll } from '../shell/tourTargets';
 import { theme } from '../theme';
 import { loadFriendActivityFlags, type FriendsApi } from './friendsApi';
 import { LetterNoteIcon } from './FriendParts';
@@ -38,6 +39,7 @@ export function FriendsScreen({
   onMessageFriend,
 }: FriendsScreenProps) {
   const t = settingsMessages.useT();
+  const tourScroll = useTourScroll(['friends-find', 'friends-inbox', 'friends-invite']);
   const available = useSocialChatAvailable(messagingEnabled === undefined);
   const canMessage = messagingEnabled ?? available === true;
   const actualUnread = useUnreadBadge('messages', canMessage && unread === undefined);
@@ -80,6 +82,9 @@ export function FriendsScreen({
 
   return (
     <ScrollView
+      ref={tourScroll.scrollRef}
+      onScroll={tourScroll.onScroll}
+      scrollEventThrottle={32}
       testID="friends-scroll"
       style={styles.scroll}
       contentContainerStyle={styles.content}
@@ -106,6 +111,7 @@ export function FriendsScreen({
         <View style={styles.actionsCard}>
           {canMessage ? (
             <Pressable
+              ref={tourTarget('friends-inbox')}
               testID="friends-messages-btn"
               accessibilityRole="button"
               accessibilityLabel={
@@ -128,6 +134,7 @@ export function FriendsScreen({
           ) : null}
 
           <Pressable
+            ref={tourTarget('friends-find')}
             testID="friends-find-btn"
             accessibilityRole="button"
             accessibilityLabel={t('rowFindAndRequests')}
