@@ -2,7 +2,7 @@ import { lazy, Suspense, useState } from 'react';
 import { Button } from '@vietlearning/ui';
 import type { StaffRoleValue } from '@vietlearning/contracts/api';
 import type { AdminClient } from '@vietlearning/api-client/admin';
-import { CourseOrderSchema, type ExerciseRef, type Lesson, type Unit } from '@vietlearning/contracts/course';
+import { CourseOrderSchema, type AuthoringContentKind, type ExerciseRef, type Lesson, type Unit } from '@vietlearning/contracts/course';
 import { useI18n } from '../i18n';
 import { OpsGlyph } from '../ops';
 import { useUnsaved } from '../unsaved';
@@ -14,7 +14,6 @@ import { ReferenceInput } from './ReferenceInput';
 import { exerciseLabels } from './labels';
 import { unitLessonCopy, unitLessonError } from './unitLessonCopy';
 import { useContentRequest } from './useContentRequest';
-import { useCachedDocs, vietnameseLabelOf } from './vietnameseLabel';
 import { ExportPanel } from './import/ExportPanel';
 
 const LessonPreview = lazy(() => import('./LessonPreview').then((module) => ({ default: module.LessonPreview })));
@@ -139,6 +138,23 @@ function UnitLessons({ api, unit, set, editable, errors }: {
   const lesson = unit.lessons.find((item) => item.id === selected);
   const lessonIndex = unit.lessons.findIndex((item) => item.id === selected);
   const updateLesson = (changes: Partial<Lesson>) => set('lessons', unit.lessons.map((item) => item === lesson ? { ...item, ...changes } : item));
+  // Nhãn tiếng Việt của mục được bài tập trỏ tới: tải danh sách theo loại, tránh một lượt `detail` mỗi mục (giới hạn 120 lượt/phút).
+  const kinds = Array.from(new Set([...unit.lessons.flatMap((item) => item.exercises), ...unit.testOut]
+    .flatMap((ref) => linkedContent(ref)?.kind ?? []))).sort().join(',');
+  const labels = useContentRequest(async () => {
+    const found = new Map<string, string>();
+    for (const kind of kinds ? kinds.split(',') as AuthoringContentKind[] : []) {
+      let offset = 0;
+      let total: number;
+      do {
+        const page = await api.list({ kind, limit: 500, offset });
+        for (const item of page.items) found.set(item.id, item.label);
+        offset += page.items.length;
+        total = page.items.length ? page.total : offset;
+      } while (offset < total);
+    }
+    return found;
+  }, [api, kinds]);
   return <>
     <section className="content-group">
       <div className="row gap content-actions">
@@ -193,12 +209,12 @@ function UnitLessons({ api, unit, set, editable, errors }: {
           </Button>
         </div>}
         {!editable && lesson.roleplay && <p className="small">{copy.roleplay} · {lesson.roleplay}</p>}
-        <ExerciseOrder api={api} refs={lesson.exercises} editable={editable} onChange={(exercises) => updateLesson({ exercises })} />
+        <ExerciseOrder api={api} labels={labels.data} refs={lesson.exercises} editable={editable} onChange={(exercises) => updateLesson({ exercises })} />
       </section>}
     </section>
     <details className="content-group content-test-out">
       <summary>{t('unitsTestOut')}</summary>
-      <ExerciseOrder api={api} refs={unit.testOut} editable={editable} onChange={(refs) => set('testOut', refs)} />
+      <ExerciseOrder api={api} labels={labels.data} refs={unit.testOut} editable={editable} onChange={(refs) => set('testOut', refs)} />
     </details>
     {preview && lesson && <Suspense fallback={<p role="status">{t('loading')}</p>}>
       <LessonPreview api={api} lesson={lesson} unit={unit} onClose={() => setPreview(false)} />
@@ -206,12 +222,10 @@ function UnitLessons({ api, unit, set, editable, errors }: {
   </>;
 }
 
-function ExerciseOrder({ api, refs, editable, onChange }: {
-  api: ContentApi; refs: ExerciseRef[]; editable: boolean; onChange(refs: ExerciseRef[]): void;
+function ExerciseOrder({ api, labels, refs, editable, onChange }: {
+  api: ContentApi; labels?: Map<string, string>; refs: ExerciseRef[]; editable: boolean; onChange(refs: ExerciseRef[]): void;
 }) {
   const { t } = useI18n();
-  const refIds = refs.map((ref) => linkedContent(ref)?.id ?? '');
-  const docs = useCachedDocs(api, refIds);
   return <div className="content-exercises">
     <h3>{t('unitsExercises')}</h3>
     {!refs.length && <p className="small muted">{t('unitsNoExercises')}</p>}
@@ -220,10 +234,7 @@ function ExerciseOrder({ api, refs, editable, onChange }: {
         const name = t(exerciseLabels[ref.type]);
         const label = `${index + 1}. ${name}`;
         const link = linkedContent(ref);
-        const cached = link ? docs[link.id] : undefined;
-        const text = link && cached
-          ? vietnameseLabelOf(link.kind, link.id, cached.doc, ref.type === 'dialect' ? ref.region : undefined)
-          : undefined;
+        const text = link ? labels?.get(link.id) : undefined;
         const caption = exerciseCaption(ref);
         return <li className="content-order-row" key={index}>
           <div className="content-order-text"><strong>{label}</strong>

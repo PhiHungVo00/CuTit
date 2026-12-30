@@ -10,7 +10,7 @@ import { contentError, type ContentApi, type ItemDetail, type ItemSummary } from
 import { isEditableKind, initialDoc, ItemFields, validateDoc, type Doc } from './ItemFields';
 import { appPageLabels, kindLabels, statusLabels } from './labels';
 import { canEditContent, canReviewContent, isOwner } from './permissions';
-import { normalizeWordVi, setCachedDetail, vietnameseLabelOf } from './vietnameseLabel';
+import { normalizeWordVi, vietnameseLabelOf } from './vietnameseLabel';
 import { AudioPanel } from './audio/AudioPanel';
 
 type NoticeKind = 'saved' | 'reloaded' | 'submitted' | 'approved' | 'rejected' | 'deprecated';
@@ -100,15 +100,21 @@ export function ItemEditor({ api, roles, kind, detail, onSaved, onRemoved, onOpe
     }
     let active = true;
     const timer = setTimeout(() => {
-      void api.list({ kind: 'word', q: normalizedWord, limit: 100, offset: 0 }).then(
-        (response) => {
+      void (async () => {
+        const found: ItemSummary[] = [];
+        let offset = 0;
+        let total: number;
+        do {
+          const page = await api.list({ kind: 'word', q: normalizedWord, limit: 500, offset });
           if (!active) return;
-          setDuplicates(response.items.filter((item) => normalizeWordVi(item.label) === normalizedWord));
-        },
-        () => {
-          if (active) setDuplicates([]);
-        },
-      );
+          found.push(...page.items.filter((item) => normalizeWordVi(item.label) === normalizedWord));
+          offset += page.items.length;
+          total = page.items.length ? page.total : offset;
+        } while (offset < total);
+        setDuplicates(found);
+      })().catch(() => {
+        if (active) setDuplicates([]);
+      });
     }, 200);
     return () => {
       active = false;
@@ -144,7 +150,6 @@ export function ItemEditor({ api, roles, kind, detail, onSaved, onRemoved, onOpe
     setNotice(undefined);
     try {
       const next = await action();
-      setCachedDetail(api, next);
       setSaved(next);
       setDoc(next.current.doc as Doc);
       setChanged(false);
