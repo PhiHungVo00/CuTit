@@ -21,6 +21,8 @@ export async function markRead(db: Db, bus: RealtimeBus, userId: string, cid: st
     .where(and(eq(conversationMembers.conversationId, cid), eq(conversationMembers.userId, userId), isNull(conversationMembers.leftAt), lt(conversationMembers.lastReadSeq, target)))
     .returning({ v: conversationMembers.lastReadSeq });
   if (!updated) return { lastReadSeq: Math.max(m.lastReadSeq, target) };
+  // Cập nhật đã commit: chỉ các thiết bị của chính người đọc tải lại số chưa đọc; không phải biên nhận đã xem của bạn bè.
+  safePublish(bus, [userId], { t: 'conv', cid, change: 'unread' });
   await bestEffort(async () => {
     // nhóm lớn: không phát `read` từng người (client hỏi "đã xem bởi N" lười qua GET …/readers). Đếm TRƯỚC khi tải danh sách (nhóm 1.000 người).
     if (conv.kind === 'group') {
