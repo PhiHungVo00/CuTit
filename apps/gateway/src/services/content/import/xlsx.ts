@@ -9,7 +9,8 @@ export const xlsxReader: ImportReader = {
     const { default: ExcelJS } = await import('exceljs');
     const workbook = new ExcelJS.Workbook();
     try {
-      await readArchive(bytes, (path) => path.endsWith('/') ? 0 : CONTENT_LIMITS.zipExtractedBytes);
+      await readArchive(bytes, (path) => path.endsWith('/') ? 0 : CONTENT_LIMITS.xlsxExtractedBytes, undefined,
+        CONTENT_LIMITS.xlsxExtractedBytes);
       await workbook.xlsx.load(bytes as unknown as Parameters<typeof workbook.xlsx.load>[0], {
         ignoreNodes: ['mergeCells', 'dataValidations', 'drawing', 'picture', 'rowBreaks', 'conditionalFormatting', 'cols'],
       });

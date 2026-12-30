@@ -27,6 +27,8 @@ export interface SttAudio {
 export interface SttProvider {
   readonly name: string;
   transcribe(audio: SttAudio): Promise<SttResult>;
+  /** Explicitly validated disclosed modern voice-v4 route only, not legacy/assess. */
+  transcribeModernV4?(audio: SttAudio, beforeDispatch: () => Promise<void>): Promise<SttResult>;
 }
 
 class LlmSttProvider implements SttProvider {
@@ -63,7 +65,10 @@ export class OpenAiCompatSttProvider implements SttProvider {
       signal: AbortSignal.timeout(this.timeoutMs)
     });
     if (!res.ok) throw new Error(`STT lỗi (${res.status})`);
-    const json = (await res.json()) as { text?: unknown };
+    const json = (await res.json().catch((err: unknown) => {
+      // SyntaxError chép lại một đoạn thân phản hồi (có thể là lời người học): không để lọt vào log
+      throw err instanceof SyntaxError ? new Error('STT trả dữ liệu không đúng định dạng') : err;
+    })) as { text?: unknown };
     if (typeof json.text !== 'string') throw new Error('STT không trả text');
     return { text: json.text, confidence: 1, tokens: 0 };
   }

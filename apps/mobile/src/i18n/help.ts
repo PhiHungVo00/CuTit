@@ -3,6 +3,7 @@
  * Chép nguyên văn từ web (`defineMessages`) — không tự dịch khi web đã có.
  */
 import { defineMessages } from './index';
+import appPages from '../../../../packages/content/src/data/app-pages.json';
 
 // Nguồn: apps/host-shell/src/screens/ho-so/HelpRoute.tsx
 export const helpMessages = defineMessages(
@@ -10,66 +11,10 @@ export const helpMessages = defineMessages(
   { title: 'Help & feedback', eyebrow: 'PASSPORT', back: 'Profile', guide: 'How to use Cu Tít', replay: 'Replay the introduction', feedback: 'Feedback', status: 'Service status', terms: 'Terms of use' },
 );
 
-// Nguồn: apps/host-shell/src/screens/ho-so/LearnerGuideRoute.tsx
+// Nguồn: packages/content/src/data/app-pages.json (page-guide) & LearnerGuideRoute.tsx
 export const guideMessages = defineMessages(
-  {
-    eyebrow: 'Sổ tay người học',
-    title: 'Hướng dẫn sử dụng',
-    lead: 'Mới bắt đầu? Mở lộ trình và chọn bài đang mở. Các mục dưới đây giúp bạn tìm đúng chỗ khi cần.',
-    start: 'Mở lộ trình',
-    tour: 'Thử hướng dẫn trên màn hình',
-    backHelp: 'Về Trợ giúp & góp ý',
-    backSettings: 'Về Cài đặt',
-    learn: 'Học',
-    learnText: 'Làm từng bài theo lộ trình. Mở Thêm trên lộ trình để chọn mục tiêu, phương ngữ và trình độ nếu chưa xếp lớp.',
-    practice: 'Luyện tập',
-    practiceText: 'Ôn thẻ, luyện thanh, ghép câu hoặc mở Tra cứu để xem Phương ngữ, Xưng hô và Văn hóa. Có thể học không cần mic.',
-    drills: 'Mở Luyện tập',
-    review: 'Ôn tập',
-    tones: 'Luyện phát âm',
-    helper: 'Cu Tít',
-    helperText: 'Hỏi về tiếng Việt, thử nhập vai hoặc dùng camera học từ. Một số chế độ cần mạng hoặc quyền thiết bị. Bạn chỉ cấp quyền nếu muốn dùng.',
-    ask: 'Mở Cu Tít',
-    friends: 'Bạn bè',
-    friendsText: 'Kết nối với bạn và xem mục tiêu học cùng nhau.',
-    messaging: 'Nếu đã bật tính năng, vào Bạn bè › Tin nhắn để mở cuộc trò chuyện. Tính năng còn tùy phiên bản và quyền tài khoản.',
-    friendsOpen: 'Mở Bạn bè',
-    profile: 'Hồ sơ và Cài đặt',
-    profileText: 'Xem tiến độ, đổi tên hiển thị hoặc ảnh đại diện; quản lý ngôn ngữ, âm thanh và quyền riêng tư. Muốn lưu tiến độ trên nhiều máy, mở Tài khoản để đăng nhập.',
-    profileOpen: 'Mở Hồ sơ',
-    settings: 'Mở Cài đặt',
-    feedback: 'Góp ý hoặc báo lỗi',
-    repeat: 'Xem lại tại Hồ sơ › Trợ giúp & góp ý › Hướng dẫn sử dụng.'
-  },
-  {
-    eyebrow: 'Learner guide',
-    title: 'How to use Cu Tít',
-    lead: 'New here? Open your path and choose an available lesson. Use this guide whenever you need to find something.',
-    start: 'Open the learning path',
-    tour: 'Start the on-screen tour',
-    backHelp: 'Back to Help & feedback',
-    backSettings: 'Back to Settings',
-    learn: 'Learn',
-    learnText: 'Follow the path one lesson at a time. Open More on the path to choose a goal, dialect and level if you have not taken placement.',
-    practice: 'Practice',
-    practiceText: 'Review cards, practice tones, build sentences, or use Look up for dialects, forms of address and culture. You can learn without a mic.',
-    drills: 'Open Practice',
-    review: 'Review',
-    tones: 'Practice pronunciation',
-    helper: 'Cu Tít',
-    helperText: 'Ask about Vietnamese, try roleplay or learn words with your camera. Some modes need internet or device access. Grant access only if you want to use them.',
-    ask: 'Open Cu Tít',
-    friends: 'Friends',
-    friendsText: 'Connect with friends and see shared learning goals.',
-    messaging: 'When available, open Friends › Messages to get to your conversations. Availability depends on the app version and your account.',
-    friendsOpen: 'Open Friends',
-    profile: 'Profile and settings',
-    profileText: 'Track progress, change your display name or picture, and adjust language, sound and privacy settings. To keep progress across devices, go to Account and sign in.',
-    profileOpen: 'Open Profile',
-    settings: 'Open Settings',
-    feedback: 'Send feedback or report a bug',
-    repeat: 'Find this guide again in Profile › Help & feedback › How to use Cu Tít.'
-  },
+  appPages['page-guide'].vi,
+  appPages['page-guide'].en,
 );
 
 // Nguồn: apps/host-shell/src/screens/pages/pagesI18n.ts

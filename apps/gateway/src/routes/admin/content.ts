@@ -1,4 +1,5 @@
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
+import { maskContacts } from '../../lib/logRedact.js';
 import {
   AuthoringContentCreateRequestSchema as ContentCreateRequestSchema,
   ContentIdParamsSchema,
@@ -301,7 +302,7 @@ export const adminContentRoutes: FastifyPluginAsync<RouteDeps & { guard: Guard }
     const p = params(req, reply);
     const body = p && parseOr400(ContentItemRejectRequestSchema, req.body, reply);
     if (!p || !body) return reply;
-    return write(req, reply, 'content.reject', p.id, (tx) => rejectItem(tx, p.id, req.admin!.userId, body.reason, clock(), body.baseHash), { reason: body.reason });
+    return write(req, reply, 'content.reject', p.id, (tx) => rejectItem(tx, p.id, req.admin!.userId, body.reason, clock(), body.baseHash), { reason: maskContacts(body.reason) });
   });
 
   server.post('/items/:id/deprecate', { preHandler: REVIEW }, async (req, reply) => {

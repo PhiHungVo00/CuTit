@@ -144,7 +144,11 @@ export class GeminiTtsProvider implements TtsProvider {
 
     let data: GeminiAudioResponse;
     try { data = (await res.json()) as GeminiAudioResponse; }
-    catch (err) { if (structured) throw badGeminiOutput(); throw err; }
+    catch (err) {
+      // SyntaxError chép lại một đoạn thân phản hồi, không để nó lọt vào log
+      if (structured || err instanceof SyntaxError) throw badGeminiOutput();
+      throw err;
+    }
     // The structured provider's upstream response is untrusted: a malformed
     // JSON shape or MIME/data value must be a typed, redacted provider failure.
     const parts = structured && Array.isArray(data?.candidates) ? data.candidates[0]?.content?.parts : undefined;
