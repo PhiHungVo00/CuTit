@@ -35,3 +35,5 @@ Ngày 30/12/2026 · Phiên Codex · Issue #599 · Nhánh `claude/project-thread-
 - Build đạt; unit test host-shell 532/532; e2e host-shell (tắt chat) 579 đạt, 5 đỏ: nhóm chat đỏ do bản dựng tắt chat (bật `VITE_CHAT_ENABLED=true` thì xanh), còn lại là test cũ theo số bước mới, đã sửa và chạy lại.
 - Ảnh duyệt: `docs/anh-duyet/2026-12-30/chieu-sang/` (3 tấm ghép).
 - **Chưa đạt:** 4 trần dung lượng vượt (chờ chủ dự án duyệt nâng), chưa chạy lại toàn bộ e2e sau các lần sửa cuối, chưa làm app React Native, chưa thử máy thật.
+
+- 30/12 (sau): chủ dự án nhắn "cứ tự duyệt" ⇒ nâng 4 trần: 73.4→73.8, 12.2→12.3, 15.2→15.3, 4.5→5 kB (đo khi bật mọi cờ phát hành), gộp `main`, chờ `verify` xanh rồi gộp PR 612.
