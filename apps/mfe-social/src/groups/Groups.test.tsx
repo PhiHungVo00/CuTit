@@ -113,72 +113,145 @@ const info = (c: Conversation, over: Partial<SocialRest> = {}) => {
 };
 
 describe('Quản lý nhóm theo vai trò', () => {
-  it('chủ nhóm: thấy Thêm thành viên, Xóa (người khác), đổi vai trò, đổi tên', async () => {
+  it('chủ nhóm: thanh trên chỉ có Quay lại; tên nhóm ở giữa; bấm hàng quản lý được mới mở bảng thao tác', async () => {
     info(groupConv({ myRole: 'owner' }));
     await screen.findByText('Lan');
+    const header = screen.getByRole('button', { name: 'Quay lại' }).closest('header')!;
+    expect(within(header).queryByText('Lớp tối')).toBeNull();
+    expect(screen.getByRole('heading', { level: 1, name: 'Lớp tối' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Thêm thành viên' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Xóa Lan khỏi nhóm' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Xóa Tom khỏi nhóm' })).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Xóa Minh khỏi nhóm' })).toBeNull(); // chủ không bị xóa
-    expect(screen.getByRole('button', { name: 'Gỡ quyền quản trị của Lan' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Cho Tom làm quản trị' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Đổi tên nhóm' })).toBeTruthy();
+
+    const listEl = screen.getByRole('list', { name: '3 thành viên' });
+    expect(within(listEl).queryByRole('button', { name: /Minh/ })).toBeNull(); // chủ không bị xóa/đổi vai trò
+
+    fireEvent.click(within(listEl).getByRole('button', { name: /Lan/ }));
+    const lanSheet = screen.getByRole('dialog', { name: 'Lan' });
+    expect(within(lanSheet).getByRole('button', { name: 'Gỡ quyền quản trị của Lan' })).toBeTruthy();
+    expect(within(lanSheet).getByRole('button', { name: 'Xóa Lan khỏi nhóm' })).toBeTruthy();
+    fireEvent.click(within(lanSheet).getByRole('button', { name: 'Thôi' }));
+    expect(screen.queryByRole('dialog', { name: 'Lan' })).toBeNull();
+
+    fireEvent.click(within(listEl).getByRole('button', { name: /Tom/ }));
+    const tomSheet = screen.getByRole('dialog', { name: 'Tom' });
+    expect(within(tomSheet).getByRole('button', { name: 'Cho Tom làm quản trị' })).toBeTruthy();
+    expect(within(tomSheet).getByRole('button', { name: 'Xóa Tom khỏi nhóm' })).toBeTruthy();
+    fireEvent.click(within(tomSheet).getByRole('button', { name: 'Thôi' }));
   });
 
   it('quản trị: thêm/xóa thành viên thường, KHÔNG xóa được quản trị/chủ, KHÔNG đổi vai trò', async () => {
     info(groupConv({ myRole: 'admin' }));
     await screen.findByText('Tom');
     expect(screen.getByRole('button', { name: 'Thêm thành viên' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Xóa Tom khỏi nhóm' })).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Xóa Lan khỏi nhóm' })).toBeNull();
-    expect(screen.queryByRole('button', { name: /quản trị/ })).toBeNull();
+    const listEl = screen.getByRole('list', { name: '3 thành viên' });
+    expect(within(listEl).queryByRole('button', { name: /Minh/ })).toBeNull();
+    expect(within(listEl).queryByRole('button', { name: /Lan/ })).toBeNull();
+
+    fireEvent.click(within(listEl).getByRole('button', { name: /Tom/ }));
+    const tomSheet = screen.getByRole('dialog', { name: 'Tom' });
+    expect(within(tomSheet).getByRole('button', { name: 'Xóa Tom khỏi nhóm' })).toBeTruthy();
+    expect(within(tomSheet).queryByRole('button', { name: /quản trị/ })).toBeNull();
   });
 
-  it('thành viên thường: không có nút thêm/xóa/đổi vai trò/đổi tên, vẫn có Rời nhóm', async () => {
+  it('thành viên thường: không có nút thêm/xóa/đổi vai trò/đổi tên, Báo cáo đứng trước Rời nhóm', async () => {
     info(groupConv({ myRole: 'member' }));
     await screen.findByText('Tom');
     expect(screen.queryByRole('button', { name: 'Thêm thành viên' })).toBeNull();
-    expect(screen.queryByRole('button', { name: /Xóa .* khỏi nhóm/ })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Đổi tên nhóm' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Rời nhóm' })).toBeTruthy();
+    const listEl = screen.getByRole('list', { name: '3 thành viên' });
+    expect(within(listEl).queryAllByRole('button')).toHaveLength(0);
+    const reportBtn = screen.getByRole('button', { name: 'Báo cáo nhóm' });
+    const leaveBtn = screen.getByRole('button', { name: 'Rời nhóm' });
+    expect(reportBtn.compareDocumentPosition(leaveBtn) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it('xóa thành viên cần xác nhận rồi gọi API và bỏ khỏi danh sách', async () => {
+  it('xóa thành viên cần xác nhận trong bảng rồi gọi API, bỏ khỏi danh sách và cập nhật số thành viên', async () => {
     const removeGroupMember = vi.fn(async () => undefined);
     info(groupConv({ myRole: 'owner' }), { removeGroupMember });
-    fireEvent.click(await screen.findByRole('button', { name: 'Xóa Tom khỏi nhóm' }));
+    const listEl = await screen.findByRole('list', { name: '3 thành viên' });
+    fireEvent.click(within(listEl).getByRole('button', { name: /Tom/ }));
+    const sheet = screen.getByRole('dialog', { name: 'Tom' });
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Xóa Tom khỏi nhóm' }));
     expect(removeGroupMember).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('button', { name: 'Có, xóa' }));
+    expect(within(sheet).getByText('Xóa Tom khỏi nhóm?')).toBeTruthy();
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Có, xóa' }));
     await waitFor(() => expect(removeGroupMember).toHaveBeenCalledWith(ids.c1, ids.u3));
     await waitFor(() => expect(screen.queryByText('Tom')).toBeNull());
+    expect(screen.getByRole('list', { name: '2 thành viên' })).toBeTruthy();
+    expect(screen.getByText('2 thành viên')).toBeTruthy();
   });
 
-  it('đổi vai trò: gọi setGroupRole', async () => {
+  it('đổi vai trò trong bảng: gọi setGroupRole và cập nhật vai trò', async () => {
     const setGroupRole = vi.fn(async () => undefined);
     info(groupConv({ myRole: 'owner' }), { setGroupRole });
-    fireEvent.click(await screen.findByRole('button', { name: 'Cho Tom làm quản trị' }));
+    const listEl = await screen.findByRole('list', { name: '3 thành viên' });
+    fireEvent.click(within(listEl).getByRole('button', { name: /Tom/ }));
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Tom' })).getByRole('button', { name: 'Cho Tom làm quản trị' }));
     await waitFor(() => expect(setGroupRole).toHaveBeenCalledWith(ids.c1, ids.u3, 'admin'));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Tom' })).toBeNull());
+    expect(within(screen.getByRole('list', { name: '3 thành viên' }).querySelectorAll('li')[2]!).getByText('Quản trị')).toBeTruthy();
   });
 
-  it('đổi tên nhóm 1–60 ký tự', async () => {
+  it('đổi tên nhóm 1–60 ký tự, cập nhật tiêu đề ngay và đặt lại ô nhập khi hủy rồi mở lại', async () => {
     const setGroupTitle = vi.fn(async () => undefined);
     info(groupConv({ myRole: 'admin' }), { setGroupTitle });
-    fireEvent.click(await screen.findByRole('button', { name: 'Đổi tên nhóm' }));
-    const input = screen.getByLabelText('Tên nhóm') as HTMLInputElement;
+    fireEvent.click(screen.getByRole('button', { name: 'Đổi tên nhóm' }));
+    let sheet = screen.getByRole('dialog', { name: 'Đổi tên nhóm' });
+    let input = within(sheet).getByLabelText('Tên nhóm') as HTMLInputElement;
+    expect(input.value).toBe('Lớp tối');
+    fireEvent.change(input, { target: { value: 'Bản nháp' } });
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Thôi' }));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Đổi tên nhóm' }));
+    sheet = screen.getByRole('dialog', { name: 'Đổi tên nhóm' });
+    input = within(sheet).getByLabelText('Tên nhóm') as HTMLInputElement;
+    expect(input.value).toBe('Lớp tối');
     fireEvent.change(input, { target: { value: '   ' } });
-    expect((screen.getByRole('button', { name: 'Lưu tên' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((within(sheet).getByRole('button', { name: 'Lưu tên' }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.change(input, { target: { value: 'Tên mới' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Lưu tên' }));
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Lưu tên' }));
     await waitFor(() => expect(setGroupTitle).toHaveBeenCalledWith(ids.c1, 'Tên mới'));
+    await waitFor(() => expect(screen.getByRole('heading', { level: 1, name: 'Tên mới' })).toBeTruthy());
+
+    fireEvent.click(screen.getByRole('button', { name: 'Đổi tên nhóm' }));
+    expect((within(screen.getByRole('dialog', { name: 'Đổi tên nhóm' })).getByLabelText('Tên nhóm') as HTMLInputElement).value).toBe('Tên mới');
   });
 
-  it('thêm thành viên: chọn bạn ⇒ addGroupMembers với id người dùng', async () => {
-    const addGroupMembers = vi.fn(async () => undefined);
-    info(groupConv({ myRole: 'owner' }), { addGroupMembers });
-    fireEvent.click(await screen.findByRole('button', { name: 'Thêm thành viên' }));
-    fireEvent.click(await screen.findByLabelText('Tom'));
-    fireEvent.click(screen.getByRole('button', { name: 'Thêm vào nhóm' }));
+  it('thêm thành viên: chọn bạn ⇒ addGroupMembers với id người dùng và cập nhật số thành viên', async () => {
+    let added = false;
+    const addGroupMembers = vi.fn(async () => {
+      added = true;
+    });
+    const listGroupMembers = vi.fn(async () => ({
+      members: added ? members : members.slice(0, 2),
+      nextCursor: null
+    }));
+    info(groupConv({ myRole: 'owner', memberCount: 2 }), { addGroupMembers, listGroupMembers });
+    await screen.findByRole('list', { name: '2 thành viên' });
+    fireEvent.click(screen.getByRole('button', { name: 'Thêm thành viên' }));
+    const sheet = screen.getByRole('dialog', { name: 'Thêm thành viên' });
+    fireEvent.click(await within(sheet).findByLabelText('Tom'));
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Thêm vào nhóm' }));
     await waitFor(() => expect(addGroupMembers).toHaveBeenCalledWith(ids.c1, [ids.u3]));
+    await waitFor(() => expect(screen.getByRole('list', { name: '3 thành viên' })).toBeTruthy());
+    expect(screen.getByText('3 thành viên')).toBeTruthy();
+  });
+
+  it('bảng đóng khi nhấn Esc hoặc bấm nền mờ, và hiện lỗi ngay trong bảng khi thao tác thất bại', async () => {
+    const setGroupTitle = vi.fn().mockRejectedValue({ status: 500, code: 'server_error' });
+    info(groupConv({ myRole: 'owner' }), { setGroupTitle });
+    fireEvent.click(screen.getByRole('button', { name: 'Đổi tên nhóm' }));
+    const sheet = screen.getByRole('dialog', { name: 'Đổi tên nhóm' });
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Lưu tên' }));
+    expect(await within(sheet).findByRole('alert')).toBeTruthy();
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('dialog', { name: 'Đổi tên nhóm' })).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Đổi tên nhóm' }));
+    const reopened = screen.getByRole('dialog', { name: 'Đổi tên nhóm' });
+    fireEvent.click(reopened.parentElement!);
+    expect(screen.queryByRole('dialog', { name: 'Đổi tên nhóm' })).toBeNull();
   });
 
   it('báo cáo nhóm từ GroupInfo cho chọn thành viên bị báo cáo', async () => {
