@@ -1,9 +1,8 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { AI_PROVIDERS_VERSION, defineMessages, learnerStore, useLearner } from '@vietlearning/state';
-import { CU_CAST } from '@vietlearning/ui/cu';
+import { CU_CAST, CuSprite } from '@vietlearning/ui/cu';
 import '@vietlearning/ui/cu-chat.css';
-import { AiConsentDialog, aiConsentKey } from './AiConsentDialog';
 import { ChatHeader } from './ChatHeader';
 import { Composer } from './Composer';
 import { MessageBubble } from './MessageBubble';
@@ -95,6 +94,7 @@ export function ChatScreen({ photoStudy }: { photoStudy?: PhotoStudy } = {}) {
 
 const ChatAside = lazy(() => import('./ChatAside'));
 const StoredHistorySheet = lazy(() => import('./HistorySheet').then((m) => ({ default: m.StoredHistorySheet })));
+const AiConsentDialog = lazy(() => import('./AiConsentDialog').then((m) => ({ default: m.AiConsentDialog })));
 
 function ChatAsideIfWide() {
   const [wide, setWide] = useState(() => window.matchMedia?.('(min-width:1180px)').matches ?? false);
@@ -108,22 +108,27 @@ function ChatAsideIfWide() {
 }
 
 /** Đẩy khung chat lên khi bàn phím ảo (iOS/WebView không tự co 100dvh) mở. */
-function useKeyboardInset() {
+function useKeyboardInset(frameRef: { current: HTMLDivElement | null }) {
   const [kb, setKb] = useState(0);
   useEffect(() => {
     const vv = window.visualViewport;
     if (!vv) return;
-    const sync = () => {
-      const gap = Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop));
-      setKb(gap > 80 ? gap : 0);
+    const sync = (target: EventTarget | null = document.activeElement) => {
+      const el = frameRef.current;
+      const focused = el && target instanceof Element && el.contains(target) && target.matches('input,textarea');
+      const gap = el && focused && !((vv.scale ?? 1) > 1) ? Math.round(innerHeight - vv.height - vv.offsetTop) : 0;
+      const rect = el && gap > 80 ? el.getBoundingClientRect() : null;
+      const below = rect && rect.height > 0 ? Math.max(0, innerHeight - rect.bottom) : 0;
+      setKb(rect ? Math.max(0, gap - Math.round(below)) : 0);
     };
-    vv.addEventListener('resize', sync);
-    vv.addEventListener('scroll', sync);
-    return () => {
-      vv.removeEventListener('resize', sync);
-      vv.removeEventListener('scroll', sync);
-    };
-  }, []);
+    const ac = new AbortController();
+    const opt = { signal: ac.signal };
+    vv.addEventListener('resize', () => sync(), opt);
+    vv.addEventListener('scroll', () => sync(), opt);
+    document.addEventListener('focusin', (e) => sync(e.target), opt);
+    document.addEventListener('focusout', (e) => sync(e.relatedTarget), opt);
+    return () => ac.abort();
+  }, [frameRef]);
   return kb;
 }
 
@@ -135,7 +140,8 @@ function ChatSession({ opened, mod, ownerScope, onNewChat, photoStudy }: { photo
   const avatar = persona !== 'co_giao';
 
   const [samples, setSamples] = useState(true);
-  const kb = useKeyboardInset();
+  const frameRef = useRef<HTMLDivElement>(null);
+  const kb = useKeyboardInset(frameRef);
 
   // Cuộc được tạo ở tin đầu tiên (không để lại cuộc rỗng khi người học chỉ mở màn rồi thoát)
   const convId = useRef(opened.conversationId);
@@ -164,7 +170,7 @@ function ChatSession({ opened, mod, ownerScope, onNewChat, photoStudy }: { photo
   const ensureConsent = useCallback(
     (cap: 'voice' | 'camera') => {
       const c = learnerStore.getState().consents;
-      if (c[aiConsentKey(AI_PROVIDERS_VERSION)] && c[cap]) return Promise.resolve(true);
+      if (c[`aiProviders.v${AI_PROVIDERS_VERSION}`] && c[cap]) return Promise.resolve(true);
       return new Promise<boolean>((resolve) => setConsentAsk({ wants: cap, resolve }));
     },
     []
@@ -196,7 +202,8 @@ function ChatSession({ opened, mod, ownerScope, onNewChat, photoStudy }: { photo
 
   return (
     <>
-      <div className="cu cu-screen fill" style={kb ? { paddingBottom: kb } : undefined}>
+      <div ref={frameRef} className="cu cu-screen fill" style={kb ? { paddingBottom: kb } : undefined}>
+        <CuSprite />
         <div className="workspace" data-zone="story">
           <div className="panel">
             <section className="chat-card" aria-label={tutorName}>
@@ -261,15 +268,17 @@ function ChatSession({ opened, mod, ownerScope, onNewChat, photoStudy }: { photo
         />
       </Suspense>}
       {consentAsk && (
-        <AiConsentDialog
-          version={AI_PROVIDERS_VERSION}
-          wants={consentAsk.wants}
-          onDone={(r) => {
-            const ok = r.confirmed && (consentAsk.wants === 'voice' ? r.voice : r.camera);
-            consentAsk.resolve(ok);
-            setConsentAsk(null);
-          }}
-        />
+        <Suspense fallback={null}>
+          <AiConsentDialog
+            version={AI_PROVIDERS_VERSION}
+            wants={consentAsk.wants}
+            onDone={(r) => {
+              const ok = r.confirmed && (consentAsk.wants === 'voice' ? r.voice : r.camera);
+              consentAsk.resolve(ok);
+              setConsentAsk(null);
+            }}
+          />
+        </Suspense>
       )}
     </>
   );

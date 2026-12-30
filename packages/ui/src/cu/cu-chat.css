@@ -38,8 +38,9 @@
 .chat-suggest{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding:2px 2px 0}
 .chat-suggest::-webkit-scrollbar{display:none}
 .chat-chips{flex:none;display:flex;flex-wrap:wrap;gap:8px}
-.chat-chip{display:inline-flex;align-items:center;flex:none;gap:6px;min-height:44px;padding:0 14px;border:1px solid var(--line);border-radius:22px;background:var(--paper);font:700 14px/1.2 'Be Vietnam Pro',sans-serif;text-align:left;white-space:nowrap}
-.chat-chips .chat-chip{flex:0 1 auto;white-space:normal}
+.chat-chip{display:inline-flex;align-items:center;flex:none;gap:6px;min-height:44px;padding:0 14px;border:1px solid var(--line);border-radius:22px;background:var(--paper);font:700 14px/1.2 'Be Vietnam Pro',sans-serif;text-align:left;white-space:normal}
+.chat-suggest .chat-chip{white-space:nowrap}
+.chat-chips .chat-chip{flex:0 1 auto}
 .chat-bar{flex:none;display:flex;flex-direction:column;gap:6px}
 .chat-bar form{display:flex;align-items:center;gap:4px}
 .chat-bar input{flex:1;min-width:0;min-height:44px;padding:0 14px;border:1px solid var(--line);border-radius:22px;background:var(--paper);font-size:16px}
