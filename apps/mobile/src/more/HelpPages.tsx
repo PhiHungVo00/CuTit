@@ -156,9 +156,6 @@ export function GuidePage({ onBack, open, previousRoute, replace, route }: SubRo
     return { ...group, label, topics };
   }).filter(group => group.topics.length > 0);
   const tours = groups.flatMap(({ topics }) => topics.filter(topic => topic.replay));
-  const reference = groups
-    .map(group => ({ ...group, topics: group.topics.filter(topic => !topic.replay) }))
-    .filter(group => group.topics.length > 0);
 
   return (
     <DetailPage
@@ -231,7 +228,7 @@ export function GuidePage({ onBack, open, previousRoute, replace, route }: SubRo
             ))}
           </View>
         ) : null}
-        {reference.map(({ title, label, topics }) => {
+        {groups.map(({ title, label, topics }) => {
           const expanded = openGroups[title] ?? searching;
           return (
             <View key={`${title}:${searching}`} style={styles.guideGroup}>
