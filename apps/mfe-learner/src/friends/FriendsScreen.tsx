@@ -29,6 +29,10 @@ export function FriendsScreen({ api, messagingEnabled, requests, suggestions }: 
             {unread && <span className="dot"><span className="sr-only">{t('rowMessagesDot')}</span></span>}
           </Link>
         )}
+        <Link to="/thi-dua" className="quiet" style={{ flex: '1 1 130px', gap: 8 }}>
+          <CuIcon id="sparkle" className="size-5" />
+          {t('rowCompete')}
+        </Link>
       </div>
       {requests}
       <FriendsPanel api={api} messagingEnabled={messagingEnabled} suggestions={suggestions} onCount={setFriends} />

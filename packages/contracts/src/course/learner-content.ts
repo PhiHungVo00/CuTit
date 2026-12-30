@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { ToneIdSchema } from './schema.js';
 
 const id = z.string().regex(/^[A-Za-z0-9_-]{1,32}$/);
 const label = z.string().trim().min(1).max(160);
@@ -146,9 +147,33 @@ function publishedItems<T extends { id: string; reviewed: boolean }>(schema: z.Z
     && new Set(items.map((item) => item.id)).size === items.length);
 }
 
+export const PITCH_CONTOUR_MIN_POINTS = 6;
+export const PITCH_CONTOUR_MAX_POINTS = 40;
+export const PITCH_CONTOUR_MIN_SEMITONE = -24;
+export const PITCH_CONTOUR_MAX_SEMITONE = 24;
+
+const pitchText = z.string().trim().min(1).max(300);
+export const PitchReferenceSchema = z.object({
+  id: ToneIdSchema,
+  name: label,
+  mark: label,
+  syllable: label,
+  meaning: label,
+  description: pitchText,
+  nameEn: label,
+  markEn: label,
+  meaningEn: label,
+  descriptionEn: pitchText,
+  contour: z.array(z.number().finite().min(PITCH_CONTOUR_MIN_SEMITONE).max(PITCH_CONTOUR_MAX_SEMITONE))
+    .min(PITCH_CONTOUR_MIN_POINTS)
+    .max(PITCH_CONTOUR_MAX_POINTS),
+  reviewed: z.boolean(),
+});
+
 export const PublishedHonorificPairsSchema = publishedItems(HonorificPairSchema);
 export const PublishedDialectEntriesSchema = publishedItems(DialectEntrySchema);
 export const PublishedToneSetsSchema = publishedItems(ToneSetFieldsSchema);
+export const PublishedPitchReferencesSchema = publishedItems(PitchReferenceSchema);
 export const PublishedAppPagesSchema = publishedItems(AppPageSchema);
 export const PublishedLegacyAppPagesSchema = publishedItems(LegacyAppPageSchema);
 export const PublishedExtraAppPagesSchema = publishedItems(ExtraAppPageSchema);

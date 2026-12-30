@@ -33,19 +33,19 @@ const chip: CSSProperties = {
 };
 const replyChip: CSSProperties = {
   ...chip, borderColor: '#aac6b6', borderRadius: '14px 14px 4px 14px', color: 'var(--green)',
-  background: 'var(--moss)', boxShadow: '0 1px 0 #aac6b6'
+  background: 'var(--moss)'
 };
 const option: CSSProperties = {
   ...chip, position: 'relative', padding: '4px', width: '100%', justifyContent: 'center', borderColor: '#bdc9bf',
-  background: 'var(--paper)', fontSize: 17, boxShadow: '0 2px 0 var(--line)'
+  background: 'var(--paper)', fontSize: 17
 };
 const mark: CSSProperties = {
   position: 'absolute', top: -5, right: 1, display: 'grid', placeItems: 'center', borderRadius: '50%',
   width: 17, height: 17, background: 'var(--card)', border: '1px solid currentColor', fontSize: 12
 };
 const MARK = {
-  right: { borderColor: 'var(--green)', background: 'var(--moss)', color: 'var(--green)' },
-  wrong: { borderColor: 'var(--rust)', background: 'var(--error)', color: 'var(--rust)' }
+  right: { borderColor: 'var(--green)', background: 'var(--moss)', color: 'var(--green)', opacity: 1 },
+  wrong: { borderColor: 'var(--rust)', background: 'var(--error)', color: 'var(--rust)', opacity: 1 }
 };
 
 export default function InteractiveBlockView({ block: raw, messageId, chat }: { block: AgentUIBlock; messageId: string; chat: CardChat }) {

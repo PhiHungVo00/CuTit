@@ -36,7 +36,7 @@ export function ItemEditor({ api, roles, kind, detail, onSaved, onRemoved, child
   const [confirmDeprecate, setConfirmDeprecate] = useState(false);
   const [removed, setRemoved] = useState(false);
   const creating = !current;
-  const cannotCreate = creating && (kind === 'course' || kind === 'app_page');
+  const cannotCreate = creating && (kind === 'course' || kind === 'app_page' || kind === 'pitch_reference');
   const form = isEditableKind(kind);
   const isMedia = kind === 'media';
   const ownerOnly = kind === 'app_page';
@@ -48,7 +48,7 @@ export function ItemEditor({ api, roles, kind, detail, onSaved, onRemoved, child
   const fieldErrors = Object.fromEntries(Object.entries(errors).map(([name, key]) => [name, t(key)]));
   const searching = Object.values(pending).some(Boolean);
   const review = current?.status === 'in_review' && mayReview;
-  const canDeprecate = Boolean(current && current.status === 'approved' && !current.deprecated && kind !== 'course' && kind !== 'app_page' && mayReview);
+  const canDeprecate = Boolean(current && current.status === 'approved' && !current.deprecated && kind !== 'course' && kind !== 'app_page' && kind !== 'pitch_reference' && mayReview);
   const submitting = current?.status === 'draft' && !current.deprecated && canEditContent(roles);
   const needsApproval = isMedia && current?.status === 'rejected';
   const blockedSave = busy || !editable || (!changed && !creating && !needsApproval) || Object.keys(errors).length > 0 || searching;
@@ -79,6 +79,7 @@ export function ItemEditor({ api, roles, kind, detail, onSaved, onRemoved, child
     : kind === 'dialect_entry' ? doc.north
     : kind === 'placement_question' ? doc[lang === 'en' ? 'promptEn' : 'prompt']
     : kind === 'tone_set' ? doc.base
+    : kind === 'pitch_reference' ? (lang === 'en' ? (doc.nameEn || doc.name) : doc.name)
     : kind === 'app_page' && typeof doc.id === 'string' && Object.prototype.hasOwnProperty.call(appPageLabels, doc.id)
       ? t(appPageLabels[doc.id as keyof typeof appPageLabels])
     : undefined;

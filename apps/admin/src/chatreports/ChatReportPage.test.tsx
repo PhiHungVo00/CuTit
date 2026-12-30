@@ -69,4 +69,40 @@ describe('ChatReportPage', () => {
     fireEvent.click(screen.getByText('Bỏ qua', { selector: 'button' }));
     await waitFor(() => expect(chatResolve).toHaveBeenCalledWith(ID, { action: 'dismiss' }));
   });
+
+  it('hiện thông tin đối tượng cho báo cáo hồ sơ/nhóm và khóa cảnh báo/khóa chat khi không có tài khoản cụ thể', async () => {
+    const chatQueue = vi.fn(async () => ({
+      items: [{
+        type: 'chat_report' as const,
+        id: ID,
+        targetType: 'group' as const,
+        targetField: null,
+        reason: 'harassment' as const,
+        status: 'open' as const,
+        reportedUserIdShort: null,
+        messageCount: 0,
+        fileCount: 0,
+        createdAt: NOW
+      }],
+      nextCursor: null,
+      pendingCount: 1
+    }));
+    const chatReport = vi.fn(async () => detail({
+      targetType: 'group',
+      reportedUserIdShort: null,
+      conversationKind: 'group',
+      snapshot: [],
+      targetInfo: { kind: 'group', title: '<script>x</script>', memberCount: 5 }
+    }));
+    const client = { chatQueue, chatReport, chatResolve: vi.fn(), chatFileUrl: vi.fn() } as unknown as AdminClient;
+    render(<I18nProvider initial="vi"><ChatReportPage client={client} roles={['owner']} /></I18nProvider>);
+    fireEvent.change(screen.getByLabelText('Loại đối tượng'), { target: { value: 'group' } });
+    await waitFor(() => expect(chatQueue).toHaveBeenCalledWith({ status: undefined, targetType: 'group', cursor: undefined }));
+    fireEvent.click(await screen.findByText('Quấy rối'));
+    expect(await screen.findByText('<script>x</script>')).toBeTruthy();
+    expect(document.querySelector('script')).toBeNull();
+    expect((screen.getByRole('button', { name: 'Cảnh báo' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('button', { name: 'Khóa chat…' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('button', { name: 'Bỏ qua' }) as HTMLButtonElement).disabled).toBe(false);
+  });
 });
