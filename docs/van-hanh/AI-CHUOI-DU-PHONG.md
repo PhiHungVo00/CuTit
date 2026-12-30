@@ -111,3 +111,15 @@ $env:LLM_CHAIN='gemini,openrouter:google/gemma-4-31b-it:free'; node apps/gateway
 - Gateway giữ trước tối đa số giây còn lại của người dùng, với tối thiểu 60 giây mới mở được. Kết thúc sớm tính ít nhất 30 giây. Mất ba nhịp tính đến nhịp cuối cộng ba chu kỳ. Hết hạn hoặc khởi động lại tính hết số giây đã giữ. Phần dư hoàn vào ngày đã giữ theo giờ Việt Nam.
 - Đặt `LIVE_CALL_ENABLED=false` rồi khởi động lại Gateway để dừng cấp phiên mới. Cuộc gọi đang chạy nối WebSocket trực tiếp với Google nên không ngắt ngay. Gateway lưu phiên trong RAM, nên sau khi khởi động lại sẽ trả 404 khi app gửi nhịp tiếp theo tới Gateway đã lên lại. App nhận 404 thì kết thúc cuộc gọi. App gửi nhịp mặc định mỗi 20 giây.
 - Nếu app chưa nhận 404, bộ đếm của app vẫn kết thúc cuộc gọi khi đến hạn phiên. Hạn tính từ lúc Gateway giữ giây cho phiên, tối đa `LIVE_MAX_CALL_SECONDS` (mặc định 300 giây, có thể ngắn hơn theo số giây còn lại). Khóa tạm đã cấp có `expireTime` đúng mốc đó, là hạn gửi dữ liệu trên kết nối. Mốc `newSessionExpireTime` chỉ cho phép bắt đầu phiên trong tối đa 60 giây đầu. [Tài liệu khóa tạm của Gemini Live](https://aistudio.google.com/docs/live-api/ephemeral-tokens#create-a-token)
+
+### Gia sư chữ trên bản thử báo "đang bận" (đo 30/12/2026)
+
+Bản thử đang đặt `LLM_CHAIN=gemini`, tức là không có nguồn dự phòng: Gemini lỗi là người học nhận `503 llm_busy`. Log trên máy chủ (khoảng 2 tuần): 54 lượt trả lời (trung vị 1,4 s, p90 5,3 s, lâu nhất 7,1 s), 6 lượt Gemini trả 503, 2 lượt quá 8 giây, 1 lượt bị ngắt mạch.
+
+| Nguồn (prompt gia sư thật) | Thời gian | Kết quả |
+|---|---|---|
+| `gemini:gemini-3.5-flash-lite` | 5,4 s · 1,5 s · 0,9 s · quá 8 s | 1/4 lượt `llm_busy` |
+| `groq:qwen/qwen3.8-27b` | 0,5–0,8 s | 4/4 trả lời, khoảng 900 token mỗi lượt |
+| `groq:openai/gpt-oss-120b` | 1,0–1,4 s | 4/4 trả lời, khoảng 1.500 token mỗi lượt |
+
+Cách sửa đề xuất, chỉ đổi cấu hình: `LLM_CHAIN=gemini,groq:qwen/qwen3.8-27b`. Gemini vẫn đứng đầu (6 giây), Groq nhận phần còn lại (3 giây). Groq đã có trong chính sách quyền riêng tư và lời xin đồng ý ("Groq khi Google bận"). Trần 8.000 token/phút của gói miễn phí cho khoảng 8 lượt dự phòng mỗi phút.
