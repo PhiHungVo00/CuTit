@@ -110,10 +110,13 @@ test('component ngoài screens/: thiếu test cạnh tệp thì phải khai báo
     ...BASE,
     'apps/mfe-social/src/stories/Story.tsx': '',
     'apps/mfe-social/src/stories/Card.tsx': '',
+    'apps/mfe-social/src/stories/Lower.tsx': '',
+    'apps/mfe-social/src/stories/lower.test.tsx': '',
     'apps/mfe-social/src/stories/Card.test.tsx': '',
   });
   const r = kiemPhu(root, data());
   assert.equal(r.ok, false);
   assert.ok(r.errors.some((e) => e.includes('stories/Story.tsx')));
   assert.ok(!r.errors.some((e) => e.includes('stories/Card.tsx')));
+  assert.ok(!r.errors.some((e) => e.includes('stories/Lower.tsx')));
 });
