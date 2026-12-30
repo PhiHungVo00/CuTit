@@ -141,11 +141,20 @@ function categoryOf(item: InboxItem): Exclude<FilterKey, 'all'> {
   return item.kind === 'avatar' || item.kind === 'name' ? 'profile' : item.kind;
 }
 
-function formatDate(iso: string): string {
+function formatDate(iso: string, lang: 'vi' | 'en'): string {
   const ts = Date.parse(iso);
   if (Number.isNaN(ts)) return '';
-  const d = new Date(ts);
-  return `${String(d.getDate()).padStart(2, '0')}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+  try {
+    return new Intl.DateTimeFormat(lang === 'vi' ? 'vi-VN' : 'en-US', {
+      day: '2-digit',
+      month: '2-digit',
+    }).format(ts);
+  } catch {
+    const d = new Date(ts);
+    const dd = String(d.getDate()).padStart(2, '0');
+    const mm = String(d.getMonth() + 1).padStart(2, '0');
+    return lang === 'vi' ? `${dd}/${mm}` : `${mm}/${dd}`;
+  }
 }
 
 function KindIcon({ kind, color, size }: { kind: InboxItem['kind']; color: string; size: number }) {
@@ -228,7 +237,7 @@ export function NotificationsScreen({ open }: SubRouteProps) {
             item.kind === 'friend' ? t('friend', { name: item.name }) : t(item.kind),
             item.kind === 'feedback' ? item.body : '',
           ];
-    const dateText = formatDate(item.at);
+    const dateText = formatDate(item.at, lang);
 
     return (
       <Pressable

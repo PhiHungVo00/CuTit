@@ -30,6 +30,9 @@ import type { SubRouteProps } from './index';
 import { AccountSecurity } from './AccountSecurity';
 import { EventPrivacyPage } from './EventPrivacyPage';
 import { BlockedUsersPage } from './BlockedUsersPage';
+import { SyncLine } from './SyncLine';
+import { getLearningState } from '../lesson/learningStore';
+import { resolveFriendActivityFlags } from '../friends/featureFlags';
 import { AnnouncementPushCard, SocialPushCard } from '../push/PushPromptCard';
 
 const THEMES: readonly ThemeChoice[] = ['light', 'dark', 'system'];
@@ -169,6 +172,7 @@ export function LanguagePage({ onBack }: SubRouteProps) {
       onBack={onBack}
     >
       <SettingPaper>
+        <SyncLine />
         <PrefRadioGroup
           legend={tl('uiLangLegend')}
           value={lang}
@@ -310,10 +314,11 @@ export function PrivacySettingsPage(props: SubRouteProps) {
   const [error, setError] = useState('');
   const [downloadBusy, setDownloadBusy] = useState(false);
   const [downloadMsg, setDownloadMsg] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
-  // Vừa rút lại thì mục đó vẫn đứng yên tại chỗ, đổi sang "Chưa đồng ý".
+  // Vừa rút lại hoặc đã từng hỏi trước đó thì mục vẫn đứng yên ở trạng thái tắt.
   const [revoked, setRevoked] = useState<Partial<typeof settings>>({});
-  const liveAsked = settings.liveConsent || revoked.liveConsent === false;
-  const liveVideoAsked = settings.liveVideoConsent || revoked.liveVideoConsent === false;
+  const liveAsked = Boolean(settings.liveConsentAsked || settings.liveConsent || revoked.liveConsent === false);
+  const liveVideoAsked = Boolean(settings.liveVideoConsentAsked || settings.liveVideoConsent || revoked.liveVideoConsent === false);
+  const showDiligenceScoringNote = resolveFriendActivityFlags().diligenceEnabled;
   // Chỉ tài khoản mới chặn được ai. Không theo cờ tạm tắt chat: bỏ chặn luôn mở. Không tạo khách.
   const [hasAccount, setHasAccount] = useState(false);
   useEffect(() => {
@@ -349,9 +354,8 @@ export function PrivacySettingsPage(props: SubRouteProps) {
     setDownloadBusy(true);
     setDownloadMsg(null);
     try {
-      if (!(await downloadAccountData())) {
-        setDownloadMsg({ kind: 'ok', text: td('dataNone') });
-      }
+      const saved = await downloadAccountData();
+      setDownloadMsg({ kind: 'ok', text: td(saved ? 'dataDone' : 'dataNone') });
     } catch (err) {
       const kind = (err as { kind?: string } | null)?.kind;
       setDownloadMsg({
@@ -386,9 +390,11 @@ export function PrivacySettingsPage(props: SubRouteProps) {
         />}
         <Text style={styles.note}>{tl('privacyAi')}</Text>
         <Text style={styles.note}>{tl('privacyLocal')}</Text>
-        <Text style={styles.note}>{lang === 'en'
-          ? 'When you turn on sharing in Study habits and have agreed to send your voice, tone practice recordings go to the Bé Cu Tít server for scoring. They are deleted right after scoring and never sent to AI; the server only keeps whether each answer was right.'
-          : 'Khi bạn bật chia sẻ ở Chăm chỉ và đã đồng ý gửi giọng nói, bản ghi luyện thanh được gửi lên máy chủ Bé Cu Tít để chấm. Bản ghi bị xóa ngay sau khi chấm, không gửi cho AI; máy chủ chỉ lưu đúng hay sai.'}</Text>
+        {showDiligenceScoringNote ? (
+          <Text style={styles.note}>{lang === 'en'
+            ? 'When you turn on sharing in Study habits and have agreed to send your voice, tone practice recordings go to the Bé Cu Tít server for scoring. They are deleted right after scoring and never sent to AI; the server only keeps whether each answer was right.'
+            : 'Khi bạn bật chia sẻ ở Chăm chỉ và đã đồng ý gửi giọng nói, bản ghi luyện thanh được gửi lên máy chủ Bé Cu Tít để chấm. Bản ghi bị xóa ngay sau khi chấm, không gửi cho AI; máy chủ chỉ lưu đúng hay sai.'}</Text>
+        ) : null}
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>{tl('consentHeading')}</Text>
           <View style={styles.switchList}>
@@ -486,6 +492,7 @@ export function AccountPage({ onBack, open }: SubRouteProps) {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [code, setCode] = useState('');
   const [copied, setCopied] = useState(false);
+  const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   useEffect(() => {
@@ -508,15 +515,17 @@ export function AccountPage({ onBack, open }: SubRouteProps) {
     };
   }, []);
 
-  const run = async (operation: () => Promise<unknown>) => {
+  const run = async (operation: () => Promise<string | void | unknown>) => {
     if (busy) return;
     setBusy(true);
     setError('');
+    setNotice('');
     try {
-      await operation();
+      const message = await operation();
       setUser(await session.info());
       setCode('');
       setCopied(false);
+      if (typeof message === 'string' && message) setNotice(message);
     } catch (err) {
       setError(authErrorMessage(err));
     } finally {
@@ -552,7 +561,7 @@ export function AccountPage({ onBack, open }: SubRouteProps) {
     >
       {user?.kind === 'account' ? (
         <>
-          <AccountSecurity key={user.userId} hasPassword={user.providers.includes('password')} />
+          <AccountSecurity key={user.userId} hasPassword={user.providers.includes('password')} open={open} />
           <SettingPaper>
             <Text style={styles.cardHeading}>{ta('acctSync')}</Text>
             <Text style={styles.note}>{syncLine}</Text>
@@ -656,12 +665,18 @@ export function AccountPage({ onBack, open }: SubRouteProps) {
               fullWidth
               label={tl('recoverBtn')}
               disabled={busy || !canRecover}
-              onPress={() => void run(() => pullAndReplace(() => session.recover(code.trim())))}
+              onPress={() =>
+                void run(async () => {
+                  await pullAndReplace(() => session.recover(code.trim()));
+                  return tl('recoverOk', { n: Object.keys(getLearningState().srs).length });
+                })
+              }
             />
           </SettingPaper>
         </>
       )}
 
+      {notice ? <Text accessibilityLiveRegion="polite" style={styles.noticeBox}>{notice}</Text> : null}
       {error ? <Text style={styles.errorBox}>{error}</Text> : null}
 
       <SettingPaper>
@@ -674,7 +689,8 @@ export function AccountPage({ onBack, open }: SubRouteProps) {
             disabled={busy}
             onPress={() =>
               void run(async () => {
-                await downloadAccountData();
+                const saved = await downloadAccountData();
+                return td(saved ? 'dataDone' : 'dataNone');
               })
             }
           />
@@ -736,7 +752,8 @@ export function LockedAccountPage({ onBack, open }: SubRouteProps) {
           disabled={busy}
           onPress={() =>
             void run(async () => {
-              await downloadAccountData();
+              const saved = await downloadAccountData();
+              setNotice(td(saved ? 'dataDone' : 'dataNone'));
             })
           }
         />

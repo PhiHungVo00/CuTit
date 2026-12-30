@@ -124,6 +124,12 @@ export function LoginScreen({ initialTab = 'login', open, onBack, onDone }: {
   const [error, setError] = useState<string>();
   const [googleError, setGoogleError] = useState<string>();
   const [notice, setNotice] = useState<string>();
+  const [blockedReason, setBlockedReason] = useState<'merged_elsewhere' | 'signed_out' | null>(
+    () => {
+      const r = session.blockedReason?.();
+      return r === 'merged_elsewhere' || r === 'signed_out' ? r : null;
+    },
+  );
   const googleEnabled = isGoogleSignInAvailable();
   const usernameInput = useRef<ComponentRef<typeof TextInput>>(null);
   const passwordInput = useRef<ComponentRef<typeof TextInput>>(null);
@@ -142,8 +148,14 @@ export function LoginScreen({ initialTab = 'login', open, onBack, onDone }: {
       .finally(() => {
         if (active) setInitializing(false);
       });
+    const off = session.onUserChange?.(() => {
+      if (!active) return;
+      const r = session.blockedReason?.();
+      setBlockedReason(r === 'merged_elsewhere' || r === 'signed_out' ? r : null);
+    });
     return () => {
       active = false;
+      off?.();
     };
   }, []);
 
@@ -529,6 +541,11 @@ export function LoginScreen({ initialTab = 'login', open, onBack, onDone }: {
             intro={t('authGuestHint')}
           />
           <AuthCard>
+            {blockedReason ? (
+              <AuthMessage>
+                {t(blockedReason === 'merged_elsewhere' ? 'noticeMergedElsewhere' : 'noticeSignedOut')}
+              </AuthMessage>
+            ) : null}
             {googleEnabled ? (
               <>
                 <Pressable
