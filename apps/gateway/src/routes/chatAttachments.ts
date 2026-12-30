@@ -98,7 +98,7 @@ export const chatAttachmentRoutes: FastifyPluginAsync<ChatAttachmentDeps> = asyn
   // Production tắt chat có thể không có khóa: không dựng bộ ký (preHandler đã trả 404 khi chat tắt)
   const signer = config.CHAT_BLOB_URL_SECRET ? createChatBlobUrlSigner(config.CHAT_BLOB_URL_SECRET, clock) : null;
   const capBytes = config.CHAT_BLOB_TOTAL_CAP_MB * MB;
-  const perRoute = { config: { rateLimit: { max: config.CHAT_RATE_LIMIT_PER_MINUTE, timeWindow: '1 minute' } } };
+  const perRoute = { config: { rateLimit: { max: async () => (await settings.read()).effective.CHAT_RATE_LIMIT_PER_MINUTE, timeWindow: '1 minute' } } };
 
   server.addHook('preHandler', async (req: FastifyRequest) => {
     if (!(await settings.enabled('chat'))) throw new GatewayError(404, 'chat_disabled', 'Tính năng nhắn tin chưa được bật');

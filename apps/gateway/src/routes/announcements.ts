@@ -25,7 +25,7 @@ export const announcementRoutes: FastifyPluginAsync<AnnouncementRouteDeps> = asy
   server,
   { settings, db, config, clock, pushAvailable }
 ) => {
-  const perRoute = { config: { rateLimit: { max: config.CHAT_RATE_LIMIT_PER_MINUTE, timeWindow: '1 minute' } } };
+  const perRoute = { config: { rateLimit: { max: async () => (await settings.read()).effective.CHAT_RATE_LIMIT_PER_MINUTE, timeWindow: '1 minute' } } };
 
   const isAvailable = async (): Promise<boolean> =>
     pushAvailable && (await settings.enabled('push')) && (await settings.enabled('broadcastPush'));
