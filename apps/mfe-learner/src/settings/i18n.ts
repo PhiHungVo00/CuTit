@@ -50,6 +50,7 @@ export const { useT, t } = defineMessages(
     rowFeedbackDot: 'Có tin mới',
     rowMessages: 'Tin nhắn',
     rowAddFriend: 'Thêm bạn',
+    rowCompete: 'Thi đua',
     rowMessagesDot: 'Có tin nhắn chưa đọc',
 
     // Mục lục Cài đặt
@@ -156,6 +157,7 @@ export const { useT, t } = defineMessages(
     rowFeedbackDot: 'New reply',
     rowMessages: 'Messages',
     rowAddFriend: 'Add friends',
+    rowCompete: 'Compete',
     rowMessagesDot: 'Unread messages',
 
     settingsTitle: 'Settings',
