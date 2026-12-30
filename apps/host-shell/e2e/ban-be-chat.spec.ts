@@ -143,10 +143,11 @@ test('tìm bạn bằng handle, chấp nhận lời mời, báo cáo và chặn 
     const panel = mai.page.getByRole('dialog', { name: 'Chặn hoặc báo cáo' });
     await menu.click();
     await panel.getByRole('button', { name: 'Báo cáo', exact: true }).click();
-    await panel.getByRole('radio', { name: 'Làm phiền, quảng cáo' }).check();
-    await panel.getByRole('button', { name: 'Gửi báo cáo', exact: true }).click();
+    const form = mai.page.getByRole('dialog', { name: /^Báo cáo / });
+    await form.getByRole('radio', { name: 'Làm phiền, quảng cáo' }).check();
+    await form.getByRole('button', { name: 'Gửi báo cáo', exact: true }).click();
     await expect(panel.getByText('Cảm ơn bạn. Chúng mình sẽ xem xét báo cáo này.')).toBeVisible();
-    await panel.getByRole('button', { name: 'Quay lại', exact: true }).click();
+    await form.getByRole('button', { name: 'Quay lại', exact: true }).click();
     await menu.click();
     await panel.getByRole('button', { name: 'Chặn người này', exact: true }).click();
     await panel.getByRole('button', { name: 'Có, chặn', exact: true }).click();
