@@ -29,6 +29,7 @@ import {
 import type { SubRouteProps } from './index';
 import { AccountSecurity } from './AccountSecurity';
 import { EventPrivacyPage } from './EventPrivacyPage';
+import { BlockedUsersPage } from './BlockedUsersPage';
 import { AnnouncementPushCard, SocialPushCard } from '../push/PushPromptCard';
 
 const THEMES: readonly ThemeChoice[] = ['light', 'dark', 'system'];
@@ -313,9 +314,26 @@ export function PrivacySettingsPage(props: SubRouteProps) {
   const [revoked, setRevoked] = useState<Partial<typeof settings>>({});
   const liveAsked = settings.liveConsent || revoked.liveConsent === false;
   const liveVideoAsked = settings.liveVideoConsent || revoked.liveVideoConsent === false;
+  // Chỉ tài khoản mới chặn được ai. Không theo cờ tạm tắt chat: bỏ chặn luôn mở. Không tạo khách.
+  const [hasAccount, setHasAccount] = useState(false);
+  useEffect(() => {
+    let active = true;
+    void session
+      .info()
+      .then(info => {
+        if (active) setHasAccount(info?.kind === 'account');
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, []);
 
   if (route && /[?&]muc=bang-diem(?:&|$)/.test(route)) {
     return <EventPrivacyPage {...props} />;
+  }
+  if (route && /[?&]muc=da-chan(?:&|$)/.test(route)) {
+    return <BlockedUsersPage {...props} />;
   }
 
   const revoke = (patch: Partial<typeof settings>) => {
@@ -360,6 +378,12 @@ export function PrivacySettingsPage(props: SubRouteProps) {
           label={lang === 'en' ? 'What others see' : 'Người khác thấy gì'}
           onPress={() => open('/cai-dat/quyen-rieng-tu?muc=bang-diem')}
         />
+        {hasAccount && <QuietButton
+          testID="privacy-blocked"
+          fullWidth
+          label={lang === 'en' ? 'Blocked people' : 'Người đã chặn'}
+          onPress={() => open('/cai-dat/quyen-rieng-tu?muc=da-chan')}
+        />}
         <Text style={styles.note}>{tl('privacyAi')}</Text>
         <Text style={styles.note}>{tl('privacyLocal')}</Text>
         <Text style={styles.note}>{lang === 'en'

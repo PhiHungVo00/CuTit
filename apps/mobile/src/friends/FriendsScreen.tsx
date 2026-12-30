@@ -8,9 +8,10 @@ import { useEffect, useState } from 'react';
 import { AppState, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { settingsMessages } from '../i18n/messages';
 import { tourTarget, useTourScroll } from '../shell/tourTargets';
+import { MoreIcon } from '../more/MoreParts';
 import { theme } from '../theme';
 import { loadFriendActivityFlags, type FriendsApi } from './friendsApi';
-import { LetterNoteIcon } from './FriendParts';
+import { AddFriendIcon, LetterNoteIcon } from './FriendParts';
 import { FriendsPanel } from './FriendsPanel';
 import { ChatSetup, FriendDiscovery } from './FriendDiscovery';
 import { type FriendActivityFlags } from './featureFlags';
@@ -25,6 +26,7 @@ export interface FriendsScreenProps {
   onOpenProfile?: () => void;
   onOpenFind?: () => void;
   onOpenMessages?: () => void;
+  onOpenCompete?: () => void;
   onMessageFriend?: (friendshipId: string) => void;
 }
 
@@ -36,10 +38,11 @@ export function FriendsScreen({
   onOpenProfile,
   onOpenFind,
   onOpenMessages,
+  onOpenCompete,
   onMessageFriend,
 }: FriendsScreenProps) {
   const t = settingsMessages.useT();
-  const tourScroll = useTourScroll(['friends-find', 'friends-inbox', 'friends-invite']);
+  const tourScroll = useTourScroll(['friends-find', 'friends-inbox', 'friends-invite', 'friends-compete']);
   const available = useSocialChatAvailable(messagingEnabled === undefined);
   const canMessage = messagingEnabled ?? available === true;
   const actualUnread = useUnreadBadge('messages', canMessage && unread === undefined);
@@ -55,6 +58,9 @@ export function FriendsScreen({
       suggestions: now.suggestions + (source === 'suggestions' ? 0 : 1),
       panel: now.panel + (source === 'panel' ? 0 : 1),
     }));
+  /** Chưa có bạn thì việc chính là gửi link mời, nên nút Thêm bạn nhạt đi: mỗi lúc một nút đậm */
+  const [friends, setFriends] = useState<number | null>(null);
+  const lead = friends !== 0;
   const [gatewayFlags, setGatewayFlags] = useState<FriendActivityFlags>();
   useEffect(() => {
     if (flags || api || !canMessage) {
@@ -108,50 +114,51 @@ export function FriendsScreen({
 
       {/* Thân trang (.panel.cu-social-panel) */}
       <View style={styles.panel}>
-        <View style={styles.actionsCard}>
+        <View style={styles.actions}>
+          <Pressable
+            ref={tourTarget('friends-find')}
+            testID="friends-find-btn"
+            accessibilityRole="button"
+            accessibilityLabel={t('rowAddFriend')}
+            onPress={onOpenFind}
+            style={({ pressed }) => [
+              lead ? styles.cta : styles.quietBtn,
+              styles.action,
+              pressed && (lead ? styles.ctaPressed : styles.quietBtnPressed),
+            ]}
+          >
+            <AddFriendIcon color={lead ? theme.colors.accentInk : theme.colors.ink} />
+            <Text style={[styles.quietBtnText, lead && styles.ctaText]}>{t('rowAddFriend')}</Text>
+          </Pressable>
           {canMessage ? (
             <Pressable
               ref={tourTarget('friends-inbox')}
               testID="friends-messages-btn"
               accessibilityRole="button"
-              accessibilityLabel={
-                hasUnread
-                  ? `${t('rowMessages')} — ${t('rowMessagesDot')}`
-                  : t('rowMessages')
-              }
+              accessibilityLabel={hasUnread ? `${t('rowMessages')} — ${t('rowMessagesDot')}` : t('rowMessages')}
               onPress={onOpenMessages}
-              style={({ pressed }) => [
-                styles.inboxCta,
-                pressed && styles.inboxCtaPressed,
-              ]}
+              style={({ pressed }) => [styles.quietBtn, styles.action, pressed && styles.quietBtnPressed]}
             >
               <LetterNoteIcon width={20} height={20} />
-              <Text style={styles.inboxCtaText}>
-                {t('rowMessages')}
-              </Text>
+              <Text style={styles.quietBtnText}>{t('rowMessages')}</Text>
               {hasUnread ? <View testID="friends-unread-dot" style={styles.unreadDot} accessible={false} /> : null}
             </Pressable>
           ) : null}
-
           <Pressable
-            ref={tourTarget('friends-find')}
-            testID="friends-find-btn"
+            ref={tourTarget('friends-compete')}
+            testID="friends-compete-btn"
             accessibilityRole="button"
-            accessibilityLabel={t('rowFindAndRequests')}
-            onPress={onOpenFind}
-            style={({ pressed }) => [
-              styles.quietBtn,
-              pressed && styles.quietBtnPressed,
-            ]}
+            accessibilityLabel={t('rowCompete')}
+            onPress={onOpenCompete}
+            style={({ pressed }) => [styles.quietBtn, styles.action, pressed && styles.quietBtnPressed]}
           >
-            <Text style={styles.quietBtnText}>
-              {t('rowFindAndRequests')}
-            </Text>
+            <MoreIcon id="sparkle" size={20} />
+            <Text style={styles.quietBtnText}>{t('rowCompete')}</Text>
           </Pressable>
         </View>
 
         {api ? null : (
-          <FriendDiscovery only="requests" revision={revisions.requests} onFriendsChanged={() => changedFrom('requests')} />
+          <FriendDiscovery only="requests" revision={revisions.requests} onFriendsChanged={() => changedFrom('requests')} onMessage={canMessage ? onMessageFriend : undefined} />
         )}
 
         <FriendsPanel
@@ -160,11 +167,13 @@ export function FriendsScreen({
           flags={flags ?? gatewayFlags}
           revision={revisions.panel}
           onFriendAdded={() => changedFrom('panel')}
+          onCount={setFriends}
           suggestions={api ? null : (
             <FriendDiscovery only="suggestions" revision={revisions.suggestions} onFriendsChanged={() => changedFrom('suggestions')} />
           )}
           messagingNotice={api ? null : <ChatSetup onOpen={onOpenMessages} />}
           onOpenProfile={onOpenProfile}
+          onOpenFind={onOpenFind}
           onMessageFriend={onMessageFriend}
         />
       </View>
@@ -235,23 +244,22 @@ const styles = StyleSheet.create({
   panel: {
     gap: 13,
   },
-  actionsCard: {
-    backgroundColor: theme.colors.surface,
-    borderWidth: 1,
-    borderColor: theme.colors.line,
-    borderRadius: theme.radius.lg,
-    padding: 13,
+  actions: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    alignItems: 'center',
     gap: 8,
   },
-  inboxCta: {
+  action: {
+    flexGrow: 1,
+    flexBasis: 130,
+    flexDirection: 'row',
+    gap: 8,
+  },
+  cta: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 9,
-    minHeight: 46,
+    minHeight: 48,
     borderRadius: theme.radius.md,
     borderWidth: 1,
     borderColor: theme.colors.accent,
@@ -261,11 +269,11 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     marginBottom: 3,
   },
-  inboxCtaPressed: {
+  ctaPressed: {
     transform: [{ translateY: 2 }],
     boxShadow: `0 1px 0 ${theme.colors.btnEdge}`,
   },
-  inboxCtaText: {
+  ctaText: {
     fontFamily: theme.fonts.display,
     fontSize: 17,
     lineHeight: 19.55,
