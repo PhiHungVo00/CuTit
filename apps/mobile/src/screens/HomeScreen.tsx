@@ -566,13 +566,11 @@ export function HomeScreen({ onAskCuTit, onOpenRoute, bubble = null, onDismissBu
 
               {/* Bản đồ chặng (.map.ct-map) */}
               <View style={styles.map}>
-                <Text
-                  accessible={false}
-                  importantForAccessibility="no"
-                  style={styles.mapCoordinate}
-                >
-                  {`${unitName(chapter).toLocaleUpperCase(lang === 'en' ? 'en' : 'vi')} ✦`}
-                </Text>
+                {mapWidth > 590 ? (
+                  <Text accessible={false} importantForAccessibility="no" style={styles.mapCoordinate}>
+                    {`${unitName(chapter).toLocaleUpperCase(lang === 'en' ? 'en' : 'vi')} ✦`}
+                  </Text>
+                ) : null}
                 {/* Cảnh làng quê phía sau góc phải trên */}
                 <View style={styles.diorama} pointerEvents="none">
                   {chapterNo === 1 ? (
@@ -1010,7 +1008,7 @@ const styles = StyleSheet.create({
     backgroundColor: theme.colors.bookLayer,
     borderRadius: theme.radius.lg,
     paddingBottom: 2,
-    marginBottom: 12,
+    marginBottom: 14,
   },
   head: {
     flexDirection: 'row',
@@ -1023,19 +1021,22 @@ const styles = StyleSheet.create({
     borderLeftWidth: 3,
     borderLeftColor: theme.colors.panelEdge,
     borderRadius: theme.radius.lg,
-    paddingHorizontal: 13,
-    paddingVertical: 10,
+    minHeight: 86,
+    paddingHorizontal: 9,
+    paddingVertical: 8,
   },
   headLeft: {
     flex: 1,
     minWidth: 0,
-    gap: 4,
+    gap: 7,
   },
   eyebrowRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
+    gap: 6,
     alignSelf: 'flex-start',
+    paddingHorizontal: 5,
+    paddingVertical: 3,
   },
   eyebrowMark: {
     width: 6,
@@ -1046,19 +1047,22 @@ const styles = StyleSheet.create({
   },
   eyebrowText: {
     fontFamily: theme.fonts.bodyExtraBold,
-    fontSize: 9.5,
+    fontSize: 8.5,
     lineHeight: 13,
     letterSpacing: 0.7,
     color: theme.colors.headerInk,
+    includeFontPadding: false,
   },
   heroTitle: {
     fontFamily: theme.fonts.display,
-    fontSize: 28,
-    lineHeight: 33,
+    fontSize: 27,
+    lineHeight: 28,
     letterSpacing: -0.3,
     color: theme.colors.ink,
+    includeFontPadding: false,
   },
   guideButton: {
+    alignSelf: 'flex-end',
     width: 44,
     height: 44,
     borderRadius: 22,
@@ -1079,12 +1083,12 @@ const styles = StyleSheet.create({
     minHeight: 44,
     justifyContent: 'center',
     alignSelf: 'flex-start',
-    marginTop: 6,
+    marginTop: 8,
   },
   firstPlacementText: {
-    fontFamily: theme.fonts.bodyBold,
+    fontFamily: theme.fonts.body,
     fontSize: 13,
-    lineHeight: 18,
+    lineHeight: 20,
     color: theme.colors.accentText,
     textDecorationLine: 'underline',
   },

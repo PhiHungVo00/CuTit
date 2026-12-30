@@ -701,7 +701,7 @@ function ChatSessionScreen({
                   </Text>
                 </View>
               </View>
-              <Text style={[styles.overline, styles.pick]}>
+              <Text style={styles.overline}>
                 {t('samplePick')}
               </Text>
               <View ref={tourTarget('chat-suggestions')} collapsable={false} style={styles.suggestions}>
