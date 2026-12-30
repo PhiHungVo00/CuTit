@@ -415,6 +415,31 @@ async function openExperiments(targetId, stage = () => {}) {
   }
 }
 
+async function openChatMoreMenu(label = 'Thêm tiện ích') {
+  await home();
+  await tap('tab-cutit');
+  await tapLabel(label);
+  return element('chat-more-menu');
+}
+
+async function tapChatMenuItem(itemLabel) {
+  await openChatMoreMenu();
+  const node = await waitFor(itemLabel + ' trong chat-more-menu', () => {
+    const nodes = ui();
+    const bounds = parseBounds(findId(nodes, 'chat-more-menu'));
+    if (!bounds) return undefined;
+    return findLabel(nodes.filter(candidate => {
+      const box = parseBounds(candidate);
+      return box &&
+        box.left >= bounds.left &&
+        box.right <= bounds.right &&
+        box.top >= bounds.top &&
+        box.bottom <= bounds.bottom;
+    }), itemLabel);
+  });
+  return tapNode(itemLabel, node);
+}
+
 async function openPathMore() {
   await home();
   await tapNode('Thêm', await scrollToLabel('Thêm'));
@@ -1042,21 +1067,13 @@ const checks = [
     });
 
     // Cu Tít: nhập vai, phiên nhập vai, gọi thoại Cu Tít (42-44)
-    await captureStep('42-nhap-vai', async () => {
-      await home();
-      await tap('tab-cutit');
-      const node = await scrollToLabel('Nhập vai');
-      await tapNode('Nhập vai', node);
+    const openRoleplay = async () => {
+      await tapChatMenuItem('Nhập vai');
       await element('roleplay-scroll');
-    });
+    };
+    await captureStep('42-nhap-vai', openRoleplay);
     await captureStep('43-nhap-vai-phien', async () => {
-      await ensureScreen('roleplay-scroll', async () => {
-        await home();
-        await tap('tab-cutit');
-        const node = await scrollToLabel('Nhập vai');
-        await tapNode('Nhập vai', node);
-        await element('roleplay-scroll');
-      });
+      await ensureScreen('roleplay-scroll', openRoleplay);
       const scenario = await scrollToId('roleplay-scenario-sc1');
       await tapNode('roleplay-scenario-sc1', scenario);
     });
@@ -1135,9 +1152,7 @@ const checks = [
         findLabel(nodes, 'Nhắc học mỗi ngày') || findLabel(nodes, 'Nhắc học'));
     });
     await captureStep('47-camera-tu-vung', async () => {
-      await home();
-      await tap('tab-cutit');
-      await tapLabel('Học từ trong ảnh');
+      await tapChatMenuItem('Học từ trong ảnh');
       await waitFor('Camera từ vựng', () => findLabel(ui(), 'Camera từ vựng'), 10_000);
     });
     await captureStep('68-chon-chuong', async () => {
@@ -1456,10 +1471,7 @@ const checks = [
       await element('compete-scroll');
     });
     await captureStep('71-chat-menu', async () => {
-      await home();
-      await tap('tab-cutit');
-      await tapLabel('More actions');
-      await element('chat-more-menu');
+      await openChatMoreMenu('More actions');
     });
   }],
 ];
