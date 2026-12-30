@@ -116,6 +116,7 @@ pnpm --filter @vietlearning/host-shell e2e
 - **Agent** (model và effort ghi trong `.claude/agents/`): `kien-truc` (kiến trúc, bảo mật, DB, auth, lỗi khó, rà cuối), `lam-tinh-nang` (tính năng nhiều tệp), `sua-nho` (lỗi đã rõ, CI đỏ), `tai-lieu` (đọc code, tài liệu, ảnh). Agent viết code chỉ dùng khi Claude đang được phép viết.
 - Model rẻ làm 2 lần vẫn hỏng ⇒ chuyển lên model cao hơn. Việc đụng DB, auth, native Android hay pháp lý ⇒ `kien-truc` xem lại.
 - **Không gì vào `main`** nếu chưa qua skill `kiem-truoc-khi-gop` (rà bằng `/code-review`, `/security-review`, plugin và trợ năng ghi trong skill đó).
+- **Xanh mới gộp, đỏ thì tự sửa** (chủ dự án chốt 30/12/2026): `main` đã khóa, chỉ nhận PR có kiểm tra `verify` xanh (không đẩy thẳng). Phiên mở PR phải theo dõi CI của PR đó (bật Auto-fix trong app, hoặc đăng ký sự kiện PR) và tự sửa tới khi xanh; PR do Codex/agy mở thì phiên giao việc theo dõi. `main` đỏ sau khi gộp thì phiên vừa gộp sửa ngay.
 - **Hỏi trước** khi dùng dịch vụ có phí hoặc cần đăng nhập mới, `/code-review ultra`, hay sửa `.claude/settings.json`.
 - **Hook** (`.claude/settings.json`): chặn sửa migration đã phát hành; chặn commit `AGENTS.md` bị turbo tự sửa.
 
