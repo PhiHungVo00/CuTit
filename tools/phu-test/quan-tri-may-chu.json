@@ -1,5 +1,6 @@
 {
   "features": [
+    {"id":"gw-me-profile-notices","source":"apps/gateway/src/routes/meProfileNotices.ts","tests":["apps/gateway/test/admin-users.test.mjs","apps/gateway/test/data-isolation.test.mjs"]},
     {"id":"gw-admin-audioOverview","source":"apps/gateway/src/routes/admin/audioOverview.ts","route":"/admin/v1/audio/overview","tests":["apps/gateway/test/admin-audio-overview.test.mjs"]},
     {"id":"gw-admin-audit","source":"apps/gateway/src/routes/admin/audit.ts","route":"/admin/v1/audit","tests":["apps/gateway/test/admin-audit.test.mjs","apps/gateway/test/audit.test.mjs"]},
     {"id":"gw-admin-auth","source":"apps/gateway/src/routes/admin/auth.ts","route":"/admin/v1/auth/*","tests":["apps/gateway/test/admin-auth.test.mjs","apps/gateway/test/admin-hardening.test.mjs","apps/gateway/test/admin-accounts-migration.test.mjs","apps/admin/e2e/admin.spec.ts"]},
