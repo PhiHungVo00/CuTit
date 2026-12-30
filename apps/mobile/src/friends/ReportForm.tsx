@@ -13,6 +13,7 @@ import {
 } from '@vietlearning/contracts/api/chat-social';
 import { socialFullMessages } from '../i18n/social';
 import { PrimaryButton, QuietButton } from '../more/WebControls';
+import { CuIcon } from '../ui/CuIcon';
 import { theme } from '../theme';
 import { social, useSocialAction } from './SocialRoutes';
 
@@ -109,12 +110,50 @@ export function ReportForm({
   const [reason, setReason] = useState<ReportCreate['reason'] | ''>('');
   const [profileField, setProfileField] = useState<ProfileReportField>('photo');
   const [reportedUserId, setReportedUserId] = useState('');
+  const [memberPickerOpen, setMemberPickerOpen] = useState(false);
   const [note, setNote] = useState('');
+  const [noteFocused, setNoteFocused] = useState(false);
   const action = useSocialAction();
+  const dropCard = target.type === 'group';
+  const groupMembers = target.type === 'group' ? target.members ?? [] : [];
+  const selectedMember = groupMembers.find(member => member.id === reportedUserId)?.displayName ?? t('safety.wholeGroup');
+
+  const disabled = !reason || action.busy;
+  const submit = () => {
+    void action.run(
+      async signal => {
+        if (!reason) return;
+        await social.report(
+          buildReportPayload(
+            target,
+            reason,
+            note,
+            target.type === 'profile' ? profileField : undefined,
+            target.type === 'group' ? reportedUserId : undefined,
+          ),
+          signal,
+        );
+        setSent(true);
+      },
+      err => {
+        if (err instanceof GatewayRequestError) {
+          if (err.code === 'report_limit') return t('safety.limit');
+          if (
+            target.type !== 'message' &&
+            !(target.type === 'group' && reportedUserId) &&
+            (err.code === 'invalid_request' || (err.status === 404 && !err.code))
+          ) {
+            return t('safety.unsupported');
+          }
+        }
+        return t('failed');
+      },
+    );
+  };
 
   if (sent) {
     return (
-      <View testID="report-form-sent" style={styles.card}>
+      <View testID="report-form-sent" style={[styles.card, dropCard && styles.flat]}>
         <View accessibilityLiveRegion="polite" style={styles.noticeBox}>
           <Text style={styles.noticeText}>{t('safety.sent')}</Text>
         </View>
@@ -127,28 +166,41 @@ export function ReportForm({
     <View
       testID={`report-form-${target.type}`}
       accessibilityLabel={t('safety.reportTitle', { name: target.name })}
-      style={styles.card}
+      style={[styles.card, dropCard && styles.flat]}
     >
-      {target.type === 'group' && target.members && target.members.length > 0 ? (
+      {groupMembers.length > 0 && (
         <View style={styles.group}>
           <Text style={styles.legend}>{t('safety.reportWho')}</Text>
-          <RadioRow
-            testID="report-member-all"
-            label={t('safety.wholeGroup')}
-            selected={reportedUserId === ''}
-            onPress={() => setReportedUserId('')}
-          />
-          {target.members.map(member => (
-            <RadioRow
-              key={member.id}
-              testID={`report-member-${member.id}`}
-              label={member.displayName}
-              selected={reportedUserId === member.id}
-              onPress={() => setReportedUserId(member.id)}
-            />
-          ))}
+          <Pressable
+            testID="report-member-picker"
+            accessibilityRole="combobox"
+            accessibilityLabel={t('safety.reportWho')}
+            accessibilityValue={{ text: selectedMember }}
+            accessibilityState={{ expanded: memberPickerOpen }}
+            onPress={() => setMemberPickerOpen(open => !open)}
+            style={styles.memberPicker}
+          >
+            <Text numberOfLines={1} style={styles.memberText}>{selectedMember}</Text>
+            <CuIcon id="chevron-down" size={16} color={theme.colors.inkSoft} />
+          </Pressable>
+          {memberPickerOpen && (
+            <View style={styles.memberOptions}>
+              {[{ id: '', displayName: t('safety.wholeGroup') }, ...groupMembers].map(member => (
+                <RadioRow
+                  key={member.id}
+                  testID={member.id ? `report-member-${member.id}` : 'report-member-all'}
+                  label={member.displayName}
+                  selected={reportedUserId === member.id}
+                  onPress={() => {
+                    setReportedUserId(member.id);
+                    setMemberPickerOpen(false);
+                  }}
+                />
+              ))}
+            </View>
+          )}
         </View>
-      ) : null}
+      )}
 
       {target.type === 'profile' ? (
         <View style={styles.group}>
@@ -178,20 +230,22 @@ export function ReportForm({
         ))}
       </View>
 
-      <View style={styles.group}>
+      <>
         <Text style={styles.noteLabel}>{t('safety.note')}</Text>
         <TextInput
           testID="report-note"
           accessibilityLabel={t('safety.note')}
-          style={styles.textarea}
+          style={[styles.textarea, dropCard && styles.flatField, noteFocused && styles.textareaFocused]}
           multiline
           textAlignVertical="top"
           maxLength={CHAT_LIMITS.reportNoteMax}
           value={note}
           onChangeText={setNote}
+          onFocus={() => setNoteFocused(true)}
+          onBlur={() => setNoteFocused(false)}
           editable={!action.busy}
         />
-      </View>
+      </>
 
       {action.notice ? (
         <View accessibilityRole="alert" style={styles.errorBox}>
@@ -199,42 +253,18 @@ export function ReportForm({
         </View>
       ) : null}
 
-      <PrimaryButton
-        fullWidth
-        label={t('safety.send')}
-        disabled={!reason || action.busy}
-        onPress={() =>
-          void action.run(
-            async signal => {
-              if (!reason) return;
-              await social.report(
-                buildReportPayload(
-                  target,
-                  reason,
-                  note,
-                  target.type === 'profile' ? profileField : undefined,
-                  target.type === 'group' ? reportedUserId : undefined,
-                ),
-                signal,
-              );
-              setSent(true);
-            },
-            err => {
-              if (err instanceof GatewayRequestError) {
-                if (err.code === 'report_limit') return t('safety.limit');
-                if (
-                  target.type !== 'message' &&
-                  !(target.type === 'group' && reportedUserId) &&
-                  (err.code === 'invalid_request' || (err.status === 404 && !err.code))
-                ) {
-                  return t('safety.unsupported');
-                }
-              }
-              return t('failed');
-            },
-          )
-        }
-      />
+      {dropCard ? (
+        <Pressable
+          accessibilityRole="button"
+          disabled={disabled}
+          onPress={submit}
+          style={[styles.flatSubmit, disabled && styles.flatSubmitDisabled]}
+        >
+          <Text style={styles.flatSubmitText}>{t('safety.send')}</Text>
+        </Pressable>
+      ) : (
+        <PrimaryButton fullWidth label={t('safety.send')} disabled={disabled} onPress={submit} />
+      )}
 
       <Pressable
         accessibilityRole="button"
@@ -253,16 +283,39 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: theme.colors.line,
     borderRadius: theme.radius.lg,
-    padding: 14,
+    padding: 13,
     gap: 12,
   },
+  flat: { padding: 0, borderWidth: 0, backgroundColor: 'transparent' },
+  flatField: {
+    borderWidth: 1,
+    borderColor: '#767676',
+    borderRadius: 4,
+    backgroundColor: theme.colors.surface,
+    paddingHorizontal: 8,
+  },
+  flatSubmit: {
+    minHeight: 40,
+    paddingHorizontal: 12,
+    borderWidth: 1,
+    borderColor: '#767676',
+    borderRadius: 4,
+    backgroundColor: '#efefef',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  flatSubmitDisabled: { opacity: 0.5 },
+  flatSubmitText: { fontFamily: theme.fonts.body, fontSize: 16, lineHeight: 24, color: theme.colors.ink },
   group: { gap: 4 },
+  memberPicker: { minHeight: 28, paddingHorizontal: 4, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  memberText: { flex: 1, fontFamily: theme.fonts.bodyBold, fontSize: 15, lineHeight: 23, color: theme.colors.inkSoft },
+  memberOptions: { borderWidth: 1, borderRadius: 12, borderColor: theme.colors.line, paddingHorizontal: 8, backgroundColor: theme.colors.surface },
   legend: {
     fontFamily: theme.fonts.bodyBold,
     fontSize: 15,
-    lineHeight: 20,
+    lineHeight: 23,
+    includeFontPadding: false,
     color: theme.colors.inkSoft,
-    marginBottom: 2,
   },
   radioRow: {
     minHeight: 44,
@@ -277,45 +330,50 @@ const styles = StyleSheet.create({
     width: 20,
     height: 20,
     borderRadius: 10,
-    borderWidth: 2,
-    borderColor: theme.colors.inkMuted,
+    borderWidth: 1,
+    borderColor: '#767676',
     alignItems: 'center',
     justifyContent: 'center',
   },
   radioOuterActive: {
-    borderColor: theme.colors.accent,
+    borderColor: '#0075ff',
   },
   radioInner: {
-    width: 10,
-    height: 10,
-    borderRadius: 5,
-    backgroundColor: theme.colors.accent,
+    width: 12,
+    height: 12,
+    borderRadius: 6,
+    backgroundColor: '#0075ff',
   },
   radioLabel: {
     flex: 1,
     fontFamily: theme.fonts.body,
     fontSize: 15,
-    lineHeight: 20,
+    lineHeight: 23,
+    includeFontPadding: false,
     color: theme.colors.ink,
   },
   noteLabel: {
     fontFamily: theme.fonts.body,
     fontSize: 14,
-    lineHeight: 19,
+    lineHeight: 20,
+    includeFontPadding: false,
     color: theme.colors.inkSoft,
   },
   textarea: {
-    minHeight: 80,
+    minHeight: 64,
     borderWidth: 1,
-    borderColor: theme.colors.lineStrong,
+    borderColor: theme.colors.line,
     borderRadius: theme.radius.md,
-    backgroundColor: theme.colors.canvas,
+    backgroundColor: theme.colors.surface,
     paddingHorizontal: 12,
     paddingVertical: 10,
     fontFamily: theme.fonts.body,
-    fontSize: 15,
+    fontSize: 16,
+    lineHeight: 24,
+    includeFontPadding: false,
     color: theme.colors.ink,
   },
+  textareaFocused: { borderWidth: 2, borderColor: theme.colors.accentText },
   noticeBox: {
     padding: 12,
     borderRadius: 12,
@@ -347,7 +405,7 @@ const styles = StyleSheet.create({
     borderRadius: theme.radius.md,
   },
   cancelText: {
-    fontFamily: theme.fonts.bodyBold,
+    fontFamily: theme.fonts.body,
     fontSize: 15,
     color: theme.colors.inkSoft,
   },

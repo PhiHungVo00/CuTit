@@ -1,10 +1,12 @@
-import { useEffect, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, type ReactNode } from 'react';
 import { EmptyState } from '@vietlearning/ui';
 import type { SocialClient, SocialMe } from '../client/types';
 import { useT } from '../i18n';
-import { useMe } from '../state/useSocial';
+import { useLoad } from '../state/useSocial';
 import { ScreenFrame, ctaLink, secondaryBtn, primaryBtn } from '../ui';
-import { HandleSetup } from './HandleSetup';
+
+// Chỉ người chưa đặt tên mới cần màn này: nạp lười để không tính vào gói mở Tin nhắn.
+const HandleSetup = lazy(() => import('./HandleSetup').then((m) => ({ default: m.HandleSetup })));
 
 type Bad = { status: 'loading' } | { status: 'error'; offline: boolean; unavailable: boolean };
 
@@ -43,20 +45,32 @@ export function StatusScreen({ title, state, onRetry, back }: { title: string; s
 /** Cổng điều kiện chat và tìm bạn do Gateway trả về. */
 export function Gate({ client, title, children, friendsOnly, back = '/ho-so' }: { friendsOnly?: boolean; client: SocialClient; title: string; children: ReactNode | ((me: SocialMe) => ReactNode); back?: string }) {
   const t = useT();
-  const me = useMe(client);
-  const data = me.state.status === 'ready' ? me.state.data : null;
-  const reason = data?.ineligible === 'minor' || data?.ineligible === 'age_unknown'
-    ? (data.handle ? null : 'no_handle')
-    : data?.ineligible;
+  const me = useLoad(async () => {
+    const data = await client.rest.me();
+    const reason = data.ineligible === 'minor' || data.ineligible === 'age_unknown'
+      ? (data.handle ? null : 'no_handle')
+      : data.ineligible;
+    const checkName = friendsOnly ? !reason || reason === 'no_handle' : data.chatAvailable !== false && reason === 'no_handle';
+    const profile = checkName ? await client.rest.listFriends() : null;
+    const needsDisplayName = profile !== null && !profile.displayName;
+    return { social: data, reason, needsDisplayName };
+  }, [client, friendsOnly]);
   // Báo Host khi vừa đặt tên bạn bè và chat đã bật.
-  const ok = me.state.status === 'ready' && me.state.data.chatAvailable !== false && !reason;
+  const ready = me.state.status === 'ready' ? me.state.data : null;
+  const ok = ready !== null && ready.social.chatAvailable !== false && !ready.reason && !ready.needsDisplayName;
   useEffect(() => {
     if (ok) window.dispatchEvent(new Event('becutit:chat-eligible'));
   }, [ok]);
   if (me.state.status !== 'ready') return <StatusScreen title={title} state={me.state} onRetry={me.reload} back={back} />;
-  const d = me.state.data;
+  const { social: d, reason, needsDisplayName } = me.state.data;
   if (!friendsOnly && d.chatAvailable === false)
     return <StatusScreen title={title} state={{ status: 'error', offline: false, unavailable: true }} onRetry={me.reload} back="/ban-be" />;
+  if (reason === 'no_handle' || needsDisplayName)
+    return (
+      <Suspense fallback={<StatusScreen title={title} state={{ status: 'loading' }} onRetry={me.reload} back={back} />}>
+        <HandleSetup client={client} back={back} suggested={d.suggestedHandle} needsHandle={reason === 'no_handle'} needsDisplayName={needsDisplayName} onDone={me.reload} />
+      </Suspense>
+    );
   switch (reason) {
     case 'guest':
       return (
@@ -73,8 +87,6 @@ export function Gate({ client, title, children, friendsOnly, back = '/ho-so' }: 
           />
         </ScreenFrame>
       );
-    case 'no_handle':
-      return <HandleSetup client={client} back={back} suggested={d.suggestedHandle} onDone={me.reload} />;
     case 'restricted':
       return (
         <ScreenFrame title={title} back={back}>
