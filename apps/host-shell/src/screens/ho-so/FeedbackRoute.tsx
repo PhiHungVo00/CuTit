@@ -25,7 +25,10 @@ export default function FeedbackRoute() {
     }),
     [lang]
   );
-  if (pathname.replace(/\/+$/, '') === '/gop-y/cua-toi') return <MyFeedback />;
+  if (pathname.replace(/\/+$/, '') === '/gop-y/cua-toi') {
+    const initialOpenId = params.get('muc') ?? undefined;
+    return <MyFeedback key={initialOpenId} initialOpenId={initialOpenId} />;
+  }
   const e = (state as { error?: { name?: unknown; stack?: unknown } } | null)?.error;
   const error = typeof e?.name === 'string' ? errorReport(e) : undefined;
   return <FeedbackScreen initialKind={params.get('loai') === 'loi' || error ? 'bug' : undefined} error={error} context={context} />;

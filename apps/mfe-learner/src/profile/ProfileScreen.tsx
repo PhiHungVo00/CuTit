@@ -66,6 +66,7 @@ export function ProfileScreen({ avatarSaved = false, nameSaved = false }: { avat
         <div className="card">
           <Rows label={t('profileTitle')}>
             <LinkRow icon="flag" label={t('rowProgress')} to="/tien-do" />
+            <LinkRow icon="sparkle" label={t('rowCompete')} to="/thi-dua" />
             <LinkRow icon="chat" label={t('rowHelp')} to="/tro-giup">
               {unread > 0 && <>
                 <span aria-hidden="true" className="dot" />

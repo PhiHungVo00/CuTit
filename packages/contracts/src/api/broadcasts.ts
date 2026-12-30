@@ -72,6 +72,20 @@ export type BroadcastLocaleFilter = z.infer<typeof BroadcastLocaleFilterSchema>;
 const TitleField = z.string().trim().min(1).max(BROADCAST_LIMITS.titleMax);
 const BodyField = z.string().trim().min(1).max(BROADCAST_LIMITS.bodyMax);
 
+export const ANNOUNCEMENTS_PATH = '/v1/announcements';
+export const ANNOUNCEMENTS_LIMIT = 50;
+export const AnnouncementListResponseSchema = z.object({
+  items: z.array(z.object({
+    id: Uuid,
+    titleVi: TitleField,
+    bodyVi: BodyField,
+    titleEn: TitleField,
+    bodyEn: BodyField,
+    targetPath: AnnouncementTargetPathSchema,
+    sentAt: Iso
+  }).strict()).max(ANNOUNCEMENTS_LIMIT)
+}).strict();
+
 export const BroadcastIdParamsSchema = z.object({ id: Uuid }).strict();
 
 const BroadcastDraftSchema = z
