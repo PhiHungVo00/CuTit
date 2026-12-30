@@ -182,8 +182,8 @@ export function UsersPage({ client, roles }: { client: AdminClient; roles: reado
   );
 }
 
-type Step = 'view' | 'reason' | 'confirmLock' | 'confirmUnlock' | 'confirmLiftChat' | 'remindAvatar' | 'remindName' | 'confirmAvatar' | 'confirmName';
-type Done = 'userLockedDone' | 'userUnlockedDone' | 'userChatLiftedDone' | 'userChatLiftNone' | 'userAvatarRemovedDone' | 'userNameResetDone' | 'userNoticeSentDone';
+type Step = 'view' | 'reason' | 'confirmLock' | 'confirmUnlock' | 'confirmLiftChat' | 'remindAvatar' | 'remindName' | 'confirmAvatar' | 'confirmName' | 'confirmHandle';
+type Done = 'userLockedDone' | 'userUnlockedDone' | 'userChatLiftedDone' | 'userChatLiftNone' | 'userAvatarRemovedDone' | 'userNameResetDone' | 'userHandleResetDone' | 'userNoticeSentDone';
 
 /** Chi tiết một tài khoản. Mỗi lần GET ghi một dòng nhật ký `user.view`: chỉ tải khi mở, đổi ngôn ngữ không tải lại. */
 function UserDetail({ client, id, roles, onUpdated }: { client: AdminClient; id: string; roles: readonly StaffRoleValue[]; onUpdated: (d: AdminUserDetail) => void }) {
@@ -285,6 +285,7 @@ function UserDetail({ client, id, roles, onUpdated }: { client: AdminClient; id:
   const removal = target === 'avatar'
     ? { title: t('userAvatarRemoveTitle'), body: t('userAvatarRemoveBody', { name }), btn: t('userAvatarRemoveConfirm'), run: () => send(() => client.removeUserAvatar(id, why), 'userAvatarRemovedDone') }
     : { title: t('userNameResetTitle'), body: t('userNameResetBody', { name }), btn: t('userNameResetConfirm'), run: () => send(() => client.resetUserName(id, why), 'userNameResetDone') };
+  const handleReset = { title: t('userHandleResetTitle'), body: t('userHandleResetBody', { handle: d.handle ?? '' }), btn: t('userHandleResetConfirm'), run: () => send(() => client.resetUserHandle(id), 'userHandleResetDone') };
   const row = (label: string, value: ReactNode) => (
     <>
       <dt>{label}</dt>
@@ -353,6 +354,7 @@ function UserDetail({ client, id, roles, onUpdated }: { client: AdminClient; id:
               {d.profileNotices && d.displayName && d.displayName !== (d.handle ?? 'Người học')
                 ? <Button variant="secondary" onClick={() => go('remindName')}>{t('userRemindNameBtn')}</Button>
                 : null}
+              {d.handle ? <Button variant="secondary" onClick={() => go('confirmHandle')}>{t('userHandleResetBtn')}</Button> : null}
             </div>
           ) : step === 'reason' ? (
             <form className="users-confirm" onSubmit={toConfirm} noValidate>
@@ -366,6 +368,16 @@ function UserDetail({ client, id, roles, onUpdated }: { client: AdminClient; id:
                 <Button type="button" variant="secondary" onClick={() => go('view')}>{t('userCancelBtn')}</Button>
               </p>
             </form>
+          ) : step === 'confirmHandle' ? (
+            <div className="users-confirm" role="group" aria-labelledby="user-confirm-h">
+              <h3 id="user-confirm-h">{handleReset.title}</h3>
+              <p>{handleReset.body}</p>
+              {actionError ? <p role="alert" className="error">{actionError}</p> : null}
+              <p className="row gap">
+                <Button variant="danger" disabled={busy} onClick={() => void handleReset.run()}>{handleReset.btn}</Button>
+                <Button variant="secondary" disabled={busy} onClick={() => go('view')}>{t('userCancelBtn')}</Button>
+              </p>
+            </div>
           ) : step === 'remindAvatar' || step === 'remindName' ? (
             <form className="users-confirm" aria-labelledby="user-confirm-h" onSubmit={(e) => { e.preventDefault(); void send(() => client.sendProfileNotice(id, target, why), 'userNoticeSentDone'); }}>
               <h3 id="user-confirm-h">{t(target === 'avatar' ? 'userRemindAvatarTitle' : 'userRemindNameTitle')}</h3>

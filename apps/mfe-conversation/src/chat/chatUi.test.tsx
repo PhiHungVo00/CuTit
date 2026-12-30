@@ -58,7 +58,8 @@ describe('ChatHeader', () => {
 
   it('hiện "Còn N lượt hôm nay"; N ≤ 5 có class cảnh báo', () => {
     wrap(<ChatHeader remaining={R({ turns: 12 })} tutorName="x" onHistory={() => undefined} ensureConsent={yes} />);
-    expect(screen.getByTestId('remaining').textContent).toBe('Còn 12 lượt hôm nay · Miễn phí trong thời gian đầu');
+    expect(screen.getByTestId('remaining').textContent).toBe('Còn 12 lượt hôm nay');
+    expect(screen.getByTestId('remaining').getAttribute('title')).toBe('Còn 12 lượt hôm nay · Miễn phí trong thời gian đầu');
     expect(screen.getByTestId('remaining').className).not.toContain('ct-remaining-low');
     cleanup();
     wrap(<ChatHeader remaining={R({ turns: 5 })} tutorName="x" onHistory={() => undefined} ensureConsent={yes} />);
@@ -79,9 +80,10 @@ describe('Composer', () => {
     return { onSend, ...utils };
   };
 
-  it('📷 ⇒ capturePhoto() ⇒ gửi tin kind:image kèm ảnh', async () => {
+  it('📷 ⇒ mở menu "+" ⇒ capturePhoto() ⇒ gửi tin kind:image kèm ảnh', async () => {
     capturePhoto.mockResolvedValue({ base64: 'QUJD', previewUrl: 'blob:p' });
     const { onSend } = comp();
+    fireEvent.click(screen.getByRole('button', { name: 'Thêm tiện ích' }));
     fireEvent.click(screen.getByRole('button', { name: 'Chụp ảnh gửi Cu Tít' }));
     await waitFor(() => expect(onSend).toHaveBeenCalled());
     expect(onSend).toHaveBeenCalledWith('Đây là hình mình chụp.', { image: { base64: 'QUJD', previewUrl: 'blob:p' }, kind: 'image' });
@@ -90,20 +92,58 @@ describe('Composer', () => {
   it('📷 hủy ⇒ không gửi gì; quyền bị từ chối ⇒ báo lỗi', async () => {
     capturePhoto.mockResolvedValueOnce(null).mockRejectedValueOnce(Object.assign(new Error('x'), { code: 'permission-denied' }));
     const { onSend } = comp();
-    const b = screen.getByRole('button', { name: 'Chụp ảnh gửi Cu Tít' });
-    fireEvent.click(b);
+    const openMore = () => fireEvent.click(screen.getByRole('button', { name: 'Thêm tiện ích' }));
+    openMore();
+    fireEvent.click(screen.getByRole('button', { name: 'Chụp ảnh gửi Cu Tít' }));
     await act(async () => undefined);
     expect(onSend).not.toHaveBeenCalled();
-    fireEvent.click(b);
+    openMore();
+    fireEvent.click(screen.getByRole('button', { name: 'Chụp ảnh gửi Cu Tít' }));
     expect(await screen.findByText('Ứng dụng chưa được cấp quyền camera.')).toBeTruthy();
   });
 
-  it('visionImages = 0 ⇒ 📷 tắt kèm chú thích; sttSeconds = 0 ⇒ 🎤 tắt', () => {
+  it('visionImages = 0 ⇒ 📷 trong menu "+" tắt kèm chú thích; sttSeconds = 0 ⇒ 🎤 tắt', () => {
     comp({ remaining: R({ visionImages: 0, sttSeconds: 0 }) });
+    fireEvent.click(screen.getByRole('button', { name: 'Thêm tiện ích' }));
     expect((screen.getByRole('button', { name: 'Chụp ảnh gửi Cu Tít' }) as HTMLButtonElement).disabled).toBe(true);
     expect((screen.getByRole('button', { name: 'Giữ để nói' }) as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByText(/hết lượt gửi ảnh/)).toBeTruthy();
     expect(screen.getByText(/hết thời lượng nhận giọng nói/)).toBeTruthy();
+  });
+
+  it('menu "+" gom nhập vai, học từ trong ảnh, hội thoại mẫu; Escape đóng menu và trả focus về "+"', () => {
+    const openStudy = vi.fn();
+    const toggleSample = vi.fn();
+    comp({
+      menuLabel: 'Lối tắt trò chuyện',
+      roleplayTo: '/nhap-vai',
+      photoStudy: { label: 'Học từ trong ảnh', open: openStudy },
+      sampleToggle: { expanded: true, label: 'Góc kể chuyện đầu ngõ', toggle: toggleSample }
+    });
+    const more = screen.getByRole('button', { name: 'Thêm tiện ích' });
+    fireEvent.click(more);
+    expect(screen.getByRole('link', { name: 'Nhập vai' }).getAttribute('href')).toBe('/nhap-vai');
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('group', { name: 'Lối tắt trò chuyện' })).toBeNull();
+    expect(document.activeElement).toBe(more);
+
+    fireEvent.click(more);
+    fireEvent.click(screen.getByRole('button', { name: 'Học từ trong ảnh' }));
+    expect(openStudy).toHaveBeenCalledTimes(1);
+    expect(document.activeElement).toBe(more);
+
+    fireEvent.click(more);
+    fireEvent.click(screen.getByRole('button', { name: 'Góc kể chuyện đầu ngõ' }));
+    expect(toggleSample).toHaveBeenCalledTimes(1);
+  });
+
+  it('nhãn menu "+" đổi sang tiếng Anh', () => {
+    learnerStore.getState().setPreferences({ uiLanguage: 'en' });
+    comp({ roleplayTo: '/nhap-vai', photoStudy: { label: 'Learn words from a photo', open: vi.fn() } });
+    fireEvent.click(screen.getByRole('button', { name: 'More actions' }));
+    expect(screen.getByRole('button', { name: 'Take a photo for Cu Tít' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Learn words from a photo' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Role-play' })).toBeTruthy();
   });
 
   it('🎤 giữ ⇒ bắt đầu ghi; thả ⇒ dừng', async () => {

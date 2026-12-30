@@ -7,7 +7,7 @@ import { UsersPage } from './UsersPage.js';
 
 afterEach(cleanup);
 const ID = '11111111-1111-4111-8111-111111111111';
-const item = { id: ID, kind: 'account', status: 'active', username: 'mai.le', handle: null, displayName: 'Mai', createdAt: '2026-11-26T01:00:00.000Z', lastActiveAt: null, chatRestricted: false };
+const item = { id: ID, kind: 'account', status: 'active', username: 'mai.le', handle: null as string | null, displayName: 'Mai', createdAt: '2026-11-26T01:00:00.000Z', lastActiveAt: null, chatRestricted: false };
 const detail = { ...item, deleteAt: null, lock: null, identities: [], level: 1, activeSessions: 0, xp: 10, lessonsCompleted: 0, activeDays: 1, friends: 0, feedbackCount: 0, reportsAgainst: 0, chatRestriction: null as null | { until: string | null; reason: string; createdAt: string } };
 const locked = { ...detail, status: 'locked', lock: { at: '2026-12-25T01:00:00.000Z', reason: 'quấy rối' } };
 
@@ -21,6 +21,7 @@ function fake() {
     userAvatarUrl: vi.fn(async () => ({ url: 'https://gw.test/admin/v1/blob?k=a', expiresAt: '2026-12-29T01:00:00.000Z' })),
     removeUserAvatar: vi.fn(async (): Promise<unknown> => detail),
     resetUserName: vi.fn(async (): Promise<unknown> => detail),
+    resetUserHandle: vi.fn(async () => detail),
     sendProfileNotice: vi.fn(async (): Promise<unknown> => detail)
   };
 }
@@ -40,6 +41,24 @@ const search = (value: string) => {
 };
 
 describe('UsersPage', () => {
+  it.each(['owner', 'support'] as const)('đặt lại tên bạn bè chỉ dành cho chủ app (%s)', async (role) => {
+    const api = fake();
+    api.user.mockResolvedValueOnce({ ...detail, handle: 'tenvicu' });
+    view(api, [role]);
+    await open();
+    await screen.findByText('tenvicu');
+    if (role === 'support') {
+      expect(screen.queryByRole('button', { name: 'Đặt lại tên bạn bè' })).toBeNull();
+      return;
+    }
+    await click('Đặt lại tên bạn bè');
+    expect(api.resetUserHandle).not.toHaveBeenCalled();
+    await click('Xác nhận đặt lại tên bạn bè');
+    expect(await screen.findByText('Đã đặt lại tên bạn bè.')).toBeTruthy();
+    expect(api.resetUserHandle).toHaveBeenCalledWith(ID);
+    expect(screen.queryByText('tenvicu')).toBeNull();
+  });
+
   it('tìm chỉ khi bấm; một ký tự thì báo tại chỗ, không gọi API', async () => {
     const api = view();
     await screen.findByText('Mai');

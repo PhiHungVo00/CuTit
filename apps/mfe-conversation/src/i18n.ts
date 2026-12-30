@@ -4,9 +4,6 @@ import { defineMessages } from '@vietlearning/state';
 export const { useT, t } = defineMessages(
   {
     roleplayLink: 'Nhập vai',
-    chatEyebrow: 'GÓC TRÒ CHUYỆN',
-    chatHero: 'Nói chuyện với {name}',
-    chatFolio: 'Hội thoại',
     sampleEyebrow: 'HỘI THOẠI MẪU',
     sampleTitle: 'Góc kể chuyện đầu ngõ',
     sampleHello: 'Chào bạn! Thử nói một câu tiếng Việt cùng mình nhé.',
@@ -71,6 +68,8 @@ export const { useT, t } = defineMessages(
     voiceCall: 'Gọi thường',
     videoCall: 'Gọi video',
     remainingToday: 'Còn {n} lượt hôm nay · Miễn phí trong thời gian đầu',
+    remainingShort: 'Còn {n} lượt hôm nay',
+    moreActions: 'Thêm tiện ích',
     mockBanner: 'Đang chạy chế độ giả lập: câu trả lời là câu mẫu, chưa nối AI.',
     takePhoto: 'Chụp ảnh gửi Cu Tít',
     holdToTalk: 'Giữ để nói',
@@ -171,9 +170,6 @@ export const { useT, t } = defineMessages(
   },
   {
     roleplayLink: 'Role-play',
-    chatEyebrow: 'CHAT CORNER',
-    chatHero: 'Chat with {name}',
-    chatFolio: 'Chat',
     sampleEyebrow: 'SAMPLE CHAT',
     sampleTitle: 'Storytelling corner',
     sampleHello: 'Hi! Try saying a sentence in Vietnamese with me.',
@@ -238,6 +234,8 @@ export const { useT, t } = defineMessages(
     voiceCall: 'Voice call',
     videoCall: 'Video call',
     remainingToday: '{n} turns left today · Free during the early period',
+    remainingShort: '{n} turns left today',
+    moreActions: 'More actions',
     mockBanner: 'Simulation mode: replies are samples, AI is not connected.',
     takePhoto: 'Take a photo for Cu Tít',
     holdToTalk: 'Hold to talk',
