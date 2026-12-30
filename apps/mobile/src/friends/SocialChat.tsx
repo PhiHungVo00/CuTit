@@ -822,9 +822,13 @@ function ConversationSession({ cid, onBack, open, owner, ownerError, retryOwner 
     if (key === seenRef.current.lastKey) return;
     const firstPaint = seenRef.current.n === 0;
     seenRef.current = { n: messages.length, lastKey: key };
-    if (firstPaint || atBottomRef.current || last?.mine || pending.length > 0) toBottom();
+    if (!report && (firstPaint || atBottomRef.current || last?.mine || pending.length > 0)) toBottom();
     else setNewBelow(true);
-  }, [messages, pending.length, toBottom]);
+  }, [messages, pending.length, report, toBottom]);
+
+  useLayoutEffect(() => {
+    if (report) scrollRef.current?.scrollTo?.({ y: 0, animated: false });
+  }, [report]);
 
   const lastSeq = confirmedSeq;
   useEffect(() => {
@@ -1214,7 +1218,7 @@ function ConversationSession({ cid, onBack, open, owner, ownerError, retryOwner 
     <KeyboardAvoidingView
       testID="social-chat-avoiding"
       style={chatStyles.screen}
-      behavior="padding"
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
       {/* Header gọn kiểu .chat-head */}
       <View testID="chat-head" style={chatStyles.head}>
@@ -1232,9 +1236,7 @@ function ConversationSession({ cid, onBack, open, owner, ownerError, retryOwner 
           </View>
         ) : (
           <View style={chatStyles.headAvatarWrap} accessible={false}>
-            <Text style={chatStyles.headAvatarText}>
-              {Array.from(title.trim())[0]?.toUpperCase() || '?'}
-            </Text>
+            <Image source={require('../assets/mai.webp')} style={chatStyles.headAvatarImage} resizeMode="contain" />
           </View>
         )}
         <Text accessibilityRole="header" numberOfLines={1} style={chatStyles.headTitle}>
@@ -1249,7 +1251,7 @@ function ConversationSession({ cid, onBack, open, owner, ownerError, retryOwner 
               onPress={() => open(`/goi/moi?cid=${cid}&video=0`)}
               style={({ pressed }) => [chatStyles.headBtn, pressed && chatStyles.pressed]}
             >
-              <ChatActionIcon name="phone" size={19} />
+              <Text style={chatStyles.headEmoji}>📞</Text>
             </Pressable>
             <Pressable
               testID="chat-call-video"
@@ -1258,7 +1260,7 @@ function ConversationSession({ cid, onBack, open, owner, ownerError, retryOwner 
               onPress={() => open(`/goi/moi?cid=${cid}&video=1`)}
               style={({ pressed }) => [chatStyles.headBtn, pressed && chatStyles.pressed]}
             >
-              <ChatActionIcon name="video" size={19} />
+              <Text style={chatStyles.headEmoji}>🎥</Text>
             </Pressable>
           </>
         ) : null}
@@ -1353,8 +1355,26 @@ function ConversationSession({ cid, onBack, open, owner, ownerError, retryOwner 
         </View>
       ) : null}
 
-      {report ? (
-        <ScrollView style={[chatStyles.strip, { maxHeight: '80%' }]} keyboardShouldPersistTaps="handled">
+      {/* Danh sách tin nhắn */}
+      <ScrollView
+        ref={scrollRef}
+        testID="chat-scroll"
+        style={chatStyles.scroll}
+        contentContainerStyle={[chatStyles.scrollContent, report && chatStyles.reportContent]}
+        keyboardShouldPersistTaps="handled"
+        scrollEventThrottle={16}
+        onScroll={handleScroll}
+        onLayout={event => {
+          scrollMetrics.current.viewH = event.nativeEvent.layout.height;
+        }}
+        onContentSizeChange={(_w, h) => {
+          scrollMetrics.current.contentH = h;
+          if (!report && atBottomRef.current && seenRef.current.n > 0) {
+            scrollRef.current?.scrollToEnd?.({ animated: false });
+          }
+        }}
+      >
+        {report ? (
           <ReportForm
             key={`${report.type}:${report.messageId ?? report.userId}`}
             target={
@@ -1375,28 +1395,8 @@ function ConversationSession({ cid, onBack, open, owner, ownerError, retryOwner 
             }
             onClose={() => setReport(undefined)}
           />
-        </ScrollView>
-      ) : null}
+        ) : null}
 
-      {/* Danh sách tin nhắn */}
-      <ScrollView
-        ref={scrollRef}
-        testID="chat-scroll"
-        style={chatStyles.scroll}
-        contentContainerStyle={chatStyles.scrollContent}
-        keyboardShouldPersistTaps="handled"
-        scrollEventThrottle={16}
-        onScroll={handleScroll}
-        onLayout={event => {
-          scrollMetrics.current.viewH = event.nativeEvent.layout.height;
-        }}
-        onContentSizeChange={(_w, h) => {
-          scrollMetrics.current.contentH = h;
-          if (atBottomRef.current && seenRef.current.n > 0) {
-            scrollRef.current?.scrollToEnd?.({ animated: false });
-          }
-        }}
-      >
         {!loaded && !error ? <Text style={chatStyles.loadingText}>{t('loading')}</Text> : null}
 
         {hasMore ? (
@@ -1708,11 +1708,7 @@ const chatStyles = StyleSheet.create({
     justifyContent: 'center',
     flexShrink: 0,
   },
-  headAvatarText: {
-    fontFamily: theme.fonts.bodyExtraBold,
-    fontSize: 16,
-    color: theme.colors.ink,
-  },
+  headAvatarImage: { width: 40, height: 40 },
   headGroupAvatar: {
     width: 40,
     height: 40,
@@ -1722,12 +1718,14 @@ const chatStyles = StyleSheet.create({
     justifyContent: 'center',
     flexShrink: 0,
   },
+  headEmoji: { fontSize: 14, includeFontPadding: false },
   headTitle: {
     flex: 1,
     minWidth: 0,
     fontFamily: theme.fonts.display,
     fontSize: 20,
     lineHeight: 23,
+    includeFontPadding: false,
     color: theme.colors.ink,
   },
   strip: {
@@ -1761,6 +1759,7 @@ const chatStyles = StyleSheet.create({
     gap: 8,
     flexGrow: 1,
   },
+  reportContent: { paddingTop: 8, gap: 12 },
   loadingText: {
     fontFamily: theme.fonts.body,
     fontSize: 14,

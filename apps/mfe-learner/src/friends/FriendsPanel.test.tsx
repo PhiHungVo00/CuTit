@@ -56,10 +56,10 @@ const open = async (name = 'Tom') => fireEvent.click(await screen.findByRole('bu
 const enterCode = async () => fireEvent.click(await screen.findByRole('button', { name: 'Nhập mã mời' }));
 
 describe('FriendsPanel (GĐ4c bạn học hợp tác)', () => {
-  it('chưa có tên: dẫn tới Hồ sơ, không mở form đổi tên hoặc mã mời trong Bạn bè', async () => {
+  it('chưa có tên: dẫn tới màn Thêm bạn, không mở form đổi tên hoặc mã mời trong Bạn bè', async () => {
     const api = fakeApi({ displayName: null });
     render(<MemoryRouter><FriendsPanel api={api} /></MemoryRouter>);
-    expect((await screen.findByRole('link', { name: 'Mở Hồ sơ để đặt tên' })).getAttribute('href')).toBe('/ho-so/ten-hien-thi');
+    expect((await screen.findByRole('link', { name: 'Đặt tên để kết bạn' })).getAttribute('href')).toBe('/ban-be/tim');
     expect(screen.queryByLabelText('Tên hiển thị cho bạn bè')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Gửi link mời' })).toBeNull();
   });
