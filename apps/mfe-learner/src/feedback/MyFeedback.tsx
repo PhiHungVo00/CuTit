@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import type { FeedbackStatus, MyFeedback as MyFeedbackItem } from '@vietlearning/contracts/api';
 import { listMyFeedback, markFeedbackRead } from '@vietlearning/api-client/feedback';
@@ -13,20 +13,29 @@ type MsgKey = Parameters<ReturnType<typeof useT>>[0];
 const firstLine = (s: string) => s.split('\n')[0]!;
 
 /** "Góp ý của tôi": danh sách + dòng thời gian lời nhắn của chủ app; mở một mục chưa đọc thì đánh dấu đã đọc. */
-export function MyFeedback() {
+export function MyFeedback({ initialOpenId }: { initialOpenId?: string } = {}) {
   const t = useT();
   const lang = useUiLanguage();
   const { refresh } = useFeedbackUnread();
   const [items, setItems] = useState<MyFeedbackItem[] | null>(null);
   const [failed, setFailed] = useState(false);
-  const [openId, setOpenId] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const [openId, setOpenId] = useState<string | null>(initialOpenId ?? null);
 
-  const load = useCallback(() => {
+  useEffect(() => {
     setFailed(false);
     setItems(null);
-    listMyFeedback().then((r) => setItems(r.items), () => setFailed(true));
-  }, []);
-  useEffect(load, [load]);
+    const request = new AbortController();
+    listMyFeedback(request.signal).then(({ items }) => {
+      if (request.signal.aborted) return;
+      const selected = items.find((item) => item.id === initialOpenId);
+      if (!selected) return setItems(items);
+      // Liên kết từ Thông báo mở đúng lời nhắn, kể cả khi góp ý nằm sâu trong danh sách.
+      setItems([{ ...selected, unread: false }, ...items.filter((item) => item !== selected)]);
+      if (selected.unread) markFeedbackRead(selected.id).then(refresh, () => undefined);
+    }, () => { if (!request.signal.aborted) setFailed(true); });
+    return () => request.abort();
+  }, [attempt, initialOpenId, refresh]);
 
   const date = (iso: string) => new Date(iso).toLocaleDateString(lang === 'vi' ? 'vi-VN' : 'en-GB');
   const statusLabel = (s: FeedbackStatus) => t(`fbStatus.${s}` as MsgKey);
@@ -52,7 +61,7 @@ export function MyFeedback() {
         {failed && (
           <div role="alert" className="flex flex-col gap-3 rounded-2xl border border-line-strong bg-surface p-4">
             <p className="m-0 text-[15px] text-ink">{t('fbLoadErr')}</p>
-            <button type="button" className={secondaryBtn} onClick={load}>
+            <button type="button" className={secondaryBtn} onClick={() => setAttempt((n) => n + 1)}>
               {t('retry')}
             </button>
           </div>

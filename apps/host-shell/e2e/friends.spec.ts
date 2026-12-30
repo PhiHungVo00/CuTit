@@ -42,7 +42,7 @@ async function setName(page: Page, name: string) {
   await expect(page).toHaveURL(/\/ho-so\/ten-hien-thi$/);
   await page.getByLabel('Tên hiển thị cho bạn bè').fill(name);
   await page.getByRole('button', { name: 'Lưu tên' }).click();
-  await expect(page.getByText(`Bạn là: ${name}`)).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole('button', { name: 'Gửi link mời' })).toBeVisible({ timeout: 15_000 });
 }
 
 test.describe('GĐ4c Bạn học hợp tác', () => {
@@ -56,16 +56,18 @@ test.describe('GĐ4c Bạn học hợp tác', () => {
     await setName(tom, 'Tom');
 
     // Lan tạo mã, Tom nhập (chữ thường, có khoảng trắng vẫn được)
-    await lan.getByRole('button', { name: 'Tạo mã mời' }).click();
+    await lan.getByRole('button', { name: 'Gửi link mời' }).click();
     const code = (await lan.getByTestId('friend-invite-code').textContent())!;
     expect(code).toMatch(/^[0-9A-Z]{4}-[0-9A-Z]{4}$/);
+    await tom.getByRole('button', { name: 'Nhập mã mời' }).click();
     await tom.getByLabel('Mã mời của bạn bè').fill(` ${code.toLowerCase()} `);
-    await tom.getByRole('button', { name: 'Kết bạn' }).click();
+    await tom.getByRole('button', { name: 'Kết bạn', exact: true }).click();
     await expect(tom.getByText('✓ Đã kết bạn với Lan!')).toBeVisible({ timeout: 15_000 });
 
     // Cả hai thấy cùng một tổng “chúng ta” 65/60 phút; mình luôn đứng trước, không có bảng xếp hạng
     const tomQuest = tom.getByRole('region', { name: 'Bạn và Lan' });
     await expect(tomQuest.getByText('Chúng ta: 65/60 phút tuần này')).toBeVisible();
+    await tomQuest.getByRole('button', { name: 'Tùy chọn với Lan' }).click();
     await expect(tomQuest.getByText('🎉 Chúng ta đã đạt mục tiêu tuần!')).toBeVisible();
     await expect(tomQuest.getByRole('listitem')).toHaveText(['Bạn: 45 phút', 'Lan: 20 phút']);
     await expect(tomQuest.getByText('🔥 1 tuần liên tiếp cùng đạt')).toBeVisible();
@@ -73,6 +75,7 @@ test.describe('GĐ4c Bạn học hợp tác', () => {
     await openFriends(lan);
     const lanQuest = lan.getByRole('region', { name: 'Bạn và Tom' });
     await expect(lanQuest.getByText('Chúng ta: 65/60 phút tuần này')).toBeVisible({ timeout: 15_000 });
+    await lanQuest.getByRole('button', { name: 'Tùy chọn với Tom' }).click();
     await expect(lanQuest.getByRole('listitem')).toHaveText(['Bạn: 20 phút', 'Tom: 45 phút']);
     await expect(lan.getByTestId('friend-invite-code')).toHaveCount(0); // mã đã dùng thì hết
 
@@ -92,11 +95,11 @@ test.describe('GĐ4c Bạn học hợp tác', () => {
     await tom.getByRole('button', { name: 'Lưu tên' }).click();
     await expect(tom.getByRole('status').filter({ hasText: 'Đã lưu tên hiển thị.' })).toBeVisible();
     await openFriends(tom);
-    await expect(tom.getByText('Bạn là: Tommy')).toBeVisible({ timeout: 15_000 });
     await openFriends(lan);
     await expect(lan.getByRole('region', { name: 'Bạn và Tommy' })).toBeVisible({ timeout: 15_000 });
 
     // Hủy kết bạn (có xác nhận) => cả hai không còn thấy nhau
+    await tom.getByRole('button', { name: 'Tùy chọn với Lan' }).click();
     await tom.getByRole('button', { name: 'Hủy kết bạn' }).click();
     await tom.getByRole('button', { name: 'Có, hủy kết bạn' }).click();
     await expect(tom.getByText(/Chưa có bạn học/)).toBeVisible({ timeout: 15_000 });

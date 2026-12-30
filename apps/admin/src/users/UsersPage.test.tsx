@@ -7,7 +7,7 @@ import { UsersPage } from './UsersPage.js';
 
 afterEach(cleanup);
 const ID = '11111111-1111-4111-8111-111111111111';
-const item = { id: ID, kind: 'account', status: 'active', username: 'mai.le', handle: null, displayName: 'Mai', createdAt: '2026-11-26T01:00:00.000Z', lastActiveAt: null, chatRestricted: false };
+const item = { id: ID, kind: 'account', status: 'active', username: 'mai.le', handle: null as string | null, displayName: 'Mai', createdAt: '2026-11-26T01:00:00.000Z', lastActiveAt: null, chatRestricted: false };
 const detail = { ...item, deleteAt: null, lock: null, identities: [], level: 1, activeSessions: 0, xp: 10, lessonsCompleted: 0, activeDays: 1, friends: 0, feedbackCount: 0, reportsAgainst: 0, chatRestriction: null as null | { until: string | null; reason: string; createdAt: string } };
 const locked = { ...detail, status: 'locked', lock: { at: '2026-12-25T01:00:00.000Z', reason: 'quấy rối' } };
 
@@ -17,7 +17,12 @@ function fake() {
     user: vi.fn(async () => detail),
     lockUser: vi.fn(async () => locked),
     unlockUser: vi.fn(async () => detail),
-    chatLift: vi.fn(async () => ({ lifted: 1 }))
+    chatLift: vi.fn(async () => ({ lifted: 1 })),
+    userAvatarUrl: vi.fn(async () => ({ url: 'https://gw.test/admin/v1/blob?k=a', expiresAt: '2026-12-29T01:00:00.000Z' })),
+    removeUserAvatar: vi.fn(async (): Promise<unknown> => detail),
+    resetUserName: vi.fn(async (): Promise<unknown> => detail),
+    resetUserHandle: vi.fn(async () => detail),
+    sendProfileNotice: vi.fn(async (): Promise<unknown> => detail)
   };
 }
 function Toggle() {
@@ -36,6 +41,24 @@ const search = (value: string) => {
 };
 
 describe('UsersPage', () => {
+  it.each(['owner', 'support'] as const)('đặt lại tên bạn bè chỉ dành cho chủ app (%s)', async (role) => {
+    const api = fake();
+    api.user.mockResolvedValueOnce({ ...detail, handle: 'tenvicu' });
+    view(api, [role]);
+    await open();
+    await screen.findByText('tenvicu');
+    if (role === 'support') {
+      expect(screen.queryByRole('button', { name: 'Đặt lại tên bạn bè' })).toBeNull();
+      return;
+    }
+    await click('Đặt lại tên bạn bè');
+    expect(api.resetUserHandle).not.toHaveBeenCalled();
+    await click('Xác nhận đặt lại tên bạn bè');
+    expect(await screen.findByText('Đã đặt lại tên bạn bè.')).toBeTruthy();
+    expect(api.resetUserHandle).toHaveBeenCalledWith(ID);
+    expect(screen.queryByText('tenvicu')).toBeNull();
+  });
+
   it('tìm chỉ khi bấm; một ký tự thì báo tại chỗ, không gọi API', async () => {
     const api = view();
     await screen.findByText('Mai');
@@ -162,5 +185,93 @@ describe('UsersPage', () => {
     await open();
     expect(await screen.findByText('Vĩnh viễn')).toBeTruthy();
     expect(screen.getByText('Spam lặp lại')).toBeTruthy();
+  });
+
+  const full = {
+    ...detail, hasAvatar: true, profileNotices: [] as unknown[],
+    apps: [
+      { channel: 'rn', build: 2000001, lastUsedAt: '2026-12-28T01:00:00.000Z' },
+      { channel: 'web', build: 7, lastUsedAt: '2026-12-27T01:00:00.000Z' },
+      { channel: 'unknown', build: null, lastUsedAt: '2026-12-26T01:00:00.000Z' }
+    ]
+  };
+
+  it('hiện app và phiên bản đang dùng; máy chủ cũ không gửi thì không hiện dòng nào', async () => {
+    const api = fake();
+    api.user.mockResolvedValueOnce(full as never);
+    view(api);
+    await open();
+    const apps = (await screen.findByText('App đang dùng')).nextElementSibling!.textContent!;
+    expect(apps).toContain('App React Native, 2.0.1');
+    expect(apps).toContain('build 7');
+    expect(apps).toContain('Chưa rõ (lần cuối');
+    cleanup();
+    view();
+    await open();
+    await screen.findByText('Mã người dùng');
+    expect(screen.queryByText('App đang dùng')).toBeNull();
+    expect(screen.queryByText('Ảnh đại diện')).toBeNull();
+    for (const name of ['Nhắc đổi ảnh', 'Nhắc đổi tên']) expect(screen.queryByRole('button', { name })).toBeNull();
+  });
+
+  it('ảnh đại diện: chỉ xin địa chỉ khi bấm Xem; gỡ phải xác nhận', async () => {
+    const api = fake();
+    api.user.mockResolvedValueOnce(full as never);
+    api.removeUserAvatar.mockResolvedValueOnce({ ...full, hasAvatar: false });
+    view(api);
+    await open();
+    await screen.findByRole('button', { name: 'Xem ảnh' });
+    expect(api.userAvatarUrl).not.toHaveBeenCalled();
+    await click('Xem ảnh');
+    expect((await screen.findByRole('img', { name: 'Ảnh đại diện của Mai' })).getAttribute('src')).toContain('/admin/v1/blob');
+    await click('Nhắc đổi ảnh');
+    await click('Gỡ ảnh đại diện');
+    expect(api.removeUserAvatar).not.toHaveBeenCalled();
+    expect(screen.getByText('Người học được báo lý do: Phản cảm, xúc phạm.')).toBeTruthy();
+    await click('Gỡ ảnh');
+    expect(await screen.findByText('Đã gỡ ảnh đại diện.')).toBeTruthy();
+    expect(api.removeUserAvatar).toHaveBeenCalledWith(ID, 'offensive');
+    expect(screen.queryByRole('button', { name: 'Nhắc đổi ảnh' })).toBeNull();
+  });
+
+  it('đặt lại tên: xác nhận rồi cập nhật cả danh sách; lỗi thì giữ bước xác nhận', async () => {
+    const api = fake();
+    api.user.mockResolvedValueOnce(full as never);
+    api.resetUserName.mockRejectedValueOnce(new Error('x')).mockResolvedValueOnce({ ...detail, displayName: 'Người học' });
+    view(api);
+    await open();
+    await click('Nhắc đổi tên');
+    await click('Đặt lại tên hiển thị');
+    await click('Đặt lại tên');
+    await screen.findByRole('alert');
+    await click('Đặt lại tên');
+    expect(await screen.findByText('Đã đặt lại tên hiển thị.')).toBeTruthy();
+    expect(screen.queryByText('Mai')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Nhắc đổi tên' })).toBeNull();
+  });
+
+  it('Hỗ trợ biết có ảnh nhưng không xem, không gỡ, không đặt lại tên được', async () => {
+    const api = fake();
+    api.user.mockResolvedValueOnce(full as never);
+    view(api, ['support']);
+    await open();
+    expect((await screen.findByText('Ảnh đại diện')).nextElementSibling!.textContent).toBe('Có');
+    for (const name of ['Xem ảnh', 'Nhắc đổi ảnh', 'Nhắc đổi tên']) expect(screen.queryByRole('button', { name })).toBeNull();
+  });
+
+  it('nhắc đổi tên: chọn lý do rồi gửi, hiện trạng thái người học đã xem hay đã đổi', async () => {
+    const api = fake();
+    const at = '2026-12-29T01:00:00.000Z';
+    api.user.mockResolvedValueOnce({ ...full, profileNotices: [{ target: 'avatar', kind: 'change', reason: 'other', createdAt: at, seenAt: at, doneAt: at }] } as never);
+    api.sendProfileNotice.mockResolvedValueOnce({ ...full, profileNotices: [{ target: 'name', kind: 'change', reason: 'impersonation', createdAt: at, seenAt: null, doneAt: null }] });
+    view(api);
+    await open();
+    expect((await screen.findByText('Lời nhắc về ảnh')).nextElementSibling!.textContent).toContain('Người học đã đổi.');
+    await click('Nhắc đổi tên');
+    fireEvent.change(screen.getByLabelText('Lý do, người học sẽ thấy'), { target: { value: 'impersonation' } });
+    await click('Gửi lời nhắc');
+    expect(await screen.findByText('Đã gửi lời nhắc.')).toBeTruthy();
+    expect(api.sendProfileNotice).toHaveBeenCalledWith(ID, 'name', 'impersonation');
+    expect((await screen.findByText('Lời nhắc về tên')).nextElementSibling!.textContent).toContain('Mạo danh người khác. Người học chưa xem.');
   });
 });

@@ -3,6 +3,7 @@
  * - Không có sự kiện nào trong STALL_MS => hủy, báo 'timeout' (timeout của api-client chỉ áp tới lúc nhận header).
  * - Luồng kết thúc mà không có 'done' => lỗi (không coi câu trả lời dở dang là hoàn chỉnh).
  */
+import type { RequestTokenProvider } from '@vietlearning/api-client';
 import type { ChatEvent, ChatHistoryItem, UiAction } from '@vietlearning/contracts/api';
 import { t } from '../i18n';
 
@@ -51,7 +52,7 @@ export function quotaMessage(resetAt: string): string {
   return t('quotaOut', { time });
 }
 
-export async function sendTurn({ interactive, ...req }: TurnRequest, onEvent: (e: ChatEvent) => void, signal: AbortSignal): Promise<DoneEvent> {
+export async function sendTurn({ interactive, ...req }: TurnRequest, onEvent: (e: ChatEvent) => void, signal: AbortSignal, getToken?: RequestTokenProvider): Promise<DoneEvent> {
   const [{ streamEvents, GatewayRequestError, describeGatewayError }, { ChatEventSchema, AgentUIBlockType }] = await Promise.all([
     import('@vietlearning/api-client'),
     import('@vietlearning/contracts/api/chat')
@@ -60,6 +61,7 @@ export async function sendTurn({ interactive, ...req }: TurnRequest, onEvent: (e
   const local = new AbortController();
   const onOuterAbort = () => local.abort();
   signal.addEventListener('abort', onOuterAbort, { once: true });
+  if (signal.aborted) local.abort();
   let stalled = false;
   let watchdog = setTimeout(() => ((stalled = true), local.abort()), STALL_MS);
   const kick = () => {
@@ -83,7 +85,8 @@ export async function sendTurn({ interactive, ...req }: TurnRequest, onEvent: (e
         if (e.type === 'done') done = e;
         onEvent(e);
       },
-      local.signal
+      local.signal,
+      getToken
     );
   } catch (err) {
     if (err instanceof TurnError) throw err;
@@ -102,10 +105,4 @@ export async function sendTurn({ interactive, ...req }: TurnRequest, onEvent: (e
   }
   if (!done) throw new TurnError('incomplete', t('errIncomplete'));
   return done;
-}
-
-/** Viết lại bản tóm tắt cuộc trò chuyện. Lỗi ném lên để nơi gọi giữ tóm tắt cũ (không chặn lượt người dùng). */
-export async function summarizeConversation(req: { sessionId: string; previousSummary?: string; history: ChatHistoryItem[]; explanationLanguage: 'vi' | 'en' }, signal?: AbortSignal): Promise<string> {
-  const { summarizeChat } = await import('@vietlearning/api-client');
-  return (await summarizeChat(req, signal)).summary;
 }

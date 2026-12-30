@@ -101,10 +101,10 @@ test('Hai người cùng đặt một handle đồng thời: đúng một ngư�
 test('Cài đặt riêng tư: đọc mặc định, đổi từng phần, trường lạ → 400, chưa có tên → 409', async () => {
   const u = await member(ctx, 'Rieng');
   const g = await ctx.call(u, 'GET', '/v1/chat/settings');
-  assert.deepEqual(g.json().settings, { discoverable: true, showOnline: true, showReadReceipts: true, showPushPreview: false });
+  assert.deepEqual(g.json().settings, { discoverable: true, suggestible: true, showOnline: true, showReadReceipts: true, showPushPreview: false });
   const r = await ctx.call(u, 'PUT', '/v1/chat/settings', { discoverable: false, showPushPreview: true });
   assert.equal(r.statusCode, 200);
-  assert.deepEqual(r.json(), { discoverable: false, showOnline: true, showReadReceipts: true, showPushPreview: true });
+  assert.deepEqual(r.json(), { discoverable: false, suggestible: true, showOnline: true, showReadReceipts: true, showPushPreview: true });
   assert.equal((await ctx.call(u, 'PUT', '/v1/chat/settings', { discoverable: 'x' })).statusCode, 400);
   assert.equal((await ctx.call(u, 'PUT', '/v1/chat/settings', { hack: true })).statusCode, 400);
   const [row] = await (await ctx.db()).select().from(schema.socialProfiles).where(eq(schema.socialProfiles.userId, u.userId));

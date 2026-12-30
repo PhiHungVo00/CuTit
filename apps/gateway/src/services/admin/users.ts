@@ -4,6 +4,8 @@ import type { z } from 'zod';
 import { schema, type Db } from '../../db/client.js';
 import { encodeCursor } from '../../lib/cursor.js';
 import { respond } from '../../lib/validate.js';
+import { adminProfileNotices } from '../account/profileNotices.js';
+import { USERNAME_RESERVE_MS } from '../auth/lifecycle.js';
 import { getActiveRestriction } from '../chat/restrictions.js';
 import type { Tx } from './audit.js';
 
@@ -113,10 +115,17 @@ export async function loadUserDetail(db: Db | Tx, id: string, now: Date): Promis
     .from(identities)
     .where(eq(identities.userId, id))
     .orderBy(identities.createdAt);
-  const [live] = await db
-    .select({ n: count() })
+  const liveSession = and(eq(refreshTokens.userId, id), isNull(refreshTokens.revokedAt), gt(refreshTokens.expiresAt, now));
+  const [live] = await db.select({ n: count() }).from(refreshTokens).where(liveSession);
+  // Token xoay vòng mỗi lần làm mới nên created_at của token còn sống là lần dùng gần nhất của phiên
+  const lastUsedAt = sql<string>`max(${refreshTokens.createdAt})`;
+  const apps = await db
+    .select({ channel: refreshTokens.appChannel, build: refreshTokens.appBuild, lastUsedAt })
     .from(refreshTokens)
-    .where(and(eq(refreshTokens.userId, id), isNull(refreshTokens.revokedAt), gt(refreshTokens.expiresAt, now)));
+    .where(liveSession)
+    .groupBy(refreshTokens.appChannel, refreshTokens.appBuild)
+    .orderBy(desc(lastUsedAt))
+    .limit(8);
   const [xp] = await db.select({ n: sql<string>`coalesce(sum(${schema.xpEvents.amount}), 0)` }).from(schema.xpEvents).where(eq(schema.xpEvents.userId, id));
   const [lessons] = await db.select({ n: count() }).from(schema.lessonProgress).where(and(eq(schema.lessonProgress.userId, id), eq(schema.lessonProgress.status, 'completed')));
   const [days] = await db.select({ n: count() }).from(schema.dailyActivity).where(eq(schema.dailyActivity.userId, id));
@@ -144,7 +153,9 @@ export async function loadUserDetail(db: Db | Tx, id: string, now: Date): Promis
           reason: restriction.reason,
           createdAt: restriction.createdAt.toISOString()
         }
-      : null
+      : null,
+    apps: apps.map((a) => ({ channel: a.channel ?? ('unknown' as const), build: a.build, lastUsedAt: new Date(a.lastUsedAt).toISOString() })),
+    profileNotices: await adminProfileNotices(db, id)
   });
 }
 
@@ -164,5 +175,42 @@ export async function unlockUser(tx: Tx, id: string): Promise<LockChange> {
   if (!u) return 'not_found';
   if (!u.lockedAt) return 'unchanged';
   await tx.update(users).set({ lockedAt: null, lockedReason: null, lockedBy: null }).where(eq(users.id, id));
+  return 'changed';
+}
+
+/** Tên thay thế khi chủ app gỡ tên hiển thị không phù hợp: tên bạn bè nếu có. Người học đặt lại được ở Hồ sơ. */
+export async function resetDisplayName(tx: Tx, id: string, now: Date): Promise<LockChange> {
+  const [p] = await tx
+    .select({ displayName: socialProfiles.displayName, handle: socialProfiles.handle })
+    .from(socialProfiles)
+    .where(eq(socialProfiles.userId, id))
+    .for('update');
+  if (!p) return 'not_found';
+  const next = p.handle ?? 'Người học';
+  if (p.displayName === next) return 'unchanged';
+  await tx.update(socialProfiles).set({ displayName: next, updatedAt: now }).where(eq(socialProfiles.userId, id));
+  return 'changed';
+}
+
+/** Bỏ tên bạn bè, giữ chỗ tên cũ trong 30 ngày (reserved_usernames) và xóa thời điểm đổi để người học đặt tên mới ngay. */
+export async function resetHandle(tx: Tx, id: string, now: Date): Promise<LockChange> {
+  const [p] = await tx
+    .select({ handle: socialProfiles.handle })
+    .from(socialProfiles)
+    .where(eq(socialProfiles.userId, id))
+    .for('update');
+  if (!p?.handle) return 'unchanged';
+  await tx
+    .update(socialProfiles)
+    .set({ handle: null, handleChangedAt: null, updatedAt: now })
+    .where(eq(socialProfiles.userId, id));
+  const until = new Date(now.getTime() + USERNAME_RESERVE_MS);
+  await tx
+    .insert(schema.reservedUsernames)
+    .values({ username: p.handle.toLowerCase(), until })
+    .onConflictDoUpdate({
+      target: schema.reservedUsernames.username,
+      set: { until: sql`greatest(${schema.reservedUsernames.until}, ${until.toISOString()}::timestamptz)` }
+    });
   return 'changed';
 }

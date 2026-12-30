@@ -2,19 +2,11 @@ import 'fake-indexeddb/auto';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as state from '../dist/index.js';
-import {
-  MAX_CONVERSATIONS,
-  AI_PROVIDERS_VERSION,
-  listConversations,
-  createConversation,
-  appendMessage,
-  promoteFailedUser,
-  recentMessages,
-  renameConversation,
-  setSummary,
-  deleteConversation,
-  deleteAll
-} from '../dist/chatHistory/index.js';
+import { MAX_CONVERSATIONS, AI_PROVIDERS_VERSION, forOwner } from '../dist/chatHistory/index.js';
+const {
+  listConversations, createConversation, appendMessage, promoteFailedUser,
+  recentMessages, renameConversation, setSummary, deleteConversation, deleteAll
+} = forOwner('qa-history-default', () => true);
 
 const msg = (conversationId, text, role = 'user') => ({ conversationId, role, kind: 'text', text, status: 'sent' });
 
@@ -128,4 +120,34 @@ test('danh sách: cuộc mới cập nhật nhất trước', async () => {
   await new Promise((r) => setTimeout(r, 5));
   await appendMessage(msg(a.id, 'mới'));
   assert.deepEqual((await listConversations()).map((c) => c.id), [a.id, b.id]);
+});
+
+
+test('owner-specific DB retains known A and B independently; unknown old DB remains untouched',async()=>{
+  const request=indexedDB.open('becutit.chat',1);
+  request.onupgradeneeded=()=>{request.result.createObjectStore('conversations',{keyPath:'id'}).createIndex('byUpdated','updatedAt');request.result.createObjectStore('messages',{keyPath:'id'}).createIndex('byConv',['conversationId','id']);};
+  const legacy=await new Promise((resolve,reject)=>{request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);});
+  const tx=legacy.transaction(['conversations','messages'],'readwrite');
+  const old={id:'legacy-unknown',title:'opaque old text',summary:'opaque old summary',updatedAt:'2026-12-28T00:00:00.000Z',createdAt:'2026-12-28T00:00:00.000Z',userTurnsSinceSummary:1};
+  tx.objectStore('conversations').put(old);
+  tx.objectStore('messages').put({id:'old-message',conversationId:old.id,text:'opaque old message',kind:'text',role:'user',at:old.createdAt,status:'sent'});
+  await new Promise((resolve,reject)=>{tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);});
+  let current='A';const abortA=new AbortController();
+  const a=forOwner('qa-owner-A',()=>current==='A',abortA.signal);
+  const c=await a.createConversation({});await a.appendMessage(msg(c.id,'A known text'));await a.setSummary(c.id,'A known summary');
+  current='B';abortA.abort();
+  await assert.rejects(a.listConversations(),/chat_owner_changed/);
+  await assert.rejects(a.setSummary(c.id,'stale A summary'),/chat_owner_changed/);
+  const b=forOwner('qa-owner-B',()=>current==='B');
+  assert.deepEqual(await b.listConversations(),[]);assert.deepEqual(await b.recentMessages(c.id,10),[]);
+  assert.deepEqual(await b.recentMessages(old.id,10),[]);
+  const bc=await b.createConversation({});await b.appendMessage(msg(bc.id,'B known text'));
+  await b.deleteAll();assert.deepEqual(await b.listConversations(),[]);
+  current='A';
+  const a2=forOwner('qa-owner-A',()=>current==='A');
+  assert.equal((await a2.listConversations())[0].summary,'A known summary');
+  assert.equal((await a2.recentMessages(c.id,10))[0].text,'A known text');
+  const read=legacy.transaction('conversations').objectStore('conversations').get(old.id);
+  assert.deepEqual(await new Promise((resolve,reject)=>{read.onsuccess=()=>resolve(read.result);read.onerror=()=>reject(read.error);}),old);
+  legacy.close();
 });

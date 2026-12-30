@@ -6,6 +6,7 @@ export { AvatarEditor } from './profile/AvatarEditor';
 export { ProfileScreen } from './profile/ProfileScreen';
 export { SettingsIndex, SettingsGroup, PreferencesScreen, type SettingsGroupId } from './settings/SettingsIndex';
 export { FriendsScreen } from './friends/FriendsScreen';
+export { CompeteScreen } from './friends/CompeteScreen';
 export { AuthScreen } from './account/AuthScreen';
 export { SignInInvite } from './account/SignInInvite';
 export { SETTINGS_GROUPS } from './settings/groups';

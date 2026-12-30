@@ -1,0 +1,6 @@
+# 28/12/2026 – RN: giữ mục tiêu học thật và ngày đã dùng đóng băng khi đồng bộ
+
+- Bản sửa riêng nối sau consent `828030ac7c8268445503f9990dbbd9fb4cf29637`. Tái hiện trên dữ liệu tổng hợp: thiết bị chọn 5, 15 hoặc 20 phút nhưng `progress.set` luôn gửi 10; snapshot máy chủ có ngày đã dùng đóng băng và mục tiêu 15 phút không được cập nhật.
+- Gửi đúng giá trị hợp lệ 5/10/15/20 hiện có của thiết bị, áp giá trị máy chủ khi có bản ghi thật. Cùng chủ, giữ lựa chọn local chưa được gửi/nhận và UUID đang chờ; không tạo trùng. Đổi chủ chỉ áp mục tiêu của chủ đích (mặc định nếu server chưa có), không lấy giá trị của chủ trước.
+- Hợp ngày đã dùng đóng băng thật khi cùng chủ, thay bằng ngày máy chủ khi đổi chủ có chủ đích. Bóng giữ cờ ngày thực đã đồng bộ và phần lịch sử cũ; không đánh dấu ngày chỉ có trên máy như đã gửi. Hàng `day.mark` đã có được gửi nguyên UUID; không sinh thêm ngày, XP hoặc lượt học giả, không thêm producer đóng băng mới.
+- 9 hồi quy riêng cho mục tiêu 5/15/20, bản nhập kho cũ không phát sự kiện lặp, snapshot cùng chủ, đổi chủ, thao tác mục tiêu khi pull, day.mark cũ, mục tiêu User chưa được xác nhận. SyncEngine **47/47 đạt**. Full RN với bản phát hành Gateway thật cục bộ **34 bộ, 365/365 đạt; 0 bỏ qua**. TypeScript đạt; Gateway fixture/sync/batch/merge/STT **75/75 đạt**. Không dùng dữ liệu thật của người dùng hay nguồn bên ngoài.
