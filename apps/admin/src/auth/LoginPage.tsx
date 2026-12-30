@@ -13,7 +13,9 @@ type Step = { t: 'creds' } | { t: 'totp'; ticket: string } | { t: 'enroll'; tick
  * Luồng đăng nhập: mật khẩu → (đã có mã 6 số) màn mã 6 số | (lần đầu) màn mã mời → QR → mã dự phòng.
  * Access token do client giữ trong bộ nhớ; ở đây KHÔNG lưu gì xuống trình duyệt.
  */
-export function LoginPage({ client, notice, onDone }: { client: AdminClient; notice?: string; onDone: () => void }) {
+export function LoginPage({ client, notice, onDone, embedded = false, titleId = 'login-h' }: {
+  client: AdminClient; notice?: string; onDone: () => void; embedded?: boolean; titleId?: string;
+}) {
   const { t } = useI18n();
   const [step, setStep] = useState<Step>({ t: 'creds' });
   const [error, setError] = useState<string | null>(null);
@@ -22,18 +24,12 @@ export function LoginPage({ client, notice, onDone }: { client: AdminClient; not
   const [password, setPassword] = useState('');
 
   if (step.t === 'totp') {
-    return (
-      <AccessFrame step={1}>
-        <TotpPage client={client} ticket={step.ticket} onDone={onDone} onRestart={(msg) => (setError(msg), setStep({ t: 'creds' }))} />
-      </AccessFrame>
-    );
+    const content = <TotpPage client={client} ticket={step.ticket} onDone={onDone} onRestart={(msg) => (setError(msg), setStep({ t: 'creds' }))} />;
+    return embedded ? content : <AccessFrame step={1}>{content}</AccessFrame>;
   }
   if (step.t === 'enroll') {
-    return (
-      <AccessFrame step={2}>
-        <EnrollPage client={client} ticket={step.ticket} onDone={onDone} onRestart={(msg) => (setError(msg), setStep({ t: 'creds' }))} />
-      </AccessFrame>
-    );
+    const content = <EnrollPage client={client} ticket={step.ticket} onDone={onDone} onRestart={(msg) => (setError(msg), setStep({ t: 'creds' }))} />;
+    return embedded ? content : <AccessFrame step={2}>{content}</AccessFrame>;
   }
 
   async function submit(e: FormEvent) {
@@ -51,10 +47,9 @@ export function LoginPage({ client, notice, onDone }: { client: AdminClient; not
     }
   }
 
-  return (
-    <AccessFrame step={0}>
-    <section className="ops-access-card" aria-labelledby="login-h">
-      <h2 id="login-h">{t('loginTitle')}</h2>
+  const card = (
+    <section className="ops-access-card" aria-labelledby={titleId}>
+      <h2 id={titleId}>{t('loginTitle')}</h2>
       {notice && !error ? <p role="status" className="notice">{notice}</p> : null}
       <form onSubmit={submit} noValidate>
         <label>
@@ -71,6 +66,6 @@ export function LoginPage({ client, notice, onDone }: { client: AdminClient; not
         </Button>
       </form>
     </section>
-    </AccessFrame>
   );
+  return embedded ? card : <AccessFrame step={0}>{card}</AccessFrame>;
 }

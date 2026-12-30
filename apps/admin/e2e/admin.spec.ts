@@ -482,7 +482,7 @@ test('luồng đầy đủ: đăng ký mã 6 số lần đầu → hàng chờ �
   await page.getByRole('button', { name: 'Đăng nhập' }).click();
   await expect(page.getByRole('heading', { name: 'Góp ý chờ xử lý' })).toBeVisible();
 
-  // Task 8: soạn và gửi duyệt qua API thật, rồi kiểm quy tắc không tự duyệt của Gateway.
+  // Task 8: soạn và gửi duyệt qua API thật, rồi chủ app tự duyệt bài của mình.
   await page.getByRole('button', { name: 'Kho nội dung', exact: true }).click();
   await page.getByRole('combobox', { name: 'Soạn mục mới' }).selectOption('word');
   await page.getByLabel('Tiếng Việt', { exact: true }).fill('cải thìa thử nghiệm');
@@ -490,7 +490,7 @@ test('luồng đầy đủ: đăng ký mã 6 số lần đầu → hàng chờ �
   await page.getByRole('button', { name: 'Tạo bản nháp' }).click();
   await page.getByRole('button', { name: 'Gửi duyệt', exact: true }).click();
   await page.getByRole('button', { name: 'Duyệt', exact: true }).click();
-  await expect(page.getByRole('alert')).toContainText('Hãy nhờ người khác duyệt mục bạn vừa sửa.');
+  await expect(page.getByText('Đã duyệt.')).toBeVisible();
 
   expect(violations).toEqual([]);
 });
@@ -828,6 +828,7 @@ test('nhập JSON xem trước từng dòng, lưu nháp đã chọn và xuất u
 
   await page.setViewportSize({ width: 360, height: 800 });
   await checkExportAlignment('Phiên bản nội dung', 'Xuất JSON');
+  await page.getByRole('button', { name: 'Menu', exact: true }).click();
   await page.getByRole('button', { name: 'English', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Saved 3 items as drafts' })).toBeVisible();
   await checkExportAlignment('Content version', 'Export JSON');
@@ -835,6 +836,7 @@ test('nhập JSON xem trước từng dòng, lưu nháp đã chọn và xuất u
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
   await page.getByRole('button', { name: 'Tiếng Việt', exact: true }).click();
   await page.getByRole('button', { name: 'Đi tới Kho nội dung', exact: true }).click();
+  await page.getByRole('button', { name: 'Menu', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Kho nội dung', exact: true })).toHaveAttribute('aria-current', 'page');
   await page.setViewportSize({ width: 1120, height: 780 });
   await page.getByLabel('Tìm nội dung').fill('cà tím');

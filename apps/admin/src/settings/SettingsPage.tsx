@@ -17,6 +17,7 @@ import {
 import { useI18n, type T } from '../i18n.js';
 import { CaseDialog, OpsGlyph } from '../ops.js';
 import { errorText } from '../session.js';
+import { useUnsavedFlag } from '../unsaved.js';
 
 type I18nKey = Parameters<T>[0];
 
@@ -481,6 +482,7 @@ export function SettingsPage({ client }: { client: AdminClient }) {
   }, [data, features, limits, appDraft, maintenanceDraft, limitErrors, appErrors, maintenanceError, t, fmt, lang]);
 
   const hasChanges = changes.length > 0;
+  useUnsavedFlag(hasChanges, 'settings');
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
