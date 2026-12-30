@@ -1,7 +1,18 @@
 #import <AVFoundation/AVFoundation.h>
 #import <React/RCTBridgeModule.h>
+#import <React/RCTEventEmitter.h>
 #import <React/RCTInvalidating.h>
 #import <math.h>
+
+static const NSTimeInterval kCuTitMeterIntervalSec = 0.04;
+static const NSTimeInterval kCuTitLevelTimerSec = 0.06;
+static const double kCuTitLevelIntervalMs = 60.0;
+
+static double CuTitDbToRms(double rawDb) {
+  if (!isfinite(rawDb) || rawDb <= -90.0) return 0.0;
+  double db = MIN(0.0, rawDb);
+  return pow(10.0, db / 20.0);
+}
 
 // Local amplitude endpoint only. No transcription, score or network access.
 // Mirrors the Android thresholds; AVAudioRecorder metering supplies levels.
@@ -56,7 +67,7 @@ static NSString *CuTitSpeechUpdate(CuTitSpeechEnd *state, double rawDb, double d
   return nil;
 }
 
-@interface CuTitRecord : NSObject <RCTBridgeModule, RCTInvalidating, AVAudioRecorderDelegate>
+@interface CuTitRecord : RCTEventEmitter <RCTBridgeModule, RCTInvalidating, AVAudioRecorderDelegate>
 @end
 
 @implementation CuTitRecord {
@@ -69,13 +80,34 @@ static NSString *CuTitSpeechUpdate(CuTitSpeechEnd *state, double rawDb, double d
   NSTimer *_speechTimer;
   NSString *_endpointReason;
   double _lastMeterMs;
+  double _lastLevelEmitMs;
+  BOOL _observing;
+  BOOL _invalidated;
   BOOL _speechInvalidated;
   NSMutableSet<NSString *> *_completedSpeechPaths;
 }
 
 RCT_EXPORT_MODULE()
 
++ (BOOL)requiresMainQueueSetup { return YES; }
 - (dispatch_queue_t)methodQueue { return dispatch_get_main_queue(); }
+
+- (NSArray<NSString *> *)supportedEvents {
+  return @[@"pcmRecordLevel"];
+}
+
+- (void)startObserving {
+  _observing = YES;
+}
+
+- (void)stopObserving {
+  _observing = NO;
+}
+
+- (void)emitLevel:(double)rawDb {
+  if (!_observing || _invalidated) return;
+  [self sendEventWithName:@"pcmRecordLevel" body:@{@"rms": @(CuTitDbToRms(rawDb))}];
+}
 
 - (void)finish:(NSDictionary *)result error:(NSString *)error {
   RCTPromiseResolveBlock resolve = _resolve;
@@ -86,6 +118,7 @@ RCT_EXPORT_MODULE()
   _speechEndpoint = NO;
   _endpointReason = nil;
   _lastMeterMs = 0.0;
+  _lastLevelEmitMs = -kCuTitLevelIntervalMs;
   _recorder.delegate = nil;
   _recorder = nil;
   _recordId = nil;
@@ -126,12 +159,13 @@ RCT_EXPORT_METHOD(startWithSpeechEnd:(NSString *)recordId onStarted:(RCTResponse
   _speechState = CuTitNewSpeechEnd();
   _endpointReason = nil;
   _lastMeterMs = 0.0;
+  _lastLevelEmitMs = -kCuTitLevelIntervalMs;
   _resolve = resolve;
   _reject = reject;
   AVAudioSession *audio = [AVAudioSession sharedInstance];
   [audio requestRecordPermission:^(BOOL granted) {
     dispatch_async(dispatch_get_main_queue(), ^{
-      if (![self->_recordId isEqualToString:recordId]) return;
+      if (self->_invalidated || ![self->_recordId isEqualToString:recordId]) return;
       if (!granted) {
         [self finish:nil error:@"E_RECORD_PERMISSION"];
         return;
@@ -152,35 +186,45 @@ RCT_EXPORT_METHOD(startWithSpeechEnd:(NSString *)recordId onStarted:(RCTResponse
         AVLinearPCMIsBigEndianKey: @NO, AVLinearPCMIsFloatKey: @NO
       } error:&error];
       self->_recorder.delegate = self;
-      self->_recorder.meteringEnabled = speechEnd;
+      self->_recorder.meteringEnabled = YES;
       if (![self->_recorder recordForDuration:(speechEnd ? 8.0 : 60.0)]) {
         [self finish:nil error:@"E_RECORD_FAILED"];
         return;
       }
-      if (speechEnd) {
-        __weak CuTitRecord *weakSelf = self;
-        self->_speechTimer = [NSTimer scheduledTimerWithTimeInterval:0.04 repeats:YES block:^(NSTimer *timer) {
-          CuTitRecord *strongSelf = weakSelf;
-          if (!strongSelf || ![strongSelf->_recordId isEqualToString:recordId] ||
-              !strongSelf->_recorder.isRecording || strongSelf->_endpointReason) {
-            [timer invalidate];
-            return;
-          }
-          double nowMs = strongSelf->_recorder.currentTime * 1000.0;
-          double deltaMs = nowMs - strongSelf->_lastMeterMs;
-          strongSelf->_lastMeterMs = nowMs;
-          if (deltaMs <= 0.0) return;
-          [strongSelf->_recorder updateMeters];
+      NSTimeInterval meterInterval = speechEnd ? kCuTitMeterIntervalSec : kCuTitLevelTimerSec;
+      __weak CuTitRecord *weakSelf = self;
+      self->_speechTimer = [NSTimer scheduledTimerWithTimeInterval:meterInterval repeats:YES block:^(NSTimer *timer) {
+        CuTitRecord *strongSelf = weakSelf;
+        if (!strongSelf || strongSelf->_invalidated || ![strongSelf->_recordId isEqualToString:recordId] ||
+            !strongSelf->_recorder.isRecording || strongSelf->_endpointReason) {
+          [timer invalidate];
+          return;
+        }
+        double nowMs = strongSelf->_recorder.currentTime * 1000.0;
+        double deltaMs = nowMs - strongSelf->_lastMeterMs;
+        strongSelf->_lastMeterMs = nowMs;
+        if (deltaMs <= 0.0) return;
+        BOOL needLevel = strongSelf->_observing && !strongSelf->_invalidated &&
+            (nowMs - strongSelf->_lastLevelEmitMs >= kCuTitLevelIntervalMs);
+        if (!speechEnd && !needLevel) return;
+        [strongSelf->_recorder updateMeters];
+        double rawDb = [strongSelf->_recorder averagePowerForChannel:0];
+        if (needLevel) {
+          strongSelf->_lastLevelEmitMs = nowMs;
+          [strongSelf emitLevel:rawDb];
+        }
+        if (speechEnd) {
           // Do not claim acoustic evidence from a long interval with no meter sample.
           NSString *reason = nowMs >= 8000.0 ? CuTitSpeechLimit(&strongSelf->_speechState) :
-            CuTitSpeechUpdate(&strongSelf->_speechState, [strongSelf->_recorder averagePowerForChannel:0], MIN(deltaMs, 100.0));
+            CuTitSpeechUpdate(&strongSelf->_speechState, rawDb, MIN(deltaMs, 100.0));
           if (reason) {
             strongSelf->_endpointReason = reason;
             [timer invalidate];
+            strongSelf->_speechTimer = nil;
             [strongSelf->_recorder stop];
           }
-        }];
-      }
+        }
+      }];
       started(@[]);
     });
   }];
@@ -191,6 +235,7 @@ RCT_EXPORT_METHOD(stop:(NSString *)recordId) {
   if (_recorder) {
     if (_speechEndpoint && !_endpointReason) _endpointReason = @"manual";
     [_speechTimer invalidate];
+    _speechTimer = nil;
     [_recorder stop];
   } else [self finish:nil error:@"E_RECORD_EMPTY"];
 }
@@ -248,11 +293,12 @@ RCT_EXPORT_METHOD(discard:(NSString *)path) {
   // Invalidation may precede a late JS discard. Delete only WAVs made for
   // this opt-in session/module; existing generic recorder behavior is unchanged.
   void (^clean)(void) = ^{
+    self->_invalidated = YES;
     self->_speechInvalidated = YES;
+    [self->_speechTimer invalidate];
+    self->_speechTimer = nil;
     if (self->_speechEndpoint && self->_recordId) {
       NSURL *url = self->_recorder.url;
-      [self->_speechTimer invalidate];
-      self->_speechTimer = nil;
       self->_recorder.delegate = nil;
       [self->_recorder stop];
       self->_recorder = nil;
@@ -272,6 +318,7 @@ RCT_EXPORT_METHOD(discard:(NSString *)path) {
   };
   if ([NSThread isMainThread]) clean();
   else dispatch_async(dispatch_get_main_queue(), clean);
+  [super invalidate];
 }
 
 RCT_EXPORT_METHOD(samples:(NSString *)path resolve:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject) {
