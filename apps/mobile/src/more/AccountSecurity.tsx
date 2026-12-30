@@ -3,7 +3,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { EmailSchema, OtpCodeSchema, PasswordSchema } from '@vietlearning/contracts/api';
 import { session, authErrorMessage } from '../auth/session';
 import { AuthPasswordField } from '../auth-ui/AuthParts';
-import { BackupCode } from '../auth-ui/ForgotPasswordForm';
+import { BackupCode, PasswordStrength } from '../auth-ui/ForgotPasswordForm';
 import { accountMessages } from '../i18n/account';
 import { useUiLanguage } from '../i18n';
 import { theme } from '../theme';
@@ -11,10 +11,17 @@ import { PrimaryButton, QuietButton, SettingPaper, WebField } from './WebControl
 
 type Mode = 'email' | 'password' | 'backup';
 
-export function AccountSecurity({ hasPassword }: { hasPassword: boolean }) {
+export function AccountSecurity({
+  hasPassword,
+  open,
+}: {
+  hasPassword: boolean;
+  open?: (route: string) => void;
+}) {
   const t = accountMessages.useT();
   const lang = useUiLanguage();
   const [identities, setIdentities] = useState<Awaited<ReturnType<typeof session.identities>>>();
+  const [locked, setLocked] = useState(false);
   const [mode, setMode] = useState<Mode>();
   const [current, setCurrent] = useState('');
   const [next, setNext] = useState('');
@@ -45,7 +52,12 @@ export function AccountSecurity({ hasPassword }: { hasPassword: boolean }) {
         if (active) setIdentities(value);
       })
       .catch(error => {
-        if (active) setNotice(authErrorMessage(error));
+        if (!active) return;
+        if ((error as { code?: string } | null)?.code === 'account_locked') {
+          setLocked(true);
+        } else {
+          setNotice(authErrorMessage(error));
+        }
       });
     return () => {
       active = false;
@@ -75,10 +87,28 @@ export function AccountSecurity({ hasPassword }: { hasPassword: boolean }) {
     }
   };
 
+  if (locked) {
+    return (
+      <SettingPaper>
+        <Text accessibilityLiveRegion="polite" style={styles.notice}>
+          {t('errLocked')}
+        </Text>
+        {open ? (
+          <QuietButton
+            testID="account-locked-open"
+            fullWidth
+            label={t('lockedOpen')}
+            onPress={() => open('/tai-khoan-bi-khoa')}
+          />
+        ) : null}
+      </SettingPaper>
+    );
+  }
+
   if (backup) {
     return (
       <SettingPaper>
-        <BackupCode code={backup} onContinue={() => setBackup(undefined)} />
+        <BackupCode code={backup} fresh onContinue={() => setBackup(undefined)} />
       </SettingPaper>
     );
   }
@@ -124,10 +154,12 @@ export function AccountSecurity({ hasPassword }: { hasPassword: boolean }) {
               <AuthPasswordField
                 label={t('newPassword')}
                 value={next}
+                hint={t('passwordHint')}
                 onChangeText={setNext}
                 autoComplete="new-password"
                 editable={!busy}
               />
+              {next.length > 0 ? <PasswordStrength password={next} /> : null}
               <PrimaryButton
                 fullWidth
                 label={t('changeSubmit')}
@@ -200,7 +232,7 @@ export function AccountSecurity({ hasPassword }: { hasPassword: boolean }) {
                 />
                 <PrimaryButton
                   fullWidth
-                  label={t('sendCode')}
+                  label={t('emailSend')}
                   disabled={busy || !current || !EmailSchema.safeParse(email).success}
                   onPress={() =>
                     void run(async () => {
