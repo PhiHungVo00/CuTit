@@ -216,6 +216,19 @@
 .content-preview .teach-pic { display: block; max-height: 192px; margin: 8px auto; object-fit: contain; }
 .content-preview .reaction { display: flex; align-items: center; gap: 12px; padding: 8px 0; }
 .content-preview .reaction div { display: grid; }
+/* Preview embeds shared learner exercises, but the admin build does not scan their Tailwind classes.
+ * Size the contour in CSS (independent of the Canvas backing store) so ResizeObserver's DPR
+ * redraw cannot grow the modal. Keep these controls scoped to the authoring preview. */
+.content-preview figure { min-width: 0; margin: 0; }
+.content-preview canvas.h-44 { display: block; width: 100%; max-width: 100%; height: 176px; border-radius: 12px; background: var(--ct-sunken); }
+.content-preview .flex.flex-wrap.gap-2 { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+.content-preview button.min-h-12, .content-preview button.cta {
+  min-height: 48px; min-width: 48px; max-width: 100%; padding: 8px 12px; border: 1px solid var(--ct-line-strong);
+  border-radius: 12px; background: var(--ct-surface-2); color: var(--ct-ink); font-weight: 700; cursor: pointer;
+  display: inline-flex; justify-content: center; align-items: center; gap: 8px; white-space: normal; overflow-wrap: anywhere;
+}
+.content-preview button.cta { background: var(--ct-accent); color: var(--ct-accent-ink); border-color: var(--ct-accent); margin-top: 8px; }
+.content-preview button:is(.min-h-12, .cta):disabled { opacity: .55; cursor: default; }
 .content-return { display: none; }
 @media (max-width: 850px) {
   .content-layout { grid-template-columns: 1fr; }
