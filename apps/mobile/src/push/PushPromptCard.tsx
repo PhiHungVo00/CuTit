@@ -1,4 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useUiLanguage } from '../i18n';
 import { PrimaryButton, QuietButton, SettingPaper } from '../more/WebControls';
@@ -13,6 +14,8 @@ import {
   subscribePushBanner,
 } from './pushWiring';
 
+const LATER_KEY = 'becutit.pushPrompt.later';
+
 function PushConsentCard({
   control,
   kind,
@@ -26,14 +29,31 @@ function PushConsentCard({
   const state = useSyncExternalStore(control.subscribe, control.state);
   const configured = useSyncExternalStore(control.subscribe, control.configured);
   const on = control.active();
-  const [dismissed, setDismissed] = useState(false);
+  const [expanded, setExpanded] = useState(true);
+
+  const isSocial = kind === 'social';
+  useEffect(() => {
+    if (!isSocial || revokeOnly) return;
+    let active = true;
+    void AsyncStorage.getItem(LATER_KEY)
+      .then(raw => {
+        if (active && raw === '1') setExpanded(false);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [isSocial, revokeOnly]);
 
   // Tự ẩn hoàn toàn khi bản build không có google-services.json (không làm phiền, không sập).
   if (!configured && !on && state !== 'pending') return null;
   if (revokeOnly && !on && state !== 'pending') return null;
-  if (dismissed && !on && state !== 'connecting' && state !== 'pending') return null;
 
-  const isSocial = kind === 'social';
+  const compact = isSocial && !expanded && !on && state !== 'connecting' && state !== 'pending';
+  const collapse = () => {
+    setExpanded(false);
+    void AsyncStorage.setItem(LATER_KEY, '1').catch(() => undefined);
+  };
   const title = isSocial
     ? lang === 'en' ? 'Messages and calls' : 'Tin nhắn và cuộc gọi'
     : lang === 'en' ? 'Updates from Bé Cu Tít' : 'Tin tức từ Bé Cu Tít';
@@ -79,59 +99,82 @@ function PushConsentCard({
   const cancelLabel = lang === 'en' ? 'Cancel' : 'Hủy';
   const retryLabel = lang === 'en' ? 'Try again' : 'Thử lại';
   const laterLabel = lang === 'en' ? 'Not now' : 'Để sau';
+  const optionsLabel = lang === 'en' ? 'Options' : 'Tùy chọn';
   const settingsLabel = lang === 'en' ? 'Open Settings' : 'Mở Cài đặt';
 
   return (
     <SettingPaper>
-      <Text style={styles.title}>{title}</Text>
-      <Text accessibilityLiveRegion="polite" style={styles.body}>
-        {statusText[state]}
-      </Text>
-      <View style={styles.actions}>
-        {on || state === 'connecting' ? (
+      <View style={styles.headerRow}>
+        <Text style={styles.title}>{title}</Text>
+        {compact ? (
           <QuietButton
-            testID={`push-${kind}-disable`}
-            label={state === 'connecting' ? cancelLabel : disableLabel}
-            onPress={() => void control.disable()}
+            testID={`push-${kind}-options`}
+            label={optionsLabel}
+            onPress={() => setExpanded(true)}
           />
-        ) : state === 'pending' ? (
-          <QuietButton
-            testID={`push-${kind}-retry`}
-            label={retryLabel}
-            onPress={() => void control.refresh()}
-          />
-        ) : (
-          <>
-            {state === 'denied' ? (
-              <PrimaryButton
-                testID={`push-${kind}-settings`}
-                label={settingsLabel}
-                onPress={() => void nativePush.openAppSettings()}
+        ) : null}
+      </View>
+      {!compact ? (
+        <>
+          <Text accessibilityLiveRegion="polite" style={styles.body}>
+            {statusText[state]}
+          </Text>
+          <View style={styles.actions}>
+            {on || state === 'connecting' ? (
+              <QuietButton
+                testID={`push-${kind}-disable`}
+                label={state === 'connecting' ? cancelLabel : disableLabel}
+                onPress={() => {
+                  if (isSocial) collapse();
+                  void control.disable();
+                }}
               />
-            ) : null}
-            {state === 'off' ? (
-              <PrimaryButton
-                testID={`push-${kind}-enable`}
-                label={enableLabel}
-                onPress={() => void control.enable()}
+            ) : state === 'pending' ? (
+              <QuietButton
+                testID={`push-${kind}-retry`}
+                label={retryLabel}
+                onPress={() => void control.refresh()}
               />
             ) : (
-              <QuietButton
-                testID={`push-${kind}-enable`}
-                label={state === 'unavailable' ? retryLabel : enableLabel}
-                onPress={() => void control.enable()}
-              />
+              <>
+                {state === 'denied' ? (
+                  <PrimaryButton
+                    testID={`push-${kind}-settings`}
+                    label={settingsLabel}
+                    onPress={() => void nativePush.openAppSettings()}
+                  />
+                ) : null}
+                {state === 'off' ? (
+                  <PrimaryButton
+                    testID={`push-${kind}-enable`}
+                    label={enableLabel}
+                    onPress={() => {
+                      setExpanded(true);
+                      void control.enable();
+                    }}
+                  />
+                ) : (
+                  <QuietButton
+                    testID={`push-${kind}-enable`}
+                    label={state === 'unavailable' ? retryLabel : enableLabel}
+                    onPress={() => {
+                      setExpanded(true);
+                      void control.enable();
+                    }}
+                  />
+                )}
+                {isSocial ? (
+                  <QuietButton
+                    testID="push-social-later"
+                    label={laterLabel}
+                    onPress={collapse}
+                  />
+                ) : null}
+              </>
             )}
-            {isSocial ? (
-              <QuietButton
-                testID="push-social-later"
-                label={laterLabel}
-                onPress={() => setDismissed(true)}
-              />
-            ) : null}
-          </>
-        )}
-      </View>
+          </View>
+        </>
+      ) : null}
     </SettingPaper>
   );
 }
@@ -179,6 +222,13 @@ export function PushBanner({
 }
 
 const styles = StyleSheet.create({
+  headerRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
   title: {
     fontFamily: theme.fonts.display,
     fontSize: 17,
