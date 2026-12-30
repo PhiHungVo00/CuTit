@@ -65,7 +65,9 @@ import { setUpdatePath, startUpdates } from './src/update/start';
 import { UpdateLayer } from './src/update/UpdateLayer';
 import { TabBar, type TabId } from './src/shell/TabBar';
 import { TabStudyBar } from './src/shell/TabStudyBar';
-import { TourOverlay, WelcomeSheet } from './src/shell/WelcomeIntro';
+import { HomeTour, PageTour, WelcomeSheet } from './src/shell/WelcomeIntro';
+import { pageTourId, type PageTourId } from './src/shell/pageTourId';
+import { dismissActiveTour } from './src/shell/tourTargets';
 import { socialCallMessages } from './src/i18n/social';
 import { spotlightMessages } from './src/i18n/shell';
 import { useUiLanguage } from './src/i18n';
@@ -153,6 +155,8 @@ function AppContent() {
   const [chatTarget, setChatTarget] = useState<{ scenarioId?: string; conversationId?: string }>({});
   const [subScreen, setSubScreen] = useState<SubScreen | null>(null);
   const [routeStack, setRouteStack] = useState<string[]>([]);
+  const [tourReplay, setTourReplay] = useState<{ id: PageTourId; nonce: number } | null>(null);
+  const replaySeqRef = useRef(0);
 
   const activeRoute = routeStack.length > 0 ? routeStack[routeStack.length - 1] : null;
   const currentRoutePath = activeRoute ?? (activeTab === 'hoc' ? '/' : activeTab === 'luyen-tap' ? '/luyen-tap-chung' : activeTab === 'cu-tit' ? '/hoi-thoai' : activeTab === 'ban-be' ? '/ban-be' : '/ho-so');
@@ -174,25 +178,43 @@ function AppContent() {
     onHome: activeTab === 'hoc' && !activeRoute && !subScreen,
   });
 
+  const activePageTourId = onCallRoute || subScreen !== null ? undefined : pageTourId(currentRoutePath);
+  const tourPaused =
+    photoStudy ||
+    Boolean(incoming.invite) ||
+    Boolean(notice) ||
+    onCallRoute ||
+    subScreen !== null ||
+    currentRoutePath.split('?')[0] === '/dang-nhap' ||
+    currentRoutePath.split('?')[0] === '/bat-dau' ||
+    currentRoutePath.startsWith('/kiem-tra/');
+
   const popRoute = useCallback(() => {
     if (isDeletingAccount()) return;
+    setTourReplay(null);
     setRouteStack(prev => (prev.length > 0 ? prev.slice(0, -1) : prev));
   }, []);
 
   const openRoute = useCallback((route: string) => {
     if (isDeletingAccount()) return;
-    const [rawPath, query] = route.split('?');
+    const [rawPath, rawQuery] = route.split('?');
     const normalized = rawPath.replace(/\/+$/, '') || '/';
     const path = LEGACY_ROUTES[normalized] ?? normalized;
+    const queryParams = rawQuery ? new URLSearchParams(rawQuery) : null;
+    const replayScreen = queryParams?.get('screenTour') === '1';
+    const replayLearner = path === '/' && queryParams?.get('learnerTour') === '1';
+    queryParams?.delete('screenTour');
+    const query = queryParams?.toString() ?? '';
     route = query ? `${path}?${query}` : path;
+    const targetTourId = pageTourId(path);
+    setTourReplay(replayScreen && targetTourId ? { id: targetTourId, nonce: ++replaySeqRef.current } : null);
     const tabTarget = TAB_ROUTES[path];
     if (tabTarget) {
-      if (route === '/?learnerTour=1') replayTour();
+      if (replayLearner) replayTour();
       if (tabTarget === 'cu-tit') {
-        const qp = new URLSearchParams(query ?? '');
         setChatTarget({
-          scenarioId: qp.get('tinh-huong') ?? undefined,
-          conversationId: qp.get('cuoc') ?? undefined,
+          scenarioId: queryParams?.get('tinh-huong') ?? undefined,
+          conversationId: queryParams?.get('cuoc') ?? undefined,
         });
       }
       setRouteStack([]);
@@ -280,6 +302,7 @@ function AppContent() {
   const selectTab = useCallback((tab: TabId) => {
     playSfx('chuyen_tab');
     triggerHaptic(10);
+    setTourReplay(null);
     setActiveTab(tab);
   }, []);
 
@@ -305,10 +328,7 @@ function AppContent() {
       'hardwareBackPress',
       () => {
         if (isDeletingAccount()) return true;
-        if (tour !== undefined) {
-          finishTour();
-          return true;
-        }
+        if (dismissActiveTour()) return true;
         if (routeStack.length > 0) {
           setRouteStack(prev => prev.slice(0, -1));
           return true;
@@ -326,7 +346,7 @@ function AppContent() {
     );
 
     return () => subscription.remove();
-  }, [activeTab, finishTour, subScreen, routeStack.length, tour]);
+  }, [activeTab, subScreen, routeStack.length]);
 
   const renderSubScreen = (current: SubScreen) => {
     switch (current) {
@@ -588,8 +608,9 @@ function AppContent() {
       />
       {welcome && <WelcomeSheet bottomInset={safeAreaInsets.bottom} start={startTour}
         open={path => { leaveWelcome(); openRoute(path); }} />}
-      {tour !== undefined && <TourOverlay step={tour} topInset={safeAreaInsets.top} bottomInset={safeAreaInsets.bottom} change={setTour}
-        finish={finishTour} open={path => { finishTour(); openRoute(path); }} />}
+      {tour !== undefined && <HomeTour step={tour} topInset={safeAreaInsets.top} bottomInset={safeAreaInsets.bottom}
+        paused={tourPaused} onStepChange={setTour}
+        onClose={finishTour} open={path => { finishTour(); openRoute(path); }} />}
     </View>
   );
   };
@@ -657,6 +678,18 @@ function AppContent() {
       />
     </Modal>}
     <AppAlertHost open={route => { setPhotoStudy(false); openRoute(route); }} />
+    {activePageTourId && (
+      <PageTour
+        key={currentRoutePath.split('?')[0]}
+        id={activePageTourId}
+        replay={tourReplay?.id === activePageTourId ? tourReplay.nonce : 0}
+        topInset={safeAreaInsets.top}
+        bottomInset={safeAreaInsets.bottom}
+        paused={tourPaused}
+        open={openRoute}
+        onClose={() => setTourReplay(current => (current?.id === activePageTourId ? null : current))}
+      />
+    )}
   </>;
 }
 

@@ -13,10 +13,13 @@ import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReactContextBaseJavaModule
 import com.facebook.react.bridge.ReactMethod
+import com.facebook.react.modules.core.DeviceEventManagerModule
 import java.io.File
 import java.io.RandomAccessFile
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.math.sqrt
 
 class PcmRecordModule(private val context: ReactApplicationContext) :
     ReactContextBaseJavaModule(context) {
@@ -31,6 +34,8 @@ class PcmRecordModule(private val context: ReactApplicationContext) :
     private val lock = Any()
     private var active: Session? = null
     private var speechInvalidated = false
+    @Volatile private var invalidated = false
+    private val listenerCount = AtomicInteger(0)
     // Only exact opt-in WAVs created by this module; never generic recordings.
     private val completedSpeech = mutableSetOf<File>()
 
@@ -72,6 +77,30 @@ class PcmRecordModule(private val context: ReactApplicationContext) :
     override fun getName() = TAG
 
     @ReactMethod
+    fun addListener(@Suppress("UNUSED_PARAMETER") eventName: String) {
+        listenerCount.incrementAndGet()
+    }
+
+    @ReactMethod
+    fun removeListeners(count: Int) {
+        if (count <= 0) return
+        listenerCount.updateAndGet { maxOf(0, it - count) }
+    }
+
+    private fun emitLevel(rms: Double) {
+        if (invalidated || listenerCount.get() <= 0 || !context.hasActiveReactInstance()) return
+        val clamped = if (rms.isFinite()) rms.coerceIn(0.0, 1.0) else 0.0
+        runCatching {
+            context
+                .getJSModule(DeviceEventManagerModule.RCTDeviceEventEmitter::class.java)
+                .emit(
+                    LEVEL_EVENT,
+                    Arguments.createMap().apply { putDouble("rms", clamped) },
+                )
+        }
+    }
+
+    @ReactMethod
     fun start(id: String, onStarted: Callback, promise: Promise) {
         begin(id, false, onStarted, promise)
     }
@@ -110,6 +139,7 @@ class PcmRecordModule(private val context: ReactApplicationContext) :
     }
 
     override fun invalidate() {
+        invalidated = true
         val abandonedFiles = synchronized(lock) {
             speechInvalidated = true
             active?.let {
@@ -218,6 +248,9 @@ class PcmRecordModule(private val context: ReactApplicationContext) :
                 var totalSamples = 0
                 val maxSamples = limitSeconds * SAMPLE_RATE
                 var endpointReason: SpeechEnd? = null
+                var levelSquares = 0.0
+                var levelCount = 0
+                var lastLevelAt = SystemClock.elapsedRealtime() - LEVEL_INTERVAL_MS
                 while (!session.stopRequested && totalSamples < maxSamples &&
                     SystemClock.elapsedRealtime() < deadline
                 ) {
@@ -235,6 +268,23 @@ class PcmRecordModule(private val context: ReactApplicationContext) :
                     // Local PCM only; no audio chunks leave the device.
                     endpointReason = endpoint?.feed(samples, count)
                     if (endpointReason != null) break
+                    if (listenerCount.get() > 0) {
+                        for (index in 0 until count) {
+                            val norm = samples[index] / 32_768.0
+                            levelSquares += norm * norm
+                        }
+                        levelCount += count
+                        val now = SystemClock.elapsedRealtime()
+                        if (now - lastLevelAt >= LEVEL_INTERVAL_MS && levelCount > 0) {
+                            emitLevel(sqrt(levelSquares / levelCount))
+                            levelSquares = 0.0
+                            levelCount = 0
+                            lastLevelAt = now
+                        }
+                    } else {
+                        levelSquares = 0.0
+                        levelCount = 0
+                    }
                 }
                 if (totalSamples == 0) throw EmptyRecording()
                 PcmWaveFile.writeHeader(output, SAMPLE_RATE, totalSamples * Short.SIZE_BYTES)
@@ -256,5 +306,7 @@ class PcmRecordModule(private val context: ReactApplicationContext) :
         const val MAX_SECONDS = 60
         const val SPEECH_MAX_SECONDS = 8
         const val CHUNK_SAMPLES = 320
+        const val LEVEL_EVENT = "pcmRecordLevel"
+        const val LEVEL_INTERVAL_MS = 60L
     }
 }
