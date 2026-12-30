@@ -261,10 +261,10 @@ function Gate({
   const t = socialFullMessages.useT();
   const ts = settingsFullMessages.useT();
   const [state, setState] = useState<{ me: Me; reason: Me['ineligible']; needsDisplayName: boolean }>();
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<'none' | 'offline' | 'error'>('none');
   const [revision, setRevision] = useState(0);
   const reload = () => {
-    setFailed(false);
+    setFailed('none');
     setRevision(value => value + 1);
   };
 
@@ -284,14 +284,16 @@ function Gate({
         const profile = checkName ? await social.listFriends(undefined, controller.signal) : null;
         const needsDisplayName = profile !== null && !profile.displayName;
         if (active) setState({ me: data, reason, needsDisplayName });
-      } catch {
-        if (active) setFailed(true);
+      } catch (err) {
+        if (!active) return;
+        const isOff = err instanceof GatewayRequestError && (err.kind === 'offline' || err.kind === 'timeout');
+        setFailed(isOff ? 'offline' : 'error');
       }
     };
     const off = session.onUserChange(() => {
       if (!active) return;
       setState(undefined);
-      setFailed(false);
+      setFailed('none');
       setRevision(value => value + 1);
     });
     void fetchMe();
@@ -306,13 +308,13 @@ function Gate({
   const reason = state?.reason;
   const needsDisplayName = state?.needsDisplayName ?? false;
   const blocked = !friendsOnly && me?.chatAvailable === false;
-  if (!failed && state && !blocked && reason === null && !needsDisplayName) {
+  if (failed === 'none' && state && !blocked && reason === null && !needsDisplayName) {
     return <>{children}</>;
   }
 
   const eyebrow = ts('friendsEyebrow').toUpperCase();
 
-  if (!failed && state && !blocked && (reason === 'no_handle' || needsDisplayName)) {
+  if (failed === 'none' && state && !blocked && (reason === 'no_handle' || needsDisplayName)) {
     return (
       <HandleSetup
         title={title}
@@ -328,10 +330,10 @@ function Gate({
 
   return (
     <DetailPage title={title} eyebrow={eyebrow} zone="friends" withArrowIcon onBack={onBack}>
-      {failed ? (
+      {failed !== 'none' ? (
         <GateEmpty
           image={cutitSad}
-          title={t('failed')}
+          title={t(failed === 'offline' ? 'offline' : 'failed')}
           action={<QuietButton fullWidth label={t('retry')} onPress={reload} />}
         />
       ) : !me ? (
@@ -482,7 +484,8 @@ function FindFriendPage({ onBack, open }: SocialProps) {
           onPress={() =>
             void link.run(async signal => {
               const { code } = (await friendsApi.list(dayKey(), signal)).invite ?? await friendsApi.invite(signal);
-              await shareInvite(code, t('find.linkText'));
+              const result = await shareInvite(code, t('find.linkText'));
+              if (result !== 'shared') return t('find.linkManual', { code });
             }, problem)
           }
         />
@@ -507,15 +510,39 @@ function FindFriendPage({ onBack, open }: SocialProps) {
   );
 }
 
+const cutitKhen = require('../assets/cutit/cutit-khen.webp');
+const INVITE_CODE_RE = /^[A-Z0-9]{8}$/;
+const cleanInviteCode = (s: string) => s.replace(/[\s-]/g, '').toUpperCase();
+
 function InvitePage({ route, onBack, open }: SocialProps) {
   const t = socialFullMessages.useT();
   const ts = settingsFullMessages.useT();
-  const [code, setCode] = useState(route.slice('/moi/'.length));
+  const [code, setCode] = useState(cleanInviteCode(route.slice('/moi/'.length)));
   /** null = chưa cần; Gateway báo thiếu tên hiển thị thì hỏi ngay tại đây, không bắt rời màn rồi nhập lại mã */
   const [name, setName] = useState<string | null>(null);
-  const [done, setDone] = useState(false);
+  const [friendName, setFriendName] = useState<string | null>(null);
   const action = useSocialAction();
   const eyebrow = ts('friendsEyebrow').toUpperCase();
+  const cleaned = cleanInviteCode(code);
+
+  if (friendName) {
+    return (
+      <DetailPage title={t('invite.title')} eyebrow={eyebrow} zone="friends" withArrowIcon onBack={onBack}>
+        <GateEmpty
+          image={cutitKhen}
+          title={t('invite.ok', { name: friendName })}
+          action={
+            <PrimaryButton
+              fullWidth
+              label={t('invite.toFriends')}
+              onPress={() => open('/ban-be')}
+            />
+          }
+        />
+      </DetailPage>
+    );
+  }
+
   return (
     <DetailPage title={t('invite.title')} eyebrow={eyebrow} zone="friends" withArrowIcon onBack={onBack}>
       <View style={styles.inviteHeroShadow}>
@@ -532,16 +559,17 @@ function InvitePage({ route, onBack, open }: SocialProps) {
       <SettingPaper>
         <Text style={styles.label}>{t('invite.label')}</Text>
         <WebField
+          testID="invite-code-input"
           value={code}
           onChangeText={setCode}
           accessibilityLabel={t('invite.label')}
-          maxLength={8}
-          editable={!action.busy && !done}
+          maxLength={12}
+          editable={!action.busy}
           autoCapitalize="characters"
           autoCorrect={false}
         />
         <Text style={styles.note}>{t('invite.hint')}</Text>
-        {name !== null && !done ? (
+        {name !== null ? (
           <>
             <Text style={styles.label}>{t('invite.name')}</Text>
             <WebField
@@ -555,44 +583,37 @@ function InvitePage({ route, onBack, open }: SocialProps) {
             <Text style={styles.note}>{t('invite.nameHint')}</Text>
           </>
         ) : null}
-        {done ? (
-          <QuietButton
-            fullWidth
-            label={t('invite.toFriends')}
-            onPress={() => open('/ban-be')}
-          />
-        ) : (
-          <PrimaryButton
-            fullWidth
-            label={action.busy ? t('invite.working') : t('invite.submit')}
-            disabled={action.busy || code.trim().length !== 8 || (name !== null && !name.trim())}
-            onPress={() =>
-              void action.run(
-                async signal => {
-                  if (name !== null) await social.setDisplayName(name.trim(), signal);
-                  const friend = await friendsApi.accept(code.trim(), dayKey(), signal);
-                  setDone(true);
-                  return t('invite.ok', { name: friend.displayName });
-                },
-                error => {
-                  if (error instanceof GatewayRequestError) {
-                    if (error.code === 'invite_invalid') return t('invite.err.invite_invalid');
-                    if (error.code === 'self_invite') return t('invite.err.self_invite');
-                    if (error.code === 'already_friends') return t('invite.err.already_friends');
-                    if (error.code === 'friend_limit') return t('invite.err.friend_limit');
-                    if (error.code === 'display_name_required') {
-                      setName(value => value ?? '');
-                      return t('invite.err.display_name_required');
-                    }
-                    if (error.kind === 'offline' || error.kind === 'timeout') return t('offline');
-                    if (name !== null && error.status === 400) return t('invite.nameBad');
+        <PrimaryButton
+          fullWidth
+          label={action.busy ? t('invite.working') : t('invite.submit')}
+          disabled={action.busy || !cleaned || (name !== null && !name.trim())}
+          onPress={() =>
+            void action.run(
+              async signal => {
+                if (!INVITE_CODE_RE.test(cleaned)) return t('invite.err.invite_invalid');
+                if (name !== null) await social.setDisplayName(name.trim(), signal);
+                const friend = await friendsApi.accept(cleaned, dayKey(), signal);
+                setFriendName(friend.displayName);
+                return t('invite.ok', { name: friend.displayName });
+              },
+              error => {
+                if (error instanceof GatewayRequestError) {
+                  if (error.code === 'invite_invalid') return t('invite.err.invite_invalid');
+                  if (error.code === 'self_invite') return t('invite.err.self_invite');
+                  if (error.code === 'already_friends') return t('invite.err.already_friends');
+                  if (error.code === 'friend_limit') return t('invite.err.friend_limit');
+                  if (error.code === 'display_name_required') {
+                    setName(value => value ?? '');
+                    return t('invite.err.display_name_required');
                   }
-                  return authErrorMessage(error);
-                },
-              )
-            }
-          />
-        )}
+                  if (error.kind === 'offline' || error.kind === 'timeout') return t('offline');
+                  if (name !== null && error.status === 400) return t('invite.nameBad');
+                }
+                return authErrorMessage(error);
+              },
+            )
+          }
+        />
         {action.notice ? <Text style={styles.notice}>{action.notice}</Text> : null}
       </SettingPaper>
     </DetailPage>

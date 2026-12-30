@@ -30,6 +30,9 @@ import type { SubRouteProps } from './index';
 import { AccountSecurity } from './AccountSecurity';
 import { EventPrivacyPage } from './EventPrivacyPage';
 import { AnnouncementPushCard, SocialPushCard } from '../push/PushPromptCard';
+import { isEventSharingEnabled, resolveFriendActivityFlags, type FriendActivityFlags } from '../friends/featureFlags';
+import { loadFriendActivityFlags } from '../friends/friendsApi';
+import { useSocialChatAvailable } from '../friends/SocialRoutes';
 
 const THEMES: readonly ThemeChoice[] = ['light', 'dark', 'system'];
 const TRACKS: readonly MusicChoice[] = ['rotate', 'sang-lang', 'chieu-dong', 'trau-ve'];
@@ -314,9 +317,31 @@ export function PrivacySettingsPage(props: SubRouteProps) {
   const liveAsked = settings.liveConsent || revoked.liveConsent === false;
   const liveVideoAsked = settings.liveVideoConsent || revoked.liveVideoConsent === false;
 
-  if (route && /[?&]muc=bang-diem(?:&|$)/.test(route)) {
+  const isBoardSubpage = Boolean(route && /[?&]muc=bang-diem(?:&|$)/.test(route));
+  const chatAvailable = useSocialChatAvailable(!isBoardSubpage);
+  const [activityFlags, setActivityFlags] = useState<FriendActivityFlags>();
+
+  useEffect(() => {
+    if (isBoardSubpage || chatAvailable !== true) {
+      setActivityFlags(undefined);
+      return;
+    }
+    const controller = new AbortController();
+    void loadFriendActivityFlags(controller.signal)
+      .then(result => {
+        if (!controller.signal.aborted) setActivityFlags(result);
+      })
+      .catch(() => undefined);
+    return () => controller.abort();
+  }, [isBoardSubpage, chatAvailable]);
+
+  if (isBoardSubpage) {
     return <EventPrivacyPage {...props} />;
   }
+
+  const resolvedFlags = resolveFriendActivityFlags(activityFlags);
+  const showEventSharing = isEventSharingEnabled(chatAvailable === true, resolvedFlags);
+  const showDiligenceNote = chatAvailable === true && resolvedFlags.diligenceEnabled;
 
   const revoke = (patch: Partial<typeof settings>) => {
     setError('');
@@ -354,17 +379,21 @@ export function PrivacySettingsPage(props: SubRouteProps) {
       onBack={onBack}
     >
       <SettingPaper>
-        <QuietButton
-          testID="privacy-what-others-see"
-          fullWidth
-          label={lang === 'en' ? 'What others see' : 'Người khác thấy gì'}
-          onPress={() => open('/cai-dat/quyen-rieng-tu?muc=bang-diem')}
-        />
+        {showEventSharing ? (
+          <QuietButton
+            testID="privacy-what-others-see"
+            fullWidth
+            label={lang === 'en' ? 'What others see' : 'Người khác thấy gì'}
+            onPress={() => open('/cai-dat/quyen-rieng-tu?muc=bang-diem')}
+          />
+        ) : null}
         <Text style={styles.note}>{tl('privacyAi')}</Text>
         <Text style={styles.note}>{tl('privacyLocal')}</Text>
-        <Text style={styles.note}>{lang === 'en'
-          ? 'When you turn on sharing in Study habits and have agreed to send your voice, tone practice recordings go to the Bé Cu Tít server for scoring. They are deleted right after scoring and never sent to AI; the server only keeps whether each answer was right.'
-          : 'Khi bạn bật chia sẻ ở Chăm chỉ và đã đồng ý gửi giọng nói, bản ghi luyện thanh được gửi lên máy chủ Bé Cu Tít để chấm. Bản ghi bị xóa ngay sau khi chấm, không gửi cho AI; máy chủ chỉ lưu đúng hay sai.'}</Text>
+        {showDiligenceNote ? (
+          <Text style={styles.note}>{lang === 'en'
+            ? 'When you turn on sharing in Study habits and have agreed to send your voice, tone practice recordings go to the Bé Cu Tít server for scoring. They are deleted right after scoring and never sent to AI; the server only keeps whether each answer was right.'
+            : 'Khi bạn bật chia sẻ ở Chăm chỉ và đã đồng ý gửi giọng nói, bản ghi luyện thanh được gửi lên máy chủ Bé Cu Tít để chấm. Bản ghi bị xóa ngay sau khi chấm, không gửi cho AI; máy chủ chỉ lưu đúng hay sai.'}</Text>
+        ) : null}
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>{tl('consentHeading')}</Text>
           <View style={styles.switchList}>
