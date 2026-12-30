@@ -24,6 +24,12 @@ export const styles = StyleSheet.create({
     minHeight: 0,
     backgroundColor: paper,
   },
+  wideBody: {
+    flex: 1,
+    flexDirection: 'row',
+    minHeight: 0,
+    backgroundColor: paper,
+  },
   card: {
     flex: 1,
     minHeight: 0,

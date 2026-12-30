@@ -1,4 +1,4 @@
-import { useReduceMotion } from '../more/deviceSettings';
+import { useDeviceSettings, useReduceMotion } from '../more/deviceSettings';
 import { playSfx } from '../audio/appAudio';
 import { playSample } from '../audio/playSample';
 import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
@@ -6,6 +6,7 @@ import {
   Image,
   Keyboard,
   KeyboardAvoidingView,
+  Linking,
   Platform,
   Pressable,
   ScrollView,
@@ -16,13 +17,17 @@ import {
 } from 'react-native';
 import type {
   AgentUIBlock,
-  LegacyAgentUIBlockType,
   UiAction,
 } from '@vietlearning/contracts/api/chat';
 import { sanitizeAgentBlocks } from '../../../../packages/ui/src/agent-blocks/sanitize';
+import { EventBus } from '@vietlearning/shared';
 import { CuIcon } from '../ui/CuIcon';
 import { conversationMessages } from '../i18n/tools';
+import { AgentBlockView } from './AgentBlockView';
+import { ChatAside } from './ChatAside';
 import { ChatIcon, type ChatIconName } from './ChatIcon';
+
+export { AgentBlockView };
 import { ListenControls } from './ListenControls';
 import { styles } from './styles';
 import {
@@ -37,19 +42,23 @@ import { ChatHistoryScreen } from './ChatHistoryScreen';
 const wave = require('../assets/cutit/cutit-chao.webp');
 
 export type ChatScreenProps = {
+  scenarioId?: string;
+  initialConversationId?: string;
   onRoleplay?: () => void;
   onOpenRoute?: (route: string) => void;
   onCall?: (video: boolean) => void;
   /** Host xin quyền, hiển thị đồng ý AI và trả ảnh đã nén theo contract Gateway. */
   capturePhoto?: (signal: AbortSignal) => Promise<ChatImage | null>;
   onPhotoStudy?: () => void;
-  onListen?: (text: string, slow: boolean) => void;
+  onListen?: (text: string, slow: boolean) => Promise<boolean | void> | boolean | void;
 };
 
 function IconButton({
   icon,
   label,
   onPress,
+  onPressIn,
+  onPressOut,
   disabled,
   selected,
   expanded,
@@ -57,6 +66,8 @@ function IconButton({
   icon: ChatIconName;
   label: string;
   onPress?: () => void;
+  onPressIn?: () => void;
+  onPressOut?: () => void;
   disabled?: boolean;
   selected?: boolean;
   expanded?: boolean;
@@ -65,9 +76,11 @@ function IconButton({
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
-      accessibilityState={{ disabled: disabled || !onPress, selected, expanded }}
-      disabled={disabled || !onPress}
+      accessibilityState={{ disabled: disabled || (!onPress && !onPressIn), selected, expanded }}
+      disabled={disabled || (!onPress && !onPressIn)}
       onPress={onPress}
+      onPressIn={onPressIn}
+      onPressOut={onPressOut}
       style={({ pressed }) => [
         styles.button,
         icon === 'send' && (disabled ? styles.goDisabled : styles.go),
@@ -117,55 +130,6 @@ function Chip({
   );
 }
 
-/**
- * Dựng Agent UI Block thành thẻ CHỈ CÓ CHỮ (không bao giờ render HTML từ LLM — Nguyên tắc 6).
- * Đường dẫn cố định theo loại block, KHÔNG lấy URL từ payload (khớp `AgentBlockView.tsx` trên web).
- */
-const AGENT_META: Record<
-  LegacyAgentUIBlockType,
-  { icon: ChatIconName; to: string; field: string }
-> = {
-  culture_pill: { icon: 'hoc', to: '/van-hoa', field: 'tip' },
-  honorific_card: { icon: 'ban-be', to: '/xung-ho', field: 'note' },
-  pitch_visualizer: { icon: 'loa', to: '/phat-am', field: 'note' },
-  adaptive_drill: { icon: 'luyen-tap', to: '/luyen-tap', field: 'note' },
-  dialect_switch: { icon: 'ngon-ngu', to: '/phuong-ngu', field: 'note' },
-};
-
-export function AgentBlockView({
-  block,
-  onOpenRoute,
-}: {
-  block: AgentUIBlock;
-  onOpenRoute?: (route: string) => void;
-}) {
-  const t = conversationMessages.useT();
-  if (block.type === 'quick_replies' || block.type === 'quiz_choice')
-    return null;
-  const meta = AGENT_META[block.type];
-  const raw = block.payload[meta.field];
-  const text = typeof raw === 'string' ? raw : null;
-  return (
-    <View accessibilityLabel={block.title} style={styles.agentCard}>
-      <View style={styles.agentTitleRow}>
-        <ChatIcon name={meta.icon} size={20} color="#29372F" />
-        <Text style={styles.agentTitle}>{block.title}</Text>
-      </View>
-      {text ? <Text style={styles.agentText}>{text}</Text> : null}
-      <Pressable
-        accessibilityRole="link"
-        accessibilityState={{ disabled: !onOpenRoute }}
-        disabled={!onOpenRoute}
-        onPress={onOpenRoute ? () => onOpenRoute(meta.to) : undefined}
-        style={({ pressed }) => [styles.agentCta, pressed && styles.pressed]}
-      >
-        <Text style={styles.agentCtaText}>{t(`cta.${block.type}`)}</Text>
-        <ChatIcon name="mui-ten-phai" size={16} color="#29372F" />
-      </Pressable>
-    </View>
-  );
-}
-
 export function ActionCard({
   block: raw,
   answered,
@@ -202,13 +166,19 @@ export function ActionCard({
             accessibilityRole="button"
             accessibilityState={{ disabled: locked }}
             disabled={locked}
-            onPress={() =>
-              send(reply, {
+            onPress={() => {
+              const uiAction: UiAction = {
                 blockId: block.id,
                 blockType: 'quick_replies',
                 action: 'answer',
-              })
-            }
+              };
+              EventBus.getInstance().emit('agent.ui.action', {
+                blockId: uiAction.blockId,
+                action: uiAction.action,
+                payload: uiAction,
+              });
+              send(reply, uiAction);
+            }}
             style={({ pressed }) => [
               styles.replyChip,
               pressed && styles.pressed,
@@ -260,8 +230,8 @@ export function ActionCard({
               }
               accessibilityState={{ disabled: done || locked }}
               disabled={done || locked}
-              onPress={() =>
-                send(text, {
+              onPress={() => {
+                const uiAction: UiAction = {
                   blockId: block.id,
                   blockType: 'quiz_choice',
                   action: 'answer',
@@ -269,8 +239,14 @@ export function ActionCard({
                   options,
                   answerIndex,
                   chosenIndex: i,
-                })
-              }
+                };
+                EventBus.getInstance().emit('agent.ui.action', {
+                  blockId: uiAction.blockId,
+                  action: uiAction.action,
+                  payload: uiAction,
+                });
+                send(text, uiAction);
+              }}
               style={({ pressed }) => [
                 styles.quizOption,
                 shortGrid && styles.quizOptionGridItem,
@@ -343,6 +319,8 @@ export function ActionCard({
 
 function Bubble({
   message,
+  tutorName,
+  showAvatar,
   busy,
   noTurns,
   latest,
@@ -353,6 +331,8 @@ function Bubble({
   onOpenRoute,
 }: {
   message: Message;
+  tutorName: string;
+  showAvatar: boolean;
   busy: boolean;
   noTurns: boolean;
   latest: boolean;
@@ -405,15 +385,17 @@ function Bubble({
 
   return (
     <View style={styles.tutor}>
-      <Image
-        source={wave}
-        style={styles.tutorAvatar}
-        resizeMode="contain"
-      />
+      {showAvatar ? (
+        <Image
+          source={wave}
+          style={styles.tutorAvatar}
+          resizeMode="contain"
+        />
+      ) : null}
       <View style={styles.tutorBody}>
         <View style={styles.tutorBubble}>
           <Text style={styles.overline}>
-            BÉ CU TÍT{message.mock ? t('mockLabel').toUpperCase() : ''}
+            {tutorName.toUpperCase()}{message.mock ? t('mockLabel').toUpperCase() : ''}
           </Text>
           <Text
             accessibilityLiveRegion={message.pending ? 'none' : 'polite'}
@@ -449,8 +431,11 @@ function Bubble({
 }
 
 export function ChatScreen(props: ChatScreenProps = {}) {
-  const chat = useConversation();
-  return <ChatSessionScreen key={chat.scopeVersion + ":" + chat.conversation.id} {...props} chat={chat} />;
+  const chat = useConversation({
+    scenarioId: props.scenarioId,
+    initialConversationId: props.initialConversationId,
+  });
+  return <ChatSessionScreen key={`${chat.scopeVersion}:${props.scenarioId ?? ''}:${props.initialConversationId ?? ''}:${chat.conversation.id}`} {...props} chat={chat} />;
 }
 
 function ChatSessionScreen({
@@ -460,14 +445,21 @@ function ChatSessionScreen({
   onCall,
   capturePhoto,
   onPhotoStudy,
-  onListen = (text, slow) => {
+  onListen = async (text, slow) => {
     playSfx('cutit_noi');
-    void playSample(text, { slow, baseRate: 1 });
+    let ok = true;
+    await playSample(text, { slow, baseRate: 1, onUnavailable: () => { ok = false; } });
+    return ok;
   },
 }: ChatScreenProps & { chat: ReturnType<typeof useConversation> }) {
   const t = conversationMessages.useT();
+  const deviceSettings = useDeviceSettings();
+  const persona = deviceSettings?.persona;
+  const tutorName = persona === 'co_giao' ? t('teacherName') : 'Bé Cu Tít';
+  const showAvatar = persona !== 'co_giao';
   const reduceMotion = useReduceMotion();
   const { width, height } = useWindowDimensions();
+  const wide = width >= 1180;
   const compact = height <= 560;
   const narrow = width <= 380;
   // Khớp CSS web: .cu .workspace #view-title (clamp(23px, 6.5cqw, 31px) khi <= 600px) thắng .chat-strip .name
@@ -485,8 +477,9 @@ function ChatSessionScreen({
   const [menuOpen, setMenuOpen] = useState(false);
   const [dockHeight, setDockHeight] = useState(63);
   const [history, setHistory] = useState(false);
-  const [photoError, setPhotoError] = useState('');
+  const [photoError, setPhotoError] = useState<'permission-denied' | 'no-camera' | 'unsupported' | 'failed' | ''>('');
   const photoPending = useRef<AbortController | null>(null);
+  const holdingMic = useRef(false);
   useEffect(() => () => photoPending.current?.abort(), []);
   const log = useRef<ComponentRef<typeof ScrollView>>(null);
   const input = useRef<ComponentRef<typeof TextInput>>(null);
@@ -510,6 +503,18 @@ function ChatSessionScreen({
     setMenuOpen(false);
     void consent.ensure(video ? 'camera' : 'voice').then(ok => { if (ok) onCall(video); });
   });
+  const startVoiceHold = () => {
+    if (busy || noSpeech || voice.uploading || voice.recording) return;
+    holdingMic.current = true;
+    setMenuOpen(false);
+    void consent.ensure('voice').then(ok => {
+      if (ok && holdingMic.current) voice.start();
+    });
+  };
+  const stopVoiceHold = () => {
+    holdingMic.current = false;
+    if (voice.recording) voice.stop();
+  };
   const toggleVoice = () => {
     setMenuOpen(false);
     if (voice.recording) return voice.toggle();
@@ -545,7 +550,11 @@ function ChatSessionScreen({
 
   async function takePhoto() {
     setMenuOpen(false);
-    if (!capturePhoto || busy || noPhoto || photoPending.current) return;
+    if (busy || noPhoto || photoPending.current) return;
+    if (!capturePhoto) {
+      setPhotoError('unsupported');
+      return;
+    }
     const task = new AbortController();
     photoPending.current = task;
     setPhotoError('');
@@ -559,8 +568,15 @@ function ChatSessionScreen({
         setDraft('');
         voice.clearNote();
       }
-    } catch {
-      if (!task.signal.aborted) setPhotoError(t('camera.failed'));
+    } catch (err) {
+      if (!task.signal.aborted) {
+        const msg = err instanceof Error ? err.message : '';
+        const code = typeof err === 'object' && err !== null && 'code' in err ? String((err as { code?: unknown }).code) : '';
+        if (msg === 'camera-permission' || code === 'permission-denied') setPhotoError('permission-denied');
+        else if (msg === 'no-camera' || code === 'no-camera') setPhotoError('no-camera');
+        else if (msg === 'unsupported' || code === 'unsupported') setPhotoError('unsupported');
+        else setPhotoError('failed');
+      }
     } finally {
       photoPending.current = null;
     }
@@ -572,17 +588,20 @@ function ChatSessionScreen({
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       testID="tutor-chat-avoiding"
     >
+      <View style={wide ? styles.wideBody : styles.screen}>
       <View style={styles.card}>
         <View style={[styles.strip, narrow && styles.stripNarrow, compact && styles.compactStrip]}>
-          <Image
-            source={wave}
-            style={[styles.stripAvatar, narrow && styles.stripAvatarNarrow, compact && styles.compactAvatar]}
-            resizeMode="contain"
-            accessible={false}
-          />
+          {showAvatar ? (
+            <Image
+              source={wave}
+              style={[styles.stripAvatar, narrow && styles.stripAvatarNarrow, compact && styles.compactAvatar]}
+              resizeMode="contain"
+              accessible={false}
+            />
+          ) : null}
           <View style={styles.stripName}>
             <Text accessibilityRole="header" numberOfLines={1} style={[styles.name, titleStyle]}>
-              Bé Cu Tít
+              {tutorName}
             </Text>
             {chat.remaining !== undefined && (
               <Text
@@ -663,14 +682,16 @@ function ChatSessionScreen({
           {messages.length === 0 && (
             <>
               <View style={styles.greeting}>
-                <Image
-                  source={wave}
-                  style={styles.greetingAvatar}
-                  resizeMode="contain"
-                  accessible={false}
-                />
+                {showAvatar ? (
+                  <Image
+                    source={wave}
+                    style={styles.greetingAvatar}
+                    resizeMode="contain"
+                    accessible={false}
+                  />
+                ) : null}
                 <View style={styles.greetingWords}>
-                  <Text style={styles.overline}>BÉ CU TÍT</Text>
+                  <Text style={styles.overline}>{tutorName.toUpperCase()}</Text>
                   <Text style={styles.copy}>
                     {t('sampleHello')}
                   </Text>
@@ -693,6 +714,8 @@ function ChatSessionScreen({
             <Bubble
               key={message.id}
               message={message}
+              tutorName={tutorName}
+              showAvatar={showAvatar}
               replies={replies}
               busy={busy}
               noTurns={noTurns}
@@ -722,13 +745,13 @@ function ChatSessionScreen({
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={t('takePhoto')}
-              accessibilityState={{ disabled: busy || noPhoto || !capturePhoto }}
-              disabled={busy || noPhoto || !capturePhoto}
+              accessibilityState={{ disabled: busy || noPhoto }}
+              disabled={busy || noPhoto}
               onPress={() => void takePhoto()}
               style={({ pressed }) => [
                 styles.menuItem,
-                (busy || noPhoto || !capturePhoto) && styles.menuItemDisabled,
-                pressed && !(busy || noPhoto || !capturePhoto) && styles.menuItemPressed,
+                (busy || noPhoto) && styles.menuItemDisabled,
+                pressed && !(busy || noPhoto) && styles.menuItemPressed,
               ]}
             >
               <ChatIcon name="camera" size={20} />
@@ -778,21 +801,44 @@ function ChatSessionScreen({
             </Text>
           )}
           {voice.recording && (
-            <Text style={[styles.note, styles.warning]}>{t('listening')}</Text>
+            <Text style={[styles.note, styles.warning]}>
+              {typeof voice.secondsLeft === 'number'
+                ? t('recordingCountdown', { n: voice.secondsLeft })
+                : t('listening')}
+            </Text>
           )}
           {voice.uploading && (
             <Text style={styles.note}>{t('transcribing')}</Text>
           )}
-          {!!voice.note && <Text style={styles.note}>{voice.note}</Text>}
+          {voice.hitLimit && !voice.recording && (
+            <Text style={styles.note}>{t('voiceLimitReached')}</Text>
+          )}
+          {!!voice.note && (
+            <View>
+              <Text style={styles.note}>{voice.note}</Text>
+              {voice.errorCode === 'permission-denied' && (
+                <Chip shortcut onPress={() => void Linking.openSettings().catch(() => undefined)}>
+                  <Text style={styles.shortcutText}>{t('openSettings')}</Text>
+                </Chip>
+              )}
+            </View>
+          )}
           {noSpeech && <Text style={styles.note}>{noSpeechText}</Text>}
           {noPhoto && <Text style={styles.note}>{noPhotoText}</Text>}
           {!!photoError && (
-            <Text
-              accessibilityLiveRegion="polite"
-              style={[styles.note, styles.mock]}
-            >
-              {photoError}
-            </Text>
+            <View>
+              <Text
+                accessibilityLiveRegion="polite"
+                style={[styles.note, styles.mock]}
+              >
+                {t(`camera.${photoError}` as 'camera.failed')}
+              </Text>
+              {photoError === 'permission-denied' && (
+                <Chip shortcut onPress={() => void Linking.openSettings().catch(() => undefined)}>
+                  <Text style={styles.shortcutText}>{t('openSettings')}</Text>
+                </Chip>
+              )}
+            </View>
           )}
           <View style={[styles.form, narrow && styles.formNarrow]}>
             <IconButton
@@ -818,10 +864,12 @@ function ChatSessionScreen({
             />
             <IconButton
               icon="mic"
-              label={t(voice.recording ? 'stopRec' : 'speak')}
+              label={t(voice.recording ? 'stopRec' : 'holdToTalk')}
               disabled={busy || noSpeech || voice.uploading}
               selected={voice.recording}
-              onPress={toggleVoice}
+              onPressIn={startVoiceHold}
+              onPressOut={stopVoiceHold}
+              onPress={voice.recording ? toggleVoice : undefined}
             />
             {busy ? (
               <Chip shortcut onPress={chat.cancel}>
@@ -837,6 +885,8 @@ function ChatSessionScreen({
             )}
           </View>
         </View>
+      </View>
+      {wide && <ChatAside onOpenRoute={onOpenRoute} />}
       </View>
 
       {consent.dialog}

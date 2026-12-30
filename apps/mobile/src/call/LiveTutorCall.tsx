@@ -4,6 +4,7 @@ import {
   Image,
   Modal,
   NativeEventEmitter,
+  Pressable,
   StyleSheet,
   Text,
   View,
@@ -20,7 +21,7 @@ import { acquireAudio } from '@vietlearning/shared/audio/focus';
 import { onAccountLocked, session } from '../auth/session';
 import { getSpeechPreferences } from '../audio/playSample';
 import { liveCallMessages } from '../i18n/messages';
-import { conversationMessages } from '../i18n/tools';
+import { convCallMessages, conversationMessages, liveSummaryMessages } from '../i18n/tools';
 import { useLearningState } from '../lesson/learningStore';
 import { DetailButton, DetailCard, DetailText } from '../more/DetailParts';
 import {
@@ -113,19 +114,31 @@ async function closeExact(owner: LiveOwner, id: string) {
 const VIDEO_BUFFER_LIMIT = 256 * 1024;
 const SETUP_TIMEOUT_MS = 4000;
 
+export type LiveWordsResult = NewWord[] | 'error' | 'quota';
+export type LoadLiveWords = (signal: AbortSignal) => Promise<LiveWordsResult>;
+export type LiveFallbackData = {
+  messages?: Caption[];
+  turns?: number;
+  loadWords?: LoadLiveWords;
+};
+
 export function LiveTutorCall({
   video: initialVideo,
   onBack,
   onHome,
+  onOpenRoute,
   onFallback,
 }: {
   video: boolean;
   onBack(): void;
   onHome(): void;
-  onFallback(reason: string): void;
+  onOpenRoute?(route: string): void;
+  onFallback(reason: string, data?: LiveFallbackData): void;
 }) {
   const t = liveCallMessages.useT();
   const chat = conversationMessages.useT();
+  const tc = convCallMessages.useT();
+  const ts = liveSummaryMessages.useT();
   const device = useDeviceSettings();
   const learning = useLearningState();
 
@@ -142,10 +155,12 @@ export function LiveTutorCall({
   const [micLevel, setMicLevel] = useState(0);
   const [captions, setCaptions] = useState<Caption[]>([]);
   const [turns, setTurns] = useState(0);
-  const [newWords, setNewWords] = useState<NewWord[] | 'loading' | 'none'>('none');
+  const [newWords, setNewWords] = useState<NewWord[] | 'loading' | 'none' | 'error' | 'quota'>('none');
   const [endedByTime, setEndedByTime] = useState(false);
   const [notice, setNotice] = useState('');
   const [askVideo, setAskVideo] = useState(false);
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  const [videoDetailsOpen, setVideoDetailsOpen] = useState(false);
   const [connectionRevision, setConnectionRevision] = useState(0);
 
   const socketRef = useRef<WebSocket | null>(null);
@@ -169,12 +184,17 @@ export function LiveTutorCall({
   const activeCaptionRef = useRef<Partial<Record<'user' | 'tutor', number>>>({});
   const nextCaptionIdRef = useRef(0);
   const tutorRespondedRef = useRef(false);
+  const turnsRef = useRef(0);
   const endingRef = useRef(false);
   const retriedRef = useRef(false);
   const fallbackRef = useRef(onFallback);
   fallbackRef.current = onFallback;
   const renderedScope = scopeRef.current;
   const renderedEpoch = uiEpoch.current;
+
+  useEffect(() => {
+    turnsRef.current = turns;
+  }, [turns]);
 
   useEffect(() => {
     mutedRef.current = muted;
@@ -390,6 +410,69 @@ export function LiveTutorCall({
     };
   }, []);
 
+  const fetchWordsWithRetry = async (
+    payload: { turns: { role: 'assistant' | 'user'; text: string }[] },
+    signal: AbortSignal,
+    getToken: (rejected?: string) => Promise<string>,
+  ): Promise<LiveWordsResult> => {
+    const load = async () =>
+      (await request('/v1/live/words', {
+        method: 'POST',
+        body: payload,
+        schema: LiveWordsResponseSchema,
+        signal,
+        getToken,
+      })).newWords;
+    if (signal.aborted) return 'error';
+    try {
+      return await load();
+    } catch (err) {
+      if (!(err instanceof GatewayRequestError)) return 'error';
+      if (err.kind === 'quota') return 'quota';
+      if (
+        signal.aborted ||
+        (err.status !== undefined && err.status < 500) ||
+        !['unavailable', 'server', 'timeout', 'offline'].includes(err.kind)
+      ) {
+        return 'error';
+      }
+    }
+    await new Promise<void>(resolve => {
+      const done = () => {
+        clearTimeout(timer);
+        signal.removeEventListener('abort', done);
+        resolve();
+      };
+      const timer = setTimeout(done, 2000);
+      signal.addEventListener('abort', done, { once: true });
+    });
+    if (signal.aborted) return 'error';
+    try {
+      return await load();
+    } catch (err) {
+      return err instanceof GatewayRequestError && err.kind === 'quota' ? 'quota' : 'error';
+    }
+  };
+
+  const loadSummaryWords = async (scope: LiveScope) => {
+    const turnsPayload = captionsRef.current
+      .filter(c => c.text.trim().length > 0)
+      .slice(-60)
+      .map(c => ({ role: (c.role === 'tutor' ? 'assistant' : 'user') as 'assistant' | 'user', text: c.text.slice(0, 500) }));
+    if (!turnsPayload.some(item => item.role === 'assistant')) return;
+    const parsed = LiveWordsRequestSchema.safeParse({ turns: turnsPayload });
+    if (!parsed.success) {
+      setNewWords('error');
+      return;
+    }
+    setNewWords('loading');
+    const result = await fetchWordsWithRetry(parsed.data, scope.controller.signal, tokenFor(scope, scope.controller.signal));
+    if (await owns(scope) && valid(scope)) {
+      if (Array.isArray(result)) setNewWords(result.length ? result : 'none');
+      else setNewWords(result);
+    }
+  };
+
   const endCall = async (byTime = false) => {
     const scope = scopeRef.current;
     if (!scope || !valid(scope, false) || endingRef.current) return;
@@ -406,28 +489,7 @@ export function LiveTutorCall({
     setPhase('ended');
     await close;
     if (!await owns(scope) || !valid(scope)) return;
-    const turnsPayload = captionsRef.current
-      .filter(c => c.text.trim().length > 0)
-      .slice(-60)
-      .map(c => ({ role: (c.role === 'tutor' ? 'assistant' : 'user') as 'assistant' | 'user', text: c.text.slice(0, 500) }));
-    if (turnsPayload.some(item => item.role === 'assistant')) {
-      const parsed = LiveWordsRequestSchema.safeParse({ turns: turnsPayload });
-      if (parsed.success) {
-        setNewWords('loading');
-        try {
-          const res = await request('/v1/live/words', {
-            method: 'POST',
-            body: parsed.data,
-            schema: LiveWordsResponseSchema,
-            signal: scope.controller.signal,
-            getToken: tokenFor(scope, scope.controller.signal),
-          });
-          if (await owns(scope) && valid(scope)) setNewWords(res.newWords.length ? res.newWords : 'none');
-        } catch {
-          if (valid(scope)) setNewWords('none');
-        }
-      }
-    }
+    await loadSummaryWords(scope);
   };
 
   useEffect(() => {
@@ -488,15 +550,50 @@ export function LiveTutorCall({
     });
 
     const appSub = AppState.addEventListener('change', state => {
-      if (state === 'background' && active()) invalidate();
+      if (state !== 'background' || !active()) return;
+      // Xuống nền: đóng kết nối/micro và chuyển sang màn kết thúc, không gửi phụ đề.
+      endingRef.current = true;
+      void takeSession(scope);
+      teardownRef.current?.();
+      setCamera(false);
+      setAskVideo(false);
+      setMicLevel(0);
+      setPhase('ended');
     });
 
     function fail(reason: string) {
       if (!active()) return;
       const upgrading = scope.upgradingVideo;
+      const savedCaptions = captionsRef.current;
+      const savedTurns = turnsRef.current;
+      const savedOwner = scope.owner;
+      const hasTutor = savedCaptions.some(c => c.role === 'tutor' && c.text.trim().length > 0);
+      const loadWords: LoadLiveWords | undefined = savedOwner && hasTutor
+        ? async (wordSignal: AbortSignal) => {
+            const payload = savedCaptions
+              .filter(c => c.text.trim().length > 0)
+              .slice(-60)
+              .map(c => ({ role: (c.role === 'tutor' ? 'assistant' : 'user') as 'assistant' | 'user', text: c.text.slice(0, 500) }));
+            const parsed = LiveWordsRequestSchema.safeParse({ turns: payload });
+            if (!parsed.success) return 'error';
+            const getWordToken = async (rejected?: string) => {
+              wordSignal.throwIfAborted();
+              if (!(await confirmOwner(savedOwner))) throw new Error('live-owner-changed');
+              const tok = await session.getUserToken(savedOwner, rejected);
+              if (!tok || !(await confirmOwner(savedOwner))) throw new Error('live-owner-changed');
+              wordSignal.throwIfAborted();
+              return tok;
+            };
+            return fetchWordsWithRetry(parsed.data, wordSignal, getWordToken);
+          }
+        : undefined;
       invalidate();
       if (upgrading) setNotice(t('cameraUnavailable'));
-      else fallbackRef.current(reason);
+      else if (savedCaptions.length || savedTurns || loadWords) {
+        fallbackRef.current(reason, { messages: savedCaptions, turns: savedTurns, loadWords });
+      } else {
+        fallbackRef.current(reason);
+      }
     }
 
     const connectSocket = (creds: { url: string; token: string; model: string }, handle?: string) => {
@@ -652,7 +749,7 @@ export function LiveTutorCall({
           fail('camera');
           return;
         }
-        const res = await request('/v1/live/session', {
+        const mintSession = () => request('/v1/live/session', {
           method: 'POST',
           body: {
             persona: dev.persona,
@@ -665,6 +762,23 @@ export function LiveTutorCall({
           signal,
           getToken,
         });
+        let res;
+        try {
+          res = await mintSession();
+        } catch (err) {
+          if (
+            active() &&
+            err instanceof GatewayRequestError &&
+            err.code === 'live_consent_required'
+          ) {
+            const resynced = await flush();
+            if (!active() || !await owns(scope) || !active()) return;
+            if (!resynced) throw err;
+            res = await mintSession();
+          } else {
+            throw err;
+          }
+        }
         if (!active() || !await owns(scope) || !active()) {
           if (scope.owner) void closeExact(scope.owner, res.sessionId);
           return;
@@ -821,7 +935,26 @@ export function LiveTutorCall({
           <Image source={mascotWave} style={styles.consentMascot} />
           <DetailText title>{t('title')}</DetailText>
           <DetailText>{t(initialVideo ? 'video' : 'voice')}</DetailText>
-          <DetailText>{t('details', { camera: initialVideo ? t('camera') : '' })}</DetailText>
+          <Pressable
+            testID="live-consent-details-toggle"
+            accessibilityRole="button"
+            accessibilityState={{ expanded: detailsOpen }}
+            onPress={() => setDetailsOpen(open => !open)}
+            style={styles.detailsToggle}
+          >
+            <Text style={styles.detailsToggleText}>{chat('consentDetails')} ▾</Text>
+          </Pressable>
+          {detailsOpen ? <DetailText>{t('details', { camera: initialVideo ? t('camera') : '' })}</DetailText> : null}
+          {onOpenRoute ? (
+            <Pressable
+              testID="live-consent-privacy-link"
+              accessibilityRole="link"
+              onPress={() => onOpenRoute('/quyen-rieng-tu')}
+              style={styles.privacyLink}
+            >
+              <Text style={styles.privacyLinkText}>{chat('privacyPolicy')}</Text>
+            </Pressable>
+          ) : null}
           {notice ? <DetailText>{notice}</DetailText> : null}
           <View style={styles.controls}>
             <DetailButton
@@ -879,12 +1012,25 @@ export function LiveTutorCall({
   if (phase === 'ended') {
     return (
       <CallPage onBack={onBack}>
-        <Text accessibilityRole="header" style={styles.title}>{t('endedTitle')}</Text>
-        <Text style={styles.caption}>{t('turnsCount', { n: turns })}</Text>
+        <Text accessibilityRole="header" style={styles.title}>{chat('callSummary', { n: turns })}</Text>
         {endedByTime && <Text style={styles.caption}>{t('time')}</Text>}
         <DetailCard>
-          {newWords === 'loading' && <DetailText>{t('newWordsLoading')}</DetailText>}
-          {newWords === 'none' && <DetailText>{t('newWordsNone')}</DetailText>}
+          {newWords === 'loading' && <DetailText>{ts('looking')}</DetailText>}
+          {newWords === 'none' && <DetailText>{ts('empty')}</DetailText>}
+          {newWords === 'error' && (
+            <View style={styles.controls}>
+              <DetailText>{ts('error')}</DetailText>
+              <DetailButton
+                testID="live-words-retry"
+                label={ts('retry')}
+                onPress={() => {
+                  const scope = scopeRef.current;
+                  if (scope && valid(scope)) void loadSummaryWords(scope);
+                }}
+              />
+            </View>
+          )}
+          {newWords === 'quota' && <DetailText>{ts('error')}</DetailText>}
           {Array.isArray(newWords) && <SessionSummary items={buildSummary([], newWords, text => text)} />}
         </DetailCard>
         <View style={styles.controls}>
@@ -917,8 +1063,8 @@ export function LiveTutorCall({
       : phase === 'connecting'
         ? t('connecting')
         : muted
-          ? t('micMuted')
-          : t('listening');
+          ? tc('micMuted')
+          : tc('statusListening');
   const online = phase === 'listening' || phase === 'speaking';
 
   return (
@@ -929,7 +1075,28 @@ export function LiveTutorCall({
             <Image source={mascotWave} style={styles.consentMascot} />
             <DetailText title>{t('title')}</DetailText>
             <DetailText>{t('video')}</DetailText>
-            <DetailText>{t('details', { camera: t('camera') })}</DetailText>
+            <Pressable
+              testID="live-video-consent-details-toggle"
+              accessibilityRole="button"
+              accessibilityState={{ expanded: videoDetailsOpen }}
+              onPress={() => setVideoDetailsOpen(open => !open)}
+              style={styles.detailsToggle}
+            >
+              <Text style={styles.detailsToggleText}>{chat('consentDetails')} ▾</Text>
+            </Pressable>
+            {videoDetailsOpen ? <DetailText>{t('details', { camera: t('camera') })}</DetailText> : null}
+            {onOpenRoute ? (
+              <Pressable
+                accessibilityRole="link"
+                onPress={() => {
+                  setAskVideo(false);
+                  onOpenRoute('/quyen-rieng-tu');
+                }}
+                style={styles.privacyLink}
+              >
+                <Text style={styles.privacyLinkText}>{chat('privacyPolicy')}</Text>
+              </Pressable>
+            ) : null}
             <View style={styles.controls}>
               <DetailButton primary testID="live-video-consent-agree" label={t('videoConsentAgree')} onPress={() => {
                 setAskVideo(false);
@@ -956,7 +1123,11 @@ export function LiveTutorCall({
         onSend={sendTyped}
         sendDisabled={!online}
         onHangup={() => { if (renderedEpoch === uiEpoch.current) void endCall(false); }}
-        onBack={() => { if (renderedEpoch === uiEpoch.current) void endCall(false); }}
+        onBack={() => {
+          if (renderedEpoch !== uiEpoch.current) return;
+          invalidate();
+          onBack();
+        }}
       >
         {notice ? <Text testID="live-notice" accessibilityLiveRegion="polite" style={callViewStyles.note}>{notice}</Text> : null}
       </CallView>
@@ -971,4 +1142,8 @@ const styles = StyleSheet.create({
   title: { fontFamily: theme.fonts.display, fontSize: 22, color: theme.colors.heading },
   caption: { fontFamily: theme.fonts.body, fontSize: 14, color: theme.colors.inkMuted },
   controls: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  detailsToggle: { minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start' },
+  detailsToggleText: { fontFamily: theme.fonts.bodyBold, fontSize: 14, color: theme.colors.ink },
+  privacyLink: { minHeight: 36, justifyContent: 'center', alignSelf: 'flex-start' },
+  privacyLinkText: { fontFamily: theme.fonts.bodyBold, fontSize: 14, color: theme.colors.ink, textDecorationLine: 'underline' },
 });

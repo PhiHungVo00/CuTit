@@ -5,8 +5,9 @@
 import { describeGatewayError, GatewayRequestError, request } from '@vietlearning/api-client';
 import { VisionLabelRequestSchema, VisionLabelResponseSchema } from '@vietlearning/contracts/api/endpoints';
 import { useEffect, useRef, useState } from 'react';
-import { Image, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Image, Linking, NativeEventEmitter, Pressable, StyleSheet, Text, View } from 'react-native';
 import { playSample } from '../audio/playSample';
+import { liveMedia, NativeCameraPreview, requestCallPermission } from '../call/liveMedia';
 import { pickStudyPhoto, studyPhotoMessages } from '../chat/studyPhoto';
 import { getUiLanguage } from '../i18n';
 import { SpeakerIcon } from '../lesson/LessonIcons';
@@ -23,7 +24,7 @@ const cutitThink = require('../assets/cutit/cutit-suy-nghi.webp');
 
 type Label = { vi: string; en: string };
 type ConsentTarget = null | 'camera' | 'pick';
-type ErrorKind = null | 'denied' | 'paused' | 'generic' | 'detail';
+type CameraError = { message: string; settings?: boolean };
 
 const BASE_RATE = 0.85;
 
@@ -39,51 +40,125 @@ export function CameraStudyPage({
   const { cameraConsent } = useDeviceSettings();
   const active = useRef<AbortController | null>(null);
   const [busy, setBusy] = useState(false);
-  const [errorKind, setErrorKind] = useState<ErrorKind>(null);
-  const [errorMessage, setErrorMessage] = useState('');
+  const [live, setLive] = useState(false);
+  const [cameraError, setCameraError] = useState<CameraError | null>(null);
   const [preview, setPreview] = useState<string>();
   const [result, setResult] = useState<{ items: Label[]; mock: boolean }>();
   const [ask, setAsk] = useState<ConsentTarget>(null);
   const [detailsOpen, setDetailsOpen] = useState(false);
+  const latestFrame = useRef<string | undefined>(undefined);
+  const liveSub = useRef<{ remove(): void }[]>([]);
 
-  useEffect(() => () => active.current?.abort(), []);
+  const stopLiveCamera = () => {
+    liveSub.current.forEach(s => s.remove());
+    liveSub.current = [];
+    latestFrame.current = undefined;
+    liveMedia?.stopCamera();
+    setLive(false);
+  };
 
-  async function analyze(camera: boolean) {
-    if (active.current) return;
+  useEffect(() => () => {
+    active.current?.abort();
+    stopLiveCamera();
+  }, []);
+
+  async function classifyImage(base64: string, uri: string, signal: AbortSignal) {
+    setPreview(uri);
+    setResult(undefined);
+    const body = VisionLabelRequestSchema.parse({ imageBase64: base64 });
+    const response = await request('/v1/vision/label', {
+      method: 'POST',
+      body,
+      schema: VisionLabelResponseSchema,
+      signal,
+    });
+    if (!signal.aborted) {
+      if (response.mock !== false) setCameraError({ message: t('error') });
+      else setResult(response);
+    }
+  }
+
+  function formatError(err: unknown): CameraError {
+    if (err instanceof GatewayRequestError) {
+      if (err.code === 'vision_disabled') return { message: serviceMessages.t('aiPaused') };
+      return { message: describeGatewayError(err, getUiLanguage()) };
+    }
+    const msg = err instanceof Error ? err.message : '';
+    const name = err instanceof Error ? err.name : '';
+    if (msg === 'camera-permission' || name === 'NotAllowedError') return { message: t('denied'), settings: true };
+    if (msg === 'no-camera' || name === 'NotFoundError' || name === 'OverconstrainedError') return { message: t('notFound') };
+    if (msg === 'busy') return { message: t('busy') };
+    if (msg === 'bad-file') return { message: t('badFile') };
+    return { message: t('error') };
+  }
+
+  async function startLivePreview() {
+    if (!liveMedia || !NativeCameraPreview) {
+      void analyze(true);
+      return;
+    }
+    setCameraError(null);
+    setResult(undefined);
+    setPreview(undefined);
+    try {
+      const granted = await requestCallPermission('camera');
+      if (!granted) {
+        setCameraError({ message: t('denied'), settings: true });
+        return;
+      }
+      const emitter = new NativeEventEmitter(liveMedia);
+      liveSub.current = [
+        emitter.addListener('liveVideoFrame', (ev: { data?: string }) => {
+          if (ev?.data) latestFrame.current = ev.data;
+        }),
+        emitter.addListener('liveCameraError', () => {
+          stopLiveCamera();
+          setCameraError({ message: t('busy') });
+        }),
+      ];
+      setLive(true);
+      const ok = await liveMedia.startCamera(false);
+      if (!ok) {
+        stopLiveCamera();
+        setCameraError({ message: t('noCamera') });
+      }
+    } catch (err) {
+      stopLiveCamera();
+      setCameraError(formatError(err));
+    }
+  }
+
+  async function captureLiveFrame() {
+    if (active.current || !latestFrame.current) return;
+    const base64 = latestFrame.current;
+    stopLiveCamera();
     const task = new AbortController();
     active.current = task;
     setBusy(true);
-    setErrorKind(null);
-    setErrorMessage('');
+    setCameraError(null);
+    try {
+      await classifyImage(base64, `data:image/jpeg;base64,${base64}`, task.signal);
+    } catch (err) {
+      if (!task.signal.aborted) setCameraError(formatError(err));
+    } finally {
+      active.current = null;
+      if (!task.signal.aborted) setBusy(false);
+    }
+  }
+
+  async function analyze(camera: boolean) {
+    if (active.current) return;
+    stopLiveCamera();
+    const task = new AbortController();
+    active.current = task;
+    setBusy(true);
+    setCameraError(null);
     try {
       const image = await pickStudyPhoto(camera, task.signal);
       if (!image) return;
-      setPreview(image.uri);
-      setResult(undefined);
-      const body = VisionLabelRequestSchema.parse({ imageBase64: image.base64 });
-      const response = await request('/v1/vision/label', {
-        method: 'POST',
-        body,
-        schema: VisionLabelResponseSchema,
-        signal: task.signal,
-      });
-      if (!task.signal.aborted) {
-        // Không trưng bày/lưu từ do Gateway cũ dựng giả. Dùng trạng thái lỗi
-        // và thử lại đã có, giữ nguyên ảnh do người dùng chọn.
-        if (response.mock !== false) setErrorKind('generic');
-        else setResult(response);
-      }
+      await classifyImage(image.base64, image.uri, task.signal);
     } catch (err) {
-      if (!task.signal.aborted) {
-        if (err instanceof GatewayRequestError && err.code === 'vision_disabled') {
-          setErrorKind('paused');
-        } else if (err instanceof Error && err.message === 'camera-permission') {
-          setErrorKind('denied');
-        } else {
-          setErrorMessage(describeGatewayError(err, getUiLanguage()));
-          setErrorKind('detail');
-        }
-      }
+      if (!task.signal.aborted) setCameraError(formatError(err));
     } finally {
       active.current = null;
       if (!task.signal.aborted) setBusy(false);
@@ -97,16 +172,26 @@ export function CameraStudyPage({
       setAsk(camera ? 'camera' : 'pick');
       return;
     }
-    void analyze(camera);
+    if (camera) void startLivePreview();
+    else void analyze(false);
   }
 
   function agreeAndContinue() {
     const target = ask;
     setAsk(null);
     if (!target) return;
-    void updateDeviceSettings({ cameraConsent: true }).then(() => {
-      void analyze(target === 'camera');
-    });
+    void updateDeviceSettings({ cameraConsent: true })
+      .then(() => {
+        if (target === 'camera') void startLivePreview();
+        else void analyze(false);
+      })
+      .catch(() => {
+        setCameraError({
+          message: getUiLanguage() === 'en'
+            ? 'Could not save settings. Please try again.'
+            : 'Chưa lưu được cài đặt. Hãy thử lại.',
+        });
+      });
   }
 
   return (
@@ -132,8 +217,13 @@ export function CameraStudyPage({
 
           <View style={styles.body}>
             {/* Khung nhận diện (.viewfinder) */}
-            <View style={[styles.viewfinder, preview ? styles.viewfinderLive : styles.viewfinderIdle]}>
-              {preview ? (
+            <View style={[styles.viewfinder, preview || live ? styles.viewfinderLive : styles.viewfinderIdle]}>
+              {live && NativeCameraPreview ? (
+                <NativeCameraPreview
+                  accessibilityLabel={t('videoLabel')}
+                  style={StyleSheet.absoluteFill}
+                />
+              ) : preview ? (
                 <Image
                   source={{ uri: preview }}
                   accessibilityLabel={t('photoAlt')}
@@ -149,29 +239,45 @@ export function CameraStudyPage({
             </View>
 
             {/* Hành động (.mock-actions) */}
-            <View style={styles.actions}>
-              <PrimaryButton
-                fullWidth
-                icon={<CuIcon id="camera" size={20} />}
-                label={result || errorKind ? t('another') : t('openCamera')}
-                disabled={busy}
-                onPress={() => requestAnalyze(true)}
-              />
-              <QuietButton
-                fullWidth
-                label={t('pick')}
-                disabled={busy}
-                onPress={() => requestAnalyze(false)}
-              />
-              <QuietButton
-                fullWidth
-                label={t('cardsLink')}
-                onPress={() => {
-                  if (open) open('/ho-so');
-                  else onBack();
-                }}
-              />
-            </View>
+            {live ? (
+              <View style={styles.actions}>
+                <PrimaryButton
+                  fullWidth
+                  icon={<CuIcon id="camera" size={20} />}
+                  label={t('capture')}
+                  onPress={() => void captureLiveFrame()}
+                />
+                <QuietButton
+                  fullWidth
+                  label={t('cameraOff')}
+                  onPress={stopLiveCamera}
+                />
+              </View>
+            ) : (
+              <View style={styles.actions}>
+                <PrimaryButton
+                  fullWidth
+                  icon={<CuIcon id="camera" size={20} />}
+                  label={result || cameraError ? t('another') : t('openCamera')}
+                  disabled={busy}
+                  onPress={() => requestAnalyze(true)}
+                />
+                <QuietButton
+                  fullWidth
+                  label={t('pick')}
+                  disabled={busy}
+                  onPress={() => requestAnalyze(false)}
+                />
+                <QuietButton
+                  fullWidth
+                  label={t('cardsLink')}
+                  onPress={() => {
+                    if (open) open('/ho-so');
+                    else onBack();
+                  }}
+                />
+              </View>
+            )}
 
             {/* Hộp xin đồng ý nội tuyến giống MediaConsent */}
             {ask ? (
@@ -215,12 +321,10 @@ export function CameraStudyPage({
               </View>
             ) : null}
 
-            {errorKind ? (
+            {cameraError ? (
               <View accessibilityRole="alert" style={styles.errorBox}>
-                <Text style={styles.errorText}>{errorKind === 'denied' ? t('denied')
-                  : errorKind === 'paused' ? serviceMessages.t('aiPaused')
-                  : errorKind === 'detail' && errorMessage ? errorMessage : t('error')}</Text>
-                {errorKind === 'denied' ? (
+                <Text style={styles.errorText}>{cameraError.message}</Text>
+                {cameraError.settings ? (
                   <QuietButton
                     fullWidth
                     icon={<CuIcon id="gear" size={18} color={theme.colors.ink} />}
