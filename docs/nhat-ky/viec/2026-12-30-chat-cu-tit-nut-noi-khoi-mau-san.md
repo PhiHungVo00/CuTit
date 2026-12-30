@@ -1,0 +1,31 @@
+# Chỉnh màn chat Cu Tít: nút nổi khối và mẫu sẵn (30/12/2026, #574)
+
+- **Yêu cầu:** Mọi nút trên màn `/hoi-thoai` nổi khối như nút chính của app (viền dưới dày, bóng đặc, nhấn lún, tôn trọng giảm chuyển động); khi mới vào hiện lại mẫu sẵn kiểu màn cũ (`ec0cf352`: `.chat-sample`, `.chat-hello-card`, `.chat-pick`, `.chat-chips`) kèm hàng 4 thẻ chọn nổi khối có biểu tượng + chữ (Gửi ảnh, Học từ trong ảnh, Nhập vai, Gọi Cu Tít).
+- **Đã làm:**
+  - `packages/ui/src/cu/cu-chat.css`:
+    - Thêm kiểu nổi khối dùng chung cho `:is(.chat-btn, .chat-chip, .chat-sample)` với biến `--b` (`--book-rim` mặc định, `--shadow` cho nút gửi `.go`, `--rust` khi micro đang ghi `[aria-pressed=true]`), viền dưới dày 2px, bóng đặc `0 3px 0 var(--b)`, nhấn lún `translateY(2px)` + bóng `0 1px 0`, trạng thái tắt phẳng (`box-shadow: none`). Chuyển động tắt tự động theo luật `prefers-reduced-motion: reduce` sẵn có trong `cu-base.css`.
+    - Khôi phục kiểu `.chat-sample`, `.chat-hello-card`, `.chat-pick`, `.chat-chips` và thêm lưới `.chat-actions` (`repeat(auto-fit, minmax(128px, 1fr))`: 2×2 gọn ở 320px, 1 hàng 4 thẻ trên màn rộng). Giữ `white-space: normal` cho `.chat-chip` (tránh thừa kế `pre-wrap` từ `.chat-bub` ở quiz dài).
+    - Bỏ luật thừa (`.chat-empty`, `.chat-suggest`, `.chat-btn.icon`), gộp quy tắc trùng lặp và dùng lại lớp `card`/`eyebrow`/`score`/`meter` của `cu-base.css` ở cột phải `ChatAside` để giữ `ChatRoute-*.css` dưới trần 2 kB gzip (không nâng trần).
+  - `apps/mfe-conversation/src/chat/ChatScreen.tsx`:
+    - Hiện lại mẫu sẵn trong `.chat-log` khi chưa có tin nhắn (`chat-sample` thu/mở, `chat-hello-card` của gia sư, `chat-pick`, 2 chip câu hỏi mẫu `.chat-chips`) và hàng 4 thẻ chọn `.chat-actions` (`role="group"`, nhãn riêng `Tiện ích nhanh` / `Quick actions`): Gửi ảnh, Học từ trong ảnh, Nhập vai (`/nhap-vai`), Gọi Cu Tít.
+    - Giữ 1 vùng cuộn `.chat-log`, ô nhập dính đáy trong `.chat-dock`, `<CuSprite />`, hỏi đồng ý AI/camera như cũ, và giữ nguyên menu `+`. Bỏ `.chat-suggest` trùng lặp ở `.chat-dock`.
+    - Dùng `<Icon name="mui-ten-phai" />` sẵn có thay SVG tự viết ở `.chat-sample` để giữ chunk `ChatRoute-*.js` dưới trần 6.5 kB gzip.
+    - Thêm chuỗi vi+en qua `defineMessages` (`actions`, `photo`); tái dùng `roleplayLink`, `callTitle`, `vocabulary`.
+  - `apps/mfe-conversation/src/chat/ChatHeader.tsx`: bỏ lớp `.icon` ở 3 nút thanh đầu để dùng kiểu nổi khối `.chat-btn`.
+  - `apps/mfe-conversation/src/chat/Composer.tsx`: bỏ lớp `.icon` ở nút `+` và micro; thêm prop tùy chọn `photoRef` để thẻ `Gửi ảnh` dùng chung đúng luồng `takePhoto()` (hỏi đồng ý camera, báo lỗi, gửi ảnh).
+  - `apps/mfe-conversation/src/chat/InteractiveBlockView.tsx`: bỏ `boxShadow` nội tuyến ở `replyChip`/`option` để hiệu ứng nổi khối và nhấn lún từ `.chat-chip` hoạt động đồng bộ; giữ `opacity: 1` cho đáp án đúng/sai sau khi chấm.
+  - `apps/mfe-conversation/src/chat/ChatAside.tsx`: tái dùng lớp `card`, `eyebrow`, `score`, `meter` của `cu-base.css`.
+  - Kiểm thử: cập nhật `apps/mfe-conversation/src/chat/ChatScreen.test.tsx`, `chatUi.test.tsx`, `apps/host-shell/e2e/luong-moi.spec.ts`, `chat-the-bam.spec.ts`, `camera-layout.spec.ts`.
+- **Đã kiểm:**
+  - `pnpm --filter @vietlearning/mfe-conversation test`: 30/30 tệp, 268/268 test xanh.
+  - `pnpm --filter @vietlearning/mfe-conversation exec tsc --noEmit`: xanh.
+  - `pnpm --filter @vietlearning/ui build` (làm mới `packages/ui/dist` còn cũ trong worktree để `host-shell` dựng được) + `pnpm --filter @vietlearning/host-shell exec vite build`: xanh.
+  - `pnpm --filter @vietlearning/host-shell size`: toàn bộ trần đều đạt (`ChatRoute-B603OmNH.css`: **1994 B** gzip9 ≤ 2000 B; `ChatRoute-DNWHocP.js`: **6491 B** gzip9 ≤ 6500 B).
+  - Playwright e2e (trên `pixel-7` và `android-nho-320`):
+    - Lượt 1 (6 tệp: `camera-layout`, `chat-follow-reply`, `chat-the-bam`, `luong-moi`, `quyen-rieng-tu`, `safe-area`): 40/46 xanh; phát hiện `white-space: pre-wrap` kế thừa ở quiz dài (đã sửa), bộ chọn mơ hồ `Học từ trong ảnh` trong `camera-layout.spec.ts` (đã giới hạn trong menu `+`), và 1 lỗi **có sẵn ngoài phạm vi** ở `luong-moi.spec.ts:21` (`.tab-study` có 2 thẻ `<a>` do link `/thong-bao` mới).
+    - Lượt 2 (2 tệp đã sửa: `camera-layout.spec.ts`, `chat-the-bam.spec.ts`): 8/8 xanh trên cả `pixel-7` và `android-nho-320`.
+- **Chưa kiểm:**
+  - Chưa chụp ảnh trực quan giao diện web/desktop 3 cột (nên xem trước khi duyệt ảnh).
+  - Chưa kiểm trên điện thoại thật và bàn phím ảo iOS/Android.
+  - Chưa chạy lại `luong-moi.spec.ts:4` do lỗi sẵn có từ nút `/thong-bao` trong `.tab-study` (ngoài phạm vi #574).
+  - Chưa chạy toàn bộ suite e2e hoặc build toàn monorepo (theo quy tắc việc).

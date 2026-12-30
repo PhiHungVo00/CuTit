@@ -187,6 +187,16 @@ describe('Composer', () => {
     });
   });
 
+  it('photoRef cho phép thẻ lối tắt bên ngoài dùng chung luồng chụp ảnh và hỏi quyền', async () => {
+    capturePhoto.mockResolvedValue({ base64: 'QUJD', previewUrl: 'blob:p' });
+    const photoRef = { current: null as (() => void) | null };
+    const { onSend } = comp({ photoRef });
+    expect(photoRef.current).toBeTruthy();
+    act(() => { photoRef.current?.(); });
+    await waitFor(() => expect(onSend).toHaveBeenCalled());
+    expect(onSend).toHaveBeenCalledWith('Đây là hình mình chụp.', { image: { base64: 'QUJD', previewUrl: 'blob:p' }, kind: 'image' });
+  });
+
   it('gửi chữ bằng nút Gửi', () => {
     const { onSend } = comp();
     fireEvent.change(screen.getByLabelText('Tin nhắn'), { target: { value: 'xin chào' } });
