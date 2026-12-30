@@ -15,7 +15,7 @@
   1. `3a23177d` — nhóm mất tính năng (`#3`, `#5`, `#8`, `#16`, `#27`, `#28`)
   2. `5689a0a7` — nhóm lệch hành vi Chat (`#1`, `#2`, `#6`, `#7`, `#9`, `#10`, `#11`, `#12`, `#13`)
   3. `2b25b83d` — nhóm lệch hành vi Gọi / Nhập vai / Camera (`#15`, `#18`, `#19`, `#20`, `#22` JS, `#24`, `#25`, `#26`, `#29`, `#31`, `#32`, `#33`)
-  4. Commit cuối — nhóm lệch chữ-hình (`#4`, `#14`, `#17`, `#21`, `#23`, `#30`) + nhật ký
+  4. `f5fdc579` — nhóm lệch chữ-hình (`#4`, `#14`, `#17`, `#21`, `#23`, `#30`) + nhật ký
 
 ## Bảng kết quả đối chiếu và sửa (33 mục)
 
@@ -64,6 +64,6 @@
 ## Kết quả kiểm tra cuối
 - `npm ci` (trong `apps/mobile`): PASS (1121 gói).
 - `npx tsc --noEmit -p .`: PASS (0 lỗi).
-- `npx jest --maxWorkers=2`: PASS **67/67 suite** (`756` pass, `5` skip, `0` fail — chạy full 66 pass + `chatParityGroup4.test.tsx` 3/3 pass sau khi thêm mock AsyncStorage).
-- `npx react-native bundle --platform android --dev false --entry-file index.js --bundle-output "$env:TEMP\rn-chat.bundle"`: PASS (`android (Rspack 1.7.12) compiled successfully in 17.49 s`, `index.bundle 3.63 MiB`).
+- `npx jest --maxWorkers=2`: PASS **67/67 suite** trong một lượt chạy (`756` pass, `5` skip, `0` fail, `15.985 s`).
+- `npx react-native bundle --platform android --dev false --entry-file index.js --bundle-output "$env:TEMP\rn-chat.bundle"`: PASS (`android (Rspack 1.7.12) compiled successfully in 20.32 s`, `index.bundle 3.63 MiB`, `3806095` byte).
 - Không chạy máy ảo theo yêu cầu.
