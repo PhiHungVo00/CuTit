@@ -102,6 +102,12 @@ function hasWord(text: string, word: string): boolean {
   return new RegExp(`(?<![${WORD_CHARS}])${escapeRegExp(needle)}(?![${WORD_CHARS}])`, 'iu').test(text.normalize('NFC'));
 }
 
+function namesUnit(text: string, unitId: string): boolean {
+  if (hasWord(text, unitId)) return true;
+  const number = /\d+$/.exec(unitId)?.[0];
+  return number !== undefined && new RegExp(`(?<![${WORD_CHARS}])unit\\s*${number}(?![${WORD_CHARS}])`, 'iu').test(text.normalize('NFC'));
+}
+
 /** Gọi AI cho từng phần ≤ 50 000 ký tự rồi gộp đề xuất. Lỗi ở bất kỳ phần nào => cả lần nhập thất bại, không ghi gì. */
 export async function proposeContent(llm: LlmProvider, text: string, beforeChunk?: () => Promise<void>): Promise<ImportProposal> {
   const merged: Required<ImportProposal> = { items: [], lessons: [] };
@@ -150,11 +156,10 @@ export async function proposeContent(llm: LlmProvider, text: string, beforeChunk
     if (merged.items.length + merged.lessons.length > CONTENT_LIMITS.importItems) throw new ImportReadError('too_many_rows');
   }
   // AI đôi khi tự đặt unitId dù tài liệu không ghi mã. Lọc sau khi gộp để mã ở phần đầu vẫn giữ bài ở phần sau;
-  // chỉ giữ bài khi mã (hoặc chữ "unit") có trong toàn bộ văn bản gốc như một từ riêng.
-  const hasUnitWord = hasWord(text, 'unit');
+  // chỉ giữ bài khi toàn bộ văn bản gốc ghi đúng mã đó, hoặc ghi "Unit <số>" khớp số của mã.
   const lessons = merged.lessons.filter((lesson) => {
     const unitId = lesson.unitId?.normalize('NFC').trim();
-    return unitId ? hasUnitWord || hasWord(text, unitId) : false;
+    return unitId ? namesUnit(text, unitId) : false;
   });
   return { items: merged.items, lessons };
 }
