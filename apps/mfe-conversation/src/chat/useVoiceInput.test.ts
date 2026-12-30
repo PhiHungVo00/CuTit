@@ -3,8 +3,9 @@ import { act, renderHook } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AudioCaptureBridge } from '@vietlearning/audio-dsp';
 
-const request = vi.fn();
+const { request, flushConsent } = vi.hoisted(() => ({ request: vi.fn(), flushConsent: vi.fn(async () => true) }));
 vi.mock('@vietlearning/api-client', () => ({ request: (...a: unknown[]) => request(...a) }));
+vi.mock('@vietlearning/state/sync', () => ({ getSyncEngine: () => ({ flush: flushConsent }) }));
 
 // Hook nạp lười hai gói này bằng `import()`: nạp sẵn lúc thu thập tệp (không tính giờ), nếu không thì test đầu tiên phải
 // biên dịch chúng trong hạn 5 giây và hết giờ khi `pnpm test` chạy song song mọi gói
@@ -26,6 +27,7 @@ function fakeBridge(opts: { fail?: string } = {}) {
 
 afterEach(() => {
   request.mockReset();
+  flushConsent.mockReset().mockResolvedValue(true);
   learnerStore.getState().revokeConsent('voice');
   vi.useRealTimers();
 });
@@ -52,10 +54,38 @@ describe('nhập bằng giọng nói', () => {
     const [path, opts] = request.mock.calls[0];
     expect(path).toBe('/v1/speech/transcribe');
     expect((opts.body as FormData).get('voiceConsent')).toBe(expected);
+    expect(flushConsent).toHaveBeenCalledTimes(consented ? 1 : 0);
     const file = (opts.body as FormData).get('audio') as Blob;
     expect(file.type).toBe('audio/wav');
     expect(file.size).toBe(44 + 16000 * 2);
     expect(result.current.status).toBe('idle');
+  });
+
+  it('does not upload v4 audio until consent sync succeeds', async () => {
+    learnerStore.getState().giveConsent('voice');
+    flushConsent.mockResolvedValue(false);
+    vi.useFakeTimers({ toFake: ['performance', 'setTimeout', 'clearTimeout'] });
+    const { result } = renderHook(() => useVoiceInput(vi.fn(), async () => fakeBridge()));
+    await act(() => result.current.start());
+    vi.advanceTimersByTime(1000);
+    await act(() => result.current.stop());
+    expect(request).not.toHaveBeenCalled();
+    expect(result.current.error).toBe('network');
+  });
+
+  it('flushes and retries one time after Gateway reports voice consent missing', async () => {
+    learnerStore.getState().giveConsent('voice');
+    vi.useFakeTimers({ toFake: ['performance', 'setTimeout', 'clearTimeout'] });
+    request.mockRejectedValueOnce(Object.assign(new Error('consent required'), { code: 'voice_consent_required' }))
+      .mockResolvedValueOnce({ text: ' Xin chào ', confidence: 1, words: [], mock: false });
+    const onText = vi.fn();
+    const { result } = renderHook(() => useVoiceInput(onText, async () => fakeBridge()));
+    await act(() => result.current.start());
+    vi.advanceTimersByTime(1000);
+    await act(() => result.current.stop());
+    expect(flushConsent).toHaveBeenCalledTimes(2);
+    expect(request).toHaveBeenCalledTimes(2);
+    expect(onText).toHaveBeenCalledWith({ text: 'Xin chào' });
   });
 
   it.each(['Xin chào bạn', '  '])('không điền chữ mẫu từ Gateway cũ (%j); có thể thử lại với kết quả thật', async (text) => {

@@ -160,6 +160,8 @@ export default defineConfig({
     modulePreload: {
       resolveDependencies(filename, deps, { hostType, hostId }) {
         if (hostType !== 'js') return deps;
+        // react-*.js đã được index.html nạp trước cùng gói đầu: không kê lại trong bảng nạp (tốn byte gói đầu).
+        deps = deps.filter(p => !p.startsWith('assets/react-'));
         // Các trang văn bản mở theo yêu cầu; import tĩnh của màn tự tải kho chữ và phần đọc bản phát hành.
         if (/^assets\/(PagesRoute|PrivacyRoute|LearnerGuideRoute|HelpRoute)-/.test(filename)) {
           return deps.filter(p => p === filename || p.endsWith('.css'));

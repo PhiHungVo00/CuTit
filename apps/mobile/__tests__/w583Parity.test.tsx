@@ -166,7 +166,7 @@ describe('GuidePage full searchable guide', () => {
     expect(byId(root, 'guide-no-results')).toHaveLength(1);
   });
 
-  test('back button matches web vi/en label and returns to /cai-dat even when opened from /tro-giup', async () => {
+  test('back button follows the Help and Settings entry points in both languages', async () => {
     const onBack = jest.fn();
     const open = jest.fn();
     const replace = jest.fn();
@@ -183,11 +183,11 @@ describe('GuidePage full searchable guide', () => {
       await tick();
     });
     const backBtn = byId(renderer!.root, 'guide-back')[0]!;
-    expect(backBtn.findAll(n => n.props.children === '← Về Cài đặt').length).toBeGreaterThan(0);
+    expect(backBtn.findAll(n => n.props.children === '← Về Trợ giúp & góp ý').length).toBeGreaterThan(0);
 
     await act(async () => { pressId(renderer!.root, 'guide-back'); });
-    expect(replace).toHaveBeenCalledWith('/cai-dat');
-    expect(onBack).not.toHaveBeenCalled();
+    expect(onBack).toHaveBeenCalledTimes(1);
+    expect(replace).not.toHaveBeenCalled();
 
     // English label
     await act(async () => {
@@ -195,7 +195,7 @@ describe('GuidePage full searchable guide', () => {
       await tick();
     });
     const backBtnEn = byId(renderer!.root, 'guide-back')[0]!;
-    expect(backBtnEn.findAll(n => n.props.children === '← Back to Settings').length).toBeGreaterThan(0);
+    expect(backBtnEn.findAll(n => n.props.children === '← Back to Help & feedback').length).toBeGreaterThan(0);
 
     // When opened from /cai-dat, pops stack via onBack
     await act(async () => {
@@ -205,8 +205,9 @@ describe('GuidePage full searchable guide', () => {
       );
       await tick();
     });
+    expect(byId(renderer!.root, 'guide-back')[0]!.findAll(n => n.props.children === '← Back to Settings').length).toBeGreaterThan(0);
     await act(async () => { pressId(renderer!.root, 'guide-back'); });
-    expect(onBack).toHaveBeenCalledTimes(1);
+    expect(onBack).toHaveBeenCalledTimes(2);
   });
 });
 
@@ -364,6 +365,7 @@ describe('ReportForm targets (profile, group, call)', () => {
       await tick();
     });
     const root = renderer!.root;
+    await act(async () => { pressId(root, 'report-member-picker'); });
     await act(async () => { pressId(root, 'report-member-u2'); });
     await act(async () => { pressId(root, 'report-reason-spam'); });
     await act(async () => {
