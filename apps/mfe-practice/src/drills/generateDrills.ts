@@ -89,11 +89,11 @@ function makeHonorificQuiz(r: () => number, n: number, pairs: ReturnType<typeof 
   };
 }
 
-function makeFill(r: () => number, n: number, maxLevel: number): ChoiceDrill {
+function makeFill(r: () => number, n: number, maxLevel: number, fixed?: { sentence: ReturnType<typeof getSentenceItems>[number]; index: number }): ChoiceDrill {
   const items = getSentenceItems().filter((s) => s.level <= maxLevel && s.tokens.length >= 3);
-  const s = pick(items, r);
+  const s = fixed?.sentence ?? pick(items, r);
   const candidates = s.tokens.map((t, i) => ({ t, i })).filter(({ t }) => ['V', 'O', 'N', 'ADJ', 'MOD', 'QW'].includes(t.tag));
-  const { t, i } = pick(candidates.length ? candidates : s.tokens.map((t, i) => ({ t, i })), r);
+  const { t, i } = fixed ? { t: s.tokens[fixed.index], i: fixed.index } : pick(candidates.length ? candidates : s.tokens.map((t, i) => ({ t, i })), r);
   const order = s.accepted[0];
   const shown = order.map((idx) => (idx === i ? '____' : s.tokens[idx].text)).join(' ');
   const sameTag = getSentenceItems().flatMap((x) => x.tokens.filter((k) => k.tag === t.tag).map((k) => k.text));
@@ -107,10 +107,10 @@ function makeFill(r: () => number, n: number, maxLevel: number): ChoiceDrill {
   };
 }
 
-function makeListen(r: () => number, n: number, dictionary: ReturnType<typeof getDialectEntries>): ChoiceDrill {
-  const tones = ['ma', 'mà', 'má', 'mả', 'mã', 'mạ'];
-  if (r() < 0.5) {
-    const answer = pick(tones, r);
+const tones = ['ma', 'mà', 'má', 'mả', 'mã', 'mạ'];
+function makeListen(r: () => number, n: number, dictionary: ReturnType<typeof getDialectEntries>, fixed?: { tone: string } | { entry: ReturnType<typeof getDialectEntries>[number] }): ChoiceDrill {
+  if (fixed ? 'tone' in fixed : r() < 0.5) {
+    const answer = fixed && 'tone' in fixed ? fixed.tone : pick(tones, r);
     return {
       key: `listen:tone:${answer}`,
       type: 'listen',
@@ -121,7 +121,7 @@ function makeListen(r: () => number, n: number, dictionary: ReturnType<typeof ge
       explanation: tr('qToneExplain')
     };
   }
-  const e = pick(dictionary, r);
+  const e = fixed && 'entry' in fixed ? fixed.entry : pick(dictionary, r);
   return {
     key: `listen:word:${e.id}`,
     type: 'listen',
@@ -149,8 +149,8 @@ function makeMatch(r: () => number, dictionary: ReturnType<typeof getDialectEntr
   };
 }
 
-function makeRepeat(r: () => number, maxLevel: number): RepeatDrill {
-  const s = pick(
+function makeRepeat(r: () => number, maxLevel: number, fixed?: ReturnType<typeof getSentenceItems>[number]): RepeatDrill {
+  const s = fixed ?? pick(
     getSentenceItems().filter((x) => x.level <= maxLevel),
     r
   );
@@ -165,14 +165,21 @@ function makeRepeat(r: () => number, maxLevel: number): RepeatDrill {
 
 /** Dựng lại bài từ khóa của thẻ ôn đến hạn (để ôn đúng nội dung đã sai) */
 export function drillFromKey(key: string, level: number, seed: number): Drill | null {
+  const drill = buildDrillFromKey(key, level, seed);
+  if (!drill || drill.key !== key || ('options' in drill && drill.options.length < 2) || ('pairs' in drill && drill.pairs.length < 2)) return null;
+  return drill;
+}
+
+function buildDrillFromKey(key: string, level: number, seed: number): Drill | null {
   const r = rng(seed);
   const n = level <= 1 ? 3 : 4;
-  const [kind, a, b] = key.split(':');
-  if (kind === 'dialect') {
+  const [kind, a, b, ...rest] = key.split(':');
+  if (!a || rest.length) return null;
+  if (kind === 'dialect' && (b === 'south' || b === 'central')) {
     const dictionary = getDialectEntries();
     const e = dictionary.find((x) => x.id === a);
-    const target = b as Dialect;
-    if (!e || !e[target]) return null;
+    const target = b;
+    if (!e || e[target] === e.north) return null;
     return {
       key,
       type: 'quiz',
@@ -182,7 +189,7 @@ export function drillFromKey(key: string, level: number, seed: number): Drill | 
       explanation: tr('qDialectExplain', { meaning: meaningFor(e.meaning, lang()), north: e.north, central: e.central, south: e.south })
     };
   }
-  if (kind === 'honorific') {
+  if (kind === 'honorific' && b === undefined) {
     const pairs = getHonorificPairs();
     const p = pairs.find((x) => x.id === a);
     if (!p) return null;
@@ -194,6 +201,46 @@ export function drillFromKey(key: string, level: number, seed: number): Drill | 
       answer: p.speaker,
       explanation: `${p.example} — ${lang() === 'en' && p.explanationEn ? p.explanationEn : p.explanation}`
     };
+  }
+  if (kind === 'fill' && b !== undefined && /^(0|[1-9]\d*)$/.test(b)) {
+    const sentence = getSentenceItems().find(s => s.id === a);
+    const index = Number(b);
+    return Number.isSafeInteger(index) && sentence?.tokens[index] && sentence.accepted[0]?.includes(index)
+      ? makeFill(r, n, level + 1, { sentence, index }) : null;
+  }
+  if (kind === 'listen' && a === 'tone' && b && tones.includes(b)) {
+    return makeListen(r, n, getDialectEntries(), { tone: b });
+  }
+  if (kind === 'listen' && a === 'word' && b) {
+    const dictionary = getDialectEntries();
+    const entry = dictionary.find(e => e.id === b);
+    return entry ? makeListen(r, n, dictionary, { entry }) : null;
+  }
+  if (kind === 'match' && b === undefined) {
+    // Giống RN: ID nội dung có dấu gạch nối, chỉ chấp nhận một cách giải mã duy nhất.
+    const candidates = getDialectEntries().filter(e => e.north !== e.south);
+    const matches: Array<typeof candidates> = [];
+    const walk = (remaining: string, selected: typeof candidates) => {
+      if (matches.length > 1 || selected.length >= 4) return;
+      for (const entry of candidates) {
+        if (selected.length && entry.id <= selected[selected.length - 1].id) continue;
+        if (remaining === entry.id) {
+          if (selected.length >= 1) matches.push([...selected, entry]);
+        } else if (remaining.startsWith(entry.id + '-')) {
+          walk(remaining.slice(entry.id.length + 1), [...selected, entry]);
+        }
+        if (matches.length > 1) return;
+      }
+    };
+    walk(a, []);
+    if (matches.length !== 1) return null;
+    const entries = matches[0];
+    const match = makeMatch(r, entries);
+    return match?.key === key && match.pairs.length === entries.length ? match : null;
+  }
+  if (kind === 'repeat' && b === undefined) {
+    const sentence = getSentenceItems().find(s => s.id === a);
+    return sentence ? makeRepeat(r, level + 1, sentence) : null;
   }
   return null;
 }

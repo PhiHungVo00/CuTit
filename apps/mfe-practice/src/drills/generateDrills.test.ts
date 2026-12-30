@@ -40,7 +40,8 @@ describe('generateSession (M5)', () => {
 
   it('drillFromKey bỏ qua khóa không còn nội dung', () => {
     expect(drillFromKey('dialect:khong-co:south', 2, 1)).toBeNull();
-    expect(drillFromKey('fill:s1:0', 2, 1)).toBeNull();
+    expect(drillFromKey('fill:missing:0', 2, 1)).toBeNull();
+    expect(drillFromKey('fill:s1:99', 2, 1)).toBeNull();
   });
 
   it('bài ghép: 4 cặp Bắc–Nam khác nhau', () => {
@@ -76,5 +77,54 @@ describe('chất lượng câu hỏi phương ngữ', () => {
     expect(d.prompt).toBe('What do Southern speakers call “ngô”?');
     expect(d.answer).toBe('bắp');
     expect(d.explanation).toMatch(/^Corn: North “ngô”/);
+  });
+});
+
+
+describe('Khôi phục đúng thẻ đến hạn cho tất cả dạng bài (khớp RN)', () => {
+  it('khôi phục nội dung và đáp án thật của mọi khóa đã tạo, ưu tiên đúng thứ tự thẻ đến hạn', () => {
+    const seen = new Set<string>();
+    for (let seed = 1; seed <= 30; seed++) {
+      const original = generateSession({ level: 3, seed });
+      for (const d of original) {
+        seen.add(d.key.split(':')[0]);
+        const restored = drillFromKey(d.key, 3, seed+100);
+        expect(restored?.key, d.key).toBe(d.key);
+        expect(restored?.type).toBe(d.type);
+        if ('answer' in d && restored && 'answer' in restored) {
+          expect(restored.answer).toBe(d.answer);
+          expect(restored.options).toContain(d.answer);
+          expect(new Set(restored.options).size).toBe(restored.options.length);
+          expect(restored.options.length).toBeGreaterThanOrEqual(2);
+        } else if ('pairs' in d && restored && 'pairs' in restored) {
+          expect(restored.pairs).toHaveLength(d.pairs.length);
+          expect(restored.pairs).toEqual(expect.arrayContaining(d.pairs));
+        } else if ('text' in d && restored && 'text' in restored) {
+          expect(restored.text).toBe(d.text);
+        }
+      }
+      const dueKeys = original.map(d => d.key).reverse();
+      expect(generateSession({level:3, seed:seed+100, dueKeys}).map(d => d.key)).toEqual(dueKeys);
+    }
+    expect(seen).toEqual(new Set(['dialect','honorific','fill','listen','match','repeat']));
+  });
+
+  it.each(['dialect:d1:bad', 'dialect:d1:north', 'dialect:d1:south:extra', 'honorific:h8:extra', 'fill:s1:01', 'fill:s1:-1', 'fill:s1:999', 'fill:missing:0', 'listen:tone:fake', 'listen:word:missing', 'match:d1-d1', 'match:missing-d1', 'repeat:missing', 'repeat:s1:extra', ''])('bỏ qua khóa sai %s', key => {
+    expect(drillFromKey(key, 3, 11)).toBeNull();
+  });
+
+  it('ID chứa dấu gạch nối phải giải mã duy nhất và đúng toàn bộ cặp; không đoán khóa mơ hồ', () => {
+    const base = DIALECT_DICTIONARY.filter(e => e.north !== e.south).slice(0,4);
+    setContentSource({...BUNDLED, dialectEntries: base.map((e,i) => ({ ...e, id: ['de-a','de-b','aa','zz'][i] }))});
+    const match = drillFromKey('match:de-a-de-b', 3, 11);
+    expect(match).toMatchObject({ key:'match:de-a-de-b', type:'match', pairs:expect.arrayContaining(base.slice(0,2).map(e => ({left:e.north,right:e.south}))) });
+    expect(drillFromKey('match:de-b-de-a', 3, 11)).toBeNull();
+    setContentSource({...BUNDLED, dialectEntries:base.map((e,i) => ({...e,id:['a','b-c','a-b','c'][i]}))});
+    expect(drillFromKey('match:a-b-c', 3, 11)).toBeNull();
+  });
+
+  it('khôi phục thẻ điền từ tại đúng chỉ số đã lưu, kể cả từ chủ ngữ hợp lệ', () => {
+    expect(drillFromKey('fill:s1:0', 3, 7)).toMatchObject({key:'fill:s1:0',type:'fill',answer:'Tôi'});
+    expect(drillFromKey('listen:tone:mã',3,7)).toMatchObject({key:'listen:tone:mã',type:'listen',answer:'mã',speak:'mã'});
   });
 });

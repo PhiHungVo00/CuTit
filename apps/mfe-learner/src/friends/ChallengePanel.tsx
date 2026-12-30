@@ -18,7 +18,7 @@ const { useT } = defineMessages({
   accept: 'Nhận lời', decline: 'Từ chối', cancel: 'Hủy lời mời', leave: 'Rút lui',
   waiting: 'Đã nộp. Đang chờ {name}.', closed: 'Vòng này đã đóng.',
   result: 'Bạn: {mine}/{n} · {name}: {theirs}/{n}', draw: 'Hòa nhau!', win: 'Bạn thắng!', lose: '{name} thắng!',
-  expires: 'Kết thúc lúc {time}', refresh: 'Cập nhật', loading: 'Đang tải…',
+  expires: 'Kết thúc lúc {time}', reinvite: 'Hai bạn có thể mời lại từ {time}. Đến lúc đó, bấm Cập nhật.', refresh: 'Cập nhật', loading: 'Đang tải…',
   failed: 'Chưa kết nối được. Hãy bấm Cập nhật để kiểm tra lại.',
   changed: 'Trạng thái đã thay đổi. Hãy bấm Cập nhật.', content: 'Chưa có đủ từ đã duyệt để tạo vòng chơi.',
   unavailable: 'Chưa thể chơi cùng người bạn này.', limited: 'Bạn thử lại sau một phút nhé.'
@@ -30,7 +30,7 @@ const { useT } = defineMessages({
   accept: 'Accept', decline: 'Decline', cancel: 'Cancel invitation', leave: 'Withdraw',
   waiting: 'Submitted. Waiting for {name}.', closed: 'This round is closed.',
   result: 'You: {mine}/{n} · {name}: {theirs}/{n}', draw: 'It’s a tie!', win: 'You won!', lose: '{name} won!',
-  expires: 'Ends {time}', refresh: 'Refresh', loading: 'Loading…',
+  expires: 'Ends {time}', reinvite: 'You can invite each other again from {time}. At that time, tap Refresh.', refresh: 'Refresh', loading: 'Loading…',
   failed: 'Could not connect. Refresh to check again.',
   changed: 'The round has changed. Refresh to update.', content: 'Not enough approved vocabulary to play yet.',
   unavailable: 'You can’t play with this friend right now.', limited: 'Try again in a minute.'
@@ -203,7 +203,7 @@ export default function ChallengePanel({ friends }: { friends: Friend[] }) {
                   </button>
                 )
               )}
-              <p className="note">{t('expires', { time: new Date(current.expiresAt).toLocaleString(lang === 'vi' ? 'vi-VN' : 'en-GB', { dateStyle: 'short', timeStyle: 'short' }) })}</p>
+              <p className="note">{t(current.state === 'closed' ? 'reinvite' : 'expires', { time: new Date(current.expiresAt).toLocaleString(lang === 'vi' ? 'vi-VN' : 'en-GB', { dateStyle: 'short', timeStyle: 'short' }) })}</p>
             </>
           )}
         </>

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { Link } from 'react-router-dom';
 import { answerFeedback, FeedbackMascot } from '@vietlearning/exercises';
 import { haptic, playSfx } from '@vietlearning/shared/audio';
@@ -76,6 +76,13 @@ function ChoiceView({ drill, onDone }: { drill: ChoiceDrill; onDone: Done }) {
   );
 }
 
+// Kept inside the lazy drill route, avoiding an extra CSS chunk while leaving other exercise controls unchanged.
+const matchGrid: CSSProperties = { display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)', gap: 10 };
+const matchChoice: CSSProperties = { minWidth: 0, justifyContent: 'space-between' };
+const matchDone: CSSProperties = { ...matchChoice, opacity: 1, background: '#eef5eb', border: '2px solid #245e49', padding: '7px 12px', color: '#245e49', fontWeight: 700 };
+const matchWord: CSSProperties = { background: 'none', border: 0, padding: 0, minWidth: 0, font: 'inherit', textAlign: 'left', overflowWrap: 'anywhere' };
+const matchMark: CSSProperties = { flex: 'none', background: 'none', border: 0, padding: 0, minWidth: 0, color: '#245e49', fontSize: 18, lineHeight: 1 };
+
 function MatchView({ drill, onDone }: { drill: MatchDrill; onDone: Done }) {
   const t = useT();
   const rights = useMemo(() => [...drill.pairs.map((p) => p.right)].sort((a, b) => a.localeCompare(b, 'vi')), [drill]);
@@ -96,7 +103,7 @@ function MatchView({ drill, onDone }: { drill: MatchDrill; onDone: Done }) {
   return (
     <div className="flex flex-col gap-3">
       <p className="caption">{t('matchHint')}</p>
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+      <div className="match-pairs" style={matchGrid}>
         <div className="choices" role="group" aria-label={t('north')}>
           {drill.pairs.map((p) => (
             <button
@@ -106,9 +113,12 @@ function MatchView({ drill, onDone }: { drill: MatchDrill; onDone: Done }) {
               data-result={matched.includes(p.left) ? 'right' : undefined}
               disabled={matched.includes(p.left)}
               onClick={() => setLeft(p.left)}
-              className="choice"
+              className="choice match-choice"
+              style={matched.includes(p.left) ? matchDone : matchChoice}
+              aria-label={matched.includes(p.left) ? t('matchedWord', { word: p.left }) : undefined}
             >
-              {p.left}
+              <span className="match-word" style={matchWord}>{p.left}</span>
+              {matched.includes(p.left) && <span className="match-mark" aria-hidden="true" style={matchMark}>✓</span>}
             </button>
           ))}
         </div>
@@ -116,8 +126,10 @@ function MatchView({ drill, onDone }: { drill: MatchDrill; onDone: Done }) {
           {rights.map((r) => {
             const done = drill.pairs.some((p) => p.right === r && matched.includes(p.left));
             return (
-              <button key={r} type="button" disabled={done || !left} data-result={done ? 'right' : undefined} onClick={() => tryRight(r)} className="choice">
-                {r}
+              <button key={r} type="button" disabled={done || !left} data-result={done ? 'right' : undefined} onClick={() => tryRight(r)} className="choice match-choice" style={done ? matchDone : matchChoice}
+                aria-label={done ? t('matchedWord', { word: r }) : undefined}>
+                <span className="match-word" style={matchWord}>{r}</span>
+                {done && <span className="match-mark" aria-hidden="true" style={matchMark}>✓</span>}
               </button>
             );
           })}

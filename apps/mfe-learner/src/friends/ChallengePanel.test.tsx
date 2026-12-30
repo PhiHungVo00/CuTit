@@ -69,6 +69,9 @@ describe('Thử thách giữa hai bạn', () => {
     expect(api).toHaveBeenLastCalledWith('/v1/friend-challenges/lan', expect.objectContaining({ body: { action: 'invite' } }));
     click('Cancel invitation');
     await screen.findByText('This round is closed.');
+    expect(screen.getByText(/You can invite each other again from.*tap Refresh/)).toBeTruthy();
+    expect(screen.queryByText(/^Ends /)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Invite to play' })).toBeNull();
   });
 
   it('mất mạng khi nộp không mất lựa chọn, từ chối không gửi câu trả lời', async () => {
@@ -88,6 +91,8 @@ describe('Thử thách giữa hai bạn', () => {
       body: { action: 'decline', roundId: 'round' }
     }));
     await screen.findByText('Vòng này đã đóng.');
+    expect(screen.getByText(/Hai bạn có thể mời lại từ.*bấm Cập nhật/)).toBeTruthy();
+    expect(screen.queryByText(/^Kết thúc lúc /)).toBeNull();
   });
 });
 
