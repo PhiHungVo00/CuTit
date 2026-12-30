@@ -58,6 +58,15 @@ interface GeminiAudioResponse {
 
 const ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/models';
 
+// At least two complete PCM16 frames and some nonzero sample data. This only
+// detects structurally tiny or digital-silence responses; it does not grade
+// pronunciation, loudness, or whether the audio matches the requested words.
+const hasPcmSignal = (bytes: Uint8Array): boolean =>
+  bytes.length >= 4 && bytes.length % 2 === 0 && bytes.some(byte => byte !== 0);
+
+const badGeminiOutput = (): GatewayError =>
+  new GatewayError(502, 'tts_bad_output', 'Dịch vụ đọc không trả âm thanh hợp lệ');
+
 /** readWavInfo chấp nhận dữ liệu ghi âm bị cắt; với WAV mới từ provider cần đủ các chunk. */
 function completeGeminiWav(bytes: Uint8Array, dataBytes: number): boolean {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
@@ -76,7 +85,7 @@ function completeGeminiWav(bytes: Uint8Array, dataBytes: number): boolean {
           view.getUint16(start + 12, true) !== 2) return false;
       formatSeen = true;
     } else if (name === 'data') {
-      if (!formatSeen || dataSeen || size !== dataBytes) return false;
+      if (!formatSeen || dataSeen || size !== dataBytes || !hasPcmSignal(bytes.subarray(start, start + size))) return false;
       dataSeen = true;
     }
   }
@@ -133,8 +142,22 @@ export class GeminiTtsProvider implements TtsProvider {
     if (res.status === 429) throw new GatewayError(429, 'tts_quota_exhausted', 'Hết hạn mức đọc trong ngày');
     if (!res.ok) throw new GatewayError(502, 'tts_unavailable', `Dịch vụ đọc lỗi (${res.status})`);
 
-    const data = (await res.json()) as GeminiAudioResponse;
-    const inline = data.candidates?.[0]?.content?.parts?.find((p) => p.inlineData?.data)?.inlineData;
+    let data: GeminiAudioResponse;
+    try { data = (await res.json()) as GeminiAudioResponse; }
+    catch (err) {
+      // SyntaxError chép lại một đoạn thân phản hồi, không để nó lọt vào log
+      if (structured || err instanceof SyntaxError) throw badGeminiOutput();
+      throw err;
+    }
+    // The structured provider's upstream response is untrusted: a malformed
+    // JSON shape or MIME/data value must be a typed, redacted provider failure.
+    const parts = structured && Array.isArray(data?.candidates) ? data.candidates[0]?.content?.parts : undefined;
+    const inline = structured
+      ? (Array.isArray(parts) ? parts.find(p => p?.inlineData?.data)?.inlineData : undefined)
+      : data.candidates?.[0]?.content?.parts?.find(p => p.inlineData?.data)?.inlineData;
+    if (structured && (typeof inline?.data !== 'string' || !inline.data || typeof inline.mimeType !== 'string')) {
+      throw badGeminiOutput();
+    }
     if (!inline?.data) throw new GatewayError(502, 'tts_bad_output', 'Dịch vụ đọc không trả âm thanh');
     const bytes = Uint8Array.from(Buffer.from(inline.data, 'base64'));
     const mime = (inline.mimeType ?? '').toLowerCase();
@@ -144,7 +167,7 @@ export class GeminiTtsProvider implements TtsProvider {
         let info: ReturnType<typeof readWavInfo> = null;
         try { info = readWavInfo(bytes); } catch { /* header hỏng */ }
         if (!info || info.sampleRate !== 24000 || info.channels !== 1 || info.bitsPerSample !== 16 ||
-            info.dataBytes < 2 || info.dataBytes % 2 !== 0 || !completeGeminiWav(bytes, info.dataBytes)) {
+            info.dataBytes < 4 || info.dataBytes % 2 !== 0 || !completeGeminiWav(bytes, info.dataBytes)) {
           throw new GatewayError(502, 'tts_bad_output', 'Dịch vụ đọc không trả WAV PCM16 mono 24 kHz hợp lệ');
         }
       }
@@ -159,12 +182,13 @@ export class GeminiTtsProvider implements TtsProvider {
           const [name, value] = part.split('=').map((item) => item.trim());
           return (name === 'rate' && value !== '24000') || (name === 'channels' && value !== '1');
         });
-        if (mediaType !== 'audio/l16' || incompatible || rate !== 24000 || bytes.length < 2 || bytes.length % 2 !== 0) {
+        if (mediaType !== 'audio/l16' || incompatible || rate !== 24000 || !hasPcmSignal(bytes)) {
           throw new GatewayError(502, 'tts_bad_output', 'Dịch vụ đọc không trả PCM16 mono 24 kHz hợp lệ');
         }
       }
       return { wav: pcm16ToWav(bytes, rate) };
     }
+    if (structured) throw badGeminiOutput();
     throw new GatewayError(502, 'tts_bad_output', `Định dạng âm thanh lạ: ${mime || 'không rõ'}`);
   }
 }

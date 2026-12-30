@@ -1,5 +1,5 @@
 import {request as httpRequest} from 'node:http';
-import {createAuthSession, AUTH_STORAGE_KEY} from '@vietlearning/api-client/session';
+import {createNativeAuthSession, AUTH_STORAGE_KEY} from '@vietlearning/api-client/session-native';
 import {prepareOwnerDeletion,confirmAndClearOwnerDeletion,resumeOwnerDeletionCleanup,markOwnerCredentialCleared,markOwnerLearningCleanup,hasConfirmedOwnerDeletionPending} from '../src/auth/ownerDeletionCleanup';
 import {ownerDeletionKey,readOwnerDeletionMarker,unblockCleanedOwner} from '../src/auth/ownerDeletionMarker';
 import {socialOutboxKey,socialOutboxStore} from '../src/friends/socialOutboxStore';
@@ -140,7 +140,7 @@ function loopbackFetch(url:string|URL,init?:RequestInit):Promise<Response>{
  (globalThis as unknown as {fetch:typeof loopbackFetch}).fetch=loopbackFetch;
  const auth=new Map<string,string>();let deletedId:string|undefined;
  try{
-  const s=createAuthSession({storage:{
+  const s=createNativeAuthSession({storage:{
    get:async k=>auth.get(k)??null,set:async(k,v)=>{auth.set(k,v);},remove:async k=>{auth.delete(k);mockSecureOwner=null;},
   },baseUrl:()=>base!,locks:null});
   await s.getToken();const selected=await s.info();if(!selected)throw Error('real synthetic guest not established');

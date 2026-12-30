@@ -236,6 +236,9 @@ class SecureStorageModule(private val context: ReactApplicationContext) :
         null
     }
 
+    @ReactMethod(isBlockingSynchronousMethod = true)
+    fun randomUuid(): String = java.util.UUID.randomUUID().toString()
+
     @ReactMethod
     fun copySensitive(value: String) {
         val main = Handler(Looper.getMainLooper())

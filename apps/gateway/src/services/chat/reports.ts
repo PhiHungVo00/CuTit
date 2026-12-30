@@ -1,4 +1,5 @@
 import { and, asc, count, desc, eq, gt, inArray, isNotNull, isNull, lte, ne, or, sql } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
 import { z } from 'zod';
 import {
   AdminChatReportDetailSchema,
@@ -7,17 +8,25 @@ import {
   ChatErrorCode,
   ChatReportQueueResponseSchema,
   QUEUE_PAGE,
+  ReportTargetInfoSchema,
   type AdminChatReportDetail,
   type ChatReportQueueResponse,
-  type ReportCreate
+  type ReportCreate,
+  type ReportTargetInfo,
+  type ReportTargetType
 } from '@vietlearning/contracts/api';
 import { schema, type Db } from '../../db/client.js';
 import { GatewayError } from '../../pipeline/RequestPipeline.js';
 import { insertAdminAudit, withAdminAudit, type AdminAuditEntry } from '../admin/audit.js';
+import { findAvatar } from '../blob/avatar.js';
+import type { BlobStore } from '../blob/BlobStore.js';
 import type { Tx } from './conversations.js';
 import { hasActiveRestriction, restrictUser } from './restrictions.js';
 
-const { chatReports, chatMessages, chatAttachments, conversations, conversationMembers, userBlocks, blobDeletions } = schema;
+const {
+  chatReports, chatMessages, chatAttachments, conversations, conversationMembers, userBlocks, blobDeletions,
+  friendships, friendRequests, socialProfiles, users, calls, callParticipants
+} = schema;
 
 /**
  * Dự án 4, Task 17 — báo cáo tin/người dùng trong chat.
@@ -63,13 +72,224 @@ function toStored(r: VisibleRow, target: boolean): StoredItem {
   };
 }
 
-export async function createReport(db: Db, userId: string, input: ReportCreate, now = new Date()): Promise<{ id: string }> {
+async function assertReportQuota(tx: Tx, userId: string, now: Date): Promise<void> {
+  // tuần tự hóa các báo cáo của CÙNG một người để hạn mức 10/ngày không bị vượt khi gửi song song
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`chat_report:${userId}`}))`);
+  const [recent] = await tx
+    .select({ n: count() })
+    .from(chatReports)
+    .where(and(eq(chatReports.reporterId, userId), gt(chatReports.createdAt, new Date(now.getTime() - DAY))));
+  if (Number(recent?.n ?? 0) >= CHAT_LIMITS.reportsPerDay) {
+    throw new GatewayError(429, ChatErrorCode.reportLimit, 'Hôm nay bạn đã gửi quá nhiều báo cáo', { retryAfterSec: 3600 });
+  }
+}
+
+export interface CreateReportOpts {
+  blob?: Pick<BlobStore, 'exists'>;
+}
+
+export async function createReport(db: Db, userId: string, input: ReportCreate, now = new Date(), opts: CreateReportOpts = {}): Promise<{ id: string }> {
+  const targetType: ReportTargetType = input.targetType ?? 'message';
   if (input.reportedUserId === userId) throw new GatewayError(400, 'invalid_request', 'Không thể tự báo cáo chính mình');
+
+  if (targetType === 'profile') {
+    const profileInput = input as Extract<ReportCreate, { targetType: 'profile' }>;
+    return db.transaction(async (tx) => {
+      await assertReportQuota(tx, userId, now);
+      const [targetUser] = await tx
+        .select({ id: users.id, deleteAt: users.deleteAt })
+        .from(users)
+        .where(eq(users.id, profileInput.reportedUserId));
+      if (!targetUser || targetUser.deleteAt) {
+        throw new GatewayError(404, ChatErrorCode.peerUnavailable, 'Không tìm thấy người này');
+      }
+      const [userA, userB] = [userId, profileInput.reportedUserId].sort();
+      const [friendRow] = await tx
+        .select({ id: friendships.id })
+        .from(friendships)
+        .where(and(eq(friendships.userA, userA), eq(friendships.userB, userB)));
+      const [reqRow] = await tx
+        .select({ id: friendRequests.id })
+        .from(friendRequests)
+        .where(
+          and(
+            ne(friendRequests.status, 'canceled'),
+            or(
+              and(eq(friendRequests.fromUserId, userId), eq(friendRequests.toUserId, profileInput.reportedUserId)),
+              and(eq(friendRequests.fromUserId, profileInput.reportedUserId), eq(friendRequests.toUserId, userId))
+            )
+          )
+        )
+        .limit(1);
+      let sharedConv = false;
+      if (profileInput.conversationId) {
+        const [meMem] = await tx
+          .select({ u: conversationMembers.userId })
+          .from(conversationMembers)
+          .where(and(eq(conversationMembers.conversationId, profileInput.conversationId), eq(conversationMembers.userId, userId), isNull(conversationMembers.leftAt)));
+        if (!meMem) throw new GatewayError(403, ChatErrorCode.notAMember, 'Bạn không ở trong cuộc trò chuyện này');
+        const [otherMem] = await tx
+          .select({ u: conversationMembers.userId })
+          .from(conversationMembers)
+          .where(and(eq(conversationMembers.conversationId, profileInput.conversationId), eq(conversationMembers.userId, profileInput.reportedUserId)));
+        if (!otherMem) throw new GatewayError(404, ChatErrorCode.peerUnavailable, 'Không tìm thấy người này trong cuộc trò chuyện');
+        sharedConv = true;
+      } else if (!friendRow && !reqRow) {
+        const otherCm = alias(conversationMembers, 'other_cm');
+        const [shared] = await tx
+          .select({ ok: conversationMembers.conversationId })
+          .from(conversationMembers)
+          .innerJoin(
+            otherCm,
+            and(
+              eq(otherCm.conversationId, conversationMembers.conversationId),
+              eq(otherCm.userId, profileInput.reportedUserId)
+            )
+          )
+          .where(and(eq(conversationMembers.userId, userId), isNull(conversationMembers.leftAt)))
+          .limit(1);
+        sharedConv = Boolean(shared);
+      }
+      if (!friendRow && !reqRow && !sharedConv) {
+        throw new GatewayError(404, ChatErrorCode.peerUnavailable, 'Không tìm thấy người này');
+      }
+      const [profile] = await tx
+        .select({ displayName: socialProfiles.displayName, handle: socialProfiles.handle })
+        .from(socialProfiles)
+        .where(eq(socialProfiles.userId, profileInput.reportedUserId));
+      const hasAvatar = opts.blob ? Boolean(await findAvatar(opts.blob, profileInput.reportedUserId)) : false;
+      const targetInfo: ReportTargetInfo = {
+        kind: 'profile',
+        field: profileInput.targetField ?? null,
+        displayName: profile?.displayName ?? null,
+        handle: profileInput.targetField === 'handle' || Boolean(friendRow) ? (profile?.handle ?? null) : null,
+        hasAvatar
+      };
+      const [row] = await tx
+        .insert(chatReports)
+        .values({
+          targetType: 'profile',
+          targetField: profileInput.targetField ?? null,
+          reporterId: userId,
+          reportedUserId: profileInput.reportedUserId,
+          conversationId: profileInput.conversationId ?? null,
+          messageId: null,
+          callId: null,
+          reason: profileInput.reason,
+          note: profileInput.note ? profileInput.note : null,
+          snapshot: [],
+          targetInfo,
+          createdAt: now
+        })
+        .returning({ id: chatReports.id });
+      return { id: row.id };
+    });
+  }
+
+  if (targetType === 'group') {
+    const groupInput = input as Extract<ReportCreate, { targetType: 'group' }>;
+    return db.transaction(async (tx) => {
+      await assertReportQuota(tx, userId, now);
+      const [conv] = await tx.select().from(conversations).where(eq(conversations.id, groupInput.conversationId)).for('update');
+      if (!conv || conv.kind !== 'group') throw new GatewayError(403, ChatErrorCode.notAMember, 'Bạn không ở trong nhóm này');
+      const [me] = await tx
+        .select({ u: conversationMembers.userId })
+        .from(conversationMembers)
+        .where(and(eq(conversationMembers.conversationId, conv.id), eq(conversationMembers.userId, userId), isNull(conversationMembers.leftAt)));
+      if (!me) throw new GatewayError(403, ChatErrorCode.notAMember, 'Bạn không ở trong nhóm này');
+      if (groupInput.reportedUserId) {
+        const [target] = await tx
+          .select({ u: conversationMembers.userId })
+          .from(conversationMembers)
+          .where(and(eq(conversationMembers.conversationId, conv.id), eq(conversationMembers.userId, groupInput.reportedUserId)));
+        if (!target) throw new GatewayError(404, ChatErrorCode.peerUnavailable, 'Không tìm thấy người này trong nhóm');
+      }
+      const [members] = await tx
+        .select({ n: count() })
+        .from(conversationMembers)
+        .where(and(eq(conversationMembers.conversationId, conv.id), isNull(conversationMembers.leftAt)));
+      const targetInfo: ReportTargetInfo = {
+        kind: 'group',
+        title: conv.title,
+        memberCount: Number(members?.n ?? 0)
+      };
+      const [row] = await tx
+        .insert(chatReports)
+        .values({
+          targetType: 'group',
+          targetField: null,
+          reporterId: userId,
+          reportedUserId: groupInput.reportedUserId ?? null,
+          conversationId: conv.id,
+          messageId: null,
+          callId: null,
+          reason: groupInput.reason,
+          note: groupInput.note ? groupInput.note : null,
+          snapshot: [],
+          targetInfo,
+          createdAt: now
+        })
+        .returning({ id: chatReports.id });
+      return { id: row.id };
+    });
+  }
+
+  if (targetType === 'call') {
+    const callInput = input as Extract<ReportCreate, { targetType: 'call' }>;
+    return db.transaction(async (tx) => {
+      await assertReportQuota(tx, userId, now);
+      const [call] = await tx.select().from(calls).where(eq(calls.id, callInput.callId));
+      if (!call) throw new GatewayError(403, ChatErrorCode.notAMember, 'Bạn không ở trong cuộc gọi này');
+      const [mePart] = await tx
+        .select({ u: callParticipants.userId })
+        .from(callParticipants)
+        .where(and(eq(callParticipants.callId, call.id), eq(callParticipants.userId, userId)));
+      if (!mePart) throw new GatewayError(403, ChatErrorCode.notAMember, 'Bạn không ở trong cuộc gọi này');
+      if (callInput.reportedUserId) {
+        const [target] = await tx
+          .select({ u: callParticipants.userId })
+          .from(callParticipants)
+          .where(and(eq(callParticipants.callId, call.id), eq(callParticipants.userId, callInput.reportedUserId)));
+        if (!target) throw new GatewayError(404, ChatErrorCode.peerUnavailable, 'Không tìm thấy người này trong cuộc gọi');
+      }
+      const people = await tx.select({ u: callParticipants.userId }).from(callParticipants).where(eq(callParticipants.callId, call.id));
+      // Cuộc gọi hai người: người bị báo cáo là người còn lại, kể cả khi máy khách không biết id (để quản trị còn xử lý được).
+      const others = people.filter((p) => p.u !== userId);
+      const reportedUserId = callInput.reportedUserId ?? (people.length === 2 && others.length === 1 ? others[0].u : null);
+      const targetInfo: ReportTargetInfo = {
+        kind: 'call',
+        callKind: call.kind,
+        startedAt: call.startedAt.toISOString(),
+        endedAt: call.endedAt ? call.endedAt.toISOString() : null,
+        endReason: call.endReason,
+        participantCount: people.length
+      };
+      const [row] = await tx
+        .insert(chatReports)
+        .values({
+          targetType: 'call',
+          targetField: null,
+          reporterId: userId,
+          reportedUserId,
+          conversationId: call.conversationId,
+          messageId: null,
+          callId: call.id,
+          reason: callInput.reason,
+          note: callInput.note ? callInput.note : null,
+          snapshot: [],
+          targetInfo,
+          createdAt: now
+        })
+        .returning({ id: chatReports.id });
+      return { id: row.id };
+    });
+  }
+
+  const msgInput = input as Extract<ReportCreate, { conversationId: string; reportedUserId: string; targetType?: 'message' }>;
   return db.transaction(async (tx) => {
-    // tuần tự hóa các báo cáo của CÙNG một người để hạn mức 10/ngày không bị vượt khi gửi song song
-    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`chat_report:${userId}`}))`);
+    await assertReportQuota(tx, userId, now);
     // KHÓA hàng cuộc trò chuyện trước mọi thứ khác (chống đua với giải tán/thu hồi)
-    const [conv] = await tx.select().from(conversations).where(eq(conversations.id, input.conversationId)).for('update');
+    const [conv] = await tx.select().from(conversations).where(eq(conversations.id, msgInput.conversationId)).for('update');
     if (!conv) throw new GatewayError(403, ChatErrorCode.notAMember, 'Bạn không ở trong cuộc trò chuyện này');
     const [me] = await tx
       .select()
@@ -79,16 +299,8 @@ export async function createReport(db: Db, userId: string, input: ReportCreate, 
     const [target] = await tx
       .select({ u: conversationMembers.userId })
       .from(conversationMembers)
-      .where(and(eq(conversationMembers.conversationId, conv.id), eq(conversationMembers.userId, input.reportedUserId)));
+      .where(and(eq(conversationMembers.conversationId, conv.id), eq(conversationMembers.userId, msgInput.reportedUserId)));
     if (!target) throw new GatewayError(404, ChatErrorCode.peerUnavailable, 'Không tìm thấy người này trong cuộc trò chuyện');
-
-    const [recent] = await tx
-      .select({ n: count() })
-      .from(chatReports)
-      .where(and(eq(chatReports.reporterId, userId), gt(chatReports.createdAt, new Date(now.getTime() - DAY))));
-    if (Number(recent?.n ?? 0) >= CHAT_LIMITS.reportsPerDay) {
-      throw new GatewayError(429, ChatErrorCode.reportLimit, 'Hôm nay bạn đã gửi quá nhiều báo cáo', { retryAfterSec: 3600 });
-    }
 
     // Phần người báo cáo có quyền xem: sau mốc xóa riêng/ngày vào nhóm. Bằng chứng CHỈ gồm tin của người bị báo cáo và của chính người báo cáo
     // (không bao giờ tin người thứ ba trong nhóm). Nếu người báo cáo đã chặn người bị báo cáo thì chỉ lấy tin của họ gửi TRƯỚC lúc chặn
@@ -97,12 +309,12 @@ export async function createReport(db: Db, userId: string, input: ReportCreate, 
     const [blk] = await tx
       .select({ at: userBlocks.createdAt })
       .from(userBlocks)
-      .where(and(eq(userBlocks.blockerId, userId), eq(userBlocks.blockedId, input.reportedUserId)));
+      .where(and(eq(userBlocks.blockerId, userId), eq(userBlocks.blockedId, msgInput.reportedUserId)));
     const visible = and(
       eq(chatMessages.conversationId, conv.id),
       gt(chatMessages.seq, floor),
       or(
-        and(eq(chatMessages.senderId, input.reportedUserId), blk ? lte(chatMessages.createdAt, blk.at) : undefined),
+        and(eq(chatMessages.senderId, msgInput.reportedUserId), blk ? lte(chatMessages.createdAt, blk.at) : undefined),
         eq(chatMessages.senderId, userId)
       )
     );
@@ -111,9 +323,9 @@ export async function createReport(db: Db, userId: string, input: ReportCreate, 
 
     let items: StoredItem[];
     let messageId: string | null = null;
-    if (input.messageId) {
-      const [t] = await sel().where(and(visible, eq(chatMessages.id, input.messageId)));
-      if (!t || t.m.senderId !== input.reportedUserId || t.m.kind === 'system' || t.m.deletedAt) throw notFoundMsg();
+    if (msgInput.messageId) {
+      const [t] = await sel().where(and(visible, eq(chatMessages.id, msgInput.messageId)));
+      if (!t || t.m.senderId !== msgInput.reportedUserId || t.m.kind === 'system' || t.m.deletedAt) throw notFoundMsg();
       messageId = t.m.id;
       const before = await sel().where(and(visible, sql`${chatMessages.seq} < ${t.m.seq}`)).orderBy(desc(chatMessages.seq)).limit(BEFORE);
       const after = await sel().where(and(visible, sql`${chatMessages.seq} > ${t.m.seq}`)).orderBy(asc(chatMessages.seq)).limit(AFTER);
@@ -130,13 +342,17 @@ export async function createReport(db: Db, userId: string, input: ReportCreate, 
     const [row] = await tx
       .insert(chatReports)
       .values({
+        targetType: 'message',
+        targetField: null,
         reporterId: userId,
-        reportedUserId: input.reportedUserId,
+        reportedUserId: msgInput.reportedUserId,
         conversationId: conv.id,
         messageId,
-        reason: input.reason,
-        note: input.note ? input.note : null,
+        callId: null,
+        reason: msgInput.reason,
+        note: msgInput.note ? msgInput.note : null,
         snapshot: items,
+        targetInfo: null,
         createdAt: now
       })
       .returning({ id: chatReports.id });
@@ -175,7 +391,7 @@ function decodeCursor(raw: string): { t: string; i: string } | null {
 
 export async function listChatReportQueue(
   db: Db,
-  q: { status?: 'open' | 'reviewing' | 'actioned' | 'dismissed'; cursor?: string; limit?: number }
+  q: { status?: 'open' | 'reviewing' | 'actioned' | 'dismissed'; targetType?: ReportTargetType; cursor?: string; limit?: number }
 ): Promise<ChatReportQueueResponse> {
   const cur = q.cursor ? decodeCursor(q.cursor) : null;
   if (q.cursor && !cur) throw new GatewayError(400, 'invalid_request', 'cursor không hợp lệ');
@@ -186,6 +402,7 @@ export async function listChatReportQueue(
     .where(
       and(
         q.status ? eq(chatReports.status, q.status) : undefined,
+        q.targetType ? eq(chatReports.targetType, q.targetType) : undefined,
         cur ? sql`(${chatReports.createdAt}, ${chatReports.id}) < (${cur.t}::timestamptz, ${cur.i}::uuid)` : undefined
       )
     )
@@ -200,6 +417,8 @@ export async function listChatReportQueue(
       return {
         type: 'chat_report' as const,
         id: r.id,
+        targetType: r.targetType,
+        targetField: r.targetField,
         reason: r.reason,
         status: r.status,
         reportedUserIdShort: short(r.reportedUserId),
@@ -234,8 +453,13 @@ export async function loadChatReportDetail(db: Db | Tx, id: string, now = new Da
   if (r.reportedUserId) {
     restricted = await hasActiveRestriction(db, r.reportedUserId, now);
   }
+  const parsedInfo = r.targetInfo ? ReportTargetInfoSchema.safeParse(r.targetInfo) : null;
   return AdminChatReportDetailSchema.parse({
     id: r.id,
+    targetType: r.targetType,
+    targetField: r.targetField,
+    callIdShort: short(r.callId),
+    targetInfo: parsedInfo?.success ? parsedInfo.data : null,
     reason: r.reason,
     note: r.note,
     status: r.status,
@@ -311,6 +535,9 @@ export async function resolveReport(db: Db, actor: AdminActor, id: string, input
     const [r] = await tx.select().from(chatReports).where(eq(chatReports.id, id)).for('update');
     if (!r) throw new GatewayError(404, 'not_found', 'Không có báo cáo này');
     if (r.status === 'actioned' || r.status === 'dismissed') throw new GatewayError(409, 'already_resolved', 'Báo cáo đã được xử lý');
+    if (input.action === 'warn' && r.targetType !== 'message' && !r.reportedUserId) {
+      throw new GatewayError(409, 'reported_user_gone', 'Không có tài khoản cụ thể để cảnh báo');
+    }
     if (input.action === 'restrict') {
       if (!r.reportedUserId) throw new GatewayError(409, 'reported_user_gone', 'Người bị báo cáo không còn tài khoản');
       await restrictUser(tx, {
@@ -353,7 +580,7 @@ const holding = (cutoff: Date) => or(inArray(chatReports.status, ['open', 'revie
  */
 export async function expireReportEvidence(db: Db, now: Date): Promise<number> {
   const cutoff = new Date(now.getTime() - CHAT_RETENTION.evidenceDays * DAY);
-  const left = or(sql`jsonb_array_length(${chatReports.snapshot}) > 0`, isNotNull(chatReports.note));
+  const left = or(sql`jsonb_array_length(${chatReports.snapshot}) > 0`, isNotNull(chatReports.note), isNotNull(chatReports.targetInfo));
   const due = and(inArray(chatReports.status, ['actioned', 'dismissed']), lte(chatReports.resolvedAt, cutoff), left);
   const rows = await db.select({ id: chatReports.id, cid: chatReports.conversationId }).from(chatReports).where(due).limit(500);
   let done = 0;
@@ -362,7 +589,7 @@ export async function expireReportEvidence(db: Db, now: Date): Promise<number> {
       if (cid) await tx.select({ id: conversations.id }).from(conversations).where(eq(conversations.id, cid)).for('update');
       const [r] = await tx.select({ snapshot: chatReports.snapshot }).from(chatReports).where(and(eq(chatReports.id, id), due)).for('update');
       if (!r) return 0;
-      await tx.update(chatReports).set({ snapshot: [], note: null }).where(eq(chatReports.id, id));
+      await tx.update(chatReports).set({ snapshot: [], note: null, targetInfo: null }).where(eq(chatReports.id, id));
       if (cid) {
         await releaseEvidence(tx, cid, r.snapshot as StoredItem[], id, cutoff);
         await sweepDissolvedGroup(tx, cid, id, cutoff);

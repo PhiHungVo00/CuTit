@@ -10,8 +10,17 @@ import {
   FeedbackStatusSchema,
   MyFeedbackSchema
 } from './feedback.js';
-import { CHAT_LIMITS, ReportActionSchema, ReportReasonSchema, ReportStatusSchema } from './chat-social.js';
+import {
+  CHAT_LIMITS,
+  ProfileReportFieldSchema,
+  ReportActionSchema,
+  ReportReasonSchema,
+  ReportStatusSchema,
+  ReportTargetInfoSchema,
+  ReportTargetTypeSchema
+} from './chat-social.js';
 import { AppVersionNotesSchema, GatewayAppChannelSchema, MAINTENANCE_MESSAGE_MAX } from './appVersion.js';
+import { AdminProfileNoticeSchema } from './profileNotice.js';
 
 /**
  * Dự án 5a — Trang quản trị `/admin/v1` (spec §5.4–5.6). KHÔNG dùng Bearer của app: access JWT `typ:'admin'`
@@ -126,6 +135,8 @@ export const QueueQuerySchema = z
     /** feedback: received|reading|done; chat_report: open|reviewing|actioned|dismissed (route kiểm theo `type`) */
     status: z.union([FeedbackStatusSchema, ReportStatusSchema]).optional(),
     kind: FeedbackKindSchema.optional(),
+    /** chỉ dùng cho chat_report: lọc theo loại đối tượng */
+    targetType: ReportTargetTypeSchema.optional(),
     /** con trỏ mờ do server cấp */
     cursor: z.string().min(1).max(256).optional(),
     limit: z.coerce.number<number | string>().int().min(1).max(QUEUE_PAGE.max).default(QUEUE_PAGE.default)
@@ -163,6 +174,8 @@ export type QueueResponse = z.infer<typeof QueueResponseSchema>;
 export const ChatReportQueueItemSchema = z.object({
   type: z.literal('chat_report'),
   id: UuidSchema,
+  targetType: ReportTargetTypeSchema.default('message'),
+  targetField: ProfileReportFieldSchema.nullable().optional(),
   reason: ReportReasonSchema,
   status: ReportStatusSchema,
   reportedUserIdShort: z.string().min(1).max(16).nullable(),
@@ -207,6 +220,10 @@ export type ChatReportSnapshotItem = z.infer<typeof ChatReportSnapshotItemSchema
 
 export const AdminChatReportDetailSchema = z.object({
   id: UuidSchema,
+  targetType: ReportTargetTypeSchema.default('message'),
+  targetField: ProfileReportFieldSchema.nullable().optional(),
+  callIdShort: z.string().max(16).nullable().optional(),
+  targetInfo: ReportTargetInfoSchema.nullable().optional(),
   reason: ReportReasonSchema,
   note: z.string().max(CHAT_LIMITS.reportNoteMax).nullable(),
   status: ReportStatusSchema,
@@ -244,7 +261,8 @@ export const AdminFeatureKeySchema = z.enum([
   'tutor', 'stt', 'tts', 'vision', 'aiImport', 'privateEventSharing',
   'tutorCards', 'tutorQuiz', 'tutorQuickReplies', 'messagePush', 'callPush',
   'broadcastPush', 'friendCalls', 'chatImages', 'chatVoice', 'googleSignIn',
-  'liveVideo', 'friendVoiceCalls', 'friendVideoCalls', 'visionCamera', 'visionChatImage'
+  'liveVideo', 'friendVoiceCalls', 'friendVideoCalls', 'visionCamera', 'visionChatImage',
+  'friendSuggestions'
 ]);
 export type AdminFeatureKey = z.infer<typeof AdminFeatureKeySchema>;
 
@@ -300,7 +318,8 @@ const AdditionalFeaturesSchema = z.object({
   friendVoiceCalls: z.boolean(),
   friendVideoCalls: z.boolean(),
   visionCamera: z.boolean(),
-  visionChatImage: z.boolean()
+  visionChatImage: z.boolean(),
+  friendSuggestions: z.boolean()
 });
 const AllFeaturesSchema = FeaturesSchema.merge(AdditionalFeaturesSchema);
 // Gateway cũ không gửi các trường mới. UI chỉ cho sửa những trường Gateway thực sự trả về.
@@ -376,7 +395,7 @@ const OverridesSchema = AllRuntimeLimitsSchema.extend({
   messagePush: Off, callPush: Off, broadcastPush: Off, friendCalls: Off,
   chatImages: Off, chatVoice: Off, googleSignIn: Off,
   liveVideo: Off, friendVoiceCalls: Off, friendVideoCalls: Off,
-  visionCamera: Off, visionChatImage: Off,
+  visionCamera: Off, visionChatImage: Off, friendSuggestions: Off,
   appVersions: AppVersionsOverridesSchema,
   maintenance: AdminMaintenanceSchema
 }).partial().strip();
@@ -398,7 +417,7 @@ export const AdminSettingsUpdateSchema = z.object({
   messagePush: Off.nullish(), callPush: Off.nullish(), broadcastPush: Off.nullish(), friendCalls: Off.nullish(),
   chatImages: Off.nullish(), chatVoice: Off.nullish(), googleSignIn: Off.nullish(),
   liveVideo: Off.nullish(), friendVoiceCalls: Off.nullish(), friendVideoCalls: Off.nullish(),
-  visionCamera: Off.nullish(), visionChatImage: Off.nullish(),
+  visionCamera: Off.nullish(), visionChatImage: Off.nullish(), friendSuggestions: Off.nullish(),
   LIVE_MAX_SESSIONS_PER_DAY: Count.nullish(),
   MAX_CHAT_TURNS_PER_DAY: Count.nullish(),
   MAX_LLM_TOKENS_PER_DAY: Count.nullish(),
@@ -463,7 +482,16 @@ export const AdminMetricsSchema = z.object({
     /** Tỉ lệ dùng trong ngày so với hạn mức (%); null khi không có hạn mức dương */
     todayPct: z.number().min(0).nullable().optional()
   })),
-  social: z.object({ friendships: Count, messages7d: Count, calls7d: Count, relaySeconds7d: Count, openChatReports: Count, activeRestrictions: Count }),
+  social: z.object({
+    friendships: Count,
+    messages7d: Count,
+    calls7d: Count,
+    relaySeconds7d: Count,
+    openChatReports: Count,
+    activeRestrictions: Count,
+    activeChatGroups: Count.optional(),
+    chatBlocks: Count.optional()
+  }),
   openFeedback: Count,
   feedbackHandled: z.object({ last7d: Count, last30d: Count }).optional(),
   messagesByKind7d: z.object({ dm: Count, group: Count }).optional(),
@@ -594,7 +622,9 @@ export const AdminUserDetailSchema = AdminUserItemSchema.extend({
   /** Các app còn phiên sống của người này, dùng gần nhất trước. Gateway cũ không gửi */
   apps: z.array(AdminAppClientSchema.extend({ lastUsedAt: IsoDate })).max(8).optional(),
   /** Có ảnh đại diện hay không; xem ảnh qua `GET /admin/v1/users/:id/avatar/url` */
-  hasAvatar: z.boolean().optional()
+  hasAvatar: z.boolean().optional(),
+  /** Lời nhắc gần nhất về ảnh và về tên. Gateway cũ không gửi */
+  profileNotices: z.array(AdminProfileNoticeSchema).max(2).optional()
 });
 export type AdminUserDetail = z.infer<typeof AdminUserDetailSchema>;
 
@@ -629,6 +659,8 @@ export const AUDIT_ACTIONS = [
   'user.avatar_view',
   'user.avatar_remove',
   'user.name_reset',
+  'user.handle_reset',
+  'user.profile_notice',
   'content.create',
   'content.update',
   'content.submit',
@@ -640,7 +672,7 @@ export const AUDIT_ACTIONS = [
   'content.import.retry',
   'content.import.accept',
   'event.create', 'event.submit', 'event.approve', 'event.publish', 'event.cancel',
-  'broadcast.create', 'broadcast.update', 'broadcast.preview', 'broadcast.send_now', 'broadcast.schedule', 'broadcast.cancel',
+  'broadcast.create', 'broadcast.update', 'broadcast.preview', 'broadcast.send_now', 'broadcast.schedule', 'broadcast.cancel', 'broadcast.hide', 'broadcast.unhide',
   'content.publish',
   'content.rollback',
   'content.audio_upload',

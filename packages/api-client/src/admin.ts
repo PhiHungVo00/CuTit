@@ -18,7 +18,7 @@ import {
 import {
   BroadcastItemSchema, BroadcastListResponseSchema, BroadcastPreviewResponseSchema, BroadcastStatsSchema,
   type BroadcastConfirm, type BroadcastDraftCreate, type BroadcastDraftUpdate, type BroadcastItem,
-  type BroadcastListResponse, type BroadcastPreviewResponse, type BroadcastStats
+  type BroadcastListResponse, type BroadcastPreviewResponse, type BroadcastStats, type BroadcastVisibility
 } from '@vietlearning/contracts/api/broadcasts';
 import { AdminStatsSchema, type AdminStats } from '@vietlearning/contracts/api/adminStats';
 import { createAdminStaffClient, type AdminStaffClient } from './adminStaff.js';
@@ -98,6 +98,8 @@ import {
   type AuditListResponse,
   type QueueQuery,
   type QueueResponse,
+  type ProfileNoticeReason,
+  type ProfileNoticeTarget,
   type SignedUrl
 } from '@vietlearning/contracts/api';
 
@@ -174,7 +176,7 @@ export interface AdminClient {
   /** URL ký 5 phút cho một tệp; chỉ nhận http(s) (không bao giờ trả `javascript:`/`data:`) */
   fileUrl(id: string, fileId: string): Promise<SignedUrl>;
   /** Báo cáo chat (dự án 4, Task 17): chỉ snapshot, không duyệt hội thoại */
-  chatQueue(q?: { status?: 'open' | 'reviewing' | 'actioned' | 'dismissed'; cursor?: string; limit?: number }): Promise<ChatReportQueueResponse>;
+  chatQueue(q?: { status?: 'open' | 'reviewing' | 'actioned' | 'dismissed'; targetType?: 'message' | 'profile' | 'group' | 'call'; cursor?: string; limit?: number }): Promise<ChatReportQueueResponse>;
   chatReport(id: string): Promise<AdminChatReportDetail>;
   chatResolve(id: string, body: ChatReportResolveRequest): Promise<AdminChatReportDetail>;
   chatFileUrl(id: string, fileId: string): Promise<SignedUrl>;
@@ -191,8 +193,11 @@ export interface AdminClient {
   lockUser(id: string, reason: string): Promise<AdminUserDetail>;
   unlockUser(id: string): Promise<AdminUserDetail>;
   userAvatarUrl(id: string): Promise<SignedUrl>;
-  removeUserAvatar(id: string): Promise<AdminUserDetail>;
-  resetUserName(id: string): Promise<AdminUserDetail>;
+  /** Nhắc người học tự đổi ảnh hoặc tên */
+  sendProfileNotice(id: string, target: ProfileNoticeTarget, reason: ProfileNoticeReason): Promise<AdminUserDetail>;
+  removeUserAvatar(id: string, reason: ProfileNoticeReason): Promise<AdminUserDetail>;
+  resetUserName(id: string, reason: ProfileNoticeReason): Promise<AdminUserDetail>;
+  resetUserHandle(id: string): Promise<AdminUserDetail>;
   audit(q?: AdminAuditQuery): Promise<AuditListResponse>;
   contentJobs(q?: AdminContentJobsQuery): Promise<AdminContentJobsResponse>;
   retryContentJob(jobId: string, file: File): Promise<{ jobId: string }>;
@@ -230,6 +235,7 @@ export interface AdminClient {
   previewBroadcast(id: string): Promise<BroadcastPreviewResponse>;
   confirmBroadcast(id: string, body: BroadcastConfirm): Promise<BroadcastItem>;
   cancelBroadcast(id: string): Promise<BroadcastItem>;
+  setBroadcastVisibility(id: string, body: BroadcastVisibility): Promise<BroadcastItem>;
   contentReleasePreview(): Promise<ReleasePreview>;
   contentReleaseHistory(): Promise<ReleaseHistory>;
   contentPublish(): Promise<PublishResult>;
@@ -407,7 +413,7 @@ export function createAdminClient(baseUrl: string, opts: AdminClientOptions = {}
     detail: (id) => authed(`/admin/v1/feedback/${encodeURIComponent(id)}`, 'GET', undefined, AdminFeedbackDetailSchema),
     setStatus: (id, body) => authed(`/admin/v1/feedback/${encodeURIComponent(id)}/status`, 'POST', body, AdminFeedbackDetailSchema),
     fileUrl: async (id, fileId) => checkedUrl(await authed(`/admin/v1/feedback/${encodeURIComponent(id)}/files/${encodeURIComponent(fileId)}/url`, 'GET', undefined, SignedUrlSchema)),
-    chatQueue: (q = {}) => authed(`/admin/v1/queue${qs({ type: 'chat_report', status: q.status, cursor: q.cursor, limit: q.limit })}`, 'GET', undefined, ChatReportQueueResponseSchema),
+    chatQueue: (q = {}) => authed(`/admin/v1/queue${qs({ type: 'chat_report', status: q.status, targetType: q.targetType, cursor: q.cursor, limit: q.limit })}`, 'GET', undefined, ChatReportQueueResponseSchema),
     chatReport: (id) => authed(`/admin/v1/chat/reports/${encodeURIComponent(id)}`, 'GET', undefined, AdminChatReportDetailSchema),
     chatResolve: (id, body) => authed(`/admin/v1/chat/reports/${encodeURIComponent(id)}/resolve`, 'POST', body, AdminChatReportDetailSchema),
     chatFileUrl: async (id, fileId) => checkedUrl(await authed(`/admin/v1/chat/reports/${encodeURIComponent(id)}/files/${encodeURIComponent(fileId)}/url`, 'GET', undefined, SignedUrlSchema)),
@@ -423,8 +429,10 @@ export function createAdminClient(baseUrl: string, opts: AdminClientOptions = {}
     lockUser: (id, reason) => authed(`/admin/v1/users/${encodeURIComponent(id)}/lock`, 'POST', { reason }, AdminUserDetailSchema),
     unlockUser: (id) => authed(`/admin/v1/users/${encodeURIComponent(id)}/unlock`, 'POST', undefined, AdminUserDetailSchema),
     userAvatarUrl: async (id) => checkedUrl(await authed(`/admin/v1/users/${encodeURIComponent(id)}/avatar/url`, 'GET', undefined, SignedUrlSchema)),
-    removeUserAvatar: (id) => authed(`/admin/v1/users/${encodeURIComponent(id)}/avatar/remove`, 'POST', undefined, AdminUserDetailSchema),
-    resetUserName: (id) => authed(`/admin/v1/users/${encodeURIComponent(id)}/name/reset`, 'POST', undefined, AdminUserDetailSchema),
+    sendProfileNotice: (id, target, reason) => authed(`/admin/v1/users/${encodeURIComponent(id)}/profile-notice`, 'POST', { target, reason }, AdminUserDetailSchema),
+    removeUserAvatar: (id, reason) => authed(`/admin/v1/users/${encodeURIComponent(id)}/avatar/remove`, 'POST', { reason }, AdminUserDetailSchema),
+    resetUserName: (id, reason) => authed(`/admin/v1/users/${encodeURIComponent(id)}/name/reset`, 'POST', { reason }, AdminUserDetailSchema),
+    resetUserHandle: (id) => authed(`/admin/v1/users/${encodeURIComponent(id)}/handle/reset`, 'POST', undefined, AdminUserDetailSchema),
     audit: (q = {}) => authed(`/admin/v1/audit${qs({ action: q.action, from: q.from, to: q.to, cursor: q.cursor, limit: q.limit })}`, 'GET', undefined, AuditListResponseSchema),
     contentJobs: (q = {}) => authed(`/admin/v1/jobs${qs({ kind: q.kind, status: q.status, cursor: q.cursor, limit: q.limit })}`, 'GET', undefined, AdminContentJobsResponseSchema),
     retryContentJob: (jobId, file) => {
@@ -492,6 +500,8 @@ export function createAdminClient(baseUrl: string, opts: AdminClientOptions = {}
     previewBroadcast: (id) => authed(`/admin/v1/broadcasts/${encodeURIComponent(id)}/preview`, 'POST', undefined, BroadcastPreviewResponseSchema),
     confirmBroadcast: (id, body) => authed(`/admin/v1/broadcasts/${encodeURIComponent(id)}/confirm`, 'POST', body, BroadcastItemSchema),
     cancelBroadcast: (id) => authed(`/admin/v1/broadcasts/${encodeURIComponent(id)}/cancel`, 'POST', undefined, BroadcastItemSchema),
+    setBroadcastVisibility: (id, body) =>
+      authed(`/admin/v1/broadcasts/${encodeURIComponent(id)}/visibility`, 'POST', body, BroadcastItemSchema),
     contentReleasePreview: () => authed('/admin/v1/content/release/preview', 'GET', undefined, ReleasePreviewSchema),
     contentReleaseHistory: () => authed('/admin/v1/content/releases', 'GET', undefined, ReleaseHistorySchema),
     contentPublish: () => authed('/admin/v1/content/release', 'POST', undefined, PublishResultSchema),

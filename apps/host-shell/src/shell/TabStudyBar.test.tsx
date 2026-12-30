@@ -38,5 +38,8 @@ describe('Thanh Chuỗi ngày và XP', () => {
     progressStore.getState().addXp(23);
     render(<MemoryRouter><TabStudyBar /></MemoryRouter>);
     expect(within(screen.getByRole('link', { name: /^Xem tiến độ:/ })).getByTestId('xp').textContent).toBe('23');
+    const bell = screen.getByRole('link', { name: 'Thông báo' });
+    expect(bell.getAttribute('href')).toBe('/thong-bao');
+    expect(bell.querySelector('svg')).toBeTruthy();
   });
 });

@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { IsoDateTimeSchema } from '../api/wire-formats.js';
 import {
   AppPageSchema, CultureCardSchema, DeprecatedLearnerIdsSchema, DialectEntrySchema, ExtraAppPageSchema, HonorificPairSchema,
-  RoleplayScenarioFieldsSchema, RoleplayScenarioSchema, matchingTasks,
+  PitchReferenceSchema, RoleplayScenarioFieldsSchema, RoleplayScenarioSchema, matchingTasks,
   PlacementBankQuestionSchema, PlacementQuestionFieldsSchema, placementAnswer, ToneSetFieldsSchema,
 } from './learner-content.js';
 import {
@@ -43,6 +43,7 @@ export const LEARNER_CONTENT_KINDS = [
   'app_page',
   'placement_question',
   'tone_set',
+  'pitch_reference',
 ] as const;
 export const AUTHORING_CONTENT_KINDS = [...CONTENT_KINDS, ...LEARNER_CONTENT_KINDS] as const;
 export type AuthoringContentKind = (typeof AUTHORING_CONTENT_KINDS)[number];
@@ -69,6 +70,7 @@ export const ID_PREFIX: Record<Exclude<AuthoringContentKind, 'course'>, string> 
   app_page: 'page-',
   placement_question: 'pq-',
   tone_set: 'ts-',
+  pitch_reference: 'pr-',
 };
 
 /** Thứ tự unit được lưu bền thành một mục `course` (sửa, duyệt, phát hành như mọi mục khác). */
@@ -97,6 +99,7 @@ const SCHEMAS = {
   app_page: AppPageSchema,
   placement_question: PlacementQuestionFieldsSchema,
   tone_set: ToneSetFieldsSchema,
+  pitch_reference: PitchReferenceSchema,
 } as const satisfies Record<AuthoringContentKind, z.ZodObject>;
 
 /** Schema đầy đủ của một mục theo loại. */
@@ -139,6 +142,7 @@ export const ContentBundleSchema = z.object({
   dialectEntries: z.array(DialectEntrySchema).optional(),
   appPages: z.array(AppPageSchema).optional(),
   toneSets: z.array(ToneSetFieldsSchema).optional(),
+  pitchReferences: z.array(PitchReferenceSchema).optional(),
   deprecatedLearnerIds: DeprecatedLearnerIdsSchema.optional(),
 });
 export type ContentBundle = z.infer<typeof ContentBundleSchema>;

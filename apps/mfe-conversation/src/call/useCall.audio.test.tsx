@@ -1,3 +1,4 @@
+import '../chat/chatOwner.fixture';
 // @vitest-environment jsdom
 import { act, renderHook } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
@@ -8,7 +9,7 @@ vi.mock('@vietlearning/state', () => ({
   learnerStore: { getState: () => ({ preferences: { voiceId: 'v', dialect: 'north' } }) },
   speechRate: (b: number) => b
 }));
-vi.mock('@vietlearning/api-client', () => ({ request: vi.fn(async () => ({ turns: { limit: 10, used: 0 } })) }));
+vi.mock('@vietlearning/api-client', async original => ({ ...(await original<typeof import('@vietlearning/api-client')>()), request: vi.fn(async () => ({ turns: { limit: 10, used: 0 } })) }));
 vi.mock('../chat/useChatSession', () => ({ useChatSession: () => ({ send: vi.fn(), retry: vi.fn(), cancel: vi.fn(), error: null, errorCode: null }) }));
 vi.mock('../chat/useVoiceInput', () => ({ useVoiceInput: () => ({ start: vi.fn(async () => undefined), cancel: vi.fn(), error: null }) }));
 
