@@ -111,14 +111,12 @@ describe('Composer', () => {
     expect(screen.getByText(/hết thời lượng nhận giọng nói/)).toBeTruthy();
   });
 
-  it('menu "+" gom nhập vai, học từ trong ảnh, hội thoại mẫu; Escape đóng menu và trả focus về "+"', () => {
+  it('menu "+" gom nhập vai, học từ trong ảnh; Escape đóng menu và trả focus về "+"', () => {
     const openStudy = vi.fn();
-    const toggleSample = vi.fn();
     comp({
       menuLabel: 'Lối tắt trò chuyện',
       roleplayTo: '/nhap-vai',
-      photoStudy: { label: 'Học từ trong ảnh', open: openStudy },
-      sampleToggle: { expanded: true, label: 'Góc kể chuyện đầu ngõ', toggle: toggleSample }
+      photoStudy: { label: 'Học từ trong ảnh', open: openStudy }
     });
     const more = screen.getByRole('button', { name: 'Thêm tiện ích' });
     fireEvent.click(more);
@@ -131,10 +129,6 @@ describe('Composer', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Học từ trong ảnh' }));
     expect(openStudy).toHaveBeenCalledTimes(1);
     expect(document.activeElement).toBe(more);
-
-    fireEvent.click(more);
-    fireEvent.click(screen.getByRole('button', { name: 'Góc kể chuyện đầu ngõ' }));
-    expect(toggleSample).toHaveBeenCalledTimes(1);
   });
 
   it('nhãn menu "+" đổi sang tiếng Anh', () => {

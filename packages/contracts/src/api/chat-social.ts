@@ -299,16 +299,91 @@ export const ReportReasonSchema = z.enum(REPORT_REASONS);
 export const ReportStatusSchema = z.enum(['open', 'reviewing', 'actioned', 'dismissed']);
 export const ReportActionSchema = z.enum(['dismiss', 'warn', 'restrict']);
 
-export const ReportCreateSchema = z
+export const REPORT_TARGET_TYPES = ['message', 'profile', 'group', 'call'] as const;
+export const ReportTargetTypeSchema = z.enum(REPORT_TARGET_TYPES);
+export type ReportTargetType = z.infer<typeof ReportTargetTypeSchema>;
+
+export const PROFILE_REPORT_FIELDS = ['photo', 'display_name', 'handle'] as const;
+export const ProfileReportFieldSchema = z.enum(PROFILE_REPORT_FIELDS);
+export type ProfileReportField = z.infer<typeof ProfileReportFieldSchema>;
+
+const reportNote = z.string().trim().max(CHAT_LIMITS.reportNoteMax).optional();
+
+export const MessageReportCreateSchema = z
   .object({
+    targetType: z.literal('message').optional(),
     conversationId: Uuid,
     messageId: Uuid.optional(),
     reportedUserId: Uuid,
     reason: ReportReasonSchema,
-    note: z.string().trim().max(CHAT_LIMITS.reportNoteMax).optional()
+    note: reportNote
   })
   .strict();
+
+export const ProfileReportCreateSchema = z
+  .object({
+    targetType: z.literal('profile'),
+    reportedUserId: Uuid,
+    targetField: ProfileReportFieldSchema.optional(),
+    conversationId: Uuid.optional(),
+    reason: ReportReasonSchema,
+    note: reportNote
+  })
+  .strict();
+
+export const GroupReportCreateSchema = z
+  .object({
+    targetType: z.literal('group'),
+    conversationId: Uuid,
+    reportedUserId: Uuid.optional(),
+    reason: ReportReasonSchema,
+    note: reportNote
+  })
+  .strict();
+
+export const CallReportCreateSchema = z
+  .object({
+    targetType: z.literal('call'),
+    callId: Uuid,
+    reportedUserId: Uuid.optional(),
+    reason: ReportReasonSchema,
+    note: reportNote
+  })
+  .strict();
+
+export const ReportCreateSchema = z.union([
+  MessageReportCreateSchema,
+  ProfileReportCreateSchema,
+  GroupReportCreateSchema,
+  CallReportCreateSchema
+]);
 export type ReportCreate = z.infer<typeof ReportCreateSchema>;
+
+/** Bản chụp gọn thông tin công khai của đối tượng báo cáo (hồ sơ/nhóm/cuộc gọi); KHÔNG chứa email, ngày sinh hay tin nhắn riêng. */
+export const ReportTargetInfoSchema = z.discriminatedUnion('kind', [
+  z.object({
+    kind: z.literal('profile'),
+    field: ProfileReportFieldSchema.nullable(),
+    displayName: z.string().max(100).nullable(),
+    handle: z.string().max(32).nullable(),
+    hasAvatar: z.boolean()
+  }),
+  z.object({
+    kind: z.literal('group'),
+    title: z.string().max(CHAT_LIMITS.groupTitleMax).nullable(),
+    memberCount: z.number().int().nonnegative()
+  }),
+  z.object({
+    kind: z.literal('call'),
+    callKind: z.enum(['voice', 'video']),
+    startedAt: Iso,
+    endedAt: Iso.nullable(),
+    endReason: z.string().max(32).nullable(),
+    participantCount: z.number().int().nonnegative()
+  })
+]);
+export type ReportTargetInfo = z.infer<typeof ReportTargetInfoSchema>;
+
 /** Không cho biết gì về người bị báo cáo */
 export const ReportCreateResponseSchema = z.object({ id: Uuid });
 
