@@ -483,7 +483,9 @@ describe('hết hạn phiên', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Làm mới' }));
     const reauthDialog = await screen.findByRole('dialog', { name: 'Đăng nhập quản trị' });
     expect(within(reauthDialog).getByRole('status').textContent).toMatch(/vẫn được giữ nguyên/);
-    expect((screen.getByRole('switch', { name: 'Trò chuyện' }) as HTMLInputElement).checked).toBe(false);
+    expect(document.querySelector('.ops-main')?.hasAttribute('inert')).toBe(true);
+    expect(document.querySelector('.ops-rail')?.hasAttribute('inert')).toBe(true);
+    expect(chatSwitch.isConnected && !chatSwitch.checked).toBe(true);
 
     // Đăng nhập lại thành công -> đóng lớp đè, vẫn giữ nguyên trạng thái đang sửa
     g.failProtected = 0;
