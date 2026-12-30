@@ -109,6 +109,8 @@ const MORE_ROUTE_TABS: Record<string, TabId> = {
   '/phong-thanh': 'luyen-tap',
   '/phat-am': 'luyen-tap',
   '/on-tap/nhiem-vu': 'luyen-tap',
+  '/thong-bao': 'ho-so',
+  '/thi-dua': 'ban-be',
 };
 
 /** Bọc riêng để lỗi khi dựng màn rơi vào ScreenErrorBoundary, không làm tắt app. */
@@ -558,7 +560,14 @@ function AppContent() {
         },
       ]}
     >
-      <TabStudyBar streak={streak} xp={totalXp} topInset={safeAreaInsets.top} onOpenProgress={() => openRoute('/tien-do')} />
+      <TabStudyBar
+        streak={streak}
+        xp={totalXp}
+        topInset={safeAreaInsets.top}
+        refreshKey={activeTab}
+        onOpenProgress={() => openRoute('/tien-do')}
+        onOpenNotifications={() => openRoute('/thong-bao')}
+      />
       <View style={styles.tabContent}>{renderTabContent()}</View>
       <TabBar
         active={activeTab}
