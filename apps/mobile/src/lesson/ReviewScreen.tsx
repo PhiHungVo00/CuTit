@@ -158,7 +158,12 @@ function CardReview({
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={t('listenCard')}
-        onPress={() => { if (allowed()) void playSample(cur.front); }}
+        onPress={() => {
+          if (!allowed()) return;
+          const cardLang = cur.itemRef.startsWith('sentence:') ? 'en-US' : 'vi-VN';
+          const cue = cur.itemRef.startsWith('path:assemble:') ? cur.back : cur.front;
+          void playSample(cue, { lang: cardLang });
+        }}
         style={[styles.quietFull, styles.listenFull]}
       >
         <SpeakerIcon size={20} color={theme.colors.ink} />

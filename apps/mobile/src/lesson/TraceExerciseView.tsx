@@ -20,6 +20,15 @@ import Svg, {
   Polyline,
   Text as SvgText,
 } from 'react-native-svg';
+import {
+  checkStroke,
+  DOT_LENGTH_MAX,
+  MIN_BOX,
+  dist,
+  measureStroke as measureStrokeBase,
+  type Point,
+  type StrokeMetrics,
+} from '../../../../packages/exercises/src/trace/checkStroke';
 import strokesData from '../../../../packages/exercises/src/trace/strokes.json';
 import { useUiLanguage } from '../i18n';
 import { exerciseMessages, traceMessages } from '../i18n/lesson';
@@ -39,18 +48,9 @@ interface GlyphData {
   strokes: string[];
 }
 
-export interface TracePoint {
-  x: number;
-  y: number;
-}
-
-export interface StrokeMetrics {
-  d: string;
-  length: number;
-  start: TracePoint;
-  arrow: { x: number; y: number; angle: number } | null;
-  points: TracePoint[];
-}
+export type TracePoint = Point;
+export type { StrokeMetrics };
+export { DOT_LENGTH_MAX };
 
 export interface TraceView {
   minX: number;
@@ -63,84 +63,14 @@ const TONE_KEYS = new Set<string>(['huyen', 'sac', 'hoi', 'nga', 'nang']);
 
 // Hệ tọa độ vở ô li: giống hệt `TraceExercise.tsx` trên web.
 const PAD = 70;
-const MIN_BOX = 440;
 const BASE_Y = 500;
 const GRID_STEP = 100;
-const BEZIER_STEPS = 16;
-export const DOT_LENGTH_MAX = 20;
 export const MIN_LENGTH_RATIO = 0.5;
 const DEMO_PAUSE_MS = 180;
 const REDUCED_PREVIEW_MS = 1200;
 
-function dist(a: TracePoint, b: TracePoint): number {
-  return Math.hypot(b.x - a.x, b.y - a.y);
-}
-
-/** Đo chiều dài, điểm đầu và hướng mũi tên từ đường path tuyệt đối (chỉ M, L, C) — không phụ thuộc DOM. */
-export function measureStroke(d: string): StrokeMetrics {
-  const tokens = d.match(/[MLC]|-?\d+(?:\.\d+)?/g) ?? [];
-  const points: TracePoint[] = [];
-  let i = 0;
-  let cmd = '';
-  let cur: TracePoint = { x: 0, y: 0 };
-
-  while (i < tokens.length) {
-    const tok = tokens[i]!;
-    if (tok === 'M' || tok === 'L' || tok === 'C') {
-      cmd = tok;
-      i++;
-      continue;
-    }
-    if (cmd === 'M' || cmd === 'L') {
-      const next: TracePoint = { x: Number(tok), y: Number(tokens[i + 1]) };
-      if (points.length === 0 || dist(cur, next) > 0) points.push(next);
-      cur = next;
-      i += 2;
-      if (cmd === 'M') cmd = 'L';
-    } else if (cmd === 'C') {
-      const p0 = cur;
-      const p1: TracePoint = { x: Number(tok), y: Number(tokens[i + 1]) };
-      const p2: TracePoint = { x: Number(tokens[i + 2]), y: Number(tokens[i + 3]) };
-      const p3: TracePoint = { x: Number(tokens[i + 4]), y: Number(tokens[i + 5]) };
-      for (let s = 1; s <= BEZIER_STEPS; s++) {
-        const t = s / BEZIER_STEPS;
-        const u = 1 - t;
-        points.push({
-          x: u * u * u * p0.x + 3 * u * u * t * p1.x + 3 * u * t * t * p2.x + t * t * t * p3.x,
-          y: u * u * u * p0.y + 3 * u * u * t * p1.y + 3 * u * t * t * p2.y + t * t * t * p3.y,
-        });
-      }
-      cur = p3;
-      i += 6;
-    } else {
-      i++;
-    }
-  }
-
-  const start = points[0] ?? { x: 0, y: 0 };
-  const cumLen = [0];
-  for (let k = 1; k < points.length; k++) {
-    cumLen.push(cumLen[k - 1]! + dist(points[k - 1]!, points[k]!));
-  }
-  const length = cumLen[cumLen.length - 1]!;
-
-  let arrow: StrokeMetrics['arrow'] = null;
-  if (length >= 36 && points.length >= 2) {
-    const target = Math.min(Math.max(length * 0.25, 46), 140, length * 0.65);
-    let idx = 1;
-    while (idx < cumLen.length - 1 && cumLen[idx]! < target) idx++;
-    const a = points[idx - 1]!;
-    const b = points[idx]!;
-    const segLen = cumLen[idx]! - cumLen[idx - 1]!;
-    const frac = segLen > 0 ? (target - cumLen[idx - 1]!) / segLen : 0;
-    const x = a.x + (b.x - a.x) * frac;
-    const y = a.y + (b.y - a.y) * frac;
-    const angle = (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI;
-    arrow = { x, y, angle };
-  }
-
-  return { d, length, start, arrow, points };
-}
+/** Đo chiều dài, điểm đầu, cumLen và hướng mũi tên — dùng chung `checkStroke.ts` với web. */
+export const measureStroke = measureStrokeBase;
 
 export function viewOf(strokes: StrokeMetrics[]): TraceView {
   const points = strokes.flatMap(s => s.points);
@@ -257,6 +187,7 @@ export function TraceExerciseView({
   const demoPathRef = useRef<{ setNativeProps?: (props: object) => void } | null>(null);
   const grantLocRef = useRef<TracePoint | null>(null);
   const lastPointRef = useRef<TracePoint | null>(null);
+  const drawnPointsRef = useRef<TracePoint[]>([]);
   const drawnLenRef = useRef(0);
   const sizeRef = useRef({ width: 0, height: 0 });
   const rafRef = useRef<number | null>(null);
@@ -392,10 +323,13 @@ export function TraceExerciseView({
       if (!cancelled) {
         const pt = toSvg(grantLocRef.current.x + dx, grantLocRef.current.y + dy);
         if (lastPointRef.current) drawnLenRef.current += dist(lastPointRef.current, pt);
+        const prev = drawnPointsRef.current[drawnPointsRef.current.length - 1];
+        if (!prev || dist(prev, pt) > 0) drawnPointsRef.current.push(pt);
       }
-      const drawn = drawnLenRef.current;
+      const drawnPoints = drawnPointsRef.current;
       grantLocRef.current = null;
       lastPointRef.current = null;
+      drawnPointsRef.current = [];
       drawnLenRef.current = 0;
       setTrail([]);
 
@@ -403,9 +337,7 @@ export function TraceExerciseView({
       if (cancelled || cur.allDone) return;
       const stroke = cur.strokes[cur.activeIndex];
       if (!stroke) return;
-      const minLen =
-        stroke.length < DOT_LENGTH_MAX ? 0 : stroke.length * MIN_LENGTH_RATIO;
-      if (drawn >= minLen) {
+      if (checkStroke(stroke, drawnPoints, cur.view.box).ok) {
         const next = cur.activeIndex + 1;
         setActiveIndex(next);
         announceRef.current(
@@ -433,6 +365,7 @@ export function TraceExerciseView({
         grantLocRef.current = startLoc;
         const pt = toSvg(startLoc.x, startLoc.y);
         lastPointRef.current = pt;
+        drawnPointsRef.current = [pt];
         drawnLenRef.current = 0;
         setTrail([pt]);
       },
@@ -444,6 +377,8 @@ export function TraceExerciseView({
         );
         if (lastPointRef.current) drawnLenRef.current += dist(lastPointRef.current, pt);
         lastPointRef.current = pt;
+        const prev = drawnPointsRef.current[drawnPointsRef.current.length - 1];
+        if (!prev || dist(prev, pt) > 0) drawnPointsRef.current.push(pt);
         setTrail(cur => [...cur, pt]);
       },
       onPanResponderRelease: (_evt, gestureState) => {
@@ -492,6 +427,7 @@ export function TraceExerciseView({
     stopDemo();
     grantLocRef.current = null;
     lastPointRef.current = null;
+    drawnPointsRef.current = [];
     drawnLenRef.current = 0;
     setTrail([]);
     setActiveIndex(0);
