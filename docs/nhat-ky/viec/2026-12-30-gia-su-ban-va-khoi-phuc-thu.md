@@ -6,7 +6,9 @@ Phiên Claude "Sửa gia sư AI hay báo bận", issue #604. Không sửa mã �
 - Nguyên nhân: bản thử đặt `LLM_CHAIN=gemini` (một nguồn); Gemini trả 503 hoặc quá 8 giây là hết đường.
 - Số đo và cách sửa: `docs/van-hanh/AI-CHUOI-DU-PHONG.md`, mục cuối.
 - Đã thử trên máy chủ bằng tiến trình riêng: ép nguồn Gemini lỗi (model không tồn tại) thì Groq trả lời (0,7 s và 1,3 s). Ca Gemini chậm đã có test sẵn trong `apps/gateway` (chuỗi chừa thời gian cho dự phòng).
-- Chưa làm: đổi `LLM_CHAIN` trên máy chủ (chờ chủ dự án duyệt).
+- `VISION_CHAIN` cũng một nguồn; thử dự phòng ảnh bằng Groq: đạt. Lưu ý về nhập bài bằng AI: xem tài liệu chuỗi dự phòng.
+- Chưa làm: đổi `LLM_CHAIN`, `VISION_CHAIN` trên máy chủ (chờ chủ dự án duyệt). Không tìm thấy ghi chép vì sao bản thử chỉ đặt Gemini.
+- Lỡ tạo một monitor Sentry tên `placeholder` (đang tắt, không có lịch nhận check-in) trong dự án `becutit-gateway`; chưa xóa được vì công cụ không có lệnh xóa.
 - Không sửa `chain.ts`/`registry.ts`: đang có PR #553.
 
 ## Sao lưu
