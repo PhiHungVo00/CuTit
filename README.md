@@ -70,38 +70,9 @@
 
 ### Kiến trúc tổng thể
 
-```mermaid
-flowchart TB
-  subgraph C["📱 Phía người dùng"]
-    RN["App React Native<br/>Android, iOS"]
-    WEB["App web<br/>8 gói màn hình mfe-*"]
-    LAND["Trang giới thiệu"]
-    ADMIN["Trang quản trị"]
-  end
-  PKG["📦 10 thư viện dùng chung<br/>contracts, content, exercises, audio-dsp..."]
-  GW["⚙️ Gateway Fastify<br/>tài khoản, đồng bộ, chat, gọi, hạn mức AI"]
-  DB[("🗄️ PostgreSQL")]
-  AI["🤖 Dịch vụ AI<br/>Gemini, Groq, OpenRouter"]
-  RN --> GW
-  WEB --> GW
-  ADMIN --> GW
-  LAND -->|Bắt đầu học| WEB
-  PKG -.-> RN
-  PKG -.-> WEB
-  PKG -.-> GW
-  GW --> DB
-  GW --> AI
-  classDef app fill:#CFE8D5,stroke:#266349,color:#12301F,stroke-width:2px
-  classDef web fill:#CDE6F2,stroke:#246E8C,color:#0E2F3D,stroke-width:2px
-  classDef adm fill:#E0D8F5,stroke:#604E96,color:#261C47,stroke-width:2px
-  classDef gw fill:#FBE3B5,stroke:#B06818,color:#46290A,stroke-width:2px
-  classDef data fill:#F8D3C6,stroke:#C84C28,color:#4A1A0B,stroke-width:2px
-  class RN app
-  class WEB,LAND web
-  class ADMIN,PKG adm
-  class GW gw
-  class DB,AI data
-```
+<p align="center">
+  <img src="docs/anh-readme/kien-truc.webp" alt="Kiến trúc tổng thể 3 tầng: Client, Gateway, Dữ liệu và dịch vụ ngoài" width="100%">
+</p>
 
 ---
 
