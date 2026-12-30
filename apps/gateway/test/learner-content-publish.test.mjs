@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { randomUUID } from 'node:crypto';
 import { eq } from 'drizzle-orm';
-import { BUNDLED, CULTURE_CARDS, DIALECT_DICTIONARY, HONORIFIC_PAIRS_20, ROLEPLAY_SCENARIOS, TONE_SETS, getToneSets, setContentSource } from '@vietlearning/content';
+import { BUNDLED, BUNDLED_PITCH_REFERENCES, CULTURE_CARDS, DIALECT_DICTIONARY, HONORIFIC_PAIRS_20, PitchReferenceFlyweight, ROLEPLAY_SCENARIOS, TONE_SETS, getToneSets, setContentSource } from '@vietlearning/content';
 import { PLACEMENT_QUESTIONS } from '@vietlearning/content/placement-server';
 import { APP_PAGES } from '@vietlearning/content/pages';
 import { schema } from '../dist/db/client.js';
@@ -131,7 +131,7 @@ test('chỉ đưa nội dung người học đã duyệt vào gói release, gi�
   const ctx = await makeAdminApp({ BLOB_DIR: blobDir }, { llm });
   try {
     const d = await ctx.db();
-    assert.equal(await seedLearnerContent(d), [ROLEPLAY_SCENARIOS, CULTURE_CARDS, HONORIFIC_PAIRS_20, DIALECT_DICTIONARY, APP_PAGES, PLACEMENT_QUESTIONS, TONE_SETS]
+    assert.equal(await seedLearnerContent(d), [ROLEPLAY_SCENARIOS, CULTURE_CARDS, HONORIFIC_PAIRS_20, DIALECT_DICTIONARY, APP_PAGES, PLACEMENT_QUESTIONS, TONE_SETS, BUNDLED_PITCH_REFERENCES]
       .reduce((count, list) => count + list.length, 0));
     assert.equal((await seedFromBundled(d)).skipped, false);
     assert.equal(await seedLearnerContent(d), 0);
@@ -298,4 +298,62 @@ test('lỗi đọc bản phát hành giao lại cho route dùng bản gốc', as
   const log = { warn() { warned = true; } };
   assert.equal(await readPublishedLearnerContent(db, 'cultureCards', PublishedCultureCardsSchema, log), undefined);
   assert.equal(warned, true);
+});
+
+test('pitch_reference: soạn/duyệt/phát hành đường cao độ mẫu, kiểm hợp lệ và fallback về bản đóng gói', async () => {
+  const blobDir = mkdtempSync(join(tmpdir(), 'pitch-ref-release-'));
+  const ctx = await makeAdminApp({ BLOB_DIR: blobDir });
+  try {
+    const db = await ctx.db();
+    await seedLearnerContent(db);
+    await seedFromBundled(db);
+    await grant(ctx, 'bien.tap', 'editor');
+    await grant(ctx, 'duyet.1', 'reviewer');
+    const editor = bearer((await enrollFully(ctx, 'bien.tap')).accessToken);
+    const reviewer = bearer((await enrollFully(ctx, 'duyet.1')).accessToken);
+    const learner = (await guest(ctx.app)).headers;
+    const http = (headers, method, url, payload) => ctx.app.inject({ headers, method, url, payload });
+    const admin = (headers, method, path, payload) => http(headers, method, `/admin/v1/content${path}`, payload);
+    const ok = async (pending) => {
+      const reply = await pending;
+      assert.equal(reply.statusCode, 200, reply.body);
+      return reply.json();
+    };
+    const hashOf = async (headers, id) => (await ok(admin(headers, 'GET', `/items/${id}`))).current.hash;
+
+    const bundledNgang = BUNDLED_PITCH_REFERENCES.find((t) => t.id === 'ngang');
+    assert.deepEqual([...PitchReferenceFlyweight.get('ngang').contour], [...bundledNgang.contour]);
+    assert.equal((await admin(editor, 'POST', '/items', { kind: 'pitch_reference', doc: { ...bundledNgang } })).statusCode, 409);
+
+    const baseHash = await hashOf(editor, 'ngang');
+    const { id: _id, reviewed: _rev, ...editable } = bundledNgang;
+    void _id; void _rev;
+    // Kiểm hợp lệ số điểm và khoảng giá trị
+    assert.equal((await admin(editor, 'PUT', '/items/ngang', { baseRev: 1, baseHash, doc: { ...editable, contour: [0, 0, 0] } })).statusCode, 422);
+    assert.equal((await admin(editor, 'PUT', '/items/ngang', { baseRev: 1, baseHash, doc: { ...editable, contour: Array(41).fill(0) } })).statusCode, 422);
+    assert.equal((await admin(editor, 'PUT', '/items/ngang', { baseRev: 1, baseHash, doc: { ...editable, contour: [0, 0, 0, 0, 0, 30] } })).statusCode, 422);
+    assert.equal((await admin(editor, 'PUT', '/items/ngang', { baseRev: 1, baseHash, doc: { ...editable, contour: [0, 0, 0, 0, 0, -25] } })).statusCode, 422);
+
+    const newContour = [0.5, 0.4, 0.3, 0.2, 0.1, 0, -0.1, -0.2];
+    const edited = await ok(admin(editor, 'PUT', '/items/ngang', { baseRev: 1, baseHash, doc: { ...editable, contour: newContour } }));
+    assert.equal(edited.current.status, 'draft');
+    await ok(admin(editor, 'POST', '/items/ngang/submit', { baseHash: edited.current.hash }));
+    const reviewHash = await hashOf(reviewer, 'ngang');
+    await ok(admin(reviewer, 'POST', '/items/ngang/approve', { baseHash: reviewHash }));
+    // Không cho ngừng dùng một trong 6 thanh điệu cố định
+    assert.equal((await admin(reviewer, 'POST', '/items/ngang/deprecate')).statusCode, 409);
+    // Chưa phát hành => vẫn trả bản đóng gói
+    assert.deepEqual([...PitchReferenceFlyweight.get('ngang').contour], [...bundledNgang.contour]);
+    assert.equal((await ok(admin(reviewer, 'POST', '/release'))).version, 1);
+    assert.deepEqual([...PitchReferenceFlyweight.get('ngang').contour], newContour);
+    const apiPitch = await ok(http(learner, 'GET', '/v1/pitch/reference/ngang'));
+    assert.deepEqual(apiPitch.contourSemitones, newContour);
+    // Đưa về nguồn đóng gói => fallback đúng
+    setContentSource(BUNDLED);
+    assert.deepEqual([...PitchReferenceFlyweight.get('ngang').contour], [...bundledNgang.contour]);
+  } finally {
+    setContentSource(BUNDLED);
+    await ctx.close();
+    rmSync(blobDir, { recursive: true, force: true });
+  }
 });
