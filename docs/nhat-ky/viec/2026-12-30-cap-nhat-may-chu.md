@@ -5,7 +5,8 @@ Phiên Claude trên máy chủ dự án, theo yêu cầu "việc nào xong chưa
 ## Trạng thái trước khi làm
 
 - Đang chạy `thu-ha-tang-18-90aacc7f` (không phải bản 27/12 như nhật ký cũ ghi).
-- Ngày 29/12 (10:29 UTC) `thu-ha-tang-20-5634617f` đã được cài rồi trả về bản 18 sau khoảng 15 giây, không có ghi chép. Log Gateway của lượt đó không có lỗi hay 5xx; **lý do trả về chưa xác định được**.
+- Ngày 29/12 (10:29 UTC) `thu-ha-tang-20-5634617f` đã được cài rồi trả về bản 18 sau khoảng 15 giây, không có ghi chép. Log Gateway của lượt đó không có lỗi hay 5xx; **lý do trả về chưa xác định được**. Script kiểm trên máy chủ kết thúc bình thường, các request của nó trả 200 (đường quản trị không đăng nhập trả 401 như dự kiến), và từ 10:29:41 tới lúc đổi về bản 18 không còn request nào. Suy luận (chưa chắc): nguyên nhân nằm ở phía script người chạy, không phải Gateway trả lỗi.
+- Kế hoạch `2026-12-29-cap-nhat-may-chu.md` trên nhánh `claude/cap-nhat-may-chu-20261229` (cài `debb4b11`) đã lỗi thời; **đừng chạy**, vì sẽ hạ máy chủ về bản cũ hơn.
 - Lượt đó đã áp migration `0033`, nên cơ sở dữ liệu có sẵn 34 migration. Bản 18 vẫn chạy bình thường với các cột mới.
 
 ## Đã làm
