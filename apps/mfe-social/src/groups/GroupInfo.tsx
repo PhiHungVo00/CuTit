@@ -1,11 +1,14 @@
-import { lazy, Suspense, useState } from 'react';
+import { lazy, Suspense, useState, type ReactNode } from 'react';
+import { CU_CAST } from '@vietlearning/ui/cu';
 import type { Conversation, SocialClient } from '../client/types';
 import { errCode } from '../client/errors';
 import { useT } from '../i18n';
 import { useGT } from './i18n';
-import { card, iconBtn, input, Notice, primaryBtn, secondaryBtn } from '../ui';
+import { iconBtn, input, Notice, primaryBtn, secondaryBtn } from '../ui';
 import { AddMembers } from './AddMembers';
-import { MemberList, useMembers } from './MemberList';
+import { BottomSheet } from './BottomSheet';
+import { canChangeRole, canRemove, MemberList, useMembers } from './MemberList';
+import './group-info.css';
 
 const ReportForm = lazy(() => import('../privacy/BlockReport').then((m) => ({ default: m.ReportForm })));
 
@@ -13,8 +16,59 @@ const TITLE_MAX = 60;
 /** Từ ngưỡng này Gateway tắt thông báo sẵn (người dùng bật lại được). Khớp spec 5.6. */
 export const BIG_GROUP_MUTED_FROM = 200;
 
+type SheetState =
+  | null
+  | { kind: 'add' }
+  | { kind: 'rename' }
+  | { kind: 'member'; memberId: string; confirmRemove: boolean }
+  | { kind: 'report' }
+  | { kind: 'leave' };
+
+function Glyph({ d }: { d: string }) {
+  return (
+    <svg viewBox="0 0 24 24" width={20} height={20} fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d={d} />
+    </svg>
+  );
+}
+
+const ICONS = {
+  userPlus: 'M15 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2M8 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M19 8v6M16 11h6',
+  pencil: 'M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z',
+  bell: 'M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 0 1-3.4 0',
+  bellOff: 'M13.7 21a2 2 0 0 1-3.4 0M18.6 13A17.9 17.9 0 0 1 18 8M6.3 6.3A6 6 0 0 0 6 8c0 7-3 9-3 9h14M18 8a6 6 0 0 0-9.3-5M2 2l20 20',
+  shield: 'M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z',
+  trash: 'M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6',
+  flag: 'M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1zM4 22v-7',
+  logOut: 'M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9'
+} as const;
+
+function QuickAction({
+  icon,
+  label,
+  active,
+  disabled,
+  onClick
+}: {
+  icon: ReactNode;
+  label: string;
+  active?: boolean;
+  disabled?: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button type="button" disabled={disabled} onClick={onClick} className="gi-action">
+      <span aria-hidden="true" className={`gi-action-icon${active ? ' gi-action-active' : ''}`}>
+        {icon}
+      </span>
+      <span className="gi-action-label">{label}</span>
+    </button>
+  );
+}
+
 /**
- * Thông tin + quản lý nhóm (mở từ tiêu đề cuộc trò chuyện). Nút hiện theo vai trò của mình; mọi quyền vẫn do server kiểm.
+ * Thông tin + quản lý nhóm (mở từ tiêu đề cuộc trò chuyện) theo bố cục kiểu Messenger, giữ chất Cu Tít.
+ * Mọi quyền vẫn do server kiểm; giao diện chỉ ẩn nút không dùng được.
  */
 export function GroupInfo({ client, conv, onClose, onLeft }: { client: SocialClient; conv: Conversation; onClose: () => void; onLeft: () => void }) {
   const t = useT();
@@ -23,17 +77,37 @@ export function GroupInfo({ client, conv, onClose, onLeft }: { client: SocialCli
   const myRole = conv.myRole ?? 'member';
   const canManage = myRole === 'owner' || myRole === 'admin';
   const list = useMembers(client, cid);
+  const [displayTitle, setDisplayTitle] = useState<string | null>(conv.title ?? null);
+  const [memberCount, setMemberCount] = useState<number | undefined>(conv.memberCount);
   const [title, setTitle] = useState(conv.title ?? '');
-  const [renaming, setRenaming] = useState(false);
-  const [adding, setAdding] = useState(false);
-  const [leaving, setLeaving] = useState(false);
-  const [reporting, setReporting] = useState(false);
+  const [sheet, setSheet] = useState<SheetState>(null);
   const [successor, setSuccessor] = useState('');
   const [muted, setMuted] = useState(conv.muted);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+
   const big = (conv.memberCount ?? 0) >= BIG_GROUP_MUTED_FROM;
-  const name = title.trim();
+  const displayCount = list.status === 'ready' && !list.hasMore ? list.members.length : (memberCount ?? list.members.length);
+  const groupTitle = displayTitle ?? t('list.group');
+  const trimmedName = title.trim();
+
+  const closeSheet = () => {
+    if (busy) return;
+    setErr(null);
+    setSheet(null);
+  };
+
+  const openRename = () => {
+    setTitle(displayTitle ?? '');
+    setErr(null);
+    setSheet({ kind: 'rename' });
+  };
+
+  const openLeave = () => {
+    setSuccessor('');
+    setErr(null);
+    setSheet({ kind: 'leave' });
+  };
 
   const run = async (fn: () => Promise<void>, ok?: () => void) => {
     setBusy(true);
@@ -51,140 +125,285 @@ export function GroupInfo({ client, conv, onClose, onLeft }: { client: SocialCli
 
   const heirs = list.members.filter((m) => m.role !== 'owner');
   const leaveNeedsHeir = myRole === 'owner';
+  const selectedMember = sheet?.kind === 'member' ? (list.members.find((m) => m.id === sheet.memberId) ?? null) : null;
 
   return (
-    <div className="min-h-dvh bg-canvas px-4 pb-8 pt-[calc(16px+env(safe-area-inset-top))] font-sans text-ink">
-      <div className="mx-auto flex max-w-[560px] flex-col gap-4">
-        <header className="flex items-center gap-2 border-b-2 border-line pb-4">
+    <div className="cu cu-screen cu-social gi-screen">
+      <div className="gi-wrap">
+        <header className="gi-header">
           <button type="button" aria-label={t('back')} className={iconBtn} onClick={onClose}>
             <span aria-hidden="true">←</span>
           </button>
-          <h1 className="m-0 min-w-0 flex-1 truncate text-lg font-black text-heading">{conv.title ?? t('list.group')}</h1>
         </header>
-        {err && <Notice tone="error">{err}</Notice>}
 
-        {canManage && (
-          <section className={card}>
-            {renaming ? (
-              <form
-                className="flex flex-col gap-2"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  if (name.length < 1) return;
-                  void run(() => client.rest.setGroupTitle(cid, name), () => setRenaming(false));
-                }}
-              >
-                <label className="flex flex-col gap-1 font-bold">
-                  {g('group.name')}
-                  <input className={input} value={title} maxLength={TITLE_MAX} onChange={(e) => setTitle(e.target.value)} />
-                </label>
-                <button type="submit" className={primaryBtn} disabled={busy || name.length < 1}>
-                  {g('group.saveName')}
-                </button>
-              </form>
-            ) : (
-              <button type="button" className={secondaryBtn} onClick={() => setRenaming(true)}>
-                {g('group.rename')}
-              </button>
+        <section className="gi-hero">
+          <span aria-hidden="true" className="gi-hero-avatar">
+            <img src={CU_CAST.wave} alt="" width={96} height={96} className="gi-hero-img" />
+          </span>
+          <h1 className="gi-title">{groupTitle}</h1>
+          <p className="gi-count">{t('group.memberCount', { n: displayCount })}</p>
+        </section>
+
+        <section className="gi-actions-wrap">
+          <div className="gi-actions">
+            {canManage && (
+              <>
+                <QuickAction
+                  icon={<Glyph d={ICONS.userPlus} />}
+                  label={g('group.add')}
+                  onClick={() => {
+                    setErr(null);
+                    setSheet({ kind: 'add' });
+                  }}
+                />
+                <QuickAction
+                  icon={<Glyph d={ICONS.pencil} />}
+                  label={g('group.rename')}
+                  onClick={openRename}
+                />
+              </>
             )}
-          </section>
-        )}
-
-        <section className={card}>
-          <h2 className="m-0 text-lg font-black">{t('group.memberCount', { n: conv.memberCount ?? list.members.length })}</h2>
-          {canManage &&
-            (adding ? (
-              <AddMembers
-                client={client}
-                cid={cid}
-                onCancel={() => setAdding(false)}
-                onDone={() => {
-                  setAdding(false);
-                  list.load();
-                }}
-              />
-            ) : (
-              <button type="button" className={secondaryBtn} onClick={() => setAdding(true)}>
-                {g('group.add')}
-              </button>
-            ))}
-          <MemberList client={client} cid={cid} myRole={myRole} list={list} />
-        </section>
-
-        <section className={card}>
-          {big && muted && <Notice>{g('group.mutedBig')}</Notice>}
-          <button
-            type="button"
-            className={secondaryBtn}
-            disabled={busy}
-            onClick={() =>
-              void run(
-                () => client.rest.muteConversation(cid, muted ? null : new Date(Date.now() + 100 * 365 * 24 * 3600 * 1000).toISOString()),
-                () => setMuted((m) => !m)
-              )
-            }
-          >
-            {muted ? g('group.muteOff') : g('group.muteOn')}
-          </button>
-        </section>
-
-        <section className={card}>
-          {leaving ? (
-            <div role="group" aria-label={g('group.leave')} className="flex flex-col gap-2">
-              <p className="m-0 font-bold">{leaveNeedsHeir ? g('group.successorAsk') : g('group.leaveAsk')}</p>
-              {leaveNeedsHeir && (
-                <label className="flex flex-col gap-1 font-bold">
-                  {g('group.successor')}
-                  <select className={input} value={successor} onChange={(e) => setSuccessor(e.target.value)}>
-                    <option value="">{g('group.successorPick')}</option>
-                    {heirs.map((m) => (
-                      <option key={m.id} value={m.id}>
-                        {m.displayName}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              )}
-              <button
-                type="button"
-                className={primaryBtn}
-                disabled={busy || (leaveNeedsHeir && !successor)}
-                onClick={() => void run(() => client.rest.leaveGroup(cid, leaveNeedsHeir ? successor : undefined), onLeft)}
-              >
-                {g('group.leaveYes')}
-              </button>
-              <button type="button" className={secondaryBtn} onClick={() => setLeaving(false)}>
-                {t('safety.cancel')}
-              </button>
-            </div>
-          ) : (
-            <button type="button" className={secondaryBtn} onClick={() => setLeaving(true)}>
-              {g('group.leave')}
-            </button>
+            <QuickAction
+              icon={<Glyph d={muted ? ICONS.bellOff : ICONS.bell} />}
+              label={muted ? g('group.muteOff') : g('group.muteOn')}
+              active={muted}
+              disabled={busy}
+              onClick={() =>
+                void run(
+                  () => client.rest.muteConversation(cid, muted ? null : new Date(Date.now() + 100 * 365 * 24 * 3600 * 1000).toISOString()),
+                  () => setMuted((m) => !m)
+                )
+              }
+            />
+          </div>
+          {big && muted && (
+            <p role="status" className="gi-note">
+              {g('group.mutedBig')}
+            </p>
           )}
         </section>
 
-        {reporting ? (
+        {err && !sheet && <Notice tone="error">{err}</Notice>}
+
+        <section className="gi-section">
+          <h2 className="gi-section-title">{g('group.members')}</h2>
+          <div className="gi-card">
+            <MemberList
+              myRole={myRole}
+              list={list}
+              onSelectMember={(m) => {
+                setErr(null);
+                setSheet({ kind: 'member', memberId: m.id, confirmRemove: false });
+              }}
+            />
+          </div>
+        </section>
+
+        <section className="gi-card">
+          <button
+            type="button"
+            className="gi-row gi-row-divider"
+            onClick={() => {
+              setErr(null);
+              setSheet({ kind: 'report' });
+            }}
+          >
+            <span aria-hidden="true" className="gi-row-icon">
+              <Glyph d={ICONS.flag} />
+            </span>
+            <span className="gi-row-label">{t('safety.reportGroup')}</span>
+          </button>
+          <button type="button" className="gi-row gi-row-danger" onClick={openLeave}>
+            <span aria-hidden="true" className="gi-row-icon">
+              <Glyph d={ICONS.logOut} />
+            </span>
+            <span className="gi-row-label">{g('group.leave')}</span>
+          </button>
+        </section>
+      </div>
+
+      {sheet?.kind === 'add' && (
+        <BottomSheet label={g('group.add')} title={g('group.add')} onClose={closeSheet}>
+          <AddMembers
+            client={client}
+            cid={cid}
+            onCancel={closeSheet}
+            onDone={(addedCount) => {
+              setErr(null);
+              setSheet(null);
+              if (list.hasMore) {
+                setMemberCount((n) => (n !== undefined ? n + addedCount : undefined));
+              }
+              list.load();
+            }}
+          />
+        </BottomSheet>
+      )}
+
+      {sheet?.kind === 'rename' && (
+        <BottomSheet label={g('group.rename')} title={g('group.rename')} onClose={closeSheet}>
+          <form
+            className="gi-stack"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (trimmedName.length < 1) return;
+              void run(
+                () => client.rest.setGroupTitle(cid, trimmedName),
+                () => {
+                  setDisplayTitle(trimmedName);
+                  setSheet(null);
+                }
+              );
+            }}
+          >
+            <label className="gi-field">
+              <span className="gi-field-label">{g('group.name')}</span>
+              <input className={input} value={title} maxLength={TITLE_MAX} onChange={(e) => setTitle(e.target.value)} />
+            </label>
+            {err && <Notice tone="error">{err}</Notice>}
+            <button type="submit" className={primaryBtn} disabled={busy || trimmedName.length < 1}>
+              {g('group.saveName')}
+            </button>
+            <button type="button" className={secondaryBtn} disabled={busy} onClick={closeSheet}>
+              {t('safety.cancel')}
+            </button>
+          </form>
+        </BottomSheet>
+      )}
+
+      {sheet?.kind === 'member' && selectedMember && (
+        <BottomSheet label={selectedMember.displayName} title={selectedMember.displayName} onClose={closeSheet}>
+          <div className="gi-stack">
+            <p className="gi-member-role">{g(`group.role.${selectedMember.role}` as 'group.role.member')}</p>
+            {err && <Notice tone="error">{err}</Notice>}
+            {sheet.confirmRemove ? (
+              <div role="group" aria-label={g('group.removeAsk', { name: selectedMember.displayName })} className="gi-stack">
+                <p className="gi-confirm-text">{g('group.removeAsk', { name: selectedMember.displayName })}</p>
+                <button
+                  type="button"
+                  className="gi-danger-btn"
+                  disabled={busy}
+                  onClick={() =>
+                    void run(
+                      () => client.rest.removeGroupMember(cid, selectedMember.id),
+                      () => {
+                        list.drop(selectedMember.id);
+                        if (list.hasMore) {
+                          setMemberCount((n) => (n !== undefined ? Math.max(0, n - 1) : undefined));
+                        }
+                        setSheet(null);
+                      }
+                    )
+                  }
+                >
+                  <span>{g('group.removeYes')}</span>
+                </button>
+                <button type="button" className={secondaryBtn} disabled={busy} onClick={closeSheet}>
+                  {t('safety.cancel')}
+                </button>
+              </div>
+            ) : (
+              <div className="gi-menu">
+                {canChangeRole(myRole, selectedMember.role) && (
+                  <button
+                    type="button"
+                    className="gi-row"
+                    disabled={busy}
+                    onClick={() => {
+                      const nextRole = selectedMember.role === 'admin' ? 'member' : 'admin';
+                      void run(
+                        () => client.rest.setGroupRole(cid, selectedMember.id, nextRole),
+                        () => {
+                          list.setRole(selectedMember.id, nextRole);
+                          setSheet(null);
+                        }
+                      );
+                    }}
+                  >
+                    <span aria-hidden="true" className="gi-row-icon">
+                      <Glyph d={ICONS.shield} />
+                    </span>
+                    <span className="gi-row-label">
+                      {g(selectedMember.role === 'admin' ? 'group.unmakeAdmin' : 'group.makeAdmin', { name: selectedMember.displayName })}
+                    </span>
+                  </button>
+                )}
+                {canRemove(myRole, selectedMember.role) && (
+                  <button
+                    type="button"
+                    className="gi-row gi-row-danger"
+                    disabled={busy}
+                    onClick={() => {
+                      setErr(null);
+                      setSheet({ kind: 'member', memberId: selectedMember.id, confirmRemove: true });
+                    }}
+                  >
+                    <span aria-hidden="true" className="gi-row-icon">
+                      <Glyph d={ICONS.trash} />
+                    </span>
+                    <span className="gi-row-label">{g('group.remove', { name: selectedMember.displayName })}</span>
+                  </button>
+                )}
+                <div className="gi-menu-cancel">
+                  <button type="button" className={secondaryBtn} disabled={busy} onClick={closeSheet}>
+                    {t('safety.cancel')}
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        </BottomSheet>
+      )}
+
+      {sheet?.kind === 'report' && (
+        <BottomSheet label={t('safety.reportGroup')} title={t('safety.reportGroup')} tone="canvas" onClose={closeSheet}>
           <Suspense fallback={<Notice>{t('loading')}</Notice>}>
             <ReportForm
               client={client}
               target={{
                 type: 'group',
                 conversationId: cid,
-                name: conv.title ?? t('list.group'),
+                name: groupTitle,
                 members: list.members.map((m) => ({ id: m.id, displayName: m.displayName }))
               }}
-              onClose={() => setReporting(false)}
+              onClose={closeSheet}
             />
           </Suspense>
-        ) : (
-          <section className={card}>
-            <button type="button" className={secondaryBtn} onClick={() => setReporting(true)}>
-              {t('safety.reportGroup')}
+        </BottomSheet>
+      )}
+
+      {sheet?.kind === 'leave' && (
+        <BottomSheet label={g('group.leave')} title={g('group.leave')} onClose={closeSheet}>
+          <div className="gi-stack">
+            <p className="gi-desc">{leaveNeedsHeir ? g('group.successorAsk') : g('group.leaveAsk')}</p>
+            {leaveNeedsHeir && (
+              <label className="gi-field">
+                <span className="gi-field-label">{g('group.successor')}</span>
+                <select className={input} value={successor} onChange={(e) => setSuccessor(e.target.value)}>
+                  <option value="">{g('group.successorPick')}</option>
+                  {heirs.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.displayName}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            {err && <Notice tone="error">{err}</Notice>}
+            <button
+              type="button"
+              className="gi-danger-btn"
+              disabled={busy || (leaveNeedsHeir && !successor)}
+              onClick={() => void run(() => client.rest.leaveGroup(cid, leaveNeedsHeir ? successor : undefined), onLeft)}
+            >
+              <span>{g('group.leaveYes')}</span>
             </button>
-          </section>
-        )}
-      </div>
+            <button type="button" className={secondaryBtn} disabled={busy} onClick={closeSheet}>
+              {t('safety.cancel')}
+            </button>
+          </div>
+        </BottomSheet>
+      )}
     </div>
   );
 }

@@ -35,6 +35,7 @@ const screen = (path: string, load: Loader): ScreenRoute => ({ path, ...lazyScre
 
 /** Dự án 5a: Góp ý / Báo lỗi (mfe-learner) — mở từ Hồ sơ hoặc nút "Báo lỗi" của màn lỗi; hai đường dẫn dùng chung một chunk */
 const loadFeedback = () => import('./screens/ho-so/FeedbackRoute');
+const loadSettings = () => import('./screens/ho-so/SettingsRoute');
 const loadSocial = () => import('./screens/ban-be/SocialRoute');
 // Điều khoản, tình trạng dịch vụ, tài khoản bị khóa: chung một chunk
 const loadPages = () => import('./screens/pages/PagesRoute');
@@ -75,8 +76,8 @@ export const SCREENS: ScreenRoute[] = [
   screen('/dang-nhap', () => import('./screens/ho-so/AuthRoute')),
   screen('/gop-y', loadFeedback),
   screen('/gop-y/cua-toi', loadFeedback),
-  screen('/cai-dat', () => import('./screens/ho-so/SettingsRoute')),
-  screen('/cai-dat/:nhom', () => import('./screens/ho-so/SettingsRoute')),
+  screen('/cai-dat', loadSettings),
+  screen('/cai-dat/:nhom', loadSettings),
   screen('/quyen-rieng-tu', () => import('./screens/ho-so/PrivacyRoute')),
   // Trang công khai hướng dẫn xóa tài khoản (Google Play Data safety): không gọi Gateway.
   screen('/xoa-tai-khoan', () => import('./screens/ho-so/DeleteAccountInfoRoute')),
