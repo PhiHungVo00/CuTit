@@ -4,6 +4,8 @@ import { MemoryRouter } from 'react-router-dom';
 import { learnerStore } from '@vietlearning/state';
 import { Gate } from './Gate';
 import { eligibleMe, fakeClient } from '../test/fakeClient';
+// Gate tải màn đặt tên bằng lazy(): nạp sẵn để findBy không hết 1 giây vì lần biên dịch đầu.
+import './HandleSetup';
 
 const show = (client: ReturnType<typeof fakeClient>['client'], friendsOnly = false) =>
   render(
