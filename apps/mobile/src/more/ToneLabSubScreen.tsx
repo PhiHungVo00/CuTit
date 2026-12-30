@@ -25,6 +25,7 @@ import { recordLearningAttempt } from '../lesson/learningStore';
 import { speechLabMessages } from '../i18n/tools';
 import { useUiLanguage } from '../i18n';
 import { theme } from '../theme';
+import { tourTarget, useTourScroll } from '../shell/tourTargets';
 import {
   TONE_REFERENCES,
   getToneReference,
@@ -39,6 +40,7 @@ const coach = require('../assets/cutit/cutit-dong-vien.webp');
 
 export function ToneLabSubScreen({ onBack }: SubRouteProps) {
   const t = speechLabMessages.useT();
+  const tourScroll = useTourScroll(['tone-pick', 'tone-listen', 'tone-record']);
   const lang = useUiLanguage();
   const [target, setTarget] = useState<ToneId>('sac');
   const recorder = usePcmRecorder({ discardAfterUse: true });
@@ -102,6 +104,9 @@ export function ToneLabSubScreen({ onBack }: SubRouteProps) {
 
   return (
     <ScrollView
+      ref={tourScroll.scrollRef}
+      onScroll={tourScroll.onScroll}
+      scrollEventThrottle={32}
       testID="tone-lab-scroll"
       style={styles.scroll}
       contentContainerStyle={styles.content}
@@ -137,7 +142,7 @@ export function ToneLabSubScreen({ onBack }: SubRouteProps) {
           </View>
         </View>
 
-        <View accessibilityRole="radiogroup" style={styles.toneOptions}>
+        <View ref={tourTarget('tone-pick')} collapsable={false} accessibilityRole="radiogroup" style={styles.toneOptions}>
           {[0, 3].map(startIdx => (
             <View key={startIdx} style={styles.toneRow}>
               {TONE_REFERENCES.slice(startIdx, startIdx + 3).map(tn => {
@@ -182,6 +187,7 @@ export function ToneLabSubScreen({ onBack }: SubRouteProps) {
             </Text>
           </View>
           <Pressable
+            ref={tourTarget('tone-listen')}
             testID="tone-lab-sample"
             accessibilityRole="button"
             onPress={() => void playSample(tone.syllable, { baseRate: 0.8 })}
@@ -204,6 +210,7 @@ export function ToneLabSubScreen({ onBack }: SubRouteProps) {
         </View>
 
         <Pressable
+          ref={tourTarget('tone-record')}
           testID="tone-lab-mic"
           accessibilityRole="button"
           accessibilityLabel={t(recording ? 'stopRec' : 'startRec')}
