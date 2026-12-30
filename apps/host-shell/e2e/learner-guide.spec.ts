@@ -42,7 +42,8 @@ test.describe('Hướng dẫn người học lần đầu và xem lại', () => 
       ['Cu Tít', '.tabbar a[href="/hoi-thoai"]'],
       ['Bạn bè', '.tabbar a[href="/ban-be"]'],
       ['Hồ sơ', '.tabbar a[href="/ho-so"]'],
-      ['Học tiếp', 'a[aria-current="step"][href^="/bai-hoc/"]']
+      ['Bản đồ học', '[data-tour="home-map"]'],
+      ['Học tiếp', '[data-tour="home-lesson"]']
     ];
     for (const [i, [name, sel]] of steps.entries()) {
       await tour(page).getByRole('button', { name: 'Tiếp', exact: true }).click();
@@ -59,6 +60,8 @@ test.describe('Hướng dẫn người học lần đầu và xem lại', () => 
     await expect(start).toHaveAttribute('href', actual!);
     await start.click();
     await expect(page).toHaveURL(new RegExp(actual + '$'));
+    await expect(tour(page)).toHaveAttribute('data-tour-id', 'bai-hoc');
+    await tour(page).getByRole('button', { name: 'Bỏ qua' }).click();
     await expect(page.locator('#ct-ex-q')).toBeVisible();
     await expect(tour(page)).toHaveCount(0);
     expect(await page.evaluate(() => localStorage.getItem('becutit.welcome'))).toBe('1');
@@ -82,8 +85,9 @@ test.describe('Hướng dẫn người học lần đầu và xem lại', () => 
     await page.reload();
     await expect(heading).toBeVisible();
     await page.getByRole('searchbox', { name: 'Tìm nhanh' }).fill('ghep cau');
-    await expect(page.getByRole('link', { name: 'Mở · Ghép câu' })).toHaveAttribute('href', '/ghep-cau');
-    await page.getByRole('link', { name: 'Thử hướng dẫn trên màn hình' }).click();
+    await expect(page.getByRole('link', { name: 'Ghép câu', exact: true })).toHaveAttribute('href', '/ghep-cau');
+    await page.getByRole('searchbox').clear();
+    await page.getByRole('link', { name: 'Học theo lộ trình', exact: true }).click();
     await expect(tour(page)).toBeVisible();
     await holeFor(page, '.tabbar a[href="/"]');
     await tour(page).getByRole('button', { name: 'Bỏ qua' }).click();
@@ -122,8 +126,9 @@ test.describe('Hướng dẫn người học lần đầu và xem lại', () => 
       const summary = guide.locator('summary').filter({ hasText: /^Vietnamese reference$/ });
       await summary.focus();
       await p.keyboard.press('Enter');
-      await expect(guide.getByRole('link', { name: 'Open · Forms of address' })).toBeVisible();
+      await expect(guide.getByRole('link', { name: 'Forms of address', exact: true })).toBeVisible();
       await guide.getByRole('searchbox', { name: 'Quick search' }).fill('tone gym');
+      await guide.locator('.guide-inset summary').filter({ hasText: /^Tone gym$/ }).click();
       await expect(guide.getByRole('link', { name: 'Open · Tone gym' })).toHaveAttribute('href', '/phong-thanh');
       const controls = guide.getByRole('link').or(guide.getByRole('searchbox')).or(guide.locator('summary'));
       const sizes = await controls.evaluateAll((items) => items

@@ -65,9 +65,9 @@ test('Hồ sơ → số liệu, Trợ giúp, phát lại đủ 6 bước trên m
   await page.getByRole('link', { name: 'Xem lại giới thiệu' }).click();
   await expect(page).toHaveURL(/\/$/);
   const tour = page.locator('dialog.learner-spotlight');
-  for (let i = 1; i <= 6; i++) {
-    await expect(tour.getByText(`Bước ${i} / 6`)).toBeVisible();
-    await tour.getByRole('button', { name: i < 6 ? 'Tiếp' : 'Xong', exact: true }).click();
+  for (let i = 1; i <= 7; i++) {
+    await expect(tour.getByText(`Bước ${i} / 7`)).toBeVisible();
+    await tour.getByRole('button', { name: i < 7 ? 'Tiếp' : 'Xong', exact: true }).click();
   }
   await expect(tour).toHaveCount(0);
   await expect((await openMore(page)).locator('a[href="/bat-dau"]')).toHaveCount(0);
