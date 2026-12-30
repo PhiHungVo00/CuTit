@@ -1,23 +1,41 @@
 import { useEffect, useId, useState, type ReactNode } from 'react';
 import { Button } from '@vietlearning/ui';
+import { AdminRequestError } from '@vietlearning/api-client/admin';
 import type { ContentEntry, StaffRoleValue } from '@vietlearning/contracts/api';
 import { MediaAssetSchema, type AuthoringContentKind } from '@vietlearning/contracts/course';
-import { useI18n } from '../i18n';
+import { useI18n, type T } from '../i18n';
 import { CaseDialog, OpsGlyph } from '../ops';
-import { contentError, type ContentApi, type ItemDetail } from './api';
+import { UnsavedConfirmDialog, useUnsavedFlag, type UnsavedScope } from '../unsaved';
+import { contentError, type ContentApi, type ItemDetail, type ItemSummary } from './api';
 import { isEditableKind, initialDoc, ItemFields, validateDoc, type Doc } from './ItemFields';
 import { appPageLabels, kindLabels, statusLabels } from './labels';
 import { canEditContent, canReviewContent, isOwner } from './permissions';
+import { normalizeWordVi, setCachedDetail, vietnameseLabelOf } from './vietnameseLabel';
 import { AudioPanel } from './audio/AudioPanel';
 
+type NoticeKind = 'saved' | 'reloaded' | 'submitted' | 'approved' | 'rejected' | 'deprecated';
 
-export function ItemEditor({ api, roles, kind, detail, onSaved, onRemoved, children, saveLabel, title }: {
+const NOTICE_KEYS: Record<NoticeKind, Parameters<T>[0]> = {
+  saved: 'contentSaved',
+  reloaded: 'contentReloaded',
+  submitted: 'contentSubmitted',
+  approved: 'contentApproved',
+  rejected: 'contentRejected',
+  deprecated: 'contentDeprecatedDone',
+};
+
+const isConflictError = (error: unknown): boolean =>
+  error instanceof AdminRequestError && (error.code === 'stale' || error.code === 'bad_state');
+
+export function ItemEditor({ api, roles, kind, detail, onSaved, onRemoved, onOpenItem, unsavedScope = 'content', children, saveLabel, title }: {
   api: ContentApi;
   roles: readonly StaffRoleValue[];
   kind: AuthoringContentKind;
   detail?: ItemDetail;
   onSaved(detail: ItemDetail): void;
   onRemoved?(id: string): void;
+  onOpenItem?(id: string): void;
+  unsavedScope?: UnsavedScope;
   children?(doc: Doc, set: (name: string, value: unknown) => void, editable: boolean, errors: Record<string, string>): ReactNode;
   saveLabel?: string;
   title?: string;
@@ -31,11 +49,13 @@ export function ItemEditor({ api, roles, kind, detail, onSaved, onRemoved, child
   const [pending, setPending] = useState<Record<string, boolean>>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>();
-  const [notice, setNotice] = useState<'saved' | 'deprecated'>();
+  const [notice, setNotice] = useState<NoticeKind>();
   const [reason, setReason] = useState<string>();
   const [confirmDeprecate, setConfirmDeprecate] = useState(false);
+  const [confirmReload, setConfirmReload] = useState(false);
   const [removed, setRemoved] = useState(false);
   const creating = !current;
+  useUnsavedFlag(changed && !removed, unsavedScope);
   const cannotCreate = creating && (kind === 'course' || kind === 'app_page' || kind === 'pitch_reference');
   const form = isEditableKind(kind);
   const isMedia = kind === 'media';
@@ -70,9 +90,35 @@ export function ItemEditor({ api, roles, kind, detail, onSaved, onRemoved, child
       if (url) URL.revokeObjectURL(url);
     };
   }, [api, mediaFile]);
+  const wordText = creating && kind === 'word' && typeof doc.vi === 'string' ? doc.vi : '';
+  const normalizedWord = normalizeWordVi(wordText);
+  const [duplicates, setDuplicates] = useState<ItemSummary[]>([]);
+  useEffect(() => {
+    if (!normalizedWord || normalizedWord.length > 100) {
+      setDuplicates([]);
+      return;
+    }
+    let active = true;
+    const timer = setTimeout(() => {
+      void api.list({ kind: 'word', q: normalizedWord, limit: 100, offset: 0 }).then(
+        (response) => {
+          if (!active) return;
+          setDuplicates(response.items.filter((item) => normalizeWordVi(item.label) === normalizedWord));
+        },
+        () => {
+          if (active) setDuplicates([]);
+        },
+      );
+    }, 200);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [api, normalizedWord]);
   const audioText = audioTextFor(kind, doc);
   const titleField = kind === 'unit' || kind === 'roleplay_scenario' || kind === 'culture_card' || kind === 'story' || kind === 'dialogue'
     ? doc[lang === 'en' ? 'titleEn' : 'title']
+    : kind === 'sentence' ? (vietnameseLabelOf('sentence', '', doc) || undefined)
     : kind === 'situation' ? doc[lang === 'en' ? 'sceneEn' : 'scene']
     : kind === 'word' ? doc.vi
     : kind === 'honorific_pair' ? (lang === 'en' ? (doc.relationNameEn || doc.relationName) : doc.relationName)
@@ -92,24 +138,34 @@ export function ItemEditor({ api, roles, kind, detail, onSaved, onRemoved, child
     setNotice(undefined);
   }
 
-  async function run(action: () => Promise<ItemDetail>) {
+  async function run(action: () => Promise<ItemDetail>, okNotice: NoticeKind = 'saved') {
     setBusy(true);
     setError(undefined);
     setNotice(undefined);
     try {
       const next = await action();
+      setCachedDetail(api, next);
       setSaved(next);
       setDoc(next.current.doc as Doc);
       setChanged(false);
       setPending({});
       setReason(undefined);
-      setNotice('saved');
+      setNotice(okNotice);
       onSaved(next);
     } catch (caught) {
       setError(caught);
     } finally {
       setBusy(false);
     }
+  }
+
+  function requestReload() {
+    if (!current || busy) return;
+    if (changed) {
+      setConfirmReload(true);
+      return;
+    }
+    void run(() => api.detail(current.id), 'reloaded');
   }
 
   async function deprecate() {
@@ -192,6 +248,14 @@ export function ItemEditor({ api, roles, kind, detail, onSaved, onRemoved, child
         <ItemFields key={current ? `${current.id}:${current.rev}:${notice ?? ''}` : 'new'} api={api} kind={kind} doc={doc} set={set}
           errors={fieldErrors} pending={(name, value) => setPending((previous) => ({ ...previous, [name]: value }))} />
       </fieldset>}
+      {creating && kind === 'word' && duplicates.length > 0 && <div role="status" className="notice content-dup-warning">
+        {duplicates.map((dup) => <div key={dup.id} className="row between gap">
+          <span>{t('contentDuplicateWord', { id: dup.id })}</span>
+          {onOpenItem && <Button type="button" variant="secondary" onClick={() => onOpenItem(dup.id)}>
+            {t('contentOpenDuplicate', { id: dup.id })}
+          </Button>}
+        </div>)}
+      </div>}
       {!form && !children && <>
         <p className="muted">{t('contentReadOnly')}</p>
         <pre className="content-json">{JSON.stringify(doc, null, 2)}</pre>
@@ -200,15 +264,15 @@ export function ItemEditor({ api, roles, kind, detail, onSaved, onRemoved, child
       {searching && <p className="small muted">{t('contentPickRequired')}</p>}
       {error !== undefined && <div role="alert" className="error">
         <p>{contentError(t, error)}</p>
-        {current && <Button type="button" variant="secondary" disabled={busy} onClick={() => void run(() => api.detail(current.id))}>{t('contentReload')}</Button>}
+        {current && isConflictError(error) && <Button type="button" variant="secondary" disabled={busy} onClick={requestReload}>{t('contentReload')}</Button>}
       </div>}
-      {notice && <p role="status" className="ok">{t(notice === 'deprecated' ? 'contentDeprecatedDone' : 'contentSaved')}</p>}
+      {notice && <p role="status" className="ok">{t(NOTICE_KEYS[notice])}</p>}
       <div className="row gap content-actions">
         {editable && <Button type="submit" variant={kind === 'course' ? 'secondary' : 'primary'} disabled={blockedSave}>{saveLabel ?? t(creating ? 'contentCreate' : 'contentSave')}</Button>}
         {submitting && <Button type="button" variant="secondary" disabled={busy || changed || searching}
-          onClick={() => void run(() => api.transition(current.id, 'submit', { baseHash: current.hash }))}>{t('contentSubmit')}</Button>}
+          onClick={() => void run(() => api.transition(current.id, 'submit', { baseHash: current.hash }), 'submitted')}>{t('contentSubmit')}</Button>}
         {review && <>
-          <Button type="button" disabled={busy || changed} onClick={() => void run(() => api.transition(current.id, 'approve', { baseHash: current.hash }))}>{t('contentApprove')}</Button>
+          <Button type="button" disabled={busy || changed} onClick={() => void run(() => api.transition(current.id, 'approve', { baseHash: current.hash }), 'approved')}>{t('contentApprove')}</Button>
           <Button type="button" variant="secondary" disabled={busy || changed} onClick={() => setReason(reason === undefined ? '' : undefined)}>{t('contentReject')}</Button>
         </>}
         {canDeprecate && <Button type="button" variant="secondary" disabled={busy} onClick={() => setConfirmDeprecate(true)}>{t('contentDeprecate')}</Button>}
@@ -216,7 +280,7 @@ export function ItemEditor({ api, roles, kind, detail, onSaved, onRemoved, child
       {review && reason !== undefined && <div className="content-group">
         <label>{t('contentReason')}<textarea rows={3} maxLength={500} value={reason} onChange={(event) => setReason(event.target.value)} /></label>
         <Button type="button" variant="secondary" disabled={busy || changed || !reason.trim()}
-          onClick={() => void run(() => api.transition(current.id, 'reject', { baseHash: current.hash, reason: reason.trim() }))}>{t('contentConfirmReject')}</Button>
+          onClick={() => void run(() => api.transition(current.id, 'reject', { baseHash: current.hash, reason: reason.trim() }), 'rejected')}>{t('contentConfirmReject')}</Button>
       </div>}
     </form>
     {audioText && canEditContent(roles) && <AudioPanel api={api.audio} roles={roles} text={audioText} />}
@@ -228,6 +292,14 @@ export function ItemEditor({ api, roles, kind, detail, onSaved, onRemoved, child
         </time>
       </li>)}</ul>
     </details>}
+    <UnsavedConfirmDialog
+      open={confirmReload}
+      onStay={() => setConfirmReload(false)}
+      onDiscard={() => {
+        setConfirmReload(false);
+        if (current) void run(() => api.detail(current.id), 'reloaded');
+      }}
+    />
     <CaseDialog open={confirmDeprecate} onClose={() => !busy && setConfirmDeprecate(false)} labelledBy={deprecateTitleId} className="release-confirm">
       <h2 id={deprecateTitleId}>{t('contentDeprecateTitle')}</h2>
       <p>{t('contentDeprecateHint')}</p>

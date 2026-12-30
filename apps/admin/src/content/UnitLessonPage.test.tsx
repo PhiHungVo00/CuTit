@@ -3,6 +3,7 @@ import { expect, it, vi } from 'vitest';
 import { AdminRequestError } from '@vietlearning/api-client/admin';
 import type { AuthoringContentEntry as ContentEntry } from '@vietlearning/contracts/api';
 import { UnitSchema } from '@vietlearning/contracts/course';
+import { UnsavedChangesProvider } from '../unsaved';
 import { UnitLessonPage } from './UnitLessonPage';
 import { ExerciseForm } from './ExerciseForm';
 import type { ContentApi, ItemSummary } from './api';
@@ -114,4 +115,72 @@ it('hiện thông báo Gateway cũ trả 404 khi tìm nội dung đã duyệt', 
   fireEvent.change(screen.getByLabelText('Chọn dạng bài'), { target: { value: 'pronoun' } });
   fireEvent.focus(screen.getByRole('searchbox'));
   expect((await screen.findByRole('alert')).textContent).toContain('Máy chủ chưa hỗ trợ');
+});
+
+it('danh sách bài tập hiện chữ tiếng Việt kèm mã nhỏ, cache theo mã và fallback khi lỗi', async () => {
+  const course = entry('vi-a1', 'course', { id: 'vi-a1', unitIds: ['u1'] });
+  const unit = entry('u1', 'unit', {
+    id: 'u1', level: 'A1', title: 'Chủ đề 1', titleEn: 'Unit 1', icon: '🌱', reviewed: true,
+    lessons: [{
+      id: 'u1l1', title: 'Bài 1', titleEn: 'Lesson 1',
+      exercises: [
+        { type: 'meaning', word: 'w1', dir: 'vi-en' },
+        { type: 'listen', word: 'w1', dir: 'vi-en' },
+        { type: 'build', sentence: 'cs1' },
+        { type: 'dialect', entry: 'd1', region: 'south' },
+        { type: 'meaning', word: 'w-missing', dir: 'vi-en' },
+      ],
+    }],
+    testOut: [],
+  });
+  const word = entry('w1', 'word', { id: 'w1', vi: 'xin chào', en: 'hello', reviewed: true });
+  const sentence = entry('cs1', 'sentence', {
+    id: 'cs1', topic: 'chào', level: 1, translation: 'Hello teacher',
+    tokens: [{ text: 'cô', tag: 'n' }, { text: 'Chào', tag: 'v' }], accepted: [[1, 0]],
+  });
+  const dialect = entry('d1', 'dialect_entry', { id: 'd1', north: 'dứa', central: 'thơm', south: 'khóm', meaning: 'pineapple' });
+  const detailMock = vi.fn(async (id: string) => {
+    if (id === 'vi-a1') return detail(course);
+    if (id === 'u1') return detail(unit);
+    if (id === 'w1') return detail(word);
+    if (id === 'cs1') return detail(sentence);
+    if (id === 'd1') return detail(dialect);
+    throw new Error('not found');
+  });
+  const api = makeApi({ detail: detailMock, list: vi.fn(async () => ({ items: [summary(unit)], total: 1 })) });
+
+  render(<UnitLessonPage api={api} roles={['editor']} initialUnitId="u1" />);
+  expect(await screen.findByText('Chào cô')).toBeTruthy();
+  expect(screen.getAllByText('xin chào')).toHaveLength(2);
+  expect(screen.getByText('dứa → khóm')).toBeTruthy();
+  expect(screen.getByText('w-missing')).toBeTruthy();
+  expect(detailMock.mock.calls.filter(([id]) => id === 'w1')).toHaveLength(1);
+  expect(detailMock.mock.calls.filter(([id]) => id === 'w-missing')).toHaveLength(1);
+});
+
+it('hỏi khi còn thay đổi chưa lưu ở chủ đề mà chọn chủ đề khác', async () => {
+  const course = entry('vi-a1', 'course', { id: 'vi-a1', unitIds: ['u1', 'u2'] });
+  const u1 = entry('u1', 'unit', { id: 'u1', level: 'A1', title: 'Một', titleEn: 'One', icon: '🌱', reviewed: true, lessons: [], testOut: [] });
+  const u2 = entry('u2', 'unit', { id: 'u2', level: 'A1', title: 'Hai', titleEn: 'Two', icon: '🌿', reviewed: true, lessons: [], testOut: [] });
+  const api = makeApi({
+    detail: vi.fn(async (id) => detail(id === 'vi-a1' ? course : id === 'u1' ? u1 : u2)),
+    list: vi.fn(async () => ({ items: [{ ...u1, label: 'Một', hasApproved: true }, { ...u2, label: 'Hai', hasApproved: true }], total: 2 })),
+  });
+
+  render(
+    <UnsavedChangesProvider>
+      <UnitLessonPage api={api} roles={['editor']} initialUnitId="u1" />
+    </UnsavedChangesProvider>,
+  );
+  const titleInput = (await screen.findByLabelText('Tiêu đề tiếng Việt')) as HTMLInputElement;
+  fireEvent.change(titleInput, { target: { value: 'Một đã sửa' } });
+
+  fireEvent.click(screen.getByRole('button', { name: /Hai.*u2/ }));
+  expect(screen.getByRole('dialog', { name: 'Bỏ thay đổi chưa lưu?' })).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Ở lại' }));
+  expect((screen.getByLabelText('Tiêu đề tiếng Việt') as HTMLInputElement).value).toBe('Một đã sửa');
+
+  fireEvent.click(screen.getByRole('button', { name: /Hai.*u2/ }));
+  fireEvent.click(screen.getByRole('button', { name: 'Bỏ thay đổi' }));
+  expect((await screen.findByDisplayValue('Hai'))).toBeTruthy();
 });

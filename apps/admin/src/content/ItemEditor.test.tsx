@@ -116,3 +116,131 @@ it('ngừng dùng gặp lỗi in_use: hiện thông báo dễ hiểu', async () 
 
   expect((await screen.findByRole('alert')).textContent).toContain('Mục này đang được mục khác dùng');
 });
+
+it('chỉ hiện nút Tải bản mới nhất khi lỗi stale hoặc bad_state và hỏi trước khi bỏ chữ chưa lưu', async () => {
+  const brokenApi = {
+    ...makeApi(),
+    update: vi.fn().mockRejectedValueOnce(new AdminRequestError('invalid-request', 'broken_ref', 422, 'broken_ref')),
+  };
+  open('draft', ['editor'], {}, brokenApi);
+  fireEvent.change(screen.getByLabelText('Tiếng Việt'), { target: { value: 'cà chua' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Lưu' }));
+  await screen.findByRole('alert');
+  expect(screen.queryByRole('button', { name: 'Tải bản mới nhất' })).toBeNull();
+  cleanup();
+
+  const fresh: ContentEntry = { ...entry, rev: 3, doc: { id: 'w800', vi: 'cà mới', en: 'eggplant', reviewed: false } };
+  const staleApi = {
+    ...makeApi(),
+    update: vi.fn().mockRejectedValueOnce(new AdminRequestError('invalid-request', 'stale', 409, 'stale')),
+    detail: vi.fn(async () => ({ current: fresh, approved: null, revisions: [fresh] })),
+  };
+  open('draft', ['editor'], {}, staleApi);
+  fireEvent.change(screen.getByLabelText('Tiếng Việt'), { target: { value: 'đang sửa dở' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Lưu' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Tải bản mới nhất' }));
+  expect(screen.getByRole('dialog', { name: 'Bỏ thay đổi chưa lưu?' })).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Ở lại' }));
+  expect((screen.getByLabelText('Tiếng Việt') as HTMLInputElement).value).toBe('đang sửa dở');
+  expect(staleApi.detail).not.toHaveBeenCalled();
+
+  fireEvent.click(screen.getByRole('button', { name: 'Tải bản mới nhất' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Bỏ thay đổi' }));
+  expect(await screen.findByText('Đã tải bản mới nhất.')).toBeTruthy();
+  expect((screen.getByLabelText('Tiếng Việt') as HTMLInputElement).value).toBe('cà mới');
+  cleanup();
+
+  // bad_state khi chưa sửa dở -> tải thẳng không hỏi
+  const badStateApi = {
+    ...makeApi(),
+    transition: vi.fn().mockRejectedValueOnce(new AdminRequestError('invalid-request', 'bad_state', 409, 'bad_state')),
+    detail: vi.fn(async () => ({ current: fresh, approved: null, revisions: [fresh] })),
+  };
+  open('draft', ['editor'], {}, badStateApi);
+  fireEvent.click(screen.getByRole('button', { name: 'Gửi duyệt' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Tải bản mới nhất' }));
+  expect(screen.queryByRole('dialog', { name: 'Bỏ thay đổi chưa lưu?' })).toBeNull();
+  expect(await screen.findByText('Đã tải bản mới nhất.')).toBeTruthy();
+});
+
+it('hiện đúng câu báo cho lưu, gửi duyệt, owner tự duyệt và trả về', async () => {
+  const draftEntry: ContentEntry = { ...entry, status: 'draft' };
+  const reviewEntry: ContentEntry = { ...entry, status: 'in_review' };
+  const approvedEntry: ContentEntry = { ...entry, status: 'approved' };
+  const rejectedEntry: ContentEntry = { ...entry, status: 'rejected', rejectReason: 'Chưa rõ' };
+  const workflowApi = {
+    ...makeApi(),
+    update: vi.fn(async () => ({ current: draftEntry, approved: null, revisions: [draftEntry] })),
+    transition: vi.fn(async (_id: string, action: 'submit' | 'approve' | 'reject') => {
+      const next = action === 'submit' ? reviewEntry : action === 'approve' ? approvedEntry : rejectedEntry;
+      return { current: next, approved: action === 'approve' ? next : null, revisions: [next] };
+    }),
+  };
+  open('draft', ['owner'], {}, workflowApi);
+
+  fireEvent.change(screen.getByLabelText('Tiếng Việt'), { target: { value: 'cà tím' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Lưu' }));
+  expect(await screen.findByText('Đã lưu bản chỉnh sửa.')).toBeTruthy();
+
+  fireEvent.click(screen.getByRole('button', { name: 'Gửi duyệt' }));
+  expect(await screen.findByText('Đã gửi duyệt.')).toBeTruthy();
+
+  fireEvent.click(screen.getByRole('button', { name: 'Duyệt' }));
+  expect(await screen.findByText('Đã duyệt.')).toBeTruthy();
+  cleanup();
+
+  open('in_review', ['owner'], {}, workflowApi);
+  fireEvent.click(screen.getByRole('button', { name: 'Trả về' }));
+  fireEvent.change(screen.getByLabelText('Lý do trả về'), { target: { value: 'Chưa rõ' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Xác nhận trả về' }));
+  expect(await screen.findByText('Đã trả về.')).toBeTruthy();
+});
+
+it('tiêu đề trình soạn câu luôn ưu tiên câu tiếng Việt từ tokens', () => {
+  const sentence: ContentEntry = {
+    ...entry,
+    id: 'cs1',
+    kind: 'sentence',
+    doc: {
+      id: 'cs1', topic: 'chào', level: 1, translation: 'Hello teacher',
+      tokens: [{ text: 'cô', tag: 'n' }, { text: 'Chào', tag: 'v' }],
+      accepted: [[1, 0]],
+    },
+  };
+  render(
+    <ItemEditor api={makeApi()} roles={['editor']} kind="sentence" title="Hello teacher"
+      detail={{ current: sentence, approved: null, revisions: [sentence] }} onSaved={vi.fn()} />,
+  );
+  expect(screen.getByRole('heading', { level: 2, name: 'Chào cô' })).toBeTruthy();
+});
+
+it('tạo từ mới trùng tiếng Việt (NFC, hoa thường, khoảng trắng thừa): cảnh báo kèm nút mở, vẫn cho tạo', async () => {
+  const createdWord: ContentEntry = { ...entry, id: 'w805', doc: { id: 'w805', vi: 'cà tím', en: 'purple', reviewed: false } };
+  const onOpenItem = vi.fn();
+  const customApi: ContentApi = {
+    ...makeApi(),
+    list: vi.fn(async () => ({
+      items: [
+        { ...entry, id: 'w801', label: 'Cà   tím', hasApproved: true },
+        { ...entry, id: 'w802', label: 'cá tím', hasApproved: true },
+      ],
+      total: 2,
+    })),
+    create: vi.fn(async () => ({ current: createdWord, approved: null, revisions: [createdWord] })),
+  };
+  render(<ItemEditor api={customApi} roles={['editor']} kind="word" onSaved={vi.fn()} onOpenItem={onOpenItem} />);
+
+  fireEvent.change(screen.getByLabelText('Tiếng Việt'), { target: { value: '  ca\u0300   ti\u0301m ' } });
+  fireEvent.change(screen.getByLabelText('Tiếng Anh'), { target: { value: 'purple' } });
+
+  expect(await screen.findByText('Đã có w801')).toBeTruthy();
+  expect(screen.queryByText('Đã có w802')).toBeNull();
+
+  fireEvent.click(screen.getByRole('button', { name: 'Mở w801' }));
+  expect(onOpenItem).toHaveBeenCalledWith('w801');
+
+  const createBtn = screen.getByRole('button', { name: 'Tạo bản nháp' }) as HTMLButtonElement;
+  expect(createBtn.disabled).toBe(false);
+  fireEvent.click(createBtn);
+  await waitFor(() => expect(customApi.create).toHaveBeenCalledTimes(1));
+});
