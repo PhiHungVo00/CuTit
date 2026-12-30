@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createAuthSession, AUTH_STORAGE_KEY} from '../dist/session.js';
+import {createAuthSession} from '../dist/session.js';
+import {createNativeAuthSession, AUTH_STORAGE_KEY} from '../dist/sessionNative.js';
 
 const originalFetch=globalThis.fetch;
 test.afterEach(()=>{globalThis.fetch=originalFetch;});
@@ -13,7 +14,7 @@ const json=(data,status=200)=>new Response(JSON.stringify(data),{status});
 function session(initial=account()){
  const map=new Map(initial?[[AUTH_STORAGE_KEY,JSON.stringify(initial)]]:[]);
  const store={get:async k=>map.get(k)??null,set:async(k,v)=>{map.set(k,v);},remove:async k=>{map.delete(k);}};
- const s=createAuthSession({storage:store,baseUrl:()=> 'http://fixture.test',now:()=>0,locks:null});
+ const s=createNativeAuthSession({storage:store,baseUrl:()=> 'http://fixture.test',now:()=>0,locks:null});
  const calls=[],events=[];
  s.onUserChange(e=>events.push(e));
  return {s,map,store,calls,events};
@@ -114,7 +115,11 @@ test('regular logout and empty unbound device never call confirmed deletion hook
  assert.deepEqual(x.events,[{reason:'signed-out',userId:null},{reason:'deleted',userId:null}]);
 });
 test('no-hook Web old successful response remains compatible, no new lifecycle event',async()=>{
- const x=session();
+ const map=new Map([[AUTH_STORAGE_KEY,JSON.stringify(account())]]);
+ const store={get:async k=>map.get(k)??null,set:async(k,v)=>{map.set(k,v);},remove:async k=>{map.delete(k);}};
+ const s=createAuthSession({storage:store,baseUrl:()=> 'http://fixture.test',now:()=>0,locks:null});
+ const calls=[],events=[];s.onUserChange(e=>events.push(e));
+ const x={s,map,store,calls,events};
  gateway(x,{'/v1/auth/refresh':()=>json(tokens()),'/v1/me':()=>json({deleted:true})});
  assert.deepEqual(await x.s.deleteAccount(),{deleteAt:null});assert.deepEqual(x.events,[{reason:'deleted',userId:null}]);
 });
