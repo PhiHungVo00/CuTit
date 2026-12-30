@@ -36,6 +36,18 @@ jest.mock('../src/more/deviceSettings', () => ({
 jest.mock('../src/more/AccountSecurity', () => ({ AccountSecurity: 'AccountSecurity' }));
 jest.mock('../src/more/EventPrivacyPage', () => ({ EventPrivacyPage: 'EventPrivacyPage' }));
 jest.mock('../src/more/BlockedUsersPage', () => ({ BlockedUsersPage: 'BlockedUsersPage' }));
+jest.mock('../src/more/SyncLine', () => ({ SyncLine: 'SyncLine' }));
+jest.mock('../src/lesson/learningStore', () => ({ getLearningState: () => ({ srs: {} }) }));
+jest.mock('../src/friends/featureFlags', () => ({
+  isEventSharingEnabled: () => false,
+  resolveFriendActivityFlags: () => ({ diligenceEnabled: false }),
+}));
+jest.mock('../src/friends/friendsApi', () => ({
+  loadFriendActivityFlags: () => Promise.resolve(undefined),
+}));
+jest.mock('../src/friends/SocialRoutes', () => ({
+  useSocialChatAvailable: () => false,
+}));
 jest.mock('../src/push/PushPromptCard', () => ({
   AnnouncementPushCard: 'AnnouncementPushCard',
   SocialPushCard: 'SocialPushCard',
