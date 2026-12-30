@@ -98,6 +98,7 @@ jest.mock('../src/i18n/messages', () => ({ liveCallMessages: { useT: () => (key:
 jest.mock('../src/i18n/tools', () => ({
   convCallMessages: { useT: () => (key: string) => key },
   conversationMessages: { useT: () => (key: string) => key },
+  liveSummaryMessages: { useT: () => (key: string) => key },
 }));
 jest.mock('../src/lesson/learningStore', () => ({ addCard: jest.fn(), useLearningState: () => ({}) }));
 jest.mock('../src/more/DetailParts', () => ({
@@ -529,4 +530,68 @@ test('typed text stays in the box until the socket accepts it, and subtitles can
   expect(socket.send).toHaveBeenCalledTimes(sent+1);
   expect(String(socket.send.mock.calls.at(-1)?.[0])).toContain('xin chào');
   expect(renderer!.root.findByProps({testID:'live-input'}).props.value).toBe('');
+});
+
+test('#18 retries /v1/live/session once after flush when live_consent_required is returned', async () => {
+  let sessionCalls = 0;
+  mockRequest.mockImplementation(async (path, opts) => {
+    if (opts?.getToken) await opts.getToken();
+    if (path === '/v1/live/session' && sessionCalls++ === 0) {
+      throw Object.assign(new Error('consent'), { code: 'live_consent_required' });
+    }
+    return defaultResponse(path, opts);
+  });
+  await renderCall();
+  expect(requests('/v1/live/session')).toHaveLength(2);
+  expect(mockFlush).toHaveBeenCalledTimes(2);
+  expect(TestSocket.all).toHaveLength(1);
+});
+
+test('#19 shows error with retry button when /v1/live/words fails', async () => {
+  jest.useFakeTimers();
+  try {
+    let wordsCalls = 0;
+    mockRequest.mockImplementation(async (path, opts) => {
+      if (opts?.getToken) await opts.getToken();
+      if (path === '/v1/live/words') {
+        wordsCalls++;
+        if (wordsCalls <= 2) throw Object.assign(new Error('down'), { kind: 'offline' });
+        return { newWords: [{ vi: 'phở', en: 'noodle soup' }] };
+      }
+      return defaultResponse(path, opts);
+    });
+    const socket = await start();
+    await tutorCaption(socket);
+    await act(async () => {
+      renderer!.root.findByProps({ testID: 'live-hangup-btn' }).props.onPress();
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+      await jest.advanceTimersByTimeAsync(2100);
+    });
+    expect(wordsCalls).toBe(2);
+    expect(renderer!.root.findByProps({ testID: 'live-words-retry' })).toBeTruthy();
+    await press('live-words-retry');
+    expect(wordsCalls).toBe(3);
+    expect(JSON.stringify(renderer!.toJSON())).toContain('phở');
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+test('#20 background moves to ended screen without consent reset; back returns directly', async () => {
+  const onBack = jest.fn();
+  const socket = await start();
+  await tutorCaption(socket);
+  await act(async () => { for (const cb of mockAppListeners) cb('background'); });
+  expect(renderer!.root.findAllByProps({ testID: 'live-consent-agree' })).toHaveLength(0);
+  expect(requests('/v1/live/words')).toHaveLength(0);
+  await act(async () => { renderer!.unmount(); renderer = undefined; });
+
+  await act(async () => {
+    renderer = create(<LiveTutorCall video={false} onBack={onBack} onHome={jest.fn()} onFallback={jest.fn()} />);
+  });
+  await act(async () => { TestSocket.last?.frame({ setupComplete: {} }); });
+  await press('live-back-btn');
+  expect(onBack).toHaveBeenCalledTimes(1);
 });
