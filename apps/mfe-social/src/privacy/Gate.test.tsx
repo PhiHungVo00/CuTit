@@ -5,10 +5,10 @@ import { learnerStore } from '@vietlearning/state';
 import { Gate } from './Gate';
 import { eligibleMe, fakeClient } from '../test/fakeClient';
 
-const show = (client: ReturnType<typeof fakeClient>['client']) =>
+const show = (client: ReturnType<typeof fakeClient>['client'], friendsOnly = false) =>
   render(
     <MemoryRouter>
-      <Gate client={client} title="Tin nhắn">
+      <Gate client={client} title="Tin nhắn" friendsOnly={friendsOnly}>
         <p>NỘI DUNG CHAT</p>
       </Gate>
     </MemoryRouter>
@@ -87,7 +87,7 @@ describe('Cổng điều kiện chat', () => {
   it('chưa có handle ⇒ đặt tên, gợi ý sẵn tên đăng nhập; trùng tên ⇒ báo chọn tên khác', async () => {
     const setHandle = vi.fn().mockRejectedValueOnce({ status: 409, code: 'handle_taken' }).mockResolvedValue({ handle: 'minh2' });
     show(fakeClient({ me: async () => me('no_handle', { handle: null, suggestedHandle: 'minh' }), setHandle }).client);
-    const input = (await screen.findByLabelText('Tên bạn (handle)')) as HTMLInputElement;
+    const input = (await screen.findByLabelText('@tên để tìm kiếm')) as HTMLInputElement;
     expect(input.value).toBe('minh');
     fireEvent.click(screen.getByRole('button', { name: 'Lưu tên' }));
     expect((await screen.findByRole('alert')).textContent).toContain('có người dùng rồi');
@@ -103,14 +103,6 @@ describe('Cổng điều kiện chat', () => {
     cleanup();
     show(fakeClient({ me: async () => me('pending_deletion') }).client);
     expect(await screen.findByText('Tài khoản đang chờ xóa')).toBeTruthy();
-  });
-
-  it('chưa có tên hiển thị ⇒ chỉ đúng nơi đặt tên trước khi lưu handle', async () => {
-    const setHandle = vi.fn().mockRejectedValue({ status: 409, code: 'display_name_required' });
-    show(fakeClient({ me: async () => me('no_handle', { suggestedHandle: 'minh' }), setHandle }).client);
-    fireEvent.click(await screen.findByRole('button', { name: 'Lưu tên' }));
-    expect((await screen.findByRole('alert')).textContent).toContain('Hãy đặt tên hiển thị trong Hồ sơ trước.');
-    expect(screen.getByRole('link', { name: 'Mở Hồ sơ để đặt tên' }).getAttribute('href')).toBe('/ho-so/ten-hien-thi');
   });
 
   it('lỗi mạng ⇒ có nút Thử lại (không màn trắng); 404 (chưa bật) ⇒ nói chưa mở, vẫn học được', async () => {
@@ -153,7 +145,8 @@ it.each([true, undefined])('đặt handle ở màn Tìm bạn báo đủ điều
   });
   try {
     render(<MemoryRouter><Gate friendsOnly client={client} title="Tìm bạn"><p>NỘI DUNG TÌM BẠN</p></Gate></MemoryRouter>);
-    await screen.findByLabelText('Tên bạn (handle)');
+    await screen.findByLabelText('@tên để tìm kiếm');
+    expect(screen.queryByLabelText('Tên bạn bè nhìn thấy')).toBeNull();
     expect(eligible).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Lưu tên' }));
     await screen.findByText('NỘI DUNG TÌM BẠN');
@@ -161,4 +154,76 @@ it.each([true, undefined])('đặt handle ở màn Tìm bạn báo đủ điều
   } finally {
     window.removeEventListener('becutit:chat-eligible', eligible);
   }
+});
+
+describe('Đặt tên ở màn Tìm bạn', () => {
+  const nameLabel = 'Tên bạn bè nhìn thấy';
+  const handleLabel = '@tên để tìm kiếm';
+  const save = () => fireEvent.click(screen.getByRole('button', { name: 'Lưu tên' }));
+
+  it('báo lỗi đúng ô, lưu tên trước và chỉ thử lại handle khi bị trùng', async () => {
+    let displayName: string | null = null;
+    let handle: string | null = null;
+    const setDisplayName = vi.fn(async (name: string) => { displayName = name; });
+    const setHandle = vi.fn(async (value: string) => {
+      expect(displayName).toBe('Mai Anh');
+      if (value === 'maianh') throw { code: 'handle_taken' };
+      handle = value;
+      return { handle: value };
+    });
+    show(fakeClient({
+      me: async () => me(handle ? null : 'no_handle', { handle, suggestedHandle: null }),
+      listFriends: async () => ({ displayName, friends: [] }),
+      setDisplayName,
+      setHandle
+    }).client, true);
+
+    const name = await screen.findByLabelText(nameLabel);
+    const username = screen.getByLabelText(handleLabel);
+    save();
+    expect(name.getAttribute('aria-describedby')).toBe('friend-display-name-error');
+    expect(username.getAttribute('aria-describedby')).toContain('handle-error');
+    expect(setDisplayName).not.toHaveBeenCalled();
+    expect(setHandle).not.toHaveBeenCalled();
+
+    fireEvent.change(name, { target: { value: '  Mai   Anh ' } });
+    fireEvent.change(username, { target: { value: '@MAIANH' } });
+    save();
+    expect((await screen.findByRole('alert')).textContent).toContain('có người dùng rồi');
+    expect(screen.queryByLabelText(nameLabel)).toBeNull();
+    expect(username.getAttribute('aria-invalid')).toBe('true');
+    expect(setDisplayName).toHaveBeenCalledWith('Mai Anh');
+    expect(setHandle).toHaveBeenCalledWith('maianh');
+
+    fireEvent.change(username, { target: { value: 'maianh2' } });
+    save();
+    await screen.findByText('NỘI DUNG CHAT');
+    expect(setDisplayName).toHaveBeenCalledOnce();
+    expect(setHandle).toHaveBeenCalledTimes(2);
+  });
+
+  it('đã có handle: chỉ hỏi tên, phản hồi lỗi ở ô tên rồi mở nội dung sau khi lưu', async () => {
+    let displayName: string | null = null;
+    const setDisplayName = vi.fn(async (name: string) => { displayName = name; }).mockRejectedValueOnce(new Error('offline'));
+    const setHandle = vi.fn();
+    show(fakeClient({ me: async () => eligibleMe, listFriends: async () => ({ friends: [], displayName }), setDisplayName, setHandle }).client, true);
+    const name = await screen.findByLabelText(nameLabel);
+    expect(screen.queryByLabelText(handleLabel)).toBeNull();
+    fireEvent.change(name, { target: { value: 'Mai Anh' } });
+    save();
+    await screen.findByRole('alert');
+    expect(name.getAttribute('aria-invalid')).toBe('true');
+    expect(setHandle).not.toHaveBeenCalled();
+    save();
+    await screen.findByText('NỘI DUNG CHAT');
+    expect(setHandle).not.toHaveBeenCalled();
+  });
+
+  it('khách đi qua cổng tạo tài khoản, không đọc hồ sơ hay hiện form', async () => {
+    const listFriends = vi.fn();
+    show(fakeClient({ me: async () => me('guest'), listFriends }).client, true);
+    expect((await screen.findByRole('link', { name: 'Tạo tài khoản' })).getAttribute('href')).toBe('/dang-nhap?tab=dang-ky');
+    expect(screen.queryByLabelText(nameLabel)).toBeNull();
+    expect(listFriends).not.toHaveBeenCalled();
+  });
 });
