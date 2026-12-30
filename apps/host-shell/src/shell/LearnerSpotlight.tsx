@@ -96,7 +96,7 @@ export default function LearnerSpotlight({ tour, onClose, paused = false }: {
   const restore = useRef<{ focus: HTMLElement | null; first: HTMLElement }>();
   const opened = useRef(false);
   const dismiss = useCallback(() => {
-    dialog.current?.close();
+    dialog.current?.close?.();
     for (const [parent, [left, top]] of scroll.current) parent.scrollTo({ left, top, behavior: 'instant' });
     const from = restore.current;
     const fallback = from?.first;
@@ -189,14 +189,14 @@ export default function LearnerSpotlight({ tour, onClose, paused = false }: {
   useLayoutEffect(() => {
     const el = dialog.current;
     if (!el || !ready) return;
-    el.showModal();
+    el.showModal?.(); // trình duyệt cũ không có showModal thì không được làm trắng màn
     if (!opened.current) markTourSeen(tour.id);
     opened.current = true;
     const back = (event: Event) => { event.preventDefault(); dismiss(); };
     window.addEventListener('app:back', back);
     return () => {
       window.removeEventListener('app:back', back);
-      el.close();
+      el.close?.();
     };
   }, [ready, tour.id, dismiss]);
 
