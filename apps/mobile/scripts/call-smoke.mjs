@@ -293,6 +293,15 @@ try {
   ] });
   const page = await browser.newPage({ baseURL: web, locale: 'vi-VN', permissions: ['microphone'] });
   page.setDefaultTimeout(20_000);
+  // Đánh dấu đã xem màn chào và hướng dẫn chiếu sáng từng màn (khớp welcome-state.ts / web-shots.mjs)
+  // để hộp thoại modal `dialog.learner-spotlight` trên /ban-be, /ho-so không che liên kết mở tin nhắn.
+  await page.addInitScript(() => {
+    localStorage.setItem('becutit.welcome', '1');
+    localStorage.setItem('becutit.learner-tour', '1');
+    for (const id of ['luyen-tap-chung', 'hoi-thoai', 'ban-be', 'ho-so', 'on-tap', 'phat-am', 'ghep-cau', 'xung-ho', 'nhap-vai', 'bai-hoc']) {
+      localStorage.setItem(`becutit.tour.${id}`, '1');
+    }
+  });
   const webSocketReady = await observeWeb(page);
 
   phase = 'Đăng nhập web và mở tin nhắn với Android';
