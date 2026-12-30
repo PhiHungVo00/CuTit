@@ -127,7 +127,7 @@ export const settingsMessages = defineMessages(
     rowPlacementRedo: 'Làm lại bài xếp lớp',
     rowSettings: 'Cài đặt',
     rowMessages: 'Tin nhắn',
-    rowFindAndRequests: 'Tìm bạn và lời mời',
+    rowAddFriend: 'Thêm bạn',
     rowMessagesDot: 'Có tin nhắn chưa đọc',
 
     settingsTitle: 'Cài đặt',
@@ -202,7 +202,7 @@ export const settingsMessages = defineMessages(
     rowPlacementRedo: 'Retake the placement test',
     rowSettings: 'Settings',
     rowMessages: 'Messages',
-    rowFindAndRequests: 'Find friends and requests',
+    rowAddFriend: 'Add friends',
     rowMessagesDot: 'Unread messages',
 
     settingsTitle: 'Settings',
