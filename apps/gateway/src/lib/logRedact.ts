@@ -6,7 +6,8 @@ export function redactSignedUrl(url: string): string {
 
 /** Che email và số điện thoại trong chữ người dùng tự gõ trước khi chép vào nhật ký kiểm toán */
 export function maskContacts(text: string): string {
+  // Mọi lượng từ đều có trần để không chạy lâu trên chuỗi dài bất thường
   return text
-    .replace(/[^\s@<>()]+@[^\s@<>()]+\.[\p{L}]{2,}/gu, '[email]')
+    .replace(/[^\s@<>()]{1,64}@(?:[^\s@<>().]{1,63}\.){1,8}\p{L}{2,24}/gu, '[email]')
     .replace(/(?<![\p{L}\d])(?:\+84|0)(?:[ .-]?\d){8,10}(?!\d)/gu, '[số điện thoại]');
 }
