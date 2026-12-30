@@ -160,6 +160,8 @@ export default defineConfig({
     modulePreload: {
       resolveDependencies(filename, deps, { hostType, hostId }) {
         if (hostType !== 'js') return deps;
+        // react-*.js đã được index.html nạp trước cùng gói đầu: không kê lại trong bảng nạp (tốn byte gói đầu).
+        deps = deps.filter(p => !p.startsWith('assets/react-'));
         // Các trang văn bản mở theo yêu cầu; import tĩnh của màn tự tải kho chữ và phần đọc bản phát hành.
         if (/^assets\/(PagesRoute|PrivacyRoute|LearnerGuideRoute|HelpRoute)-/.test(filename)) {
           return deps.filter(p => p === filename || p.endsWith('.css'));
@@ -187,6 +189,8 @@ export default defineConfig({
         // Mã băm 7 ký tự thay 8 cho chunk lười: bản đồ phụ thuộc trong gói đầu liệt kê mọi tên chunk (~150 mã băm không nén được),
         // rút 1 ký tự/mã giữ gói đầu dưới ngân sách mà KHÔNG nới .size-limit (số byte từng dao động ±5 B theo mã băm).
         chunkFileNames: 'assets/[name]-[hash:7].js',
+        // Mã băm base36 (ít ký tự khác nhau hơn base64) nén tốt hơn; gói đầu lại sát trần JS vài byte (30/12/2026).
+        hashCharacters: 'base36',
         // Không kéo import lồng sâu lên đầu từng chunk lười (mỗi chunk chỉ kê import trực tiếp), đỡ byte lặp.
         hoistTransitiveImports: false,
         manualChunks: {
