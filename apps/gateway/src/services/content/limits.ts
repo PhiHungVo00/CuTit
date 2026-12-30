@@ -15,6 +15,10 @@ export const CONTENT_LIMITS = {
   /** zip: tổng dung lượng sau giải nén và số tệp */
   zipExtractedBytes: 200 * MB,
   zipFiles: 2_000,
+  /** xlsx: tổng sau giải nén. ExcelJS giữ cả bảng trong bộ nhớ (gấp nhiều lần), 1.000 dòng chỉ cần vài MB */
+  xlsxExtractedBytes: 50 * MB,
+  /** pdf: quá số trang này thì chắc chắn vượt trần chữ gửi AI, từ chối trước khi trích */
+  pdfPages: 500,
   /** chữ trích ra mỗi lần gửi AI */
   aiTextChars: 50_000,
   /** số phần gửi AI tối đa mỗi tài liệu (mỗi phần là một lượt gọi AI tính vào hạn mức chung) */
