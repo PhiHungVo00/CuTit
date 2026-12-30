@@ -4,6 +4,7 @@ import {
   Image,
   Keyboard,
   KeyboardAvoidingView,
+  Linking,
   Platform,
   Pressable,
   ScrollView,
@@ -30,6 +31,7 @@ import { SocialPushCard } from '../push/PushPromptCard';
 import { theme } from '../theme';
 import { appAlert } from '../ui/appAlert';
 import { CuIcon } from '../ui/CuIcon';
+import { FriendAvatar } from './FriendAvatar';
 import { AvatarCircle } from './FriendParts';
 import {
   ChatActionIcon,
@@ -109,7 +111,7 @@ export function InboxPage({ onBack, open }: SocialProps) {
   const tg = socialGroupMessages.useT();
   const ts = settingsFullMessages.useT();
   const lang = useUiLanguage();
-  const { items, cursor, busy, notice, load } = useInboxRealtime();
+  const { items, cursor, busy, notice, offline, connState, load } = useInboxRealtime();
   const [query, setQuery] = useState('');
   const inputRef = useRef<ComponentRef<typeof TextInput>>(null);
 
@@ -118,6 +120,11 @@ export function InboxPage({ onBack, open }: SocialProps) {
   const matches = word
     ? list.filter(c => fold(conversationTitle(c, t('list.group'))).includes(word))
     : list;
+  const connLabel = offline
+    ? t('chat.offlineBar')
+    : connState === 'reconnecting' || connState === 'connecting'
+      ? t('chat.reconnecting')
+      : '';
 
   return (
     <DetailPage title={t('list.title')} zone="friends" eyebrow={ts('friendsEyebrow')} hideBack onBack={onBack}>
@@ -136,6 +143,12 @@ export function InboxPage({ onBack, open }: SocialProps) {
           <CuIcon id="user" size={20} />
         </Pressable>
       </View>
+
+      {connLabel ? (
+        <Text testID="inbox-connection-bar" accessibilityLiveRegion="polite" style={inboxStyles.connBar}>
+          {connLabel}
+        </Text>
+      ) : null}
 
       {notice ? (
         <View style={inboxStyles.emptyWrap}>
@@ -189,56 +202,60 @@ export function InboxPage({ onBack, open }: SocialProps) {
               {t('list.searchScope')}
             </Text>
           ) : null}
-          <View style={inboxStyles.rowsCard}>
-            {matches.map((item, idx) => {
-              const name = conversationTitle(item, t('list.group'));
-              const lm = item.lastMessage;
-              const preview = !lm
-                ? t('list.noMessages')
-                : lm.kind === 'image'
-                  ? t('list.image')
-                  : lm.kind === 'voice'
-                    ? t('list.voice')
-                    : lm.kind === 'system'
-                      ? t('list.system')
-                      : (lm.preview ?? t('list.recalled'));
-              return (
-                <Pressable
-                  key={item.id}
-                  accessibilityRole="button"
-                  accessibilityLabel={`${name}${item.unread ? `, ${t('list.unread', { n: item.unread })}` : ''}`}
-                  onPress={() => open(`/tin-nhan/${item.id}`)}
-                  style={({ pressed }) => [
-                    inboxStyles.row,
-                    idx > 0 && inboxStyles.rowBorder,
-                    pressed && inboxStyles.rowPressed,
-                  ]}
-                >
-                  {item.kind === 'group' ? (
-                    <View style={inboxStyles.groupAvatar} accessible={false}>
-                      <CuIcon id="people" size={20} />
-                    </View>
-                  ) : (
-                    <AvatarCircle name={name} />
-                  )}
-                  <View style={inboxStyles.who}>
-                    <Text numberOfLines={1} style={[inboxStyles.rowName, item.unread > 0 && inboxStyles.rowUnread]}>
-                      {name}
-                    </Text>
-                    <Text numberOfLines={1} style={inboxStyles.rowPreview}>{preview}</Text>
-                  </View>
-                  <View style={inboxStyles.when}>
-                    {lm ? <Text style={inboxStyles.time}>{formatWhen(lm.createdAt, lang)}</Text> : null}
-                    {item.unread > 0 ? (
-                      <View style={inboxStyles.badge}>
-                        <Text style={inboxStyles.badgeText}>{item.unread > 99 ? '99+' : item.unread}</Text>
+          {matches.length > 0 ? (
+            <View style={inboxStyles.rowsCard}>
+              {matches.map((item, idx) => {
+                const name = conversationTitle(item, t('list.group'));
+                const lm = item.lastMessage;
+                const preview = !lm
+                  ? t('list.noMessages')
+                  : lm.kind === 'image'
+                    ? t('list.image')
+                    : lm.kind === 'voice'
+                      ? t('list.voice')
+                      : lm.kind === 'system'
+                        ? t('list.system')
+                        : (lm.preview ?? t('list.recalled'));
+                return (
+                  <Pressable
+                    key={item.id}
+                    accessibilityRole="button"
+                    accessibilityLabel={`${name}${item.unread ? `, ${t('list.unread', { n: item.unread })}` : ''}`}
+                    onPress={() => open(`/tin-nhan/${item.id}`)}
+                    style={({ pressed }) => [
+                      inboxStyles.row,
+                      idx > 0 && inboxStyles.rowBorder,
+                      pressed && inboxStyles.rowPressed,
+                    ]}
+                  >
+                    {item.kind === 'group' ? (
+                      <View style={inboxStyles.groupAvatar} accessible={false}>
+                        <CuIcon id="people" size={20} />
                       </View>
-                    ) : null}
-                  </View>
-                </Pressable>
-              );
-            })}
-          </View>
+                    ) : item.peer?.id ? (
+                      <FriendAvatar kind="user" id={item.peer.id} name={name} />
+                    ) : (
+                      <AvatarCircle name={name} />
+                    )}
+                    <View style={inboxStyles.who}>
+                      <Text numberOfLines={1} style={[inboxStyles.rowName, item.unread > 0 && inboxStyles.rowUnread]}>
+                        {name}
+                      </Text>
+                      <Text numberOfLines={1} style={inboxStyles.rowPreview}>{preview}</Text>
+                    </View>
+                    <View style={inboxStyles.when}>
+                      {lm ? <Text style={inboxStyles.time}>{formatWhen(lm.createdAt, lang)}</Text> : null}
+                      {item.unread > 0 ? (
+                        <View style={inboxStyles.badge}>
+                          <Text style={inboxStyles.badgeText}>{item.unread > 99 ? '99+' : item.unread}</Text>
+                        </View>
+                      ) : null}
+                    </View>
+                  </Pressable>
+                );
+              })}
+            </View>
+          ) : null}
           {cursor ? <DetailButton label={tg('group.more')} disabled={busy} onPress={() => load(cursor)} /> : null}
         </View>
       ) : null}
@@ -295,6 +312,16 @@ const inboxStyles = StyleSheet.create({
   },
   clearText: { fontFamily: theme.fonts.bodyBold, fontSize: 20, color: theme.colors.ink },
   note: { fontFamily: theme.fonts.body, fontSize: 13, color: theme.colors.inkMuted },
+  connBar: {
+    fontFamily: theme.fonts.bodyBold,
+    fontSize: 13,
+    lineHeight: 18,
+    color: theme.colors.ink,
+    backgroundColor: theme.colors.surface2,
+    borderRadius: theme.radius.md,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
   rowsCard: {
     backgroundColor: theme.colors.surface,
     borderWidth: 1,
@@ -370,6 +397,11 @@ export function CreateGroupPage({ onBack, open, replace }: SocialProps) {
           const memberIds = await resolvePeers(picked, signal, lang);
           const result = await social.createGroup({ title: title.trim(), memberIds }, signal);
           if (!signal.aborted) (replace ?? open)(`/tin-nhan/${result.id}`);
+        }, error => {
+          const code = error instanceof GatewayRequestError ? error.code : undefined;
+          if (code === 'chat_rate') return tg('group.err.chat_rate');
+          if (code === 'group_full') return tg('group.err.group_full');
+          return t('invite.err.other');
         })} />
     </DetailCard>
   </DetailPage>;
@@ -506,8 +538,23 @@ function ConversationSession({ cid, onBack, open, owner, ownerError, retryOwner 
   const [connection, setConnection] = useState<'connecting' | 'reconnecting' | ''>('connecting');
   const [preparingVoice, setPreparingVoice] = useState(false);
   const [recordingVoice, setRecordingVoice] = useState(false);
+  const [voiceElapsedMs, setVoiceElapsedMs] = useState(0);
+  const [micDenied, setMicDenied] = useState(false);
   const [mediaNotice, setMediaNotice] = useState('');
   const [mediaBusy, setMediaBusy] = useState(false);
+  const voiceStartedAt = useRef(0);
+
+  useEffect(() => {
+    if (!recordingVoice) {
+      setVoiceElapsedMs(0);
+      return;
+    }
+    voiceStartedAt.current = Date.now();
+    const timer = setInterval(() => {
+      setVoiceElapsedMs(Date.now() - voiceStartedAt.current);
+    }, 250);
+    return () => clearInterval(timer);
+  }, [recordingVoice]);
 
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
   const atBottomRef = useRef(true);
@@ -1088,6 +1135,11 @@ function ConversationSession({ cid, onBack, open, owner, ownerError, retryOwner 
               const signal = scope.signal;
               await social.blockUser(target.userId, signal);
               if (operationSignal.aborted || !isCurrent(scope)) return;
+              if (conversation?.kind === 'dm' && conversation.peer?.id === target.userId) {
+                setShowSafety(false);
+                open('/tin-nhan');
+                return t('safety.blocked');
+              }
               if (conversation?.peer?.id === target.userId) setBlocked(true);
               setShowSafety(false);
               setMessages(current =>
@@ -1135,10 +1187,24 @@ function ConversationSession({ cid, onBack, open, owner, ownerError, retryOwner 
     }
   };
 
+  const cancelVoiceRecord = () => {
+    const current = voice.current;
+    if (!current) return;
+    voice.current = null;
+    setPreparingVoice(false);
+    setRecordingVoice(false);
+    if (!current.started) {
+      current.controller.abort();
+      return;
+    }
+    void stopChatVoiceRecording(true).catch(() => undefined);
+  };
+
   const toggleVoiceRecord = () => {
     const operation = activeScope.current;
     if (!isCurrent(operation)) return;
     setMediaNotice('');
+    setMicDenied(false);
     const current = voice.current;
     if (!current) {
       const capture = { controller: new AbortController(), started: false };
@@ -1160,7 +1226,12 @@ function ConversationSession({ cid, onBack, open, owner, ownerError, retryOwner 
           voice.current = null;
           setPreparingVoice(false);
           const denied = err instanceof Error && err.message === 'mic-permission-denied';
-          appAlert(tSocial('media.hold'), denied ? tl('micPermissionDenied') : tSocial('media.badFile'));
+          if (denied) {
+            setMicDenied(true);
+            setMediaNotice(tl('micPermissionDenied'));
+          } else {
+            setMediaNotice(t('media.recFailed'));
+          }
         });
     } else if (!current.started) {
       voice.current = null;
@@ -1173,10 +1244,21 @@ function ConversationSession({ cid, onBack, open, owner, ownerError, retryOwner 
       setRecordingVoice(false);
       void stopChatVoiceRecording(false)
         .then(recorded => {
-          if (recorded) queueMedia('voice', recorded, operation);
+          if (!recorded) return;
+          if (recorded.durationMs < 500) {
+            cleanupPickedMedia(recorded.uri);
+            setMediaNotice(t('media.tooShort'));
+            return;
+          }
+          void queueMedia('voice', recorded, operation);
         })
         .catch(err => {
           if (!isCurrent(operation)) return;
+          const nativeCode = (err as { code?: string } | null)?.code;
+          if (nativeCode === 'E_RECORD_SHORT') {
+            setMediaNotice(t('media.tooShort'));
+            return;
+          }
           setMediaNotice(
             messageErrorCode(err) === 'storage_full' ? tSocial('media.storageFull') : tSocial('media.badFile'),
           );
@@ -1234,10 +1316,10 @@ function ConversationSession({ cid, onBack, open, owner, ownerError, retryOwner 
           <View style={chatStyles.headGroupAvatar} accessible={false}>
             <CuIcon id="people" size={20} />
           </View>
+        ) : conversation?.peer?.id ? (
+          <FriendAvatar kind="user" id={conversation.peer.id} name={title} px={40} />
         ) : (
-          <View style={chatStyles.headAvatarWrap} accessible={false}>
-            <Image source={require('../assets/mai.webp')} style={chatStyles.headAvatarImage} resizeMode="contain" />
-          </View>
+          <AvatarCircle name={title} />
         )}
         <Text accessibilityRole="header" numberOfLines={1} style={chatStyles.headTitle}>
           {title}
@@ -1518,25 +1600,6 @@ function ConversationSession({ cid, onBack, open, owner, ownerError, retryOwner 
                     >
                       <Text style={chatStyles.metaChipText}>{t('chat.recall')}</Text>
                     </Pressable>
-                  ) : message.sender ? (
-                    <>
-                      <Pressable
-                        accessibilityRole="button"
-                        onPress={() => setReport({ type: 'message', userId: message.sender!.id, messageId: message.id, name: message.sender!.displayName })}
-                        style={chatStyles.metaChip}
-                      >
-                        <Text style={chatStyles.metaChipText}>{t('safety.report')}</Text>
-                      </Pressable>
-                      {isGroup ? (
-                        <Pressable
-                          accessibilityRole="button"
-                          onPress={() => confirmBlock({ userId: message.sender!.id }, message.sender!.displayName)}
-                          style={chatStyles.metaChip}
-                        >
-                          <Text style={chatStyles.metaChipText}>{t('safety.block')}</Text>
-                        </Pressable>
-                      ) : null}
-                    </>
                   ) : null}
                 </View>
               </View>
@@ -1578,9 +1641,35 @@ function ConversationSession({ cid, onBack, open, owner, ownerError, retryOwner 
       {loaded && !blocked && !report ? (
         <View style={chatStyles.composer}>
           {tooLong || mediaNotice ? (
-            <Text accessibilityRole="alert" style={chatStyles.composerError}>
-              {tooLong ? t('chat.bodyTooLong', { n: CHAT_LIMITS.bodyMax }) : mediaNotice}
-            </Text>
+            <View accessibilityRole="alert" style={{ gap: 6 }}>
+              <Text style={chatStyles.composerError}>
+                {tooLong ? t('chat.bodyTooLong', { n: CHAT_LIMITS.bodyMax }) : mediaNotice}
+              </Text>
+              {micDenied && !tooLong ? (
+                <DetailButton
+                  label={t('media.openSettings')}
+                  onPress={() => void Linking.openSettings().catch(() => undefined)}
+                />
+              ) : null}
+            </View>
+          ) : null}
+          {recordingVoice || preparingVoice ? (
+            <View accessibilityLiveRegion="polite" style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+              <Text testID="chat-recording-timer" style={chatStyles.composerNote}>
+                {tSocial('media.recording', {
+                  time: `${Math.floor(voiceElapsedMs / 60000)}:${String(Math.floor(voiceElapsedMs / 1000) % 60).padStart(2, '0')}`,
+                })}
+              </Text>
+              <Pressable
+                testID="chat-record-cancel"
+                accessibilityRole="button"
+                accessibilityLabel={t('safety.cancel')}
+                onPress={cancelVoiceRecord}
+                style={({ pressed }) => [chatStyles.metaChip, pressed && chatStyles.pressed]}
+              >
+                <Text style={chatStyles.metaChipText}>{t('safety.cancel')}</Text>
+              </Pressable>
+            </View>
           ) : null}
           {mediaBusy ? <Text style={chatStyles.composerNote}>{tSocial('media.uploading')}</Text> : null}
           <View style={chatStyles.composerRow}>
@@ -1629,7 +1718,11 @@ function ConversationSession({ cid, onBack, open, owner, ownerError, retryOwner 
               testID="chat-record-voice"
               accessibilityRole="button"
               accessibilityLabel={
-                recordingVoice || preparingVoice ? tSocial('media.recording') : tSocial('media.hold')
+                recordingVoice || preparingVoice
+                  ? tSocial('media.recording', {
+                      time: `${Math.floor(voiceElapsedMs / 60000)}:${String(Math.floor(voiceElapsedMs / 1000) % 60).padStart(2, '0')}`,
+                    })
+                  : tSocial('media.hold')
               }
               accessibilityState={{ selected: recordingVoice || preparingVoice, disabled: mediaBusy }}
               disabled={mediaBusy}
