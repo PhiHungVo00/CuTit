@@ -41,7 +41,7 @@ test('Trang Luyện: mở Văn hóa từ Tra cứu và quay lại đúng tab', a
   await expect(page).toHaveURL(/\/luyen-tap-chung$/);
 });
 
-test('Hồ sơ → số liệu, Trợ giúp, phát lại đủ 6 bước trên máy đã học', async ({ page }) => {
+test('Hồ sơ → số liệu, Trợ giúp, phát lại đủ 8 bước trên máy đã học', async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.setItem('becutit.learner', JSON.stringify({ version: 1, state: { profile: { onboarded: true, level: 2, skipIntro: true } } }));
     localStorage.setItem('becutit.progress', JSON.stringify({ version: 1, state: { lessonsDone: 1 } }));
@@ -65,9 +65,9 @@ test('Hồ sơ → số liệu, Trợ giúp, phát lại đủ 6 bước trên m
   await page.getByRole('link', { name: 'Xem lại giới thiệu' }).click();
   await expect(page).toHaveURL(/\/$/);
   const tour = page.locator('dialog.learner-spotlight');
-  for (let i = 1; i <= 7; i++) {
-    await expect(tour.getByText(`Bước ${i} / 7`)).toBeVisible();
-    await tour.getByRole('button', { name: i < 7 ? 'Tiếp' : 'Xong', exact: true }).click();
+  for (let i = 1; i <= 8; i++) {
+    await expect(tour.getByText(`Bước ${i} / 8`)).toBeVisible();
+    await tour.getByRole('button', { name: i < 8 ? 'Tiếp' : 'Xong', exact: true }).click();
   }
   await expect(tour).toHaveCount(0);
   await expect((await openMore(page)).locator('a[href="/bat-dau"]')).toHaveCount(0);
