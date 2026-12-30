@@ -155,9 +155,16 @@ export function spotlightBox(target: Box, view: Box, pad = 5): Box | null {
  * Cuộn đích vào giữa vùng nhìn nếu đang khuất hoặc bị cắt quá nửa (như `LearnerSpotlight.tsx` của web).
  * Trả về `true` nếu vừa cuộn để bộ máy chờ ổn định rồi đo lại.
  */
-export async function revealTourTarget(id: TourTargetId, box: Box, view: Box): Promise<boolean> {
+export async function revealTourTarget(
+  id: TourTargetId,
+  box: Box,
+  view: Box,
+  origin: { x: number; y: number } = { x: 0, y: 0 },
+): Promise<boolean> {
   const scroller = scrollers.get(id);
-  const viewport = scroller ? await scroller.measureViewport() : null;
+  const measured = scroller ? await scroller.measureViewport() : null;
+  // `box` và `view` tính theo lớp phủ; khung cuộn đo theo cửa sổ (lệch khi có dải thông báo phía trên).
+  const viewport = measured ? { ...measured, x: measured.x - origin.x, y: measured.y - origin.y } : null;
   const clip = viewport ? spotlightBox(viewport, view, 0) : view;
   const clipped = clip ? spotlightBox(box, clip, 0) : null;
   const needsScroll =
