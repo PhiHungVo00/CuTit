@@ -9,3 +9,7 @@ Phiên Codex trên `claude/project-thread-7iubxg`, nhận việc tại issue #60
 Đã qua `tsc --noEmit` ở `mfe-social`, `mfe-learner` và `host-shell`, `corepack pnpm lint:boundaries`, bản build web và 35 ca `AuthScreen.test.tsx`.
 
 agy (Gemini Helium) làm nốt hai điểm sau khi Codex Business hết credit: khôi phục câu "đổi một lần mỗi 30 ngày", khai kiểu `displayName` cho `listFriends`. Kiểm lại: vitest mfe-social 280/280; e2e auth, friends, ban-be-chua-dat-ten, profile-display-name (kể cả khi bật VITE_CHAT_ENABLED) xanh; size-limit qua. Chưa thử trên điện thoại thật.
+
+## CI đỏ: gói "Mở Tin nhắn lần đầu" vượt trần
+
+Bản đầu nặng 67,4 kB, trần 67,3 kB (main 67,08 kB khi bật chat). Sửa: `Gate` nạp lười màn đặt tên (`privacy/HandleSetup`), luật handle cho ô tìm bạn tách sang `privacy/handle.ts`; không nới trần. Sau sửa 66,76 kB; mfe-social 280/280, ranh giới MFE sạch, e2e đặt tên 4/4 (bật chat).
