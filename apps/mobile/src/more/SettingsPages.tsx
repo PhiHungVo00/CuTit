@@ -30,7 +30,6 @@ import type { SubRouteProps } from './index';
 import { AccountSecurity } from './AccountSecurity';
 import { EventPrivacyPage } from './EventPrivacyPage';
 import { BlockedUsersPage } from './BlockedUsersPage';
-import { useSocialChatAvailable } from '../friends/SocialRoutes';
 import { AnnouncementPushCard, SocialPushCard } from '../push/PushPromptCard';
 
 const THEMES: readonly ThemeChoice[] = ['light', 'dark', 'system'];
@@ -315,21 +314,20 @@ export function PrivacySettingsPage(props: SubRouteProps) {
   const [revoked, setRevoked] = useState<Partial<typeof settings>>({});
   const liveAsked = settings.liveConsent || revoked.liveConsent === false;
   const liveVideoAsked = settings.liveVideoConsent || revoked.liveVideoConsent === false;
-  // Chỉ hỏi máy chủ khi máy đã có phiên (không tạo khách chỉ vì mở Cài đặt)
-  const [hasSession, setHasSession] = useState(false);
+  // Chỉ tài khoản mới chặn được ai. Không theo cờ tạm tắt chat: bỏ chặn luôn mở. Không tạo khách.
+  const [hasAccount, setHasAccount] = useState(false);
   useEffect(() => {
     let active = true;
     void session
       .info()
       .then(info => {
-        if (active && info) setHasSession(true);
+        if (active) setHasAccount(info?.kind === 'account');
       })
       .catch(() => undefined);
     return () => {
       active = false;
     };
   }, []);
-  const chatAvailable = useSocialChatAvailable(hasSession) === true;
 
   if (route && /[?&]muc=bang-diem(?:&|$)/.test(route)) {
     return <EventPrivacyPage {...props} />;
@@ -380,7 +378,7 @@ export function PrivacySettingsPage(props: SubRouteProps) {
           label={lang === 'en' ? 'What others see' : 'Người khác thấy gì'}
           onPress={() => open('/cai-dat/quyen-rieng-tu?muc=bang-diem')}
         />
-        {chatAvailable && <QuietButton
+        {hasAccount && <QuietButton
           testID="privacy-blocked"
           fullWidth
           label={lang === 'en' ? 'Blocked people' : 'Người đã chặn'}

@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { learnerStore } from '@vietlearning/state';
 import BlockedList from './BlockedList';
 
-const h = vi.hoisted(() => ({ request: vi.fn(), session: { current: null as unknown } }));
+const h = vi.hoisted(() => ({ request: vi.fn(), info: vi.fn(), session: { current: null as unknown } }));
+vi.mock('@vietlearning/api-client/session', () => ({ getAuthSession: () => ({ info: h.info }) }));
 vi.mock('@vietlearning/api-client', () => ({ request: h.request }));
 vi.mock('../events/useEventSession', () => ({ useEventSession: () => h.session.current }));
 
@@ -18,6 +19,7 @@ const show = () => render(<MemoryRouter><BlockedList /></MemoryRouter>);
 beforeEach(() => {
   learnerStore.getState().setPreferences({ uiLanguage: 'vi' });
   h.session.current = SESSION;
+  h.info.mockResolvedValue({ kind: 'account' });
 });
 afterEach(() => {
   cleanup();
@@ -53,10 +55,18 @@ describe('Người đã chặn', () => {
     expect(await screen.findByText('Bạn chưa chặn ai.')).toBeTruthy();
   });
 
-  it('không có tài khoản thì không gọi máy chủ', () => {
+  it('đang mở phiên thì hiện "Đang tải", không báo nhầm là cần tài khoản', async () => {
     h.session.current = null;
     show();
-    expect(screen.getByText('Cần tài khoản đang kết nối để xem danh sách này.')).toBeTruthy();
+    await act(async () => {});
+    expect(screen.getByText('Đang tải…')).toBeTruthy();
+  });
+
+  it('không có tài khoản thì không gọi máy chủ', async () => {
+    h.session.current = null;
+    h.info.mockResolvedValue(null);
+    show();
+    expect(await screen.findByText('Cần tài khoản đang kết nối để xem danh sách này.')).toBeTruthy();
     expect(h.request).not.toHaveBeenCalled();
   });
 });
