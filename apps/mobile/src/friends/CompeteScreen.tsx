@@ -363,15 +363,15 @@ export function CompeteScreen({
 const styles = StyleSheet.create({
   scroll: { flex: 1, backgroundColor: theme.colors.canvas },
   content: { paddingHorizontal: 13, paddingTop: 14, paddingBottom: 24 },
-  backWrap: { marginBottom: 12 },
-  stack: { gap: 14 },
+  backWrap: { marginBottom: 13 },
+  stack: { gap: 10 },
   section: { gap: 10 },
   card: {
     backgroundColor: theme.colors.surface,
     borderWidth: 1,
     borderColor: theme.colors.line,
     borderRadius: theme.radius.lg,
-    padding: 14,
+    padding: 13,
     gap: 10,
   },
   cardTitle: {
@@ -383,8 +383,9 @@ const styles = StyleSheet.create({
   },
   note: {
     fontFamily: theme.fonts.body,
-    fontSize: 14,
+    fontSize: 13,
     lineHeight: 20,
+    includeFontPadding: false,
     color: theme.colors.inkMuted,
   },
   cta: {
