@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { GroupMember, SocialClient } from '../client/types';
-import { errCode } from '../client/errors';
+import { Avatar } from '../avatar';
 import { useT } from '../i18n';
 import { useGT } from './i18n';
 import { Notice, secondaryBtn } from '../ui';
@@ -51,108 +51,88 @@ export function useMembers(client: SocialClient, cid: string) {
   return { members, hasMore: next !== null, busyMore, status, load, more, drop, setRole };
 }
 
-const chip = 'min-h-11 rounded-xl border border-line-strong px-3 text-sm font-bold text-accent-text';
-
 /** Nút theo vai trò của MÌNH (server vẫn kiểm lại mọi quyền; UI chỉ ẩn nút không dùng được). */
 export const canRemove = (me: Role, target: Role) => (me === 'owner' ? target !== 'owner' : me === 'admin' ? target === 'member' : false);
 export const canChangeRole = (me: Role, target: Role) => me === 'owner' && target !== 'owner';
 
-export function MemberList({ client, cid, myRole, list }: { client: SocialClient; cid: string; myRole: Role; list: ReturnType<typeof useMembers> }) {
+const avatarCls = 'flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-surface-2 text-sm font-extrabold text-heading';
+
+export function MemberList({
+  myRole,
+  list,
+  onSelectMember
+}: {
+  myRole: Role;
+  list: ReturnType<typeof useMembers>;
+  onSelectMember: (member: GroupMember) => void;
+}) {
   const t = useT();
   const g = useGT();
-  const [asking, setAsking] = useState<string | null>(null);
-  const [busy, setBusy] = useState<string | null>(null);
-  const [err, setErr] = useState<string | null>(null);
 
-  const fail = (e: unknown) => {
-    const c = errCode(e);
-    setErr(c === 'not_a_member' ? t('chat.notMember') : t('invite.err.other'));
-  };
-  const remove = async (m: GroupMember) => {
-    setBusy(m.id);
-    setErr(null);
-    try {
-      await client.rest.removeGroupMember(cid, m.id);
-      list.drop(m.id);
-      setAsking(null);
-    } catch (e) {
-      fail(e);
-    } finally {
-      setBusy(null);
-    }
-  };
-  const role = async (m: GroupMember, to: 'admin' | 'member') => {
-    setBusy(m.id);
-    setErr(null);
-    try {
-      await client.rest.setGroupRole(cid, m.id, to);
-      list.setRole(m.id, to);
-    } catch (e) {
-      fail(e);
-    } finally {
-      setBusy(null);
-    }
-  };
-
-  if (list.status === 'loading') return <Notice>{t('loading')}</Notice>;
-  if (list.status === 'error')
+  if (list.status === 'loading') {
     return (
-      <div className="flex flex-col gap-2">
+      <div className="px-2 py-2">
+        <Notice>{t('loading')}</Notice>
+      </div>
+    );
+  }
+  if (list.status === 'error') {
+    return (
+      <div className="flex flex-col gap-2 px-2 py-2">
         <Notice tone="error">{t('failed')}</Notice>
         <button type="button" className={secondaryBtn} onClick={list.load}>
           {t('retry')}
         </button>
       </div>
     );
+  }
+
   return (
-    <div className="flex flex-col gap-2">
-      {err && <Notice tone="error">{err}</Notice>}
+    <div className="flex flex-col">
       <ul aria-label={t('group.memberCount', { n: list.members.length })} className="m-0 flex list-none flex-col p-0">
-        {list.members.map((m) => (
-          <li key={m.id} className="flex flex-col gap-2 border-b border-line py-2">
-            <div className="flex items-center gap-2">
-              <span className="min-w-0 flex-1 truncate font-bold">{m.displayName}</span>
-              <span className="shrink-0 text-sm text-ink-muted">{g(`group.role.${m.role}` as 'group.role.member')}</span>
-            </div>
-            {(canRemove(myRole, m.role) || canChangeRole(myRole, m.role)) && asking !== m.id && (
-              <div className="flex flex-wrap gap-2">
-                {canChangeRole(myRole, m.role) && (
-                  <button
-                    type="button"
-                    className={chip}
-                    disabled={busy === m.id}
-                    aria-label={g(m.role === 'admin' ? 'group.unmakeAdmin' : 'group.makeAdmin', { name: m.displayName })}
-                    onClick={() => void role(m, m.role === 'admin' ? 'member' : 'admin')}
-                  >
-                    {m.role === 'admin' ? g('group.role.member') : g('group.role.admin')}
-                  </button>
-                )}
-                {canRemove(myRole, m.role) && (
-                  <button type="button" className={chip} disabled={busy === m.id} aria-label={g('group.remove', { name: m.displayName })} onClick={() => setAsking(m.id)}>
-                    {g('group.removeShort')}
-                  </button>
-                )}
-              </div>
-            )}
-            {asking === m.id && (
-              <div role="group" aria-label={g('group.removeAsk', { name: m.displayName })} className="flex flex-col gap-2 rounded-xl bg-surface-2 p-3">
-                <p className="m-0 text-sm font-bold">{g('group.removeAsk', { name: m.displayName })}</p>
-                <div className="flex gap-2">
-                  <button type="button" className={chip + ' bg-accent text-accent-ink'} disabled={busy === m.id} onClick={() => void remove(m)}>
-                    {g('group.removeYes')}
-                  </button>
-                  <button type="button" className={chip} onClick={() => setAsking(null)}>
-                    {t('safety.cancel')}
-                  </button>
-                </div>
-              </div>
-            )}
-          </li>
-        ))}
+        {list.members.map((m) => {
+          const manageable = canRemove(myRole, m.role) || canChangeRole(myRole, m.role);
+          const roleLabel = g(`group.role.${m.role}` as 'group.role.member');
+          const rowInner = (
+            <>
+              <Avatar userId={m.id} name={m.displayName} cls={avatarCls} />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-[15px] font-bold leading-snug text-ink">{m.displayName}</span>
+                <span className="block truncate text-xs leading-snug text-ink-muted">{roleLabel}</span>
+              </span>
+            </>
+          );
+          if (!manageable) {
+            return (
+              <li key={m.id} className="flex min-h-14 items-center gap-3 border-b border-line px-2 py-2 last:border-b-0">
+                {rowInner}
+              </li>
+            );
+          }
+          return (
+            <li key={m.id} className="border-b border-line last:border-b-0">
+              <button
+                type="button"
+                className="flex min-h-14 w-full items-center gap-3 rounded-xl border-0 bg-transparent px-2 py-2 text-left hover:bg-surface-2"
+                onClick={() => onSelectMember(m)}
+              >
+                {rowInner}
+                <span aria-hidden="true" className="flex h-8 w-8 shrink-0 items-center justify-center text-lg leading-none text-ink-muted">
+                  ⋯
+                </span>
+              </button>
+            </li>
+          );
+        })}
       </ul>
       {list.hasMore && (
-        <button type="button" className={secondaryBtn} disabled={list.busyMore} onClick={list.more}>
-          {g('group.more')}
+        <button
+          type="button"
+          className="min-h-12 w-full rounded-b-xl border-x-0 border-b-0 border-t border-line bg-transparent px-2 py-2 text-center hover:bg-surface-2"
+          disabled={list.busyMore}
+          onClick={list.more}
+        >
+          <span className="text-sm font-bold text-accent-text">{g('group.more')}</span>
         </button>
       )}
     </div>
