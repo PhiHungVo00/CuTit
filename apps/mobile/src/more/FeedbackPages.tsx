@@ -13,6 +13,8 @@ import {
 import { session, authErrorMessage, onAccountLocked } from '../auth/session';
 import { learnerFullMessages, settingsFullMessages } from '../i18n/learner';
 import { useUiLanguage } from '../i18n';
+import { refreshProfileBadge } from '../push/useUnreadBadge';
+import { consumePendingScreenError, recentRoutes, type FeedbackErrorInfo } from '../shell/routeTrail';
 import { theme } from '../theme';
 import { getAppVersion, getNativeAppBuild } from '../update/appInfo';
 import { readFeedbackDraft, saveFeedbackDraft, beginFeedbackSend, acknowledgeFeedbackSend, type FeedbackInput } from './feedbackDraftStore';
@@ -50,12 +52,29 @@ function sendErrorKey(err: unknown): FeedbackKey | undefined {
   return kind === 'offline' || kind === 'timeout' ? 'fbErrOffline' : undefined;
 }
 
-export function FeedbackPage({ onBack, open, previousRoute }: SubRouteProps) {
+const firstLine = (s: string) => s.split('\n')[0] ?? '';
+
+function queryParam(route: string | undefined, key: string): string | undefined {
+  if (!route) return undefined;
+  const q = route.split('?')[1];
+  if (!q) return undefined;
+  for (const part of q.split('&')) {
+    const [k, v = ''] = part.split('=');
+    if (k === key) return decodeURIComponent(v);
+  }
+  return undefined;
+}
+
+export function FeedbackPage({ onBack, open, previousRoute, route: currentRoute }: SubRouteProps) {
   const t = learnerFullMessages.useT();
   const lang = useUiLanguage();
-  const [kind, setKind] = useState<FeedbackKind>('bug');
+  const isBugQuery = queryParam(currentRoute, 'loai') === 'loi';
+  const [screenError] = useState<FeedbackErrorInfo | undefined>(() =>
+    isBugQuery ? consumePendingScreenError() : undefined,
+  );
+  const [kind, setKind] = useState<FeedbackKind>(isBugQuery ? 'bug' : 'bug');
   const [body, setBody] = useState('');
-  const [status, setStatus] = useState<'idle' | 'sending' | 'done'>('idle');
+  const [status, setStatus] = useState<'idle' | 'sending' | 'error' | 'done'>('idle');
   const [error, setError] = useState('');
   const [ready, setReady] = useState(false);
   const [uncertain, setUncertain] = useState(false);
@@ -87,7 +106,7 @@ export function FeedbackPage({ onBack, open, previousRoute }: SubRouteProps) {
   const length = [...body.trim()].length;
   const charCount = [...body].length;
   const canSend =
-    Platform.OS === 'android' && ready &&
+    ready &&
     length >= FEEDBACK_LIMITS.bodyMin &&
     length <= FEEDBACK_LIMITS.bodyMax && body.length<=FEEDBACK_LIMITS.bodyMax &&
     status !== 'sending' && !picking;
@@ -119,8 +138,9 @@ export function FeedbackPage({ onBack, open, previousRoute }: SubRouteProps) {
           scope.current={userId:owner.userId,kind:owner.kind};
           if(carry)await saveFeedbackDraft(owner.userId,value.current);
           else if(draft){
-            value.current={kind:draft.kind,body:draft.body};
-            setKind(draft.kind);setBody(draft.body);setUncertain(Boolean(draft.attempt));
+            const nextKind = isBugQuery ? 'bug' : draft.kind;
+            value.current={kind:nextKind,body:draft.body};
+            setKind(nextKind);setBody(draft.body);setUncertain(Boolean(draft.attempt));
           }
         }
         if(current()){readyRef.current=true;setReady(true);}
@@ -185,7 +205,7 @@ export function FeedbackPage({ onBack, open, previousRoute }: SubRouteProps) {
   };
 
   const send = async () => {
-    if (!readyRef.current||active.current||Platform.OS!=='android') return;
+    if (!readyRef.current||active.current) return;
     if(!scope.current&&!creatingGuest.current){
       creatingGuest.current=true;setStatus('sending');setError('');
       try{
@@ -193,12 +213,12 @@ export function FeedbackPage({ onBack, open, previousRoute }: SubRouteProps) {
         await loading.current;
       }catch(err){
         const key=sendErrorKey(err);
-        setError(key?t(key):sessionError);return;
-      }finally{creatingGuest.current=false;setStatus('idle');}
+        setError(key?t(key):sessionError);setStatus('error');return;
+      }finally{creatingGuest.current=false;}
     }
     const owner=scope.current, revision=generation.current, input={...value.current};
-    if(!owner){setError(sessionError);return;}
-    if(!build||version==='0.0.0'){setError(t('fbErrOther'));return;}
+    if(!owner){setError(sessionError);setStatus('error');return;}
+    if(!build||version==='0.0.0'){setError(t('fbErrOther'));setStatus('error');return;}
     const meta = FeedbackCreateMetaSchema.safeParse({
       ...input,
       context: {
@@ -208,7 +228,8 @@ export function FeedbackPage({ onBack, open, previousRoute }: SubRouteProps) {
         osVersion: String(Platform.Version),
         locale: lang,
         route,
-        recentRoutes: [route],
+        recentRoutes: recentRoutes(route),
+        ...(screenError ? { error: screenError } : {}),
       },
     });
     if (!meta.success) return;
@@ -245,19 +266,20 @@ export function FeedbackPage({ onBack, open, previousRoute }: SubRouteProps) {
       if(!current())return;
       setStatus('done');setUncertain(false);value.current={kind:input.kind,body:''};setBody('');dropFiles();
     } catch (err) {
-      if(current()){const key=sendErrorKey(err);setError(key?t(key):authErrorMessage(err));setStatus('idle');}
+      if(current()){const key=sendErrorKey(err);setError(key?t(key):authErrorMessage(err));setStatus('error');}
     } finally {
       if(active.current===controller)active.current=null;
     }
   };
 
-  const attached = t('fbAttached', {
-    version: version==='0.0.0'?'—':version,
-    build: build?String(build):'—',
-    os: `${Platform.OS} ${String(Platform.Version)}`,
-    lang: t(lang === 'en' ? 'fbLang.en' : 'fbLang.vi'),
-    route,
-  });
+  const attached =
+    t('fbAttached', {
+      version: version==='0.0.0'?'—':version,
+      build: build?String(build):'—',
+      os: `${Platform.OS} ${String(Platform.Version)}`,
+      lang: t(lang === 'en' ? 'fbLang.en' : 'fbLang.vi'),
+      route,
+    }) + (screenError ? t('fbAttachedError', { name: screenError.name }) : '');
 
   return (
     <DetailPage
@@ -412,7 +434,7 @@ export function FeedbackPage({ onBack, open, previousRoute }: SubRouteProps) {
 
             <PrimaryButton
               fullWidth
-              label={status === 'sending' ? t('fbSending') : t('fbSend')}
+              label={status === 'sending' ? t('fbSending') : status === 'error' ? t('fbRetry') : t('fbSend')}
               disabled={!canSend}
               onPress={() => void send()}
             />
@@ -423,13 +445,15 @@ export function FeedbackPage({ onBack, open, previousRoute }: SubRouteProps) {
   );
 }
 
-export function MyFeedbackPage({ onBack, open }: SubRouteProps) {
+export function MyFeedbackPage({ onBack, open, route }: SubRouteProps) {
   const t = learnerFullMessages.useT();
   const ts = settingsFullMessages.useT();
   const lang = useUiLanguage();
+  const initialOpenId = queryParam(route, 'muc');
   const [items, setItems] = useState<MyFeedback[]>();
   const [error, setError] = useState('');
   const [revision, setRevision] = useState(0);
+  const [expanded, setExpanded] = useState<string | undefined>(initialOpenId);
   useEffect(() => {
     const controller = new AbortController();
     const load = async () => {
@@ -444,21 +468,31 @@ export function MyFeedbackPage({ onBack, open }: SubRouteProps) {
     };
     void load()
       .then(list => {
-        if (!controller.signal.aborted) setItems(list);
+        if (controller.signal.aborted) return;
+        const selected = initialOpenId ? list.find(entry => entry.id === initialOpenId) : undefined;
+        if (!selected) {
+          setItems(list);
+          return;
+        }
+        setExpanded(selected.id);
+        setItems([{ ...selected, unread: false }, ...list.filter(entry => entry !== selected)]);
+        if (selected.unread) {
+          void markFeedbackRead(selected.id).then(refreshProfileBadge, () => undefined);
+        }
       })
       .catch(err => {
         if (!controller.signal.aborted) setError(authErrorMessage(err));
       });
     return () => controller.abort();
-  }, [revision]);
-  const [expanded, setExpanded] = useState<string>();
-  const statusLabel = (s: MyFeedback['status']) =>
-    s === 'done' && lang !== 'en' ? 'Đã xử lý' : t(`fbStatus.${s}`);
+  }, [revision, initialOpenId]);
+  const statusLabel = (s: MyFeedback['status']) => t(`fbStatus.${s}`);
   const show = async (item: MyFeedback) => {
-    setExpanded(expanded === item.id ? undefined : item.id);
-    if (!item.unread) return;
+    const opening = expanded !== item.id;
+    setExpanded(opening ? item.id : undefined);
+    if (!opening || !item.unread) return;
     try {
       await markFeedbackRead(item.id);
+      refreshProfileBadge();
       setItems(current =>
         current?.map(entry => (entry.id === item.id ? { ...entry, unread: false } : entry)),
       );
@@ -516,19 +550,41 @@ export function MyFeedbackPage({ onBack, open }: SubRouteProps) {
                   <Text style={styles.note}>
                     {new Date(item.createdAt).toLocaleString(lang === 'en' ? 'en-GB' : 'vi-VN')}
                   </Text>
+                  <Text
+                    numberOfLines={expanded === item.id ? undefined : 1}
+                    style={styles.bodyText}
+                  >
+                    {expanded === item.id ? item.body : firstLine(item.body)}
+                  </Text>
                 </Pressable>
                 {expanded === item.id ? (
                   <View style={styles.itemBody}>
-                    <Text style={styles.bodyText}>{item.body}</Text>
-                    {item.events.map((event, index) => (
-                      <View key={`${event.at}:${index}`} style={styles.eventBox}>
-                        <Text style={styles.eventMeta}>
-                          {new Date(event.at).toLocaleString(lang === 'en' ? 'en-GB' : 'vi-VN')}
-                          {event.status ? ` · ${statusLabel(event.status)}` : ''}
-                        </Text>
-                        {event.message ? <Text style={styles.bodyText}>{event.message}</Text> : null}
-                      </View>
-                    ))}
+                    {item.files.length > 0 ? (
+                      <Text style={styles.note}>
+                        {item.files.some(f => f.purged)
+                          ? t('fbFilesPurged')
+                          : t('fbFiles', { n: item.files.length })}
+                      </Text>
+                    ) : null}
+                    <Text style={styles.timelineTitle}>{t('fbTimeline')}</Text>
+                    {item.events.length === 0 ? (
+                      <Text style={styles.note}>{t('fbNoReply')}</Text>
+                    ) : (
+                      item.events.map((event, index) => (
+                        <View key={`${event.at}:${index}`} style={styles.eventBox}>
+                          <Text style={styles.eventMeta}>
+                            {new Date(event.at).toLocaleString(lang === 'en' ? 'en-GB' : 'vi-VN')}
+                            {event.status ? ` · ${statusLabel(event.status)}` : ''}
+                          </Text>
+                          {event.message ? (
+                            <Text style={styles.bodyText}>
+                              <Text style={styles.ownerPrefix}>{t('fbOwner')}: </Text>
+                              {event.message}
+                            </Text>
+                          ) : null}
+                        </View>
+                      ))
+                    )}
                   </View>
                 ) : null}
               </View>
@@ -663,6 +719,16 @@ const styles = StyleSheet.create({
     color: theme.colors.ink,
   },
   itemBody: { gap: 8 },
+  timelineTitle: {
+    fontFamily: theme.fonts.bodyExtraBold,
+    fontSize: 13.5,
+    lineHeight: 19,
+    color: theme.colors.inkSoft,
+  },
+  ownerPrefix: {
+    fontFamily: theme.fonts.bodyExtraBold,
+    color: theme.colors.ink,
+  },
   bodyText: {
     fontFamily: theme.fonts.body,
     fontSize: 14.5,
