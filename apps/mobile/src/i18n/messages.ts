@@ -128,6 +128,7 @@ export const settingsMessages = defineMessages(
     rowSettings: 'Cài đặt',
     rowMessages: 'Tin nhắn',
     rowAddFriend: 'Thêm bạn',
+    rowCompete: 'Thi đua',
     rowMessagesDot: 'Có tin nhắn chưa đọc',
 
     settingsTitle: 'Cài đặt',
@@ -203,6 +204,7 @@ export const settingsMessages = defineMessages(
     rowSettings: 'Settings',
     rowMessages: 'Messages',
     rowAddFriend: 'Add friends',
+    rowCompete: 'Compete',
     rowMessagesDot: 'Unread messages',
 
     settingsTitle: 'Settings',
