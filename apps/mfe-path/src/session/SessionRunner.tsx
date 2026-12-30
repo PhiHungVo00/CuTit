@@ -82,6 +82,7 @@ export function SessionRunner({
   });
   const seedKey = boot?.seedKey ?? freshSeedKey;
   const [state, setState] = useState<SessionState>(() => boot?.state ?? startSession(refs, maxRetries));
+  const [tourStarted, setTourStarted] = useState(false);
   const listenOn = useDeviceSettings((d) => d.listeningExercises !== false);
   const speakOn = useDeviceSettings((d) => d.speakingExercises !== false);
   // Thanh đọc sai giữ cùng phiên dở: vào lại vẫn đủ trong “Thanh cần luyện thêm”.
@@ -177,9 +178,11 @@ export function SessionRunner({
     advance(r);
   };
 
+  const tourReady = ranked?.kind === 'lesson' && !tourStarted && state.pos === 0 && item && !autoSkip;
   return (
-    <section className="q-card card lesson-paper">
-      <div className="q-top">
+    <section className="q-card card lesson-paper" data-tour={tourReady ? 'lesson-activity' : undefined}
+      onClickCapture={tourReady ? () => setTourStarted(true) : undefined}>
+      <div className="q-top" data-tour={tourReady ? 'lesson-progress' : undefined}>
         <button type="button" className="quiet" onClick={onClose} aria-label={t('close')}>
           <span aria-hidden="true">←</span>
         </button>

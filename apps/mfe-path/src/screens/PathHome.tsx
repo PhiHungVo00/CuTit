@@ -130,7 +130,7 @@ export function PathHome() {
         <p>{activeStatus === 'skipped' ? t('lessonSkipped') : unitName(nextUnit)}</p>
         {resume && <p className="mission-resume">{resume.pending > 0 ? t('resumePending', { n: resume.pending }) : t(tracing ? 'resumeTrace' : 'resumeAt', { done: Math.min(tracing ? resume.pos : resume.answered, count), total: count })}</p>}
         {activeStatus === 'done' && <span className="sr-only">{t('lessonDone')}</span>}
-        <Link to={lessonHref(next)} aria-current={activeStatus === 'next' ? 'step' : undefined} data-lesson={next.id} data-state={activeStatus} className="cta play">
+        <Link to={lessonHref(next)} aria-current={activeStatus === 'next' ? 'step' : undefined} data-lesson={next.id} data-state={activeStatus} data-tour="home-lesson" className="cta play">
           <CuIcon id="play" />
           {resume ? t('resumeLesson') : isNew ? t('startFirst') : t(activeStatus === 'next' ? 'continue' : 'enterStop')}
           {(resume || !isNew) && <span className="sr-only">: {lessonName(next)}</span>} <CuIcon id="back" viewBox="0 0 24 24" className="ct-path-arrow" />
@@ -267,7 +267,7 @@ export function PathHome() {
             <div className="world-heading">
               <span className="chapter-sticker" aria-hidden="true"><CuIcon id="book" /><i>{pad(chapterNo)}</i></span>
               <h2 aria-labelledby={`ct-${chapter.id}`}>
-                <button type="button" className="ct-chapter-button" ref={chapterButton} aria-haspopup="dialog" onClick={() => setSheet('chapters')}>
+                <button type="button" className="ct-chapter-button" data-tour="home-map" ref={chapterButton} aria-haspopup="dialog" onClick={() => setSheet('chapters')}>
                   <span className="eyebrow pill">
                     {t('chapterPicker', { n: chapterNo, total: visibleCourse.units.length })}
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
