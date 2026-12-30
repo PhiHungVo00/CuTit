@@ -213,10 +213,10 @@ export async function submitItem(tx: Tx, id: string, actorUserId: string, now: D
   return row;
 }
 
-/** Duyệt: bản `approved` cũ → `superseded`, bản này → `approved` với `doc.reviewed = true`. Không tự duyệt bài mình sửa. */
-export async function approveItem(tx: Tx, id: string, reviewerId: string, now: Date, baseHash: string, deps: MediaDeps): Promise<EntryRow> {
+/** Duyệt: bản `approved` cũ → `superseded`, bản này → `approved` với `doc.reviewed = true`. Chỉ chủ app (`selfReview`) được duyệt bài mình sửa. */
+export async function approveItem(tx: Tx, id: string, reviewerId: string, now: Date, baseHash: string, deps: MediaDeps, selfReview = false): Promise<EntryRow> {
   const e = await editingFor(tx, id, 'in_review', baseHash);
-  if (e.editedBy === reviewerId) throw new WorkflowError(403, 'self_review');
+  if (!selfReview && e.editedBy === reviewerId) throw new WorkflowError(403, 'self_review');
   const kind = e.kind as ContentKind;
   await assertRefs(tx, kind, id, e.doc);
   await assertMediaFile(kind, e.doc, deps);
