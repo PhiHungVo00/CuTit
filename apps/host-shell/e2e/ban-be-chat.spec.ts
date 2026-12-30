@@ -119,14 +119,13 @@ test('tìm bạn bằng handle, chấp nhận lời mời, báo cáo và chặn 
     const lan = await learner('Lan');
     const mai = await learner('Mai');
     await lan.page.goto('/ban-be/tim');
-    const handle = lan.page.getByLabel('Tên bạn bè hoặc mã mời');
+    const handle = lan.page.getByLabel('Tìm bạn', { exact: true });
     const send = lan.page.getByRole('button', { name: 'Kết bạn', exact: true });
     await handle.fill('khong.ton.tai');
-    await send.click();
-    await expect(lan.page.getByText('Không tìm thấy. Kiểm tra lại tên hoặc xin bạn một mã mới.')).toBeVisible();
+    await expect(lan.page.getByText(/^Không thấy ai tên này/)).toBeVisible();
     await handle.fill(mai.handle);
     await send.click();
-    await expect(lan.page.getByText(/^Đã gửi lời mời\./)).toBeVisible();
+    await expect(lan.page.getByRole('status').filter({ hasText: 'Đã gửi lời mời' })).toBeVisible();
 
     await mai.page.goto('/ban-be/tim');
     const request = mai.page.getByRole('listitem').filter({ hasText: 'Lan' });
