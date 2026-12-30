@@ -7,6 +7,7 @@
 import { useEffect, useState } from 'react';
 import { AppState, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { settingsMessages } from '../i18n/messages';
+import { MoreIcon } from '../more/MoreParts';
 import { theme } from '../theme';
 import { loadFriendActivityFlags, type FriendsApi } from './friendsApi';
 import { AddFriendIcon, LetterNoteIcon } from './FriendParts';
@@ -24,6 +25,7 @@ export interface FriendsScreenProps {
   onOpenProfile?: () => void;
   onOpenFind?: () => void;
   onOpenMessages?: () => void;
+  onOpenCompete?: () => void;
   onMessageFriend?: (friendshipId: string) => void;
 }
 
@@ -35,6 +37,7 @@ export function FriendsScreen({
   onOpenProfile,
   onOpenFind,
   onOpenMessages,
+  onOpenCompete,
   onMessageFriend,
 }: FriendsScreenProps) {
   const t = settingsMessages.useT();
@@ -134,6 +137,16 @@ export function FriendsScreen({
               {hasUnread ? <View testID="friends-unread-dot" style={styles.unreadDot} accessible={false} /> : null}
             </Pressable>
           ) : null}
+          <Pressable
+            testID="friends-compete-btn"
+            accessibilityRole="button"
+            accessibilityLabel={t('rowCompete')}
+            onPress={onOpenCompete}
+            style={({ pressed }) => [styles.quietBtn, styles.action, pressed && styles.quietBtnPressed]}
+          >
+            <MoreIcon id="sparkle" size={20} />
+            <Text style={styles.quietBtnText}>{t('rowCompete')}</Text>
+          </Pressable>
         </View>
 
         {api ? null : (
@@ -152,6 +165,7 @@ export function FriendsScreen({
           )}
           messagingNotice={api ? null : <ChatSetup onOpen={onOpenMessages} />}
           onOpenProfile={onOpenProfile}
+          onOpenFind={onOpenFind}
           onMessageFriend={onMessageFriend}
         />
       </View>

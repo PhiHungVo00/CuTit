@@ -51,6 +51,7 @@ export interface FriendsPanelProps {
   /** Nhắc việc còn thiếu để bạn học nhắn tin được; chỉ hiện khi đã có bạn */
   messagingNotice?: ReactNode;
   onOpenProfile?: () => void;
+  onOpenFind?: () => void;
   onMessageFriend?: (friendshipId: string) => void;
 }
 
@@ -64,6 +65,7 @@ export function FriendsPanel({
   suggestions,
   messagingNotice,
   onOpenProfile,
+  onOpenFind,
   onMessageFriend,
 }: FriendsPanelProps) {
   const resolvedFlags = resolveFriendActivityFlags(flags);
@@ -188,12 +190,11 @@ export function FriendsPanel({
   if (!data.displayName) {
     return (
       <View style={styles.card}>
-        <Text style={styles.note}>{t('nameSetup')}</Text>
         <Pressable
           testID="friends-open-profile"
           accessibilityRole="button"
           accessibilityLabel={t('nameSetupLink')}
-          onPress={onOpenProfile}
+          onPress={onOpenFind ?? onOpenProfile}
           style={({ pressed }) => [
             styles.ctaBlock,
             pressed && styles.ctaPressed,
