@@ -11,7 +11,8 @@ import {
   Text,
   View,
 } from 'react-native';
-import { RoleplaySubScreen } from '../more/RoleplaySubScreen';
+import { getSpeechPreferences, type Dialect } from '../audio/playSample';
+import { LessonDialogue } from './LessonDialogue';
 import { pathFullMessages } from '../i18n/lesson';
 import { useUiLanguage } from '../i18n';
 import { theme } from '../theme';
@@ -23,10 +24,12 @@ import {
   withTeachCards,
 } from './buildExercise';
 import {
+  dialogueForLesson,
   findLesson,
   findWord,
   isIntroUnit,
   lessonSupported,
+  packDialect,
   type ToneId,
 } from './contentData';
 import {
@@ -183,6 +186,24 @@ export function LessonScreen({
   );
   const [round, setRound] = useState(0);
   const [ready, setReady] = useState(false);
+  const [summaryShown, setSummaryShown] = useState(false);
+  const [dialect, setDialect] = useState<Dialect>('north');
+  useEffect(() => {
+    let mounted = true;
+    void getSpeechPreferences().then(prefs => {
+      if (mounted) setDialect(prefs.dialect);
+    });
+    return () => { mounted = false; };
+  }, []);
+  const missingRoleplay = Boolean(
+    found &&
+    lessonSupported(found.lesson.id) &&
+    found.lesson.roleplay &&
+    !dialogueForLesson(found.unit.id, found.lesson, { includeUnreviewed: __DEV__ }),
+  );
+  useEffect(() => {
+    if (missingRoleplay) onBack();
+  }, [missingRoleplay, onBack]);
   useEffect(() => {
     let mounted = true;
     void loadLessonDraft(lessonId).then(draft => {
@@ -234,19 +255,19 @@ export function LessonScreen({
   const { unit, lesson } = found;
   const unitTitle = lang === 'en' ? unit.titleEn : unit.title;
   const lessonTitle = lang === 'en' ? lesson.titleEn : lesson.title;
-  if (lesson.roleplay) {
-    return <RoleplaySubScreen lessonId={lessonId} scenarioId={lesson.roleplay} onBack={onBack} open={onOpen} />;
-  }
+  const dialogue = dialogueForLesson(unit.id, lesson, { includeUnreviewed: __DEV__ });
+  if (lesson.roleplay && !dialogue) return null;
+  const audioDialect = packDialect(unit, dialect);
   const refs = withTeachCards(lesson);
 
-  const handleFinish = (outcome: SessionOutcome, finalState: SessionState) => {
+  const handleFinish = (outcome: SessionOutcome, _finalState?: SessionState, playSound = true) => {
     // pending = 0 mà total = 0 và có câu bị bỏ: chưa câu nào được chấm, cũng không tính là xong.
     // (total = 0 mà không bỏ câu nào là bài chỉ có thẻ dạy / tô chữ: vẫn xong.)
-    if (outcome.pending > 0 || (!outcome.total && outcome.skipped)) {
+    if ((outcome.pending > 0 || (!outcome.total && outcome.skipped)) && _finalState) {
       setPaused({
         pending: outcome.pending,
         speak: outcome.pendingSpeak,
-        state: finalState,
+        state: _finalState,
       });
       return;
     }
@@ -255,9 +276,45 @@ export function LessonScreen({
     const streakBefore = currentStreak();
     const firstXpToday = isFirstXpOfDay(learning.xpByDay);
     const saved = completeLesson(lessonId, outcome, undefined, quest);
-    celebrateFinish(streakBefore);
+    if (playSound) celebrateFinish(streakBefore);
     setResult({ ...outcome, ...saved, firstXpToday });
   };
+
+  if (lesson.roleplay && dialogue && (!result || !summaryShown)) {
+    return (
+      <ScrollView
+        style={styles.root}
+        contentContainerStyle={[
+          styles.content,
+          { paddingTop: 14 + topInset, paddingBottom: 18 + bottomInset },
+        ]}
+        showsVerticalScrollIndicator={false}
+      >
+        <View style={styles.headShadow}>
+          <View style={styles.head}>
+            <View style={styles.headLeft}>
+              <View style={styles.eyebrowRow}>
+                <View style={styles.eyebrowMark} />
+                <Text style={styles.eyebrowText}>{unitTitle.toUpperCase()}</Text>
+              </View>
+              <Text accessibilityRole="header" style={styles.heroTitle}>
+                {lessonTitle}
+              </Text>
+            </View>
+            <LessonScene />
+          </View>
+        </View>
+        <LessonDialogue
+          dialogue={dialogue}
+          pack={unit.id}
+          onClose={onBack}
+          onDone={outcome => handleFinish(outcome, undefined, false)}
+          onPractice={id => onOpen(`/hoi-thoai?tinh-huong=${encodeURIComponent(id)}`)}
+          onSeeSummary={result ? () => setSummaryShown(true) : undefined}
+        />
+      </ScrollView>
+    );
+  }
 
   if (paused) {
     return (
@@ -316,6 +373,7 @@ export function LessonScreen({
         <SessionRunner
           key={`${lessonId}-${round}`}
           refs={refs}
+          toneVoice={isIntroUnit(unit) ? audioDialect : undefined}
           seedKey={lessonId}
           pack={unit.id}
           ranked={{ kind: 'lesson', target: lessonId }}
