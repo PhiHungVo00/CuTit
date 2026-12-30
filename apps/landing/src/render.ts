@@ -2,7 +2,7 @@
  * Dựng HTML các trang lúc build (Node, không vào gói trình duyệt): chèn chữ từ messages.ts vào khung trang.
  * Không có style nội tuyến và không có script nội tuyến (CSP của _headers cấm cả hai).
  */
-import { formatMb, type ApkRelease } from './apk';
+import { formatMb, NATIVE_PREVIEW_URL, type ApkRelease } from './apk';
 import { SCENES, SPRITE } from './canh';
 import { messages, type Lang } from './messages';
 
@@ -97,8 +97,11 @@ function homeFooter(lang: Lang, ctx: RenderContext): string {
 function home(lang: Lang, ctx: RenderContext): string {
   const m = messages[lang];
   const apk = ctx.apk
-    ? `<a class="text-btn" data-cta="apk" href="${PATHS.apk[lang]}">${esc(m.cta.apk)} ${outboundArrow}</a>`
+    ? `<a class="text-btn" data-cta="apk" href="${PATHS.apk[lang]}">${esc(ctx.legacyApk ? m.cta.apk : m.cta.apkPwa)} ${outboundArrow}</a>`
     : `<button class="text-btn" type="button" data-cta="apk" aria-disabled="true">${esc(m.cta.apkSoon)}</button>`;
+  // Sau khi bản chính đã là React Native (có legacyApk) thì không còn bản thử để phân biệt.
+  // Khối riêng dưới phần đầu trang: đặt cạnh hai nút chính sẽ đẩy Cu Tít khỏi màn 320px.
+  const native = ctx.legacyApk ? '' : `<section class="landing-block" aria-label="${esc(m.cta.apkNative)}"><p><a class="text-btn" data-cta="apk-native" href="${NATIVE_PREVIEW_URL}">${esc(m.cta.apkNative)} ${outboundArrow}</a></p><p class="hero-footnote">${esc(m.cta.apkKinds)}</p></section>`;
   const worlds = SCENES.map((svg, i) => `<div class="mini-world" data-world="${i}" data-active="${i === 0}" aria-hidden="true">${svg}</div>`).join('');
   const actors = ACTORS.map(
     (f, i) => `<img class="scene-cutit" src="/img/${f}.webp" width="320" height="320" alt=""${i === 0 ? ' fetchpriority="high"' : ' hidden loading="lazy"'} decoding="async">`
@@ -144,6 +147,7 @@ ${worlds}<span class="scene-wipe" aria-hidden="true"></span><span class="scene-i
 <div class="expedition-controls" role="group" aria-label="${esc(m.scenes.label)}" hidden data-scene-controls>
 ${controls}
 </div></div></div>
+${native}
 <section class="howto" aria-labelledby="how-title">
 <header class="shot"><p class="eyebrow">${esc(m.how.eyebrow)}</p><h2 id="how-title">${esc(m.how.title)}</h2></header>
 <ol class="how-steps">
@@ -191,7 +195,7 @@ function apkPage(lang: Lang, ctx: RenderContext): string {
       <div><dt>${esc(m.minAndroid)}</dt><dd>${esc(a.minAndroid)}+</dd></div>
       <div><dt>${esc(m.sha)}</dt><dd class="sha"><code>${esc(a.sha256)}</code></dd></div>
     </dl>
-    <p><a class="btn btn--main" data-apk="download" href="${esc(a.url)}" download>${esc(legacy ? m.rnDownload : m.download)}</a></p>${fallback ? "\n    "+fallback : ""}
+    <p><a class="btn btn--main" data-apk="download" href="${esc(a.url)}" download>${esc(legacy ? m.rnDownload : messages[lang].cta.apkPwa)}</a></p>${legacy ? '' : `\n    <p>${esc(messages[lang].cta.apkKinds)}</p>\n    <p><a class="text-btn" data-apk="native-preview" href="${NATIVE_PREVIEW_URL}">${esc(messages[lang].cta.apkNative)}</a></p>`}${fallback ? "\n    "+fallback : ""}
     <h2>${esc(m.stepsTitle)}</h2>
     ${steps}`
     : `<div class="apk__web">
