@@ -295,7 +295,7 @@ export const adminContentRoutes: FastifyPluginAsync<RouteDeps & { guard: Guard }
     const p = params(req, reply);
     const body = p && parseOr400(ContentBaseHashRequestSchema, req.body, reply);
     if (!p || !body) return reply;
-    return write(req, reply, 'content.approve', p.id, (tx) => approveItem(tx, p.id, req.admin!.userId, clock(), body.baseHash, { blob, mediaDir: config.MEDIA_DIR }));
+    return write(req, reply, 'content.approve', p.id, (tx) => approveItem(tx, p.id, req.admin!.userId, clock(), body.baseHash, { blob, mediaDir: config.MEDIA_DIR }, hasRole(req.admin!.roles, 'owner')));
   });
 
   server.post('/items/:id/reject', { preHandler: REVIEW }, async (req, reply) => {

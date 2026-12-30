@@ -3,8 +3,10 @@ import { AppState, Image, StyleSheet, Text, View, type ImageSourcePropType } fro
 import { GatewayRequestError } from '@vietlearning/api-client';
 import { createSocialRest } from '@vietlearning/api-client/social';
 import { HandleSchema } from '@vietlearning/contracts/api/account';
+import { DisplayNameSchema } from '@vietlearning/contracts/api/friends';
 import type { SocialMeSchema } from '@vietlearning/contracts/api/chat-social';
 import type { z } from 'zod';
+import { copySensitive } from '../auth/sensitiveClipboard';
 import { authErrorMessage, session } from '../auth/session';
 import { socialFullMessages } from '../i18n/social';
 import { settingsFullMessages } from '../i18n/learner';
@@ -14,6 +16,7 @@ import type { SubRouteProps } from '../more';
 import { theme } from '../theme';
 import { dayKey, friendsApi } from './friendsApi';
 import { FriendDiscovery, SuggestMeSwitch } from './FriendDiscovery';
+import { shareInvite } from './InviteCard';
 import { ConversationPage, InboxPage, CreateGroupPage, OpenDirectPage } from './SocialChat';
 
 export const social = createSocialRest();
@@ -126,6 +129,124 @@ export function useSocialChatAvailable(enabled: boolean) {
 export type SocialProps = SubRouteProps & { route: string };
 type Me = z.infer<typeof SocialMeSchema>;
 
+function HandleSetup({
+  title,
+  eyebrow,
+  suggested,
+  needsHandle,
+  needsDisplayName,
+  onDone,
+  onBack,
+}: {
+  title: string;
+  eyebrow: string;
+  suggested: string | null;
+  needsHandle: boolean;
+  needsDisplayName: boolean;
+  onDone: () => void;
+  onBack: () => void;
+}) {
+  const t = socialFullMessages.useT();
+  const [askName, setAskName] = useState(needsDisplayName);
+  const [name, setName] = useState('');
+  const [value, setValue] = useState(suggested ?? '');
+  const [busy, setBusy] = useState(false);
+  const [nameErr, setNameErr] = useState<'badName' | 'nameRequired' | 'other' | null>(null);
+  const [handleErr, setHandleErr] = useState<'bad' | 'handle_taken' | 'handle_cooldown' | 'other' | null>(null);
+
+  const save = async () => {
+    if (busy) return;
+    const displayName = askName ? DisplayNameSchema.safeParse(name) : null;
+    const handle = needsHandle ? HandleSchema.safeParse(value.trim().replace(/^@/, '')) : null;
+    setNameErr(displayName?.success === false ? 'badName' : null);
+    setHandleErr(handle?.success === false ? 'bad' : null);
+    if (displayName?.success === false || handle?.success === false) return;
+
+    setBusy(true);
+    let savingName = displayName !== null;
+    try {
+      if (displayName) {
+        await social.setDisplayName(displayName.data);
+        setAskName(false);
+        savingName = false;
+      }
+      if (handle) await social.setHandle(handle.data);
+      onDone();
+    } catch (error) {
+      const code = errorCode(error);
+      if (savingName) setNameErr('other');
+      else if (code === 'display_name_required') {
+        setAskName(true);
+        setNameErr('nameRequired');
+      } else {
+        setHandleErr(code === 'handle_taken' || code === 'handle_cooldown' ? code : 'other');
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <DetailPage title={t('handle.title') || title} eyebrow={eyebrow} zone="friends" withArrowIcon onBack={onBack}>
+      <SettingPaper>
+        {askName ? (
+          <View style={styles.fieldGroup}>
+            <Text style={styles.label}>{t('handle.displayName')}</Text>
+            <WebField
+              testID="friend-display-name"
+              accessibilityLabel={t('handle.displayName')}
+              value={name}
+              editable={!busy}
+              maxLength={24}
+              onChangeText={next => {
+                setName(next);
+                setNameErr(null);
+              }}
+            />
+            {nameErr ? (
+              <Text testID="friend-display-name-error" accessibilityRole="alert" style={styles.errorNotice}>
+                {t(`handle.err.${nameErr}`)}
+              </Text>
+            ) : null}
+          </View>
+        ) : null}
+        {needsHandle ? (
+          <View style={styles.fieldGroup}>
+            <Text style={styles.label}>{t('handle.label')}</Text>
+            <Text style={styles.note}>{t('handle.intro')}</Text>
+            <WebField
+              testID="friend-handle-input"
+              accessibilityLabel={t('handle.label')}
+              value={value}
+              editable={!busy}
+              autoCapitalize="none"
+              autoCorrect={false}
+              maxLength={24}
+              onChangeText={next => {
+                setValue(next);
+                setHandleErr(null);
+              }}
+            />
+            <Text style={styles.note}>{t('handle.hint')}</Text>
+            {handleErr ? (
+              <Text testID="friend-handle-error" accessibilityRole="alert" style={styles.errorNotice}>
+                {t(`handle.err.${handleErr}`)}
+              </Text>
+            ) : null}
+          </View>
+        ) : null}
+        <PrimaryButton
+          testID="friend-handle-save"
+          fullWidth
+          label={t('handle.save')}
+          disabled={busy}
+          onPress={() => void save()}
+        />
+      </SettingPaper>
+    </DetailPage>
+  );
+}
+
 function Gate({
   title,
   friendsOnly,
@@ -139,11 +260,9 @@ function Gate({
 }) {
   const t = socialFullMessages.useT();
   const ts = settingsFullMessages.useT();
-  const [me, setMe] = useState<Me>();
+  const [state, setState] = useState<{ me: Me; reason: Me['ineligible']; needsDisplayName: boolean }>();
   const [failed, setFailed] = useState(false);
   const [revision, setRevision] = useState(0);
-  const [input, setInput] = useState('');
-  const action = useSocialAction();
   const reload = () => {
     setFailed(false);
     setRevision(value => value + 1);
@@ -152,26 +271,30 @@ function Gate({
   useEffect(() => {
     const controller = new AbortController();
     let active = true;
-    const fetchMe = () => {
-      void social
-        .getSocialMe(controller.signal)
-        .then(data => {
-          if (active) {
-            setMe(data);
-            setInput(data.suggestedHandle ?? '');
-          }
-        })
-        .catch(() => {
-          if (active) setFailed(true);
-        });
+    const fetchMe = async () => {
+      try {
+        const data = await social.getSocialMe(controller.signal);
+        // Như web: đã bỏ giới hạn tuổi, máy chủ cũ còn trả lý do tuổi thì chỉ cần đã có tên bạn bè.
+        const reason = data.ineligible === 'minor' || data.ineligible === 'age_unknown'
+          ? (data.handle ? null : 'no_handle')
+          : data.ineligible;
+        const checkName = friendsOnly
+          ? !reason || reason === 'no_handle'
+          : data.chatAvailable !== false && reason === 'no_handle';
+        const profile = checkName ? await social.listFriends(undefined, controller.signal) : null;
+        const needsDisplayName = profile !== null && !profile.displayName;
+        if (active) setState({ me: data, reason, needsDisplayName });
+      } catch {
+        if (active) setFailed(true);
+      }
     };
     const off = session.onUserChange(() => {
       if (!active) return;
-      setMe(undefined);
+      setState(undefined);
       setFailed(false);
       setRevision(value => value + 1);
     });
-    fetchMe();
+    void fetchMe();
     return () => {
       active = false;
       off();
@@ -179,21 +302,29 @@ function Gate({
     };
   }, [revision, friendsOnly]);
 
-  // Như web: đã bỏ giới hạn tuổi, máy chủ cũ còn trả lý do tuổi thì chỉ cần đã có tên bạn bè.
-  const reason = me?.ineligible === 'minor' || me?.ineligible === 'age_unknown'
-    ? (me.handle ? null : 'no_handle')
-    : me?.ineligible;
+  const me = state?.me;
+  const reason = state?.reason;
+  const needsDisplayName = state?.needsDisplayName ?? false;
   const blocked = !friendsOnly && me?.chatAvailable === false;
-  if (
-    !failed &&
-    me &&
-    !blocked &&
-    reason === null
-  ) {
+  if (!failed && state && !blocked && reason === null && !needsDisplayName) {
     return <>{children}</>;
   }
 
   const eyebrow = ts('friendsEyebrow').toUpperCase();
+
+  if (!failed && state && !blocked && (reason === 'no_handle' || needsDisplayName)) {
+    return (
+      <HandleSetup
+        title={title}
+        eyebrow={eyebrow}
+        suggested={state.me.suggestedHandle ?? null}
+        needsHandle={reason === 'no_handle'}
+        needsDisplayName={needsDisplayName}
+        onDone={reload}
+        onBack={onBack}
+      />
+    );
+  }
 
   return (
     <DetailPage title={title} eyebrow={eyebrow} zone="friends" withArrowIcon onBack={onBack}>
@@ -230,74 +361,35 @@ function Gate({
           title={t('gate.restrictedTitle')}
           body={t('gate.restrictedBody')}
         />
-      ) : reason === 'pending_deletion' ? (
+      ) : (
         <GateEmpty
           image={cutitSad}
           title={t('gate.pendingTitle')}
           body={t('gate.pendingBody')}
         />
-      ) : (
-        <SettingPaper>
-          <Text style={styles.formTitle}>{t('handle.title')}</Text>
-          <Text style={styles.body}>{t('handle.intro')}</Text>
-          <Text style={styles.label}>{t('handle.label')}</Text>
-          <WebField
-            accessibilityLabel={t('handle.label')}
-            value={input}
-            onChangeText={setInput}
-            autoCapitalize="none"
-            autoCorrect={false}
-            maxLength={24}
-            editable={!action.busy}
-          />
-          <Text style={styles.note}>{t('handle.hint')}</Text>
-          <PrimaryButton
-            fullWidth
-            label={t('handle.save')}
-            disabled={action.busy || !HandleSchema.safeParse(input.trim()).success}
-            onPress={() =>
-              void action.run(
-                async signal => {
-                  await social.setHandle(input.trim(), signal);
-                  reload();
-                },
-                error => {
-                  if (error instanceof GatewayRequestError && error.code === 'display_name_required') {
-                    return t('handle.err.display_name_required');
-                  }
-                  if (error instanceof GatewayRequestError && error.code === 'handle_taken') {
-                    return t('handle.err.handle_taken');
-                  }
-                  if (error instanceof GatewayRequestError && error.code === 'handle_cooldown') {
-                    return t('handle.err.handle_cooldown');
-                  }
-                  return authErrorMessage(error);
-                },
-              )
-            }
-          />
-          <QuietButton
-            fullWidth
-            label={t('handle.openProfile')}
-            onPress={() => open('/ho-so/ten-hien-thi')}
-          />
-          {friendsOnly ? (
-            <QuietButton fullWidth label={t('find.enterCode')} onPress={() => open('/moi')} />
-          ) : null}
-          {action.notice ? <Text style={styles.notice}>{action.notice}</Text> : null}
-        </SettingPaper>
       )}
     </DetailPage>
   );
 }
 
+/** 'https://…/moi/ABCD2345' | 'abcd-2345' => mã mời; còn lại là tên bạn bè (tên không bao giờ có gạch ngang hay '/') */
+function readInviteCode(typed: string): string | null {
+  const text = typed.trim();
+  const code = /\/moi\/([a-z0-9-]+)/i.exec(text)?.[1] ?? (/^[a-z0-9]{4}[-\s][a-z0-9]{4}$/i.test(text) ? text : null);
+  return code && code.replace(/[\s-]/g, '').toUpperCase();
+}
+
+const errorCode = (error: unknown) => (error instanceof GatewayRequestError ? error.code : undefined);
+
 function FindFriendPage({ onBack, open }: SocialProps) {
   const t = socialFullMessages.useT();
   const ts = settingsFullMessages.useT();
-  const [handle, setHandle] = useState('');
+  const [typed, setTyped] = useState('');
   const [me, setMe] = useState<Me>();
+  const [copied, setCopied] = useState(false);
   const [revision, setRevision] = useState(0);
   const action = useSocialAction();
+  const link = useSocialAction();
   const eyebrow = ts('friendsEyebrow').toUpperCase();
   useEffect(() => {
     // Chỉ để hiện tên bạn bè của mình và công tắc riêng tư; lỗi thì hai mục đó ẩn, màn vẫn dùng được
@@ -309,57 +401,107 @@ function FindFriendPage({ onBack, open }: SocialProps) {
     return () => controller.abort();
   }, []);
 
+  const joinByCode = async (code: string, signal: AbortSignal) => {
+    const friend = await friendsApi.accept(code, dayKey(), signal);
+    setRevision(n => n + 1);
+    return t('invite.ok', { name: friend.displayName });
+  };
+  const add = async (signal: AbortSignal): Promise<string> => {
+    const code = readInviteCode(typed);
+    if (code) {
+      const msg = await joinByCode(code, signal);
+      setTyped('');
+      return msg;
+    }
+    const parsed = HandleSchema.safeParse(typed.trim().replace(/^@/, ''));
+    if (!parsed.success) return t('find.badHandle');
+    try {
+      const { status } = await social.sendFriendRequest(parsed.data, signal);
+      if (status === 'accepted') setRevision(n => n + 1);
+      setTyped('');
+      return t(status === 'accepted' ? 'find.matched' : 'find.sent');
+    } catch (error) {
+      // Mã mời gõ liền không gạch trông y như một tên: không có ai tên vậy thì thử như mã
+      if (errorCode(error) !== 'handle_not_found' || !/^[a-z0-9]{8}$/.test(parsed.data)) throw error;
+      const msg = await joinByCode(parsed.data.toUpperCase(), signal).catch(second => Promise.reject(errorCode(second) === 'invite_invalid' ? error : second));
+      setTyped('');
+      return msg;
+    }
+  };
+  const problem = (error: unknown): string => {
+    switch (errorCode(error)) {
+      case 'handle_not_found': return t('find.err.handle_not_found');
+      case 'request_limit': return t('find.err.request_limit');
+      case 'already_friends': return t('find.err.already_friends');
+      case 'invite_invalid': return t('invite.err.invite_invalid');
+      case 'self_invite': return t('invite.err.self_invite');
+      case 'display_name_required': return t('invite.err.display_name_required');
+    }
+    if (error instanceof GatewayRequestError && (error.kind === 'offline' || error.kind === 'timeout')) return t('offline');
+    return authErrorMessage(error);
+  };
+
   return (
     <DetailPage
       title={t('find.title')}
       eyebrow={eyebrow}
       zone="friends"
       withArrowIcon
+      headerRight={<Image source={maiArt} style={styles.findHeaderArt} resizeMode="contain" accessible={false} />}
       onBack={onBack}
     >
-      <FriendDiscovery revision={revision} />
+      <FriendDiscovery
+        revision={revision}
+        onMessage={me && me.chatAvailable !== false ? id => open(`/tin-nhan/ban-be/${id}`) : undefined}
+      />
       <SettingPaper>
+        <Text accessibilityRole="header" style={styles.findTitle}>{t('find.missing')}</Text>
         <Text style={styles.label}>{t('find.label')}</Text>
         <WebField
+          testID="find-friend-input"
           accessibilityLabel={t('find.label')}
           autoCapitalize="none"
           autoCorrect={false}
-          value={handle}
-          onChangeText={setHandle}
+          value={typed}
+          onChangeText={setTyped}
           editable={!action.busy}
-          maxLength={24}
+          maxLength={80}
         />
         <Text style={styles.note}>{t('find.hint')}</Text>
         <PrimaryButton
           fullWidth
           label={action.busy ? t('find.sending') : t('find.submit')}
-          disabled={action.busy || !handle.trim()}
+          disabled={action.busy || !typed.trim()}
+          onPress={() => void action.run(add, problem)}
+        />
+        {action.notice ? <Text accessibilityLiveRegion="polite" style={styles.notice}>{action.notice}</Text> : null}
+        <QuietButton
+          fullWidth
+          disabled={link.busy}
+          label={link.busy ? t('find.sending') : t('find.link')}
           onPress={() =>
-            void action.run(
-              async signal => {
-                const parsed = HandleSchema.safeParse(handle.trim());
-                if (!parsed.success) return t('find.badHandle');
-                const { status } = await social.sendFriendRequest(parsed.data, signal);
-                setHandle('');
-                if (status === 'accepted') setRevision(n => n + 1);
-                return t(status === 'accepted' ? 'find.matched' : 'find.sent');
-              },
-              err => {
-                if (err instanceof GatewayRequestError) {
-                  if (err.code === 'handle_not_found') return t('find.err.handle_not_found');
-                  if (err.code === 'request_limit') return t('find.err.request_limit');
-                  if (err.code === 'already_friends') return t('find.err.already_friends');
-                  if (err.kind === 'offline' || err.kind === 'timeout') return t('offline');
-                }
-                return authErrorMessage(err);
-              },
-            )
+            void link.run(async signal => {
+              const { code } = (await friendsApi.list(dayKey(), signal)).invite ?? await friendsApi.invite(signal);
+              await shareInvite(code, t('find.linkText'));
+            }, problem)
           }
         />
-        {action.notice ? <Text style={styles.notice}>{action.notice}</Text> : null}
+        <Text style={styles.note}>{t('find.linkHint')}</Text>
+        {link.notice ? <Text accessibilityLiveRegion="polite" style={styles.notice}>{link.notice}</Text> : null}
+        {me?.handle ? (
+          <View style={styles.mineRow}>
+            <Text selectable style={[styles.note, styles.mineText]}>{t('find.mine', { handle: me.handle })}</Text>
+            <QuietButton
+              testID="find-copy-handle"
+              label={t(copied ? 'find.copied' : 'find.copy')}
+              onPress={() => {
+                copySensitive(me.handle!);
+                setCopied(true);
+              }}
+            />
+          </View>
+        ) : null}
       </SettingPaper>
-      {me?.handle ? <Text style={styles.note}>{t('find.mine', { handle: me.handle })}</Text> : null}
-      <QuietButton fullWidth label={t('find.enterCode')} onPress={() => open('/moi')} />
       {me ? <SuggestMeSwitch initial={me.settings.suggestible} /> : null}
     </DetailPage>
   );
@@ -493,6 +635,39 @@ export function SocialRoutes(props: SocialProps) {
 }
 
 const styles = StyleSheet.create({
+  fieldGroup: {
+    gap: 8,
+  },
+  errorNotice: {
+    fontFamily: theme.fonts.bodyExtraBold,
+    fontSize: 14,
+    lineHeight: 20,
+    color: theme.colors.dangerInk,
+    backgroundColor: theme.colors.dangerSoft,
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+  },
+  findHeaderArt: {
+    width: 56,
+    height: 56,
+  },
+  mineRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  mineText: {
+    flex: 1,
+    minWidth: 0,
+  },
+  findTitle: {
+    fontFamily: theme.fonts.display,
+    fontSize: 20,
+    lineHeight: 24,
+    color: theme.colors.ink,
+  },
   emptyWrap: {
     alignItems: 'center',
     paddingHorizontal: 16,

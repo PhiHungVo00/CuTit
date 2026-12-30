@@ -11,7 +11,7 @@ import {
   View,
   type ImageSourcePropType,
 } from 'react-native';
-import Svg, { Path } from 'react-native-svg';
+import Svg, { Circle, Path } from 'react-native-svg';
 import { theme } from '../theme';
 
 const CUTIT_MOODS = {
@@ -65,6 +65,16 @@ export function LetterNoteIcon({
         strokeLinecap="round"
         strokeLinejoin="round"
       />
+    </Svg>
+  );
+}
+
+/** Icon `cu-add-friend` lấy nguyên path từ `packages/ui/src/cu/CuSprite.tsx`. */
+export function AddFriendIcon({ size = 20, color }: { size?: number; color: string }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={2} strokeLinecap="round">
+      <Circle cx={8} cy={7} r={3} />
+      <Path d="M2 20c0-8 12-8 12 0m4-12v8m-4-4h8" />
     </Svg>
   );
 }

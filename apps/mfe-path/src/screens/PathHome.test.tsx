@@ -132,6 +132,29 @@ describe('Trang Học (P1-1)', () => {
     expect(screen.getByTestId('location-hash').getAttribute('data-pathname')).toBe('/tien-do');
   });
 
+  it.each([
+    ['vi', 'Đã biết chút tiếng Việt? Làm bài xếp lớp'],
+    ['en', 'Know some Vietnamese? Take the placement test']
+  ] as const)('người mới có lối xếp lớp ngay dưới nút bắt đầu (%s)', (uiLanguage, label) => {
+    learnerStore.getState().setPreferences({ uiLanguage });
+    show();
+    const link = screen.getByRole('link', { name: label });
+    expect(link.previousElementSibling?.getAttribute('data-tour')).toBe('home-lesson');
+    fireEvent.click(link);
+    expect(screen.getByTestId('location-hash').getAttribute('data-pathname')).toBe('/bat-dau');
+  });
+
+  it.each(['đã học', 'đã xếp lớp'])('ẩn lời mời xếp lớp khi %s', (stage) => {
+    show();
+    const placement = () => screen.queryByRole('link', { name: /^Đã biết chút tiếng Việt/ });
+    expect(placement()).toBeTruthy();
+    act(() => {
+      if (stage === 'đã học') progressStore.getState().completeLesson('u0al1', { total: 1, firstTryCorrect: 1 });
+      else learnerStore.getState().completeOnboarding({ level: 1, goal: 'daily', nativeLang: 'en', dialect: 'north' });
+    });
+    expect(placement()).toBeNull();
+  });
+
   it('người mới học Nhập môn trước; người chọn bỏ qua vẫn mở được từng bài Nhập môn', async () => {
     const { container } = show();
     const mapCast = () => container.querySelector('section.world img.cast')!;
