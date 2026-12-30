@@ -24,6 +24,7 @@ jest.mock('react-native-svg', () => ({ __esModule: true, default: 'Svg', Circle:
 jest.mock('../src/ui/CuIcon', () => ({ CuIcon: 'CuIcon' }));
 jest.mock('../src/auth/session', () => ({ session: { info: jest.fn() } }));
 jest.mock('../src/friends/SocialRoutes', () => ({ useSocialChatAvailable: () => undefined }));
+jest.mock('../src/lesson/DailyQuestReview', () => ({ DAILY_QUEST_PREVIEW: false }));
 jest.mock('@vietlearning/api-client', () => ({ gatewayBaseUrl: () => '' }));
 
 import { PrivacyPage, TermsPage } from '../src/more/HelpPages';

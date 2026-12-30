@@ -17,6 +17,12 @@ const mockLearning = {
   xpByDay: {}, frozenDays: [], studySecondsByDay: {}, srs: {}, badges: [],
 } as unknown as LearningState;
 
+jest.mock('@react-native-async-storage/async-storage', () => ({
+  __esModule: true,
+  default: { getItem: jest.fn(async () => null), setItem: jest.fn(async () => undefined), removeItem: jest.fn(async () => undefined) },
+}));
+jest.mock('../src/more/MoreParts', () => ({ MoreIcon: 'MoreIcon' }));
+
 jest.mock('react-native', () => {
   const { createElement } = require('react');
   return {
