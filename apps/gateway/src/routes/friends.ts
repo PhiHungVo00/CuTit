@@ -11,6 +11,7 @@ import {
   FriendQuestActiveRequestSchema,
   FriendRequestCreateResponseSchema,
   FriendRequestCreateSchema,
+  FriendRequestCancelResponseSchema,
   FriendRequestDeclineResponseSchema,
   FriendRequestIdParamsSchema,
   FriendRequestListSchema,
@@ -24,6 +25,7 @@ import {
   SocialSettingsSchema,
   SocialSettingsUpdateSchema
 } from '@vietlearning/contracts/api';
+import { FriendSuggestionDismissResponseSchema, FriendSuggestionListSchema, FriendSuggestionParamsSchema } from '@vietlearning/contracts/api/friend-suggestions';
 import type { RouteDeps } from '../app.js';
 import { parseOr400, respond } from '../lib/validate.js';
 import { AuditLog } from '../services/audit/audit.js';
@@ -42,7 +44,8 @@ import {
   setQuestActive
 } from '../services/social/friends.js';
 import { getSocialMe, setHandle, updateSocialSettings } from '../services/social/handle.js';
-import { createFriendRequest, listIncomingRequests, respondRequest } from '../services/social/requests.js';
+import { createFriendRequest, cancelRequest, listIncomingRequests, respondRequest } from '../services/social/requests.js';
+import { dismissSuggestion, inviteSuggestion, listSuggestions } from '../services/social/suggestions.js';
 
 /** `?today=` = ngày địa phương của người hỏi (như /analytics/summary); không có => ngày UTC */
 const todayOf = (req: FastifyRequest): string => {
@@ -165,7 +168,16 @@ export const friendsRoutes: FastifyPluginAsync<RouteDeps> = async (server, { set
   server.get('/friends/requests', { preHandler: requireChatNotPaused }, async (req) => {
     const { userId, d } = await guard(req);
     await requireChatEligible(d, userId, clock());
-    return respond(FriendRequestListSchema, { requests: await listIncomingRequests(d, userId) });
+    return respond(FriendRequestListSchema, { requests: await listIncomingRequests(d, userId, clock()) });
+  });
+
+  // Rút lại lời mời mình vừa gửi: không qua cổng chat, người vừa bị hạn chế vẫn rút được
+  server.delete('/friends/requests/:id', { preHandler: requireChatNotPaused }, async (req, reply) => {
+    const { userId, d } = await guard(req);
+    const params = parseOr400(FriendRequestIdParamsSchema, req.params, reply);
+    if (!params) return reply;
+    await cancelRequest(d, userId, params.id, clock());
+    return respond(FriendRequestCancelResponseSchema, { canceled: true });
   });
 
   server.post('/friends/requests/:id/accept', { preHandler: requireChatNotPaused }, async (req, reply) => {
@@ -186,6 +198,45 @@ export const friendsRoutes: FastifyPluginAsync<RouteDeps> = async (server, { set
     await requireChatEligible(d, userId, clock());
     await respondRequest(d, userId, params.id, 'decline', clock());
     return respond(FriendRequestDeclineResponseSchema, { declined: true });
+  });
+
+  // ---------- Gợi ý kết bạn (chỉ bạn của bạn và người cùng nhóm học) ----------
+  const suggestKey = config.AUTH_OTP_PEPPER ?? '';
+  const requireSuggestions = async () => {
+    await requireChatNotPaused();
+    if (!(await settings.enabled('friendSuggestions'))) throw new GatewayError(404, 'suggestions_disabled', 'Gợi ý kết bạn đang tạm tắt');
+  };
+
+  server.get('/friends/suggestions', { preHandler: requireSuggestions }, async (req, reply) => {
+    const { userId, d } = await guard(req);
+    reply.header('Cache-Control', 'private, no-store');
+    await requireChatEligible(d, userId, clock());
+    return respond(FriendSuggestionListSchema, { suggestions: await listSuggestions(d, userId, suggestKey, clock()) });
+  });
+
+  server.post('/friends/suggestions/:id/invite', { preHandler: requireSuggestions }, async (req, reply) => {
+    const { userId, d } = await guard(req);
+    const params = parseOr400(FriendSuggestionParamsSchema, req.params, reply);
+    if (!params) return reply;
+    await requireChatEligible(d, userId, clock());
+    const ctx = AuditLog.context(req);
+    try {
+      const out = await inviteSuggestion(d, userId, params.id, suggestKey, { now: clock(), counters });
+      audit.record('friends.request_sent', { outcome: 'success', userId, ctx });
+      return respond(FriendRequestCreateResponseSchema, out);
+    } catch (err) {
+      audit.record('friends.request_sent', { outcome: 'failure', userId, ctx });
+      throw err;
+    }
+  });
+
+  server.delete('/friends/suggestions/:id', { preHandler: requireSuggestions }, async (req, reply) => {
+    const { userId, d } = await guard(req);
+    const params = parseOr400(FriendSuggestionParamsSchema, req.params, reply);
+    if (!params) return reply;
+    await requireChatEligible(d, userId, clock());
+    await dismissSuggestion(d, userId, params.id, suggestKey, clock());
+    return respond(FriendSuggestionDismissResponseSchema, { dismissed: true });
   });
 
   server.post('/friends/:id/quest-active', { preHandler: requireChatNotPaused }, async (req, reply) => {
