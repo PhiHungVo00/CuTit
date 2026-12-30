@@ -376,7 +376,7 @@ function AppContent() {
       const video = /(?:^|&)video=1(?:&|$)/.test(query);
       const cid = /(?:^|&)cid=([0-9a-f-]+)(?:&|$)/i.exec(query)?.[1];
       return <View style={[styles.container, { paddingTop: safeAreaInsets.top, paddingBottom: safeAreaInsets.bottom }]}>
-        {path === '/goi-thoai' ? <TutorCallScreen key={activeRoute} video={video} onBack={popRoute} onHome={() => openRoute('/')} />
+        {path === '/goi-thoai' ? <TutorCallScreen key={activeRoute} video={video} onBack={popRoute} onHome={() => openRoute('/')} onOpenRoute={openRoute} />
           : <CallScreen key={activeRoute} onBack={popRoute}
             target={path === '/goi/moi' ? { conversationId: cid, video }
               : { callId: path.slice(5), video, accept: /(?:^|&)accept=1(?:&|$)/.test(query) }} />}
