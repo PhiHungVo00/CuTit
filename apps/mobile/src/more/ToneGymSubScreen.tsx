@@ -1,4 +1,4 @@
-import { playSample } from '../audio/playSample';
+import { playSample, stopSample } from '../audio/playSample';
 import { playSfx } from '../audio/appAudio';
 /**
  * Màn Phòng thanh điệu (`/phong-thanh`) — dựng theo web `ToneGymScreen.tsx`
@@ -47,6 +47,11 @@ const TAB_LABELS: { id: Tab; label: string }[] = [
   { id: 'progress', label: 'Tiến bộ' },
 ];
 
+const monoNow = () =>
+  typeof performance !== 'undefined' && typeof performance.now === 'function'
+    ? performance.now()
+    : Date.now();
+
 const toneNameFor = (id: ToneId, lang: 'vi' | 'en') => {
   const ref = getToneReference(id);
   return (lang === 'en' ? ref.nameEn : ref.name).toLowerCase();
@@ -59,6 +64,11 @@ function MinimalPairs({ seed, sets, revision }: { seed: number; sets: readonly T
   const [i, setI] = useState(0);
   const q = useMemo(() => minimalPairQuestion(seed + i, sets), [seed, i, sets]);
   const [chosen, setChosen] = useState<ToneId | null>(null);
+  useEffect(() => {
+    if (!q) return;
+    void playSample(q.word);
+    return () => stopSample();
+  }, [q]);
   if (!q) return <Text style={styles.caption}>{lang === 'en' ? 'No tone sets are available to practise yet.' : 'Hiện chưa có bộ thanh điệu để tập.'}</Text>;
   const isRight = chosen !== null && chosen === q.answer;
 
@@ -208,10 +218,11 @@ function CatchTone({ seed, sets, revision }: { seed: number; sets: readonly Tone
 
   useEffect(() => {
     if (!started || done || answer || !item) return;
-    deadline.current = Date.now() + limit;
+    void playSample(item.word);
+    deadline.current = monoNow() + limit;
     setLeft(limit);
     const id = setInterval(() => {
-      const ms = deadline.current - Date.now();
+      const ms = deadline.current - monoNow();
       if (ms <= 0) {
         clearInterval(id);
         submit(null);
@@ -219,7 +230,10 @@ function CatchTone({ seed, sets, revision }: { seed: number; sets: readonly Tone
         setLeft(ms);
       }
     }, 100);
-    return () => clearInterval(id);
+    return () => {
+      clearInterval(id);
+      stopSample();
+    };
   }, [started, i, done, answer, limit, item]);
 
   if (!round.length) return <Text style={styles.caption}>{lang === 'en' ? 'No tone sets are available to practise yet.' : 'Hiện chưa có bộ thanh điệu để tập.'}</Text>;
@@ -395,7 +409,14 @@ function ToneProgress() {
               </View>
               <Text style={styles.progressValue}>{pct(r.listenRate)}</Text>
             </View>
-            <View style={styles.trendRow}>
+            <View
+              style={styles.trendRow}
+              accessible
+              accessibilityRole="image"
+              accessibilityLabel={t('trend', {
+                list: r.trend.map(x => (x === null ? t('dayNone') : `${Math.round(x * 100)}%`)).join(', '),
+              })}
+            >
               {r.trend.map((x, k) => (
                 <View
                   key={k}
