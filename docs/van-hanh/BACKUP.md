@@ -105,7 +105,7 @@ Ví dụ kiểm từ chối trước khi động tới DB: `env -i PATH="$PATH" 
 
 Mỗi lần thử: lấy bản **từ object storage** (không lấy bản cục bộ), kiểm tra sha256, chạy `db:restore-test`, ghi vào bảng, rồi **xóa DB tạm** vì nó chứa dữ liệu thật.
 
-Trên máy chủ (không cần cài thêm, không chạm Neon hay kho tệp đang chạy): chép `deploy/azure/thu-khoi-phuc.mjs` vào `/tmp` rồi chạy `sudo nice node /tmp/thu-khoi-phuc.mjs <mốc, vd. 20261229T190210Z>`. Script tải hai tệp bằng định danh máy ảo, đối chiếu sha256, nạp DB vào PGlite trong bộ nhớ, giải nén kho tệp vào `/var/tmp`, in số đếm rồi xóa thư mục tạm.
+Trên máy chủ (không cần cài thêm, không chạm Neon hay kho tệp đang chạy): chép `deploy/azure/thu-khoi-phuc.mjs` vào thư mục nhà của người vận hành (không dùng `/tmp` dùng chung vì script chạy bằng `sudo`) rồi chạy `sudo nice node ~/thu-khoi-phuc.mjs <mốc, vd. 20261229T190210Z>`. Script tải hai tệp bằng định danh máy ảo, đối chiếu sha256, nạp DB vào PGlite trong bộ nhớ, giải nén kho tệp vào `/var/tmp`, in số đếm rồi xóa thư mục tạm (kể cả khi bị ngắt; nếu máy tắt ngang thì tự xóa `/var/tmp/khoi-phuc-thu-*`).
 
 Giới hạn của cách này: PGlite không phải PostgreSQL 17 và không chạy `pg_restore` trực tiếp, nên đây là kiểm bản sao lưu đọc được đầy đủ, không phải đo RTO. Trước khi phát hành thật vẫn nên thử một lần vào PostgreSQL thật.
 
