@@ -1,4 +1,4 @@
-import { useReduceMotion } from '../more/deviceSettings';
+import { useDeviceSettings, useReduceMotion } from '../more/deviceSettings';
 import { playSfx } from '../audio/appAudio';
 import { playSample } from '../audio/playSample';
 import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
@@ -24,6 +24,7 @@ import { EventBus } from '@vietlearning/shared';
 import { CuIcon } from '../ui/CuIcon';
 import { conversationMessages } from '../i18n/tools';
 import { AgentBlockView } from './AgentBlockView';
+import { ChatAside } from './ChatAside';
 import { ChatIcon, type ChatIconName } from './ChatIcon';
 
 export { AgentBlockView };
@@ -318,6 +319,8 @@ export function ActionCard({
 
 function Bubble({
   message,
+  tutorName,
+  showAvatar,
   busy,
   noTurns,
   latest,
@@ -328,6 +331,8 @@ function Bubble({
   onOpenRoute,
 }: {
   message: Message;
+  tutorName: string;
+  showAvatar: boolean;
   busy: boolean;
   noTurns: boolean;
   latest: boolean;
@@ -380,15 +385,17 @@ function Bubble({
 
   return (
     <View style={styles.tutor}>
-      <Image
-        source={wave}
-        style={styles.tutorAvatar}
-        resizeMode="contain"
-      />
+      {showAvatar ? (
+        <Image
+          source={wave}
+          style={styles.tutorAvatar}
+          resizeMode="contain"
+        />
+      ) : null}
       <View style={styles.tutorBody}>
         <View style={styles.tutorBubble}>
           <Text style={styles.overline}>
-            BÉ CU TÍT{message.mock ? t('mockLabel').toUpperCase() : ''}
+            {tutorName.toUpperCase()}{message.mock ? t('mockLabel').toUpperCase() : ''}
           </Text>
           <Text
             accessibilityLiveRegion={message.pending ? 'none' : 'polite'}
@@ -446,8 +453,13 @@ function ChatSessionScreen({
   },
 }: ChatScreenProps & { chat: ReturnType<typeof useConversation> }) {
   const t = conversationMessages.useT();
+  const deviceSettings = useDeviceSettings();
+  const persona = deviceSettings?.persona;
+  const tutorName = persona === 'co_giao' ? t('teacherName') : 'Bé Cu Tít';
+  const showAvatar = persona !== 'co_giao';
   const reduceMotion = useReduceMotion();
   const { width, height } = useWindowDimensions();
+  const wide = width >= 1180;
   const compact = height <= 560;
   const narrow = width <= 380;
   // Khớp CSS web: .cu .workspace #view-title (clamp(23px, 6.5cqw, 31px) khi <= 600px) thắng .chat-strip .name
@@ -576,17 +588,20 @@ function ChatSessionScreen({
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       testID="tutor-chat-avoiding"
     >
+      <View style={wide ? styles.wideBody : styles.screen}>
       <View style={styles.card}>
         <View style={[styles.strip, narrow && styles.stripNarrow, compact && styles.compactStrip]}>
-          <Image
-            source={wave}
-            style={[styles.stripAvatar, narrow && styles.stripAvatarNarrow, compact && styles.compactAvatar]}
-            resizeMode="contain"
-            accessible={false}
-          />
+          {showAvatar ? (
+            <Image
+              source={wave}
+              style={[styles.stripAvatar, narrow && styles.stripAvatarNarrow, compact && styles.compactAvatar]}
+              resizeMode="contain"
+              accessible={false}
+            />
+          ) : null}
           <View style={styles.stripName}>
             <Text accessibilityRole="header" numberOfLines={1} style={[styles.name, titleStyle]}>
-              Bé Cu Tít
+              {tutorName}
             </Text>
             {chat.remaining !== undefined && (
               <Text
@@ -667,14 +682,16 @@ function ChatSessionScreen({
           {messages.length === 0 && (
             <>
               <View style={styles.greeting}>
-                <Image
-                  source={wave}
-                  style={styles.greetingAvatar}
-                  resizeMode="contain"
-                  accessible={false}
-                />
+                {showAvatar ? (
+                  <Image
+                    source={wave}
+                    style={styles.greetingAvatar}
+                    resizeMode="contain"
+                    accessible={false}
+                  />
+                ) : null}
                 <View style={styles.greetingWords}>
-                  <Text style={styles.overline}>BÉ CU TÍT</Text>
+                  <Text style={styles.overline}>{tutorName.toUpperCase()}</Text>
                   <Text style={styles.copy}>
                     {t('sampleHello')}
                   </Text>
@@ -697,6 +714,8 @@ function ChatSessionScreen({
             <Bubble
               key={message.id}
               message={message}
+              tutorName={tutorName}
+              showAvatar={showAvatar}
               replies={replies}
               busy={busy}
               noTurns={noTurns}
@@ -866,6 +885,8 @@ function ChatSessionScreen({
             )}
           </View>
         </View>
+      </View>
+      {wide && <ChatAside onOpenRoute={onOpenRoute} />}
       </View>
 
       {consent.dialog}

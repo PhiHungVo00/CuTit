@@ -37,6 +37,7 @@ import { session, type AuthUser } from '../auth/session';
 import { handleUpdateRequiredBody } from '../update/bridge';
 import { chatFailure } from '../chat/chatFailure';
 import { AgentBlockView } from '../chat/AgentBlockView';
+import { ChatIcon } from '../chat/ChatIcon';
 import { chatOwner } from '../chat/chatGateway';
 import { appendRealChatTurn, listChatHistory, type HistoryThread } from '../chat/historyStore';
 import { ListenControls } from '../chat/ListenControls';
@@ -247,7 +248,7 @@ function streamRoleplayTurn(
 
 function TaskMark({ done }: { done: boolean }) {
   return done ? (
-    <Text style={styles.taskMarkDone}>★</Text>
+    <ChatIcon name="luyen-tap" size={16} color={theme.colors.heading} />
   ) : (
     <View style={styles.taskCircle} />
   );
@@ -483,12 +484,20 @@ function RoleplaySession({
           </Text>
         ) : null}
         <View style={styles.tasksList}>
-          {scenarioTasks.map((task, i) => (
-            <View key={task} style={styles.taskRow}>
-              <TaskMark done={done.includes(i)} />
-              <Text style={styles.taskText}>{task}</Text>
-            </View>
-          ))}
+          {scenarioTasks.map((task, i) => {
+            const isDone = done.includes(i);
+            return (
+              <View
+                key={task}
+                accessible
+                accessibilityLabel={`${task}${t(isDone ? 'taskDone' : 'taskTodo')}`}
+                style={styles.taskRow}
+              >
+                <TaskMark done={isDone} />
+                <Text style={styles.taskText}>{task}</Text>
+              </View>
+            );
+          })}
         </View>
 
         <SessionSummary items={buildSummary(corrections, words, text => t('youWrote', { text }))} />
@@ -519,7 +528,12 @@ function RoleplaySession({
           {scenarioTasks.map((task, i) => {
             const isDone = done.includes(i);
             return (
-              <View key={task} style={styles.taskRow}>
+              <View
+                key={task}
+                accessible
+                accessibilityLabel={`${task}${t(isDone ? 'taskDone' : 'taskTodo')}`}
+                style={styles.taskRow}
+              >
                 <TaskMark done={isDone} />
                 <Text style={[styles.taskText, isDone && styles.taskDone]}>
                   {task}
