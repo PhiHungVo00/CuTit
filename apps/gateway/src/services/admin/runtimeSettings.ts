@@ -58,6 +58,7 @@ export function runtimeCeilings(
     friendVideoCalls: config.CHAT_ENABLED,
     chatImages: config.CHAT_ENABLED,
     chatVoice: config.CHAT_ENABLED,
+    friendSuggestions: config.CHAT_ENABLED,
     googleSignIn: google,
     LIVE_MAX_SESSIONS_PER_DAY: config.LIVE_MAX_SESSIONS_PER_DAY,
     MAX_CHAT_TURNS_PER_DAY: config.MAX_CHAT_TURNS_PER_DAY,
@@ -163,7 +164,7 @@ export class RuntimeSettings {
     }
     if (!effective.chat) {
       effective.privateEvents = effective.friendChallenges = effective.diligence = effective.push = false;
-      effective.friendCalls = effective.friendVoiceCalls = effective.friendVideoCalls = effective.chatImages = effective.chatVoice = false;
+      effective.friendCalls = effective.friendVoiceCalls = effective.friendVideoCalls = effective.chatImages = effective.chatVoice = effective.friendSuggestions = false;
     }
     if (!effective.friendCalls) {
       effective.friendVoiceCalls = effective.friendVideoCalls = false;

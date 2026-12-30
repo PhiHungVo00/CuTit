@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { configureGateway, GatewayRequestError } from '../dist/index.js';
 import { AUTH_STORAGE_KEY, resetAuthSessionForTest } from '../dist/session.js';
-import { submitFeedback, listMyFeedback, unreadFeedbackCount, markFeedbackRead } from '../dist/feedback.js';
+import { submitFeedback, listMyFeedback, unreadCounts, markFeedbackRead } from '../dist/feedback.js';
 
 const realFetch = globalThis.fetch;
 const realXhr = globalThis.XMLHttpRequest;
@@ -126,7 +126,7 @@ test('submitFeedback: phản hồi lệch contract => kind "contract"; hủy b�
   await assert.rejects(p, (e) => e.name === 'AbortError');
 });
 
-test('listMyFeedback / unreadFeedbackCount / markFeedbackRead: đúng đường dẫn + kiểm schema', async () => {
+test('listMyFeedback / unreadCounts / markFeedbackRead: đúng đường dẫn + kiểm schema', async () => {
   configureGateway({ baseUrl: 'http://gw.test', getToken: () => 't', onUnauthorized: undefined, timeoutMs: 200 });
   const urls = [];
   globalThis.fetch = async (url, init) => {
@@ -139,7 +139,7 @@ test('listMyFeedback / unreadFeedbackCount / markFeedbackRead: đúng đường 
   configureGateway({ storage: { get: async (k) => mem.get(k) ?? null, set: async (k, v) => void mem.set(k, v), remove: async (k) => void mem.delete(k) } });
   resetAuthSessionForTest();
   assert.deepEqual(await listMyFeedback(), { items: [] });
-  assert.equal(await unreadFeedbackCount(), 2);
+  assert.deepEqual(await unreadCounts(), { count: 2, profile: 0 }, 'Gateway cũ không gửi profile');
   await markFeedbackRead(ID);
   assert.deepEqual(urls, [
     ['GET', 'http://gw.test/v1/feedback/mine'],
@@ -158,12 +158,12 @@ test('listMyFeedback: chưa có phiên => danh sách rỗng, KHÔNG gọi mạng
   assert.equal(calls, 0);
 });
 
-test('unreadFeedbackCount: chưa có phiên => 0, KHÔNG gọi mạng (không tự tạo khách chỉ để hỏi chấm đỏ)', async () => {
+test('unreadCounts: chưa có phiên => 0, KHÔNG gọi mạng (không tự tạo khách chỉ để hỏi chấm đỏ)', async () => {
   const mem = new Map();
   configureGateway({ baseUrl: 'http://gw.test', getToken: () => 't', storage: { get: async (k) => mem.get(k) ?? null, set: async (k, v) => void mem.set(k, v), remove: async (k) => void mem.delete(k) }, timeoutMs: 200 });
   resetAuthSessionForTest();
   let calls = 0;
   globalThis.fetch = async () => (calls++, new Response('{}', { status: 500 }));
-  assert.equal(await unreadFeedbackCount(), 0);
+  assert.deepEqual(await unreadCounts(), { count: 0, profile: 0 });
   assert.equal(calls, 0);
 });
