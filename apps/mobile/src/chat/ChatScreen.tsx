@@ -21,7 +21,7 @@ import type {
 } from '@vietlearning/contracts/api/chat';
 import { sanitizeAgentBlocks } from '../../../../packages/ui/src/agent-blocks/sanitize';
 import { CuIcon } from '../ui/CuIcon';
-import { tourTarget } from '../shell/tourTargets';
+import { tourTarget, useTourScroll } from '../shell/tourTargets';
 import { conversationMessages } from '../i18n/tools';
 import { ChatIcon, type ChatIconName } from './ChatIcon';
 import { ListenControls } from './ListenControls';
@@ -489,7 +489,8 @@ function ChatSessionScreen({
   const [photoError, setPhotoError] = useState('');
   const photoPending = useRef<AbortController | null>(null);
   useEffect(() => () => photoPending.current?.abort(), []);
-  const log = useRef<ComponentRef<typeof ScrollView>>(null);
+  // Khung tin nhắn đăng ký với hướng dẫn để tự cuộn tới câu gợi ý khi bị khuất.
+  const { scrollRef: log, onScroll: onTourScroll } = useTourScroll(['chat-suggestions']);
   const input = useRef<ComponentRef<typeof TextInput>>(null);
   const follow = useRef(true);
   const dragging = useRef(false);
@@ -648,7 +649,9 @@ function ChatSessionScreen({
           onMomentumScrollEnd={() => {
             dragging.current = false;
           }}
-          onScroll={({ nativeEvent }) => {
+          onScroll={event => {
+            onTourScroll(event);
+            const { nativeEvent } = event;
             if (!dragging.current) return;
             follow.current =
               nativeEvent.contentSize.height -
