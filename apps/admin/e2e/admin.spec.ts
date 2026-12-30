@@ -669,7 +669,7 @@ test('owner xem snapshot, xác nhận khóa chat và thấy nhật ký xử lý'
   await enrollStaff(page, MODERATOR);
   await expect(page.getByText(/vai trò Chủ app/)).toBeVisible();
   await page.getByRole('button', { name: 'Báo cáo chat' }).click();
-  await expect(page.getByRole('heading', { name: 'Báo cáo tin nhắn' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Báo cáo an toàn' })).toBeVisible();
   await expect(page.getByText('1 báo cáo chưa xử lý')).toBeVisible();
   await page.getByRole('button', { name: /Mới Quấy rối/ }).click();
   const detail = page.getByRole('article', { name: 'Chi tiết báo cáo' });
