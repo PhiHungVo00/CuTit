@@ -12,7 +12,7 @@ export function useTutorCall(ensureConsent: (cap: 'voice' | 'camera') => Promise
   };
 }
 
-/** Dải đầu thẻ chat: Cu Tít (nhân vật prototype), số lượt còn lại, lịch sử, gọi thường, gọi video. */
+/** Thanh đầu gọn duy nhất của màn chat: ảnh + tên + lượt còn lại, gọi thoại, gọi video, lịch sử. */
 export function ChatHeader({
   remaining,
   tutorName,
@@ -34,25 +34,29 @@ export function ChatHeader({
   const noVideo = remaining !== undefined && remaining.visionImages === 0;
   return (
     <header className="chat-strip">
-      {avatar && <img className="cast" src={CU_CAST.wave} alt="" width={44} height={44} />}
-      <div style={{ flex: 1, minWidth: 0 }}>
-        <div className="name">{tutorName}</div>
+      {avatar && <img className="cast" src={CU_CAST.wave} alt="" width={40} height={40} />}
+      <div className="chat-who">
+        <h1 id="view-title" className="name">{tutorName}</h1>
         {remaining && (
-          <p data-testid="remaining" className={low ? 'ct-remaining-low low' : undefined}>
-            {t('remainingToday', { n: remaining.turns })}
+          <p
+            data-testid="remaining"
+            className={low ? 'ct-remaining-low low' : undefined}
+            title={t('remainingToday', { n: remaining.turns })}
+          >
+            {t('remainingShort', { n: remaining.turns })}
           </p>
         )}
-        {noVideo && <p>{t('noPhotoLeft')}</p>}
+        {noVideo && <p className="low">{t('noPhotoLeft')}</p>}
       </div>
       <div className="chat-tools">
-        <button type="button" className="chat-btn" aria-label={t('openHistory')} title={t('openHistory')} onClick={onHistory}>
-          <HistoryIcon />
-        </button>
-        <button type="button" className="chat-btn" aria-label={t('voiceCall')} title={t('voiceCall')} onClick={() => void call(0)}>
+        <button type="button" className="chat-btn icon" aria-label={t('voiceCall')} title={t('voiceCall')} onClick={() => void call(0)}>
           <Icon name="goi" size={22} />
         </button>
-        <button type="button" className="chat-btn" aria-label={t('videoCall')} title={t('videoCall')} disabled={noVideo} onClick={() => void call(1)}>
+        <button type="button" className="chat-btn icon" aria-label={t('videoCall')} title={t('videoCall')} disabled={noVideo} onClick={() => void call(1)}>
           <VideoIcon />
+        </button>
+        <button type="button" className="chat-btn icon" aria-label={t('openHistory')} title={t('openHistory')} onClick={onHistory}>
+          <HistoryIcon />
         </button>
       </div>
     </header>
