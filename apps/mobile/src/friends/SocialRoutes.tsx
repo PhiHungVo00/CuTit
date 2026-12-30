@@ -6,6 +6,7 @@ import { HandleSchema } from '@vietlearning/contracts/api/account';
 import { DisplayNameSchema } from '@vietlearning/contracts/api/friends';
 import type { SocialMeSchema } from '@vietlearning/contracts/api/chat-social';
 import type { z } from 'zod';
+import { copySensitive } from '../auth/sensitiveClipboard';
 import { authErrorMessage, session } from '../auth/session';
 import { socialFullMessages } from '../i18n/social';
 import { settingsFullMessages } from '../i18n/learner';
@@ -385,6 +386,7 @@ function FindFriendPage({ onBack, open }: SocialProps) {
   const ts = settingsFullMessages.useT();
   const [typed, setTyped] = useState('');
   const [me, setMe] = useState<Me>();
+  const [copied, setCopied] = useState(false);
   const [revision, setRevision] = useState(0);
   const action = useSocialAction();
   const link = useSocialAction();
@@ -486,7 +488,19 @@ function FindFriendPage({ onBack, open }: SocialProps) {
         />
         <Text style={styles.note}>{t('find.linkHint')}</Text>
         {link.notice ? <Text accessibilityLiveRegion="polite" style={styles.notice}>{link.notice}</Text> : null}
-        {me?.handle ? <Text selectable style={styles.note}>{t('find.mine', { handle: me.handle })}</Text> : null}
+        {me?.handle ? (
+          <View style={styles.mineRow}>
+            <Text selectable style={[styles.note, styles.mineText]}>{t('find.mine', { handle: me.handle })}</Text>
+            <QuietButton
+              testID="find-copy-handle"
+              label={t(copied ? 'find.copied' : 'find.copy')}
+              onPress={() => {
+                copySensitive(me.handle!);
+                setCopied(true);
+              }}
+            />
+          </View>
+        ) : null}
       </SettingPaper>
       {me ? <SuggestMeSwitch initial={me.settings.suggestible} /> : null}
     </DetailPage>
@@ -637,6 +651,16 @@ const styles = StyleSheet.create({
   findHeaderArt: {
     width: 56,
     height: 56,
+  },
+  mineRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  mineText: {
+    flex: 1,
+    minWidth: 0,
   },
   findTitle: {
     fontFamily: theme.fonts.display,
