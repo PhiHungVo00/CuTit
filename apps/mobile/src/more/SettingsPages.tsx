@@ -32,8 +32,10 @@ import { EventPrivacyPage } from './EventPrivacyPage';
 import { BlockedUsersPage } from './BlockedUsersPage';
 import { SyncLine } from './SyncLine';
 import { getLearningState } from '../lesson/learningStore';
-import { resolveFriendActivityFlags } from '../friends/featureFlags';
 import { AnnouncementPushCard, SocialPushCard } from '../push/PushPromptCard';
+import { isEventSharingEnabled, resolveFriendActivityFlags, type FriendActivityFlags } from '../friends/featureFlags';
+import { loadFriendActivityFlags } from '../friends/friendsApi';
+import { useSocialChatAvailable } from '../friends/SocialRoutes';
 
 const THEMES: readonly ThemeChoice[] = ['light', 'dark', 'system'];
 const TRACKS: readonly MusicChoice[] = ['rotate', 'sang-lang', 'chieu-dong', 'trau-ve'];
@@ -318,7 +320,6 @@ export function PrivacySettingsPage(props: SubRouteProps) {
   const [revoked, setRevoked] = useState<Partial<typeof settings>>({});
   const liveAsked = Boolean(settings.liveConsentAsked || settings.liveConsent || revoked.liveConsent === false);
   const liveVideoAsked = Boolean(settings.liveVideoConsentAsked || settings.liveVideoConsent || revoked.liveVideoConsent === false);
-  const showDiligenceScoringNote = resolveFriendActivityFlags().diligenceEnabled;
   // Chỉ tài khoản mới chặn được ai. Không theo cờ tạm tắt chat: bỏ chặn luôn mở. Không tạo khách.
   const [hasAccount, setHasAccount] = useState(false);
   useEffect(() => {
@@ -334,12 +335,34 @@ export function PrivacySettingsPage(props: SubRouteProps) {
     };
   }, []);
 
-  if (route && /[?&]muc=bang-diem(?:&|$)/.test(route)) {
+  const isBoardSubpage = Boolean(route && /[?&]muc=bang-diem(?:&|$)/.test(route));
+  const chatAvailable = useSocialChatAvailable(!isBoardSubpage);
+  const [activityFlags, setActivityFlags] = useState<FriendActivityFlags>();
+
+  useEffect(() => {
+    if (isBoardSubpage || chatAvailable !== true) {
+      setActivityFlags(undefined);
+      return;
+    }
+    const controller = new AbortController();
+    void loadFriendActivityFlags(controller.signal)
+      .then(result => {
+        if (!controller.signal.aborted) setActivityFlags(result);
+      })
+      .catch(() => undefined);
+    return () => controller.abort();
+  }, [isBoardSubpage, chatAvailable]);
+
+  if (isBoardSubpage) {
     return <EventPrivacyPage {...props} />;
   }
   if (route && /[?&]muc=da-chan(?:&|$)/.test(route)) {
     return <BlockedUsersPage {...props} />;
   }
+
+  const resolvedFlags = resolveFriendActivityFlags(activityFlags);
+  const showEventSharing = isEventSharingEnabled(chatAvailable === true, resolvedFlags);
+  const showDiligenceNote = chatAvailable === true && resolvedFlags.diligenceEnabled;
 
   const revoke = (patch: Partial<typeof settings>) => {
     setError('');
@@ -376,12 +399,14 @@ export function PrivacySettingsPage(props: SubRouteProps) {
       onBack={onBack}
     >
       <SettingPaper>
-        <QuietButton
-          testID="privacy-what-others-see"
-          fullWidth
-          label={lang === 'en' ? 'What others see' : 'Người khác thấy gì'}
-          onPress={() => open('/cai-dat/quyen-rieng-tu?muc=bang-diem')}
-        />
+        {showEventSharing ? (
+          <QuietButton
+            testID="privacy-what-others-see"
+            fullWidth
+            label={lang === 'en' ? 'What others see' : 'Người khác thấy gì'}
+            onPress={() => open('/cai-dat/quyen-rieng-tu?muc=bang-diem')}
+          />
+        ) : null}
         {hasAccount && <QuietButton
           testID="privacy-blocked"
           fullWidth
@@ -390,7 +415,7 @@ export function PrivacySettingsPage(props: SubRouteProps) {
         />}
         <Text style={styles.note}>{tl('privacyAi')}</Text>
         <Text style={styles.note}>{tl('privacyLocal')}</Text>
-        {showDiligenceScoringNote ? (
+        {showDiligenceNote ? (
           <Text style={styles.note}>{lang === 'en'
             ? 'When you turn on sharing in Study habits and have agreed to send your voice, tone practice recordings go to the Bé Cu Tít server for scoring. They are deleted right after scoring and never sent to AI; the server only keeps whether each answer was right.'
             : 'Khi bạn bật chia sẻ ở Chăm chỉ và đã đồng ý gửi giọng nói, bản ghi luyện thanh được gửi lên máy chủ Bé Cu Tít để chấm. Bản ghi bị xóa ngay sau khi chấm, không gửi cho AI; máy chủ chỉ lưu đúng hay sai.'}</Text>

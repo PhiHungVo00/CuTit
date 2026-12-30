@@ -202,7 +202,7 @@ export function ConnectedVerifiedXp({
                   pressed && styles.pressedSoft,
                 ]}
               >
-                <Text style={styles.quietBtnText}>{t('retry')}</Text>
+                <Text style={styles.quietBtnText}>{t('retry') === 'Try again' ? 'Close' : 'Đóng'}</Text>
               </Pressable>
             </View>
           </Pressable>
