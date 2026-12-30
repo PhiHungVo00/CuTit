@@ -13,6 +13,7 @@ import {
 } from 'react-native';
 import Svg, { Line } from 'react-native-svg';
 import { exploreMessages } from '../i18n/messages';
+import { MoreIcon } from '../more/MoreParts';
 import { theme } from '../theme';
 import { CuIcon, type CuIconId } from '../ui/CuIcon';
 
@@ -55,13 +56,19 @@ export function PracticeScreen({ onOpenRoute }: PracticeScreenProps = {}) {
       {/* Đầu trang (.app-head) vùng practice */}
       <View style={styles.headShadow}>
         <View style={styles.head}>
-          <View style={styles.eyebrowRow}>
-            <View style={styles.eyebrowMark} />
-            <Text style={styles.eyebrowText}>{t('practiceEyebrow')}</Text>
+          <View style={styles.headCopy}>
+            <View style={styles.eyebrowRow}>
+              <View style={styles.eyebrowMark} />
+              <Text style={styles.eyebrowText}>{t('practiceEyebrow')}</Text>
+            </View>
+            <Text accessibilityRole="header" style={styles.title}>
+              {t('exploreTitle')}
+            </Text>
           </View>
-          <Text accessibilityRole="header" style={styles.title}>
-            {t('exploreTitle')}
-          </Text>
+          <View accessible={false} importantForAccessibility="no-hide-descendants" style={styles.folio}>
+            <MoreIcon id="card-book-prop" width={40} height={33} />
+            <Text style={styles.folioText}>{t('practiceFolio')}</Text>
+          </View>
         </View>
       </View>
 
@@ -221,6 +228,10 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   head: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
     backgroundColor: theme.colors.zonePractice,
     borderWidth: 1,
     borderColor: theme.colors.line,
@@ -229,7 +240,28 @@ const styles = StyleSheet.create({
     borderRadius: theme.radius.lg,
     paddingHorizontal: 11,
     paddingVertical: 10,
+  },
+  headCopy: {
+    flex: 1,
+    minWidth: 0,
     gap: 6,
+  },
+  folio: {
+    alignItems: 'center',
+    gap: 2,
+    flexShrink: 0,
+    paddingHorizontal: 6,
+    paddingVertical: 4,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: theme.colors.line,
+    backgroundColor: theme.colors.surface,
+  },
+  folioText: {
+    fontFamily: theme.fonts.bodyExtraBold,
+    fontSize: 9.5,
+    lineHeight: 12,
+    color: theme.colors.headerInk,
   },
   eyebrowRow: {
     flexDirection: 'row',

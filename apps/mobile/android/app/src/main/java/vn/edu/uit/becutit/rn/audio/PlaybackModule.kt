@@ -108,17 +108,23 @@ class PlaybackModule(private val context: ReactApplicationContext) :
 
     @ReactMethod
     fun speak(text: String, rate: Double, promise: Promise) {
+        speakWithLang(text, rate, "vi-VN", promise)
+    }
+
+    @ReactMethod
+    fun speakWithLang(text: String, rate: Double, lang: String, promise: Promise) {
         if (text.length > 4000) {
             promise.reject("E_PLAYBACK", "text-too-long")
             return
         }
+        val tag = if (lang == "en-US") "en-US" else "vi-VN"
         val safeRate = clampRate(rate)
         main.post {
             val id = begin(promise)
             val read = {
                 val tts = engine
-                if (tts == null || tts.setLanguage(Locale.forLanguageTag("vi-VN")) < 0) {
-                    finish("no-vietnamese-voice")
+                if (tts == null || tts.setLanguage(Locale.forLanguageTag(tag)) < 0) {
+                    finish(if (tag == "vi-VN") "no-vietnamese-voice" else "no-voice-available")
                 } else {
                     tts.setAudioAttributes(attributes)
                     tts.setSpeechRate(safeRate)
