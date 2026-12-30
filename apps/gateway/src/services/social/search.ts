@@ -1,5 +1,5 @@
 import { eq, sql, type SQL } from 'drizzle-orm';
-import type { FriendRequestCreateResponse } from '@vietlearning/contracts/api';
+import { FriendErrorCode, type FriendRequestCreateResponse } from '@vietlearning/contracts/api';
 import { FRIEND_SEARCH_MAX_RESULTS, SEARCH_GONE, type FriendSearchResult } from '@vietlearning/contracts/api/friend-search';
 import { schema, type Db } from '../../db/client.js';
 import { GatewayError } from '../../pipeline/RequestPipeline.js';
@@ -10,26 +10,16 @@ import { createSuggestedRequest, type RequestEnv } from './requests.js';
 
 /**
  * Một ô tìm bạn. Ai hiện ra: bạn bè và người đang có lời mời qua lại; người có bạn chung hoặc cùng nhóm học (và đang bật
- * gợi ý); người tự bật `findableByName`; hoặc đúng nguyên @tên đã gõ (như đường mời bằng @tên vốn có).
+ * gợi ý); người tự bật `findableByName`; người lạ không tìm được bằng @tên ở đây (đi đường mời có đếm số lần tra sai).
  * Không bao giờ: chính mình, người tắt `discoverable`, hai bên chặn nhau, người không qua cổng chat.
  */
 const { socialProfiles } = schema;
 
-// Bỏ dấu tiếng Việt ngay trong SQL (PGlite không có `unaccent`; lower() không chắc hạ được chữ ngoài ASCII)
-const FOLD: [string, string][] = [
-  ['a', 'àáảãạăằắẳẵặâầấẩẫậ'],
-  ['e', 'èéẻẽẹêềếểễệ'],
-  ['i', 'ìíỉĩị'],
-  ['o', 'òóỏõọôồốổỗộơờớởỡợ'],
-  ['u', 'ùúủũụưừứửữự'],
-  ['y', 'ỳýỷỹỵ'],
-  ['d', 'đ']
-];
-const FROM = FOLD.map(([, v]) => v + v.toUpperCase()).join('');
-const TO = FOLD.map(([base, v]) => base.repeat(v.length * 2)).join('');
-
+// Bỏ dấu ngay trong SQL (PGlite không có `unaccent`): tách NFD, bỏ dấu kết hợp, ghép lại (tiếng Hàn, Nhật giữ nguyên chữ).
+// JS làm đúng như SQL, nếu lệch thì gõ nguyên tên có dấu cũng không ra.
+const MARKS = '[\\u0300-\\u036f]';
 const fold = (s: string) =>
-  s.normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/gi, 'd').toLowerCase().replace(/\s+/g, ' ').trim();
+  s.normalize('NFD').replace(new RegExp(MARKS, 'g'), '').normalize('NFC').replace(/đ/gi, 'd').toLowerCase().replace(/\s+/g, ' ').trim();
 const likeLiteral = (s: string) => s.replace(/[\\%_]/g, '\\$&');
 
 type Row = MutualRow & {
@@ -40,7 +30,7 @@ type Row = MutualRow & {
 async function matches(db: Db, me: string, q: string, now: Date): Promise<Row[]> {
   const handle = q.replace(/^@/, '').toLowerCase();
   const name = q.startsWith('@') ? '' : likeLiteral(fold(q));
-  const folded: SQL = sql`lower(translate(normalize(p.display_name, NFC), ${FROM}, ${TO}))`;
+  const folded: SQL = sql`lower(translate(normalize(regexp_replace(normalize(p.display_name, NFD), ${MARKS}, '', 'g'), NFC), 'đĐ', 'dd'))`;
   // khớp đầu BẤT KỲ chữ nào trong tên: "hung" ra "Võ Phi Hùng"
   const nameHit: SQL = name ? sql`(${folded} like ${name + '%'} or ${folded} like ${'% ' + name + '%'})` : sql`false`;
   const handleHit: SQL = sql`coalesce(lower(p.handle) = ${handle}, false)`;
@@ -54,14 +44,16 @@ async function matches(db: Db, me: string, q: string, now: Date): Promise<Row[]>
       group by 1
     ), found as (
       select p.user_id as "userId", p.display_name as "displayName", coalesce(m.n, 0) as "mutualFriends", m.name1, m.name2,
-        g.title as "sharedGroup", p.suggestible, p.find_link, p.exact, p.starts,
+        g.title as "sharedGroup", p.suggestible, p.find_link, p.named, p.exact, p.starts,
+        exists (select 1 from friend_suggestion_dismissals d
+          where (d.user_id = ${me}::uuid and d.dismissed_id = p.user_id) or (d.user_id = p.user_id and d.dismissed_id = ${me}::uuid)) as dismissed,
         (select f.id from friendships f
           where f.user_a = least(p.user_id, ${me}::uuid) and f.user_b = greatest(p.user_id, ${me}::uuid)) as "friendshipId",
         (select r.id from friend_requests r where r.status = 'pending' and r.from_user_id = ${me}::uuid and r.to_user_id = p.user_id limit 1) as "sentId",
         (select r.id from friend_requests r where r.status = 'pending' and r.from_user_id = p.user_id and r.to_user_id = ${me}::uuid limit 1) as "receivedId"
       from (
         select p.user_id, p.display_name, p.suggestible, p.findable_by_name as find_link,
-          ${handleHit} as exact, ${name ? sql`${folded} like ${name + '%'}` : sql`false`} as starts
+          ${nameHit} as named, ${handleHit} as exact, ${name ? sql`${folded} like ${name + '%'}` : sql`false`} as starts
         from social_profiles p
         where p.user_id <> ${me}::uuid and p.discoverable and (${nameHit} or ${handleHit})
       ) p
@@ -75,8 +67,9 @@ async function matches(db: Db, me: string, q: string, now: Date): Promise<Row[]>
     )
     select "userId", "displayName", "mutualFriends", name1, name2, "sharedGroup", "friendshipId", "sentId", "receivedId"
     from found
-    where exact or find_link or "friendshipId" is not null or "sentId" is not null or "receivedId" is not null
-      or (suggestible and ("mutualFriends" > 0 or "sharedGroup" is not null))
+    -- @tên chỉ ra người đã là bạn hoặc đang có lời mời: tìm @tên người lạ phải đi đường mời (có đếm số lần tra sai)
+    where "friendshipId" is not null or "sentId" is not null or "receivedId" is not null
+      or (named and (find_link or (suggestible and not dismissed and ("mutualFriends" > 0 or "sharedGroup" is not null))))
     order by exact desc, ("friendshipId" is not null) desc, ("receivedId" is not null) desc, ("sentId" is not null) desc,
       "mutualFriends" desc, ("sharedGroup" is not null) desc, starts desc, "displayName", "userId"
     limit ${FRIEND_SEARCH_MAX_RESULTS}
@@ -106,7 +99,12 @@ export async function searchPeople(db: Db, me: string, q: string, key: string, n
 export async function inviteFound(db: Db, me: string, q: string, id: string, key: string, env: RequestEnv): Promise<FriendRequestCreateResponse> {
   const hit = (await matches(db, me, q, env.now)).find((r) => opaqueId(key, me, r.userId) === id);
   if (!hit) throw new GatewayError(404, SEARCH_GONE, 'Không còn tìm thấy người này');
-  return createSuggestedRequest(db, me, hit.userId, env);
+  try {
+    return await createSuggestedRequest(db, me, hit.userId, env);
+  } catch (e) {
+    if (e instanceof GatewayError && e.code === FriendErrorCode.handleNotFound) throw new GatewayError(404, SEARCH_GONE, 'Không còn tìm thấy người này');
+    throw e;
+  }
 }
 
 export async function findableByName(db: Db, me: string): Promise<boolean> {

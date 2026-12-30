@@ -18,6 +18,8 @@ import { findableByName, inviteFound, searchPeople, setFindableByName } from '..
 /** /v1/friends/search — một ô tìm bạn (tên không dấu hoặc @tên). Chủ app tắt được (`friendSearch`). */
 export const friendSearchRoutes: FastifyPluginAsync<RouteDeps> = async (server, { settings, db, config, audit, clock }) => {
   const counters = new RateCounters(config.AUTH_OTP_PEPPER ?? '');
+  // Trần theo ngày (giữ trong DB): 40 lần/phút cả ngày vẫn đủ để gom danh sách người bật tìm theo tên
+  const SEARCHES_PER_DAY = 1000;
   const key = config.AUTH_OTP_PEPPER ?? '';
   // Gõ tới đâu tìm tới đó (client chờ 300 ms) nên rộng hơn lời mời, nhưng vẫn đủ chặt để không quét được danh bạ
   const searchLimit = { rateLimit: { max: 40, timeWindow: '1 minute' } };
@@ -37,6 +39,8 @@ export const friendSearchRoutes: FastifyPluginAsync<RouteDeps> = async (server, 
     const body = parseOr400(FriendSearchRequestSchema, req.body, reply);
     if (!body) return reply;
     await requireChatEligible(d, userId, clock());
+    if ((await counters.hit(d, `friend-search-day:${userId}`, 86_400_000, clock())) > SEARCHES_PER_DAY)
+      throw new GatewayError(429, FriendErrorCode.requestLimit, 'Hôm nay bạn đã tìm quá nhiều lần');
     reply.header('cache-control', 'private, no-store');
     return respond(FriendSearchResponseSchema, { results: await searchPeople(d, userId, body.q, key, clock()) });
   });
@@ -48,6 +52,7 @@ export const friendSearchRoutes: FastifyPluginAsync<RouteDeps> = async (server, 
     if (!params) return reply;
     const body = parseOr400(FriendSearchRequestSchema, req.body, reply);
     if (!body) return reply;
+    await requireChatEligible(d, userId, clock()); // mã kết quả không hết hạn: người vừa bị khóa không được dùng lại
     const ctx = AuditLog.context(req);
     try {
       const out = await inviteFound(d, userId, body.q, params.id, key, { now: clock(), counters });
