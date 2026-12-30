@@ -82,7 +82,7 @@ describe('Hướng dẫn cho người học', () => {
     social.enabled = true;
     vi.stubEnv('VITE_DAILY_QUEST_PREVIEW', 'false');
     const { container } = show();
-    const paths = [...container.querySelectorAll<HTMLAnchorElement>('.guide-open')].map((link) => link.pathname);
+    const paths = [...container.querySelectorAll<HTMLAnchorElement>('details a')].map((link) => link.pathname);
     expect(paths.filter((path) => path !== '/' && !SCREENS.some(({ path: pattern }) => matchPath(pattern, path)))).toEqual([]);
     expect(paths).toEqual(expect.arrayContaining([
       '/bat-dau', '/tien-do', '/luyen-tap-chung', '/on-tap', '/phat-am', '/phong-thanh', '/ghep-cau', '/luyen-tap',

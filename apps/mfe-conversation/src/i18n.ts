@@ -4,9 +4,6 @@ import { defineMessages } from '@vietlearning/state';
 export const { useT, t } = defineMessages(
   {
     roleplayLink: 'Nhập vai',
-    chatEyebrow: 'GÓC TRÒ CHUYỆN',
-    chatHero: 'Nói chuyện với {name}',
-    chatFolio: 'Hội thoại',
     sampleEyebrow: 'HỘI THOẠI MẪU',
     sampleTitle: 'Góc kể chuyện đầu ngõ',
     sampleHello: 'Chào bạn! Thử nói một câu tiếng Việt cùng mình nhé.',
@@ -173,9 +170,6 @@ export const { useT, t } = defineMessages(
   },
   {
     roleplayLink: 'Role-play',
-    chatEyebrow: 'CHAT CORNER',
-    chatHero: 'Chat with {name}',
-    chatFolio: 'Chat',
     sampleEyebrow: 'SAMPLE CHAT',
     sampleTitle: 'Storytelling corner',
     sampleHello: 'Hi! Try saying a sentence in Vietnamese with me.',
