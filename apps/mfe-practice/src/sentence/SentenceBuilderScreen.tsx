@@ -68,7 +68,7 @@ function Exercise({ item, seed, onNext }: { item: SentenceBank; seed: number; on
   return (
     <section className="card q-card sb-screen" role="region" aria-labelledby="ct-sb-prompt">
       <p className="eyebrow">{t('levelTag', { topic: en ? (TOPIC_EN[item.topic] ?? item.topic) : item.topic, level: item.level })}</p>
-      <h2 id="ct-sb-prompt" className="question">
+      <h2 id="ct-sb-prompt" data-tour="sentence-prompt" className="question">
         {item.translation}
       </h2>
       {!item.reviewed && <p className="caption">{t('unreviewed')}</p>}
@@ -87,7 +87,7 @@ function Exercise({ item, seed, onNext }: { item: SentenceBank; seed: number; on
         {t('yourSentence')}
         <span>{t('wordCount', { n: b.placed.length, total })}</span>
       </h3>
-      <div aria-label={t('yourSentence')} role="group" className="phrase" style={{ minHeight: 56, gap: 7, marginBottom: 6 }}>
+      <div aria-label={t('yourSentence')} role="group" className="phrase" data-tour="sentence-build" style={{ minHeight: 56, gap: 7, marginBottom: 6 }}>
         {b.placed.length === 0 && <p className="caption">{t('tapWords')}</p>}
         {b.placed.map((tokIdx, pos) => (
           <button key={tokIdx} type="button" onClick={() => b.remove(pos)} aria-label={t('remove', { word: item.tokens[tokIdx].text })} className="quiet word" data-result={wrongText && b.result?.misplaced.includes(pos) ? 'wrong' : undefined}>
@@ -98,7 +98,7 @@ function Exercise({ item, seed, onNext }: { item: SentenceBank; seed: number; on
 
       {/* Kho từ còn lại */}
       <p className="tray-label" style={{ marginTop: 8 }}>{t('wordBank')}</p>
-      <div role="group" aria-label={t('wordBank')} className="replies phrase-bank">
+      <div role="group" aria-label={t('wordBank')} className="replies phrase-bank" data-tour="sentence-words">
         {b.pool.map((tokIdx) => (
           <button key={tokIdx} type="button" disabled={b.placed.includes(tokIdx)} onClick={() => b.place(tokIdx)} className="quiet word">
             {item.tokens[tokIdx].text}

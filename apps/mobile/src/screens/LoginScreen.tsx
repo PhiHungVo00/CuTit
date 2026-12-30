@@ -456,7 +456,7 @@ export function LoginScreen({ initialTab = 'login', open, onBack, onDone }: {
         </>
       ) : onDone && backupCode ? (
         <>
-          <AuthHero title={t('authTitle')} />
+          <AuthHero title={t('accountCreated')} />
           <AuthCard><BackupCode code={backupCode} onContinue={onDone} /></AuthCard>
         </>
       ) : signedIn ? (

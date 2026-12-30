@@ -1,5 +1,5 @@
 import { Suspense, useCallback, useState } from 'react';
-import { useLocation } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { cefrLabel, useLearner } from '@vietlearning/state';
 import { useT } from '../../i18n';
 import { useDeferredWidget } from '../../components/useDeferredWidget';
@@ -56,6 +56,7 @@ export function Home({ painted = false, bubbleReady = false, online = true }: { 
             </p>
           </div>
           <h1 id="view-title">{t('homeTitle')}</h1>
+          <Link to="/huong-dan" className="home-guide" aria-label={t('homeGuide')} data-tour="home-guide">?</Link>
           {/* PathHome gắn riêng vòng mục tiêu của ngày vào đây */}
           <div id="path-head-slot" />
         </header>

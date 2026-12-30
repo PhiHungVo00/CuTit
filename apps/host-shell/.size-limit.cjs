@@ -47,8 +47,9 @@ module.exports = [
     // điều phối âm thanh (nạp lười ở lần chạm đầu), CuTit/ListRow ở chunk riêng, "Tra cứu" của tab Học (lazy);
     // thêm "sideEffects": false cho @vietlearning/ui để Rollup bỏ phần không dùng.
     // 67.5 → 73.4 kB (chủ dự án chốt 25/12/2026, issue #400): react-router 7 (vá lỗi bảo mật) lớn hơn bản 6.
+    // 30/12/2026 (chủ dự án cho tự duyệt, PR 612 hướng dẫn chiếu sáng trên từng màn): 73.4 → 73.8 kB (bật mọi cờ đo 73.7).
     // Đo 67.34 → 73.15 kB, đã dùng bản production của router.
-    limit: '73.4 kB', gzip: true
+    limit: '73.8 kB', gzip: true
   },
   // 7.5 → 7.8 kB (GĐ2, 2026-11-18): lớp Tailwind mới của nói lại câu / phòng tập thanh / thẻ miền (+13 B lúc đo)
   // 7.8 → 8.1 kB (dự án 1 đợt 1, 2026-11-20): token Cu Tít sáng/tối, bán kính/bóng/thời lượng chuyển động,
@@ -62,7 +63,8 @@ module.exports = [
   // (đo 8.97 kB trên Windows, 9.11 kB trên CI Linux; phần lớn ở CSS lười).
   // 9.2 → 9.5 kB (Dự án 4 Task 9, 2026-12-02): lớp tiện ích cho nút gửi ảnh/ghi âm/tin thoại
   // (đo 9.32 kB trên Windows, chừa chỗ cho CI Linux).
-  { name: 'CSS tải đầu (Tailwind + tokens + Baloo 2 + khung giao diện mới cu-base)', path: 'dist/assets/index-*.css', limit: '12.2 kB', gzip: true },
+  // 30/12/2026 (chủ dự án cho tự duyệt, PR 612 hướng dẫn chiếu sáng trên từng màn): 12.2 → 12.3 kB (đo 12.23).
+  { name: 'CSS tải đầu (Tailwind + tokens + Baloo 2 + khung giao diện mới cu-base)', path: 'dist/assets/index-*.css', limit: '12.3 kB', gzip: true },
   // 2026-12-08 (thiết kế mới): tách ngân sách. CSS tải đầu 9.5 → 13.6 kB (đo 13.47): thêm cu-base.css (khung, thanh tab 5 mục, đầu trang, nút/thẻ/huy hiệu) trích NGUYÊN VĂN từ prototype để giống từng điểm ảnh; phần riêng từng màn nằm ở CSS lười.
   // 2026-12-09 (siết lại 13.6 → 12.2 kB, đo 11.97): bỏ 49 @keyframes của prototype mà không CSS nào dùng (cu-learn.css đã có bản của nó) + 17 luật chết (.app-shell, .emblem, .rail-sub, .text-btn, .home-hero...). Trước đó đo 13.55 kB.
   // CSS riêng từng nhóm màn (path.css, lesson.css, cutit.css...) tải lười, không chặn lần vẽ đầu.
@@ -73,7 +75,8 @@ module.exports = [
   // Ước tính #131 thêm ~0.5 kB, còn ~3% dư. Bản gộp thử đo riêng CSS Chat và CSS Bạn bè/Gọi/Cài đặt
   // (cu-social, thêm cùng #135, đo 3.14 kB với trần 3.3 kB trong bản thử). CSS cột phải màn rộng tính riêng bên dưới.
   // 26/12/2026 (Tô chữ, chủ dự án duyệt nâng 14.6 → 15.2 kB trong luồng dự án): CSS màn tô theo nét, đo 15,1 kB.
-  { name: 'CSS lười theo nhóm màn', path: ['dist/assets/*.css', '!dist/assets/index-*.css', '!dist/assets/cu-know-*.css', '!dist/assets/cu-practice-*.css', '!dist/assets/ChatRoute-*.css', '!dist/assets/cu-social-*.css', '!dist/assets/{FriendCallRoute,activeCall}-*.css', '!dist/assets/cu-start-*.css', '!dist/assets/DesktopContext-*.css', '!dist/assets/cu-settings-*.css', '!dist/assets/LearnerSpotlight-*.css', '!dist/assets/CallRoute-*.css', '!dist/assets/NotificationsRoute-*.css', '!dist/assets/GroupInfo-*.css'], limit: '15.2 kB', gzip: true },
+  // 30/12/2026 (chủ dự án cho tự duyệt, PR 612 hướng dẫn chiếu sáng trên từng màn): 15.2 → 15.3 kB (đo 15.21).
+  { name: 'CSS lười theo nhóm màn', path: ['dist/assets/*.css', '!dist/assets/index-*.css', '!dist/assets/cu-know-*.css', '!dist/assets/cu-practice-*.css', '!dist/assets/ChatRoute-*.css', '!dist/assets/cu-social-*.css', '!dist/assets/{FriendCallRoute,activeCall}-*.css', '!dist/assets/cu-start-*.css', '!dist/assets/DesktopContext-*.css', '!dist/assets/cu-settings-*.css', '!dist/assets/LearnerSpotlight-*.css', '!dist/assets/CallRoute-*.css', '!dist/assets/NotificationsRoute-*.css', '!dist/assets/GroupInfo-*.css'], limit: '15.3 kB', gzip: true },
   // 30/12/2026 (chủ dự án duyệt): màn Thông báo nổi bật hơn có tệp CSS riêng, chỉ tải khi mở /thong-bao. Đo 2,6 kB.
   // 30/12/2026 (chủ dự án duyệt): màn Thông tin nhóm kiểu Messenger có tệp CSS riêng, chỉ tải khi mở. Đo ~1,6 kB.
   { name: 'CSS lười màn Thông tin nhóm', path: 'dist/assets/GroupInfo-*.css', limit: '1.8 kB', gzip: true },
@@ -92,7 +95,8 @@ module.exports = [
   { name: 'CSS lười màn Gọi (cu-call)', path: 'dist/assets/{FriendCallRoute,activeCall}-*.css', limit: '1.2 kB', gzip: true },
   { name: 'CSS lười nhóm Bắt đầu / Đăng nhập / Phòng thanh (cu-start)', path: 'dist/assets/cu-start-*.css', limit: '2 kB', gzip: true },
   // Tour chủ động mở: không vào bản đồ/bài học mặc định; tự có trần JS+CSS khi người học chọn xem.
-  { name: 'Hướng dẫn tương tác (lazy JS + CSS)', path: ['dist/assets/LearnerSpotlight-*.js', 'dist/assets/LearnerSpotlight-*.css'], limit: '4.5 kB', gzip: true },
+  // 30/12/2026 (chủ dự án cho tự duyệt, PR 612 hướng dẫn chiếu sáng trên từng màn): 4.5 → 5 kB (đo 4.84, hướng dẫn cho 11 màn).
+  { name: 'Hướng dẫn tương tác (lazy JS + CSS)', path: ['dist/assets/LearnerSpotlight-*.js', 'dist/assets/LearnerSpotlight-*.css'], limit: '5 kB', gzip: true },
   { name: 'M3 Ma trận xưng hô (lazy)', path: 'dist/assets/HonorificScreen-*.js', limit: '15 kB', gzip: true },
   { name: 'M3 Bảng 20 cặp + Radix Dialog (lazy khi mở)', path: 'dist/assets/HonorificExplorerDrawer-*.js', limit: '18 kB', gzip: true },
   { name: 'M2 Luyện thanh điệu (lazy)', path: 'dist/assets/ToneLabRoute-*.js', limit: '9 kB', gzip: true },

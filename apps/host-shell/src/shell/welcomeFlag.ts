@@ -12,8 +12,12 @@ export function welcomeSeen(): boolean {
   return seen(WELCOME_KEY);
 }
 
-export function tourSeen(): boolean {
-  return seen(TOUR_KEY);
+export function tourKey(id: string): string {
+  return id === 'hoc' ? TOUR_KEY : `becutit.tour.${id}`;
+}
+
+export function tourSeen(id = 'hoc'): boolean {
+  return seen(tourKey(id));
 }
 
 function seen(key: string): boolean {
@@ -28,8 +32,8 @@ export function markWelcomeSeen(): void {
   markSeen(WELCOME_KEY);
 }
 
-export function markTourSeen(): void {
-  markSeen(TOUR_KEY);
+export function markTourSeen(id = 'hoc'): void {
+  markSeen(tourKey(id));
 }
 
 function markSeen(key: string): void {
