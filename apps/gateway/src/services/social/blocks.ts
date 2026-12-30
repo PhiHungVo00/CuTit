@@ -1,5 +1,6 @@
-import { and, eq, inArray, or } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull, or } from 'drizzle-orm';
 import { ChatErrorCode, FriendErrorCode } from '@vietlearning/contracts/api';
+import { BLOCKED_LIST_MAX, type BlockedUser } from '@vietlearning/contracts/api/blocks';
 import { schema, type Db } from '../../db/client.js';
 import { GatewayError } from '../../pipeline/RequestPipeline.js';
 
@@ -7,7 +8,7 @@ import { GatewayError } from '../../pipeline/RequestPipeline.js';
  * Dự án 4 (spec 5.2) — chặn người dùng. Chặn => xóa quan hệ bạn bè (nhiệm vụ tuần chung tính từ quan hệ nên mất theo)
  * + hủy lời mời đang chờ giữa hai người. Bỏ chặn KHÔNG tự kết bạn lại. Cả hai lệnh idempotent.
  */
-const { userBlocks, friendships, friendRequests, friendSuggestionDismissals, users } = schema;
+const { userBlocks, friendships, friendRequests, friendSuggestionDismissals, socialProfiles, users } = schema;
 
 export const pair = (x: string, y: string): [string, string] => (x < y ? [x, y] : [y, x]);
 export type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
@@ -55,6 +56,19 @@ export async function blockUser(db: Db, blockerId: string, targetId: string, now
 
 export async function unblockUser(db: Db, blockerId: string, targetId: string): Promise<void> {
   await db.delete(userBlocks).where(and(eq(userBlocks.blockerId, blockerId), eq(userBlocks.blockedId, targetId)));
+}
+
+/** Người TÔI đã chặn (mới nhất trước). LEFT JOIN hồ sơ: người không có hồ sơ vẫn phải bỏ chặn được. */
+export async function listBlocked(db: Db, blockerId: string): Promise<BlockedUser[]> {
+  const rows = await db
+    .select({ userId: userBlocks.blockedId, displayName: socialProfiles.displayName, blockedAt: userBlocks.createdAt })
+    .from(userBlocks)
+    .innerJoin(users, eq(users.id, userBlocks.blockedId))
+    .leftJoin(socialProfiles, eq(socialProfiles.userId, userBlocks.blockedId))
+    .where(and(eq(userBlocks.blockerId, blockerId), isNull(users.deleteAt)))
+    .orderBy(desc(userBlocks.createdAt), userBlocks.blockedId)
+    .limit(BLOCKED_LIST_MAX);
+  return rows.map((r) => ({ userId: r.userId, displayName: r.displayName ?? null, blockedAt: r.blockedAt.toISOString() }));
 }
 
 /** Một trong hai bên chặn bên kia? (Task 4, 5, 12, 13 dùng) */
