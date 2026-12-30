@@ -462,4 +462,63 @@ describe('hết hạn phiên', () => {
     await screen.findByRole('heading', { name: 'Đăng nhập quản trị' });
     expect(g.calls.some((c) => c.path === '/admin/v1/auth/logout')).toBe(true);
   });
+
+  it('còn thay đổi chưa lưu ở SettingsPage: hỏi khi chuyển menu và đăng xuất; giữ chữ khi hết hạn phiên', async () => {
+    const g = setup();
+    fireEvent.click(await screen.findByRole('button', { name: 'Bật/tắt và giới hạn' }));
+    const chatSwitch = (await screen.findByRole('switch', { name: 'Trò chuyện' })) as HTMLInputElement;
+    fireEvent.click(chatSwitch);
+    expect(chatSwitch.checked).toBe(false);
+
+    // Chuyển menu -> hỏi -> Ở lại
+    fireEvent.click(screen.getByRole('button', { name: 'Số liệu' }));
+    expect(screen.getByRole('dialog', { name: 'Bỏ thay đổi chưa lưu?' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Ở lại' }));
+    expect(screen.getByRole('heading', { name: 'Bật/tắt và giới hạn', level: 2 })).toBeTruthy();
+    expect(chatSwitch.checked).toBe(false);
+
+    // Hết hạn phiên khi đang có thay đổi -> mở lớp đăng nhập đè lên trên, giữ cây trình soạn
+    g.failProtected = 99;
+    g.refreshOk = false;
+    fireEvent.click(screen.getByRole('button', { name: 'Làm mới' }));
+    const reauthDialog = await screen.findByRole('dialog', { name: 'Đăng nhập quản trị' });
+    expect(within(reauthDialog).getByRole('status').textContent).toMatch(/vẫn được giữ nguyên/);
+    expect((screen.getByRole('switch', { name: 'Trò chuyện' }) as HTMLInputElement).checked).toBe(false);
+
+    // Đăng nhập lại thành công -> đóng lớp đè, vẫn giữ nguyên trạng thái đang sửa
+    g.failProtected = 0;
+    g.refreshOk = true;
+    fireEvent.change(within(reauthDialog).getByLabelText('Tên đăng nhập'), { target: { value: 'chu' } });
+    fireEvent.change(within(reauthDialog).getByLabelText('Mật khẩu'), { target: { value: 'matkhau-manh-1' } });
+    fireEvent.click(within(reauthDialog).getByRole('button', { name: 'Tiếp tục' }));
+    const totpInput = await within(reauthDialog).findByLabelText('Mã 6 số');
+    fireEvent.change(totpInput, { target: { value: '123456' } });
+    fireEvent.click(within(reauthDialog).getByRole('button', { name: 'Đăng nhập' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect((screen.getByRole('switch', { name: 'Trò chuyện' }) as HTMLInputElement).checked).toBe(false);
+
+    // Đăng xuất -> hỏi -> Bỏ thay đổi
+    fireEvent.click(screen.getByRole('button', { name: 'Đăng xuất' }));
+    expect(screen.getByRole('dialog', { name: 'Bỏ thay đổi chưa lưu?' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Bỏ thay đổi' }));
+    await screen.findByRole('heading', { name: 'Đăng nhập quản trị' });
+    expect(g.calls.some((c) => c.path === '/admin/v1/auth/logout')).toBe(true);
+  });
+
+  it('nút Menu trên màn hẹp mở và tự gấp lại khi chọn mục', async () => {
+    setup();
+    const toggle = await screen.findByRole('button', { name: 'Menu' });
+    const drawer = document.getElementById('ops-rail-drawer')!;
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(drawer.classList.contains('is-open')).toBe(false);
+
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(drawer.classList.contains('is-open')).toBe(true);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Số liệu' }));
+    await screen.findByRole('heading', { name: 'Số liệu vận hành', level: 2 });
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(drawer.classList.contains('is-open')).toBe(false);
+  });
 });
