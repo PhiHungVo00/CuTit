@@ -328,13 +328,14 @@
       "id": "thong-bao-day-va-thong-bao-chung",
       "source": "apps/host-shell/src/screens/chung/AnnouncementPrompt.tsx",
       "tests": [],
-      "thieu": "Chỉ có test đơn vị; cần giả lập thông báo từ Gateway/admin và quyền Notification để kiểm trên trình duyệt, chưa viết kịp."
+      "thieu": "Chỉ chạy trên app native Android (account/bootstrap.ts chỉ gọi startPushWiring khi isNativeApp=true; cần Capacitor Android, plugin PushSupport và FCM), nên Playwright web không thể hiện AnnouncementPrompt/PushPrompt. Đã kiểm ServiceBanner, NoticeBanner và khe ẩn trên web ở apps/host-shell/e2e/phu-test-thong-bao-va-giu-cho.spec.ts."
     },
     {
       "id": "ban-be-sap-co",
       "source": "apps/host-shell/src/screens/ban-be/SocialSoonRoute.tsx",
-      "tests": [],
-      "thieu": "Chỗ giữ chỗ cho /goi/:callId, /tin-nhan/moi; chưa có ca trình duyệt riêng."
+      "tests": [
+        "apps/host-shell/e2e/phu-test-thong-bao-va-giu-cho.spec.ts"
+      ]
     }
   ],
   "boQua": [
