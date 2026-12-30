@@ -252,14 +252,17 @@ export async function createReport(db: Db, userId: string, input: ReportCreate, 
           .where(and(eq(callParticipants.callId, call.id), eq(callParticipants.userId, callInput.reportedUserId)));
         if (!target) throw new GatewayError(404, ChatErrorCode.peerUnavailable, 'Không tìm thấy người này trong cuộc gọi');
       }
-      const [participants] = await tx.select({ n: count() }).from(callParticipants).where(eq(callParticipants.callId, call.id));
+      const people = await tx.select({ u: callParticipants.userId }).from(callParticipants).where(eq(callParticipants.callId, call.id));
+      // Cuộc gọi hai người: người bị báo cáo là người còn lại, kể cả khi máy khách không biết id (để quản trị còn xử lý được).
+      const others = people.filter((p) => p.u !== userId);
+      const reportedUserId = callInput.reportedUserId ?? (people.length === 2 && others.length === 1 ? others[0].u : null);
       const targetInfo: ReportTargetInfo = {
         kind: 'call',
         callKind: call.kind,
         startedAt: call.startedAt.toISOString(),
         endedAt: call.endedAt ? call.endedAt.toISOString() : null,
         endReason: call.endReason,
-        participantCount: Number(participants?.n ?? 0)
+        participantCount: people.length
       };
       const [row] = await tx
         .insert(chatReports)
@@ -267,7 +270,7 @@ export async function createReport(db: Db, userId: string, input: ReportCreate, 
           targetType: 'call',
           targetField: null,
           reporterId: userId,
-          reportedUserId: callInput.reportedUserId ?? null,
+          reportedUserId,
           conversationId: call.conversationId,
           messageId: null,
           callId: call.id,
@@ -551,9 +554,6 @@ export async function resolveReport(db: Db, actor: AdminActor, id: string, input
       .update(chatReports)
       .set({ status: input.action === 'dismiss' ? 'dismissed' : 'actioned', action: input.action, resolvedAt: now, resolvedBy: actor.actorUserId })
       .where(eq(chatReports.id, id));
-    if (input.action === 'warn' && r.targetType !== 'message' && !r.reportedUserId) {
-      throw new GatewayError(409, 'reported_user_gone', 'Không có tài khoản cụ thể để cảnh báo');
-    }
     if (input.action === 'restrict') {
       await insertAdminAudit(tx, {
         ...actor,
