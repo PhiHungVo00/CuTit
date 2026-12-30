@@ -15,6 +15,6 @@ export const adminAudioOverviewRoutes: FastifyPluginAsync<RouteDeps & { guard: G
     const query = parseOr400(AdminAudioQueueQuerySchema, req.query, reply);
     if (!query) return reply;
     const { userId, roles } = req.admin!;
-    return respond(AdminAudioQueueSchema, await audioReviewQueue(await db.get(), userId, hasRole(roles, 'reviewer'), query.offset));
+    return respond(AdminAudioQueueSchema, await audioReviewQueue(await db.get(), userId, hasRole(roles, 'reviewer'), query.offset, hasRole(roles, 'owner')));
   });
 };
