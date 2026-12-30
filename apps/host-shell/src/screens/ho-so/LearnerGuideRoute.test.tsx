@@ -88,11 +88,11 @@ describe('Hướng dẫn cho người học', () => {
     expect(paths.filter((path) => path !== '/' && !SCREENS.some(({ path: pattern }) => matchPath(pattern, path)))).toEqual([]);
     expect(paths).toEqual(expect.arrayContaining([
       '/bat-dau', '/tien-do', '/luyen-tap-chung', '/on-tap', '/phat-am', '/phong-thanh', '/ghep-cau', '/luyen-tap',
-      '/phuong-ngu', '/xung-ho', '/van-hoa', '/hoi-thoai', '/nhap-vai', '/ban-be',
+      '/phuong-ngu', '/xung-ho', '/van-hoa', '/hoi-thoai', '/nhap-vai', '/ban-be', '/thi-dua',
       '/ban-be/tim', '/moi', '/tin-nhan', '/tin-nhan/moi', '/ho-so', '/ho-so/nhan-vat', '/ho-so/ten-hien-thi',
       '/dang-nhap', '/cai-dat/tai-khoan', '/cai-dat/quyen-rieng-tu', '/cai-dat/ngon-ngu', '/cai-dat/hoc',
       '/cai-dat/giao-dien', '/cai-dat/am-thanh', '/cai-dat/chuyen-dong', '/gop-y', '/gop-y/cua-toi',
-      '/tro-giup', '/quyen-rieng-tu', '/xoa-tai-khoan', '/dieu-khoan', '/tinh-trang',
+      '/tro-giup', '/thong-bao', '/quyen-rieng-tu', '/xoa-tai-khoan', '/dieu-khoan', '/tinh-trang',
     ]));
     expect(paths).not.toContain('/goi-thoai');
     expect(paths).not.toContain('/tai-khoan-bi-khoa');
@@ -113,7 +113,7 @@ describe('Hướng dẫn cho người học', () => {
     const copy = APP_PAGE_MESSAGES['page-guide'];
     expect(Object.keys(copy.en).sort()).toEqual(Object.keys(copy.vi).sort());
     expect(Object.keys(copy.vi).length).toBeLessThanOrEqual(100);
-    expect(Object.values(copy.vi).filter((text) => text.includes('\n'))).toHaveLength(52);
+    expect(Object.values(copy.vi).filter((text) => text.includes('\n'))).toHaveLength(54);
     expect(copy.vi.topicPhoto).toContain('“+”');
     expect(copy.en.topicPhoto).toContain('“+”');
     expect(AppPageSchema.safeParse({ id: 'page-guide', ...copy, reviewed: true }).success).toBe(true);

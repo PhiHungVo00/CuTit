@@ -1,10 +1,16 @@
 import type { FastifyPluginAsync } from 'fastify';
+import { and, desc, eq, gt, isNotNull } from 'drizzle-orm';
 import {
+  ANNOUNCEMENTS_LIMIT,
+  ANNOUNCEMENTS_PATH,
   AnnouncementConsentParamsSchema,
+  AnnouncementListResponseSchema,
   AnnouncementOptInSchema,
-  AnnouncementPrefResponseSchema
+  AnnouncementPrefResponseSchema,
+  AnnouncementTargetPathSchema
 } from '@vietlearning/contracts/api/broadcasts';
 import type { RouteDeps } from '../app.js';
+import { schema } from '../db/client.js';
 import { parseOr400, respond } from '../lib/validate.js';
 import { GatewayError, requireUserId } from '../pipeline/RequestPipeline.js';
 import { getAnnouncementPref, revokeAnnouncementConsent, setAnnouncementOptIn } from '../services/push/tokens.js';
@@ -29,6 +35,25 @@ export const announcementRoutes: FastifyPluginAsync<AnnouncementRouteDeps> = asy
 
   const isAvailable = async (): Promise<boolean> =>
     pushAvailable && (await settings.enabled('push')) && (await settings.enabled('broadcastPush'));
+
+  server.get(ANNOUNCEMENTS_PATH.replace(/^\/v1/, ''), perRoute, async (req, reply) => {
+    reply.header('Cache-Control', 'private, no-store');
+    requireUserId(req);
+    const b = schema.pushBroadcasts;
+    const rows = await (await db.get()).select({
+      id: b.id, titleVi: b.titleVi, bodyVi: b.bodyVi, titleEn: b.titleEn, bodyEn: b.bodyEn,
+      targetPath: b.targetPath, sentAt: b.sentAt
+    }).from(b)
+      .where(and(eq(b.status, 'sent'), eq(b.localeFilter, 'all'), isNotNull(b.sentAt), gt(b.sentCount, 0)))
+      .orderBy(desc(b.sentAt), desc(b.id))
+      .limit(ANNOUNCEMENTS_LIMIT);
+    return respond(AnnouncementListResponseSchema, {
+      items: rows.flatMap(({ sentAt, targetPath, ...row }) => {
+        const target = AnnouncementTargetPathSchema.safeParse(targetPath);
+        return sentAt && target.success ? [{ ...row, sentAt: sentAt.toISOString(), targetPath: target.data }] : [];
+      })
+    });
+  });
 
   server.get('/push/preferences', perRoute, async (req, reply) => {
     reply.header('Cache-Control', 'no-store');

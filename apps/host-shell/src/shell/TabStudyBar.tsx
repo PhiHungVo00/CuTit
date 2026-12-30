@@ -4,15 +4,18 @@ import { defineMessages, useLearner } from '@vietlearning/state';
 import { streakWithFreezes, totalXp, useProgress } from '@vietlearning/state/progress';
 import { clearXpArrival, getXpArrival } from '@vietlearning/state/xp-arrival';
 import { CuIcon } from '@vietlearning/ui/cu-icon';
+import { useDeferredWidget } from '../components/useDeferredWidget';
 
 const { useT } = defineMessages(
-  { progress: 'Xem tiến độ', one: 'ngày', many: 'ngày' },
-  { progress: 'See progress', one: 'day', many: 'days' }
+  { progress: 'Xem tiến độ', one: 'ngày', many: 'ngày', notifications: 'Thông báo' },
+  { progress: 'See progress', one: 'day', many: 'days', notifications: 'Notifications' }
 );
+const loadCount = () => import('../screens/thong-bao/NotificationCount');
 
 /** Cùng một nguồn dữ liệu cho năm tab; không chạy lại hiệu ứng XP khi chỉ đổi tab. */
-export default function TabStudyBar() {
+export default function TabStudyBar({ countReady = false }: { countReady?: boolean }) {
   const t = useT();
+  const { Component: NotificationCount } = useDeferredWidget(loadCount, countReady, countReady);
   const activity = useLearner((s) => s.activity);
   const xpByDay = useProgress((s) => s.xpByDay);
   const frozenDays = useProgress((s) => s.frozenDays);
@@ -23,7 +26,15 @@ export default function TabStudyBar() {
   const counting = arrival?.to === xp;
   const unit = t(streak === 1 ? 'one' : 'many');
   return (
-    <Link className="flex min-h-11 items-center justify-end gap-3 border-b border-line px-3 text-sm font-bold text-ink" to="/tien-do">
+    <>
+    <div className="flex items-center border-b border-line">
+      <Link className="inline-flex min-h-11 items-center justify-center gap-1 px-4 font-bold text-ink" to="/thong-bao">
+        <span aria-hidden="true">🔔</span>
+        <span className="sr-only">{t('notifications')}</span>
+        {NotificationCount && <NotificationCount />}
+      </Link>
+    </div>
+    <Link className="flex min-h-11 flex-1 items-center justify-end gap-3 border-b border-line px-3 text-sm font-bold text-ink" to="/tien-do">
       <span className="sr-only">{t('progress')}: </span>
       <span className="tab-study-streak inline-flex items-center gap-1"><CuIcon id="flag" className="size-5" /><span data-testid="streak">{streak}</span>{' '}{unit}</span>{' '}
       <span className="ct-head-xp rounded-lg bg-surface-2 px-2 py-1 tabular-nums">
@@ -33,5 +44,6 @@ export default function TabStudyBar() {
         </span> XP
       </span>
     </Link>
+    </>
   );
 }
