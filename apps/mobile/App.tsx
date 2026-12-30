@@ -329,10 +329,6 @@ function AppContent() {
       () => {
         if (isDeletingAccount()) return true;
         if (dismissActiveTour()) return true;
-        if (tour !== undefined) {
-          finishTour();
-          return true;
-        }
         if (routeStack.length > 0) {
           setRouteStack(prev => prev.slice(0, -1));
           return true;
@@ -350,7 +346,7 @@ function AppContent() {
     );
 
     return () => subscription.remove();
-  }, [activeTab, finishTour, subScreen, routeStack.length, tour]);
+  }, [activeTab, subScreen, routeStack.length]);
 
   const renderSubScreen = (current: SubScreen) => {
     switch (current) {
