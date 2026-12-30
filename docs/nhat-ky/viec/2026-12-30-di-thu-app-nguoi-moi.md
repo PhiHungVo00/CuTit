@@ -18,10 +18,10 @@
 | 6 | Bỏ qua câu nói, cuối bài mới biết bài chưa xong | Báo ngay tại nút bỏ qua, có lựa chọn tắt bài nói |
 | 7 | Vừa đăng ký xong, màn mã dự phòng có tiêu đề "Đăng nhập" | Đổi thành "Đã tạo tài khoản" |
 
-Đề xuất 1 đổi hành vi hiện có của thẻ chào, đề xuất 4 thêm nút ở màn Học (giữ bản đồ, khóa nhẹ): cần chủ dự án duyệt trước khi làm.
+Với người mới, "Học thử" và "Xem hướng dẫn" hiện mở cùng một hướng dẫn. Đề xuất 1 đổi hành vi thẻ chào; đề xuất 4 và 5 thêm nút/dòng vào màn Học (giữ bản đồ, khóa nhẹ): cần chủ dự án duyệt trước khi làm.
 
 ## Tài khoản thử
 Chỉ trong CSDL RAM của Gateway trên máy, đã mất khi tắt Gateway: `thu_nguoimoi01/02/03/05/07`, `thu_banthu04/06/08` và các phiên khách. Mật khẩu ngẫu nhiên, không lưu. Không tạo gì trên máy chủ thử. Có dùng 1 lượt chat AI thật (khóa Gemini trên máy).
 
 ## Chưa kiểm
-Điện thoại và micro/camera thật, app Android, app React Native, tiếng Anh, màn hẹp 320px, cuộc gọi thật với Cu Tít, đăng nhập Google. Thi đua đang tắt ở bản build trên máy nên không đánh giá.
+Điện thoại và micro/camera thật, app Android, app React Native, tiếng Anh, màn hẹp 320px, cuộc gọi thật với Cu Tít, đăng nhập Google, nhắn tin và gọi giữa bạn bè (bản build trên máy không bật cờ chat). Thi đua đang tắt ở bản build trên máy nên không đánh giá.
