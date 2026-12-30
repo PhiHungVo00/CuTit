@@ -78,14 +78,19 @@ function cleanRecord(obj: Record<string, unknown>, depth: number): Record<string
   return { ...out }; // trả về object thường (có prototype) cho React
 }
 
-export class SanitizerVisitor implements BlockVisitor<AgentUIBlock> {
-  visitBlock(block: AgentUIBlock): AgentUIBlock {
-    return {
+export class SanitizerVisitor implements BlockVisitor<AgentUIBlock | undefined> {
+  visitBlock(block: AgentUIBlock): AgentUIBlock | undefined {
+    const cleaned = {
       id: cleanString(block.id, 'id')!.slice(0, 64),
-      type: block.type,
       title: cleanString(block.title, 'title')!.slice(0, 120),
       payload: cleanRecord(block.payload, 0)
     };
+    if (block.type === 'quick_replies' || block.type === 'quiz_choice') {
+      // Làm sạch có thể khiến lựa chọn trùng nhau hoặc thành chuỗi rỗng.
+      const parsed = AgentUIBlockSchema.safeParse({ ...cleaned, type: block.type });
+      return parsed.success ? parsed.data : undefined;
+    }
+    return { id: cleaned.id, type: block.type, title: cleaned.title, payload: cleaned.payload };
   }
 }
 
@@ -97,5 +102,7 @@ export class BlockStatsVisitor implements BlockVisitor<AgentUIBlock['type']> {
 
 /** Điểm vào dùng chung: làm sạch + giới hạn số block của một lượt. */
 export function sanitizeAgentBlocks(raw: unknown): AgentUIBlock[] {
-  return visitBlocks(raw, new SanitizerVisitor()).slice(0, MAX_BLOCKS_PER_TURN);
+  return visitBlocks(raw, new SanitizerVisitor())
+    .filter((block) => block !== undefined)
+    .slice(0, MAX_BLOCKS_PER_TURN);
 }

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { PitchReferenceFlyweight, type ToneId } from '@vietlearning/content';
 import type { AssessResponse, AssessWord } from '@vietlearning/contracts/api';
 import { learnerStore, useLearner } from '@vietlearning/state';
@@ -7,6 +7,7 @@ import { answerFeedback, FeedbackMascot } from '../feedback';
 import { useT } from '../i18n';
 import { say } from '../choice/ChoiceExercise';
 import { SlowButton } from '../audio/SlowButton';
+import { stopPlayback } from '../audio/coursePlayer';
 import type { ExerciseItem, ExerciseResult } from '../types';
 import { gradeAssess } from './grade';
 import { MAX_SENTENCE_MS, assessOnGateway, useSentenceRecorder, type AssessFn } from './useSentenceRecorder';
@@ -85,16 +86,33 @@ export function SpeakResult({ result }: { result: AssessResponse }) {
  * Nói lại câu (A3 + A2): nghe mẫu → ghi âm cả câu → Gateway chấm từng âm tiết → tô màu.
  * Lần đầu: xin đồng ý gửi giọng nói (cùng khóa `consents.voice` với M1). Luôn có “Không nói được lúc này”.
  */
-export default function SpeakExercise({ item, retryAtEnd, onDone, onSkip, assess, xpSpeak }: { item: SpeakItem; retryAtEnd?: boolean; onDone(r: ExerciseResult): void; onSkip?(): void; assess?: AssessFn; xpSpeak?: () => { run: string; slot: number } | undefined }) {
+export default function SpeakExercise({ item, retryAtEnd, onDone, onSkip, onUnavailable = onSkip, assess, xpSpeak }: { item: SpeakItem; retryAtEnd?: boolean; onDone(r: ExerciseResult): void; onSkip?(): void; onUnavailable?(): void; assess?: AssessFn; xpSpeak?: () => { run: string; slot: number } | undefined }) {
   const t = useT();
-  const { status, error, result, level, start, stop, reset } = useSentenceRecorder(item.text, assess ?? (xpSpeak ? (wav, text, signal) => assessOnGateway(wav, text, signal, xpSpeak(), true) : undefined));
+  const { status, error, result, level, start, stop, reset, advanceResult } = useSentenceRecorder(item.text, assess ?? (xpSpeak ? (wav, text, signal, getToken) => assessOnGateway(wav, text, signal, xpSpeak(), true, getToken) : undefined), undefined, item.key);
   const consent = useLearner((s) => s.consents.voice === true);
   const [askConsent, setAskConsent] = useState(false);
   const recording = status === 'recording' || status === 'starting';
+  const mediaBusy = recording || status === 'sending';
   const feedbackRef = useRef<HTMLDivElement>(null);
   const grade = result ? gradeAssess(result) : null;
   // Trong bài học, chỉ thu lại ngay khi chưa chấm được. Ngoài phiên giữ nút cũ.
   const allowRepeat = grade?.skipped || retryAtEnd === undefined;
+
+  const advance = useCallback((scored: AssessResponse) => {
+    const g = gradeAssess(scored);
+    void advanceResult(scored, () => {
+      if (g.skipped && onUnavailable) onUnavailable();
+      else onDone({ key: item.key, correct: g.correct, skipped: g.skipped, quality: g.quality, answer: item.text, ...(g.skipped ? {} : { score: g.score }) });
+    });
+  }, [advanceResult, item.key, item.text, onDone, onUnavailable]);
+
+  // A real successful verdict is visible briefly, then advances just as on RN.
+  // Incorrect, unavailable/mock and skipped attempts still require the existing manual action.
+  useEffect(() => {
+    if (!result || result.mock || !result.transcript.trim() || !grade?.correct || grade.skipped) return;
+    const timer = window.setTimeout(() => advance(result), 600);
+    return () => window.clearTimeout(timer);
+  }, [result, grade?.correct, grade?.skipped, advance]);
 
   // phản hồi một lần cho mỗi kết quả chấm thật (mock/bỏ qua không tính đúng/sai)
   useEffect(() => {
@@ -109,6 +127,7 @@ export default function SpeakExercise({ item, retryAtEnd, onDone, onSkip, assess
   const onMic = () => {
     if (recording) return void stop();
     if (!consent) return setAskConsent(true);
+    stopPlayback();
     void start();
   };
 
@@ -121,8 +140,9 @@ export default function SpeakExercise({ item, retryAtEnd, onDone, onSkip, assess
           </p>
           <p className="caption">{item.translation}</p>
         </div>
-        <div className="ex-actions">
-          <button type="button" onClick={() => say(item.text)} className="quiet">
+        <div className="ex-actions" aria-disabled={mediaBusy}
+          onClickCapture={e => { if (mediaBusy) { e.preventDefault(); e.stopPropagation(); } }}>
+          <button type="button" disabled={mediaBusy} onClick={() => say(item.text)} className="quiet">
             <Icon name="loa" size={20} />
             {t('playSample')}
           </button>
@@ -145,6 +165,7 @@ export default function SpeakExercise({ item, retryAtEnd, onDone, onSkip, assess
               onClick={() => {
                 learnerStore.getState().giveConsent('voice');
                 setAskConsent(false);
+                stopPlayback();
                 void start();
               }}
               className="cta urgent"
@@ -182,7 +203,7 @@ export default function SpeakExercise({ item, retryAtEnd, onDone, onSkip, assess
       <div ref={feedbackRef} className="ex-stack scroll-mb-[calc(80px+env(safe-area-inset-bottom))]">
         {error && (
           <p role="alert" className="feedback wrong">
-            {error === 'network' || error === 'quota' || error === 'failed' ? t(`speak.err.${error}`) : t(`err.${error}`)}
+            {error === 'no-speech' ? t('speak.err.failed') : error === 'network' || error === 'quota' || error === 'failed' ? t(`speak.err.${error}`) : t(`err.${error}`)}
           </p>
         )}
         {result && grade && (
@@ -207,7 +228,7 @@ export default function SpeakExercise({ item, retryAtEnd, onDone, onSkip, assess
               <button
                 type="button"
                 // mock (chưa chấm được chữ) => coi như bỏ qua: không ghi lượt sai, không tạo thẻ ôn
-                onClick={() => (grade.skipped && onSkip ? onSkip() : onDone({ key: item.key, correct: grade.correct, skipped: grade.skipped, quality: grade.quality, answer: item.text, ...(grade.skipped ? {} : { score: grade.score }) }))}
+                onClick={() => advance(result)}
                 className="cta urgent"
               >
                 {t('next')}

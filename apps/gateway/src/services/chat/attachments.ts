@@ -69,23 +69,39 @@ const storageFull = () => new GatewayError(507, ChatErrorCode.storageFull, 'Kho 
  * - `inflight`: byte đang nhận dở của MỌI lần tải lên (cộng ngay khi nhận chunk, trừ khi xong/lỗi/đứt);
  * - `delta`: byte đã chốt vào DB (cộng) hoặc đã dọn (trừ) KỂ TỪ khi chương trình chạy; mỗi lần tải lên chụp `delta` trước khi
  *   đọc tổng từ DB nên tệp của lần tải khác chốt xen giữa chỉ bị đếm DƯ (an toàn), không bao giờ thiếu;
- * - `pending`: số tệp đã nhận dạng nhưng chưa có dòng DB, theo (người, loại) để giới hạn/ngày không bị vượt khi gửi song song.
+ * - `pending`: khóa các tệp đang nhận, theo (người, loại); `watch()` ghi lại khóa chốt vào DB trong lúc đang đếm. Giới hạn/ngày
+ *   lấy HỢP của khóa trong DB, khóa đang nhận và khóa vừa chốt nên gửi song song không vượt, cũng không đếm trùng.
  * Trần = tổng DB + delta xen giữa + inflight ≤ CHAT_BLOB_TOTAL_CAP_MB => gửi song song không vượt trần.
  */
 export class ChatBlobMeter {
   inflight = 0;
   delta = 0;
-  private readonly pending = new Map<string, number>();
+  private readonly pending = new Map<string, Set<string>>();
+  private readonly watchers = new Map<Set<string>, string>();
   private lastWarnAt = 0;
 
-  pendingOf(userId: string, media: AttachmentMedia): number {
-    return this.pending.get(`${userId}:${media}`) ?? 0;
+  pendingOf(userId: string, media: AttachmentMedia): ReadonlySet<string> {
+    return this.pending.get(`${userId}:${media}`) ?? new Set();
   }
-  addPending(userId: string, media: AttachmentMedia, n: number): void {
+  addPending(userId: string, media: AttachmentMedia, key: string): void {
     const k = `${userId}:${media}`;
-    const v = (this.pending.get(k) ?? 0) + n;
-    if (v <= 0) this.pending.delete(k);
-    else this.pending.set(k, v);
+    const keys = this.pending.get(k) ?? new Set();
+    this.pending.set(k, keys.add(key));
+  }
+  removePending(userId: string, media: AttachmentMedia, key: string): void {
+    const k = `${userId}:${media}`;
+    const keys = this.pending.get(k);
+    keys?.delete(key);
+    if (!keys?.size) this.pending.delete(k);
+  }
+  /** Bắt đầu ghi lại khóa các tệp (của người và loại này) chốt vào DB từ lúc này; gọi `stop()` khi đếm xong */
+  watch(userId: string, media: AttachmentMedia): { committed: ReadonlySet<string>; stop: () => void } {
+    const committed = new Set<string>();
+    this.watchers.set(committed, `${userId}:${media}`);
+    return { committed, stop: () => void this.watchers.delete(committed) };
+  }
+  markCommitted(userId: string, media: AttachmentMedia, key: string): void {
+    for (const [keys, owner] of this.watchers) if (owner === `${userId}:${media}`) keys.add(key);
   }
   /** true nếu nên phát cảnh báo bây giờ (tối đa 1 lần/giờ) */
   shouldWarn(now: number): boolean {
@@ -162,22 +178,29 @@ export async function saveAttachment(deps: AttachmentDeps, a: SaveArgs): Promise
   if (waveform && (waveform.length > CHAT_LIMITS.waveformMax || waveform.some((n) => !Number.isInteger(n) || n < 0 || n > 255))) throw invalid('Sóng âm không hợp lệ');
   for (const d of [width, height]) if (d !== undefined && (!Number.isInteger(d) || d < 1 || d > CHAT_LIMITS.imageMaxEdge)) throw invalid('Kích thước ảnh không hợp lệ');
 
-  // giới hạn/ngày (cửa sổ trượt 24 giờ): đã ghi DB + đang nhận dở trong tiến trình
+  // giới hạn/ngày (cửa sổ trượt 24 giờ): đã ghi DB + đang nhận dở trong tiến trình + vừa chốt trong lúc câu đếm đang chạy
   const since = new Date(a.now.getTime() - DAY_MS);
-  const [cnt] = await db
-    .select({ n: sql<number>`count(*)::int` })
-    .from(chatAttachments)
-    .where(and(eq(chatAttachments.uploaderId, a.userId), eq(chatAttachments.media, media), gt(chatAttachments.createdAt, since)));
-  if ((cnt?.n ?? 0) + meter.pendingOf(a.userId, media) >= perDayOf(media)) {
-    throw new GatewayError(429, ChatErrorCode.chatRate, media === 'image' ? 'Hôm nay bạn đã gửi đủ số ảnh' : 'Hôm nay bạn đã gửi đủ số tin thoại', { retryAfterSec: 3600 });
+  const key = `chat/${a.conversationId}/${randomUUID()}.${kind.ext}`;
+  const perDay = perDayOf(media);
+  const watch = meter.watch(a.userId, media);
+  try {
+    const rows = await db
+      .select({ key: chatAttachments.blobKey })
+      .from(chatAttachments)
+      .where(and(eq(chatAttachments.uploaderId, a.userId), eq(chatAttachments.media, media), gt(chatAttachments.createdAt, since)))
+      .limit(perDay);
+    if (new Set([...rows.map((r) => r.key), ...meter.pendingOf(a.userId, media), ...watch.committed]).size >= perDay) {
+      throw new GatewayError(429, ChatErrorCode.chatRate, media === 'image' ? 'Hôm nay bạn đã gửi đủ số ảnh' : 'Hôm nay bạn đã gửi đủ số tin thoại', { retryAfterSec: 3600 });
+    }
+  } finally {
+    watch.stop();
   }
-  meter.addPending(a.userId, media, 1);
+  meter.addPending(a.userId, media, key);
 
   // chụp `delta` TRƯỚC khi đọc tổng DB (xem ghi chú ChatBlobMeter)
   const delta0 = meter.delta;
   let reserved = 0;
   let committed = false;
-  const key = `chat/${a.conversationId}/${randomUUID()}.${kind.ext}`;
   try {
     const base = await usedBytesFromDb(db);
     const check = (n: number): void => {
@@ -211,6 +234,7 @@ export async function saveAttachment(deps: AttachmentDeps, a: SaveArgs): Promise
       .values({ conversationId: a.conversationId, uploaderId: a.userId, blobKey: key, media, contentType: kind.contentType, bytes, durationMs, width, height, waveform, createdAt: a.now })
       .returning({ id: chatAttachments.id });
     committed = true;
+    meter.markCommitted(a.userId, media, key);
     meter.delta += bytes; // chốt vào DB TRƯỚC khi nhả đặt chỗ (không có khoảng hở)
     if (base + (meter.delta - delta0) >= deps.capBytes * STORAGE_WARN_RATIO && meter.shouldWarn(a.now.getTime())) {
       deps.onWarning?.({ usedBytes: base + (meter.delta - delta0), capBytes: deps.capBytes, ratio: (base + (meter.delta - delta0)) / deps.capBytes, warning: true });
@@ -221,7 +245,7 @@ export async function saveAttachment(deps: AttachmentDeps, a: SaveArgs): Promise
     throw err;
   } finally {
     meter.inflight -= reserved;
-    meter.addPending(a.userId, media, -1);
+    meter.removePending(a.userId, media, key);
   }
 }
 

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { makeApp, guest } from './helpers.mjs';
+import { fixtureAiProvider, tutorFixtureReply } from './fixtures/ai.mjs';
 
 /** Spec mục 6: khách có hạn mức AI = GUEST_QUOTA_FACTOR × hạn mức tài khoản thật (mặc định ½) */
 const ENV = { GUEST_QUOTA_FACTOR: '0.5', AUTH_RATE_LIMIT_PER_MINUTE: '1000', MAX_CHAT_TURNS_PER_DAY: '60', MAX_LLM_TOKENS_PER_DAY: '1000', MAX_STT_SECONDS_PER_DAY: '600' };
@@ -24,7 +25,8 @@ test('Hạn mức khách = ½ tài khoản; nâng cấp (đăng ký) xong => h�
 });
 
 test('Khách chạm ½ hạn mức => 429 quota_exceeded; GUEST_QUOTA_FACTOR=1 => như tài khoản', async () => {
-  const a = await makeApp({ ...ENV, MAX_CHAT_TURNS_PER_DAY: '2' });
+  const a = await makeApp({ ...ENV, MAX_CHAT_TURNS_PER_DAY: '2' },
+    { llm: fixtureAiProvider(tutorFixtureReply('Chào bạn!')).provider, vision: null, stt: null });
   try {
     const g = await guest(a);
     const q = (await a.inject({ url: '/v1/quota', headers: g.headers })).json();

@@ -1,0 +1,172 @@
+# Đóng gói Gateway trên GitHub Actions thay cho chạy tay trên máy cá nhân.
+# Ghép nhánh đang checkout (mặc định là main) với nhánh PR 119 tại chỗ bằng
+# `git merge-tree --write-tree` + `git archive`, KHÔNG tạo nhánh, KHÔNG commit, KHÔNG đẩy.
+# Chỉ tải gói .tar.gz và tệp .sha256 lên artifact; KHÔNG triển khai và KHÔNG tạo Release.
+# Không dùng secret nào; quyền chỉ đọc (contents: read).
+name: Đóng gói Gateway
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Tên gói (chỉ chữ, số, . _ -, không phải . hay ..). Ví dụ: trien-khai-20261225'
+        required: true
+        type: string
+  pull_request:
+    paths:
+      - .github/workflows/dong-goi-gateway.yml
+
+concurrency:
+  group: dong-goi-gateway-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  NODE_VERSION: '24'
+  PR_119_BRANCH: claude/project-thread-m69ilg
+
+jobs:
+  pack:
+    name: Đóng gói Gateway (.tar.gz + sha256)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Xác định và kiểm tra tên tag
+        id: tag
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_TAG: ${{ inputs.tag }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            TAG="thu-pr-${PR_NUMBER}-${RUN_ID}"
+          else
+            TAG="$INPUT_TAG"
+          fi
+          if [[ ! "$TAG" =~ ^[A-Za-z0-9._-]+$ ]] || [ "$TAG" = "." ] || [ "$TAG" = ".." ]; then
+            echo "::error::Tên tag không hợp lệ: chỉ được dùng chữ, số, . _ - và không được là . hay .." >&2
+            exit 2
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "Tag đóng gói: $TAG"
+
+      - name: Tải mã nguồn nhánh hiện tại
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Ghép nhánh hiện tại với nhánh PR 119 (chỉ tại chỗ, không đẩy)
+        id: merge
+        env:
+          PR_119_BRANCH: ${{ env.PR_119_BRANCH }}
+          BUILD_DIR: ${{ runner.temp }}/src-dong-goi
+        run: |
+          set -euo pipefail
+          git fetch --no-tags origin "refs/heads/${PR_119_BRANCH}:refs/remotes/origin/${PR_119_BRANCH}"
+          BASE_SHA="$(git rev-parse HEAD)"
+          PR_SHA="$(git rev-parse "refs/remotes/origin/${PR_119_BRANCH}")"
+          echo "Nhánh hiện tại (HEAD): $BASE_SHA"
+          echo "Nhánh PR 119 ($PR_119_BRANCH): $PR_SHA"
+
+          MERGE_OUT="$RUNNER_TEMP/merge-tree.out"
+          MERGE_ERR="$RUNNER_TEMP/merge-tree.err"
+          # Xung đột chỉ ở docs/ thì vẫn đóng gói (tài liệu không vào gói); xung đột ở mã thì dừng.
+          set +e
+          git -c core.quotePath=false merge-tree --write-tree --name-only --no-messages "$BASE_SHA" "$PR_SHA" >"$MERGE_OUT" 2>"$MERGE_ERR"
+          MERGE_CODE=$?
+          set -e
+          if [ "$MERGE_CODE" -gt 1 ] || tail -n +2 "$MERGE_OUT" | grep -v '^docs/' | grep -q .; then
+            echo "::error::Xung đột hoặc lỗi khi ghép $BASE_SHA với $PR_119_BRANCH ($PR_SHA)" >&2
+            cat "$MERGE_OUT" "$MERGE_ERR" >&2 || true
+            exit 1
+          fi
+          TREE_OID="$(head -n 1 "$MERGE_OUT" | tr -d '\r\n')"
+          if [[ ! "$TREE_OID" =~ ^[0-9a-f]{40,64}$ ]]; then
+            echo "::error::Không đọc được mã tree từ git merge-tree: $TREE_OID" >&2
+            exit 1
+          fi
+          echo "Tree sau khi ghép: $TREE_OID"
+
+          rm -rf "$BUILD_DIR"
+          mkdir -p "$BUILD_DIR"
+          git archive --format=tar "$TREE_OID" | tar -x -C "$BUILD_DIR"
+          test -f "$BUILD_DIR/apps/gateway/scripts/pack-release.mjs"
+          test -f "$BUILD_DIR/package.json"
+          test -f "$BUILD_DIR/pnpm-lock.yaml"
+
+          echo "base_sha=$BASE_SHA" >> "$GITHUB_OUTPUT"
+          echo "pr_sha=$PR_SHA" >> "$GITHUB_OUTPUT"
+          echo "tree_oid=$TREE_OID" >> "$GITHUB_OUTPUT"
+
+      # Không dùng pnpm/action-setup hay cache: pnpm vì pack-release.mjs gọi thẳng `corepack pnpm`.
+      - name: Cài Node.js 24 (kèm Corepack)
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - name: Cài thư viện và đóng gói Gateway
+        working-directory: ${{ runner.temp }}/src-dong-goi
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+          COREPACK_ENABLE_DOWNLOAD_PROMPT: '0'
+        run: |
+          set -euo pipefail
+          node --version
+          corepack --version
+          # turbo tự gọi lệnh pnpm nên pnpm phải có trên PATH.
+          corepack enable pnpm
+          corepack pnpm --version
+          corepack pnpm install --frozen-lockfile
+          node apps/gateway/scripts/pack-release.mjs "$TAG"
+
+      - name: Kiểm tra gói và mã băm SHA-256
+        working-directory: ${{ runner.temp }}/src-dong-goi/out
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+          BASE_SHA: ${{ steps.merge.outputs.base_sha }}
+          PR_SHA: ${{ steps.merge.outputs.pr_sha }}
+          TREE_OID: ${{ steps.merge.outputs.tree_oid }}
+        run: |
+          set -euo pipefail
+          PKG="gateway-${TAG}.tar.gz"
+          SUM="${PKG}.sha256"
+          test -f "$PKG"
+          test -f "$SUM"
+          sha256sum -c "$SUM"
+
+          LIST="$RUNNER_TEMP/tar-list.txt"
+          tar -tzf "$PKG" > "$LIST"
+          grep -q '^\./apps/gateway/dist/index\.js$' "$LIST"
+          grep -q '^\./apps/gateway/drizzle/' "$LIST"
+          if awk '/^\.\/apps\/gateway\/(\.data\/|\.env$|\.env\.)/ && !/^\.\/apps\/gateway\/\.env\.example$/ { found=1 } END { exit !found }' "$LIST"; then
+            echo "::error::Gói chứa tệp không được phép (.env* hoặc .data/)" >&2
+            exit 1
+          fi
+
+          ls -lh "$PKG" "$SUM"
+          {
+            echo "### Gói Gateway \`$TAG\`"
+            echo ""
+            echo "- Tệp: \`$PKG\` và \`$SUM\`"
+            echo "- Checksum: \`$(cat "$SUM")\`"
+            echo "- HEAD đã ghép: \`$BASE_SHA\`"
+            echo "- PR 119 đã ghép: \`$PR_SHA\`"
+            echo "- Tree OID: \`$TREE_OID\`"
+            echo "- Chưa triển khai. Tải artifact về rồi cài bằng \`update.sh\` với \`BECUTIT_RELEASE_BASE_URL=file://...\`."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Lưu gói Gateway làm artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: gateway-${{ steps.tag.outputs.tag }}
+          path: |
+            ${{ runner.temp }}/src-dong-goi/out/gateway-${{ steps.tag.outputs.tag }}.tar.gz
+            ${{ runner.temp }}/src-dong-goi/out/gateway-${{ steps.tag.outputs.tag }}.tar.gz.sha256
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0

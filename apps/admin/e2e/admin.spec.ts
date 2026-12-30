@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { deflateSync } from 'node:zlib';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { ADMIN_PORT, GATEWAY_PORT, LEARNER_ORIGIN } from '../playwright.config';
 
@@ -24,6 +24,9 @@ const USER = 'chu.app.thu';
 const SENDER = 'nguoi.gop.y';
 const MODERATOR = 'chu.chat.thu';
 const SUPPORT = 'ho.tro.thu';
+const ACCOUNT_OWNER = 'chu.taikhoan.thu';
+const IDENTITY_OWNER = 'chu.anhten.thu';
+const ACCOUNT_SUPPORT = 'hotro.taikhoan.thu';
 const EDITOR = 'bien.tap.thu';
 const IMPORT_EDITOR = 'nhap.bang.thu';
 const RELEASE_EDITOR = 'soan.bai.thu';
@@ -32,6 +35,8 @@ const REPORTED = 'nguoi.bi.bao';
 const REPORTED_MESSAGE = 'Tin nhắn cần quản trị xem xét.';
 const LATER_MESSAGE = 'Tin nhắn gửi sau khi đã báo cáo.';
 const SHOTS = process.env.E2E_SHOTS;
+/** Hình vẽ người đơn giản 96x96 tự tạo cho test */
+const AVATAR = 'UklGRnwBAABXRUJQVlA4IHABAACwDACdASpgAGAAPxGCulUsKKYjJXgK8YAiCUAaXL8HqxLPbVnk17AZQQTNkBKgh6fvGPiCqxqOMx8hLb/pyCM8nyQvZVr75EiLvfwVg8pFn5hPQnqHGkpVdXxIiMQRG33hIfoofuPO0/PRq2mwAAD+7OMvEV9Vwv5mQkISAAAywJnN7pZg9UbOj/Yz30zBtB0fcUZRMM4t5DaAHGTAOgLuqxBY1E02jwJfyj5r56kvCRUeNAHh7Z3iiSkueHFlETqwZB2UC+KaqW3DqT8QpGNlfEoY1lvT97nm91hEqGOnoEz3fvqShrniDIXMLXxCGMy7NcXQ/WX28HBILPm6AyjtlppVr/nTcDHCaZKKgl3DW2rsDD94OyOY6MEjC7GGf8bE4ULn+tOijdMsu+KodDq1UaC24x9wygM20ovXW4C0iDP9mTnQBeuLwJm+FHXYcoNEcBTEuT8apx2YDsIHcGe35CLndgwreAGeKl8V3vcwAA==';
 
 const env: Record<string, string | undefined> = {
   // Chỉ chuyển biến hệ điều hành cần thiết, tránh dùng DB và dịch vụ của máy chạy test.
@@ -85,10 +90,10 @@ async function waitFor(url: string): Promise<void> {
   throw new Error(`Không lên được: ${url}`);
 }
 
-async function api(path: string, method: string, body?: unknown, token?: string): Promise<Response> {
+async function api(path: string, method: string, body?: unknown, token?: string, extra: Record<string, string> = {}): Promise<Response> {
   return fetch(GW + path, {
     method,
-    headers: { ...(body === undefined ? {} : { 'content-type': 'application/json' }), ...(token ? { authorization: `Bearer ${token}` } : {}) },
+    headers: { ...(body === undefined ? {} : { 'content-type': 'application/json' }), ...(token ? { authorization: `Bearer ${token}` } : {}), ...extra },
     body: body === undefined ? undefined : JSON.stringify(body)
   });
 }
@@ -99,9 +104,10 @@ async function fixture<T>(path: string, method: string, body?: unknown, token?: 
   return response.json() as Promise<T>;
 }
 
+/** Tài khoản quản trị RIÊNG (spec 2026-12-21): tạo bằng `admin:create`, mật khẩu qua stdin (không bao giờ qua tham số) */
 function grant(username: string, role: 'owner' | 'support' | 'editor' | 'reviewer'): void {
-  const result = spawnSync(process.execPath, [join(GATEWAY_DIST, 'scripts/admin-cli.js'), 'grant', '--username', username, '--role', role], {
-    cwd: tmp, env, encoding: 'utf8', timeout: 60_000
+  const result = spawnSync(process.execPath, [join(GATEWAY_DIST, 'scripts/admin-cli.js'), 'create', '--username', username, '--role', role, '--password-stdin'], {
+    cwd: tmp, env, encoding: 'utf8', timeout: 60_000, input: `${PW}\n`
   });
   const invite = /[a-z0-9]{5}-[a-z0-9]{5}-[a-z0-9]{5}/.exec(result.stdout ?? '')?.[0];
   if (result.status !== 0 || !invite) throw new Error(`Không cấp được vai trò ${role} qua admin-cli (exit ${result.status})`);
@@ -243,7 +249,6 @@ test.beforeAll(async () => {
   const register = (username: string) => fixture<{ accessToken: string; userId: string }>('/v1/auth/register', 'POST', { username, password: PW });
   const reporter = await register(SENDER);
   const reported = await register(REPORTED);
-  for (const username of [USER, MODERATOR, SUPPORT, EDITOR, IMPORT_EDITOR, RELEASE_EDITOR, REVIEWER]) await register(username);
   // Gateway development dùng cùng quy trình với content:seed. Đợi bản đầu ghi xong trước khi đóng PGlite.
   await waitFor(`${GW}/v1/content/manifest`);
   // PGlite chỉ một tiến trình: dừng Gateway trước khi cho CLI mở DB.
@@ -251,6 +256,9 @@ test.beforeAll(async () => {
   grant(USER, 'owner');
   grant(MODERATOR, 'owner');
   grant(SUPPORT, 'support');
+  grant(ACCOUNT_OWNER, 'owner');
+  grant(IDENTITY_OWNER, 'owner');
+  grant(ACCOUNT_SUPPORT, 'support');
   grant(EDITOR, 'editor');
   grant(IMPORT_EDITOR, 'editor');
   grant(RELEASE_EDITOR, 'editor');
@@ -324,6 +332,10 @@ test('soạn, duyệt, phát hành: app đang làm bài chỉ dùng bản mới 
   await learner.addInitScript(() => {
     localStorage.setItem('becutit.welcome', '1');
     localStorage.setItem('becutit.learner-tour', '1');
+    if (localStorage.getItem('becutit.learner')) return;
+    localStorage.setItem('becutit.learner', JSON.stringify({
+      version: 1, state: { profile: { onboarded: true, skipIntro: true } }
+    }));
   });
   const cachedVersion = () => learner.evaluate(async () => {
     const hit = await caches.match('https://content.becutit.invalid/manifest.json', { cacheName: 'becutit-content-v1' });
@@ -432,9 +444,15 @@ test('luồng đầy đủ: đăng ký mã 6 số lần đầu → hàng chờ �
   // nhật ký (owner)
   await page.getByRole('button', { name: 'Nhật ký quản trị' }).click();
   await expect(page.getByRole('heading', { name: 'Nhật ký quản trị', level: 2 })).toBeVisible();
-  await expect(page.getByText('Đổi trạng thái góp ý').first()).toBeVisible();
-  await expect(page.getByText('Xem tệp đính kèm').first()).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Đổi trạng thái góp ý', level: 3 }).first()).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Xem tệp đính kèm', level: 3 }).first()).toBeVisible();
   await shot(page, '5-nhat-ky');
+  if (SHOTS) await page.screenshot({ path: join(SHOTS, '5b-nhat-ky-ca-trang.png'), fullPage: true, animations: 'disabled' });
+
+  // màn bật/tắt và giới hạn (owner)
+  await page.getByRole('button', { name: 'Bật/tắt và giới hạn', exact: true }).click();
+  await expect(page.getByRole('region', { name: 'Cấu hình nhà cung cấp' })).toBeVisible();
+  if (SHOTS) await page.screenshot({ path: join(SHOTS, '6-bat-tat-va-gioi-han.png'), fullPage: true, animations: 'disabled' });
 
   // tải lại trang: khôi phục phiên bằng cookie HttpOnly, không hỏi lại mã; không có token trong kho trình duyệt
   await page.reload();
@@ -479,24 +497,108 @@ test('người lạ: đăng nhập tài khoản không có vai trò bị từ ch
   await expect(page.getByRole('alert')).toHaveText('Sai tên đăng nhập hoặc mật khẩu.');
 });
 
-test('support đăng nhập được nhưng Gateway từ chối xem và xử lý báo cáo chat', async ({ page }) => {
+test('tài khoản người học: chủ app tìm, khóa có lý do rồi mở khóa; support chỉ xem, gọi thẳng lệnh khóa bị 403', async ({ page, browser }) => {
+  const learner = (await fixture('/v1/auth/guest', 'POST', {})) as { userId: string; accessToken: string };
+  await page.goto(ADMIN_ORIGIN + '/');
+  await enrollStaff(page, ACCOUNT_OWNER);
+  await page.getByRole('navigation').getByRole('button', { name: 'Tài khoản' }).click();
+  await page.getByRole('searchbox').fill(learner.userId.slice(0, 13));
+  await page.getByRole('button', { name: 'Tìm', exact: true }).click();
+  await page.getByRole('button', { name: new RegExp(`Khách ${learner.userId.slice(0, 8)}`) }).click();
+  await page.getByRole('button', { name: 'Khóa tài khoản', exact: true }).click();
+  await page.getByLabel(/^Lý do khóa/).fill('Thử khóa trong e2e');
+  await page.getByRole('button', { name: 'Tiếp tục' }).click();
+  await page.getByRole('button', { name: 'Khóa tài khoản này' }).click();
+  await expect(page.getByText('Đã khóa tài khoản.')).toBeVisible();
+  expect((await api('/v1/me/identities', 'GET', undefined, learner.accessToken)).status).toBe(403);
+  await page.getByRole('button', { name: 'Mở khóa tài khoản' }).click();
+  await page.getByRole('button', { name: 'Xác nhận mở khóa' }).click();
+  await expect(page.getByText('Đã mở khóa tài khoản.')).toBeVisible();
+
+  const other = await browser.newPage();
+  await other.goto(ADMIN_ORIGIN + '/');
+  const session = other.waitForResponse((r) => r.url() === GW + '/admin/v1/session' && r.request().method() === 'GET');
+  await enrollStaff(other, ACCOUNT_SUPPORT);
+  const auth = await (await session).request().headerValue('authorization');
+  await other.getByRole('navigation').getByRole('button', { name: 'Tài khoản' }).click();
+  await other.getByRole('button', { name: new RegExp(`Khách ${learner.userId.slice(0, 8)}`) }).click();
+  await expect(other.getByText('Chỉ chủ app khóa hoặc mở khóa được.')).toBeVisible();
+  await expect(other.getByRole('button', { name: 'Khóa tài khoản', exact: true })).toHaveCount(0);
+  const refused = await api(`/admin/v1/users/${learner.userId}/lock`, 'POST', { reason: 'không được phép' }, auth!.slice(7));
+  expect(refused.status).toBe(403);
+  await other.close();
+});
+
+test('chủ app thấy người học dùng app nào, gỡ ảnh đại diện và đặt lại tên', async ({ page }) => {
+  const guest = async (channel: string, build: string) =>
+    (await (await api('/v1/auth/guest', 'POST', {}, undefined, { 'x-app-channel': channel, 'x-app-build': build })).json()) as { userId: string; accessToken: string };
+  const learner = await guest('rn', '2000001');
+  await guest('apk', '1000078');
+  await guest('web', '1000078');
+  await fixture('/v1/friends/profile', 'PUT', { displayName: 'Tên cần đổi' }, learner.accessToken);
+  expect((await api('/v1/me/avatar', 'PUT', { image: AVATAR }, learner.accessToken)).status).toBe(204);
+  const both = async (name: string, focus: Locator) => {
+    await noA11yViolations(page);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+    await focus.scrollIntoViewIfNeeded();
+    await shot(page, `${name}-may-tinh`);
+    const size = page.viewportSize()!;
+    await page.setViewportSize({ width: 390, height: 844 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+    await focus.scrollIntoViewIfNeeded();
+    await shot(page, `${name}-dien-thoai`);
+    await page.setViewportSize(size);
+  };
+
+  await page.goto(ADMIN_ORIGIN + '/');
+  await enrollStaff(page, IDENTITY_OWNER);
+  await page.getByRole('navigation').getByRole('button', { name: 'Số liệu' }).click();
+  const apps = page.getByRole('region', { name: 'Người học đang dùng app nào' });
+  await expect(apps.getByRole('row', { name: /App React Native 2\.0\.1/ })).toBeVisible();
+  await both('app-dang-dung', apps);
+
+  await page.getByRole('navigation').getByRole('button', { name: 'Tài khoản' }).click();
+  await page.getByRole('searchbox').fill(learner.userId);
+  await page.getByRole('button', { name: 'Tìm', exact: true }).click();
+  await page.getByRole('button', { name: /Tên cần đổi/ }).click();
+  await page.getByRole('button', { name: 'Xem ảnh' }).click();
+  const picture = page.getByRole('img', { name: 'Ảnh đại diện của Tên cần đổi' });
+  await expect.poll(() => picture.evaluate((e: HTMLImageElement) => e.naturalWidth)).toBe(96);
+  await both('tai-khoan-anh-dai-dien', picture);
+  await page.getByRole('button', { name: 'Gỡ ảnh đại diện' }).click();
+  await both('tai-khoan-xac-nhan-go-anh', page.getByRole('button', { name: 'Gỡ ảnh', exact: true }));
+  await page.getByRole('button', { name: 'Gỡ ảnh', exact: true }).click();
+  await expect(page.getByText('Đã gỡ ảnh đại diện.')).toBeVisible();
+  expect((await api('/v1/me/avatar', 'GET', undefined, learner.accessToken)).status).toBe(404);
+  await page.getByRole('button', { name: 'Đặt lại tên hiển thị' }).click();
+  await page.getByRole('button', { name: 'Đặt lại tên', exact: true }).click();
+  await expect(page.getByText('Đã đặt lại tên hiển thị.')).toBeVisible();
+  await expect(page.getByRole('heading', { level: 2, name: 'Người học', exact: true })).toBeVisible();
+});
+
+test('support xử lý góp ý được, nhưng không thấy và bị Gateway từ chối báo cáo chat, nhật ký', async ({ page }) => {
   await page.goto(ADMIN_ORIGIN + '/');
   const session = page.waitForResponse((r) => r.url() === GW + '/admin/v1/session' && r.request().method() === 'GET');
   const queues: string[] = [];
   page.on('request', (r) => { if (r.url().startsWith(GW + '/admin/v1/queue')) queues.push(r.url()); });
   await enrollStaff(page, SUPPORT);
-  await expect(page.getByText(/vai trò Hỗ trợ/)).toBeVisible();
-  await expect(page.getByRole('status')).toContainText('chưa được phân quyền vào mục nào');
-  await expect(page.getByRole('button', { name: /Nhật ký|Góp ý bài học|Báo cáo chat|Quấy rối/ })).toHaveCount(0);
+  await expect(page.getByRole('heading', { level: 1, name: 'Góp ý bài học' })).toBeVisible();
+  await expect(page.getByRole('navigation').getByRole('button', { name: 'Góp ý bài học' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Nhật ký|Báo cáo chat|Quấy rối|Kho nội dung|Phát hành/ })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Đăng xuất' })).toBeVisible();
-  expect(queues).toEqual([]);
+  await expect.poll(() => queues.length).toBeGreaterThan(0);
+  expect(queues.filter((url) => new URL(url).searchParams.get('type') !== 'feedback')).toEqual([]);
 
   // Gọi trực tiếp bằng chính phiên support: không chỉ ẩn nút ở trình duyệt.
   const auth = await (await session).request().headerValue('authorization');
   if (!auth?.startsWith('Bearer ')) throw new Error('Thiếu phiên quản trị trong request của support');
   const path = `/admin/v1/chat/reports/${chat.reportId}`;
+  // Chủ dự án chọn 23/12: Hỗ trợ xử lý góp ý và xem tài khoản; báo cáo chat và nhật ký vẫn chỉ owner.
+  for (const path of ['/admin/v1/queue?type=feedback', '/admin/v1/users']) {
+    expect((await api(path, 'GET', undefined, auth.slice(7))).status).toBe(200);
+  }
   for (const response of [
-    await api('/admin/v1/queue?type=feedback', 'GET', undefined, auth.slice(7)),
+    await api('/admin/v1/audit', 'GET', undefined, auth.slice(7)),
     await api('/admin/v1/queue?type=chat_report', 'GET', undefined, auth.slice(7)),
     await api(path, 'GET', undefined, auth.slice(7)),
     await api(`${path}/resolve`, 'POST', { action: 'dismiss' }, auth.slice(7)),
@@ -596,8 +698,8 @@ test('owner xem snapshot, xác nhận khóa chat và thấy nhật ký xử lý'
   await closeCase(page);
   await page.getByRole('button', { name: 'Nhật ký quản trị' }).click();
   await expect(page.getByRole('heading', { name: 'Nhật ký quản trị', level: 2 })).toBeVisible();
-  await expect(page.getByText('Xử lý báo cáo chat', { exact: true })).toBeVisible();
-  await expect(page.getByText('Xem báo cáo chat', { exact: true }).first()).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Xử lý báo cáo chat', level: 3 })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Xem báo cáo chat', level: 3 }).first()).toBeVisible();
 });
 
 async function requestImportPreview(page: Page) {

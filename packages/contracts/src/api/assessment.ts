@@ -1,7 +1,8 @@
 import { z } from 'zod';
+import { UuidSchema } from './wire-formats.js';
 
 export const PronunciationScoreSchema = z.object({
-  attemptId: z.string().uuid(),
+  attemptId: UuidSchema,
   word: z.string(),
   targetTone: z.enum(['ngang', 'huyen', 'sac', 'hoi', 'nga', 'nang']),
   dtwScore: z.number().min(0).max(100),

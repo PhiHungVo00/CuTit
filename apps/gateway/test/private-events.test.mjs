@@ -1,14 +1,14 @@
 import test, { after, before, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { and, eq, like } from 'drizzle-orm';
+import { and, eq, inArray, like, or } from 'drizzle-orm';
 import { schema } from '../dist/db/client.js';
 import { testDbProvider } from './helpers.mjs';
 import { bearer, enrollFully, grant, makeAdminApp, registerUser } from './admin-helpers.mjs';
 import { member } from './social-helpers.mjs';
 
 const group = randomUUID();
-const env = { CHAT_ENABLED: 'true', PRIVATE_EVENTS_ENABLED: 'true', PRIVATE_EVENTS_GROUP_ID: group };
+const env = { CHAT_ENABLED: 'true', PRIVATE_EVENTS_ENABLED: 'true' };
 const words = (name) => Array.from({ length: 7 }, (_, i) => ({ vi: name + i, en: 'word' + i, reviewed: true }));
 const release = (version) => ({ version, snapshot: { words: words('v' + version) }, manifest: {} });
 const admin = '/admin/v1/private-events', learner = '/v1/private-events';
@@ -28,11 +28,11 @@ const move = (who, id, action) => post(who, admin + '/' + id, { action });
 before(async () => {
   ctx = await makeAdminApp(env, { dbp: testDbProvider() });
   db = await ctx.db();
+  // Nhân sự là tài khoản quản trị riêng (spec 2026-12-21), không phải người học
   const staff = async (name, role) => {
-    const u = await registerUser(ctx, name);
-    await grant(ctx, name, role);
+    const { userId } = await grant(ctx, name, role);
     const auth = await enrollFully(ctx, name);
-    return { ...u, headers: bearer(auth.accessToken) };
+    return { userId, headers: bearer(auth.accessToken) };
   };
   editor = await staff('ed.demo', 'editor');
   reviewer = await staff('rev.demo', 'reviewer');
@@ -53,10 +53,10 @@ beforeEach(async () => {
 });
 after(async () => ctx?.close());
 
-test('cờ tắt hoặc thiếu nhóm: cả API trực tiếp đều 404, không đổi dữ liệu', async () => {
+test('cờ tắt: cả API trực tiếp đều 404, không đổi dữ liệu', async () => {
   const original = ok(await post(editor, admin, draft()));
   const n = (await audits()).length;
-  for (const override of [{ PRIVATE_EVENTS_ENABLED: 'false' }, { CHAT_ENABLED: 'false' }, { PRIVATE_EVENTS_GROUP_ID: undefined }]) {
+  for (const override of [{ PRIVATE_EVENTS_ENABLED: 'false' }, { CHAT_ENABLED: 'false' }]) {
     const off = await makeAdminApp({ ...env, ...override }, { dbp: ctx.dbp });
     try {
       assert.equal((await get(editor, admin, off.app)).statusCode, 404);
@@ -88,39 +88,39 @@ test('phân quyền và nhật ký: không tự duyệt hay phát hành, kể c�
   ok(await get(editor, admin)); // tải lại không ghi dấu trùng
   const marks = await db.select().from(schema.privateEventPreviews);
   assert.equal(marks.length, 2);
-  assert.deepEqual(marks.map((m) => m.userId).sort(), [reviewer.userId, editor.userId].sort());
+  assert.deepEqual(marks.map((m) => m.adminId).sort(), [reviewer.userId, editor.userId].sort());
   assert.deepEqual(await db.select().from(schema.privateEventEntries), []);
   assert.deepEqual(ok(await get(alice)).events, []);
 });
 
-test('yêu cầu thêm người đến sớm nhưng thực sự nhập nhóm sau phát hành không có vé', async () => {
+test('thêm người vào nhóm sau khi phát hành không có vé', async () => {
   const { addMembers } = await import('../dist/services/chat/groups/quan-ly.js');
   const { InMemoryBus } = await import('../dist/services/realtime/RealtimeBus.js');
   const { befriend } = await import('./social-helpers.mjs');
-  await befriend({ call: (who, method, url, payload) =>
-    ctx.app.inject({ headers: who.headers, method, url, payload }) }, alice, outsider);
   const { id } = ok(await post(editor, admin, draft()));
   ok(await move(editor, id, 'submit'));
   ok(await move(reviewer, id, 'approve'));
+  ok(await move(reviewer, id, 'publish'));
+  // outsider chỉ thuộc nhóm này, và được thêm SAU giờ phát hành.
+  const friendshipId = await befriend({ call: (who, method, url, payload) =>
+    ctx.app.inject({ headers: who.headers, method, url, payload }) }, alice, outsider);
   try {
-    await addMembers(db, new InMemoryBus(), alice.userId, group, [outsider.userId], {
-      now: ctx.clock(),
-      gate: async () => {
-        // addMembers đã chụp giờ nhưng chưa khóa lần 2 và ghi thành viên.
-        ctx.advance(1);
-        ok(await move(reviewer, id, 'publish'));
-        return { ok: true };
-      }
-    });
+    ctx.advance(1_000);
+    await addMembers(db, new InMemoryBus(), alice.userId, group, [outsider.userId], { now: ctx.clock() });
     assert.equal((await active(alice)).state, 'invited');
     assert.equal((await play(outsider, id, join)).statusCode, 404);
     assert.deepEqual(ok(await get(outsider)).events, []);
   } finally {
     await db.delete(schema.conversationMembers).where(eq(schema.conversationMembers.userId, outsider.userId));
+    await db.delete(schema.friendships).where(eq(schema.friendships.id, friendshipId));
+    await db.delete(schema.friendRequests).where(or(
+      and(eq(schema.friendRequests.fromUserId, alice.userId), eq(schema.friendRequests.toUserId, outsider.userId)),
+      and(eq(schema.friendRequests.fromUserId, outsider.userId), eq(schema.friendRequests.toUserId, alice.userId))
+    ));
   }
 });
 
-test('đã xem đáp án thì mất vai trò cũng không được thi và không có trên bảng của người khác', async () => {
+test('dấu "đã xem đáp án" ghi cho tài khoản quản trị riêng, không đụng người học', async () => {
   const { staffEvents } = await import('../dist/services/social/privateEvents.js');
   const { id } = ok(await post(editor, admin, draft()));
   ok(await move(editor, id, 'submit'));
@@ -131,40 +131,76 @@ test('đã xem đáp án thì mất vai trò cũng không được thi và khôn
     ok(await play(p, id, join));
     ok(await play(p, id, submit([0,0,0,0,0])));
   }
-  for (const p of [bob, carol]) {
-    await db.insert(schema.staffRoles).values({ userId: p.userId, role: 'editor' });
-    const seen = await staffEvents(db, group, p.userId, ctx.clock());
-    assert.equal(typeof seen.events[0].questions[0].correct, 'number');
-    await db.delete(schema.staffRoles).where(eq(schema.staffRoles.userId, p.userId));
-  }
-  assert.equal((await play(carol, id, join)).statusCode, 404);
-  assert.equal((await play(bob, id, submit([1,1,1,1,1]))).statusCode, 404);
-  assert.deepEqual(ok(await get(bob)).events, []);
+  const seen = await staffEvents(db, owner.userId, ctx.clock());
+  assert.equal(typeof seen.events[0].questions[0].correct, 'number');
+  const marks = await db.select().from(schema.privateEventPreviews).where(eq(schema.privateEventPreviews.eventId, id));
+  assert.ok(marks.some((m) => m.adminId === owner.userId));
+  assert.ok(marks.every((m) => ![alice.userId, bob.userId, carol.userId].includes(m.adminId)));
   ctx.advance(60_000);
-  assert.equal((await active(alice)).standings.length, 1);
-  assert.deepEqual(ok(await get(bob)).events, []);
+  assert.equal((await active(alice)).standings.length, 2);
 });
 
-test('giải tán nhóm giữ bằng chứng chat nhưng không giữ sự kiện hay điểm', async () => {
+test('nhân sự cũ được migration 0025 giữ nguyên id: đã xem đáp án thì tài khoản học cùng id không thi, không lên bảng', async () => {
+  const { id } = ok(await post(editor, admin, draft()));
+  ok(await move(editor, id, 'submit'));
+  ok(await move(reviewer, id, 'approve'));
+  ok(await move(reviewer, id, 'publish'));
+  ctx.advance(60_000);
+  for (const p of [alice, bob]) {
+    ok(await play(p, id, join));
+    ok(await play(p, id, submit([0,0,0,0,0])));
+  }
+  // Giả lập nhân sự cũ: tài khoản quản trị trùng id với tài khoản học (như migration 0025 chuyển)
+  await db.insert(schema.adminAccounts).values({ id: carol.userId, username: 'cam.cu', passwordHash: 'h' });
+  await db.insert(schema.privateEventPreviews).values({ eventId: id, adminId: carol.userId });
+  try {
+    assert.equal((await play(carol, id, join)).statusCode, 404);
+    assert.deepEqual(ok(await get(carol)).events, []);
+    // Vai trò còn (tài khoản quản trị trùng id) cũng chặn tranh điểm
+    await db.insert(schema.adminAccounts).values({ id: bob.userId, username: 'binh.cu', passwordHash: 'h' });
+    await db.insert(schema.staffRoles).values({ adminId: bob.userId, role: 'editor' });
+    ctx.advance(60_000);
+    assert.equal((await active(alice)).standings.length, 1);
+  } finally {
+    await db.delete(schema.adminAccounts).where(eq(schema.adminAccounts.id, carol.userId));
+    await db.delete(schema.adminAccounts).where(eq(schema.adminAccounts.id, bob.userId));
+  }
+});
+
+test('giải tán nhóm giữ bằng chứng chat, xóa sự kiện cũ của nhóm, giữ sự kiện chung và điểm', async () => {
   const { dissolveConversation } = await import('../dist/services/chat/groups/quan-ly.js');
   const { staffEvents } = await import('../dist/services/social/privateEvents.js');
   const held = randomUUID();
-  const id = randomUUID();
-  ok(await post(editor, admin, draft()));
-  const [source] = await db.select().from(schema.privateEvents);
+  const oldId = randomUUID();
+  const common = ok(await post(editor, admin, draft()));
+  const [source] = await db.select().from(schema.privateEvents).where(eq(schema.privateEvents.id, common.id));
   await db.insert(schema.conversations).values({ id: held, kind: 'group', title: 'Nhóm có bằng chứng', lastSeq: 1 });
   await db.insert(schema.conversationMembers).values({ conversationId: held, userId: alice.userId, role: 'owner' });
   await db.insert(schema.chatAttachments).values({ conversationId: held, blobKey: 'chat/' + held + '/proof.webp',
     media: 'image', contentType: 'image/webp', bytes: 100, pinnedByReport: true });
-  await db.insert(schema.privateEvents).values({ ...source, id, groupId: held, state: 'published', publishedSeq: 1, publishedAt: ctx.clock() });
-  await db.insert(schema.privateEventEntries).values({ eventId: id, userId: alice.userId, score: 5 });
-  assert.equal((await staffEvents(db, held, editor.userId, ctx.clock())).events.length, 1);
-  assert.equal(await db.transaction((tx) => dissolveConversation(tx, held, ctx.clock())), false);
-  assert.equal((await db.select().from(schema.chatAttachments).where(eq(schema.chatAttachments.conversationId, held))).length, 1);
-  assert.equal((await db.select().from(schema.privateEvents).where(eq(schema.privateEvents.groupId, held))).length, 0);
-  assert.equal((await db.select().from(schema.privateEventEntries).where(eq(schema.privateEventEntries.eventId, id))).length, 0);
-  assert.deepEqual((await staffEvents(db, held, editor.userId, ctx.clock())).events, []);
-  assert.equal((await db.select().from(schema.privateEvents).where(eq(schema.privateEvents.groupId, group))).length, 1);
+  await db.insert(schema.privateEvents).values({ ...source, id: oldId, groupId: held, state: 'published', publishedSeq: 1, publishedAt: ctx.clock() });
+  await db.insert(schema.privateEventEntries).values([
+    { eventId: oldId, userId: alice.userId, score: 5 },
+    { eventId: common.id, userId: alice.userId, score: 4 }
+  ]);
+  try {
+    assert.equal((await staffEvents(db, editor.userId, ctx.clock())).events.length, 2);
+    assert.equal(await db.transaction((tx) => dissolveConversation(tx, held, ctx.clock())), false);
+    assert.equal((await db.select().from(schema.chatAttachments).where(eq(schema.chatAttachments.conversationId, held))).length, 1);
+    assert.equal((await db.select().from(schema.privateEvents).where(eq(schema.privateEvents.groupId, held))).length, 0);
+    assert.equal((await db.select().from(schema.privateEventEntries).where(eq(schema.privateEventEntries.eventId, oldId))).length, 0);
+    const kept = await db.select().from(schema.privateEvents).where(eq(schema.privateEvents.id, common.id));
+    assert.equal(kept.length, 1);
+    assert.equal(kept[0].groupId, null);
+    assert.equal((await db.select().from(schema.privateEventEntries).where(eq(schema.privateEventEntries.eventId, common.id))).length, 1);
+    const remaining = await staffEvents(db, editor.userId, ctx.clock());
+    assert.deepEqual(remaining.events.map((e) => e.id), [common.id]);
+  } finally {
+    await db.delete(schema.privateEvents).where(eq(schema.privateEvents.id, common.id));
+    await db.delete(schema.chatAttachments).where(eq(schema.chatAttachments.conversationId, held));
+    await db.delete(schema.conversationMembers).where(eq(schema.conversationMembers.conversationId, held));
+    await db.delete(schema.conversations).where(eq(schema.conversations.id, held));
+  }
 });
 
 test('hai thành viên: chốt đề và thời gian, gửi lại, đồng hạng, không XP và thu hồi quyền', async () => {
@@ -236,18 +272,21 @@ test('hai thành viên: chốt đề và thời gian, gửi lại, đồng hạn
   assert.deepEqual(await db.select().from(schema.privateEventPreviews), []);
 });
 
-test('không nhận nhóm quá 20 người hoặc cho nhân viên biết đáp án tranh điểm', async () => {
+test('không nhận nhóm quá 20 người', async () => {
   const saved = ok(await post(editor, admin, draft()));
   ok(await move(editor, saved.id, 'submit'));
   ok(await move(reviewer, saved.id, 'approve'));
   ok(await move(reviewer, saved.id, 'publish'));
-  await db.insert(schema.staffRoles).values({ userId: alice.userId, role: 'editor' });
-  assert.deepEqual(ok(await get(alice)).events, []);
-  assert.equal((await play(alice, saved.id, join)).statusCode, 404);
-  await db.delete(schema.staffRoles).where(eq(schema.staffRoles.userId, alice.userId));
-  const extra = await db.insert(schema.users).values(Array.from({ length: 19 }, () => ({}))).returning({ id: schema.users.id });
-  await db.insert(schema.conversationMembers).values(extra.map(({ id }) => ({ conversationId: group, userId: id })));
-  assert.deepEqual(ok(await get(alice)).events, []);
-  assert.equal((await play(alice, saved.id, join)).statusCode, 404);
-  assert.equal((await post(editor, admin, draft())).statusCode, 404);
+  const extra = (await db.insert(schema.users).values(Array.from({ length: 19 }, () => ({}))).returning({ id: schema.users.id }))
+    .map(({ id }) => id);
+  try {
+    await db.insert(schema.conversationMembers).values(extra.map((id) => ({ conversationId: group, userId: id })));
+    assert.deepEqual(ok(await get(alice)).events, []);
+    assert.equal((await play(alice, saved.id, join)).statusCode, 404);
+    // Soạn nháp không còn xét nhóm nên vẫn thành công dù nhóm quá 20 người.
+    assert.equal((await post(editor, admin, draft())).statusCode, 200);
+  } finally {
+    await db.delete(schema.conversationMembers).where(inArray(schema.conversationMembers.userId, extra));
+    await db.delete(schema.users).where(inArray(schema.users.id, extra));
+  }
 });

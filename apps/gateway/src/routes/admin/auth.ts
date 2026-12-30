@@ -13,9 +13,10 @@ import {
 } from '@vietlearning/contracts/api';
 import type { RouteDeps } from '../../app.js';
 import { schema, type Db } from '../../db/client.js';
+import { ipRateLimitKey } from '../../lib/clientIp.js';
 import { parseOr400, respond } from '../../lib/validate.js';
 import { AuditLog } from '../../services/audit/audit.js';
-import { passwordAccountOf, findPasswordAccount } from '../../services/auth/accounts.js';
+import { adminAccountById, findAdminAccount } from '../../services/admin/accounts.js';
 import { burnPasswordCheck, verifyPassword } from '../../services/auth/password.js';
 import { RateCounters } from '../../services/auth/rateCounter.js';
 import type { AdminAlerts } from '../../services/admin/alerts.js';
@@ -45,6 +46,7 @@ import { confirmTotp, consumeBackupCode, enrollTotp, getTotpRow, verifyTotpCode,
  * Dự án 5a Task 4 — `POST /admin/v1/auth/{login, totp/enroll, totp/confirm, totp, refresh, logout}` (spec §5.4).
  * Luồng: login (mật khẩu) → vé 5 phút → (next=enroll: totp/enroll → totp/confirm) | (next=totp: totp) → phiên.
  *
+ * Tài khoản lấy từ bảng `admin_accounts` riêng (spec 2026-12-21), KHÔNG từ tài khoản học.
  * Quyết định an ninh (đọc kèm PR):
  * - Sai mật khẩu, tên không tồn tại và "đúng mật khẩu nhưng không có vai trò" trả MỘT thân lỗi duy nhất, cùng bộ đếm giới hạn,
  *   cùng việc băm argon2 (tên không có thì băm giả), không đặt cookie; nhật ký sai chạy nền và chỉ ghi khi là nhân sự (người ngoài không thấy chênh lệch).
@@ -79,8 +81,10 @@ class InviteGone extends Error {}
  * Dấu vết trạng thái TOTP đưa vào vé: đổi khi một lần đăng nhập/xác nhận thành công (bước đã dùng, số mã dự phòng) => vé cũ không tạo thêm phiên
  * (vé dùng một lần, rà kien-truc PR #50 mục 5). Lần nhập SAI không đổi gì nên vẫn thử lại được trong 5 phút (có giới hạn).
  */
-export const ticketVer = (row: Pick<TotpRow, 'confirmedAt' | 'lastUsedStep' | 'backupHashes'> | null): string =>
-  row ? `${row.confirmedAt ? 1 : 0}:${row.lastUsedStep}:${row.backupHashes.length}` : '0:0:0';
+export const ticketVer = (row: Pick<TotpRow, 'confirmedAt' | 'lastUsedStep' | 'backupHashes'> | null, passwordChangedAt?: Date | null): string =>
+  (row ? `${row.confirmedAt ? 1 : 0}:${row.lastUsedStep}:${row.backupHashes.length}` : '0:0:0') +
+  // Đổi mật khẩu (`admin:set-password`) => vé phát trước đó vô hiệu (rà Codex PR #311)
+  `:${passwordChangedAt ? passwordChangedAt.getTime() : 0}`;
 
 export const adminAuthRoutes: FastifyPluginAsync<AdminRouteDeps> = async (server, deps) => {
   const { db, config, clock, audit, adminCrypto: crypto, adminKey: key, adminAlerts: alerts } = deps;
@@ -126,7 +130,7 @@ export const adminAuthRoutes: FastifyPluginAsync<AdminRouteDeps> = async (server
       void reply.status(403).send({ error: AdminErrorCode.forbidden });
       return null;
     }
-    if (v.ver !== ticketVer(row)) {
+    if (v.ver !== ticketVer(row, (await adminAccountById(d, v.userId))?.passwordChangedAt)) {
       void reply.status(401).send({ error: AdminErrorCode.ticketInvalid });
       return null;
     }
@@ -150,13 +154,15 @@ export const adminAuthRoutes: FastifyPluginAsync<AdminRouteDeps> = async (server
     const d = await db.get();
     const now = clock();
     const username = body.username.toLowerCase();
-    const keys = [ck.nameIp(req.ip), ck.name(username)];
+    const keys = [ck.nameIp(ipRateLimitKey(req)), ck.name(username)];
     const gate = await attempt(d, keys, now);
     if (gate.blocked) {
       audit.noteRateLimited(AuditLog.context(req), '/admin/v1/auth/login');
       return reply.status(429).send(RATE_LIMITED);
     }
-    const account = await findPasswordAccount(d, username);
+    // Chỉ bảng tài khoản quản trị (spec 2026-12-21): tên/mật khẩu của app học không bao giờ khớp ở đây
+    const found = await findAdminAccount(d, username);
+    const account = found ? { userId: found.id, passwordHash: found.passwordHash, passwordChangedAt: found.passwordChangedAt } : null;
     const ok = account ? await verifyPassword(account.passwordHash, body.password) : (await burnPasswordCheck(body.password), false);
     // Luôn đọc vai trò (tên không có => id rỗng) để mọi nhánh làm cùng số truy vấn
     const roles = await getRoles(d, account?.userId ?? NIL_UUID);
@@ -166,7 +172,7 @@ export const adminAuthRoutes: FastifyPluginAsync<AdminRouteDeps> = async (server
       if (account && roles.length > 0 && !ok) {
         const m = meta(req);
         alerts.track(
-          () => withAdminAudit(d, { actorUserId: account.userId, actorKind: 'user', action: 'auth.failed', targetType: 'user', targetId: account.userId, meta: { stage: 'password' }, ...m }, async () => undefined),
+          () => withAdminAudit(d, { actorUserId: account.userId, actorKind: 'user', action: 'auth.failed', targetType: 'admin_account', targetId: account.userId, meta: { stage: 'password' }, ...m }, async () => undefined),
           'audit:auth.failed'
         );
       }
@@ -176,7 +182,7 @@ export const adminAuthRoutes: FastifyPluginAsync<AdminRouteDeps> = async (server
     await refund(d, keys);
     const row = await getTotpRow(d, account.userId);
     const next: TicketNext = row?.confirmedAt ? 'totp' : 'enroll';
-    return respond(AdminLoginResponseSchema, { ticket: await signTicket(key, account.userId, next, ticketVer(row), now), next });
+    return respond(AdminLoginResponseSchema, { ticket: await signTicket(key, account.userId, next, ticketVer(row, account.passwordChangedAt), now), next });
   });
 
   // ---------- POST /admin/v1/auth/totp/enroll ----------
@@ -195,7 +201,7 @@ export const adminAuthRoutes: FastifyPluginAsync<AdminRouteDeps> = async (server
       return reply.status(403).send({ error: AdminErrorCode.forbidden });
     }
     await refund(d, gate.keys);
-    const account = await passwordAccountOf(d, t.userId);
+    const account = await adminAccountById(d, t.userId);
     const fresh = await enrollTotp(d, crypto, t.userId, account?.username ?? 'admin');
     if (!fresh) return reply.status(403).send({ error: AdminErrorCode.forbidden });
     return respond(AdminEnrollResponseSchema, fresh);
@@ -203,12 +209,12 @@ export const adminAuthRoutes: FastifyPluginAsync<AdminRouteDeps> = async (server
 
   /** Bước mã 6 số dùng chung bộ đếm cho confirm và totp */
   async function totpGate(d: Db, req: FastifyRequest, userId: string, now: Date): Promise<{ keys: string[]; blocked: boolean }> {
-    const keys = [ck.totpIp(req.ip), ck.totpUser(userId)];
+    const keys = [ck.totpIp(ipRateLimitKey(req)), ck.totpUser(userId)];
     const g = await attempt(d, keys, now);
     if (g.justBlocked) {
       const m = meta(req);
       alerts.track(
-        () => withAdminAudit(d, { actorUserId: userId, actorKind: 'user', action: 'auth.failed', targetType: 'user', targetId: userId, meta: { stage: 'totp', reason: 'rate_limited' }, ...m }, async () => undefined),
+        () => withAdminAudit(d, { actorUserId: userId, actorKind: 'user', action: 'auth.failed', targetType: 'admin_account', targetId: userId, meta: { stage: 'totp', reason: 'rate_limited' }, ...m }, async () => undefined),
         'audit:auth.failed'
       );
       alerts.notify('totp_failures', userId);
@@ -220,7 +226,7 @@ export const adminAuthRoutes: FastifyPluginAsync<AdminRouteDeps> = async (server
   function failedTotp(d: Db, req: FastifyRequest, userId: string): void {
     const m = meta(req);
     alerts.track(
-      () => withAdminAudit(d, { actorUserId: userId, actorKind: 'user', action: 'auth.failed', targetType: 'user', targetId: userId, meta: { stage: 'totp' }, ...m }, async () => undefined),
+      () => withAdminAudit(d, { actorUserId: userId, actorKind: 'user', action: 'auth.failed', targetType: 'admin_account', targetId: userId, meta: { stage: 'totp' }, ...m }, async () => undefined),
       'audit:auth.failed'
     );
     audit.noteAuthFailure(AuditLog.context(req), 'invalid_credentials');
@@ -243,13 +249,13 @@ export const adminAuthRoutes: FastifyPluginAsync<AdminRouteDeps> = async (server
     try {
       done = await withAdminAudit(
         d,
-        { actorUserId: t.userId, actorKind: 'user', action: 'auth.totp_enrolled', targetType: 'user', targetId: t.userId, meta: {}, ...m },
+        { actorUserId: t.userId, actorKind: 'user', action: 'auth.totp_enrolled', targetType: 'admin_account', targetId: t.userId, meta: {}, ...m },
         async (tx) => {
           const codes = await confirmTotp(tx, crypto, t.userId, body.code, now);
           if (!codes) throw new Rejected();
           if (!(await consumeInvite(tx, t.userId, now))) throw new InviteGone();
           const s = await createSession(tx, t.userId, now, m);
-          await insertAdminAudit(tx, { actorUserId: t.userId, actorKind: 'user', action: 'auth.login', targetType: 'user', targetId: t.userId, meta: { method: 'enroll' }, ...m });
+          await insertAdminAudit(tx, { actorUserId: t.userId, actorKind: 'user', action: 'auth.login', targetType: 'admin_account', targetId: t.userId, meta: { method: 'enroll' }, ...m });
           return { codes, ...s };
         }
       );
@@ -280,7 +286,7 @@ export const adminAuthRoutes: FastifyPluginAsync<AdminRouteDeps> = async (server
     try {
       done = await withAdminAudit(
         d,
-        { actorUserId: t.userId, actorKind: 'user', action: 'auth.login', targetType: 'user', targetId: t.userId, meta: { method: body.backupCode ? 'backup_code' : 'totp' }, ...m },
+        { actorUserId: t.userId, actorKind: 'user', action: 'auth.login', targetType: 'admin_account', targetId: t.userId, meta: { method: body.backupCode ? 'backup_code' : 'totp' }, ...m },
         async (tx) => {
           const accepted = body.backupCode
             ? await consumeBackupCode(tx, crypto, t.userId, body.backupCode)
@@ -317,7 +323,7 @@ export const adminAuthRoutes: FastifyPluginAsync<AdminRouteDeps> = async (server
       // Token đã xoay bị dùng lại quá ân hạn: phiên đã bị thu hồi trong rotateSession; ghi nhật ký (nền)
       const m = meta(req);
       alerts.track(
-        () => withAdminAudit(d, { actorUserId: s.userId, actorKind: 'user', action: 'auth.failed', targetType: 'user', targetId: s.userId, meta: { stage: 'refresh', reason: 'refresh_reuse' }, ...m }, async () => undefined),
+        () => withAdminAudit(d, { actorUserId: s.userId, actorKind: 'user', action: 'auth.failed', targetType: 'admin_account', targetId: s.userId, meta: { stage: 'refresh', reason: 'refresh_reuse' }, ...m }, async () => undefined),
         'audit:auth.failed'
       );
       return expired();

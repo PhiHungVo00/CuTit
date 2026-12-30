@@ -12,7 +12,7 @@ import { bearer, enrollFully, grant, makeAdminApp, registerUser } from './admin-
 import { member } from './social-helpers.mjs';
 
 const group = randomUUID();
-const env = { PRIVATE_EVENT_SHARING_ENABLED: "true", CHAT_ENABLED: 'true', PRIVATE_EVENTS_ENABLED: 'true', PRIVATE_EVENTS_GROUP_ID: group };
+const env = { PRIVATE_EVENT_SHARING_ENABLED: "true", CHAT_ENABLED: 'true', PRIVATE_EVENTS_ENABLED: 'true' };
 const words = (name) => Array.from({ length: 7 }, (_, i) => ({ vi: name + i, en: 'word' + i, reviewed: true }));
 const release = (version) => ({ version, snapshot: { words: words('v' + version) }, manifest: {} });
 const admin = '/admin/v1/private-events', learner = '/v1/private-events';
@@ -31,11 +31,11 @@ before(async () => {
   env.BLOB_DIR = await mkdtemp(joinPath(tmpdir(), 'event-chibi-'));
   ctx = await makeAdminApp(env, { dbp: testDbProvider() });
   db = await ctx.db();
+  // Nhân sự là tài khoản quản trị riêng (spec 2026-12-21), không phải người học
   const staff = async (name, role) => {
-    const u = await registerUser(ctx, name);
-    await grant(ctx, name, role);
+    const { userId } = await grant(ctx, name, role);
     const auth = await enrollFully(ctx, name);
-    return { ...u, headers: bearer(auth.accessToken) };
+    return { userId, headers: bearer(auth.accessToken) };
   };
   editor = await staff('ed.demo', 'editor');
   reviewer = await staff('rev.demo', 'reviewer');
@@ -131,16 +131,12 @@ test('rút V1 xóa quyền; thay đổi vai trò, chặn, tên không phục h�
   const named = async (name) => db.update(schema.socialProfiles).set({ displayName: name })
     .where(eq(schema.socialProfiles.userId, actor));
   for (const [deny, restore] of [
-    [() => db.insert(schema.staffRoles).values({ userId: actor, role: 'support' }),
-      () => db.delete(schema.staffRoles).where(eq(schema.staffRoles.userId, actor))],
     [() => db.insert(schema.userBlocks).values({ blockerId: actor, blockedId: bob.userId }),
       () => db.delete(schema.userBlocks).where(eq(schema.userBlocks.blockerId, actor))],
     [() => db.insert(schema.userBlocks).values({ blockerId: bob.userId, blockedId: actor }),
       () => db.delete(schema.userBlocks).where(eq(schema.userBlocks.blockedId, actor))],
     [() => db.insert(schema.chatRestrictions).values({ userId: actor, reason: 'Test' }),
-      () => db.update(schema.chatRestrictions).set({ liftedAt: ctx.clock() }).where(eq(schema.chatRestrictions.userId, actor))],
-    [() => db.insert(schema.privateEventPreviews).values({ eventId: id, userId: actor }),
-      () => db.delete(schema.privateEventPreviews).where(eq(schema.privateEventPreviews.userId, actor))]
+      () => db.update(schema.chatRestrictions).set({ liftedAt: ctx.clock() }).where(eq(schema.chatRestrictions.userId, actor))]
   ]) {
     const prior = await show(id);
     await deny(); assert.equal(await visible(), undefined);

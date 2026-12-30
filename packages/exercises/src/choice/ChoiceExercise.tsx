@@ -3,7 +3,7 @@ import { requestIntroPicture, playText } from '../audio/coursePlayer';
 import { SlowButton } from '../audio/SlowButton';
 import { ExplainButton } from '../explain/ExplainButton';
 import { Icon, scrollExerciseFeedback } from '@vietlearning/ui';
-import { answerFeedback, FeedbackMascot } from '../feedback';
+import { answerFeedback, AudioUnavailable, FeedbackMascot } from '../feedback';
 import { useT } from '../i18n';
 import { MediaImage, useMediaUrl } from '../media/MediaImage';
 import type { ExerciseItem, ExerciseResult } from '../types';
@@ -18,7 +18,7 @@ export const say = (text: string) => playText(text);
  * Phản hồi ngay sau khi chọn (đúng/sai + giải thích), bấm Tiếp mới trả kết quả.
  * Dạng nghe có nút “Không nghe được lúc này” (máy không có giọng Việt, đang ở nơi công cộng): bỏ qua, không tính sai.
  */
-export function ChoiceExercise({ item, retryAtEnd, onDone, onSkip, headingId }: { item: ChoiceItem; retryAtEnd?: boolean; onDone(r: ExerciseResult): void; onSkip?(): void; headingId?: string }) {
+export function ChoiceExercise({ item, retryAtEnd, onDone, onSkip, headingId, onListenFallback }: { item: ChoiceItem; retryAtEnd?: boolean; onDone(r: ExerciseResult): void; onSkip?(): void; headingId?: string; onListenFallback?(on: boolean): void }) {
   const t = useT();
   const [chosen, setChosen] = useState<string | null>(null);
   const [failedImage, setFailedImage] = useState<string>();
@@ -35,6 +35,13 @@ export function ChoiceExercise({ item, retryAtEnd, onDone, onSkip, headingId }: 
   const prompt = intro ? t(image ? 'pickImagePrompt' : 'listenPickPrompt') : item.prompt;
 
   useEffect(() => () => pictureAudio.current?.abort(), [image, chosen]);
+
+  // Câu tranh thiếu ảnh thì thành câu nghe: báo ra ngoài để tắt Bài nghe / “không nghe được” áp dụng như câu nghe.
+  // Người học tự bấm nghe khi vẫn có ảnh thì không tính.
+  useEffect(() => {
+    if (item.variant === 'pickImage') onListenFallback?.(!image && !startedListening);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [image, startedListening, item.variant]);
 
   useEffect(() => {
     if (item.variant === 'listen' && item.speak) void say(item.speak);
@@ -64,12 +71,12 @@ export function ChoiceExercise({ item, retryAtEnd, onDone, onSkip, headingId }: 
           <button type="button" onClick={() => {
             if (!image) return void playText(sound, item.voice);
             pictureAudio.current?.abort();
-            pictureAudio.current = requestIntroPicture(sound, setUnavailable);
+            pictureAudio.current = requestIntroPicture(sound, setUnavailable, item.voice);
           }} className="inline-flex min-h-12 items-center gap-2 rounded-xl border border-line bg-surface-2 px-4 font-bold text-ink">
             <Icon name="loa" size={20} />
             {t(image ? 'hearPicture' : intro ? 'teachListen' : 'replay')}
           </button>
-          {image && unavailable && <span role="status" className="text-sm text-ink-soft">{t('noPictureAudio')}</span>}
+          {image && unavailable && <AudioUnavailable />}
           {!image && <SlowButton text={sound} dialect={item.voice} />}
           {listen && onSkip && chosen === null && (
             <button type="button" onClick={onSkip} className="min-h-12 rounded-xl border border-line bg-surface px-4 text-sm font-bold text-ink-soft">

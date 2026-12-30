@@ -4,6 +4,7 @@ import { eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { loadConfig } from '../config.js';
 import { createDbProvider, schema, type Db } from '../db/client.js';
+import { redactDbErrorText } from '../lib/dbErrorRedact.js';
 import { withAdminAudit } from '../services/admin/audit.js';
 import { liftRestrictions, restrictUser } from '../services/chat/restrictions.js';
 
@@ -26,7 +27,7 @@ export interface ChatRestrictCliResult {
 }
 
 const Args = z.object({
-  userId: z.string().uuid(),
+  userId: z.guid(),
   reason: z.string().trim().min(1).max(500).optional(),
   days: z.coerce.number().int().min(1).max(3650).optional()
 });
@@ -78,6 +79,9 @@ async function main(): Promise<void> {
     const r = await runChatRestrictCli(process.argv.slice(2), { db: await provider.get() });
     console.log(r.message);
     process.exitCode = r.code;
+  } catch (err) {
+    console.error('Lỗi:', redactDbErrorText(err));
+    process.exitCode = 1;
   } finally {
     await provider.close();
   }

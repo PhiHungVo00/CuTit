@@ -26,6 +26,15 @@ describe('ForcedUpdate', () => {
     expect(withErr).toContain('Không mở được cửa hàng');
     expect(withErr).toContain('role="alert"');
   });
+  it('applying trên web: hiện webApplying, progress không xác định, nút chính disabled', () => {
+    const applying = renderToStaticMarkup(<ForcedUpdate onUpdate={() => undefined} applying />);
+    expect(applying).toContain('Đang tải bản mới…');
+    expect(applying).toContain('role="progressbar"');
+    expect(applying).toContain('aria-label="Đang tải bản mới…"');
+    expect(applying).not.toContain('<progress');
+    expect(applying).not.toContain('aria-valuenow');
+    expect(applying).toContain('disabled');
+  });
 });
 
 describe('UpdatePrompt', () => {
@@ -59,6 +68,29 @@ describe('UpdatePrompt', () => {
     const html = renderToStaticMarkup(<UpdatePrompt kind="webReload" onPrimary={() => undefined} onLater={() => undefined} />);
     expect(html).toContain('Có bản mới — tải lại?');
     expect(html).toContain('>Tải lại<');
+  });
+  it('lỗi webNotReady: có nút thử lại Cập nhật và Để sau; lỗi khác không có nút chính', () => {
+    const html = renderToStaticMarkup(<UpdatePrompt kind="error" errorKey="webNotReady" onPrimary={() => undefined} onLater={() => undefined} />);
+    expect(html).toContain('Chưa tải được bản mới');
+    expect(html).toContain('>Cập nhật<');
+    expect(html).toContain('Để sau');
+    expect((html.match(/<button/g) ?? []).length).toBe(2);
+    const other = renderToStaticMarkup(<UpdatePrompt kind="error" errorKey="openStoreFailed" onPrimary={() => undefined} onLater={() => undefined} />);
+    expect(other).toContain('Không mở được cửa hàng');
+    expect(other).toContain('Để sau');
+    expect((other.match(/<button/g) ?? []).length).toBe(1);
+    expect(other).not.toContain('>Cập nhật<');
+  });
+  it('đang tải bản web (applying): tiêu đề, mô tả, progress không xác định, chỉ nút Để sau', () => {
+    const html = renderToStaticMarkup(<UpdatePrompt kind="applying" />);
+    expect(html).toContain('Đang tải bản mới…');
+    expect(html).toContain('Xong sẽ tự mở lại. Tiến độ được giữ nguyên.');
+    expect(html).toContain('role="progressbar"');
+    expect(html).toContain('aria-label="Đang tải bản mới…"');
+    expect(html).not.toContain('<progress');
+    expect(html).not.toContain('aria-valuenow');
+    expect((html.match(/<button/g) ?? []).length).toBe(1);
+    expect(html).toContain('Để sau');
   });
   it('dải forcedOffline', () => {
     expect(renderToStaticMarkup(<ForcedOfflineBanner />)).toContain('Cần cập nhật khi có mạng · Bài đã tải vẫn học được');
@@ -106,5 +138,7 @@ describe('updateI18n', () => {
     expect(updateMessages.t('softTitle')).toBe('Có bản mới');
     expect(updateMessages.t('apkReadyTitle', { version: '2.0.0' })).toContain('2.0.0');
     expect(updateMessages.t('webReloadAction')).toBe('Tải lại');
+    expect(updateMessages.t('webApplying')).toBe('Đang tải bản mới…');
+    expect(updateMessages.t('webNotReady')).toContain('Chưa tải được bản mới');
   });
 });

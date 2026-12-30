@@ -3,7 +3,7 @@ Máy chủ TTS + STT chạy trên máy (D9) — CHỈ dùng lúc soạn nội du
 Không chạy trong app hay ở Gateway production (Nguyên tắc 1 áp dụng cho lúc chạy; đây là công cụ soạn nội dung).
 
 API kiểu OpenAI để Gateway gọi qua adapter chung (Nguyên tắc 4, không gọi tên hãng):
-  POST /v1/audio/speech          {"model", "input", "voice", "response_format": "wav"} -> WAV 24 kHz mono PCM16
+  POST /v1/audio/speech          {"model", "input", "voice", "response_format": "wav", "seed"?: int} -> WAV 24 kHz mono PCM16
   POST /v1/audio/transcriptions  multipart: file, language=vi                          -> {"text": "..."}
   GET  /health
 
@@ -17,6 +17,7 @@ Chạy:
 import argparse
 import io
 import os
+import random
 import tempfile
 import threading
 
@@ -58,6 +59,7 @@ class SpeechRequest(BaseModel):
     input: str = Field(min_length=1, max_length=500)
     voice: str = Field(min_length=1, max_length=60)
     response_format: str = 'wav'
+    seed: int | None = Field(default=None, ge=0, le=2**32 - 1)
 
 
 @app.get('/health')
@@ -74,6 +76,14 @@ def speech(req: SpeechRequest):
         known = {vid for _, vid in engine.list_preset_voices()}
         if req.voice not in known:
             raise HTTPException(400, f'giọng không có: {req.voice}')
+        if req.seed is not None:
+            random.seed(req.seed)
+            np.random.seed(req.seed)
+            try:
+                import torch
+                torch.manual_seed(req.seed)
+            except Exception:
+                pass
         audio = engine.infer(req.input, voice=req.voice, temperature=TEMPERATURE)
         rate = engine.sample_rate
     audio = np.asarray(audio, dtype=np.float32).reshape(-1)

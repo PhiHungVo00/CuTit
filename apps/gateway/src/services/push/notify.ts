@@ -30,6 +30,9 @@ export interface PushNotifierDeps {
   db: DbProvider;
   bus: RealtimeBus;
   provider: PushProvider | null;
+  enabled?: () => Promise<boolean>;
+  messageEnabled?: () => Promise<boolean>;
+  callEnabled?: () => Promise<boolean>;
   eligibility: ChatEligibilityFn;
   log: PushLog;
   now?: () => Date;
@@ -105,13 +108,17 @@ export function startPushNotifier(deps: PushNotifierDeps): PushNotifier {
       todo = todo.filter((t) => current.has(t));
       if (!todo.length || stopped) return;
       if (call && (!(await call.stillRinging()) || call.foreground() || stopped)) return;
+      if (deps.enabled && !(await deps.enabled())) return;
+      // call_end chỉ thu chuông đã gửi. Vẫn thu nếu công tắc chuông riêng vừa tắt.
+      const enabled = msg.data.type === 'msg' ? deps.messageEnabled : msg.data.type === 'call' ? deps.callEnabled : undefined;
+      if (enabled && !(await enabled())) return;
       call?.onSend();
       let retry: string[] = [];
       try {
         const r = await provider.send(todo, msg, current);
         if (r.invalid.length) await disableTokens(await db.get(), r.invalid, now());
         retry = r.retry ?? [];
-        if (r.config) log.warn({ rejected: r.config }, 'push rejected by provider: kiểm project_id/nội dung (token KHÔNG bị vô hiệu)');
+        if (r.config) log.warn({ rejected: r.config, report: true }, 'push rejected by provider: kiểm project_id/nội dung (token KHÔNG bị vô hiệu)');
       } catch (err) {
         log.warn({ reason: sanitize(err), attempt }, 'push send failed');
         if (err instanceof Error && err.name === 'PushError' && !(err as { retryable?: boolean }).retryable) return; // lỗi vĩnh viễn: không giữ chỗ thử lại

@@ -34,7 +34,7 @@ import { REFRESH_TTL_MS, sha256 } from './tokens.js';
  *  - friendships: đổi khách thành đích, sắp lại user_a < user_b, bỏ cặp tự kết bạn, trùng cặp giữ dòng cũ hơn
  *  - feedback_reports (dự án 5a): đổi user_id sang đích ở CẢ HAI chiến lược (góp ý không phải tiến độ học; người dùng vẫn muốn theo dõi) —
  *    tệp/lời nhắn đi theo qua feedback_id, không cần chép
- *  - staff_roles/staff_totp/staff_invites/admin_sessions: cascade (khách không có vai trò) · feedback_events.actor_user_id: set_null
+ *  - khu quản trị (staff_*, admin_sessions, cột "người làm" của nội dung/báo cáo/sự kiện) trỏ tới admin_accounts riêng: merge không đụng
  *  - audit_events: không sửa (FK SET NULL khi xóa khách) · refresh_tokens/auth_challenges/identities/password_credentials: cascade
  *
  * Tham khảo ý (không chép mã): Better Auth (MIT) plugin anonymous — móc `onLinkAccount({anonymousUser, newUser})` để ứng dụng tự
@@ -78,11 +78,6 @@ export const USER_TABLE_RULES = {
   auth_challenges: 'cascade',
   audit_events: 'set_null',
   feedback_reports: 'move',
-  feedback_events: 'set_null',
-  staff_roles: 'cascade',
-  staff_totp: 'cascade',
-  staff_invites: 'cascade',
-  admin_sessions: 'cascade',
   // Dự án 4 (bạn bè/chat/gọi): khách KHÔNG dùng chat (chatEligibility loại khách) nên không có dòng nào cần chuyển;
   // `users.is_adult` của khách cũng KHÔNG ghi đè tài khoản đích (merge không đụng bảng users ngoài cờ khách).
   friend_requests: 'cascade',
@@ -96,16 +91,9 @@ export const USER_TABLE_RULES = {
   chat_attachments: 'set_null',
   chat_reports: 'set_null',
   calls: 'set_null',
-  // Khách không thể dự thi hay xem đáp án. Không chuyển đồng ý, điểm, dấu xem
-  // hoặc tư cách người soạn sang tài khoản đích dù còn dữ liệu thử cũ.
-  private_events: 'set_null',
-  private_event_entries: 'cascade',
-  private_event_previews: 'cascade',
-  // Quản trị soạn bài: chỉ nhân sự ghi; khách không có dòng nào. FK tự ẩn danh khi xóa tài khoản.
-  content_entries: 'set_null',
-  content_releases: 'set_null',
-  content_audio: 'set_null',
-  content_jobs: 'set_null'
+  // Khách không thể dự thi. Không chuyển đồng ý hay điểm sang tài khoản đích dù còn dữ liệu thử cũ.
+  // (private_events.created_by, private_event_previews, content_* trỏ tới admin_accounts từ 21/12/2026.)
+  private_event_entries: 'cascade'
 } as const;
 export const HANDLED_USER_TABLES = Object.keys(USER_TABLE_RULES);
 

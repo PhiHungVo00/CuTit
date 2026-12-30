@@ -6,33 +6,44 @@
 import {
   getAllSentences,
   getCourseWords,
-  DIALECT_DICTIONARY,
-  HONORIFIC_PAIRS_20,
+  getDialectEntries,
+  getHonorificPairs,
+  lessonDialectEntry,
+  lessonHonorificPair,
   PitchReferenceFlyweight,
+  findLetter,
   findMedia,
   findSentence,
   findSituation,
   findStory,
   findSyllable,
   findTeachContent,
+  getCourse,
+  getSyllables,
   introChoicePools,
   introPieceIds,
+  introSpellingTwins,
+  introToneSiblings,
+  isIntroUnit,
+  rimeText,
   situationAnswer,
   findWord,
   localizeText,
   sentenceText,
   type ExerciseRef,
   type Syllable,
+  type TraceGlyph,
   type TeachTarget,
-  type ToneId
+  type ToneId,
 } from '@vietlearning/content';
 import { learnerStore } from '@vietlearning/state';
 import { meaningFor, t } from './i18n';
-import type { ExerciseItem } from './types';
+import type { ExerciseItem, ExerciseResult } from './types';
 
 const lang = () => learnerStore.getState().preferences.uiLanguage;
 /** Chế độ miền (GĐ2): đổi từ vựng hiển thị/đọc theo miền đã chọn (A7). refKey KHÔNG đổi (thẻ ôn, lỗi gần đây dùng chung) */
 const loc = (text: string) => localizeText(text, learnerStore.getState().preferences.dialect);
+const learnerDialect = () => learnerStore.getState().preferences.dialect;
 
 export function rng(seed: number): () => number {
   let s = Math.abs(Math.floor(seed)) % 2147483646 || 1;
@@ -51,16 +62,66 @@ function shuffle<T>(arr: readonly T[], r: () => number): T[] {
 const norm = (s: string) => s.normalize('NFC').trim().toLocaleLowerCase('vi');
 
 /** Đáp án + (n-1) nhiễu khác đáp án, không trùng nhau (so khớp NFC, không phân biệt hoa thường) */
-function options(answer: string, pool: readonly string[], n: number, r: () => number, prioritizedPools: readonly string[][] = []): string[] {
-  const seen = new Set([norm(answer)]);
+function options(answer: string, pool: readonly string[], n: number, r: () => number, prioritizedPools: readonly string[][] = [], optionKey = norm): string[] {
+  const seen = new Set([optionKey(answer)]);
   const distractors: string[] = [];
   for (const p of [...prioritizedPools.flatMap((group) => shuffle(group, r)), ...shuffle(pool, r)]) {
     if (distractors.length >= n - 1) break;
-    if (seen.has(norm(p))) continue;
-    seen.add(norm(p));
+    const key = optionKey(p);
+    if (seen.has(key)) continue;
+    seen.add(key);
     distractors.push(p);
   }
   return shuffle([answer, ...distractors], r);
+}
+
+type Dialect = ReturnType<typeof learnerDialect>;
+
+// Tránh phương án đồng âm theo giọng của miền người học.
+const soundGroups = [
+  ['i', 'y'], ['c', 'k', 'q'], ['g', 'gh'], ['ng', 'ngh'],
+  ['d', 'gi', 'r'], ['s', 'x'], ['ch', 'tr'],
+];
+const soundOf = (glyph: string, dialect: Dialect) =>
+  dialect !== 'north' && glyph === 'v' ? 'd' : soundGroups.find((group) => group.includes(glyph))?.[0] ?? glyph;
+
+const commonRimes: Record<string, string> = { yêu: 'iêu', yên: 'iên' };
+const northRimes: Record<string, string> = { ưu: 'iu', ươu: 'iêu' };
+const centralSouthRimes: Record<string, string> = {
+  inh: 'in', ênh: 'ên', ich: 'it', êch: 'êt',
+  iêm: 'im', iêp: 'ip', iêu: 'iu', uôi: 'ui', ươi: 'ưi', uôm: 'um', ươm: 'ưm',
+};
+const rimeSound = (rime: string, dialect: Dialect) => {
+  const normalized = norm(rime);
+  const common = commonRimes[normalized] ?? normalized;
+  if (dialect === 'north') return soundOf(northRimes[common] ?? common, dialect);
+  const adjusted = common.replace(/ng$/, 'n').replace(/c$/, 't');
+  return soundOf(centralSouthRimes[adjusted] ?? adjusted, dialect);
+};
+
+const syllablesByText = new WeakMap<readonly Syllable[], Map<string, Syllable>>();
+
+function introSoundKey(kind: TeachTarget['kind'], dialect: Dialect = learnerDialect()): (text: string) => string {
+  if (kind === 'letter') return (text) => soundOf(norm(text), dialect);
+  if (kind === 'rime') return (text) => rimeSound(text, dialect);
+  if (kind !== 'syllable') return norm;
+  const source = getSyllables();
+  let syllables = syllablesByText.get(source);
+  if (!syllables) {
+    syllables = new Map(source.map((entry) => [norm(entry.text), entry]));
+    syllablesByText.set(source, syllables);
+  }
+  return (text) => {
+    const normalized = norm(text);
+    const syllable = syllables.get(normalized);
+    if (!syllable) return normalized;
+    const { onset, rime, tone } = syllable;
+    return [
+      onset && soundOf(findLetter(onset)?.glyph ?? onset, dialect),
+      rimeSound(rimeText(rime) ?? rime, dialect),
+      dialect !== 'north' && tone === 'nga' ? 'hoi' : tone,
+    ].join(':');
+  };
 }
 
 const numericId = (id: string) => Number(id.slice(1));
@@ -103,20 +164,52 @@ function teachItem(target: TeachTarget, key: string): Extract<ExerciseItem, { ki
     meaning: content.meaning,
     note: lang() === 'en' ? content.noteEn : content.note,
     image: content.image,
-    ...(word ? {} : { voice: 'north' }),
+    ...(word ? {} : { voice: learnerDialect() }),
   };
+}
+
+function* introFallback(kind: TeachTarget['kind']): Iterable<string> {
+  // Thứ tự bài học giữ mục đã học trước mục học sau gần nhất.
+  for (const unit of getCourse().units) {
+    if (!isIntroUnit(unit)) continue;
+    for (const lesson of unit.lessons) {
+      for (const ref of lesson.exercises) {
+        if (!('target' in ref) || ref.target.kind !== kind) continue;
+        const content = findTeachContent(ref.target);
+        if (content) yield kind === 'word' ? loc(content.text) : content.text;
+      }
+    }
+  }
 }
 
 function introChoice(ref: Extract<ExerciseRef, { type: 'pickImage' | 'listenPick' }>, key: string, choices: number, r: () => number): ExerciseItem {
   const { kind, id } = ref.target;
   const card = teachItem(ref.target, key);
-  const image = ref.type === 'pickImage' && card.image && findMedia(card.image) ? card.image : undefined;
+  const asset = ref.type === 'pickImage' && card.image ? findMedia(card.image) : undefined;
+  const image = asset?.id;
   const pools = kind === 'word' ? [nearWords(id).map((word) => loc(word.vi))] : introChoicePools({ kind, id });
-  const pool = pools.pop() ?? [];
-  // Không bắt phân biệt i/y đồng âm khi nghe chữ riêng lẻ. Không đổi thẻ dạy hay đề nhìn tranh.
-  const choicesByEar = !image && kind === 'letter' && /^[iy]$/i.test(card.text)
-    ? pool.filter((glyph) => !/^[iy]$/i.test(glyph))
-    : pool;
+  if (ref.type === 'listenPick' && kind === 'syllable') pools.unshift(introToneSiblings(id));
+  const soundKey = introSoundKey(kind);
+  const answerSound = soundKey(card.text);
+  // Câu tranh cũng tránh nhiễu đồng âm với đáp án khi người học chuyển sang nghe.
+  const eligiblePools = image && kind === 'syllable'
+    ? pools.map((group) => group.filter((text) => soundKey(text) !== answerSound))
+    : pools;
+  const pool = eligiblePools.pop() ?? [];
+  const optionKey = asset?.file ? norm : soundKey;
+  let selected = options(card.text, pool, choices, r, eligiblePools, optionKey);
+  const minimum = Math.min(3, choices);
+  if (selected.length < minimum) {
+    const seen = new Set(selected.map(optionKey));
+    for (const text of introFallback(kind)) {
+      const candidate = optionKey(text);
+      if (seen.has(candidate) || soundKey(text) === answerSound) continue;
+      seen.add(candidate);
+      selected.push(text);
+      if (selected.length === minimum) break;
+    }
+    selected = shuffle(selected, r);
+  }
   return {
     kind: 'choice',
     key,
@@ -125,20 +218,32 @@ function introChoice(ref: Extract<ExerciseRef, { type: 'pickImage' | 'listenPick
     speak: card.sound,
     voice: card.voice,
     image,
-    options: options(card.text, choicesByEar, choices, r, pools),
+    options: selected,
     answer: card.text,
     explanation: card.meaning ?? card.note ?? '',
   };
 }
 
 function assemblePieces(syllable: Syllable, r: () => number): Extract<ExerciseItem, { kind: 'assemble' }>['pieces'] {
-  const choose = <T,>(answer: T, pool: T[]) => shuffle([answer, ...shuffle(pool.filter((piece) => piece !== answer), r).slice(0, 2)], r);
+  const choose = <T,>(answer: T, pool: T[], preferred: T[] = []) => {
+    const distractors = shuffle(pool.filter((piece) => piece !== answer), r);
+    const first = distractors.findIndex((piece) => preferred.includes(piece));
+    if (first >= 2) distractors.unshift(...distractors.splice(first, 1));
+    return shuffle([answer, ...distractors.slice(0, 2)], r);
+  };
   const { onsets, rimes } = introPieceIds(syllable);
+  const onset = syllable.onset ?? '';
   const tones = PitchReferenceFlyweight.all().map(({ id }) => id);
+  // Người học chỉ nghe: bỏ mảnh mà giọng miền này đọc giống đáp án. c/k/q, g/gh, ng/ngh giữ lại vì vần quyết định cách viết.
+  const dialect = learnerDialect();
+  const twins = introSpellingTwins(onset);
+  const onsetSound = (id: string) => soundOf(findLetter(id)?.glyph ?? id, dialect);
+  const rimeSoundOf = (id: string) => rimeSound(rimeText(id) ?? id, dialect);
+  const toneSound = (id: string) => (dialect !== 'north' && id === 'nga' ? 'hoi' : id);
   return {
-    onsets: choose(syllable.onset ?? '', onsets),
-    rimes: choose(syllable.rime, rimes),
-    tones: choose(syllable.tone, tones.slice(0, tones.indexOf(syllable.tone) + 1)),
+    onsets: choose(onset, onsets.filter((id) => twins.includes(id) || onsetSound(id) !== onsetSound(onset)), twins),
+    rimes: choose(syllable.rime, rimes.filter((id) => rimeSoundOf(id) !== rimeSoundOf(syllable.rime))),
+    tones: choose(syllable.tone, tones.filter((id) => toneSound(id) !== toneSound(syllable.tone))),
   };
 }
 
@@ -147,12 +252,12 @@ function assemblePieces(syllable: Syllable, r: () => number): Extract<ExerciseIt
  * một câu trả lời đúng: “tôi” (trung tính, lịch sự trong nhiều tình huống), cách xưng của các cặp khác có
  * cùng người nghe, và cặp “cháu”/“con” trong gia đình.
  */
-function pronounDistractors(answer: string, listener: string): string[] {
+function pronounDistractors(answer: string, listener: string, pairs = getHonorificPairs()): string[] {
   const listeners = new Set(listener.split('/').map(norm));
-  const sameListener = HONORIFIC_PAIRS_20.filter((x) => x.listener.split('/').some((l) => listeners.has(norm(l)))).map((x) => norm(x.speaker));
+  const sameListener = pairs.filter((x) => x.listener.split('/').some((l) => listeners.has(norm(l)))).map((x) => norm(x.speaker));
   const kin = ['cháu', 'con'].includes(norm(answer)) ? ['cháu', 'con'] : [];
   const banned = new Set([...sameListener, ...kin, 'tôi']);
-  return HONORIFIC_PAIRS_20.map((x) => x.speaker).filter((sp) => !banned.has(norm(sp)));
+  return pairs.map((x) => x.speaker).filter((sp) => !banned.has(norm(sp)));
 }
 
 /** Một bên của cặp xưng hô A6 hiển thị ngắn: “thầy/cô” => “thầy”, “quý vị / các cụ” => “quý vị” */
@@ -160,15 +265,15 @@ const firstTerm = (s: string) => s.split('/')[0].trim();
 const pairLabel = (speaker: string, listener: string) => `${firstTerm(speaker)} – ${firstTerm(listener)}`;
 
 /**
- * Nhiễu cho bài xưng hô ngữ cảnh: lấy từ 20 cặp A6 nhưng bỏ cặp có thể chấp nhận được, để không chấm sai câu đúng:
- * cùng cách xưng hoặc cùng cách gọi với đáp án, cặp xưng “tôi” (trung tính), “con” khi đáp án là “cháu” (nhiều nơi
- * cháu xưng con với ông bà), và cặp bạn bè còn lại (mình – bạn ↔ tớ – cậu).
+ * Nhiễu cho bài xưng hô ngữ cảnh: lấy từ các cặp xưng hô đã phát hành (mặc định 20 cặp A6) nhưng bỏ cặp có thể chấp nhận được,
+ * để không chấm sai câu đúng: cùng cách xưng hoặc cùng cách gọi với đáp án, cặp xưng “tôi” (trung tính), “con” khi đáp án
+ * là “cháu” (nhiều nơi cháu xưng con với ông bà), và cặp bạn bè còn lại (mình – bạn ↔ tớ – cậu).
  */
 function situationDistractors(speaker: string, listener: string): string[] {
   const peers = new Set(['mình – bạn', 'tớ – cậu']);
   const answer = pairLabel(speaker, listener);
   const out = new Set<string>();
-  for (const p of HONORIFIC_PAIRS_20) {
+  for (const p of getHonorificPairs()) {
     const sp = norm(firstTerm(p.speaker));
     const li = norm(firstTerm(p.listener));
     const label = pairLabel(p.speaker, p.listener);
@@ -208,6 +313,8 @@ export function refKey(ref: ExerciseRef): string {
       return `${ref.type}:${ref.target.kind}:${ref.target.id}`;
     case 'assemble':
       return `${ref.type}:${ref.syllable}`;
+    case 'trace':
+      return `${ref.type}:${ref.glyph}`;
   }
 }
 
@@ -246,6 +353,9 @@ export function parseRefKey(key: string): ExerciseRef | null {
         ? { type, target: { kind: a, id: b } } : null;
     case 'assemble':
       return b === undefined ? { type, syllable: a } : null;
+    case 'trace':
+      // nét lạ đã có TraceExercise lo, khỏi kéo danh sách nét vào bộ chạy bài
+      return b === undefined ? { type, glyph: a as TraceGlyph } : null;
     default:
       return null;
   }
@@ -268,6 +378,8 @@ export function buildItem(ref: ExerciseRef, seed: number, choices = 4): Exercise
   switch (ref.type) {
     case 'teach':
       return teachItem(ref.target, key);
+    case 'trace':
+      return { kind: 'trace', key, prompt: t('tracePrompt'), glyph: ref.glyph };
     case 'pickImage':
     case 'listenPick':
       return introChoice(ref, key, choices, r);
@@ -276,7 +388,7 @@ export function buildItem(ref: ExerciseRef, seed: number, choices = 4): Exercise
       const { onset, rime, tone, text, image } = syllable;
       return {
         kind: 'assemble', key, prompt: t('assemblePrompt'),
-        target: { onset, rime, tone }, pieces: assemblePieces(syllable, r), text, image, voice: 'north',
+        target: { onset, rime, tone }, pieces: assemblePieces(syllable, r), text, image, voice: learnerDialect(),
       };
     }
     case 'meaning': {
@@ -337,7 +449,8 @@ export function buildItem(ref: ExerciseRef, seed: number, choices = 4): Exercise
       return { kind: 'tone', key, prompt: t('qTone', { word: ref.word, tone: toneName(ref.tone) }), tone: ref.tone, word: ref.word };
     }
     case 'pronoun': {
-      const p = HONORIFIC_PAIRS_20.find((x) => x.id === ref.pair);
+      const pairs = getHonorificPairs();
+      const p = lessonHonorificPair(pairs, ref.pair);
       if (!p) throw new Error(`Không có cặp ${ref.pair}`);
       const en = lang() === 'en';
       return {
@@ -345,17 +458,18 @@ export function buildItem(ref: ExerciseRef, seed: number, choices = 4): Exercise
         key,
         variant: 'pronoun',
         prompt: t('qPronoun', { relation: en && p.relationNameEn ? p.relationNameEn : p.relationName, listener: p.listener }),
-        options: options(p.speaker, pronounDistractors(p.speaker, p.listener), choices, r),
+        options: options(p.speaker, pronounDistractors(p.speaker, p.listener, pairs), choices, r),
         answer: p.speaker,
         explanation: `${p.example} — ${en && p.explanationEn ? p.explanationEn : p.explanation}`
       };
     }
     case 'dialect': {
-      const e = DIALECT_DICTIONARY.find((x) => x.id === ref.entry);
+      const dictionary = getDialectEntries();
+      const e = lessonDialectEntry(dictionary, ref.entry, ref.region);
       if (!e || e[ref.region] === e.north) throw new Error(`Không có mục ${ref.entry}/${ref.region}`);
       const answer = e[ref.region];
       // Nhiễu: chỉ lấy từ không phải tên gọi khác của CÙNG vật ở bất kỳ miền nào
-      const pool = DIALECT_DICTIONARY.filter((x) => x.id !== e.id).flatMap((x) => [x[ref.region], x.north]);
+      const pool = dictionary.filter((x) => x.id !== e.id).flatMap((x) => [x[ref.region], x.north]);
       return {
         kind: 'choice',
         key,
@@ -406,4 +520,33 @@ export function buildItem(ref: ExerciseRef, seed: number, choices = 4): Exercise
       };
     }
   }
+}
+
+/** Gộp điểm lần đầu, số câu bỏ qua và số câu còn lại. Phiên đã lưu có thể dùng boolean cho truyện. */
+export function summarizeExercises({ firstTry, queue, skipped: skippedSlots, pos, pending }: {
+  firstTry: Record<number, boolean | NonNullable<ExerciseResult['storyScore']>>;
+  queue: readonly { key: string; ref: ExerciseRef; slot: number }[];
+  skipped: readonly number[];
+  pos: number;
+  pending: readonly number[];
+}) {
+  let total = 0;
+  let firstTryCorrect = 0;
+  const mistakes = new Set<string>();
+  for (const [slot, score] of Object.entries(firstTry)) {
+    const ordinary = typeof score === 'boolean';
+    const count = ordinary ? 1 : score.total;
+    const right = ordinary ? Number(score) : score.correct;
+    total += count;
+    firstTryCorrect += right;
+    if (right < count) mistakes.add(queue[Number(slot)]!.key);
+  }
+  // Bỏ qua hết thẻ tô thì bài chưa xong. Đã tô ít nhất một thẻ thì không tính các thẻ tô đã bỏ qua.
+  const traced = queue.some((entry, i) => i < pos && entry.ref.type === 'trace' && !skippedSlots.includes(entry.slot));
+  const skipped = traced ? skippedSlots.filter((slot) => queue[slot]?.ref.type !== 'trace').length : skippedSlots.length;
+  const pendingSpeak = pending.filter((slot) => {
+    const type = queue.find((entry) => entry.slot === slot)?.ref.type;
+    return type === 'speak' || type === 'tone';
+  }).length;
+  return { total, firstTryCorrect, accuracy: total ? firstTryCorrect / total : 0, mistakes: [...mistakes], skipped, pending: pending.length, pendingSpeak };
 }

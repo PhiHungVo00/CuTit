@@ -10,3 +10,4 @@ export * from './icons/paths.js';
 export * from './mascot/CuTit.js';
 export { scrollExerciseFeedback, scrollWithMotionPreference } from './scrollExerciseFeedback.js';
 export { AvatarCircle } from './components/AvatarCircle.js';
+export { MediaConsent } from './components/MediaConsent.js';

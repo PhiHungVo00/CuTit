@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useState } from 'react';
 import {
+  HONORIFIC_PAIRS_20,
   HonorificInterpreter,
   type FormalityLevel,
   type HonorificPairItem,
@@ -12,10 +13,9 @@ export interface HonorificPreset {
   age: AgeStep;
   ctx: ContextStep;
   partner: PartnerGender;
+  /** Cặp chuẩn trong Bảng 20 cặp khi thanh trượt không tả được người đối diện (vd. Bà: chỉ có cặp ông bà, thanh trượt ra Cụ) */
+  pairId?: string;
 }
-
-/** Một interpreter dùng chung (không có state), không cần tạo lại mỗi lần render. */
-const interpreter = new HonorificInterpreter();
 
 const FORMALITY: Record<ContextStep, FormalityLevel> = { 0: 'formal', 1: 'polite', 2: 'intimate' };
 
@@ -53,7 +53,8 @@ function ageStepFromPair(pair: HonorificPairItem): AgeStep {
 
 function contextStepFromPair(pair: HonorificPairItem): ContextStep {
   const t = pair.contextLevelText;
-  if (t.includes('đình') || t.includes('Trang trọng')) return 0;
+  // 'đình làng', không phải 'đình': "Thân mật gia đình" cũng chứa chữ 'đình' nhưng là thân mật
+  if (t.includes('đình làng') || t.startsWith('Trang trọng')) return 0;
   if (t.includes('Thân mật') || t.includes('Ruột thịt')) return 2;
   return 1;
 }
@@ -62,18 +63,19 @@ function contextStepFromPair(pair: HonorificPairItem): ContextStep {
  * Toàn bộ state + logic của bàn điều khiển xưng hô (Thuật toán A6), tách khỏi giao diện
  * để các component chỉ lo hiển thị và có thể test logic riêng.
  */
-export function useHonorificPlayground(initial?: HonorificPreset) {
+export function useHonorificPlayground(initial?: HonorificPreset, pairs: readonly HonorificPairItem[] = HONORIFIC_PAIRS_20) {
   const [ageStep, setAgeStepRaw] = useState<AgeStep>(initial?.age ?? 0);
   const [contextStep, setContextStepRaw] = useState<ContextStep>(initial?.ctx ?? 0);
   const [relation, setRelationRaw] = useState<RelationCategory>(initial?.relation ?? 'kin');
   const [userGender, setUserGenderRaw] = useState<Gender>('male');
   const [partnerGender, setPartnerGenderRaw] = useState<PartnerGender>(initial?.partner ?? 'male');
   const [isReversed, setIsReversedRaw] = useState(false);
-  const [explicitPair, setExplicitPair] = useState<HonorificPairItem | null>(null);
+  const [explicitId, setExplicitId] = useState(initial?.pairId ?? null);
+  const explicitPair = pairs.find((pair) => pair.id === explicitId) ?? null;
 
   // Mọi thay đổi thủ công trên bàn điều khiển đều bỏ cặp đã chọn từ Bảng 20 cặp
   const manual = useCallback(<T,>(setter: (v: T) => void) => (v: T) => {
-    setExplicitPair(null);
+    setExplicitId(null);
     setter(v);
   }, []);
 
@@ -85,7 +87,7 @@ export function useHonorificPlayground(initial?: HonorificPreset) {
       setUserGender: manual(setUserGenderRaw),
       setPartnerGender: manual(setPartnerGenderRaw),
       toggleReversed: () => {
-        setExplicitPair(null);
+        setExplicitId(null);
         setIsReversedRaw((r) => !r);
       }
     }),
@@ -103,22 +105,23 @@ export function useHonorificPlayground(initial?: HonorificPreset) {
         }
       : { speakerAge: user, listenerAge: partner, speakerGender: userGender, listenerGender: partnerGender };
 
-    return interpreter.interpret({
+    return new HonorificInterpreter(pairs).interpret({
       ...ctx,
       relation: explicitPair?.relation ?? relation,
       formality: FORMALITY[contextStep],
       pairId: explicitPair?.id
     });
-  }, [ageStep, contextStep, relation, userGender, partnerGender, isReversed, explicitPair]);
+  }, [ageStep, contextStep, relation, userGender, partnerGender, isReversed, explicitPair, pairs]);
 
   /** Áp dụng một cặp từ Bảng 20 cặp lên bàn điều khiển. */
-  const applyPair = useCallback((pair: HonorificPairItem) => {
-    setExplicitPair(pair);
+  const applyPair = useCallback((pair: HonorificPairItem, listenerGender?: PartnerGender) => {
+    setExplicitId(pair.id);
     // Thuật toán vẫn dùng đúng pair.relation (qua explicitPair); giao diện đánh dấu nhóm tương ứng
     setRelationRaw(toUiRelation(pair.relation));
     setAgeStepRaw(ageStepFromPair(pair));
     setContextStepRaw(contextStepFromPair(pair));
-    if (pair.listenerGender) setPartnerGenderRaw(pair.listenerGender);
+    const partner = listenerGender ?? pair.listenerGender;
+    if (partner) setPartnerGenderRaw(partner);
     if (pair.speakerGender) setUserGenderRaw(pair.speakerGender);
     setIsReversedRaw(false);
   }, []);

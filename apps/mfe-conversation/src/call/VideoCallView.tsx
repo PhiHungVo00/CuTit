@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { isFrontPreview, openPreview } from '@vietlearning/native';
-import { Button, Icon } from '@vietlearning/ui';
+import { CallIcon } from './CallIcon';
 import type { CameraOffReason } from './callMachine';
 import { useT } from './i18n';
 
 /**
- * Khung camera trước trong cuộc gọi video. Mở bằng `openPreview` (native, Task 2), tắt đèn camera khi rời màn.
+ * Hình camera phủ kín màn trong cuộc gọi video; nút tắt camera nằm ở thanh gọi (gỡ khung này là đóng camera). Mở bằng `openPreview` (native, Task 2), tắt đèn camera khi rời màn.
  * Lỗi mở camera (từ chối quyền, không có camera…) ⇒ `onCameraOff`, cuộc gọi chuyển sang gọi thường chứ không treo.
  * Không tự chụp: việc chụp khung hình theo lượt do useCall điều khiển qua phần tử video nhận từ `onVideo`.
  */
@@ -14,14 +14,14 @@ export function VideoCallView({ onVideo, onCameraOff }: { onVideo: (video: HTMLV
   const ref = useRef<HTMLVideoElement>(null);
   // Đổi camera trước/sau (lỗi #4 điện thoại thật). Đóng camera cũ rồi mới mở camera kia: nhiều máy không mở được hai cái cùng lúc
   // Yêu cầu mở và hướng thực có thể khác nhau: lúc mở lần đầu camera trước chỉ là ưu tiên.
-  const [request, setRequest] = useState<[front: boolean, exact: boolean] | null>([true, false]);
+  const [request, setRequest] = useState<[front: boolean, exact: boolean]>([true, false]);
   // Chỉ cho đổi hướng khi đúng yêu cầu hiện tại đã mở xong, kể cả lúc mở dự phòng.
-  const [ready, setReady] = useState<typeof request>(null);
+  const [ready, setReady] = useState<typeof request | null>(null);
   const [front, setFront] = useState(true);
 
   useEffect(() => {
     const video = ref.current;
-    if (!video || !request) return;
+    if (!video) return;
     const controller = new AbortController();
     setReady(null);
     let close: (() => void) | undefined;
@@ -50,21 +50,12 @@ export function VideoCallView({ onVideo, onCameraOff }: { onVideo: (video: HTMLV
 
   const flip = () => setRequest([!front, true]);
 
-  const turnOff = () => {
-    setRequest(null); // Đóng đúng luồng trong hàm dọn của hiệu ứng, kể cả khi camera chưa mở xong.
-    onCameraOff('user');
-  };
-
   return (
-    <div className="relative w-full overflow-hidden rounded-2xl border border-line-strong bg-surface-2">
-      <video ref={ref} aria-label={t('videoPreview')} className={front ? 'block aspect-[4/3] w-full -scale-x-100 object-cover' : 'block aspect-[4/3] w-full object-cover'} playsInline muted autoPlay />
-      <Button variant="secondary" aria-label={t('switchCamera')} disabled={!request || ready !== request} onClick={flip} style={{ position: 'absolute', right: 8, top: 8 }}>
-        <Icon name="doi-camera" size={20} />
-      </Button>
-      <Button variant="secondary" aria-label={t('cameraOff')} onClick={turnOff} style={{ position: 'absolute', right: 8, bottom: 8 }}>
-        <Icon name="camera" size={18} />
-        {t('cameraOff')}
-      </Button>
+    <div className="cl-cam">
+      <video ref={ref} aria-label={t('videoPreview')} className={front ? '-scale-x-100' : undefined} playsInline muted autoPlay />
+      <button type="button" className="cl-ib cl-flip" aria-label={t('switchCamera')} title={t('switchCamera')} disabled={ready !== request} onClick={flip}>
+        <CallIcon name="xoayCamera" />
+      </button>
     </div>
   );
 }

@@ -52,3 +52,21 @@ describe('sendTurn (SSE)', () => {
     expect(other.code).toBe('internal_error');
   });
 });
+
+describe('khai thẻ app hiểu', () => {
+  const done = 'data: {"type":"done","turnId":"7d444840-9dc0-11d1-b245-5ffdce74fad2","reply":"ok","completedTasks":[],"mock":true}\n\n';
+  const bodyOf = async (r: TurnRequest) => {
+    const fetchMock = vi.fn(async (_url: unknown, _init: { body: string }) => sseResponse([done]));
+    vi.stubGlobal('fetch', fetchMock);
+    await sendTurn(r, () => undefined, new AbortController().signal);
+    return JSON.parse(fetchMock.mock.calls[0][1].body);
+  };
+
+  it('interactive ⇒ supportedBlocks đủ 7 loại; không thì không gửi trường này', async () => {
+    const on = await bodyOf({ ...req, interactive: true });
+    expect(on.supportedBlocks).toHaveLength(7);
+    expect(on.supportedBlocks).toEqual(expect.arrayContaining(['quick_replies', 'quiz_choice']));
+    expect(on.interactive).toBeUndefined();
+    expect((await bodyOf({ ...req, interactive: false })).supportedBlocks).toBeUndefined();
+  });
+});
