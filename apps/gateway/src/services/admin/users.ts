@@ -4,6 +4,7 @@ import type { z } from 'zod';
 import { schema, type Db } from '../../db/client.js';
 import { encodeCursor } from '../../lib/cursor.js';
 import { respond } from '../../lib/validate.js';
+import { adminProfileNotices } from '../account/profileNotices.js';
 import { getActiveRestriction } from '../chat/restrictions.js';
 import type { Tx } from './audit.js';
 
@@ -152,7 +153,8 @@ export async function loadUserDetail(db: Db | Tx, id: string, now: Date): Promis
           createdAt: restriction.createdAt.toISOString()
         }
       : null,
-    apps: apps.map((a) => ({ channel: a.channel ?? ('unknown' as const), build: a.build, lastUsedAt: new Date(a.lastUsedAt).toISOString() }))
+    apps: apps.map((a) => ({ channel: a.channel ?? ('unknown' as const), build: a.build, lastUsedAt: new Date(a.lastUsedAt).toISOString() })),
+    profileNotices: await adminProfileNotices(db, id)
   });
 }
 
