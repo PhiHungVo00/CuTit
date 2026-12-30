@@ -75,8 +75,10 @@ export const friendSearchRoutes: FastifyPluginAsync<RouteDeps> = async (server, 
     const userId = requireUserId(req);
     const body = parseOr400(FriendSearchSettingSchema, req.body, reply);
     if (!body) return reply;
-    if (!(await setFindableByName(await db.get(), userId, body.findableByName, clock())))
+    const d = await db.get();
+    if (!(await setFindableByName(d, userId, body.findableByName, clock())))
       throw new GatewayError(409, FriendErrorCode.nameRequired, 'Hãy đặt tên hiển thị trước');
-    return respond(FriendSearchSettingSchema, body);
+    // trả giá trị đã lưu, không chép lại thân yêu cầu (CodeQL: reflected XSS)
+    return respond(FriendSearchSettingSchema, { findableByName: await findableByName(d, userId) });
   });
 };
