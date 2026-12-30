@@ -20,8 +20,8 @@ Phiên Claude trên máy chủ dự án, chủ dự án duyệt trong dự án C
 
 - `healthz`, `healthz/db` 200; 37 migration; cột và ràng buộc mới có mặt; `NRestarts=0`.
 - Khách mới, làm mới, đăng xuất, khôi phục; token cũ 401; sync ghi và gửi lại nhận là trùng; preferences, srs, analytics, export.
-- Nội dung bản 17, gói tiếng ba miền và một tệp mỗi miền; đặt, đọc, xóa ảnh đại diện.
-- Gia sư AI 200 (trước khi cài trả 503 `llm_busy`), STT 200.
+- Nội dung bản 17: đủ 11 gói bài (mã băm khớp); gói tiếng ba miền và một tệp mỗi miền; đặt, đọc, xóa ảnh đại diện.
+- STT 200. Gia sư AI chập chờn: trước khi cài trả 503 `llm_busy`, sau khi cài một lượt 200 và một lượt 503.
 - `GET /v1/announcements`: trước 404, sau 200 (danh sách rỗng), không token 401.
 - Gửi báo cáo bằng tài khoản khách (4 loại đối tượng): 403 `guest`, không 5xx.
 - Route quản trị không đăng nhập: 401. CORS app và admin được, nguồn lạ không.
@@ -29,7 +29,8 @@ Phiên Claude trên máy chủ dự án, chủ dự án duyệt trong dự án C
 
 ## Có sẵn từ trước
 
-- Đọc câu mới bằng TTS trả 503 `tts_provider_not_configured`, cả trước và sau khi cài. Đây là dòng lỗi duy nhất trong log từ lúc cài. Tiếng dựng sẵn vẫn tải được.
+- Đọc câu mới bằng TTS trả 503 `tts_provider_not_configured`, cả trước và sau khi cài. Tiếng dựng sẵn vẫn tải được.
+- Gia sư AI 503 `llm_busy`: log ghi nguồn `gemini-3.5-flash-lite` quá 8 giây (`llm_timeout`) và chuỗi không còn nguồn nào khác được thử. Phiên này không đổi `LLM_CHAIN`.
 
 ## Chưa kiểm
 
@@ -42,4 +43,4 @@ Phiên Claude trên máy chủ dự án, chủ dự án duyệt trong dự án C
 1. Trả `gateway.env` từ bản `truoc-thu22`.
 2. Trỏ `/opt/becutit/current` về `releases/thu-ha-tang-21-ee8f587b`, khởi động lại `becutit-gateway`.
 
-Không cần khôi phục cơ sở dữ liệu cho phần migration. Lưu ý: mã bản 21 không biết loại `pitch_reference`; đọc mã thì người học không bị ảnh hưởng (chỉ mục đã duyệt được phát), nhưng xóa một mục nội dung chưa từng phát hành ở trang quản trị có thể báo lỗi 500. Nếu lùi lâu dài thì xóa 6 dòng nháp `pitch_reference` (cần chủ dự án đồng ý). Chưa chạy thử lùi.
+Không cần khôi phục cơ sở dữ liệu cho phần migration. Lưu ý: mã bản 21 không biết loại `pitch_reference`. Đọc mã (chưa chạy thử): người học không bị ảnh hưởng (chỉ mục đã duyệt được phát), nhưng ở trang quản trị, **danh sách nội dung** có trang chứa 6 dòng này và việc xóa mục chưa từng phát hành có thể báo lỗi 500. Nếu lùi lâu dài thì xóa 6 dòng nháp `pitch_reference` (cần chủ dự án đồng ý).
