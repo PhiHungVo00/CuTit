@@ -49,3 +49,38 @@ export function createChatPersistence(writer: ChatHistoryWriter, initialMessages
     setSummary: writer.setSummary
   };
 }
+
+type HistoryModule = typeof import('@vietlearning/state/chat-history');
+type BoundStore = ReturnType<HistoryModule['forOwner']>;
+
+/** Read only the conversation owned by this live, explicitly scoped store. */
+export async function readOwnedHistory(store: BoundStore, id: string, limit: number) {
+  const conversation = (await store.listConversations()).find(c => c.id === id);
+  if (!conversation) return undefined;
+  const saved = await store.recentMessages(conversation.id, limit);
+  return {
+    conversationId: conversation.id,
+    scenarioId: conversation.scenarioId,
+    summary: conversation.summary,
+    turnsSince: conversation.userTurnsSinceSummary,
+    messages: saved.map(m => ({ id: m.id, role: m.role, kind: m.kind, text: m.text, status: m.status, uiAction: m.uiAction, blocks: m.blocks }))
+  };
+}
+
+export function bindHistoryPersistence(store: BoundStore, scenarioId: string | undefined, initialMessages: readonly InitialMessage[],
+  currentId: () => string | undefined, setId: (id: string) => void, live: () => boolean): ChatPersistence {
+  let creating: Promise<string> | undefined;
+  const ensure = async () => {
+    if (!live()) throw new Error('chat_owner_changed');
+    const id = currentId();
+    if (id) return id;
+    return (creating ??= store.createConversation({ scenarioId })
+      .then(c => { if (!live()) throw new Error('chat_owner_changed'); setId(c.id); return c.id; })
+      .finally(() => { creating = undefined; }));
+  };
+  return createChatPersistence({
+    appendMessage: async m => store.appendMessage({ ...m, conversationId: await ensure() }),
+    promoteFailedUser: async id => store.promoteFailedUser(await ensure(), id),
+    setSummary: async summary => store.setSummary(await ensure(), summary)
+  }, initialMessages);
+}
