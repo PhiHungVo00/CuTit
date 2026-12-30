@@ -57,7 +57,7 @@ test('Hồ sơ → số liệu, Trợ giúp, phát lại đủ 6 bước trên m
   await expect(page.getByRole('heading', { level: 1, name: 'Trợ giúp & góp ý' })).toBeVisible();
   await expect(page.locator('main a[href="/gop-y"]')).toHaveText('Góp ý');
   const heights = await page.locator('main .setting-list a').evaluateAll(links => links.map((link) => link.getBoundingClientRect().height));
-  expect(heights).toHaveLength(3);
+  expect(heights).toHaveLength(5);
   expect(Math.min(...heights)).toBeGreaterThanOrEqual(48);
   await page.getByRole('link', { name: 'Hướng dẫn sử dụng' }).click();
   await expect(page).toHaveURL(/\/huong-dan$/);

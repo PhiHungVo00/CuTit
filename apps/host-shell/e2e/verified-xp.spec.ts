@@ -8,6 +8,13 @@ const on = process.env.VITE_CHAT_ENABLED === 'true' && process.env.VITE_DILIGENC
 const region = (page: Page) => page.getByRole('region', { name: 'Chăm chỉ' });
 const button = (page: Page, name: string) => region(page).getByRole('button', { name, exact: true });
 const join = 'Tham gia cùng bạn bè';
+async function assertXpTicket(start: ReturnType<Page['waitForResponse']>) {
+  const response = await start;
+  expect(response.status()).toBe(200);
+  const ticket = await response.json();
+  // Không ghi mã lượt hay thân phản hồi; 200/null nghĩa là Gateway chưa có bản hợp lệ.
+  expect(typeof ticket?.run === 'string', 'Gateway phải mở lượt XP trên nội dung đã phát hành').toBe(true);
+}
 
 test('Chăm chỉ: bạn bè đồng ý, học thật, đối chiếu XP và rút quyền', async ({ browser, baseURL }, info) => {
   test.skip(info.project.name !== 'pixel-7', 'mở hai hồ sơ riêng ở 320 và 390');
@@ -37,8 +44,10 @@ test('Chăm chỉ: bạn bè đồng ý, học thật, đối chiếu XP và rú
       await b.goto('/ban-be');
       await button(b, join).click();
       await expect(region(b).getByText('0 XP', { exact: true })).toHaveCount(2);
-      const finish = a.waitForResponse(r => r.url().endsWith('/v1/diligence/xp/finish') && r.request().method() === 'POST');
+      const start = a.waitForResponse(r => r.url().endsWith('/v1/diligence/xp/start') && r.request().method() === 'POST');
       await a.goto('/bai-hoc/u1l1');
+      await assertXpTicket(start);
+      const finish = a.waitForResponse(r => r.url().endsWith('/v1/diligence/xp/finish') && r.request().method() === 'POST');
       await solveLesson(a, VI);
       const proof = await finish;
       expect(proof.status(), await proof.text()).toBe(200);
@@ -65,8 +74,10 @@ test('Chăm chỉ: bạn bè đồng ý, học thật, đối chiếu XP và rú
       const memory = new Map<string, string>();
       let passed = false;
       for (let n = 0; n < 4 && !passed; n++) {
-        const proof = a.waitForResponse(r => r.url().endsWith('/v1/diligence/xp/finish') && r.request().method() === 'POST');
+        const start = a.waitForResponse(r => r.url().endsWith('/v1/diligence/xp/start') && r.request().method() === 'POST');
         await a.getByRole('button', { name: n ? 'Thử lại' : 'Bắt đầu kiểm tra' }).click();
+        await assertXpTicket(start);
+        const proof = a.waitForResponse(r => r.url().endsWith('/v1/diligence/xp/finish') && r.request().method() === 'POST');
         await solveLesson(a, { ...VI, summary: /Kiểm tra vượt/ }, memory);
         const result = await proof;
         expect(result.status(), await result.text()).toBe(200);
@@ -137,7 +148,8 @@ test('Máy chủ tắt Chăm chỉ: tài khoản đã tham gia vẫn rút đư�
       const page = former.page;
       const revision = '12345678-1234-4234-8234-123456789abc';
       let sharing = true;
-      await page.route(/\/v1\/friends\?today=/, async route => {
+      await former.context.route(/\/v1\/friends\?today=/, async route => {
+        if (!sharing) return route.continue();
         const original = await route.fetch();
         const data = await original.json();
         await route.fulfill({ response: original, json: sharing ? { ...data, verifiedXpShared: true } : data });
@@ -163,10 +175,17 @@ test('Máy chủ tắt Chăm chỉ: tài khoản đã tham gia vẫn rút đư�
       await button(page, 'Ngừng chia sẻ').click();
       await expect(region(page)).toHaveCount(0);
       expect(sharing).toBe(false);
+      // Drain the friends stub before navigating away. After withdrawal the live response is used.
+      await former.context.unrouteAll({ behavior: 'wait' });
       await page.reload();
+      await expect(page.getByText(/Chưa có bạn học/)).toBeVisible();
       await expect(region(page)).toHaveCount(0);
       await newcomer.page.goto('/ban-be');
+      await expect(newcomer.page.getByText(/Chưa có bạn học/)).toBeVisible();
       await expect(region(newcomer.page)).toHaveCount(0);
     } finally { await newcomer.context.close(); }
-  } finally { await former.context.close(); }
+  } finally {
+    try { await former.context.unrouteAll({ behavior: 'wait' }); }
+    finally { await former.context.close(); }
+  }
 });

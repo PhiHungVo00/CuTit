@@ -17,7 +17,7 @@ export type PlacementStep = { finished: false; question: PlacementQuestion } | {
 export type PlacementFailure = { message: string; offline: boolean };
 
 export async function placementNext(sessionId: string, answer?: { questionId: string; choice: number }): Promise<PlacementStep> {
-  const [{ request }, { PlacementNextResponseSchema }] = await Promise.all([import('@vietlearning/api-client'), import('@vietlearning/contracts/api')]);
+  const [{ request }, { PlacementNextResponseSchema }] = await Promise.all([import('@vietlearning/api-client'), import('@vietlearning/contracts/api/endpoints')]);
   const r = await request('/v1/placement/next', { body: answer ? { sessionId, answer } : { sessionId }, schema: PlacementNextResponseSchema });
   if (r.finished) {
     if (!r.assignedLevel) throw new Error('Thiếu assignedLevel');

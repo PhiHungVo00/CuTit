@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { BUNDLED, findWord, getContentSource, setContentSource } from '@vietlearning/content';
+import { BUNDLED, findMedia, findSyllable, findWord, getContentSource, setContentSource } from '@vietlearning/content';
 import { bootContent } from './boot';
+import { CONTENT_CACHE, hasStoredContent } from './cacheKeys';
 import { createStore } from './store';
 import { syncContent } from './sync';
 import { fakeCaches, fakeGateway, makeFixture } from './testKit';
@@ -11,9 +12,19 @@ afterEach(() => {
 });
 
 describe('bootContent', () => {
+  it('chỉ yêu cầu nạp chunk boot khi bộ nhớ có manifest', async () => {
+    const match = vi.fn<CacheStorage['match']>().mockResolvedValueOnce(undefined).mockResolvedValueOnce(new Response('{}'));
+    expect(await hasStoredContent({ match })).toBe(false);
+    expect(await hasStoredContent({ match })).toBe(true);
+    expect(match).toHaveBeenCalledWith('https://content.becutit.invalid/manifest.json', { cacheName: CONTENT_CACHE });
+  });
+
   it('cache trống (offline lần đầu) ⇒ dùng bản mang sẵn, trả false', async () => {
     expect(await bootContent(fakeCaches())).toBe(false);
     expect(getContentSource()).toBe(BUNDLED);
+    expect(getContentSource().course.units.map(({ id }) => id)).toEqual(['u0a', 'u0b', 'u0c', 'u0d', 'u0e', 'u0f', 'u0g', 'u1', 'u2', 'u3']);
+    expect(findSyllable('y6')?.image).toBe('m3');
+    expect(findMedia('m3')).toMatchObject({ reviewed: true, file: expect.stringMatching(/^[0-9a-f]{64}\.webp$/) });
   });
 
   it('có bản đã tải ⇒ nạp lúc khởi động', async () => {

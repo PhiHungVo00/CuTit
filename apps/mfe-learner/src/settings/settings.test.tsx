@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { DEFAULT_DEVICE_SETTINGS, deviceSettingsStore, learnerStore, setDeviceSettings } from '@vietlearning/state';
 import { SettingsGroup, SettingsIndex, type SettingsGroupId } from '../index';
@@ -41,6 +41,17 @@ describe('SettingsIndex', () => {
     );
     const hrefs = screen.getAllByRole('link').map((a) => a.getAttribute('href'));
     expect(hrefs.filter((h) => h?.startsWith('/cai-dat/'))).toEqual(['giao-dien', 'ngon-ngu', 'hoc', 'am-thanh', 'chuyen-dong', 'quyen-rieng-tu', 'tai-khoan'].map((g) => `/cai-dat/${g}`));
+  });
+
+  it('extraRow render cuối danh sách, sau hàng Hướng dẫn', () => {
+    render(
+      <MemoryRouter>
+        <SettingsIndex extraRow={<button type="button">Kiểm tra cập nhật</button>} />
+      </MemoryRouter>
+    );
+    const items = Array.from(screen.getByRole('group').children);
+    expect(items.at(-2)?.getAttribute('href')).toBe('/huong-dan');
+    expect(items.at(-1)?.textContent).toBe('Kiểm tra cập nhật');
   });
 });
 
@@ -89,6 +100,15 @@ describe('SettingsGroup', () => {
     expect(learnerStore.getState().profile.dialect).toBe('south');
   });
 
+  it('Học: tắt Bài nghe / Bài nói ghi vào cài đặt theo máy (như Duolingo)', () => {
+    setDeviceSettings({ listeningExercises: true, speakingExercises: true });
+    group('hoc');
+    fireEvent.click(screen.getByRole('switch', { name: /^Bài nghe/ }));
+    fireEvent.click(screen.getByRole('switch', { name: /^Bài nói/ }));
+    expect(deviceSettingsStore.getState()).toMatchObject({ listeningExercises: false, speakingExercises: false });
+    setDeviceSettings({ listeningExercises: true, speakingExercises: true });
+  });
+
   it.each([['vi', 'Giọng nói', 'Ảnh ở Camera từ vựng'], ['en', 'Voice', 'Camera vocabulary photos']] as const)(
     'Quyền riêng tư: nhãn công tắc không lặp biểu tượng (%s)', (uiLanguage, mic, camera) => {
       learnerStore.getState().setPreferences({ uiLanguage });
@@ -105,12 +125,34 @@ describe('SettingsGroup', () => {
     }
   );
 
+  it.each([
+    ['vi', 'Giọng nói, tin nhắn trò chuyện với Cu Tít và ảnh chụp ở Camera từ vựng được gửi qua máy chủ Bé Cu Tít tới Google Gemini (hoặc Groq khi Google bận). Máy chủ Bé Cu Tít không lưu những nội dung này. Ứng dụng dùng gói miễn phí nên Google có thể dùng nội dung bạn gửi để cải thiện sản phẩm và người của Google có thể xem hoặc nghe lại.'],
+    ['en', 'Voice recordings, chat messages with Cu Tít and photos taken in Camera vocabulary go through the Bé Cu Tít server to Google Gemini (or Groq when Google is busy). The Bé Cu Tít server does not store this content. The app uses Google’s free plan, so Google may use the content you send to improve its products, and human reviewers may view or listen to it.'],
+  ] as const)('Quyền riêng tư: hiện thông báo xử lý nội dung AI (%s)', (uiLanguage, disclosure) => {
+    learnerStore.getState().setPreferences({ uiLanguage });
+    group('quyen-rieng-tu');
+    expect(screen.getByText(disclosure)).toBeTruthy();
+  });
+
   it('Quyền riêng tư: tắt công tắc giọng nói ⇒ rút đồng ý micro, camera giữ nguyên', () => {
     learnerStore.setState({ consents: { voice: true, camera: true } });
     group('quyen-rieng-tu');
     fireEvent.click(screen.getByRole('switch', { name: /Giọng nói/ }));
     expect(learnerStore.getState().consents.voice).toBeUndefined();
     expect(learnerStore.getState().consents.camera).toBeDefined();
+  });
+
+  it('Quyền riêng tư: chỉ hiện quyền gọi trực tiếp đã từng cấp, rút giọng nói rút luôn hình', () => {
+    group('quyen-rieng-tu');
+    expect(screen.queryByRole('switch', { name: /gọi trực tiếp/i })).toBeNull();
+    act(() => learnerStore.getState().giveConsent('live'));
+    expect(screen.getAllByRole('switch', { name: /gọi trực tiếp/i })).toHaveLength(1);
+    act(() => learnerStore.getState().giveConsent('liveVideo'));
+    fireEvent.click(screen.getByRole('switch', { name: /Giọng nói khi gọi trực tiếp/ }));
+    expect(learnerStore.getState().consents).toMatchObject({ live: false, liveVideo: false });
+    const switches = screen.getAllByRole('switch', { name: /gọi trực tiếp/i });
+    expect(switches).toHaveLength(2);
+    expect(switches.every((item) => (item as HTMLInputElement).disabled)).toBe(true);
   });
 
   it('Tài khoản: giữ phần khôi phục và xóa tài khoản (AccountSection)', async () => {

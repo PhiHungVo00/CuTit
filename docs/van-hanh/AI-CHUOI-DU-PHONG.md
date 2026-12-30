@@ -11,6 +11,7 @@ Ba biến, mỗi biến là danh sách `nhà_cung_cấp[:model]` cách nhau bằ
 | `LLM_CHAIN` | chat, nhập vai, gọi thoại, hỏi văn hóa, giải thích bài tập | `gemini` nếu có `GEMINI_API_KEY`, không thì bộ giả lập (`mock: true`) |
 | `VISION_CHAIN` | ảnh trong chat, khung hình gọi video, Camera từ vựng | `gemini` + (nếu có khóa) `groq:qwen/qwen3.8-27b` + `openrouter:google/gemma-4-31b-it:free` + `openrouter:nvidia/nemotron-3.5-super-vl:free` (VISION-DP) |
 | `STT_CHAIN` | chép lời giọng nói (và chấm phát âm) | như trên |
+| `STT_CHAIN_CONSENT4` | như `STT_CHAIN`, nhưng chỉ cho app gửi `voiceConsent` từ 4 trở lên | không dùng (mọi app đi `STT_CHAIN`) |
 
 Ví dụ:
 
@@ -72,6 +73,27 @@ Lý do: Gemini hay 503/timeout nên ảnh chat/gọi video báo "Cu Tít đang b
 - Nguồn tài liệu: https://console.groq.com/docs/vision · https://console.groq.com/docs/rate-limits · https://openrouter.ai/docs/api-reference/limits · https://openrouter.ai/docs/guides/overview/multimodal/image-understanding.md
 - Đánh đổi: mọi dự phòng đều free-tier nên dùng chung hạn mức nhỏ; tải cao vẫn có thể hết chuỗi ⇒ `503 llm_busy`, **không trừ lượt** (đã có test route).
 
+### Chép lời bằng Gemini Transcribe (đo thật 23/12/2026)
+
+`gemini:gemini-transcribe-1` là model chuyên chép lời, gọi qua Interactions API, ngôn ngữ `vi-VN`. Mục `gemini:<model>` có chữ `transcribe` trong `STT_CHAIN` hoặc `STT_CHAIN_CONSENT4` tự dùng bộ nối này.
+
+| Nguồn | Sai từ, 15 câu sạch | Sai từ, 5 câu ồn | 3 đoạn im lặng hoặc nhiễu | Trung vị |
+|---|---|---|---|---|
+| `groq:whisper-large-v3-turbo` | 11,1% | 16,7% | bịa câu cả 3 | 677 ms |
+| `groq:whisper-large-v3` | 8,9% | 6,7% | bịa câu cả 3 | 730 ms |
+| `gemini:gemini-3.5-flash-lite` | 2,2% | 0% | | 1533 ms |
+| `gemini:gemini-transcribe-1` | 3,3% | 0% | rỗng cả 3 | 766 ms |
+| `gemini:gemini-transcribe-1` + từ vựng gợi ý | 0% | 0% | rỗng cả 3 | 637 ms (qua Gateway) |
+
+Câu mẫu là giọng máy, biết trước lời. Chưa đo giọng người học thật.
+
+- **Từ vựng gợi ý** (`services/speech/vocabulary.ts`) chỉ gửi ở `/speech/transcribe`. `/speech/assess` không nhận từ vựng hay câu mẫu, vì như vậy là chấm theo đáp án.
+- **Chữ rỗng** nghĩa là không có lời nói, không phải lỗi.
+- **Whisper bịa câu khi im lặng:** WAV gần như im thì không gọi nhà cung cấp. WAV nhỏ tiếng mà chữ trả về trùng khít một câu bịa đã biết thì coi là rỗng. Nói to bình thường không bị bỏ câu. `no_speech_prob` không phân biệt được im lặng với lời nói nên không dùng.
+- **Chữ số:** model viết "2" cho "hai", nên A3 đổi số trong lời chép thành chữ trước khi so.
+
+**Vì sao có `STT_CHAIN_CONSENT4`:** bảng xin đồng ý bản 3 nói giọng nói tới Groq trước, Google chỉ khi Groq bận. Đưa Google lên đầu là khác điều người học đã đồng ý. App cũ không gửi `voiceConsent` nên luôn đi `STT_CHAIN`. Chỉ bật biến này sau khi app có bảng đồng ý bản 4 đã phát hành. Đề xuất: `gemini:gemini-transcribe-1,gemini,groq:whisper-large-v3`. Tắt lại: xóa biến và khởi động lại Gateway.
+
 ## 5. Chạy thử thật
 
 ```powershell
@@ -80,3 +102,12 @@ $env:LLM_CHAIN='gemini,openrouter:google/gemma-4-31b-it:free'; node apps/gateway
 ```
 
 Đọc khóa từ `%USERPROFILE%\.becutit\gateway.env`, in nguồn đã trả lời, độ trễ và token; không in khóa. Thêm `ai-chat-smoke.mjs` (một lượt `/v1/chat/turn` qua `app.inject`, in `x-ai-provider` và `remaining`) và `ai-stt-smoke.mjs [tệp.wav]` (STT thật). Thử dự phòng: `LLM_CHAIN='gemini:ten-model-khong-ton-tai,openrouter:...'` (nguồn đầu 404 ⇒ nguồn sau trả lời). Danh sách model free của OpenRouter đổi theo thời gian: `curl https://openrouter.ai/api/v1/models` rồi lọc `:free`.
+
+## Gọi trực tiếp (bản thử)
+
+- `LIVE_CALL_ENABLED` là công tắc duy nhất cho bản thử. Khi đặt `true` trên Gateway có `GEMINI_API_KEY`, mọi app bản này kết nối tới Gateway đó đều thấy bản thử, không riêng chủ dự án. Chọn model, giọng và nhịp bằng `LIVE_MODEL`, `LIVE_VOICE`, `LIVE_HEARTBEAT_SECONDS`.
+- Mở phiên cần đồng ý `live` bản 1 trở lên trong DB. Gọi video cần thêm đồng ý `liveVideo` bản 1 trở lên.
+- `LIVE_MAX_CALL_SECONDS`, `LIVE_MAX_SECONDS_PER_DAY`, `LIVE_MAX_SESSIONS_PER_DAY` và `GLOBAL_MAX_LIVE_SECONDS_PER_DAY` giới hạn mỗi cuộc, mỗi người và toàn app. Trần chung 0 chặn mở phiên. Tài khoản khách áp dụng `GUEST_QUOTA_FACTOR` cho hạn mức ngày.
+- Gateway giữ trước tối đa số giây còn lại của người dùng, với tối thiểu 60 giây mới mở được. Kết thúc sớm tính ít nhất 30 giây. Mất ba nhịp tính đến nhịp cuối cộng ba chu kỳ. Hết hạn hoặc khởi động lại tính hết số giây đã giữ. Phần dư hoàn vào ngày đã giữ theo giờ Việt Nam.
+- Đặt `LIVE_CALL_ENABLED=false` rồi khởi động lại Gateway để dừng cấp phiên mới. Cuộc gọi đang chạy nối WebSocket trực tiếp với Google nên không ngắt ngay. Gateway lưu phiên trong RAM, nên sau khi khởi động lại sẽ trả 404 khi app gửi nhịp tiếp theo tới Gateway đã lên lại. App nhận 404 thì kết thúc cuộc gọi. App gửi nhịp mặc định mỗi 20 giây.
+- Nếu app chưa nhận 404, bộ đếm của app vẫn kết thúc cuộc gọi khi đến hạn phiên. Hạn tính từ lúc Gateway giữ giây cho phiên, tối đa `LIVE_MAX_CALL_SECONDS` (mặc định 300 giây, có thể ngắn hơn theo số giây còn lại). Khóa tạm đã cấp có `expireTime` đúng mốc đó, là hạn gửi dữ liệu trên kết nối. Mốc `newSessionExpireTime` chỉ cho phép bắt đầu phiên trong tối đa 60 giây đầu. [Tài liệu khóa tạm của Gemini Live](https://aistudio.google.com/docs/live-api/ephemeral-tokens#create-a-token)

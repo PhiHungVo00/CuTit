@@ -1,0 +1,53 @@
+# CODEOWNERS: quy tắc khớp SAU thắng, nên `*` đặt đầu tiên, vùng cụ thể đặt sau.
+# Các phiên agent dùng chung một tài khoản GitHub, nên tài khoản không cho biết ai đang giữ việc:
+# quy trình nhận việc nằm ở AGENTS.md mục 7 và mẫu .github/ISSUE_TEMPLATE/nhan-viec.md.
+# Mọi vùng đang ghi @PhiHungVo00 (chủ dự án). Khi có tài khoản GitHub của thành viên,
+# thay chú thích (M1–M5) bằng tài khoản thật; không bịa tài khoản.
+
+* @PhiHungVo00
+
+# apps/host-shell (M3 - FE Lead)
+/apps/host-shell/ @PhiHungVo00
+# apps/gateway (M1 - BE Lead, M2)
+/apps/gateway/ @PhiHungVo00
+# apps/admin (chủ app)
+/apps/admin/ @PhiHungVo00
+# apps/landing
+/apps/landing/ @PhiHungVo00
+# apps/mfe-conversation (M3 FE, M1 BE)
+/apps/mfe-conversation/ @PhiHungVo00
+# apps/mfe-path
+/apps/mfe-path/ @PhiHungVo00
+# apps/mfe-practice (M4 FE, M2 BE)
+/apps/mfe-practice/ @PhiHungVo00
+# apps/mfe-learner (M4 FE, M2 BE)
+/apps/mfe-learner/ @PhiHungVo00
+# apps/mfe-speech-lab (M5)
+/apps/mfe-speech-lab/ @PhiHungVo00
+# apps/mfe-vision (M5 FE, M1 BE)
+/apps/mfe-vision/ @PhiHungVo00
+# apps/mfe-knowledge (M2)
+/apps/mfe-knowledge/ @PhiHungVo00
+# apps/mfe-social
+/apps/mfe-social/ @PhiHungVo00
+
+# packages/contracts
+/packages/contracts/ @PhiHungVo00
+# packages/audio-dsp (M5, A1–A2)
+/packages/audio-dsp/ @PhiHungVo00
+# packages/content (M2, A6–A7)
+/packages/content/ @PhiHungVo00
+# packages/exercises
+/packages/exercises/ @PhiHungVo00
+# packages/prompts
+/packages/prompts/ @PhiHungVo00
+# packages/shared (A4)
+/packages/shared/ @PhiHungVo00
+# packages/ui (M3)
+/packages/ui/ @PhiHungVo00
+# packages/api-client
+/packages/api-client/ @PhiHungVo00
+# packages/native
+/packages/native/ @PhiHungVo00
+# packages/state
+/packages/state/ @PhiHungVo00

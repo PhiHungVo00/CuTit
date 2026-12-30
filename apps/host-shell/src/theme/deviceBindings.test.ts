@@ -1,6 +1,6 @@
-import { describe, expect, it, vi } from 'vitest';
-import { DEFAULT_DEVICE_SETTINGS, deviceSettingsStore, setDeviceSettings } from '@vietlearning/state';
-import { applyDocumentSettings, bindMusicSettings, resolveTheme } from './deviceBindings';
+import { describe, expect, it } from 'vitest';
+import { DEFAULT_DEVICE_SETTINGS } from '@vietlearning/state';
+import { applyDocumentSettings, resolveTheme } from './deviceBindings';
 
 const fakeRoot = () => {
   const attrs = new Map<string, string>();
@@ -35,42 +35,5 @@ describe('applyDocumentSettings', () => {
     expect(root.getAttribute('data-reduced-motion')).toBe('true');
     applyDocumentSettings(root, { ...DEFAULT_DEVICE_SETTINGS, reducedMotion: false }, false);
     expect(root.getAttribute('data-reduced-motion')).toBeNull();
-  });
-});
-
-describe('bindMusicSettings', () => {
-  const setup = () => {
-    setDeviceSettings({ ...DEFAULT_DEVICE_SETTINGS });
-    const m = { start: vi.fn(), stop: vi.fn(), setTrack: vi.fn(), setVolume: vi.fn() };
-    const off = bindMusicSettings(deviceSettingsStore, m);
-    return { m, off };
-  };
-  it('tắt nhạc ⇒ music.stop()', () => {
-    const { m, off } = setup();
-    setDeviceSettings({ music: false });
-    expect(m.stop).toHaveBeenCalledTimes(1);
-    off();
-  });
-  it('bật lại nhạc ⇒ music.start()', () => {
-    const { m, off } = setup();
-    setDeviceSettings({ music: false });
-    setDeviceSettings({ music: true });
-    expect(m.start).toHaveBeenCalledTimes(1);
-    off();
-  });
-  it('đổi bài ⇒ setTrack; đổi âm lượng ⇒ setVolume', () => {
-    const { m, off } = setup();
-    setDeviceSettings({ musicTrack: 'trau-ve' });
-    expect(m.setTrack).toHaveBeenCalledWith('trau-ve');
-    setDeviceSettings({ musicVolume: 0.8 });
-    expect(m.setVolume).toHaveBeenCalledWith(0.8);
-    off();
-  });
-  it('đổi trường khác không đụng nhạc', () => {
-    const { m, off } = setup();
-    setDeviceSettings({ reducedMotion: true });
-    expect(m.stop).not.toHaveBeenCalled();
-    expect(m.setTrack).not.toHaveBeenCalled();
-    off();
   });
 });

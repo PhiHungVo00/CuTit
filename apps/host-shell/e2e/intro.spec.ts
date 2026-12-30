@@ -3,9 +3,28 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
+import { solveFirstIntroLesson, turnOffSpeaking, VI } from './lesson-helpers';
 import { openChapters, openMore } from './path-sheets';
 
 test.use({ storageState: { cookies: [], origins: [] } });
+
+test('khách mới thấy Nguyên âm đầu danh sách chương và học hết bài a và o', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('dialog', { name: 'Chào bạn mới!' })
+    .getByRole('button', { name: 'Học thử, chưa cần tài khoản' }).click();
+  await page.getByRole('button', { name: 'Bỏ qua', exact: true }).click();
+  const chapters = await openChapters(page);
+  await expect(chapters.getByRole('listitem').first().getByRole('button')).toContainText('Nguyên âm');
+  await expect(chapters.getByRole('listitem').nth(1)).toContainText('Dấu thanh');
+  await expect(chapters.getByRole('listitem').nth(2)).toContainText('Phụ âm');
+  await page.keyboard.press('Escape');
+  const start = page.getByRole('link', { name: 'Bắt đầu bài đầu tiên' });
+  await expect(start).toHaveAttribute('href', '/bai-hoc/u0al1');
+  await start.click();
+  await expect(page.getByRole('heading', { level: 1, name: 'a và o' })).toBeVisible();
+  await solveFirstIntroLesson(page);
+  await expect(page.getByText('Đúng ngay lần đầu: 100%')).toBeVisible();
+});
 
 async function choose(page: Page, answer: string) {
   const option = page.getByRole('group', { name: 'Lựa chọn' }).getByRole('button', { name: answer, exact: true });
@@ -88,7 +107,7 @@ async function playDraftIntro(page: Page, audioDir?: string) {
     }
   });
 
-  // Bản công bố từ Gateway không chứa u0a; giữ nguyên nguồn đi kèm app cho ca xem NHÁP.
+  // Giữ nguồn đi kèm app để kiểm riêng luồng lưu sẵn và mở lại ngoại tuyến.
   await page.route('**/v1/content/manifest', (route) => route.abort('internetdisconnected'));
   await page.goto('/');
   await page.getByRole('dialog', { name: 'Chào bạn mới!' }).getByRole('button', { name: 'Học thử, chưa cần tài khoản' }).click();
@@ -124,7 +143,15 @@ async function playDraftIntro(page: Page, audioDir?: string) {
 
   async function completeRound(firstRun: boolean) {
     for (const [vowel, word, picture, id] of cards) {
-      await expect(page.getByRole('heading', { name: vowel, exact: true })).toBeVisible();
+      const glyph = page.getByRole('heading', { name: vowel, exact: true });
+      await expect(glyph).toBeVisible();
+      if (firstRun) {
+        const scene = page.locator('.teach-scene').filter({ has: glyph });
+        await expect(scene.locator('.person')).toHaveCount(0);
+        const inset = await glyph.evaluate((heading) =>
+          heading.getBoundingClientRect().left - heading.closest('.teach-scene')!.getBoundingClientRect().left);
+        expect(inset).toBeGreaterThanOrEqual(16);
+      }
       await listen(vowel);
       await page.getByRole('button', { name: 'Tiếp tục', exact: true }).click();
       if (firstRun && vowel === 'a') {
@@ -144,14 +171,18 @@ async function playDraftIntro(page: Page, audioDir?: string) {
       // Ảnh câu hỏi cố ý để trống alt, không đọc đáp án trước khi người học chọn.
       await checkPicture(page.locator('main img.teach-pic'), id);
       await choose(page, word);
-      await page.getByRole('button', { name: /Không nói được lúc này/ }).click();
+      // Bấm “không nói được” một lần: câu nói còn lại tự để dành; vòng sau Bài nói đã tắt nên không hiện.
+      if (firstRun && vowel === 'a') await page.getByRole('button', { name: /Không nói được lúc này/ }).click();
     }
   }
 
   await completeRound(true);
-  // Sai lần đầu: câu a trở lại cuối phiên. Bỏ qua hai câu nói không bị trừ điểm.
+  // Sai lần đầu: câu a trở lại cuối phiên. Câu nói bỏ qua không bị trừ điểm.
   await expect(page.getByRole('heading', { name: 'Nghe và chọn', exact: true })).toBeVisible();
   await choose(page, 'a');
+  // Hai câu nói để dành: tắt Bài nói trong Cài đặt học rồi quay lại thì bài tự xong, không tính sai.
+  await expect(page.getByRole('heading', { level: 1, name: VI.pending })).toHaveText('Còn 2 câu nói chưa làm');
+  await turnOffSpeaking(page, VI);
   await expect(page.getByRole('heading', { name: /^Xong bài/ })).toBeVisible();
   await expect(page.getByText('Đúng ngay lần đầu: 75%')).toBeVisible();
   await page.getByRole('link', { name: 'Về lộ trình' }).click();

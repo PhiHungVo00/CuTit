@@ -176,6 +176,69 @@
       "when": 1797603970091,
       "tag": "0024_verified_diligence_xp",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1797836400000,
+      "tag": "0025_tach_tai_khoan_quan_tri",
+      "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1798028579807,
+      "tag": "0026_khoa_tai_khoan",
+      "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1798060000000,
+      "tag": "0027_su_kien_moi_nhom",
+      "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1798211305056,
+      "tag": "0028_admin_runtime_settings",
+      "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1798212915680,
+      "tag": "0029_roleplay_culture_content",
+      "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1798213888154,
+      "tag": "0030_a6_a7_app_pages",
+      "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1798213888155,
+      "tag": "0031_placement_tone_sets",
+      "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1798301132213,
+      "tag": "0032_push_broadcasts_event_cancel",
+      "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1798526400000,
+      "tag": "0033_session_app_version",
+      "breakpoints": true
     }
   ]
 }

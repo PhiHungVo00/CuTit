@@ -2,7 +2,7 @@
  * Phát âm thanh khóa học (GĐ2, D9): ưu tiên tệp dựng sẵn theo miền (giọng Bắc/Trung/Nam), thiếu thì dùng TTS
  * của máy (một giọng chung). Gói tải theo unit vào Cache Storage => học offline vẫn nghe được.
  *   manifest: <gateway>/audio/packs/<gói>-<miền>.json   tệp: <gateway>/audio/<sha256>.wav
- * Không chặn bài học: mọi lỗi mạng/cache đều im lặng và rơi về TTS của máy.
+ * Bài học thường có thể dùng TTS của máy; nút có nhãn miền cụ thể chỉ dùng bản thu đúng miền.
  */
 import { getDeviceSpeech } from '@vietlearning/native';
 import { acquireAudio } from '@vietlearning/shared/audio/focus';
@@ -16,6 +16,9 @@ export const SLOW_RATE = SLOW_FACTOR;
 
 export interface PlayOptions {
   slow?: boolean;
+  signal?: AbortSignal;
+  /** Nút có nhãn miền cụ thể: không dùng TTS chung hoặc âm thanh của miền khác. */
+  exact?: boolean;
 }
 
 interface Pack {
@@ -25,7 +28,51 @@ interface Pack {
 
 const packs = new Map<string, Pack>();
 const KEY_RE = /^[a-f0-9]{64}$/;
+const validKey = (key: unknown): key is string => typeof key === 'string' && KEY_RE.test(key);
 const normalizeText = (text: string) => text.normalize('NFC').trim();
+
+function audioItems(files: [string, unknown][]): Record<string, string> {
+  const items: Record<string, string> = Object.create(null);
+  for (const [text, key] of files) {
+    if (validKey(key)) items[normalizeText(text)] = key;
+  }
+  return items;
+}
+
+const commonPacks = new Map<Dialect, Promise<Record<string, string> | undefined>>();
+
+export async function commonAudioKey(text: string, dialect: Dialect): Promise<string | undefined> {
+  let pending = commonPacks.get(dialect);
+  if (!pending) {
+    pending = readPack('audio', `chung-${dialect}`).then(manifest => manifest && audioItems(manifest.files)).catch(() => undefined);
+    commonPacks.set(dialect, pending);
+    // Lỗi mạng có thể phục hồi ở lượt sau.
+    void pending.then(items => { if (!items) commonPacks.delete(dialect); });
+  }
+  return (await pending)?.[normalizeText(text)];
+}
+
+export async function downloadedAudioKey(text: string, dialect: Dialect): Promise<string | undefined> {
+  const loaded = findAudioKey(text, dialect);
+  if (loaded) return loaded;
+  const cache = await openPackCache('audio');
+  if (!cache) return;
+  const prefix = `${await packBaseUrl()}/audio/packs/`;
+  const suffix = `-${dialect}.json`;
+  for (const request of await cache.keys()) {
+    if (request.url.startsWith(prefix) && request.url.endsWith(suffix) && request.url !== `${prefix}chung${suffix}`) {
+      const manifest = await cache.match(request);
+      const key = (await manifest?.json())?.items?.[normalizeText(text)];
+      if (validKey(key)) return key;
+    }
+  }
+}
+
+export async function audioFile(key: string) {
+  const url = `${await packBaseUrl()}/audio/${key}.wav`;
+  const cached = await (await openPackCache('audio'))?.match(url);
+  return { url, cached };
+}
 
 /**
  * Tải gói của một unit cho một miền (mạng trước, mất mạng thì đọc bản đã lưu) rồi lưu các tệp chưa có.
@@ -36,18 +83,14 @@ export async function prefetchPack(pack: string, dialect: Dialect): Promise<numb
     const id = `${pack}-${dialect}`;
     const manifest = await readPack('audio', id);
     if (!manifest) return 0;
-    const { cache, files } = manifest;
+    const { cache, files, base } = manifest;
     // Chỉ nhận khóa SHA-256; không cần kéo thư viện schema vào bài học.
-    const items: Record<string, string> = {};
-    for (const [text, key] of files) {
-      if (typeof key === 'string' && KEY_RE.test(key)) items[normalizeText(text)] = key;
-    }
+    const items = audioItems(files);
     packs.set(id, { dialect, items });
     if (!cache) return 0;
-    const base = await packBaseUrl();
     let ready = 0;
     for (const key of new Set(Object.values(items))) {
-      const fileUrl = `${base}/audio/${key}.wav`;
+      const fileUrl = `${base}/${key}.wav`;
       if (await cache.match(fileUrl)) ready++;
       else
         await cache
@@ -68,27 +111,26 @@ export function findAudioKey(text: string, dialect: Dialect): string | undefined
   return undefined;
 }
 
-let current: HTMLAudioElement | null = null;
+let current: HTMLAudioElement | undefined;
 /** Giữ "đang phát âm bài học" với điều phối âm thanh (nhạc nền tự dừng). */
-let release: (() => void) | null = null;
+let release: (() => void) | undefined;
 
 function endHold(): void {
   release?.();
-  release = null;
+  release = undefined;
 }
 
 // Chỉ nút nghe thay tranh truyền tín hiệu: không dùng URL chưa kiểm tra hoặc giọng máy.
-async function playFile(key: string, rate: number, picture?: AbortSignal): Promise<boolean> {
+async function playFile(key: string | undefined, rate: number, signal?: AbortSignal, verifyPicture?: boolean): Promise<boolean> {
+  if (!key || signal?.aborted) return false;
   try {
-    const url = `${await packBaseUrl()}/audio/${key}.wav`;
-    const cached = await (await openPackCache('audio'))?.match(url);
-    if (picture) {
-      if (!cached?.ok || picture.aborted) return false;
-      const digest = await crypto.subtle.digest('SHA-256', await cached.clone().arrayBuffer());
-      if (Array.from(new Uint8Array(digest), n => n.toString(16).padStart(2, '0')).join('') !== key) return false;
-    }
+    const { url, cached } = await audioFile(key);
+    if (verifyPicture && (!cached?.ok || Array.from(
+      new Uint8Array(await crypto.subtle.digest('SHA-256', await cached.clone().arrayBuffer())),
+      n => n.toString(16).padStart(2, '0'),
+    ).join('') !== key)) return false;
     const blob = await cached?.blob();
-    if (picture?.aborted) return false;
+    if (signal?.aborted) return false;
     const src = blob ? URL.createObjectURL(blob) : url;
     current?.pause();
     endHold();
@@ -99,17 +141,19 @@ async function playFile(key: string, rate: number, picture?: AbortSignal): Promi
     current = audio;
     const mine = acquireAudio('lesson-audio');
     release = mine;
+    let abort!: () => void;
     try {
       await new Promise<void>((resolve, reject) => {
-        if (picture) picture.onabort = () => { audio.pause(); reject(); };
+        abort = () => { audio.pause(); reject(); };
+        signal?.addEventListener('abort', abort);
         audio.onended = () => resolve();
-        audio.onerror = () => reject(new Error('audio'));
+        audio.onerror = reject;
         audio.play().catch(reject);
       });
     } finally {
-      if (picture) picture.onabort = null;
+      signal?.removeEventListener('abort', abort);
       mine();
-      if (release === mine) release = null;
+      if (release === mine) release = undefined;
       if (cached) URL.revokeObjectURL(src);
     }
     return true;
@@ -118,36 +162,47 @@ async function playFile(key: string, rate: number, picture?: AbortSignal): Promi
   }
 }
 
-/** Riêng tranh Nhập môn: chỉ nghe tệp đã tải, khớp khóa của chính gói u0a miền Bắc. */
-export async function playIntroPicture(text: string, signal: AbortSignal): Promise<boolean> {
-  const key = packs.get('u0a-north')?.items[normalizeText(text)];
-  return !!key && playFile(key, 1, signal);
+/** Riêng tranh Nhập môn: chỉ nghe tệp đã tải, khớp khóa của gói miền người học chọn. */
+export function playIntroPicture(
+  text: string,
+  signal: AbortSignal,
+  dialect: Dialect = learnerStore.getState().preferences.dialect,
+): Promise<boolean> {
+  return playFile(findAudioKey(text, dialect), 1, signal, true);
 }
 
 /** Mỗi lần nhấn là một yêu cầu riêng, không để phản hồi cũ ghi đè lần thử mới. */
-export function requestIntroPicture(text: string, setUnavailable: (failed: boolean) => void) {
+export function requestIntroPicture(text: string, setUnavailable: (failed: boolean) => void, dialect?: Dialect) {
   const request = new AbortController();
   setUnavailable(false);
-  void playIntroPicture(text, request.signal).then(played => {
+  void playIntroPicture(text, request.signal, dialect).then(played => {
     if (!request.signal.aborted) setUnavailable(!played);
   });
   return request;
 }
 
 /** Đọc một từ/câu của khóa học theo miền đang chọn (tệp dựng sẵn) hoặc bằng TTS của máy. */
-export async function playText(text: string, dialect: Dialect = learnerStore.getState().preferences.dialect, opts: PlayOptions = {}): Promise<void> {
+export async function playText(text: string, dialect: Dialect = learnerStore.getState().preferences.dialect, opts: PlayOptions = {}): Promise<boolean> {
+  const { signal } = opts;
   const slow = opts.slow ? SLOW_RATE : 1;
   const key = findAudioKey(text, dialect);
-  if (key && (await playFile(key, slow))) return;
-  await getDeviceSpeech()
-    .speak(text, { rate: speechRate(0.85 * slow) })
-    .catch(() => undefined);
+  if (await playFile(key, slow, signal)) return true;
+  if (signal?.aborted) return false;
+  const common = await commonAudioKey(text, dialect);
+  if (common !== key && await playFile(common, slow, signal)) return true;
+  if (opts.exact || signal?.aborted) return false;
+  try {
+    await getDeviceSpeech().speak(text, { rate: speechRate(0.85 * slow) });
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /** Dừng âm thanh đang phát (rời bài truyện giữa chừng) */
 export function stopPlayback(): void {
   current?.pause();
-  current = null;
+  current = undefined;
   endHold();
   void getDeviceSpeech()
     .stop()
@@ -157,4 +212,5 @@ export function stopPlayback(): void {
 /** chỉ cho test */
 export function _resetPacks(): void {
   packs.clear();
+  commonPacks.clear();
 }

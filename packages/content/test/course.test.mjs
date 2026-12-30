@@ -81,6 +81,9 @@ test('Toàn vẹn tham chiếu: mọi exercise trỏ tới nội dung có thật
       case 'situation':
         assert.ok(findSituation(r.situation), where);
         break;
+      case 'trace':
+        assert.ok(r.glyph, where);
+        break;
       case 'story':
         assert.ok(findStory(r.story), where);
         break;

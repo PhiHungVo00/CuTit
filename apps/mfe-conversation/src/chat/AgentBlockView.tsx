@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import type { AgentUIBlock } from '@vietlearning/contracts/api';
+import type { AgentUIBlock, LegacyAgentUIBlockType } from '@vietlearning/contracts/api';
 import { Icon, type IconName } from '@vietlearning/ui';
 import { useT } from '../i18n';
 
@@ -7,7 +7,7 @@ import { useT } from '../i18n';
  * Dựng Agent UI Block thành thẻ CHỈ CÓ CHỮ (không bao giờ render HTML từ LLM — Nguyên tắc 6).
  * Đường dẫn cố định theo loại block, KHÔNG lấy URL từ payload; chuyển màn hình bằng URL (Nguyên tắc 7).
  */
-const META: Record<AgentUIBlock['type'], { icon: IconName; to: string; field: string }> = {
+const META: Record<LegacyAgentUIBlockType, { icon: IconName; to: string; field: string }> = {
   culture_pill: { icon: 'hoc', to: '/van-hoa', field: 'tip' },
   honorific_card: { icon: 'ban-be', to: '/xung-ho', field: 'note' },
   pitch_visualizer: { icon: 'loa', to: '/phat-am', field: 'note' },
@@ -17,6 +17,7 @@ const META: Record<AgentUIBlock['type'], { icon: IconName; to: string; field: st
 
 export function AgentBlockView({ block }: { block: AgentUIBlock }) {
   const t = useT();
+  if (block.type === 'quick_replies' || block.type === 'quiz_choice') return null;
   const meta = META[block.type];
   const raw = block.payload[meta.field];
   const text = typeof raw === 'string' ? raw : null;

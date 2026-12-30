@@ -46,9 +46,12 @@ test('Mục tiêu ngày theo phút: 5/10/15/20', () => {
 });
 
 test('Ngày đã học = có giờ học HOẶC có XP HOẶC được đóng băng; streak dùng computeStreak', () => {
+  // Ngày chỉ có giây học (mở app, chưa xong bài) không tính
   const learned = learnedDays({ [ago(2)]: 30 }, { [ago(1)]: 12, [ago(0)]: 0 }, [ago(3)]);
-  assert.deepEqual(Object.keys(learned).sort(), [ago(3), ago(2), ago(1)].sort());
-  assert.equal(streakWithFreezes({ [ago(2)]: 30 }, { [ago(1)]: 12 }, [ago(3)], TODAY), 3);
+  assert.deepEqual(Object.keys(learned).sort(), [ago(3), ago(1)].sort());
+  assert.equal(streakWithFreezes({ [ago(2)]: 30 }, { [ago(1)]: 12 }, [ago(3)], TODAY), 1);
+  assert.equal(streakWithFreezes({ [ago(0)]: 600 }, {}, [], TODAY), 0);
+  assert.equal(streakWithFreezes({ [ago(2)]: 30 }, { [ago(2)]: 5, [ago(1)]: 12 }, [ago(3)], TODAY), 3);
 });
 
 test('Đóng băng: lỡ 1 ngày có 1 đóng băng => dùng, streak giữ; gọi lại không trừ lần hai', () => {
@@ -57,7 +60,7 @@ test('Đóng băng: lỡ 1 ngày có 1 đóng băng => dùng, streak giữ; gọ
   assert.equal(r1.used, 1);
   assert.equal(r1.freezes, 0);
   assert.deepEqual(r1.frozenDays, [ago(1)]);
-  assert.equal(streakWithFreezes(learned, {}, r1.frozenDays, TODAY), 3);
+  assert.equal(streakWithFreezes({}, learned, r1.frozenDays, TODAY), 3);
   const r2 = applyStreakFreezes({ learned, frozenDays: r1.frozenDays, freezes: r1.freezes }, TODAY);
   assert.equal(r2.used, 0);
   assert.deepEqual(r2.frozenDays, r1.frozenDays);

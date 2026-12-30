@@ -32,6 +32,8 @@ export type CallAction =
   | { type: 'START'; video?: boolean }
   /** camera bị từ chối / người dùng tắt / lỗi ⇒ sang gọi thường, cuộc gọi tiếp tục */
   | { type: 'CAMERA_OFF'; reason: CameraOffReason }
+  /** người dùng bật lại camera trong cuộc gọi video */
+  | { type: 'CAMERA_ON' }
   | { type: 'HEARD'; text: string }
   | { type: 'NO_SPEECH' }
   | { type: 'SEND_TYPED'; text: string }
@@ -55,14 +57,15 @@ const waitForLearner = (s: CallState): CallState => ({ ...s, phase: s.input === 
 export function callReducer(s: CallState, a: CallAction): CallState {
   if (s.phase === 'ended') return s;
   if (a.type === 'HANG_UP') return { ...s, phase: 'ended', reason: 'hangup' };
+  // Bật/tắt camera không phụ thuộc lượt nói
+  if (a.type === 'CAMERA_ON') return s.phase === 'idle' ? s : { ...s, video: true, cameraNote: null };
+  if (a.type === 'CAMERA_OFF') return s.video ? { ...s, video: false, cameraNote: a.reason } : s;
   // Đang đọc câu trả lời: chỉ đọc xong mới cho người học nói/gõ tiếp
   if (s.phase === 'speaking' && a.type !== 'SPOKEN') return s;
 
   switch (a.type) {
     case 'START':
       return s.phase === 'idle' ? waitForLearner({ ...s, error: null, video: a.video === true }) : s;
-    case 'CAMERA_OFF':
-      return s.video ? { ...s, video: false, cameraNote: a.reason } : s;
     case 'HEARD':
       return s.phase === 'listening' ? { ...s, phase: 'thinking', pendingText: a.text, error: null, retry: false } : s;
     case 'SEND_TYPED':

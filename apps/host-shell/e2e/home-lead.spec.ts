@@ -80,6 +80,44 @@ test('màn chào và spotlight hiện trước bong bóng', async ({ page }) => 
 
 const viewports = [[320, 640], [390, 844], [1280, 800]];
 
+for (const [width, height] of [[360, 800], [412, 915]]) {
+  test(`cuộn hết bản đồ Chào hỏi khi lời nhắc đang hiện ở ${width}px`, async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'pixel-7', 'Mỗi kích thước chỉ kiểm một lần');
+    await page.setViewportSize({ width, height });
+    await seed(page, 'vi', true, true);
+    await page.addInitScript(() => {
+      const completed = { at: new Date().toISOString(), best: 1, times: 1 };
+      localStorage.setItem('becutit.progress', JSON.stringify({
+        version: 1, state: { lessons: { u1l1: completed, u1l2: completed } }
+      }));
+    });
+    await page.goto('/');
+
+    const chapter = page.getByRole('region', { name: 'Chào hỏi & xưng hô' });
+    await expect(chapter.locator('[aria-current="step"]')).toHaveAttribute('href', '/bai-hoc/u1l3');
+    const bubble = page.locator('.bubble-intro');
+    await expect(bubble.getByRole('status')).toHaveText(viReminder);
+    await page.evaluate(() => document.fonts.ready.then(() => true));
+
+    const main = page.locator('.shell-main');
+    const tabs = page.locator('.tabs-host');
+    const lastStop = chapter.locator('[data-lesson=u1l4]');
+    const [scrollport, tabBar] = await Promise.all([main.boundingBox(), tabs.boundingBox()]);
+    expect(scrollport!.y + scrollport!.height).toBeCloseTo(tabBar!.y, 0);
+
+    const scrolled = await main.evaluate((el) => {
+      const start = el.scrollTop;
+      el.scrollTop = el.scrollHeight;
+      return el.scrollTop > start;
+    });
+    expect(scrolled).toBe(true);
+    await expect(lastStop).toBeInViewport({ ratio: 1 });
+    const [frame, callout] = await Promise.all([chapter.boundingBox(), bubble.boundingBox()]);
+    expect(frame!.y + frame!.height).toBeLessThan(callout!.y);
+    await lastStop.click({ trial: true });
+  });
+}
+
 for (const [width, height, lang] of viewports.flatMap(([w, h]) => [[w, h, 'vi'], [w, h, 'en']] as const)) {
   test(`bong bóng không che nút vào bài ở ${width}px${lang === 'en' ? ' (EN)' : ''}`, async ({ page }, testInfo) => {
     test.skip((testInfo.project.name === 'android-nho-320') !== (width === 320), 'Mỗi kích thước chỉ kiểm một lần');
@@ -207,9 +245,11 @@ for (const [width, height] of viewports) {
       await page.keyboard.press('Escape');
       await expect(summary).toBeFocused();
       const openHeight = await main.evaluate((el) => el.clientHeight);
+      expect(await main.evaluate((el) => parseFloat(getComputedStyle(el).paddingBottom))).toBeGreaterThan(0);
       await bubble.getByRole('button', { name: 'Đã hiểu' }).click();
       await expect(bubble).toHaveCount(0);
-      expect(await main.evaluate((el) => el.clientHeight)).toBeGreaterThan(openHeight);
+      expect(await main.evaluate((el) => el.clientHeight)).toBe(openHeight);
+      await expect(main).toHaveCSS('padding-bottom', '0px');
       if (message !== viReminder) await page.reload();
     }
   });

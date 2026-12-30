@@ -32,7 +32,11 @@ function fakeLlm(...answers) {
 
 async function aiContext(t, env = { CONTENT_AI_IMPORT_ENABLED: 'true' }) {
   const directory = await mkdtemp(join(tmpdir(), 'cutit-import-ai-'));
-  const ctx = await makeAdminApp({ BLOB_DIR: directory, ...env });
+  // Chỉ dependency admission của các fixture dương; worker vẫn nhận llm riêng
+  // (gồm ca cố ý thiếu provider để xác nhận worker báo ai_unavailable).
+  const ctx = await makeAdminApp({ BLOB_DIR: directory, ...env }, {
+    llm: env.CONTENT_AI_IMPORT_ENABLED === 'true' ? { name: 'fixture-admission', async generateJson() { assert.fail('admission must not call provider'); } } : null,
+  });
   t.after(async () => {
     await ctx.close();
     await rm(directory, { recursive: true, force: true });
@@ -195,6 +199,56 @@ test('AI trả chữ thường hoặc JSON sai: thất bại ai_invalid_output, 
   assert.equal((await run(Buffer.from('quả bơ'), 'b.txt', fakeLlm(busy))).error, 'ai_unavailable');
   assert.equal((await run(Buffer.from('quả bơ'), 'c.txt', undefined)).error, 'ai_unavailable');
   assert.equal(await count(), before);
+});
+
+const duplicateRefAnswers = [
+  {
+    answer: { ...proposal, words: [...proposal.words, { ref: 'bo', doc: { vi: 'xoài', en: 'mango' } }] },
+    path: ['words', 1, 'ref'],
+  },
+  {
+    answer: { ...proposal, sentences: [...proposal.sentences, { ...proposal.sentences[0], ref: ' an-bo ' }] },
+    path: ['sentences', 1, 'ref'],
+  },
+  {
+    answer: { ...proposal, sentences: [{ ...proposal.sentences[0], ref: ' bo ' }] },
+    path: ['sentences', 0, 'ref'],
+  },
+];
+
+test('AI ref trùng trong cùng phần: từ chối trước khi nối tham chiếu, kể cả khác loại và khoảng trắng', async () => {
+  for (const { answer, path } of duplicateRefAnswers) {
+    const llm = fakeLlm(answer);
+    await assert.rejects(proposeContent(llm, 'Mã unit: u1'), { code: 'ai_invalid_output' });
+    assert.deepEqual(llm.calls[0].outputIssues(answer), [{ path, code: 'custom' }]);
+  }
+});
+
+test('AI ref trùng: job thất bại ai_invalid_output, không có bản xem trước hay thay đổi kho', async (t) => {
+  const { run, count } = await aiContext(t);
+  const before = await count();
+  for (const { answer } of duplicateRefAnswers) {
+    const job = await run(Buffer.from('Mã unit: u1, tài liệu có quả bơ và xoài'), 'ma-trung.txt', fakeLlm(answer));
+    assert.equal(job.status, 'failed');
+    assert.equal(job.error, 'ai_invalid_output');
+    assert.equal(job.result ?? null, null);
+    assert.equal(await count(), before);
+  }
+});
+
+test('AI ref giống nhau ở các phần độc lập vẫn hợp lệ và nối đúng từng phần', async () => {
+  const text = 'Mã unit: u1\n\n' + 'nội dung học '.repeat(5000);
+  const chunks = splitText(text);
+  assert.ok(chunks.length > 1);
+  const llm = fakeLlm(proposal);
+  const result = await proposeContent(llm, text);
+  assert.equal(llm.calls.length, chunks.length);
+  assert.deepEqual(result.items.map(({ ref }) => ref), chunks.flatMap((_, i) => [
+    'p' + (i + 1) + ':bo', 'p' + (i + 1) + ':an-bo',
+  ]));
+  assert.deepEqual(result.lessons.map(({ exercises }) => exercises.map((e) => e.word ?? e.sentence)),
+    chunks.map((_, i) => ['p' + (i + 1) + ':bo', 'p' + (i + 1) + ':an-bo']));
+  assert.ok(llm.calls.every((call) => call.outputIssues(proposal).length === 0));
 });
 
 test('AI: trường lạ bị báo lỗi theo dòng; unit không có trong kho bị báo, thiếu unitId sai khuôn', async (t) => {

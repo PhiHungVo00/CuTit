@@ -4,8 +4,8 @@ import {
   getCourse, getCourseWords, getAllSentences, getLetters, getRimes, getSyllables, getMedia, getSituations, getStories, getDialogues,
 } from '@vietlearning/content';
 import {
-  CONTENT_KINDS, ContentBundleSchema, ContentManifestSchema, CourseOrderSchema, ID_PREFIX,
-  draftSchemaFor, lessonMinAppBuild, schemaFor, UnitPackSchema,
+  AUTHORING_CONTENT_KINDS, ContentBundleSchema, ContentManifestSchema, CourseOrderSchema, ID_PREFIX,
+  SentenceBankSchema, draftSchemaFor, lessonMinAppBuild, MIN_APP_BUILD_BY_TYPE, schemaFor, UnitPackSchema,
 } from '@vietlearning/contracts/course';
 
 const bundle = {
@@ -26,8 +26,8 @@ test('toàn bộ nội dung viết tay qua ContentBundleSchema', () => {
   assert.ok(r.success, JSON.stringify(r.error?.issues.slice(0, 5)));
 });
 
-test('mọi bài hiện có chạy ở mọi bản app (minAppBuild = 0)', () => {
-  for (const unit of getCourse().units) for (const lesson of unit.lessons) assert.equal(lessonMinAppBuild(lesson), 0);
+test('chỉ bài tô chữ cần bản app mới, bài khác chạy ở mọi bản app', () => {
+  for (const unit of getCourse().units) for (const lesson of unit.lessons) assert.equal(lessonMinAppBuild(lesson), lesson.exercises.some((e) => e.type === 'trace') ? MIN_APP_BUILD_BY_TYPE.trace : 0, lesson.id);
 });
 
 test('dạng bài lạ làm lessonMinAppBuild ném lỗi', () => {
@@ -61,10 +61,10 @@ test('draftSchemaFor bỏ id và reviewed; schemaFor giữ lại', () => {
 });
 
 test('mọi loại có schema; mọi loại trừ course có tiền tố riêng, không trùng', () => {
-  for (const kind of CONTENT_KINDS) assert.ok(schemaFor(kind));
+  for (const kind of AUTHORING_CONTENT_KINDS) assert.ok(schemaFor(kind));
   const prefixes = Object.values(ID_PREFIX);
   assert.equal(new Set(prefixes).size, prefixes.length);
-  assert.equal(Object.keys(ID_PREFIX).length, CONTENT_KINDS.length - 1);
+  assert.equal(Object.keys(ID_PREFIX).length, AUTHORING_CONTENT_KINDS.length - 1);
 });
 
 test('mã hiện có khớp tiền tố đã định', () => {
@@ -79,4 +79,28 @@ test('mã hiện có khớp tiền tố đã định', () => {
 test('UnitPackSchema nhận unit + mục riêng', () => {
   const unit = getCourse().units[0];
   assert.ok(UnitPackSchema.safeParse({ unit, items: { words: getCourseWords().slice(0, 2) } }).success);
+});
+
+test('SentenceBankSchema hỗ trợ showInBuilder tùy chọn và tương thích bản cũ', () => {
+  const base = {
+    level: 1,
+    topic: 'Chào hỏi',
+    tokens: [{ text: 'Chào', tag: 'V' }, { text: 'bạn', tag: 'O' }],
+    accepted: [[0, 1]],
+    translation: 'Hello friend.',
+  };
+  assert.ok(draftSchemaFor('sentence').safeParse(base).success);
+  assert.ok(draftSchemaFor('sentence').safeParse({ ...base, showInBuilder: true }).success);
+  assert.ok(draftSchemaFor('sentence').safeParse({ ...base, showInBuilder: false }).success);
+  assert.equal(draftSchemaFor('sentence').safeParse({ ...base, showInBuilder: 'yes' }).success, false);
+  assert.ok(SentenceBankSchema.safeParse({ ...base, id: 'cs99', reviewed: true, showInBuilder: true }).success);
+  // App cũ chưa biết trường mới: z.object mặc định strip khóa lạ nên vẫn parse được
+  const parsed = SentenceBankSchema.omit({ showInBuilder: true }).safeParse({
+    ...base,
+    id: 'cs99',
+    reviewed: true,
+    showInBuilder: true,
+  });
+  assert.ok(parsed.success);
+  assert.equal('showInBuilder' in parsed.data, false);
 });

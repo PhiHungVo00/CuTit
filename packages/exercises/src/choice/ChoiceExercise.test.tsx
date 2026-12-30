@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { learnerStore } from '@vietlearning/state';
 import * as coursePlayer from '../audio/coursePlayer';
+import { buildItem } from '../build';
 import { ChoiceExercise } from './ChoiceExercise';
 import type { ExerciseItem } from '../types';
 
@@ -81,7 +82,7 @@ describe('bài nhìn tranh hoặc nghe chọn', () => {
       expect(container.querySelector('[aria-label*="xin chào"], [title*="xin chào"]')).toBeNull();
       button.focus();
       fireEvent.click(button);
-      expect(play).toHaveBeenCalledExactlyOnceWith(picture.speak, expect.any(Function));
+      expect(play).toHaveBeenCalledExactlyOnceWith(picture.speak, expect.any(Function), picture.voice);
       expect(document.activeElement).toBe(button);
       expect(container.querySelector('img')).toBeTruthy();
       expect(screen.queryByRole('button', { name: skip })).toBeNull();
@@ -134,6 +135,16 @@ describe('bài nhìn tranh hoặc nghe chọn', () => {
     expect(screen.getByRole('button', { name: 'Listen' })).toBeTruthy();
   });
 
+  it('tiếng dê dùng tranh đã duyệt khi gói tranh có URL', async () => {
+    mediaUrl.mockReturnValue('https://example.test/goat.webp');
+    const exercise = buildItem({ type: 'pickImage', target: { kind: 'syllable', id: 'y6' } }, 1);
+    if (exercise.kind !== 'choice') throw new Error('Cần câu chọn tiếng dê');
+    const { container } = render(<ChoiceExercise item={exercise} onDone={vi.fn()} />);
+    await waitFor(() => expect(container.querySelector('img')?.getAttribute('src')).toBe('https://example.test/goat.webp'));
+    expect(screen.getByRole('heading', { name: 'Hình này là gì?' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'dê' })).toBeTruthy();
+  });
+
   it('tranh của đề không lộ đáp án và chuyển sang nghe chọn khi ảnh hỏng', async () => {
     learnerStore.getState().setPreferences({ uiLanguage: 'en' });
     mediaUrl.mockReturnValue('https://example.test/cow.svg');
@@ -150,6 +161,18 @@ describe('bài nhìn tranh hoặc nghe chọn', () => {
     fireEvent.error(img);
     expect(await screen.findByText('Listen and choose')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Listen' })).toBeTruthy();
+  });
+
+  it('báo câu tranh thành câu nghe khi thiếu ảnh, hết báo khi ảnh có lại', () => {
+    learnerStore.getState().setPreferences({ uiLanguage: 'en' });
+    mediaUrl.mockReturnValue(undefined);
+    const onListenFallback = vi.fn();
+    const props = { item: picture, onDone: vi.fn(), onListenFallback };
+    const { rerender } = render(<ChoiceExercise {...props} />);
+    expect(onListenFallback).toHaveBeenLastCalledWith(true);
+    mediaUrl.mockReturnValue('https://example.test/cow.svg');
+    rerender(<ChoiceExercise {...props} />);
+    expect(onListenFallback).toHaveBeenLastCalledWith(false);
   });
 
   it('dùng tranh khi tải xong trước lúc người học thao tác', () => {
