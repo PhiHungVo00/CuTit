@@ -1,0 +1,137 @@
+name: APK Android QA ARM64 (thiết bị thật, không phát hành)
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'apps/mobile/**'
+      - '.github/workflows/mobile-rn-physical-qa.yml'
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: mobile-rn-physical-qa-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  physical-qa-apk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      TURBO_TELEMETRY_DISABLED: '1'
+      EXPECTED_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      # Deliberately build the exact source commit, not the synthetic PR merge.
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Xác nhận commit và dựng gói phụ thuộc
+        env:
+          COREPACK_ENABLE_AUTO_PIN: '0'
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
+          corepack enable pnpm
+          pnpm install --frozen-lockfile
+          pnpm exec turbo run build --filter=@vietlearning/api-client... --filter=@vietlearning/gateway... --filter=@vietlearning/shared... --env-mode=loose
+
+      - name: Cài thư viện RN và kiểm kiểu
+        working-directory: apps/mobile
+        run: |
+          npm ci
+          npm run typecheck
+
+      - name: Dựng APK debug QA ARM64
+        working-directory: apps/mobile/android
+        run: |
+          set -euo pipefail
+          test ! -e app/google-services.json
+          chmod +x gradlew
+          ./gradlew assembleDebug -PrnPhysicalQa=true -PreactNativeArchitectures=arm64-v8a \
+            -PgatewayUrl=http://127.0.0.1:42413 -PgoogleWebClientId= \
+            -PrnTestKeystore= -PrnTestKeystorePassword= -PrnReleaseVersion= --no-daemon
+
+      - name: Xác minh APK QA và nguồn bản dựng
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
+          git diff --quiet
+          apk=apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk
+          tools="$ANDROID_HOME/build-tools/37.0.0"
+          badging="$("$tools/aapt2" dump badging "$apk")"
+          grep -Eq "^package: name='vn\.edu\.uit\.becutit\.rn\.physicalqa' versionCode='1' versionName='1\.0'" <<<"$badging"
+          grep -Fxq "application-label:'Bé Cu Tít QA'" <<<"$badging"
+          grep -Eq "^launchable-activity: name='vn\.edu\.uit\.becutit\.rn\.MainActivity'" <<<"$badging"
+          grep -Fxq "native-code: 'arm64-v8a'" <<<"$badging"
+          grep -Fxq 'application-debuggable' <<<"$badging"
+          grep -Fxq "uses-permission: name='android.permission.RECORD_AUDIO'" <<<"$badging"
+
+          xml="$("$tools/aapt2" dump xmltree "$apk" --file AndroidManifest.xml)"
+          test "$(grep -Ec 'android:scheme[^=]*="becutit-physicalqa"' <<<"$xml")" = 4
+          if grep -Eq 'android:scheme[^=]*="becutit"' <<<"$xml"; then
+            echo 'QA must not register the normal app deep-link scheme.' >&2
+            exit 1
+          fi
+          grep -Eq 'android:authorities[^=]*="vn\.edu\.uit\.becutit\.rn\.physicalqa\.account-export"' <<<"$xml"
+          cfg=apps/mobile/android/app/build/generated/source/buildConfig/debug/vn/edu/uit/becutit/rn/BuildConfig.java
+          grep -Fq 'GATEWAY_URL = "http://127.0.0.1:42413";' "$cfg"
+          grep -Fq 'GOOGLE_WEB_CLIENT_ID = "";' "$cfg"
+
+          signature="$("$tools/apksigner" verify --verbose --print-certs "$apk")"
+          grep -Fxq 'Number of signers: 1' <<<"$signature"
+          grep -Fxq 'Verified using v2 scheme (APK Signature Scheme v2): true' <<<"$signature"
+          grep -Eq '^(V2 Signer: certificate|Signer #1 certificate) DN: CN=Android Debug,' <<<"$signature"
+          signer=fac61745dc0903786fb9ede62a962b399f7348f0bb6f899b8332667591033b9c
+          grep -Eq "^(V2 Signer: certificate|Signer #1 certificate) SHA-256 digest: $signer$" <<<"$signature"
+          python3 - "$apk" <<'PY'
+          import sys, zipfile
+          with zipfile.ZipFile(sys.argv[1]) as z:
+              names = z.namelist()
+              abis = {p.split("/")[1] for p in names if p.startswith("lib/") and p.endswith(".so")}
+              assert abis == {"arm64-v8a"}, abis
+              assert any(p.endswith(("index.android.bundle", "index.bundle")) for p in names), "Embedded bundle missing"
+          PY
+
+          out="$RUNNER_TEMP/cutit-rn-physicalqa"
+          mkdir -p "$out"
+          cp "$apk" "$out/becutit-physicalqa-arm64.apk"
+          python3 - "$out/becutit-physicalqa-arm64.apk" "$out/provenance.json" "$signer" <<'PY'
+          import hashlib, json, os, pathlib, subprocess, sys
+          apk, out = map(pathlib.Path, sys.argv[1:3])
+          commit = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+          assert commit == os.environ["EXPECTED_HEAD"]
+          tree = subprocess.check_output(["git", "rev-parse", "HEAD^{tree}"], text=True).strip()
+          out.write_text(json.dumps({
+              "sourceCommit": commit, "sourceTree": tree,
+              "packageId": "vn.edu.uit.becutit.rn.physicalqa", "label": "Bé Cu Tít QA",
+              "versionCode": 1, "abi": "arm64-v8a",
+              "signerSha256": sys.argv[3], "sha256": hashlib.sha256(apk.read_bytes()).hexdigest(),
+              "sizeBytes": apk.stat().st_size, "gateway": "http://127.0.0.1:42413",
+          }, indent=2) + "\n", encoding="utf-8")
+          PY
+          cat "$out/provenance.json"
+
+      - name: Tải APK và provenance QA (không phát hành)
+        uses: actions/upload-artifact@v6
+        with:
+          name: cutit-rn-physicalqa-arm64-${{ env.EXPECTED_HEAD }}
+          path: |
+            ${{ runner.temp }}/cutit-rn-physicalqa/becutit-physicalqa-arm64.apk
+            ${{ runner.temp }}/cutit-rn-physicalqa/provenance.json
+          if-no-files-found: error
+          retention-days: 7

@@ -1,0 +1,8 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Only release variants declare this; the native bridge separately excludes fixture/debug and wrong signers. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <application>
+        <receiver android:name="vn.edu.uit.becutit.rn.update.RnApkUpdateInstallReceiver"
+            android:exported="false" />
+    </application>
+</manifest>
