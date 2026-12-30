@@ -35,6 +35,9 @@ describe('Trang Học: tiêu đề (P1-1)', () => {
     show();
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Chào bạn!');
     expect(screen.getByText('HÀNH TRÌNH CỦA BẠN')).toBeTruthy();
+    const guide = screen.getByRole('link', { name: 'Hướng dẫn sử dụng' });
+    expect(guide.getAttribute('href')).toBe('/huong-dan');
+    expect(guide.getAttribute('data-tour')).toBe('home-guide');
     expect(screen.queryByRole('button', { name: /English|Switch the app/ })).toBeNull();
   });
 
@@ -42,6 +45,7 @@ describe('Trang Học: tiêu đề (P1-1)', () => {
     learnerStore.getState().setPreferences({ uiLanguage: 'en' });
     show();
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Hi there!');
+    expect(screen.getByRole('link', { name: 'User guide' }).getAttribute('href')).toBe('/huong-dan');
   });
 });
 

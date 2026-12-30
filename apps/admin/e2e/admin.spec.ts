@@ -333,6 +333,8 @@ test('soạn, duyệt, phát hành: app đang làm bài chỉ dùng bản mới 
   await learner.addInitScript(() => {
     localStorage.setItem('becutit.welcome', '1');
     localStorage.setItem('becutit.learner-tour', '1');
+    // Hướng dẫn chiếu sáng từng màn (PR 612): đánh dấu đã xem để không che nút trong bài.
+    for (const id of ['bai-hoc', 'hoi-thoai', 'ban-be', 'ho-so']) localStorage.setItem(`becutit.tour.${id}`, '1');
     if (localStorage.getItem('becutit.learner')) return;
     localStorage.setItem('becutit.learner', JSON.stringify({
       version: 1, state: { profile: { onboarded: true, skipIntro: true } }
@@ -591,6 +593,8 @@ test('chủ app thấy người học dùng app nào, nhắc đổi ảnh và t�
     await app.addInitScript((auth) => {
       localStorage.setItem('becutit.welcome', '1');
       localStorage.setItem('becutit.learner-tour', '1');
+      // Hướng dẫn chiếu sáng từng màn (PR 612): đánh dấu đã xem để không che nút trong bài.
+      for (const id of ['bai-hoc', 'hoi-thoai', 'ban-be', 'ho-so']) localStorage.setItem(`becutit.tour.${id}`, '1');
       if (localStorage.getItem('becutit.auth')) return;
       localStorage.setItem('becutit.auth', auth);
       localStorage.setItem('becutit.learner', JSON.stringify({ version: 1, state: { profile: { onboarded: true, skipIntro: true } } }));

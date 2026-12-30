@@ -398,15 +398,27 @@ html[data-reduced-motion] .tab-icon::before {
   color: var(--ct-heading);
 }
 
-/* Eyebrow đủ chiều ngang từ lần vẽ đầu; hàng tiêu đề chừa sẵn chiều cao huy hiệu. */
+/* Eyebrow đủ chiều ngang; chừa ô vòng mục tiêu từ trước khi lộ trình tải xong. */
 .cu .workspace .home-head {
   display: grid !important;
-  grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-rows: auto minmax(36px, auto);
+  grid-template-columns: minmax(0, 1fr) 44px 30px;
+  grid-template-rows: auto minmax(44px, auto);
   row-gap: 0 !important;
   align-items: start !important;
 }
 .home-head > :first-child { grid-column: 1 / -1; }
+.cu .home-guide {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--card);
+  color: var(--green);
+  font-weight: 800;
+}
+.cu .home-guide:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
 
 /* ---------- Bong bóng Cu Tít (phía trên thanh tab, góc phải) ---------- */
 .bubble-intro {
