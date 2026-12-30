@@ -294,6 +294,10 @@ try {
   const page = await browser.newPage({ baseURL: web, locale: 'vi-VN', permissions: ['microphone'] });
   page.setDefaultTimeout(20_000);
   const webSocketReady = await observeWeb(page);
+  // Hướng dẫn chiếu sáng (PR 612) là hộp thoại chặn thao tác: đánh dấu đã xem như người dùng cũ.
+  await page.addInitScript(() => {
+    for (const key of ['becutit.learner-tour', 'becutit.tour.ho-so', 'becutit.tour.ban-be']) localStorage.setItem(key, '1');
+  });
 
   phase = 'Đăng nhập web và mở tin nhắn với Android';
   await page.goto('/dang-nhap');
