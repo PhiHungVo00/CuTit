@@ -10,7 +10,15 @@ import {
   FeedbackStatusSchema,
   MyFeedbackSchema
 } from './feedback.js';
-import { CHAT_LIMITS, ReportActionSchema, ReportReasonSchema, ReportStatusSchema } from './chat-social.js';
+import {
+  CHAT_LIMITS,
+  ProfileReportFieldSchema,
+  ReportActionSchema,
+  ReportReasonSchema,
+  ReportStatusSchema,
+  ReportTargetInfoSchema,
+  ReportTargetTypeSchema
+} from './chat-social.js';
 import { AppVersionNotesSchema, GatewayAppChannelSchema, MAINTENANCE_MESSAGE_MAX } from './appVersion.js';
 import { AdminProfileNoticeSchema } from './profileNotice.js';
 
@@ -127,6 +135,8 @@ export const QueueQuerySchema = z
     /** feedback: received|reading|done; chat_report: open|reviewing|actioned|dismissed (route kiểm theo `type`) */
     status: z.union([FeedbackStatusSchema, ReportStatusSchema]).optional(),
     kind: FeedbackKindSchema.optional(),
+    /** chỉ dùng cho chat_report: lọc theo loại đối tượng */
+    targetType: ReportTargetTypeSchema.optional(),
     /** con trỏ mờ do server cấp */
     cursor: z.string().min(1).max(256).optional(),
     limit: z.coerce.number<number | string>().int().min(1).max(QUEUE_PAGE.max).default(QUEUE_PAGE.default)
@@ -164,6 +174,8 @@ export type QueueResponse = z.infer<typeof QueueResponseSchema>;
 export const ChatReportQueueItemSchema = z.object({
   type: z.literal('chat_report'),
   id: UuidSchema,
+  targetType: ReportTargetTypeSchema.default('message'),
+  targetField: ProfileReportFieldSchema.nullable().optional(),
   reason: ReportReasonSchema,
   status: ReportStatusSchema,
   reportedUserIdShort: z.string().min(1).max(16).nullable(),
@@ -208,6 +220,10 @@ export type ChatReportSnapshotItem = z.infer<typeof ChatReportSnapshotItemSchema
 
 export const AdminChatReportDetailSchema = z.object({
   id: UuidSchema,
+  targetType: ReportTargetTypeSchema.default('message'),
+  targetField: ProfileReportFieldSchema.nullable().optional(),
+  callIdShort: z.string().max(16).nullable().optional(),
+  targetInfo: ReportTargetInfoSchema.nullable().optional(),
   reason: ReportReasonSchema,
   note: z.string().max(CHAT_LIMITS.reportNoteMax).nullable(),
   status: ReportStatusSchema,

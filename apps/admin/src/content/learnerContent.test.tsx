@@ -83,6 +83,33 @@ describe('placement and tone authoring', () => {
     expect(makeT('vi')('kindToneSet')).toBe('Bộ thanh điệu');
     expect(makeT('en')('fieldToneAudioHint')).toContain('device voice');
   });
+
+  it('validates pitch_reference contour point count and semitone range, and forbids create/deprecate', () => {
+    const base = {
+      id: 'ngang', name: 'Thanh ngang', nameEn: 'Level tone', mark: 'không dấu', markEn: 'no mark',
+      syllable: 'ma', meaning: 'con ma', meaningEn: 'ghost',
+      description: 'Giữ đều', descriptionEn: 'Hold steady', reviewed: false,
+    };
+    expect(validateDoc('pitch_reference', { ...base, contour: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0] }, false)).toEqual({});
+    expect(validateDoc('pitch_reference', { ...base, contour: [0, 0, 0] }, false).contour).toBe('fieldPitchContourCount');
+    expect(validateDoc('pitch_reference', { ...base, contour: Array(41).fill(0) }, false).contour).toBe('fieldPitchContourCount');
+    expect(validateDoc('pitch_reference', { ...base, contour: [0, 0, 0, 0, 0, 25] }, false)['contour.5']).toBe('fieldPitchContourRange');
+    expect(validateDoc('pitch_reference', { ...base, contour: [0, 0, 0, 0, 0, NaN] }, false)['contour.5']).toBe('fieldPitchContourNumber');
+    expect(makeT('vi')('kindPitchReference')).toBe('Đường cao độ mẫu');
+    expect(targetLabel(makeT('en'), 'pitch_reference')).toBe('Pitch reference');
+    const client = makeMockClient();
+    const { unmount } = render(<I18nProvider initial="en"><ContentListPage api={contentApi(asClient(client))} roles={['editor']} /></I18nProvider>);
+    expect(within(screen.getByRole('combobox', { name: 'New item' })).queryByRole('option', { name: 'Pitch reference' })).toBeNull();
+    unmount();
+    const entry = makeEntry({ id: 'ngang', kind: 'pitch_reference', status: 'approved', doc: { ...base, contour: Array(10).fill(0), reviewed: true } });
+    render(
+      <I18nProvider initial="vi">
+        <ItemEditor api={contentApi(asClient(client))} roles={['reviewer']} kind="pitch_reference"
+          detail={{ current: entry, approved: entry, revisions: [entry] }} onSaved={vi.fn()} />
+      </I18nProvider>
+    );
+    expect(screen.queryByRole('button', { name: 'Ngừng dùng' })).toBeNull();
+  });
 });
 
 describe('contentApi và nhãn cho roleplay_scenario / culture_card', () => {

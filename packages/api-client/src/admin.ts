@@ -176,7 +176,7 @@ export interface AdminClient {
   /** URL ký 5 phút cho một tệp; chỉ nhận http(s) (không bao giờ trả `javascript:`/`data:`) */
   fileUrl(id: string, fileId: string): Promise<SignedUrl>;
   /** Báo cáo chat (dự án 4, Task 17): chỉ snapshot, không duyệt hội thoại */
-  chatQueue(q?: { status?: 'open' | 'reviewing' | 'actioned' | 'dismissed'; cursor?: string; limit?: number }): Promise<ChatReportQueueResponse>;
+  chatQueue(q?: { status?: 'open' | 'reviewing' | 'actioned' | 'dismissed'; targetType?: 'message' | 'profile' | 'group' | 'call'; cursor?: string; limit?: number }): Promise<ChatReportQueueResponse>;
   chatReport(id: string): Promise<AdminChatReportDetail>;
   chatResolve(id: string, body: ChatReportResolveRequest): Promise<AdminChatReportDetail>;
   chatFileUrl(id: string, fileId: string): Promise<SignedUrl>;
@@ -412,7 +412,7 @@ export function createAdminClient(baseUrl: string, opts: AdminClientOptions = {}
     detail: (id) => authed(`/admin/v1/feedback/${encodeURIComponent(id)}`, 'GET', undefined, AdminFeedbackDetailSchema),
     setStatus: (id, body) => authed(`/admin/v1/feedback/${encodeURIComponent(id)}/status`, 'POST', body, AdminFeedbackDetailSchema),
     fileUrl: async (id, fileId) => checkedUrl(await authed(`/admin/v1/feedback/${encodeURIComponent(id)}/files/${encodeURIComponent(fileId)}/url`, 'GET', undefined, SignedUrlSchema)),
-    chatQueue: (q = {}) => authed(`/admin/v1/queue${qs({ type: 'chat_report', status: q.status, cursor: q.cursor, limit: q.limit })}`, 'GET', undefined, ChatReportQueueResponseSchema),
+    chatQueue: (q = {}) => authed(`/admin/v1/queue${qs({ type: 'chat_report', status: q.status, targetType: q.targetType, cursor: q.cursor, limit: q.limit })}`, 'GET', undefined, ChatReportQueueResponseSchema),
     chatReport: (id) => authed(`/admin/v1/chat/reports/${encodeURIComponent(id)}`, 'GET', undefined, AdminChatReportDetailSchema),
     chatResolve: (id, body) => authed(`/admin/v1/chat/reports/${encodeURIComponent(id)}/resolve`, 'POST', body, AdminChatReportDetailSchema),
     chatFileUrl: async (id, fileId) => checkedUrl(await authed(`/admin/v1/chat/reports/${encodeURIComponent(id)}/files/${encodeURIComponent(fileId)}/url`, 'GET', undefined, SignedUrlSchema)),

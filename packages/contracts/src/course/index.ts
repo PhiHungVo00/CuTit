@@ -7,6 +7,8 @@ export {
   AppPageSchema, LegacyAppPageSchema, ExtraAppPageSchema,
   CultureCardSchema, DeprecatedLearnerIdsSchema, DialectEntrySchema, HonorificPairSchema, RoleplayScenarioSchema,
   PlacementBankQuestionSchema, ToneSetFieldsSchema, PublishedToneSetsSchema,
+  PITCH_CONTOUR_MIN_POINTS, PITCH_CONTOUR_MAX_POINTS, PITCH_CONTOUR_MIN_SEMITONE, PITCH_CONTOUR_MAX_SEMITONE,
+  PitchReferenceSchema, PublishedPitchReferencesSchema,
   PublishedAppPagesSchema, PublishedLegacyAppPagesSchema, PublishedExtraAppPagesSchema,
   PublishedCultureCardsSchema, PublishedDialectEntriesSchema,
   PublishedHonorificPairsSchema, PublishedRoleplayScenariosSchema,
