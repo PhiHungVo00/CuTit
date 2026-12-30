@@ -16,7 +16,7 @@ import {
 } from 'react-native';
 import { GatewayRequestError, request, send } from '@vietlearning/api-client';
 import { createRealtime, createSocialRest } from '@vietlearning/api-client/social';
-import { CHAT_LIMITS, REPORT_REASONS, SocialMeSchema, MessagePageSchema, ConversationSchema, type Conversation, type Message, type ReportCreate } from '@vietlearning/contracts/api/chat-social';
+import { CHAT_LIMITS, SocialMeSchema, MessagePageSchema, ConversationSchema, type Conversation, type Message } from '@vietlearning/contracts/api/chat-social';
 import type { FriendQuest } from '@vietlearning/contracts/api/friends';
 import { authErrorMessage, session } from '../auth/session';
 import { appRealtimeDefaults } from '../update/realtime';
@@ -43,6 +43,7 @@ import {
   type QueuedMediaPayload,
 } from './ConversationParts';
 import { GroupInfoScreen } from './GroupInfoScreen';
+import { ReportForm } from './ReportForm';
 import { useInboxRealtime } from './useInboxRealtime';
 import { social, useSocialAction, type SocialProps } from './SocialRoutes';
 import { ChatAttachment } from './ChatAttachment';
@@ -401,7 +402,7 @@ function FriendPicker({ picked, setPicked, disabled }: {
       ? picked.filter(id => id !== friend.id) : [...picked, friend.id])} />)}</>;
 }
 
-type Target = { userId: string; messageId?: string };
+type Target = { type: 'message' | 'profile'; userId: string; messageId?: string; name?: string };
 type ChatProps = SocialProps & { cid: string };
 
 function mergeMessages(current: Message[], incoming: Message[]) {
@@ -821,9 +822,13 @@ function ConversationSession({ cid, onBack, open, owner, ownerError, retryOwner 
     if (key === seenRef.current.lastKey) return;
     const firstPaint = seenRef.current.n === 0;
     seenRef.current = { n: messages.length, lastKey: key };
-    if (firstPaint || atBottomRef.current || last?.mine || pending.length > 0) toBottom();
+    if (!report && (firstPaint || atBottomRef.current || last?.mine || pending.length > 0)) toBottom();
     else setNewBelow(true);
-  }, [messages, pending.length, toBottom]);
+  }, [messages, pending.length, report, toBottom]);
+
+  useLayoutEffect(() => {
+    if (report) scrollRef.current?.scrollTo?.({ y: 0, animated: false });
+  }, [report]);
 
   const lastSeq = confirmedSeq;
   useEffect(() => {
@@ -1063,7 +1068,7 @@ function ConversationSession({ cid, onBack, open, owner, ownerError, retryOwner 
     setPending(current => current.filter(item => item.clientMsgId !== clientMsgId));
   };
 
-  const confirmBlock = (target: Target, targetName?: string) =>
+  const confirmBlock = (target: { userId: string }, targetName?: string) =>
     appAlert(
       t('safety.block'),
       targetName
@@ -1213,7 +1218,7 @@ function ConversationSession({ cid, onBack, open, owner, ownerError, retryOwner 
     <KeyboardAvoidingView
       testID="social-chat-avoiding"
       style={chatStyles.screen}
-      behavior="padding"
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
       {/* Header gọn kiểu .chat-head */}
       <View testID="chat-head" style={chatStyles.head}>
@@ -1231,9 +1236,7 @@ function ConversationSession({ cid, onBack, open, owner, ownerError, retryOwner 
           </View>
         ) : (
           <View style={chatStyles.headAvatarWrap} accessible={false}>
-            <Text style={chatStyles.headAvatarText}>
-              {Array.from(title.trim())[0]?.toUpperCase() || '?'}
-            </Text>
+            <Image source={require('../assets/mai.webp')} style={chatStyles.headAvatarImage} resizeMode="contain" />
           </View>
         )}
         <Text accessibilityRole="header" numberOfLines={1} style={chatStyles.headTitle}>
@@ -1248,7 +1251,7 @@ function ConversationSession({ cid, onBack, open, owner, ownerError, retryOwner 
               onPress={() => open(`/goi/moi?cid=${cid}&video=0`)}
               style={({ pressed }) => [chatStyles.headBtn, pressed && chatStyles.pressed]}
             >
-              <ChatActionIcon name="phone" size={19} />
+              <Text style={chatStyles.headEmoji}>📞</Text>
             </Pressable>
             <Pressable
               testID="chat-call-video"
@@ -1257,7 +1260,7 @@ function ConversationSession({ cid, onBack, open, owner, ownerError, retryOwner 
               onPress={() => open(`/goi/moi?cid=${cid}&video=1`)}
               style={({ pressed }) => [chatStyles.headBtn, pressed && chatStyles.pressed]}
             >
-              <ChatActionIcon name="video" size={19} />
+              <Text style={chatStyles.headEmoji}>🎥</Text>
             </Pressable>
           </>
         ) : null}
@@ -1311,7 +1314,14 @@ function ConversationSession({ cid, onBack, open, owner, ownerError, retryOwner 
               label={t('safety.report')}
               onPress={() => {
                 setShowSafety(false);
-                setReport({ userId: conversation.peer!.id });
+                setReport({ type: 'message', userId: conversation.peer!.id, name: conversation.peer!.displayName });
+              }}
+            />
+            <DetailButton
+              label={t('safety.reportProfile')}
+              onPress={() => {
+                setShowSafety(false);
+                setReport({ type: 'profile', userId: conversation.peer!.id, name: conversation.peer!.displayName });
               }}
             />
             <DetailButton
@@ -1345,23 +1355,12 @@ function ConversationSession({ cid, onBack, open, owner, ownerError, retryOwner 
         </View>
       ) : null}
 
-      {report ? (
-        <View style={chatStyles.strip}>
-          <ReportPanel
-            key={report.messageId ?? report.userId}
-            cid={cid}
-            target={report}
-            onClose={() => setReport(undefined)}
-          />
-        </View>
-      ) : null}
-
       {/* Danh sách tin nhắn */}
       <ScrollView
         ref={scrollRef}
         testID="chat-scroll"
         style={chatStyles.scroll}
-        contentContainerStyle={chatStyles.scrollContent}
+        contentContainerStyle={[chatStyles.scrollContent, report && chatStyles.reportContent]}
         keyboardShouldPersistTaps="handled"
         scrollEventThrottle={16}
         onScroll={handleScroll}
@@ -1370,11 +1369,34 @@ function ConversationSession({ cid, onBack, open, owner, ownerError, retryOwner 
         }}
         onContentSizeChange={(_w, h) => {
           scrollMetrics.current.contentH = h;
-          if (atBottomRef.current && seenRef.current.n > 0) {
+          if (!report && atBottomRef.current && seenRef.current.n > 0) {
             scrollRef.current?.scrollToEnd?.({ animated: false });
           }
         }}
       >
+        {report ? (
+          <ReportForm
+            key={`${report.type}:${report.messageId ?? report.userId}`}
+            target={
+              report.type === 'profile'
+                ? {
+                    type: 'profile',
+                    reportedUserId: report.userId,
+                    conversationId: cid,
+                    name: report.name ?? conversation?.peer?.displayName ?? t('chat.title'),
+                  }
+                : {
+                    type: 'message',
+                    conversationId: cid,
+                    reportedUserId: report.userId,
+                    messageId: report.messageId,
+                    name: report.name ?? conversation?.peer?.displayName ?? t('chat.title'),
+                  }
+            }
+            onClose={() => setReport(undefined)}
+          />
+        ) : null}
+
         {!loaded && !error ? <Text style={chatStyles.loadingText}>{t('loading')}</Text> : null}
 
         {hasMore ? (
@@ -1500,7 +1522,7 @@ function ConversationSession({ cid, onBack, open, owner, ownerError, retryOwner 
                     <>
                       <Pressable
                         accessibilityRole="button"
-                        onPress={() => setReport({ userId: message.sender!.id, messageId: message.id })}
+                        onPress={() => setReport({ type: 'message', userId: message.sender!.id, messageId: message.id, name: message.sender!.displayName })}
                         style={chatStyles.metaChip}
                       >
                         <Text style={chatStyles.metaChipText}>{t('safety.report')}</Text>
@@ -1686,11 +1708,7 @@ const chatStyles = StyleSheet.create({
     justifyContent: 'center',
     flexShrink: 0,
   },
-  headAvatarText: {
-    fontFamily: theme.fonts.bodyExtraBold,
-    fontSize: 16,
-    color: theme.colors.ink,
-  },
+  headAvatarImage: { width: 40, height: 40 },
   headGroupAvatar: {
     width: 40,
     height: 40,
@@ -1700,12 +1718,14 @@ const chatStyles = StyleSheet.create({
     justifyContent: 'center',
     flexShrink: 0,
   },
+  headEmoji: { fontSize: 14, includeFontPadding: false },
   headTitle: {
     flex: 1,
     minWidth: 0,
     fontFamily: theme.fonts.display,
     fontSize: 20,
     lineHeight: 23,
+    includeFontPadding: false,
     color: theme.colors.ink,
   },
   strip: {
@@ -1739,6 +1759,7 @@ const chatStyles = StyleSheet.create({
     gap: 8,
     flexGrow: 1,
   },
+  reportContent: { paddingTop: 8, gap: 12 },
   loadingText: {
     fontFamily: theme.fonts.body,
     fontSize: 14,
@@ -1918,38 +1939,3 @@ const chatStyles = StyleSheet.create({
   disabled: { opacity: 0.5 },
   pressed: { opacity: 0.8 },
 });
-
-function ReportPanel({ cid, target, onClose }: { cid: string; target: Target; onClose(): void }) {
-  const t = socialFullMessages.useT();
-  const lang = useUiLanguage();
-  const [reason, setReason] = useState<ReportCreate['reason']>();
-  const [note, setNote] = useState('');
-  const [done, setDone] = useState(false);
-  const action = useSocialAction();
-  const reasonLabel: Record<ReportCreate['reason'], string> = {
-    spam: t('safety.reason.spam'),
-    harassment: t('safety.reason.harassment'),
-    sexual: t('safety.reason.sexual'),
-    minor_safety: t('safety.reason.minor_safety'),
-    scam: t('safety.reason.scam'),
-    other: t('safety.reason.other'),
-  };
-  return <DetailCard>
-    <DetailText title>{t('safety.report')}</DetailText>
-    {!done && <>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-        {REPORT_REASONS.map(value => <DetailButton key={value} label={reasonLabel[value]} selected={value === reason} onPress={() => setReason(value)} />)}
-      </View>
-      <DetailField accessibilityLabel={t('safety.note')} placeholder={t('safety.note')}
-        value={note} onChangeText={setNote} maxLength={CHAT_LIMITS.reportNoteMax} editable={!action.busy} />
-      <DetailButton primary label={t('safety.send')} disabled={!reason || action.busy} onPress={() => void action.run(async signal => {
-        if (!reason) return;
-        await social.report({ conversationId: cid, reportedUserId: target.userId, messageId: target.messageId, reason, note }, signal);
-        setDone(true);
-        return t('safety.sent');
-      })} />
-    </>}
-    {action.notice && <DetailText>{action.notice}</DetailText>}
-    <DetailButton label={done ? (lang === 'en' ? 'Close' : 'Đóng') : t('safety.cancel')} onPress={onClose} />
-  </DetailCard>;
-}
