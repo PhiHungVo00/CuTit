@@ -18,9 +18,9 @@ test('cùng thanh Chuỗi ngày + XP ở năm tab gốc, không ở màn tập t
     await expect(top.getByRole('link', { name: 'Xem tiến độ: 1 ngày 27 XP' })).toBeVisible();
     await expect(top).toHaveCount(1);
     await expect(page.locator('header .streak-button')).toHaveCount(0);
-    expect((await top.getByRole('link').boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    expect((await top.getByRole('link', { name: /tiến độ/ }).boundingBox())!.height).toBeGreaterThanOrEqual(44);
   }
-  await top.getByRole('link').click();
+  await top.getByRole('link', { name: /tiến độ/ }).click();
   await expect(page).toHaveURL(/\/tien-do$/);
   await expect(top).toHaveCount(0);
   for (const path of ['/bai-hoc/u1l1', '/goi-thoai', '/nhap-vai']) {
