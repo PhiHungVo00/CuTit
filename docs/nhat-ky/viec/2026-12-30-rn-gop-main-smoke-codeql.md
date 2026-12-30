@@ -87,3 +87,18 @@ Rà `git log --first-parent debb4b11..a008fed5` (20 PR merge vào `origin/main` 
    - `apps/mobile`: `src/more/helpContent.ts` vẫn giữ bản chép cứng ngày `25/12/2026`, cần đồng bộ theo `app-pages.json`.
 
 Các PR còn lại trong `debb4b11..a008fed5` không thêm tính năng học viên mới (CI/kiểm phủ #577, quản trị #549/#566/#567/#572/#582, TTS/bảo mật test #562/#563/#564, dependabot #568, tài liệu/quy tắc #556/#558/#570/#579/#581).
+
+### 4. Tách phần xóa tài khoản riêng cho RN để gói web đạt lại ngân sách CI (`67.3 kB`)
+- **Nguyên nhân:** mục `Dự án 4 Mở Tin nhắn lần đầu: gồm cả import tĩnh (lazy)` trong `apps/host-shell/.size-limit.cjs` (trần `67.3 kB`; `origin/main` đo `67.2 kB`) bị vượt **516 B** (`67.82 kB`, riêng `session-*.js` `4658 B`) trên các job `E2E bật cờ` do các bổ sung cho RN trong `packages/api-client/src/session.ts` và `session/types.ts` (`onConfirmedOwnerDeletion`, `hasStoredOwner`, `deletingOwner`, `finishDeleted`, `account_deleted_local_cleanup`, `localCleanupPending`, kiểm tra `expectedOwner` và thân/lỗi `DELETE /v1/me`).
+- **Cách xử lý (không nâng ngân sách, không đổi hành vi web so với `origin/main`, không nhân bản lõi phiên):**
+  - Chuyển lõi `session.ts` gốc (`origin/main`) vào `packages/api-client/src/session/core.ts` kèm móc vị trí `bindNative` (tham số vị trí để terser rút gọn, không để lại tên khóa trong gói web), và chuyển singleton vào `packages/api-client/src/session/singleton.ts` để `session.ts` giữ đúng 6 export gốc (Vite không tree-shake export của chunk được `import()` động).
+  - Giữ `packages/api-client/src/session/types.ts` đúng như `origin/main`; tách toàn bộ logic xóa xác nhận của RN sang subpath mới `packages/api-client/src/sessionNative.ts` (export `@vietlearning/api-client/session-native` trong `packages/api-client/package.json`). `getNativeAuthSession()` đăng ký vào cùng singleton để `diligence`, `verifiedXp`, `feedback` trên RN dùng chung phiên.
+  - Cập nhật `apps/mobile/src/auth/session.ts`, `apps/mobile/src/auth/ownerDeletionCleanup.ts`, `apps/mobile/__tests__/ownerDeletionCleanup.test.ts`, `apps/mobile/tsconfig.json`, và `packages/api-client/test/session-deletion.test.mjs` (ca `no-hook Web` gọi trực tiếp `createAuthSession` từ `../dist/session.js`).
+  - *Lưu ý để chủ dự án cân nhắc sau:* nhánh RN có kèm 3 gia cố trong `deleteAccount` (chỉ coi `401 account_deleted` là đã xóa, từ chối `{}`/`{deleted:false}`, chặn đổi chủ phiên giữa lúc `DELETE /v1/me` đang bay). Đã tách nguyên sang `sessionNative.ts` để web giữ đúng hành vi `origin/main` và nằm dưới trần `67.3 kB`; nếu muốn đưa lên web thì mở PR riêng.
+- **Kiểm tra sau sửa:**
+  - `size-limit` bật cờ như CI (`VITE_CHAT_ENABLED`, `VITE_DILIGENCE_ENABLED`, `VITE_FRIEND_CHALLENGES_ENABLED`, `VITE_PRIVATE_EVENTS_ENABLED`, `VITE_PRIVATE_EVENT_SHARING_ENABLED`, `VITE_SENTRY_DSN`): trước `67.82 kB` (vượt `516 B`) → `origin/main` `67.2 kB` → sau sửa: `nhiem-vu` (`VITE_DAILY_QUEST_PREVIEW=true`) **`67.24 kB`** (`67238 B`, dư `62 B`, `session-*.js` `4065 B`), `chuoi-cung-ban` **`67.23 kB`** — đạt toàn bộ trần.
+  - `@vietlearning/api-client test`: **202/202** đạt (gồm `session-deletion.test.mjs`).
+  - `corepack pnpm build`: **22/22** đạt (lưu ý `turbo` dùng chung cache worktree cho một số gói không đổi).
+  - `corepack pnpm lint:boundaries`: **0 vi phạm** (2032 modules, 6184 dependencies).
+  - `apps/mobile`: `npx tsc --noEmit -p .` đạt; `npx jest` 60/61 bộ đạt ngay (713 passed), chạy lại riêng `loginMerge.test.tsx` (lúc đầu timeout `beforeEach` 5 s do chạy song song với build nặng) **10/10** đạt (tổng 61/61); `npx react-native bundle --platform android --dev false` (xuất ra thư mục scratch) đạt (`index.bundle` 3.53 MiB).
+  - Không commit/push.
