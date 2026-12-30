@@ -25,10 +25,19 @@ final class RnStartupTests: XCTestCase {
       item.tap()
       return
     }
-    for _ in 0..<12 where !item.isHittable { app.swipeUp() }
+    for _ in 0..<12 where !item.isHittable {
+      dismissTourIfPresent()
+      if !item.isHittable { app.swipeUp() }
+    }
     require(item, file: file, line: line)
     XCTAssertTrue(item.isHittable, "Không chạm được phần tử RN: \(geometry(item))", file: file, line: line)
     item.tap()
+  }
+
+  // Hướng dẫn chiếu sáng hiện lần đầu ở mỗi màn và che thao tác: bỏ qua rồi thao tác tiếp.
+  private func dismissTourIfPresent() {
+    let skip = element("tour-skip")
+    if skip.exists && skip.isHittable { skip.tap() }
   }
 
   private func introGuest() -> XCUIElement {
@@ -52,7 +61,8 @@ final class RnStartupTests: XCTestCase {
       RunLoop.current.run(until: Date().addingTimeInterval(0.5))
     }
     if guest.exists { tap(guest); require(skip) }
-    if skip.exists { tap(skip); _ = bubble.waitForExistence(timeout: 5) }
+    // Bấm thẳng: tap() sẽ tự đóng hướng dẫn trước, làm chính nút này biến mất.
+    if skip.exists { skip.tap(); _ = bubble.waitForExistence(timeout: 5) }
     if bubble.exists && bubble.isHittable { bubble.tap() }
   }
 
