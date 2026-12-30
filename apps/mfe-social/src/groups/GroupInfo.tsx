@@ -168,7 +168,12 @@ export function GroupInfo({ client, conv, onClose, onLeft }: { client: SocialCli
           <Suspense fallback={<Notice>{t('loading')}</Notice>}>
             <ReportForm
               client={client}
-              target={{ type: 'group', conversationId: cid, name: conv.title ?? t('list.group') }}
+              target={{
+                type: 'group',
+                conversationId: cid,
+                name: conv.title ?? t('list.group'),
+                members: list.members.map((m) => ({ id: m.id, displayName: m.displayName }))
+              }}
               onClose={() => setReporting(false)}
             />
           </Suspense>

@@ -672,7 +672,7 @@ export const AUDIT_ACTIONS = [
   'content.import.retry',
   'content.import.accept',
   'event.create', 'event.submit', 'event.approve', 'event.publish', 'event.cancel',
-  'broadcast.create', 'broadcast.update', 'broadcast.preview', 'broadcast.send_now', 'broadcast.schedule', 'broadcast.cancel',
+  'broadcast.create', 'broadcast.update', 'broadcast.preview', 'broadcast.send_now', 'broadcast.schedule', 'broadcast.cancel', 'broadcast.hide', 'broadcast.unhide',
   'content.publish',
   'content.rollback',
   'content.audio_upload',

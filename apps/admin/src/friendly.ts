@@ -15,7 +15,7 @@ const ACTIONS = new Set([
   // thao tác cũ còn trong nhật ký sau khi bỏ máy tạo âm thanh
   'content_audio_queue', 'content_station_create', 'content_station_revoke',
   'event_create', 'event_submit', 'event_approve', 'event_publish', 'event_cancel',
-  'broadcast_create', 'broadcast_update', 'broadcast_preview', 'broadcast_send_now', 'broadcast_schedule', 'broadcast_cancel',
+  'broadcast_create', 'broadcast_update', 'broadcast_preview', 'broadcast_send_now', 'broadcast_schedule', 'broadcast_cancel', 'broadcast_hide', 'broadcast_unhide',
   'content_publish', 'content_rollback', 'content_import_queue', 'content_import_retry', 'content_import_accept',
   'settings_update'
 ]);

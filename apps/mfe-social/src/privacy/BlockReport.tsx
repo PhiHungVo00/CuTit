@@ -11,6 +11,8 @@ const { useT: useLocalT } = defineMessages(
   {
     'safety.reportProfile': 'Báo cáo hồ sơ',
     'safety.reportTitle': 'Báo cáo {name}',
+    'safety.reportWho': 'Báo cáo ai?',
+    'safety.wholeGroup': 'Cả nhóm',
     'safety.reportWhy': 'Lý do',
     'safety.profileField': 'Phần cần báo cáo',
     'safety.field.photo': 'Ảnh đại diện',
@@ -31,6 +33,8 @@ const { useT: useLocalT } = defineMessages(
   {
     'safety.reportProfile': 'Report profile',
     'safety.reportTitle': 'Report {name}',
+    'safety.reportWho': 'Who to report?',
+    'safety.wholeGroup': 'Whole group',
     'safety.reportWhy': 'Reason',
     'safety.profileField': 'What to report',
     'safety.field.photo': 'Profile photo',
@@ -53,6 +57,8 @@ const { useT: useLocalT } = defineMessages(
 const LOCAL_KEYS: Record<string, true> = {
   'safety.reportProfile': true,
   'safety.reportTitle': true,
+  'safety.reportWho': true,
+  'safety.wholeGroup': true,
   'safety.reportWhy': true,
   'safety.profileField': true,
   'safety.field.photo': true,
@@ -78,10 +84,10 @@ const PROFILE_FIELDS: ProfileReportField[] = ['photo', 'display_name', 'handle']
 export type ReportTarget =
   | { type: 'message'; conversationId: string; reportedUserId: string; name: string }
   | { type: 'profile'; reportedUserId: string; conversationId?: string; name: string }
-  | { type: 'group'; conversationId: string; name: string }
+  | { type: 'group'; conversationId: string; name: string; members?: { id: string; displayName: string }[] }
   | { type: 'call'; callId: string; reportedUserId?: string; name: string };
 
-function buildReportPayload(target: ReportTarget, reason: Reason, note: string, profileField?: ProfileReportField): ReportCreate {
+function buildReportPayload(target: ReportTarget, reason: Reason, note: string, profileField?: ProfileReportField, reportedUserId?: string): ReportCreate {
   const trimmed = note.trim();
   const extra = trimmed ? { note: trimmed } : {};
   if (target.type === 'profile') {
@@ -95,7 +101,13 @@ function buildReportPayload(target: ReportTarget, reason: Reason, note: string, 
     };
   }
   if (target.type === 'group') {
-    return { targetType: 'group', conversationId: target.conversationId, reason, ...extra };
+    return {
+      targetType: 'group',
+      conversationId: target.conversationId,
+      ...(reportedUserId ? { reportedUserId } : {}),
+      reason,
+      ...extra
+    };
   }
   if (target.type === 'call') {
     return {
@@ -121,6 +133,7 @@ export function ReportForm({ client, target, onClose }: { client: SocialClient; 
   const [sent, setSent] = useState(false);
   const [reason, setReason] = useState<Reason | ''>('');
   const [profileField, setProfileField] = useState<ProfileReportField>('photo');
+  const [reportedUserId, setReportedUserId] = useState('');
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -130,13 +143,21 @@ export function ReportForm({ client, target, onClose }: { client: SocialClient; 
     setBusy(true);
     setErr(null);
     try {
-      await client.rest.report(buildReportPayload(target, reason, note, target.type === 'profile' ? profileField : undefined));
+      await client.rest.report(
+        buildReportPayload(
+          target,
+          reason,
+          note,
+          target.type === 'profile' ? profileField : undefined,
+          target.type === 'group' ? reportedUserId : undefined
+        )
+      );
       setSent(true);
     } catch (e) {
       const code = errCode(e);
       const status = errStatus(e);
       if (code === 'report_limit') setErr(t('safety.limit'));
-      else if (target.type !== 'message' && (code === 'invalid_request' || (status === 404 && !code))) setErr(t('safety.unsupported'));
+      else if (target.type !== 'message' && !(target.type === 'group' && reportedUserId) && (code === 'invalid_request' || (status === 404 && !code))) setErr(t('safety.unsupported'));
       else setErr(t('failed'));
     }
     setBusy(false);
@@ -162,6 +183,19 @@ export function ReportForm({ client, target, onClose }: { client: SocialClient; 
           void doReport();
         }}
       >
+        {target.type === 'group' && target.members && target.members.length > 0 && (
+          <label htmlFor="report-member" className="flex flex-col gap-1 text-[15px] font-bold text-ink-soft">
+            {t('safety.reportWho')}
+            <select id="report-member" className={input} value={reportedUserId} onChange={(e) => setReportedUserId(e.target.value)}>
+              <option value="">{t('safety.wholeGroup')}</option>
+              {target.members.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.displayName}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         {target.type === 'profile' && (
           <fieldset className="m-0 flex flex-col gap-1 border-0 p-0">
             <legend className="mb-1 p-0 text-[15px] font-bold text-ink-soft">{t('safety.profileField')}</legend>
