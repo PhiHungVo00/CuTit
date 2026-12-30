@@ -1,4 +1,9 @@
-import type { WsServerFrame } from '@vietlearning/contracts/api';
+import { WsServerFrameSchema, type WsServerFrame } from '@vietlearning/contracts/api';
+
+export type InAppInvalidation = Extract<WsServerFrame, { t: 'friend' }>;
+export function validInAppInvalidation(frame: InAppInvalidation): boolean {
+  return frame.t === 'friend' && WsServerFrameSchema.safeParse(frame).success;
+}
 
 /**
  * Bộ phát tin trừu tượng (dự án 4, spec 5.6). Mọi service chat/gọi/push chỉ biết interface này;
@@ -12,6 +17,8 @@ import type { WsServerFrame } from '@vietlearning/contracts/api';
  */
 export interface RealtimeBus {
   publish(userIds: readonly string[], frame: WsServerFrame): void;
+  /** Tín hiệu đọc lại chỉ tới socket đang hiện của chính chủ, không qua subscribe/push. Gọi sau commit. */
+  invalidateForeground(userIds: readonly string[], frame: InAppInvalidation): void;
   /** Nghe mọi khung đã phát (dùng cho push: "người nhận không có WS nền trước thì gửi FCM"). Trả hàm hủy đăng ký. */
   subscribe(fn: (userIds: readonly string[], frame: WsServerFrame) => void): () => void;
   /** có ít nhất một kết nối WS đang mở */
@@ -25,6 +32,7 @@ export interface RealtimeBus {
 /** Bản trong bộ nhớ cho test (PGlite một kết nối, không cần socket thật). Ghi lại mọi khung đã phát. */
 export class InMemoryBus implements RealtimeBus {
   readonly published: Array<{ userIds: string[]; frame: WsServerFrame }> = [];
+  readonly foregroundInvalidations: Array<{ userIds: string[]; frame: InAppInvalidation }> = [];
   private readonly listeners = new Set<(userIds: readonly string[], frame: WsServerFrame) => void>();
   private readonly online = new Set<string>();
   private readonly foreground = new Set<string>();
@@ -39,6 +47,12 @@ export class InMemoryBus implements RealtimeBus {
         // người nghe lỗi không được làm hỏng người phát
       }
     }
+  }
+
+  invalidateForeground(userIds: readonly string[], frame: InAppInvalidation): void {
+    if (!validInAppInvalidation(frame)) return;
+    const recipients = [...new Set(userIds)].filter(id => this.isForeground(id));
+    if (recipients.length) this.foregroundInvalidations.push({ userIds: recipients, frame });
   }
 
   subscribe(fn: (userIds: readonly string[], frame: WsServerFrame) => void): () => void {
@@ -71,5 +85,6 @@ export class InMemoryBus implements RealtimeBus {
 
   clear(): void {
     this.published.length = 0;
+    this.foregroundInvalidations.length = 0;
   }
 }

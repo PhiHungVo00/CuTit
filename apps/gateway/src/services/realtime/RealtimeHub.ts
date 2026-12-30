@@ -1,6 +1,6 @@
 import type { RawData } from 'ws';
 import { WS_LIMITS, WsCloseCode, type GatewayAppChannel, type WsClientFrame, type WsServerFrame } from '@vietlearning/contracts/api';
-import type { RealtimeBus } from './RealtimeBus.js';
+import { validInAppInvalidation, type InAppInvalidation, type RealtimeBus } from './RealtimeBus.js';
 import type { WsVerifyResult } from './auth.js';
 import { WsClose, encodeServerFrame, parseClientFrame } from './frames.js';
 import type { RealtimeDirectory } from './presence.js';
@@ -119,6 +119,21 @@ export class RealtimeHub implements RealtimeBus {
       }
     } catch (err) {
       this.opts.log?.warn({ err }, 'ws: publish lỗi');
+    }
+  }
+
+  invalidateForeground(userIds: readonly string[], frame: InAppInvalidation): void {
+    try {
+      if (!validInAppInvalidation(frame)) return;
+      const data = encodeServerFrame(frame);
+      for (const id of new Set(userIds)) {
+        for (const c of this.byUser.get(id) ?? []) {
+          if (c.state === 'ready' && c.foreground && c.tokenExpMs > this.now()) this.send(c, data);
+        }
+      }
+      // Không chuyển vào listeners: đây không phải thông báo đẩy hay nội dung tin.
+    } catch (err) {
+      this.opts.log?.warn({ err }, 'ws: invalidate lỗi');
     }
   }
 

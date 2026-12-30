@@ -15,6 +15,7 @@ import {
   FriendRequestDeclineResponseSchema,
   FriendRequestIdParamsSchema,
   FriendRequestListSchema,
+  FriendRequestListQuerySchema,
   HandleSetRequestSchema,
   HandleSetResponseSchema,
   FriendQuestSchema,
@@ -45,7 +46,7 @@ import {
 } from '../services/social/friends.js';
 import { getSocialMe, setHandle, updateSocialSettings } from '../services/social/handle.js';
 import { createFriendRequest, cancelRequest, listIncomingRequests, respondRequest } from '../services/social/requests.js';
-import { dismissSuggestion, inviteSuggestion, listSuggestions } from '../services/social/suggestions.js';
+import { dismissSuggestion, inviteSuggestion, listOutgoingRequests, listSuggestions } from '../services/social/suggestions.js';
 
 /** `?today=` = ngày địa phương của người hỏi (như /analytics/summary); không có => ngày UTC */
 const todayOf = (req: FastifyRequest): string => {
@@ -57,7 +58,7 @@ const todayOf = (req: FastifyRequest): string => {
  * GĐ4c — /v1/friends: bạn học hợp tác (không xếp hạng, D7). userId luôn lấy từ token.
  * Tạo/nhập mã mời có rate limit riêng mỗi route (chống dò mã), ngoài giới hạn chung của /v1.
  */
-export const friendsRoutes: FastifyPluginAsync<RouteDeps> = async (server, { settings, db, config, audit, clock }) => {
+export const friendsRoutes: FastifyPluginAsync<RouteDeps> = async (server, { settings, db, config, audit, clock, bus }) => {
   const counters = new RateCounters(config.AUTH_OTP_PEPPER ?? '');
   const inviteLimit = { rateLimit: { max: async () => (await settings.read()).effective.FRIEND_INVITE_RATE_LIMIT_PER_MINUTE, timeWindow: '1 minute' } };
   /** Tạm tắt chat trên trang quản trị thì chặn các lối bạn bè/mã mời/lời mời; giữ mở cài đặt riêng, hủy kết bạn và chặn/bỏ chặn. */
@@ -98,7 +99,7 @@ export const friendsRoutes: FastifyPluginAsync<RouteDeps> = async (server, { set
     if (!body) return reply;
     const ctx = AuditLog.context(req);
     try {
-      const quest = await acceptInvite(d, userId, body.code, todayOf(req));
+      const quest = await acceptInvite(d, userId, body.code, todayOf(req), undefined, bus);
       audit.record('friends.invite_accepted', { outcome: 'success', userId, ctx });
       return respond(FriendQuestSchema, quest);
     } catch (err) {
@@ -122,7 +123,8 @@ export const friendsRoutes: FastifyPluginAsync<RouteDeps> = async (server, { set
     const { userId, d } = await guard(req);
     const params = parseOr400(FriendIdParamsSchema, req.params, reply);
     if (!params) return reply;
-    await removeFriend(d, userId, params.id);
+    // Việc hủy bạn vẫn được phép khi chat tạm tắt; không dùng socket chat khi điều đó xảy ra.
+    await removeFriend(d, userId, params.id, await settings.enabled('chat') ? bus : undefined);
     return respond(FriendRemoveResponseSchema, { removed: true });
   });
 
@@ -156,7 +158,7 @@ export const friendsRoutes: FastifyPluginAsync<RouteDeps> = async (server, { set
     if (!body) return reply;
     const ctx = AuditLog.context(req);
     try {
-      const out = await createFriendRequest(d, userId, body.handle, { now: clock(), counters });
+      const out = await createFriendRequest(d, userId, body.handle, { now: clock(), counters, bus });
       audit.record('friends.request_sent', { outcome: 'success', userId, ctx });
       return respond(FriendRequestCreateResponseSchema, out);
     } catch (err) {
@@ -165,10 +167,16 @@ export const friendsRoutes: FastifyPluginAsync<RouteDeps> = async (server, { set
     }
   });
 
-  server.get('/friends/requests', { preHandler: requireChatNotPaused }, async (req) => {
+  server.get('/friends/requests', { preHandler: requireChatNotPaused }, async (req, reply) => {
+    reply.header('cache-control', 'private, no-store');
     const { userId, d } = await guard(req);
     await requireChatEligible(d, userId, clock());
-    return respond(FriendRequestListSchema, { requests: await listIncomingRequests(d, userId, clock()) });
+    const query = parseOr400(FriendRequestListQuerySchema, req.query, reply);
+    if (!query) return reply;
+    const now = clock();
+    const requests = await listIncomingRequests(d, userId, now);
+    const outgoing = await listOutgoingRequests(d, userId, suggestKey, now, await settings.enabled('friendSuggestions'), query.outgoingBefore);
+    return respond(FriendRequestListSchema, { requests, ...outgoing });
   });
 
   // Rút lại lời mời mình vừa gửi: không qua cổng chat, người vừa bị hạn chế vẫn rút được
@@ -176,7 +184,7 @@ export const friendsRoutes: FastifyPluginAsync<RouteDeps> = async (server, { set
     const { userId, d } = await guard(req);
     const params = parseOr400(FriendRequestIdParamsSchema, req.params, reply);
     if (!params) return reply;
-    await cancelRequest(d, userId, params.id, clock());
+    await cancelRequest(d, userId, params.id, clock(), bus);
     return respond(FriendRequestCancelResponseSchema, { canceled: true });
   });
 
@@ -185,7 +193,7 @@ export const friendsRoutes: FastifyPluginAsync<RouteDeps> = async (server, { set
     const params = parseOr400(FriendRequestIdParamsSchema, req.params, reply);
     if (!params) return reply;
     await requireChatEligible(d, userId, clock());
-    const out = await respondRequest(d, userId, params.id, 'accept', clock());
+    const out = await respondRequest(d, userId, params.id, 'accept', clock(), bus);
     audit.record('friends.request_accepted', { outcome: 'success', userId, ctx: AuditLog.context(req) });
     const quest = await friendQuest(d, userId, (out as { friendshipId: string }).friendshipId, todayOf(req));
     return respond(FriendQuestSchema, quest!);
@@ -196,7 +204,7 @@ export const friendsRoutes: FastifyPluginAsync<RouteDeps> = async (server, { set
     const params = parseOr400(FriendRequestIdParamsSchema, req.params, reply);
     if (!params) return reply;
     await requireChatEligible(d, userId, clock());
-    await respondRequest(d, userId, params.id, 'decline', clock());
+    await respondRequest(d, userId, params.id, 'decline', clock(), bus);
     return respond(FriendRequestDeclineResponseSchema, { declined: true });
   });
 
@@ -221,7 +229,7 @@ export const friendsRoutes: FastifyPluginAsync<RouteDeps> = async (server, { set
     await requireChatEligible(d, userId, clock());
     const ctx = AuditLog.context(req);
     try {
-      const out = await inviteSuggestion(d, userId, params.id, suggestKey, { now: clock(), counters });
+      const out = await inviteSuggestion(d, userId, params.id, suggestKey, { now: clock(), counters, bus });
       audit.record('friends.request_sent', { outcome: 'success', userId, ctx });
       return respond(FriendRequestCreateResponseSchema, out);
     } catch (err) {

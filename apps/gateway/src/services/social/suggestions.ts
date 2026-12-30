@@ -1,5 +1,5 @@
-import { and, eq, sql } from 'drizzle-orm';
-import { FriendErrorCode, type FriendRequestCreateResponse } from '@vietlearning/contracts/api';
+import { and, desc, eq, sql } from 'drizzle-orm';
+import { CHAT_LIMITS, FriendErrorCode, type FriendRequestCreateResponse, type OutgoingFriendRequest } from '@vietlearning/contracts/api';
 import { FRIEND_SUGGESTIONS_MAX, SUGGESTION_GONE, type FriendSuggestion } from '@vietlearning/contracts/api/friend-suggestions';
 import { schema, type Db } from '../../db/client.js';
 import { GatewayError } from '../../pipeline/RequestPipeline.js';
@@ -25,7 +25,8 @@ const LOOKUP_MAX = 500;
 const gone = () => new GatewayError(404, SUGGESTION_GONE, 'Gợi ý này không còn nữa');
 const opaqueId = (key: string, viewer: string, userId: string) => hmacHex(key, `friend-suggestion:${viewer}:${userId}`).slice(0, 32);
 
-async function candidates(db: Db, me: string, now: Date, limit: number): Promise<Candidate[]> {
+async function candidates(db: Db, me: string, now: Date, limit: number, pendingTargets?: readonly string[]): Promise<Candidate[]> {
+  const pendingLabels = Boolean(pendingTargets?.length);
   const res = await db.execute(sql`
     with ${mutualCtes(me, now)}, grouped as (
       select other.user_id as id, count(*)::int as n,
@@ -51,7 +52,12 @@ async function candidates(db: Db, me: string, now: Date, limit: number): Promise
         select 1 from friend_requests r
         where r.status <> 'canceled'
           and ((r.from_user_id = ${me}::uuid and r.to_user_id = p.user_id) or (r.from_user_id = p.user_id and r.to_user_id = ${me}::uuid))
+          ${pendingLabels ? sql`and not (r.status = 'pending' and r.from_user_id = ${me}::uuid)` : sql``}
       )
+      ${pendingTargets?.length ? sql`and p.user_id in (${sql.join(pendingTargets.map(id => sql`${id}::uuid`), sql`, `)}) and exists (
+        select 1 from friend_requests r where r.from_user_id = ${me}::uuid
+          and r.to_user_id = p.user_id and r.status = 'pending'
+      )` : sql``}
       and not exists (
         select 1 from friend_suggestion_dismissals d
         where (d.user_id = ${me}::uuid and d.dismissed_id = p.user_id) or (d.user_id = p.user_id and d.dismissed_id = ${me}::uuid)
@@ -67,6 +73,36 @@ async function candidates(db: Db, me: string, now: Date, limit: number): Promise
 
 export async function listSuggestions(db: Db, me: string, key: string, now: Date): Promise<FriendSuggestion[]> {
   return (await candidates(db, me, now, FRIEND_SUGGESTIONS_MAX)).map(({ userId, ...shown }) => ({ id: opaqueId(key, me, userId), ...shown }));
+}
+
+/** Đọc lời mời của chính tôi để có thể hủy từ máy khác. Không mở rộng danh sách gợi ý:
+ * chỉ cấp nhãn nếu cặp vẫn qua MỌI điều kiện gợi ý hiện tại (ngoại trừ chính lời mời đang chờ).
+ * Lời mời bằng handle hoặc đối tượng đổi quyền riêng tư vẫn có thể hủy bằng mã của mình, không nhận tên mới. */
+export async function listOutgoingRequests(db: Db, me: string, key: string, now: Date,
+  suggestionsEnabled: boolean, before?: string): Promise<{ outgoing: OutgoingFriendRequest[]; outgoingNext?: string }> {
+  const { friendRequests: r } = schema;
+  if (before) {
+    // Chủ của con trỏ vẫn đúng nếu người nhận vừa trả lời; con trỏ người khác và không có đều 404 như nhau.
+    const [own] = await db.select({ id: r.id }).from(r).where(and(eq(r.id, before), eq(r.fromUserId, me)));
+    if (!own) throw new GatewayError(404, FriendErrorCode.requestNotFound, 'Không tìm thấy lời mời');
+  }
+  const fetched = await db.select({ requestId: r.id, createdAt: r.createdAt, to: r.toUserId }).from(r)
+    .where(and(eq(r.fromUserId, me), eq(r.status, 'pending'), before ? sql`(${r.createdAt}, ${r.id}) < (
+      select c.created_at, c.id from friend_requests c where c.id = ${before}::uuid and c.from_user_id = ${me}::uuid
+    )` : undefined))
+    .orderBy(desc(r.createdAt), desc(r.id)).limit(CHAT_LIMITS.pageMax + 1);
+  const rows = fetched.slice(0, CHAT_LIMITS.pageMax);
+  const labels = rows.length && suggestionsEnabled
+    ? new Map((await candidates(db, me, now, CHAT_LIMITS.pageMax, rows.map(row => row.to))).map(c => [c.userId, c.displayName]))
+    : new Map<string, string>();
+  return {
+    outgoing: rows.map(row => {
+      const displayName = labels.get(row.to);
+      return { requestId: row.requestId, createdAt: row.createdAt.toISOString(),
+        ...(displayName !== undefined ? { displayName, suggestionId: opaqueId(key, me, row.to) } : {}) };
+    }),
+    ...(fetched.length > rows.length ? { outgoingNext: rows[rows.length - 1].requestId } : {})
+  };
 }
 
 /** Tìm lại trong danh sách HIỆN TẠI: ai vừa chặn, tắt gợi ý hay đã được mời thì mã cũ hết tác dụng */

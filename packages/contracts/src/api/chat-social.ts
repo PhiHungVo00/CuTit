@@ -386,7 +386,7 @@ export const WsServerFrameSchema = z.discriminatedUnion('t', [
     .object({ t: z.literal('member'), cid: Uuid, userId: Uuid, change: z.enum(['added', 'removed', 'left', 'role']) })
     .strict(),
   z.object({ t: z.literal('conv'), cid: Uuid, change: z.enum(['created', 'title']) }).strict(),
-  z.object({ t: z.literal('friend'), change: z.enum(['request', 'accepted']) }).strict(),
+  z.object({ t: z.literal('friend'), change: z.enum(['request', 'accepted', 'removed']) }).strict(),
   ...CallServerFrameSchemas,
   z.object({ t: z.literal('error'), code: z.string().max(64), ref: z.string().max(64).optional() }).strict(),
   z.object({ t: z.literal('ping') }).strict()

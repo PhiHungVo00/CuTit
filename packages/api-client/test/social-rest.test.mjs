@@ -372,3 +372,15 @@ test('acceptInvite: POST /v1/friends/accept với mã', async () => {
   assert.equal(seen[0][1], 'POST');
   assert.deepEqual(JSON.parse(seen[0][2]), { code: 'ABCD-EFGH' });
 });
+
+test('listFriendRequests: client giữ tương thích Gateway cũ, con trỏ lời mời đã gửi là tùy chọn', async () => {
+  const requestId=mid(71);
+  const row={requestId,createdAt:'2026-11-26T01:00:00.000Z'};
+  const {seen,rest}=boot(i=>json(i===0?{requests:[]}:{requests:[],outgoing:[row],outgoingNext:requestId}));
+  assert.deepEqual(await rest.listFriendRequests(),{requests:[]});
+  const signal=new AbortController().signal;
+  assert.deepEqual(await rest.listFriendRequests(signal,requestId),{requests:[],outgoing:[row],outgoingNext:requestId});
+  assert.equal(seen[0].url,'http://gw.test/v1/friends/requests');
+  assert.equal(seen[1].url,'http://gw.test/v1/friends/requests?outgoingBefore='+requestId);
+  assert.equal(seen[1].init.headers.Authorization,'Bearer tok-abc');
+});

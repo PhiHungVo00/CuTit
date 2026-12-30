@@ -9,6 +9,7 @@ import { schema, type Db } from '../../db/client.js';
 import { GatewayError } from '../../pipeline/RequestPipeline.js';
 import { uniqueViolation } from '../auth/accounts.js';
 import type { RateCounters } from '../auth/rateCounter.js';
+import type { RealtimeBus } from '../realtime/RealtimeBus.js';
 import { isBlockedEitherWay, lockUsers } from './blocks.js';
 import { chatEligibility, requireChatEligible } from './eligibility.js';
 import { createFriendship } from './friends.js';
@@ -30,6 +31,7 @@ const requestNotFound = () => new GatewayError(404, FriendErrorCode.requestNotFo
 
 export interface RequestEnv {
   now: Date;
+  bus?: RealtimeBus;
   /** Bộ đếm dùng chung DB (auth_challenges) cho "tra cứu sai/giờ" */
   counters: RateCounters;
 }
@@ -57,7 +59,7 @@ export async function createFriendRequest(db: Db, fromId: string, handle: string
   }
 
   try {
-    const out = await sendTo(db, fromId, handle, now);
+    const out = await sendTo(db, fromId, handle, now, env.bus);
     await counters.unhit(db, badLookupKey(fromId)); // tra cứu đúng không tính là "sai"
     if (!out.created) await counters.unhit(db, dayKey(fromId)); // không có lời mời mới => không tốn hạn mức ngày
     return out.reply;
@@ -72,7 +74,7 @@ export async function createFriendRequest(db: Db, fromId: string, handle: string
 /** `requestId` chỉ có khi lời mời của MÌNH đang chờ: để hủy ngay sau khi bấm nhầm */
 type Sent = { created: boolean; reply: FriendRequestCreateResponse };
 
-async function sendTo(db: Db, fromId: string, handle: string, now: Date): Promise<Sent> {
+async function sendTo(db: Db, fromId: string, handle: string, now: Date, bus?: RealtimeBus): Promise<Sent> {
   const [target] = await db
     .select({ id: socialProfiles.userId, discoverable: socialProfiles.discoverable })
     .from(socialProfiles)
@@ -82,15 +84,15 @@ async function sendTo(db: Db, fromId: string, handle: string, now: Date): Promis
   if (!(await chatEligibility(db, target.id, now)).ok) throw notFound();
   if (await isBlockedEitherWay(db, fromId, target.id)) throw notFound();
 
-  return sendToUser(db, fromId, target.id, now);
+  return sendToUser(db, fromId, target.id, now, bus);
 }
 
 /**
  * Gửi lời mời cho một người ĐÃ qua mọi điều kiện (tên tìm được, hoặc gợi ý). Chặn và trùng lời mời vẫn kiểm lại trong khóa.
  * Dùng chung cho lời mời bằng tên và bằng gợi ý để hai đường không lệch luật nhau.
  */
-async function sendToUser(db: Db, fromId: string, toId: string, now: Date): Promise<Sent> {
-  return db.transaction(async (tx): Promise<Sent> => {
+async function sendToUser(db: Db, fromId: string, toId: string, now: Date, bus?: RealtimeBus): Promise<Sent> {
+  const result = await db.transaction(async (tx): Promise<Sent> => {
     // Khóa cặp theo thứ tự id: hai lời mời chéo A→B / B→A đồng thời không bỏ lỡ nhau; chặn đồng thời cũng xếp hàng
     await lockUsers(tx, fromId, toId);
     if (await isBlockedEitherWay(tx, fromId, toId)) throw notFound();
@@ -133,6 +135,9 @@ async function sendToUser(db: Db, fromId: string, toId: string, now: Date): Prom
       return { created: false, reply: { status: 'pending' } };
     }
   });
+  if (result.reply.status === 'accepted') bus?.invalidateForeground([fromId, toId], { t: 'friend', change: 'accepted' });
+  else if (result.created) bus?.invalidateForeground([fromId, toId], { t: 'friend', change: 'request' });
+  return result;
 }
 
 /** Mời một người lấy từ Gợi ý kết bạn. Cùng hạn mức 20 lời mời/ngày với đường nhập tên. */
@@ -140,7 +145,7 @@ export async function createSuggestedRequest(db: Db, fromId: string, toId: strin
   const { now, counters } = env;
   if ((await counters.hit(db, dayKey(fromId), DAY_MS, now)) > CHAT_LIMITS.friendRequestsPerDay) throw limited('Hôm nay bạn đã gửi quá nhiều lời mời');
   try {
-    const out = await sendToUser(db, fromId, toId, now);
+    const out = await sendToUser(db, fromId, toId, now, env.bus);
     if (!out.created) await counters.unhit(db, dayKey(fromId));
     return out.reply;
   } catch (err) {
@@ -179,13 +184,14 @@ export async function requestSender(db: Db, userId: string, requestId: string): 
 }
 
 /** Rút lại lời mời TÔI đã gửi. Lượt mời trong ngày không được hoàn, để gửi rồi hủy liên tục không né được hạn mức. */
-export async function cancelRequest(db: Db, userId: string, requestId: string, now: Date): Promise<void> {
+export async function cancelRequest(db: Db, userId: string, requestId: string, now: Date, bus?: RealtimeBus): Promise<void> {
   const done = await db
     .update(friendRequests)
     .set({ status: 'canceled', resolvedAt: now })
     .where(and(eq(friendRequests.id, requestId), eq(friendRequests.fromUserId, userId), eq(friendRequests.status, 'pending')))
-    .returning({ id: friendRequests.id });
+    .returning({ to: friendRequests.toUserId });
   if (!done.length) throw requestNotFound();
+  bus?.invalidateForeground([userId, done[0].to], { t: 'friend', change: 'request' });
 }
 
 /**
@@ -197,7 +203,8 @@ export async function respondRequest(
   userId: string,
   requestId: string,
   action: 'accept' | 'decline',
-  now: Date = new Date()
+  now: Date = new Date(),
+  bus?: RealtimeBus
 ): Promise<{ friendshipId: string } | { declined: true }> {
   const [req] = await db
     .select({ from: friendRequests.fromUserId })
@@ -206,19 +213,22 @@ export async function respondRequest(
   if (!req) throw requestNotFound();
   if (action === 'decline') {
     // chỉ chuyển trạng thái khi còn pending (hai lệnh đồng thời: lệnh sau không làm gì thêm)
-    await db
+    const claimed = await db
       .update(friendRequests)
       .set({ status: 'declined', resolvedAt: now })
-      .where(and(eq(friendRequests.id, requestId), eq(friendRequests.status, 'pending')));
+      .where(and(eq(friendRequests.id, requestId), eq(friendRequests.status, 'pending')))
+      .returning({ id: friendRequests.id });
+    if (claimed.length) bus?.invalidateForeground([userId, req.from], { t: 'friend', change: 'request' });
     return { declined: true };
   }
   const senderOk = (await chatEligibility(db, req.from, now)).ok;
   if (!senderOk) {
     // người gửi không còn đủ điều kiện: lời mời không còn ý nghĩa, đóng lại để khỏi nằm mãi trong hộp thư
-    await db.update(friendRequests).set({ status: 'canceled', resolvedAt: now }).where(and(eq(friendRequests.id, requestId), eq(friendRequests.status, 'pending')));
+    const canceled = await db.update(friendRequests).set({ status: 'canceled', resolvedAt: now }).where(and(eq(friendRequests.id, requestId), eq(friendRequests.status, 'pending'))).returning({ id: friendRequests.id });
+    if (canceled.length) bus?.invalidateForeground([userId], { t: 'friend', change: 'request' });
     throw requestNotFound();
   }
-  return db.transaction(async (tx) => {
+  const result = await db.transaction(async (tx) => {
     await lockUsers(tx, userId, req.from);
     const claimed = await tx
       .update(friendRequests)
@@ -238,4 +248,6 @@ export async function respondRequest(
     const f = await createFriendship(tx, userId, req.from, now);
     return { friendshipId: f.id };
   });
+  bus?.invalidateForeground([userId, req.from], { t: 'friend', change: 'accepted' });
+  return result;
 }

@@ -170,7 +170,24 @@ export const FriendRequestSchema = z.object({
   mutualNames: z.array(z.string()).max(2).optional()
 });
 export type FriendRequest = z.infer<typeof FriendRequestSchema>;
-export const FriendRequestListSchema = z.object({ requests: z.array(FriendRequestSchema) });
+// Lời mời mình đã gửi: chỉ mã hủy của chủ, thời điểm; tên và mã gợi ý mờ chỉ khi còn được phép xem gợi ý.
+export const OutgoingFriendRequestSchema = z.object({
+  requestId: UuidSchema,
+  createdAt: IsoDateTimeSchema,
+  displayName: z.string().optional(),
+  // Cùng mã mờ gắn người xem của gợi ý kết bạn, không phải userId.
+  suggestionId: z.string().regex(/^[a-f0-9]{32}$/).optional()
+});
+export type OutgoingFriendRequest = z.infer<typeof OutgoingFriendRequestSchema>;
+export const FriendRequestListSchema = z.object({
+  requests: z.array(FriendRequestSchema),
+  // Gateway cũ không trả trường này; clients cũ bỏ qua trường mới.
+  outgoing: z.array(OutgoingFriendRequestSchema).max(100).optional(),
+  /** Mã lời mời của chính mình làm con trỏ trang cũ hơn; vắng mặt khi hết. */
+  outgoingNext: UuidSchema.optional()
+});
+export type FriendRequestListResponse = z.infer<typeof FriendRequestListSchema>;
+export const FriendRequestListQuerySchema = z.object({ outgoingBefore: UuidSchema.optional() });
 
 // POST /v1/friends/requests/:id/accept|decline
 export const FriendRequestIdParamsSchema = z.object({ id: UuidSchema });

@@ -110,7 +110,7 @@ function createSocialRestRaw(getOutboxToken?: RequestTokenProvider) {
       const body = check(FriendRequestCreateSchema, { handle }, 'Tên bạn bè');
       return json('/v1/friends/requests', 'POST', FriendRequestCreateResponseSchema, body, signal);
     },
-    listFriendRequests: (signal?: AbortSignal) => json('/v1/friends/requests', 'GET', FriendRequestListSchema, undefined, signal),
+    listFriendRequests: (signal?: AbortSignal, outgoingBefore?: string) => json(`/v1/friends/requests${qs({ outgoingBefore })}`, 'GET', FriendRequestListSchema, undefined, signal),
     /** Trả quan hệ bạn vừa có: `id` mở được cuộc trò chuyện ngay */
     acceptFriendRequest: (id: string, signal?: AbortSignal) => json(`/v1/friends/requests/${enc(id)}/accept`, 'POST', FriendQuestSchema, undefined, signal),
     declineFriendRequest: (id: string, signal?: AbortSignal) => act(`/v1/friends/requests/${enc(id)}/decline`, 'POST', undefined, signal),

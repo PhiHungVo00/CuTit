@@ -1,4 +1,5 @@
 import { randomInt } from 'node:crypto';
+import type { RealtimeBus } from '../realtime/RealtimeBus.js';
 import { and, eq, gt, gte, inArray, isNotNull, lte, or, sql } from 'drizzle-orm';
 import {
   DEFAULT_QUEST_GOAL,
@@ -112,9 +113,9 @@ export async function createFriendship(tx: Tx, x: string, y: string, now: Date):
  * Nhập mã: tất cả trong MỘT transaction. Mọi lỗi sau khi “giữ” mã đều ném GatewayError => rollback => mã còn nguyên.
  * Mã sai / hết hạn / đã dùng / của tài khoản không còn được phép: cùng một lỗi `invite_invalid`.
  */
-export async function acceptInvite(db: Db, userId: string, code: string, today: string, now = new Date()): Promise<FriendQuest> {
+export async function acceptInvite(db: Db, userId: string, code: string, today: string, now = new Date(), bus?: RealtimeBus): Promise<FriendQuest> {
   if (!(await displayNameOf(db, userId))) throw new GatewayError(409, FriendErrorCode.nameRequired, 'Hãy đặt tên hiển thị trước');
-  const friendshipId = await db.transaction(async (tx) => {
+  const { friendshipId, inviter } = await db.transaction(async (tx) => {
     const [inv] = await tx
       .delete(friendInvites)
       .where(and(eq(friendInvites.code, code), gt(friendInvites.expiresAt, now)))
@@ -141,8 +142,9 @@ export async function acceptInvite(db: Db, userId: string, code: string, today: 
           )
         )
       );
-    return f.id;
+    return { friendshipId: f.id, inviter: inv.inviter };
   });
+  bus?.invalidateForeground([userId, inviter], { t: 'friend', change: 'accepted' });
   return (await friendQuest(db, userId, friendshipId, today))!;
 }
 
@@ -249,13 +251,15 @@ export async function setGoal(db: Db, userId: string, friendshipId: string, goal
   return questFor(db, userId, f, today);
 }
 
-export async function removeFriend(db: Db, userId: string, friendshipId: string): Promise<void> {
-  await db.transaction(async (tx) => {
+export async function removeFriend(db: Db, userId: string, friendshipId: string, bus?: RealtimeBus): Promise<void> {
+  const pair = await db.transaction(async (tx) => {
     const [f] = await tx.delete(friendships).where(and(eq(friendships.id, friendshipId), mine(userId))).returning({ a: friendships.userA, b: friendships.userB });
     if (!f) throw new GatewayError(404, FriendErrorCode.friendNotFound, 'Không tìm thấy bạn học');
     // Vừa hủy kết bạn thì đừng gợi ý hai người cho nhau nữa; muốn kết lại vẫn mời bằng tên hoặc mã được
     await stopSuggesting(tx, userId, f.a === userId ? f.b : f.a, new Date());
+    return f;
   });
+  bus?.invalidateForeground([pair.a, pair.b], { t: 'friend', change: 'removed' });
 }
 
 /** Bật/tắt nhiệm vụ tuần của một cặp. Bật khi một trong hai bên đã đủ 5 nhiệm vụ => `friend_limit`. */

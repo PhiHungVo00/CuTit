@@ -11,7 +11,7 @@ import { makeApp } from './helpers.mjs';
  * Hạ tầng test WebSocket (dự án 4, Task 5): Gateway thật nghe cổng 0 (hệ điều hành chọn, không đụng phiên khác),
  * PGlite trong bộ nhớ, đồng hồ giả cho hub (`clock.t`) + `app.realtime.sweep()` gọi tay (không chờ thật).
  */
-export async function startWs({ env = {}, realtime = {}, versions } = {}) {
+export async function startWs({ env = {}, realtime = {}, versions, dbProvider } = {}) {
   // đồng hồ giả = giờ thật + độ lệch: thời gian thật vẫn trôi (JWT/DB dùng giờ thật), test chỉ "nhảy" thêm bằng `clock.t += ms`
   let offset = 0;
   const clock = {
@@ -22,7 +22,7 @@ export async function startWs({ env = {}, realtime = {}, versions } = {}) {
       offset = v - Date.now();
     }
   };
-  const dbp = createDbProvider({ PGLITE_DIR: 'memory://' });
+  const dbp = dbProvider ?? createDbProvider({ PGLITE_DIR: 'memory://' });
   const dir = mkdtempSync(join(tmpdir(), 'ws-test-'));
   let versionsEnv = {};
   if (versions) {
