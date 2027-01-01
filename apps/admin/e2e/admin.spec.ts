@@ -57,6 +57,8 @@ const env: Record<string, string | undefined> = {
   AUDIT_IP_SALT: hex(32),
   AUTH_OTP_PEPPER: hex(32),
   AUTH_RATE_LIMIT_PER_MINUTE: '1000',
+  // Menu mới tải số đếm mỗi lần mở trang; bộ e2e chạy dồn nhanh hơn người thật nên chạm trần 120/phút.
+  ADMIN_API_RATE_LIMIT_PER_MINUTE: '1000',
   AUTH_LOGIN_SLOWDOWN_MS: '0',
   MAIL_PROVIDER: 'none',
   CORS_ORIGIN: LEARNER_ORIGIN
