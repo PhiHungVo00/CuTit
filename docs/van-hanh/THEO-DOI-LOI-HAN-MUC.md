@@ -21,6 +21,8 @@ Giới hạn: bộ lọc không nhận ra được tên người viết trần t
 
 Báo lỗi trên web và APK chỉ bắt lỗi JavaScript. App Android sập ở phần Java thì chưa được báo.
 
+App React Native (`apps/mobile`) cũng gửi về `becutit-app` bằng `fetch` thuần theo giao thức envelope (không dùng SDK native hay thư viện mới), bật qua biến môi trường `CUTIT_SENTRY_DSN` lúc dựng (workflow phát hành lấy từ `VITE_SENTRY_DSN` của `phat-hanh.yml`, nhúng bằng `DefinePlugin` trong `apps/mobile/rspack.config.mjs`). Không đặt `CUTIT_SENTRY_DSN` (dev, test, CI smoke) hoặc khi `__DEV__` bật thì không cài handler và không gửi gì. Nhãn gồm `source=android|ios`, `app_version`, `os` (chỉ `"Android <số chính>"` hoặc `"iOS <số chính>"`), `where=window|promise|screen`, `cause`; `release` dạng `becutit-rn@<phiên bản>`. Trước khi qua `safeEvent`, mọi URL (`http`, `https`, `ws`, `wss`, `file`, `content`, `capacitor`) trong thông báo bị thay bằng `[url]` và stack chỉ giữ tên tệp cuối. Giống web/APK cũ, app RN chỉ bắt lỗi JavaScript (`ErrorUtils`, promise rejection trên Hermes, error boundary), chưa báo sập ở tầng Java/Kotlin hay Objective-C/Swift; mỗi lần mở app tối đa 5 lỗi khác nhau.
+
 Việc nền hỏng được báo khi ghi `log.warn` hoặc `log.error` kèm `{ err }`. Nếu lỗi có thể chứa dữ liệu người dùng (như gửi thư), đừng ghi `err`; ghi `{ code: errCode(err), report: true }`, chỉ câu mô tả và mã lỗi được gửi.
 
 ## Trần số lần gửi

@@ -116,6 +116,9 @@ jobs:
           # Cùng OAuth web-client công khai của bản phát hành hiện có; không tự đổi dự án Google.
           GOOGLE_WEB_CLIENT_ID=$(node --input-type=module -e 'import {readFileSync} from "node:fs"; const m=/^  VITE_GOOGLE_WEB_CLIENT_ID:[ \t]*([A-Za-z0-9_-]+\.apps\.googleusercontent\.com)[ \t]*$/m.exec(readFileSync(".github/workflows/phat-hanh.yml","utf8")); if (!m) throw new Error("Thiếu OAuth client công khai của bản cũ"); process.stdout.write(m[1]);')
           export GOOGLE_WEB_CLIENT_ID
+          # Cùng Sentry DSN công khai (chỉ gửi lỗi) của bản phát hành hiện có; không ghi cứng vào mã RN.
+          CUTIT_SENTRY_DSN=$(node --input-type=module -e 'import {readFileSync} from "node:fs"; const m=/^  VITE_SENTRY_DSN:[ \t]*(https:\/\/[A-Za-z0-9]+@[A-Za-z0-9.-]+\/\d+)[ \t]*\r?$/m.exec(readFileSync(".github/workflows/phat-hanh.yml","utf8")); if (!m) throw new Error("Thiếu Sentry DSN công khai của bản phát hành"); process.stdout.write(m[1]);')
+          export CUTIT_SENTRY_DSN
           cd apps/mobile/android
           chmod +x gradlew
           ./gradlew assembleRelease -PrnReleaseVersion="$VERSION" -PrnMigrationFixture=false -PreactNativeArchitectures=arm64-v8a,x86_64 --no-daemon

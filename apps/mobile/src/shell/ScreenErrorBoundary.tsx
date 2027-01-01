@@ -3,6 +3,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { shellFullMessages } from '../i18n/shell';
 import { theme } from '../theme';
 import { UpdateAction } from '../update/UpdateDialog';
+import { reportError } from '../monitoring';
 import { captureScreenError } from './routeTrail';
 
 interface Props {
@@ -22,6 +23,7 @@ export class ScreenErrorBoundary extends Component<Props, { failed: boolean }> {
 
   componentDidCatch(error: Error) {
     captureScreenError(error);
+    reportError(error, 'screen');
   }
 
   componentDidUpdate(previous: Props) {
