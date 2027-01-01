@@ -141,7 +141,7 @@ const contextual: Record<AdminGuideTopic, { selector: string; vi: string; en: st
   users: { selector: 'input[type="search"]', vi: 'Tìm tài khoản người học', en: 'Search learner accounts',
     textVi: 'Nhập từ 2 ký tự trở lên (tên, mã người dùng hoặc email đầy đủ) rồi bấm Tìm. Có thể lọc thêm theo trạng thái và loại tài khoản.',
     textEn: 'Enter at least 2 characters (name, user ID or full email) and press Search. You can also filter by status and account type.' },
-  broadcasts: { selector: '[data-admin-guide="view"]', vi: 'Thông báo hàng loạt', en: 'Broadcasts',
+  broadcasts: { selector: '.ops-panel-title h2', vi: 'Thông báo hàng loạt', en: 'Broadcasts',
     textVi: 'Luôn xem trước số thiết bị đủ điều kiện rồi mới xác nhận gửi hoặc hẹn giờ kèm mã 6 số.',
     textEn: 'Always preview the estimated audience before confirming or scheduling with your 6-digit code.' },
   events: { selector: 'select[name="version"]', vi: 'Chọn bộ câu hỏi', en: 'Choose a question set',

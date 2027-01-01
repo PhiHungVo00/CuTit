@@ -4,6 +4,7 @@ import { expect, test, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import type { AdminEvent } from '@vietlearning/contracts/api/private-event';
 import { ADMIN_PORT, GATEWAY_PORT } from '../playwright.config';
+import { openNav } from './helpers';
 
 // Bản phát hành bật cờ này (phat-hanh.yml) còn CI thường thì không, nên ca chạy ở workflow su-kien-thach-dau-smoke.yml.
 const eventsOn = process.env.VITE_PRIVATE_EVENTS_ENABLED === 'true';
@@ -67,7 +68,7 @@ test('màn Sự kiện nhóm: xem đề, duyệt và chỉ phát hành sau khi x
   await page.goto(admin);
   const skipGuide = page.getByRole('button', { name: 'Bỏ qua', exact: true });
   await skipGuide.click();
-  await page.locator('[data-admin-guide="nav-events"]').click();
+  await openNav(page, 'Người học', 'Sự kiện nhóm');
   await expect(page.getByText('Tối thứ Bảy đi chợ quê')).toBeVisible();
   await page.getByText('Xem đề và đáp án').first().click();
   await expect(page.getByText('✓ eggplant').first()).toBeVisible();

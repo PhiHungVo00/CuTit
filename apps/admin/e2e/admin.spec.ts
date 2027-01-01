@@ -8,6 +8,7 @@ import { deflateSync } from 'node:zlib';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { ADMIN_PORT, GATEWAY_PORT, LEARNER_ORIGIN } from '../playwright.config';
+import { navMenu, openNav } from './helpers';
 
 /**
  * e2e thật: trang quản trị (bản build, cổng ADMIN_PORT) + Gateway thật (PGlite + kho tệp tạm, cổng GATEWAY_PORT).
@@ -295,16 +296,15 @@ test('soạn, duyệt, phát hành: app đang làm bài chỉ dùng bản mới 
   await page.goto(ADMIN_ORIGIN);
   await enrollStaff(page, RELEASE_EDITOR);
   await button('Bỏ qua').click();
-  await page.locator('#ops-nav').getByRole('button', { name: /Bài học/ }).click();
-  await page.getByRole('navigation', { name: 'Chế độ xem trong trang' }).getByRole('button', { name: 'Kho học liệu', exact: true }).click();
+  await openNav(page, 'Bài học', 'Soạn', 'Kho học liệu');
   await page.getByRole('combobox', { name: 'Soạn mục mới' }).selectOption('word');
   await page.getByLabel('Tiếng Việt', { exact: true }).fill(word);
   await page.getByLabel('Tiếng Anh', { exact: true }).fill(meaning);
   await button('Tạo bản nháp').click();
   await button('Gửi duyệt').click();
   await expect(wordEditor.locator('.badge').filter({ hasText: /^Chờ duyệt$/ })).toBeVisible();
-  await expect(button('Duyệt')).toHaveCount(0);
-  await expect(page.locator('#ops-nav').getByRole('button', { name: /^Phát hành/ })).toHaveCount(0);
+  await expect(wordEditor.getByRole('button', { name: 'Duyệt', exact: true })).toHaveCount(0);
+  await expect(navMenu(page).getByRole('button', { name: /^Phát hành/ })).toHaveCount(0);
 
   await selectUnit();
   const lesson = unit.locator('.content-lesson');
@@ -325,9 +325,9 @@ test('soạn, duyệt, phát hành: app đang làm bài chỉ dùng bản mới 
 
   await enrollStaff(page, REVIEWER);
   await button('Bỏ qua').click();
-  await page.locator('#ops-nav').getByRole('button', { name: /Bài học/ }).click();
+  await openNav(page, 'Bài học', 'Soạn', 'Kho học liệu');
   await selectWord();
-  await button('Duyệt').click();
+  await wordEditor.getByRole('button', { name: 'Duyệt', exact: true }).click();
   await expect(wordEditor.locator('.content-editor-head .badge')).toHaveText('Đã duyệt');
   await selectUnit();
   await unit.getByRole('button', { name: 'Duyệt', exact: true }).click();
@@ -367,7 +367,7 @@ test('soạn, duyệt, phát hành: app đang làm bài chỉ dùng bản mới 
   const before = await choices.allTextContents();
   const total = await progress.getAttribute('aria-valuemax');
 
-  await page.locator('#ops-nav').getByRole('button', { name: /^Phát hành/ }).click();
+  await openNav(page, 'Bài học', 'Phát hành');
   await button('Phát hành ngay').click();
   await page.getByRole('dialog', { name: 'Phát hành bản mới?' }).getByRole('button', { name: 'Phát hành ngay' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Đã phát hành bản 2.' })).toBeVisible();
@@ -417,7 +417,7 @@ test('luồng đầy đủ: đăng ký mã 6 số lần đầu → hàng chờ �
   await expect(guide).toBeFocused();
 
   // Mở Cần xử lý > Góp ý: 2 góp ý, 2 chưa xong
-  await page.locator('#ops-nav').getByRole('button', { name: /Cần xử lý/ }).click();
+  await openNav(page, 'Cần xử lý', 'Góp ý');
   await expect(page.getByRole('heading', { name: 'Góp ý chờ xử lý' })).toBeVisible();
   await expect(page.getByText('2 chưa xong')).toBeVisible();
   await page.getByRole('button', { name: /Màn luyện tập bị đứng/ }).click();
@@ -450,8 +450,7 @@ test('luồng đầy đủ: đăng ký mã 6 số lần đầu → hàng chờ �
   await closeCase(page);
 
   // nhật ký (owner)
-  await page.locator('#ops-nav').getByRole('button', { name: /Hệ thống/ }).click();
-  await page.locator('#ops-nav').getByRole('button', { name: /Lịch sử/ }).click();
+  await openNav(page, 'Hệ thống', 'Lịch sử', 'Nhật ký');
   await expect(page.getByRole('heading', { name: 'Nhật ký quản trị', level: 2 })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Đổi trạng thái góp ý', level: 3 }).first()).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Xem tệp đính kèm', level: 3 }).first()).toBeVisible();
@@ -459,7 +458,7 @@ test('luồng đầy đủ: đăng ký mã 6 số lần đầu → hàng chờ �
   if (SHOTS) await page.screenshot({ path: join(SHOTS, '5b-nhat-ky-ca-trang.png'), fullPage: true, animations: 'disabled' });
 
   // màn bật/tắt và giới hạn (tách 2 thẻ)
-  await page.locator('#ops-nav').getByRole('button', { name: 'Tính năng & giới hạn', exact: true }).click();
+  await openNav(page, 'Hệ thống', 'Tính năng & giới hạn');
   await expect(page.getByRole('heading', { name: 'Tính năng & giới hạn', level: 2 })).toBeVisible();
   if (SHOTS) await page.screenshot({ path: join(SHOTS, '6-bat-tat-va-gioi-han.png'), fullPage: true, animations: 'disabled' });
   await page.getByRole('tab', { name: 'Bạn bè & chat' }).click();
@@ -468,7 +467,7 @@ test('luồng đầy đủ: đăng ký mã 6 số lần đầu → hàng chờ �
   await suggestions.scrollIntoViewIfNeeded();
   await shot(page, '6b-cong-tac-goi-y-ket-ban');
 
-  await page.locator('#ops-nav').getByRole('button', { name: 'Bảo trì & cập nhật', exact: true }).click();
+  await openNav(page, 'Hệ thống', 'Bảo trì & cập nhật');
   await expect(page.getByRole('region', { name: 'Dịch vụ đã cấu hình' })).toBeVisible();
 
   // tải lại trang: khôi phục phiên bằng cookie HttpOnly và giữ đúng hash đang mở
@@ -493,14 +492,13 @@ test('luồng đầy đủ: đăng ký mã 6 số lần đầu → hàng chờ �
   await expect(page.getByRole('heading', { name: 'Việc cần làm', level: 1 })).toBeVisible();
 
   // Task 8: soạn và gửi duyệt qua API thật, rồi chủ app tự duyệt bài của mình.
-  await page.locator('#ops-nav').getByRole('button', { name: /Bài học/ }).click();
-  await page.getByRole('navigation', { name: 'Chế độ xem trong trang' }).getByRole('button', { name: 'Kho học liệu', exact: true }).click();
+  await openNav(page, 'Bài học', 'Soạn', 'Kho học liệu');
   await page.getByRole('combobox', { name: 'Soạn mục mới' }).selectOption('word');
   await page.getByLabel('Tiếng Việt', { exact: true }).fill('cải thìa thử nghiệm');
   await page.getByLabel('Tiếng Anh', { exact: true }).fill('bok choy');
   await page.getByRole('button', { name: 'Tạo bản nháp' }).click();
   await page.getByRole('button', { name: 'Gửi duyệt', exact: true }).click();
-  await page.getByRole('button', { name: 'Duyệt', exact: true }).click();
+  await page.locator('.content-editor').getByRole('button', { name: 'Duyệt', exact: true }).click();
   await expect(page.getByText('Đã duyệt.')).toBeVisible();
 
   expect(violations).toEqual([]);
@@ -518,8 +516,7 @@ test('tài khoản người học: chủ app tìm, khóa có lý do rồi mở k
   const learner = (await fixture('/v1/auth/guest', 'POST', {})) as { userId: string; accessToken: string };
   await page.goto(ADMIN_ORIGIN + '/');
   await enrollStaff(page, ACCOUNT_OWNER);
-  await page.locator('#ops-nav').getByRole('button', { name: 'Người học' }).click();
-  await page.locator('#ops-nav').getByRole('button', { name: 'Tài khoản' }).click();
+  await openNav(page, 'Người học', 'Tài khoản');
   await page.getByRole('searchbox').fill(learner.userId.slice(0, 13));
   await page.getByRole('button', { name: 'Tìm', exact: true }).click();
   await page.getByRole('button', { name: new RegExp(`Khách ${learner.userId.slice(0, 8)}`) }).click();
@@ -571,13 +568,12 @@ test('chủ app thấy người học dùng app nào, nhắc đổi ảnh và t�
 
   await page.goto(ADMIN_ORIGIN + '/');
   await enrollStaff(page, IDENTITY_OWNER);
-  await page.locator('#ops-nav').getByRole('button', { name: 'Số liệu' }).click();
+  await openNav(page, 'Tổng quan', 'Số liệu');
   const apps = page.getByRole('region', { name: 'Người học đang dùng app nào' });
   await expect(apps.getByRole('row', { name: /App React Native 2\.0\.1/ })).toBeVisible();
   await both('app-dang-dung', apps);
 
-  await page.locator('#ops-nav').getByRole('button', { name: 'Người học' }).click();
-  await page.locator('#ops-nav').getByRole('button', { name: 'Tài khoản' }).click();
+  await openNav(page, 'Người học', 'Tài khoản');
   await page.getByRole('searchbox').fill(learner.userId);
   await page.getByRole('button', { name: 'Tìm', exact: true }).click();
   await page.getByRole('button', { name: /Tên cần đổi/ }).click();
@@ -685,8 +681,7 @@ test('owner xem snapshot, xác nhận khóa chat và thấy nhật ký xử lý'
   await page.goto(ADMIN_ORIGIN + '/');
   await enrollStaff(page, MODERATOR);
   await expect(page.getByText(/vai trò Chủ app/)).toBeVisible();
-  await page.locator('#ops-nav').getByRole('button', { name: /Cần xử lý/ }).click();
-  await page.locator('#ops-nav').getByRole('button', { name: /Báo cáo vi phạm/ }).click();
+  await openNav(page, 'Cần xử lý', 'Báo cáo vi phạm');
   await expect(page.getByRole('heading', { name: 'Báo cáo an toàn' })).toBeVisible();
   await expect(page.getByText('1 báo cáo chưa xử lý')).toBeVisible();
   await page.getByRole('button', { name: /Mới Tin nhắn Quấy rối/ }).click();
@@ -770,8 +765,7 @@ test('owner xem snapshot, xác nhận khóa chat và thấy nhật ký xử lý'
   await page.getByRole('button', { name: /Đã xử lý Tin nhắn Quấy rối/ }).click();
   await expect(detail.getByText('Báo cáo đã đóng: Khóa chat.')).toBeVisible();
   await closeCase(page);
-  await page.locator('#ops-nav').getByRole('button', { name: /Hệ thống/ }).click();
-  await page.locator('#ops-nav').getByRole('button', { name: /Lịch sử/ }).click();
+  await openNav(page, 'Hệ thống', 'Lịch sử', 'Nhật ký');
   await expect(page.getByRole('heading', { name: 'Nhật ký quản trị', level: 2 })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Xử lý báo cáo chat', level: 3 })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Xem báo cáo chat', level: 3 }).first()).toBeVisible();
@@ -814,9 +808,9 @@ test('nhập JSON xem trước từng dòng, lưu nháp đã chọn và xuất u
   await enrollStaff(page, EDITOR);
   await expect(page.getByRole('heading', { name: 'Việc cần làm', level: 1 })).toBeVisible();
   await expect(page.locator('#ops-nav').getByRole('button', { name: /Cần xử lý|Hệ thống/ })).toHaveCount(0);
-  await page.locator('#ops-nav').getByRole('button', { name: /Bài học/ }).click();
-  await expect(page.locator('#ops-nav').getByRole('button', { name: /^Phát hành/ })).toHaveCount(0);
-  await page.getByRole('navigation', { name: 'Chế độ xem trong trang' }).getByRole('button', { name: 'Nhập & xuất', exact: true }).click();
+  await openNav(page, 'Bài học', 'Soạn');
+  await expect(navMenu(page).getByRole('button', { name: /^Phát hành/ })).toHaveCount(0);
+  await openNav(page, 'Bài học', 'Soạn', 'Nhập & xuất');
   await expect(page.getByText('Chưa có nội dung xem trước')).toBeVisible();
   await checkExportAlignment('Phiên bản nội dung', 'Xuất JSON');
   await capture('01-chon-tep.png');
@@ -884,8 +878,7 @@ test('nhập bảng tính và ZIP, tải mẫu và xem trạng thái tranh, WAV'
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto(ADMIN_ORIGIN + '/');
   await enrollStaff(page, IMPORT_EDITOR);
-  await page.locator('#ops-nav').getByRole('button', { name: /Bài học/ }).click();
-  await page.getByRole('navigation', { name: 'Chế độ xem trong trang' }).getByRole('button', { name: 'Nhập & xuất', exact: true }).click();
+  await openNav(page, 'Bài học', 'Soạn', 'Nhập & xuất');
   await expect(page.getByText('Chưa có nội dung xem trước')).toBeVisible();
   await capture('01-chon-tep.png');
   await page.getByLabel('Loại nội dung của tệp mẫu').selectOption('sentence');
