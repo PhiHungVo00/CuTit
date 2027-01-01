@@ -151,16 +151,13 @@ export function MetricsPage({ client }: { client: AdminClient }) {
       ) : null}
 
       <section aria-labelledby="metrics-h" className="ops-panel">
-        <header className="ops-panel-title">
-          <div>
-            <p className="eyebrow">{t('panelMetricsEyebrow')}</p>
-            <h2 id="metrics-h">{t('metricsTitle')}</h2>
-            {data ? (
-              <p className="muted small">
-                {t('metricsUpdatedAt', { time: new Date(data.generatedAt).toLocaleString(lang === 'vi' ? 'vi-VN' : 'en-US') })}
-              </p>
-            ) : null}
-          </div>
+        <h2 id="metrics-h" className="sr-only">{t('metricsTitle')}</h2>
+        <header className={data ? 'ops-panel-title ops-panel-bar' : 'ops-panel-actions'}>
+          {data ? (
+            <p className="muted small ops-panel-meta">
+              {t('metricsUpdatedAt', { time: new Date(data.generatedAt).toLocaleString(lang === 'vi' ? 'vi-VN' : 'en-US') })}
+            </p>
+          ) : null}
           <Button variant="secondary" disabled={loading} onClick={() => void load()}>{t('metricsRefresh')}</Button>
         </header>
 

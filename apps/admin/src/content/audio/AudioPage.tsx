@@ -194,7 +194,7 @@ export function AudioPage({ api, mayReview, mode }: { api: AudioApi; mayReview: 
       <Button type="button" variant="secondary" aria-pressed={active === 'coverage'} onClick={() => setView('coverage')}>{copy.coverage}</Button>
       <Button type="button" variant="secondary" aria-pressed={active === 'queue'} onClick={() => setView('queue')}>{copy.queue}</Button>
     </div>}
-    <h2 id="audio-overview-heading">{copy[active]}</h2>
+    <h2 id="audio-overview-heading" className={mode ? 'sr-only' : undefined}>{copy[active]}</h2>
     {active === 'coverage' ? <Coverage api={api} /> : <ReviewQueue api={api} mayReview={mayReview} />}
   </section>;
 }

@@ -117,11 +117,8 @@ export function JobsPage({ client }: { client: AdminClient }) {
   const hasRetry = Boolean(client.retryContentJob);
   return (
     <section aria-labelledby="jobs-h" className="ops-panel">
-      <header className="ops-panel-title">
-        <div>
-          <p className="eyebrow">{t('panelJobsEyebrow')}</p>
-          <h2 id="jobs-h">{t('jobsTitle')}</h2>
-        </div>
+      <h2 id="jobs-h" className="sr-only">{t('jobsTitle')}</h2>
+      <header className="ops-panel-actions">
         <Button variant="secondary" disabled={loading} onClick={() => void load(null)}>{t('metricsRefresh')}</Button>
       </header>
       <div className="filters">

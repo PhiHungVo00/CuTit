@@ -99,11 +99,8 @@ export function OverviewPage({ summary, onNavigate }: {
 
   return (
     <section className="ops-panel overview-panel" aria-labelledby="overview-h">
-      <header className="ops-panel-title overview-head">
-        <div>
-          <h2 id="overview-h">{t('overviewTitle')}</h2>
-          <p className="muted small overview-sub">{t('overviewSummaryHint')}</p>
-        </div>
+      <h2 id="overview-h" className="sr-only">{t('overviewTitle')}</h2>
+      <header className="ops-panel-actions">
         <Button type="button" variant="secondary" disabled={anyLoading} onClick={summary.refreshAll}>
           {t('overviewRefresh')}
         </Button>

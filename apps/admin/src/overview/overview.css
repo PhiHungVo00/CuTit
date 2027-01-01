@@ -2,15 +2,6 @@
   min-width: 0;
 }
 
-.overview-head {
-  flex-wrap: wrap;
-  gap: 10px;
-}
-
-.overview-sub {
-  margin: 4px 0 0;
-}
-
 .overview-clear {
   margin: 0 0 14px;
 }

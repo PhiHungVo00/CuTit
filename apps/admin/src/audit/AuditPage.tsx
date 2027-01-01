@@ -112,13 +112,12 @@ export function AuditPage({ client }: { client: AdminClient }) {
 
   return (
     <section aria-labelledby="audit-h" className="ops-panel">
-      <header className="ops-panel-title audit-head">
-        <div>
-          <p className="eyebrow">{t('panelAuditEyebrow')}</p>
-          <h2 id="audit-h">{t('auditTitle')}</h2>
-        </div>
-        {hasFilters ? <Button variant="secondary" onClick={clearFilters}>{t('auditClearFilters')}</Button> : null}
-      </header>
+      <h2 id="audit-h" className="sr-only">{t('auditTitle')}</h2>
+      {hasFilters ? (
+        <header className="ops-panel-actions audit-head">
+          <Button variant="secondary" onClick={clearFilters}>{t('auditClearFilters')}</Button>
+        </header>
+      ) : null}
       <div className={showActorFilter ? 'filters audit-filters has-actor' : 'filters audit-filters'}>
         <label>
           {t('auditFilterAction')}

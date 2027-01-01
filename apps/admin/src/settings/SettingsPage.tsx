@@ -805,14 +805,24 @@ export function SettingsPage({ client, section = 'all' }: { client: AdminClient;
 
   return (
     <section aria-labelledby="settings-h" className="ops-panel settings-panel">
-      <header className="ops-panel-title">
-        <div>
-          <p className="eyebrow">{t('panelSettingsEyebrow')}</p>
-          <h2 id="settings-h">{section === 'features' ? t('settingsTabFeaturesTitle') : section === 'maintenance' ? t('settingsTabMaintenanceTitle') : t('settingsTitle')}</h2>
-          {section === 'maintenance' ? <p className="muted small">{t('settingsMaintenanceTabHint')}</p> : null}
-        </div>
-        <Button variant="secondary" disabled={loading || saving} onClick={() => void load()}>{t('settingsRefresh')}</Button>
-      </header>
+      {section === 'all' ? (
+        <header className="ops-panel-title">
+          <div>
+            <p className="eyebrow">{t('panelSettingsEyebrow')}</p>
+            <h2 id="settings-h">{t('settingsTitle')}</h2>
+          </div>
+          <Button variant="secondary" disabled={loading || saving} onClick={() => void load()}>{t('settingsRefresh')}</Button>
+        </header>
+      ) : (
+        <>
+          <h2 id="settings-h" className="sr-only">
+            {section === 'features' ? t('settingsTabFeaturesTitle') : t('settingsTabMaintenanceTitle')}
+          </h2>
+          <header className="ops-panel-actions">
+            <Button variant="secondary" disabled={loading || saving} onClick={() => void load()}>{t('settingsRefresh')}</Button>
+          </header>
+        </>
+      )}
 
       {loadError ? (
         <div role="alert" className="error">

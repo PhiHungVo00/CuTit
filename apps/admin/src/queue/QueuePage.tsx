@@ -85,13 +85,12 @@ export function QueuePage({ client, roles }: { client: AdminClient; roles: reado
     </div>
     <div className="split">
       <section aria-labelledby="queue-h" className="ops-panel list">
-        <header className="ops-panel-title">
-          <div>
-            <p className="eyebrow">{t('panelQueueEyebrow')}</p>
-            <h2 id="queue-h">{t('queueTitle')}</h2>
-          </div>
-          {pending !== null ? <span className="ops-count" role="status">{t('pending', { n: pending })}</span> : null}
-        </header>
+        <h2 id="queue-h" className="sr-only">{t('queueTitle')}</h2>
+        {pending !== null ? (
+          <header className="ops-panel-actions">
+            <span className="ops-count" role="status">{t('pending', { n: pending })}</span>
+          </header>
+        ) : null}
         <div className="filters">
           <label>
             {t('filterStatus')}
