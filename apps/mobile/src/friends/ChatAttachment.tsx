@@ -1,8 +1,24 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import {
+  Image,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+  type AccessibilityActionEvent,
+} from 'react-native';
 import { gatewayBaseUrl } from '@vietlearning/api-client';
 import type { Message } from '@vietlearning/contracts/api/chat-social';
-import { playRemoteAudio, stopSample } from '../audio/playSample';
+import {
+  getRemoteAudioPosition,
+  isPlaybackInterrupted,
+  pauseRemoteAudio,
+  playRemoteAudio,
+  resumeRemoteAudio,
+  seekRemoteAudio,
+  stopSample,
+  supportsRemotePlaybackControls,
+} from '../audio/playSample';
 import { socialFullMessages } from '../i18n/social';
 import { DetailButton, DetailText } from '../more/DetailParts';
 import { theme } from '../theme';
@@ -14,18 +30,36 @@ type Signed = { url: string; expiresAt?: string };
 /** Làm mới URL ký sớm hơn hạn 20 giây (khớp web `AttachmentView.tsx`, URL sống 5 phút). */
 const REFRESH_BEFORE_MS = 20_000;
 const FALLBACK_BARS = Array.from({ length: 24 }, () => 40);
+const POLL_INTERVAL_MS = 150;
 
 const fmtDuration = (ms: number) => {
   const safe = Math.max(0, Math.floor(ms / 1000));
   return `${Math.floor(safe / 60)}:${String(safe % 60).padStart(2, '0')}`;
 };
 
+const clampMs = (ms: number, maxMs: number) =>
+  Math.max(0, maxMs > 0 ? Math.min(maxMs, ms) : ms);
+
+const seekStepMs = (durationMs: number) => (durationMs >= 10_000 ? 5_000 : 1_000);
+
+const calcSeekMs = (x: number, width: number, durationMs: number) => {
+  if (!Number.isFinite(x) || width <= 0 || durationMs <= 0) return 0;
+  return Math.round(Math.max(0, Math.min(1, x / width)) * durationMs);
+};
+
+const hasRemoteControls = () =>
+  typeof supportsRemotePlaybackControls === 'function' && supportsRemotePlaybackControls();
+
+const isInterrupted = (error: unknown) =>
+  typeof isPlaybackInterrupted === 'function' && isPlaybackInterrupted(error);
+
 function resolveUrl(url: string): string {
   return url.startsWith('/') ? gatewayBaseUrl() + url : url;
 }
 
 /**
- * Tin thoại: nút Phát/Tạm dừng, hình sóng, thời lượng và tiến độ phát.
+ * Tin thoại: nút Phát/Tạm dừng, phát tiếp đúng chỗ, tua trên hình sóng (kèm TalkBack/VoiceOver),
+ * thời lượng và vị trí thật từ module phát native.
  * URL ký mới được giữ chờ cho tới khi dừng để không làm ngắt tiếng đang phát.
  */
 function VoiceBubble({
@@ -40,81 +74,263 @@ function VoiceBubble({
   const t = socialFullMessages.useT();
   const [playing, setPlaying] = useState(false);
   const [pos, setPos] = useState(0);
+  const [nativeDuration, setNativeDuration] = useState(0);
   const [playFailed, setPlayFailed] = useState(false);
+
+  const totalDurationMs = nativeDuration > 0 ? nativeDuration : durationMs;
+  const canSeek = totalDurationMs > 0 && hasRemoteControls();
+
   const activeUrl = useRef(url);
   const pendingUrl = useRef<string | null>(null);
   const playingRef = useRef(false);
-  const startedAt = useRef(0);
+  const loadedRef = useRef(false);
+  const posRef = useRef(0);
+  const durationRef = useRef(totalDurationMs);
+  durationRef.current = totalDurationMs;
+  const waveformWidth = useRef(0);
+  const scrubbingRef = useRef(false);
+  const seekVersion = useRef(0);
+  const playTurn = useRef(0);
   const timer = useRef<ReturnType<typeof setInterval> | undefined>(undefined);
   const alive = useRef(true);
 
-  const clearTimer = () => {
+  const stopPolling = useCallback(() => {
     if (timer.current !== undefined) {
       clearInterval(timer.current);
       timer.current = undefined;
     }
-  };
+  }, []);
+
+  const applyPendingUrl = useCallback(() => {
+    if (pendingUrl.current) {
+      activeUrl.current = pendingUrl.current;
+      pendingUrl.current = null;
+    }
+  }, []);
+
+  const startPolling = useCallback(() => {
+    stopPolling();
+    const poll = () => {
+      if (!alive.current || !playingRef.current || scrubbingRef.current) return;
+      const turn = playTurn.current;
+      const sv = seekVersion.current;
+      void getRemoteAudioPosition()
+        .then(info => {
+          if (!alive.current || !playingRef.current || scrubbingRef.current) return;
+          if (playTurn.current !== turn || seekVersion.current !== sv || !info) return;
+          if (info.durationMs > 0) {
+            durationRef.current = info.durationMs;
+            setNativeDuration(prev => (prev === info.durationMs ? prev : info.durationMs));
+          }
+          const dur = info.durationMs > 0 ? info.durationMs : durationRef.current;
+          const nextPos = clampMs(info.positionMs, dur);
+          posRef.current = nextPos;
+          setPos(nextPos);
+        })
+        .catch(() => undefined);
+    };
+    timer.current = setInterval(poll, POLL_INTERVAL_MS);
+  }, [stopPolling]);
 
   useEffect(() => {
-    if (!playingRef.current) activeUrl.current = url;
-    else pendingUrl.current = url;
+    if (url === activeUrl.current) return;
+    if (playingRef.current) {
+      pendingUrl.current = url;
+    } else if (loadedRef.current) {
+      // Đang tạm dừng với URL sắp hết hạn: giải phóng player cũ, giữ `posRef`
+      // để lần bấm Phát tiếp theo nạp URL mới và tua lại đúng chỗ.
+      activeUrl.current = url;
+      pendingUrl.current = null;
+      loadedRef.current = false;
+      playTurn.current += 1;
+      stopSample();
+    } else {
+      activeUrl.current = url;
+      pendingUrl.current = null;
+    }
   }, [url]);
 
   useEffect(() => {
     alive.current = true;
     return () => {
       alive.current = false;
-      clearTimer();
-      if (playingRef.current) {
+      stopPolling();
+      if (playingRef.current || loadedRef.current) {
         playingRef.current = false;
+        loadedRef.current = false;
+        playTurn.current += 1;
         stopSample();
       }
     };
-  }, []);
+  }, [stopPolling]);
 
-  const stop = useCallback((resetPos: boolean) => {
-    clearTimer();
-    playingRef.current = false;
-    if (pendingUrl.current) {
-      activeUrl.current = pendingUrl.current;
-      pendingUrl.current = null;
-    }
-    if (!alive.current) return;
-    setPlaying(false);
-    if (resetPos) setPos(0);
-  }, []);
-
-  const toggle = () => {
-    if (playingRef.current) {
-      stopSample();
-      stop(false);
-      return;
-    }
+  const startFreshPlayback = useCallback((initialMs: number) => {
+    const hasControls = hasRemoteControls();
+    const dur = durationRef.current;
+    const startAtMs = hasControls && initialMs > 0 && (dur <= 0 || initialMs < dur) ? initialMs : 0;
+    const turn = ++playTurn.current;
+    posRef.current = startAtMs;
+    setPos(startAtMs);
     setPlayFailed(false);
-    setPos(0);
     playingRef.current = true;
-    startedAt.current = Date.now();
+    loadedRef.current = hasControls;
     setPlaying(true);
-    clearTimer();
-    timer.current = setInterval(() => {
-      if (!playingRef.current || !alive.current) return;
-      const elapsed = Date.now() - startedAt.current;
-      setPos(durationMs > 0 ? Math.min(durationMs, elapsed) : elapsed);
-    }, 100);
-    void playRemoteAudio(activeUrl.current).then(
+    if (hasControls) startPolling();
+    const playingPromise =
+      startAtMs > 0
+        ? playRemoteAudio(activeUrl.current, { startAtMs })
+        : playRemoteAudio(activeUrl.current);
+    void playingPromise.then(
       () => {
-        if (playingRef.current) stop(true);
-      },
-      () => {
+        if (playTurn.current !== turn) return;
+        stopPolling();
+        playingRef.current = false;
+        loadedRef.current = false;
+        applyPendingUrl();
         if (!alive.current) return;
-        stop(true);
-        setPlayFailed(true);
+        setPlaying(false);
+        posRef.current = 0;
+        setPos(0);
+      },
+      (error: unknown) => {
+        if (playTurn.current !== turn) return;
+        stopPolling();
+        playingRef.current = false;
+        loadedRef.current = false;
+        applyPendingUrl();
+        if (!alive.current) return;
+        setPlaying(false);
+        if (!isInterrupted(error)) {
+          posRef.current = 0;
+          setPos(0);
+          setPlayFailed(true);
+        }
       },
     );
+  }, [applyPendingUrl, startPolling, stopPolling]);
+
+  const commitSeek = useCallback((targetMs: number) => {
+    const clamped = clampMs(targetMs, durationRef.current);
+    seekVersion.current += 1;
+    posRef.current = clamped;
+    setPos(clamped);
+    if (loadedRef.current && hasRemoteControls()) {
+      void seekRemoteAudio(clamped).catch(() => undefined);
+    }
+  }, []);
+
+  const previewSeek = useCallback((targetMs: number) => {
+    const clamped = clampMs(targetMs, durationRef.current);
+    seekVersion.current += 1;
+    posRef.current = clamped;
+    setPos(clamped);
+  }, []);
+
+  const seekFromX = useCallback((x: number, commit: boolean) => {
+    if (!canSeek) return;
+    const targetMs = calcSeekMs(x, waveformWidth.current, durationRef.current);
+    scrubbingRef.current = !commit;
+    if (commit) commitSeek(targetMs);
+    else previewSeek(targetMs);
+  }, [canSeek, commitSeek, previewSeek]);
+
+  const handleAccessibilityAction = useCallback((event: AccessibilityActionEvent) => {
+    if (!canSeek) return;
+    const step = seekStepMs(durationRef.current);
+    if (event.nativeEvent.actionName === 'increment') {
+      commitSeek(posRef.current + step);
+    } else if (event.nativeEvent.actionName === 'decrement') {
+      commitSeek(posRef.current - step);
+    }
+  }, [canSeek, commitSeek]);
+
+  const toggle = () => {
+    const hasControls = hasRemoteControls();
+    if (playingRef.current) {
+      stopPolling();
+      playingRef.current = false;
+      setPlaying(false);
+      if (!hasControls) {
+        loadedRef.current = false;
+        playTurn.current += 1;
+        applyPendingUrl();
+        posRef.current = 0;
+        setPos(0);
+        stopSample();
+        return;
+      }
+      if (pendingUrl.current) {
+        applyPendingUrl();
+        loadedRef.current = false;
+        playTurn.current += 1;
+        stopSample();
+        return;
+      }
+      const turn = playTurn.current;
+      const sv = seekVersion.current;
+      void pauseRemoteAudio().then(
+        paused => {
+          if (!paused) {
+            if (loadedRef.current && !playingRef.current && playTurn.current === turn) {
+              loadedRef.current = false;
+            }
+            return;
+          }
+          void getRemoteAudioPosition()
+            .then(info => {
+              if (!alive.current || !info || playingRef.current || scrubbingRef.current) return;
+              if (playTurn.current !== turn || seekVersion.current !== sv) return;
+              if (info.durationMs > 0) {
+                durationRef.current = info.durationMs;
+                setNativeDuration(prev => (prev === info.durationMs ? prev : info.durationMs));
+              }
+              const dur = info.durationMs > 0 ? info.durationMs : durationRef.current;
+              const nextPos = clampMs(info.positionMs, dur);
+              posRef.current = nextPos;
+              setPos(nextPos);
+            })
+            .catch(() => undefined);
+        },
+        () => {
+          if (loadedRef.current && !playingRef.current && playTurn.current === turn) {
+            loadedRef.current = false;
+          }
+        },
+      );
+      return;
+    }
+
+    if (hasControls && loadedRef.current) {
+      const dur = durationRef.current;
+      const restartFromZero = dur > 0 && posRef.current >= dur;
+      if (restartFromZero) {
+        commitSeek(0);
+      }
+      setPlayFailed(false);
+      playingRef.current = true;
+      setPlaying(true);
+      startPolling();
+      const turn = playTurn.current;
+      void resumeRemoteAudio().then(
+        resumed => {
+          if (!alive.current || playTurn.current !== turn || !playingRef.current) return;
+          if (!resumed) startFreshPlayback(restartFromZero ? 0 : posRef.current);
+        },
+        () => {
+          if (!alive.current || playTurn.current !== turn || !playingRef.current) return;
+          startFreshPlayback(restartFromZero ? 0 : posRef.current);
+        },
+      );
+      return;
+    }
+
+    startFreshPlayback(posRef.current);
   };
 
-  const frac = durationMs > 0 ? Math.min(1, pos / durationMs) : 0;
+  const frac = totalDurationMs > 0 ? Math.min(1, pos / totalDurationMs) : 0;
   const bars = waveform.length ? waveform : FALLBACK_BARS;
+  const maxSec = Math.max(1, Math.round(totalDurationMs / 1000));
+  const nowSec = Math.round(Math.min(pos, totalDurationMs) / 1000);
 
   return (
     <View style={styles.voiceWrap}>
@@ -133,25 +349,57 @@ function VoiceBubble({
         </Pressable>
         <View
           testID="voice-bubble-waveform"
-          accessible={false}
-          style={styles.waveform}
+          accessible={canSeek}
+          accessibilityRole={canSeek ? 'adjustable' : undefined}
+          accessibilityLabel={canSeek ? t('media.seek') : undefined}
+          accessibilityValue={
+            canSeek
+              ? {
+                  min: 0,
+                  max: maxSec,
+                  now: nowSec,
+                  text: `${fmtDuration(pos)} / ${fmtDuration(totalDurationMs)}`,
+                }
+              : undefined
+          }
+          accessibilityActions={
+            canSeek ? [{ name: 'increment' }, { name: 'decrement' }] : undefined
+          }
+          onAccessibilityAction={handleAccessibilityAction}
+          onLayout={event => {
+            waveformWidth.current = event.nativeEvent.layout.width;
+          }}
+          onStartShouldSetResponder={() => canSeek}
+          onMoveShouldSetResponder={() => canSeek}
+          onResponderTerminationRequest={() => false}
+          onResponderGrant={event => seekFromX(event.nativeEvent.locationX, false)}
+          onResponderMove={event => seekFromX(event.nativeEvent.locationX, false)}
+          onResponderRelease={event => seekFromX(event.nativeEvent.locationX, true)}
+          onResponderTerminate={() => {
+            if (!canSeek) return;
+            scrubbingRef.current = false;
+            commitSeek(posRef.current);
+          }}
+          style={styles.waveformTouch}
         >
-          {bars.map((v, i) => {
-            const pct = Math.max(8, Math.min(100, (v / 255) * 100));
-            const active = i / bars.length <= frac;
-            return (
-              <View
-                key={i}
-                style={[
-                  styles.bar,
-                  { height: `${pct}%`, opacity: active ? 1 : 0.4 },
-                ]}
-              />
-            );
-          })}
+          <View style={styles.waveformBars} pointerEvents="none">
+            {bars.map((v, i) => {
+              const pct = Math.max(8, Math.min(100, (v / 255) * 100));
+              const active = i / bars.length <= frac;
+              return (
+                <View
+                  key={i}
+                  style={[
+                    styles.bar,
+                    { height: `${pct}%`, opacity: active ? 1 : 0.4 },
+                  ]}
+                />
+              );
+            })}
+          </View>
         </View>
         <Text testID="voice-bubble-duration" style={styles.duration}>
-          {fmtDuration(playing || pos > 0 ? pos : durationMs)}
+          {fmtDuration(playing || pos > 0 ? pos : totalDurationMs)}
         </Text>
       </View>
       {playFailed ? <DetailText>{t('media.loadFail')}</DetailText> : null}
@@ -292,8 +540,13 @@ const styles = StyleSheet.create({
     fontSize: 15,
     includeFontPadding: false,
   },
-  waveform: {
+  waveformTouch: {
     flex: 1,
+    height: 44,
+    justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  waveformBars: {
     flexDirection: 'row',
     alignItems: 'center',
     height: 32,
@@ -301,6 +554,7 @@ const styles = StyleSheet.create({
   },
   bar: {
     width: 3,
+    flexShrink: 1,
     borderRadius: 99,
     backgroundColor: theme.colors.ink,
   },

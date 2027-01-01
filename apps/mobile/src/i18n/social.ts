@@ -288,6 +288,7 @@ export const socialFullMessages = defineMessages(
     'media.recFailed': 'Chưa ghi âm được. Hãy thử lại.',
     'media.play': 'Phát tin thoại',
     'media.pause': 'Tạm dừng tin thoại',
+    'media.seek': 'Vị trí tin thoại',
     'media.loadFail': 'Chưa tải được tệp.',
     'media.storageFull': 'Kho ảnh và tin thoại đang đầy nên chưa gửi được. Tin chữ vẫn gửi bình thường.',
     'media.badFile': 'Tệp này không gửi được.'
@@ -471,6 +472,7 @@ export const socialFullMessages = defineMessages(
     'media.recFailed': 'Could not record. Please try again.',
     'media.play': 'Play voice message',
     'media.pause': 'Pause voice message',
+    'media.seek': 'Voice message position',
     'media.loadFail': 'Could not load the file.',
     'media.storageFull': 'Photo and voice storage is full, so this cannot be sent right now. Text messages still work.',
     'media.badFile': 'This file cannot be sent.'

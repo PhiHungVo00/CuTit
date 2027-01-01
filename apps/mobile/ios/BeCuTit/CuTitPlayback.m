@@ -1,4 +1,5 @@
 #import <AVFoundation/AVFoundation.h>
+#import <CoreMedia/CoreMedia.h>
 #import <Security/Security.h>
 #import <UIKit/UIKit.h>
 #import <React/RCTBridgeModule.h>
@@ -14,6 +15,11 @@
   AVSpeechSynthesizer *_speech;
   AVSpeechUtterance *_utterance;
   AVPlayer *_player;
+  BOOL _paused;
+  float _rate;
+  BOOL _hasSeekTarget;
+  double _seekTargetMs;
+  NSUInteger _seekSeq;
   id _ended;
   id _failed;
   RCTPromiseResolveBlock _resolve;
@@ -37,6 +43,11 @@ RCT_EXPORT_MODULE()
   _failed = nil;
   [_player pause];
   _player = nil;
+  _paused = NO;
+  _rate = 1.0f;
+  _hasSeekTarget = NO;
+  _seekTargetMs = 0;
+  ++_seekSeq;
   _utterance = nil;
   [_speech stopSpeakingAtBoundary:AVSpeechBoundaryImmediate];
   if (error && reject) reject(@"E_PLAYBACK", error, nil);
@@ -82,10 +93,106 @@ RCT_EXPORT_METHOD(play:(NSString *)url rate:(double)rate
                                   queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *note) {
     [weakSelf finish:@"cannot-play"];
   }];
-  [_player playImmediatelyAtRate:(float)rate];
+  _rate = isfinite(rate) ? (float)fmin(fmax(rate, 0.25), 4.0) : 1.0f;
+  _paused = NO;
+  [_player playImmediatelyAtRate:_rate];
   NSUInteger turn = _turn;
   dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 8 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
-    if (self->_turn == turn && self->_player.currentTime.value == 0) [self finish:@"cannot-play"];
+    CuTitPlayback *strong = weakSelf;
+    if (strong && strong->_turn == turn && !strong->_paused &&
+        strong->_player.currentItem.status != AVPlayerItemStatusReadyToPlay &&
+        strong->_player.currentTime.value == 0) {
+      [strong finish:@"cannot-play"];
+    }
+  });
+}
+
+RCT_EXPORT_METHOD(pause:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject) {
+  if (!_player) {
+    resolve(@NO);
+    return;
+  }
+  _paused = YES;
+  [_player pause];
+  resolve(@YES);
+}
+
+RCT_EXPORT_METHOD(resume:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject) {
+  if (!_player) {
+    resolve(@NO);
+    return;
+  }
+  _paused = NO;
+  AVAudioSession *session = [AVAudioSession sharedInstance];
+  [session setCategory:AVAudioSessionCategoryPlayback error:nil];
+  [session setActive:YES error:nil];
+  [_player playImmediatelyAtRate:_rate > 0 ? _rate : 1.0f];
+  resolve(@YES);
+}
+
+RCT_EXPORT_METHOD(seek:(double)positionMs
+                  resolve:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject) {
+  if (!isfinite(positionMs)) {
+    reject(@"E_PLAYBACK", @"invalid-position", nil);
+    return;
+  }
+  if (!_player) {
+    resolve([NSNull null]);
+    return;
+  }
+  double clamped = fmax(0.0, positionMs);
+  CMTime dur = _player.currentItem.duration;
+  if (CMTIME_IS_NUMERIC(dur)) {
+    double durSec = CMTimeGetSeconds(dur);
+    if (isfinite(durSec) && durSec > 0) {
+      clamped = fmin(clamped, durSec * 1000.0);
+    }
+  }
+  NSUInteger turn = _turn;
+  NSUInteger seekSeq = ++_seekSeq;
+  _hasSeekTarget = YES;
+  _seekTargetMs = clamped;
+  CMTime target = CMTimeMakeWithSeconds(clamped / 1000.0, 1000);
+  __weak CuTitPlayback *weakSelf = self;
+  [_player seekToTime:target toleranceBefore:kCMTimeZero toleranceAfter:kCMTimeZero
+    completionHandler:^(BOOL finished) {
+      dispatch_async(dispatch_get_main_queue(), ^{
+        CuTitPlayback *strong = weakSelf;
+        if (strong && strong->_turn == turn && strong->_seekSeq == seekSeq) {
+          strong->_hasSeekTarget = NO;
+        }
+      });
+    }];
+  resolve(@(clamped));
+}
+
+RCT_EXPORT_METHOD(getPosition:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject) {
+  if (!_player) {
+    resolve([NSNull null]);
+    return;
+  }
+  CMTime cur = _player.currentTime;
+  double posMs = _hasSeekTarget
+    ? _seekTargetMs
+    : (CMTIME_IS_NUMERIC(cur) ? fmax(0.0, CMTimeGetSeconds(cur) * 1000.0) : 0.0);
+  CMTime dur = _player.currentItem.duration;
+  double durMs = 0.0;
+  if (CMTIME_IS_NUMERIC(dur)) {
+    double durSec = CMTimeGetSeconds(dur);
+    if (isfinite(durSec) && durSec > 0) durMs = durSec * 1000.0;
+  }
+  NSString *state;
+  if (_paused) {
+    state = @"paused";
+  } else if (_player.currentItem.status == AVPlayerItemStatusReadyToPlay) {
+    state = _player.rate > 0 ? @"playing" : @"preparing";
+  } else {
+    state = @"preparing";
+  }
+  resolve(@{
+    @"positionMs": @(posMs),
+    @"durationMs": @(durMs),
+    @"state": state,
   });
 }
 

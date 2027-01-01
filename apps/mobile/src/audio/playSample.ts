@@ -22,14 +22,27 @@ type Options = {
   onUnavailable?: () => void;
 };
 
+export type PlaybackState = 'idle' | 'preparing' | 'playing' | 'paused';
+
+export type PlaybackPosition = {
+  positionMs: number;
+  durationMs: number;
+  state: PlaybackState;
+};
+
 type Playback = {
   stop(): Promise<void>;
   play(url: string, rate: number): Promise<void>;
   speak(text: string, rate: number): Promise<void>;
   speakWithLang?(text: string, rate: number, lang: string): Promise<void>;
+  pause?(): Promise<boolean>;
+  resume?(): Promise<boolean>;
+  seek?(positionMs: number): Promise<number | null>;
+  getPosition?(): Promise<PlaybackPosition | null>;
 };
 
-const native = NativeModules.CuTitPlayback as Playback | undefined;
+const getNative = (): Playback | undefined =>
+  NativeModules.CuTitPlayback as Playback | undefined;
 const preferenceKey = 'cutit_rn_speech_preferences';
 export const speechVoices = {
   north: [
@@ -56,6 +69,9 @@ const packs = new Map<string, Promise<Record<string, string>>>();
 let packVersion: number | undefined;
 let providerUnavailable: Error | undefined;
 let releaseAudio: (() => void) | undefined;
+let remoteSequence = 0;
+let activeRemoteId = 0;
+let focusEpoch = 0;
 const keyPattern = /^[a-f0-9]{64}$/;
 const packPattern = /^[a-z0-9][a-z0-9_-]{0,63}$/i;
 
@@ -157,25 +173,105 @@ function readPack(base: string, pack: string, dialect: Dialect, query: string): 
   return pending;
 }
 
+function clearFocus(): void {
+  focusEpoch += 1;
+  releaseAudio?.();
+  releaseAudio = undefined;
+}
+
 export function stopSample(): void {
   active?.abort();
   active = undefined;
-  releaseAudio?.();
-  releaseAudio = undefined;
-  void native?.stop().catch(() => undefined);
+  activeRemoteId = 0;
+  clearFocus();
+  void getNative()?.stop().catch(() => undefined);
 }
 
-export async function playRemoteAudio(url: string): Promise<void> {
+export function supportsRemotePlaybackControls(): boolean {
+  const playback = getNative();
+  return Boolean(playback?.pause && playback?.resume && playback?.seek && playback?.getPosition);
+}
+
+export function isPlaybackInterrupted(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+  const message = 'message' in error ? String((error as { message?: unknown }).message ?? '') : '';
+  return message === 'interrupted';
+}
+
+export async function playRemoteAudio(
+  url: string,
+  options?: { startAtMs?: number },
+): Promise<void> {
   if (!isRemoteAudioUrl(url)) throw new Error('invalid-audio-url');
-  if (!native) throw new Error('playback-unavailable');
+  const playback = getNative();
+  if (!playback) throw new Error('playback-unavailable');
   stopSample();
-  const release = acquireAudio('lesson-audio');
-  releaseAudio = release;
-  try { await native.play(url, 1); }
-  finally {
-    release();
-    if (releaseAudio === release) releaseAudio = undefined;
+  const id = ++remoteSequence;
+  activeRemoteId = id;
+  focusEpoch += 1;
+  releaseAudio = acquireAudio('lesson-audio');
+  try {
+    const playing = playback.play(url, 1);
+    const startAtMs = options?.startAtMs ?? 0;
+    if (startAtMs > 0 && Number.isFinite(startAtMs) && playback.seek) {
+      void playback.seek(startAtMs).catch(() => undefined);
+    }
+    await playing;
+  } finally {
+    if (activeRemoteId === id) {
+      activeRemoteId = 0;
+      clearFocus();
+    }
   }
+}
+
+export async function pauseRemoteAudio(): Promise<boolean> {
+  const playback = getNative();
+  if (!playback?.pause) return false;
+  const id = activeRemoteId;
+  const epoch = focusEpoch;
+  const paused = await playback.pause();
+  if (paused && id !== 0 && activeRemoteId === id && focusEpoch === epoch) {
+    clearFocus();
+  }
+  return paused;
+}
+
+export async function resumeRemoteAudio(): Promise<boolean> {
+  const playback = getNative();
+  if (!playback?.resume) return false;
+  const id = activeRemoteId;
+  if (id === 0) return false;
+  focusEpoch += 1;
+  const prev = releaseAudio;
+  const release = acquireAudio('speech');
+  releaseAudio = release;
+  prev?.();
+  try {
+    const resumed = await playback.resume();
+    if (!resumed && activeRemoteId === id && releaseAudio === release) {
+      clearFocus();
+    }
+    return resumed;
+  } catch (error) {
+    if (activeRemoteId === id && releaseAudio === release) {
+      clearFocus();
+    }
+    throw error;
+  }
+}
+
+export async function seekRemoteAudio(positionMs: number): Promise<number | null> {
+  const playback = getNative();
+  if (!playback?.seek) return null;
+  if (!Number.isFinite(positionMs)) throw new Error('invalid-position');
+  return playback.seek(Math.max(0, positionMs));
+}
+
+export async function getRemoteAudioPosition(): Promise<PlaybackPosition | null> {
+  const playback = getNative();
+  if (!playback?.getPosition) return null;
+  return playback.getPosition();
 }
 
 export async function playSample(input: string | readonly string[], options: Options = {}): Promise<void> {
@@ -188,7 +284,8 @@ export async function playSample(input: string | readonly string[], options: Opt
   // M6 passes both chung and a visibly selected region; never substitute a different voice.
   const exactDialect = options.pack === 'chung' && options.dialect !== undefined;
   try {
-    if (!native) throw new Error('playback-unavailable');
+    const playback = getNative();
+    if (!playback) throw new Error('playback-unavailable');
     const base = gatewayBaseUrl();
     const version = getContentVersion();
     if (packVersion !== version) {
@@ -209,14 +306,14 @@ export async function playSample(input: string | readonly string[], options: Opt
       const playPack = async (pack: string, voice: Dialect, speed: number) => {
         const items = await readPack(base, pack, voice, query);
         const key = Object.hasOwn(items, text) ? items[text] : undefined;
-        if (!live() || !key || tried.has(key) || !native) return false;
+        if (!live() || !key || tried.has(key)) return false;
         tried.add(key);
-        return native.play(`${base}/audio/${key}.wav`, speed).then(() => true, () => false);
+        return playback.play(`${base}/audio/${key}.wav`, speed).then(() => true, () => false);
       };
 
       if (options.lang && options.lang !== 'vi-VN') {
-        if (!native.speakWithLang) throw new Error('lang-tts-unavailable');
-        await native.speakWithLang(text, speechRate, options.lang);
+        if (!playback.speakWithLang) throw new Error('lang-tts-unavailable');
+        await playback.speakWithLang(text, speechRate, options.lang);
         continue;
       }
       // Bài học ưu tiên bản thu đúng miền trong unit, rồi gói chung đúng miền.
@@ -227,7 +324,7 @@ export async function playSample(input: string | readonly string[], options: Opt
       if (!live()) return;
       if (exactDialect) throw new Error('regional-audio-unavailable');
       // Văn bản không có nhãn miền cụ thể vẫn có thể dùng giọng đọc chung của thiết bị.
-      if (await native.speak(text, speechRate).then(() => true, () => false)) continue;
+      if (await playback.speak(text, speechRate).then(() => true, () => false)) continue;
       if (!live()) return;
       if (!options.pack) {
         const prefix = `${base}/audio/packs/`;
@@ -240,7 +337,7 @@ export async function playSample(input: string | readonly string[], options: Opt
           if (!live()) return;
           if (!key || tried.has(key)) continue;
           tried.add(key);
-          if (await native.play(`${base}/audio/${key}.wav`, speechRate).then(() => true, () => false)) {
+          if (await playback.play(`${base}/audio/${key}.wav`, speechRate).then(() => true, () => false)) {
             playedLoaded = true;
             break;
           }
@@ -276,7 +373,7 @@ export async function playSample(input: string | readonly string[], options: Opt
         });
         if (live()) {
           if (!isRemoteAudioUrl(response.audioUrl)) throw new Error('invalid-audio-url');
-          await native.play(response.audioUrl, speechRate);
+          await playback.play(response.audioUrl, speechRate);
         }
         remaining = remaining.slice(length).trimStart();
       }
