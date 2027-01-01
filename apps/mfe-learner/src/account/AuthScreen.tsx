@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { PASSWORD_MIN, UsernameSchema, passwordProblem } from '@vietlearning/contracts/api';
+import { AuthErrorCode, PASSWORD_MIN, UsernameSchema, passwordProblem } from '@vietlearning/contracts/api';
 import { CuFrame } from '@vietlearning/ui/cu';
 import '@vietlearning/ui/cu-know.css';
 import '@vietlearning/ui/cu-start.css';
@@ -59,6 +59,8 @@ export function AuthScreen({ deps = defaultDeps, onDone }: { deps?: AuthDeps; on
   const [fieldErr, setFieldErr] = useState<{ username?: string; password?: 'local' | 'credentials' | 'weak' }>({});
   const [notice, setNotice] = useState<'noticeMergedElsewhere' | 'noticeSignedOut' | null>(null);
   const [isGuest, setIsGuest] = useState(false);
+  const [registrationClosed, setRegistrationClosed] = useState(false);
+  const [registrationClosedFromSubmit, setRegistrationClosedFromSubmit] = useState(false);
   const busyRef = useRef(false);
   const mounted = useRef(true);
   const endGoogleRef = useRef<(() => void) | null>(null);
@@ -111,6 +113,21 @@ export function AuthScreen({ deps = defaultDeps, onDone }: { deps?: AuthDeps; on
     []
   );
 
+  // Kiểm tra công tắc tạm đóng đăng ký tài khoản mật khẩu mới (Gateway cũ/lỗi => giữ mở, POST vẫn tự chặn)
+  useEffect(() => {
+    setRegistrationClosed(false);
+    setRegistrationClosedFromSubmit(false);
+    const check = deps.passwordRegistrationOpen;
+    if (!check) return;
+    const controller = new AbortController();
+    void check(controller.signal)
+      .then((open) => {
+        if (!controller.signal.aborted && open === false) setRegistrationClosed(true);
+      })
+      .catch(() => { /* Gateway cũ/mạng lỗi: giữ trạng thái mở */ });
+    return () => controller.abort();
+  }, [deps]);
+
   const finish = () => (onDone ? onDone() : navigate('/ho-so', { replace: true }));
 
   const run = async (kind: NonNullable<typeof busy>, fn: () => Promise<void>, ctx: 'auth' | 'backup' | 'google' = 'auth') => {
@@ -141,6 +158,7 @@ export function AuthScreen({ deps = defaultDeps, onDone }: { deps?: AuthDeps; on
     });
 
   const submit = async () => {
+    if (isRegister && registrationClosed) return;
     const errs: typeof fieldErr = {};
     if (!parsedUsername.success) errs.username = t('errUsernameBad');
     if (problem) errs.password = 'local';
@@ -161,6 +179,13 @@ export function AuthScreen({ deps = defaultDeps, onDone }: { deps?: AuthDeps; on
           setView({ name: 'backup', code: r.backupCode });
         } catch (err) {
           const code = (err as { code?: string } | null)?.code;
+          if (code === AuthErrorCode.registrationClosed) {
+            if (mounted.current) {
+              setRegistrationClosed(true);
+              setRegistrationClosedFromSubmit(true);
+            }
+            return;
+          }
           if (code !== 'weak_password' && code !== 'username_taken') throw err;
           // Bỏ lỗi cũ nếu người dùng đã rời tab hoặc sửa dữ liệu liên quan trong lúc chờ.
           if (!submittedPasswordInput || passwordRef.current !== submittedPasswordInput || usernameRef.current?.value !== username) return;
@@ -299,6 +324,7 @@ export function AuthScreen({ deps = defaultDeps, onDone }: { deps?: AuthDeps; on
                 onClick={() => {
                   setTab(k);
                   setError(null);
+                  setRegistrationClosedFromSubmit(false);
                   setFieldErr({});
                   setSuggested(false);
                 }}
@@ -317,6 +343,9 @@ export function AuthScreen({ deps = defaultDeps, onDone }: { deps?: AuthDeps; on
               void submit();
             }}
           >
+            {isRegister && registrationClosed && (
+              <Alert kind={registrationClosedFromSubmit ? 'error' : 'info'}>{t('errRegistrationClosed')}</Alert>
+            )}
             <TextField
               inputRef={usernameRef}
               label={t('username')}
@@ -355,7 +384,7 @@ export function AuthScreen({ deps = defaultDeps, onDone }: { deps?: AuthDeps; on
               } : undefined}
             />
             {error && <Alert>{error}</Alert>}
-            <button type="submit" className={primaryBtn} disabled={busy !== null}>
+            <button type="submit" className={primaryBtn} disabled={busy !== null || (isRegister && registrationClosed)}>
               <BusyLabel busy={busy === 'form'} label={isRegister ? t('submitRegister') : t('submitLogin')} busyLabel={t('working')} />
             </button>
           </form>

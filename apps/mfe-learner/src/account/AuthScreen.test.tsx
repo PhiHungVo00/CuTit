@@ -1,9 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
-import { passwordProblem } from '@vietlearning/contracts/api';
+import { AuthErrorCode, passwordProblem } from '@vietlearning/contracts/api';
 import { learnerStore } from '@vietlearning/state';
 import { AuthScreen } from './AuthScreen';
 import { makeDeps, renderAt } from './testkit';
+import { authError } from './parts';
+import { t as accountT } from './i18n';
 
 beforeEach(() => learnerStore.getState().setPreferences({ uiLanguage: 'vi' }));
 
@@ -375,5 +377,70 @@ describe('AuthScreen', () => {
     fireEvent.submit(screen.getByLabelText('Tên đăng nhập').closest('form')!);
     await waitFor(() => expect(f.calls).toContain('mergeInto:guestGone'));
     expect(f.session.login).toHaveBeenCalled();
+  });
+
+  it('tạm đóng đăng ký (vi): báo rõ, khóa nút đăng ký; đăng nhập và Google vẫn dùng được', async () => {
+    const f = makeDeps({ passwordRegistrationOpen: async () => false });
+    renderAt(<AuthScreen deps={f.deps} />, registerPath);
+    const notice = await screen.findByText(/Tạm đóng đăng ký tài khoản mới/);
+    expect(notice.getAttribute('role')).toBe('status');
+    const submitBtn = fields().form.querySelector('button[type="submit"]') as HTMLButtonElement;
+    expect(submitBtn.disabled).toBe(true);
+    expect((screen.getByRole('button', { name: 'Tiếp tục với Google' }) as HTMLButtonElement).disabled).toBe(false);
+    type('Tên đăng nhập', 'mai.le');
+    type('Mật khẩu', 'mat-khau-du-dai');
+    fireEvent.submit(fields().form);
+    expect(f.session.register).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Đăng nhập' }));
+    expect(screen.queryByText(/Tạm đóng đăng ký tài khoản mới/)).toBeNull();
+    const loginBtn = fields().form.querySelector('button[type="submit"]') as HTMLButtonElement;
+    expect(loginBtn.disabled).toBe(false);
+    expect(screen.getByRole('button', { name: 'Quên mật khẩu?' })).toBeTruthy();
+    fireEvent.submit(fields().form);
+    await waitFor(() => expect(f.session.login).toHaveBeenCalledWith('mai.le', 'mat-khau-du-dai'));
+  });
+
+  it('tạm đóng đăng ký (en): hiển thị câu tiếng Anh và khóa nút tạo tài khoản', async () => {
+    learnerStore.getState().setPreferences({ uiLanguage: 'en' });
+    const f = makeDeps({ passwordRegistrationOpen: async () => false });
+    renderAt(<AuthScreen deps={f.deps} />, registerPath);
+    const notice = await screen.findByText(/New account registration is temporarily closed/);
+    expect(notice.getAttribute('role')).toBe('status');
+    const password = screen.getByLabelText('Password') as HTMLInputElement;
+    const submitBtn = password.form!.querySelector('button[type="submit"]') as HTMLButtonElement;
+    expect(submitBtn.disabled).toBe(true);
+    expect((screen.getByRole('button', { name: 'Continue with Google' }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('khi gửi đăng ký mà máy chủ trả registration_closed: báo một lần bằng alert và khóa nút', async () => {
+    const f = makeDeps();
+    f.session.register.mockRejectedValueOnce(Object.assign(new Error('closed'), { kind: 'unavailable', status: 503, code: AuthErrorCode.registrationClosed }));
+    renderAt(<AuthScreen deps={f.deps} />, registerPath);
+    type('Tên đăng nhập', 'mai.le');
+    type('Mật khẩu', 'mat-khau-du-dai');
+    const { form } = fields();
+    fireEvent.submit(form);
+    const alerts = await within(form).findAllByRole('alert');
+    expect(alerts).toHaveLength(1);
+    expect(alerts[0].textContent).toContain('Tạm đóng đăng ký tài khoản mới');
+    expect((form.querySelector('button[type="submit"]') as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.submit(form);
+    expect(f.session.register).toHaveBeenCalledTimes(1);
+  });
+
+  it('kiểm tra mở/đóng đăng ký bị lỗi: vẫn giữ mở để không chặn oan', async () => {
+    const f = makeDeps({ passwordRegistrationOpen: async () => { throw new Error('network'); } });
+    renderAt(<AuthScreen deps={f.deps} />, registerPath);
+    await waitFor(() => expect(f.passwordRegistrationOpen).toHaveBeenCalledTimes(1));
+    expect(screen.queryByText(/Tạm đóng đăng ký tài khoản mới/)).toBeNull();
+    const submitBtn = fields().form.querySelector('button[type="submit"]') as HTMLButtonElement;
+    expect(submitBtn.disabled).toBe(false);
+  });
+
+  it('authError dịch mã registration_closed theo vi và en', () => {
+    expect(authError({ kind: 'unavailable', status: 503, code: AuthErrorCode.registrationClosed }, accountT, 'auth')).toContain('Tạm đóng đăng ký tài khoản mới');
+    learnerStore.getState().setPreferences({ uiLanguage: 'en' });
+    expect(authError({ kind: 'unavailable', status: 503, code: AuthErrorCode.registrationClosed }, accountT, 'auth')).toContain('New account registration is temporarily closed');
   });
 });
