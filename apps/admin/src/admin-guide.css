@@ -20,6 +20,37 @@
 .ops-guide-trigger:hover { text-decoration: underline; }
 .ops-guide-first { flex: 1 1 215px; min-width: 0; font-size: .875rem; color: var(--ct-ink-soft); margin: 2px 4px; }
 .ops-guide-skip { min-height: 44px; min-width: 44px; padding: 0 4px; text-align: left; }
+.ops-guide-inline { display: contents; }
+.ops-guide-inline .ops-guide-header { display: contents; }
+.ops-guide-btn {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--ops-rule);
+  border-radius: 10px;
+  background: var(--ct-surface);
+  color: var(--ops-mint);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.ops-guide-btn:hover { background: var(--ops-hero); border-color: var(--ops-mint); }
+.ops-guide-tip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  flex: 1 0 100%;
+  margin-top: 2px;
+  padding: 6px 10px;
+  border: 1px solid var(--ops-rule);
+  border-radius: 10px;
+  background: var(--ops-hero);
+}
+.ops-guide-inline .ops-guide-first { margin: 0; }
 @media (max-width: 520px) {
   .ops-guide-first { order: 1; flex-basis: 100%; margin-bottom: 8px; }
   .ops-guide-skip { margin-inline-start: auto; }

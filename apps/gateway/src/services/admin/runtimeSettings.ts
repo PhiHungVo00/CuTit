@@ -61,6 +61,7 @@ export function runtimeCeilings(
     friendSuggestions: config.CHAT_ENABLED,
     friendSearch: config.CHAT_ENABLED,
     googleSignIn: google,
+    passwordRegistration: true,
     LIVE_MAX_SESSIONS_PER_DAY: config.LIVE_MAX_SESSIONS_PER_DAY,
     MAX_CHAT_TURNS_PER_DAY: config.MAX_CHAT_TURNS_PER_DAY,
     MAX_LLM_TOKENS_PER_DAY: config.MAX_LLM_TOKENS_PER_DAY,

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { createAdminClient } from '@vietlearning/api-client/admin';
 import { App } from './App.js';
@@ -6,6 +6,10 @@ import { I18nProvider } from './i18n.js';
 import type { SessionHandle } from './session.js';
 // Nạp trước mô-đun để thời gian biên dịch của Vite không nằm trong lúc chờ kiểm tra giao diện.
 import './content/ContentListPage.js';
+import './content/audio/AudioPage.js';
+import './content/import/ImportPage.js';
+import './content/UnitLessonPage.js';
+import './content/PublishPage.js';
 import './metrics/MetricsPage.js';
 import './settings/SettingsPage.js';
 import './jobs/JobsPage.js';
@@ -37,10 +41,10 @@ interface Gw {
   roles: string[];
   loginNext: 'totp' | 'enroll';
   refreshOk: boolean;
-  failProtected: number; // số lần trả 401 cho request có phiên
+  failProtected: number;
   queue: (query: URLSearchParams) => unknown;
   fileCount: number;
-  down?: boolean; // mất Gateway: fetch ném lỗi mạng
+  down?: boolean;
   manageEvents?: boolean;
 }
 
@@ -72,7 +76,10 @@ function gateway(over: Partial<Gw> = {}) {
       return json(401, { error: 'invalid_token' });
     }
     if (p === '/admin/v1/session') return json(200, { userIdShort: 'abcd1234', roles: g.roles });
-    if (p === '/admin/v1/content/items') return json(200, { items: [], total: 0 });
+    if (p === '/admin/v1/content/items') return json(200, { items: [], total: u.searchParams.get('status') === 'in_review' ? 2 : 0 });
+    if (p === '/admin/v1/content/audio-review') return json(200, { items: [], nextOffset: null });
+    if (p === '/admin/v1/content/audio-coverage') return json(200, { units: [] });
+    if (p === '/admin/v1/content/release/preview') return json(200, { changedUnits: [], added: [], deprecated: [], excluded: [], errors: [], sharedChanged: false });
     if (p === '/admin/v1/staff') return json(200, { items: [] });
     if (g.manageEvents) {
       if (p === '/admin/v1/private-events') return json(200, { version: 1, events: [event()] });
@@ -84,13 +91,17 @@ function gateway(over: Partial<Gw> = {}) {
         return json(200, event());
       }
     }
-    if (p === '/admin/v1/queue') return json(200, g.queue(u.searchParams));
+    if (p === '/admin/v1/queue') {
+      if (u.searchParams.get('type') === 'chat_report') return json(200, { items: [], nextCursor: null, pendingCount: 0 });
+      return json(200, g.queue(u.searchParams));
+    }
     if (p === `/admin/v1/feedback/${ID}`) return json(200, cur);
     if (p === `/admin/v1/feedback/${ID}/status`) {
       cur = detail({ status: body.status, events: [{ at: '2026-11-26T02:00:00.000Z', status: body.status, message: body.message ?? null }] });
       return json(200, cur);
     }
     if (p.endsWith('/url')) return json(200, { url: `http://gw.test/admin/v1/blob?k=${p.includes(FILE_IMG) ? 'img' : 'vid'}&n=${++g.fileCount}`, expiresAt: '2026-11-26T03:00:00.000Z' });
+    if (p === '/admin/v1/metrics/health') return json(200, { gateway: 'healthy', database: 'healthy', timestamp: '2026-12-25T10:00:00.000Z' });
     if (p === '/admin/v1/metrics') {
       return json(200, {
         generatedAt: '2026-12-25T10:00:00.000Z',
@@ -130,7 +141,8 @@ function gateway(over: Partial<Gw> = {}) {
   return { g, fn };
 }
 
-function setup(over: Partial<Gw> = {}) {
+function setup(over: Partial<Gw> = {}, initialHash = '') {
+  window.history.replaceState(null, '', initialHash ? `/${initialHash}` : '/');
   const { g, fn } = gateway(over);
   const listeners = new Set<() => void>();
   const client = createAdminClient('http://gw.test', { fetch: fn as unknown as typeof fetch, onSessionExpired: () => listeners.forEach((f) => f()) });
@@ -143,9 +155,21 @@ function setup(over: Partial<Gw> = {}) {
   return g;
 }
 
+const nav = () => within(document.getElementById('ops-nav')!);
 const type = (label: string | RegExp, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
-it('chỉ chủ app thấy mục Nhân viên và tải danh sách khi mở', async () => {
+
+beforeEach(() => {
+  window.history.replaceState(null, '', '/');
+});
+
+async function openFeedback() {
+  fireEvent.click(await screen.findByRole('button', { name: /Cần xử lý/ }));
+  await screen.findByRole('heading', { name: 'Góp ý chờ xử lý' });
+}
+
+it('chỉ chủ app thấy mục Hệ thống › Nhân viên và tải danh sách khi mở', async () => {
   const owner = setup();
+  fireEvent.click(await screen.findByRole('button', { name: /Hệ thống/ }));
   fireEvent.click(await screen.findByRole('button', { name: 'Nhân viên' }));
   expect(await screen.findByRole('button', { name: 'Thêm nhân viên' })).toBeTruthy();
   await waitFor(() => expect(owner.calls).toContainEqual(expect.objectContaining({
@@ -153,17 +177,18 @@ it('chỉ chủ app thấy mục Nhân viên và tải danh sách khi mở', asy
   })));
 });
 
-it('nhân viên hỗ trợ không thấy mục Nhân viên', async () => {
+it('nhân viên hỗ trợ không thấy mục Hệ thống hay Nhân viên', async () => {
   const support = setup({ roles: ['support'] });
-  await screen.findByRole('heading', { name: 'Góp ý bài học', level: 1 });
+  await screen.findByRole('heading', { name: 'Việc cần làm', level: 1 });
+  expect(screen.queryByRole('button', { name: /Hệ thống/ })).toBeNull();
   expect(screen.queryByRole('button', { name: 'Nhân viên' })).toBeNull();
   expect(support.calls.some(({ path }) => path === '/admin/v1/staff')).toBe(false);
 });
 
 it('mở điều khiển sự kiện bên cạnh lịch và cập nhật lịch sau khi sửa bản nháp', async () => {
   const g = setup({ manageEvents: true });
-  const menu = await screen.findByRole('navigation');
-  const entry = within(menu).queryByRole('button', { name: 'Sự kiện nhóm' });
+  fireEvent.click(await screen.findByRole('button', { name: 'Người học' }));
+  const entry = nav().queryByRole('button', { name: 'Sự kiện nhóm' });
   if (import.meta.env.VITE_PRIVATE_EVENTS_ENABLED !== 'true') {
     expect(entry).toBeNull();
     return;
@@ -178,6 +203,7 @@ it('mở điều khiển sự kiện bên cạnh lịch và cập nhật lịch 
   })));
   await waitFor(() => expect(screen.getAllByText('Lịch đã sửa')).toHaveLength(2));
 });
+
 async function signIn() {
   await screen.findByRole('heading', { name: 'Đăng nhập quản trị' });
   type('Tên đăng nhập', 'chu');
@@ -195,14 +221,15 @@ describe('mất Gateway', () => {
 });
 
 describe('đăng nhập', () => {
-  it('mật khẩu → mã 6 số → hàng chờ (có số chưa xong); không ghi gì vào localStorage', async () => {
+  it('mật khẩu → mã 6 số → Tổng quan (có thẻ số và số đếm đỏ trên menu); không ghi gì vào localStorage', async () => {
     const g = setup({ refreshOk: false });
     await signIn();
     await screen.findByRole('heading', { name: 'Nhập mã 6 số' });
     type('Mã 6 số', '123456');
     fireEvent.click(screen.getByRole('button', { name: 'Đăng nhập' }));
-    await screen.findByRole('heading', { name: 'Góp ý chờ xử lý' });
-    expect(await screen.findByText('3 chưa xong')).toBeTruthy();
+    await screen.findByRole('heading', { name: 'Việc cần làm', level: 1 });
+    expect(await within(screen.getByRole('button', { name: 'Mở Góp ý đang mở' })).findByText('3')).toBeTruthy();
+    expect(await within(screen.getByRole('button', { name: /Cần xử lý/ })).findByText('3')).toBeTruthy();
     expect(g.calls.find((c) => c.path === '/admin/v1/auth/totp')?.body).toEqual({ ticket: TICKET, code: '123456' });
     expect(localStorage.length).toBe(0);
     expect(sessionStorage.length).toBe(0);
@@ -230,13 +257,13 @@ describe('đăng nhập', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Xác nhận' }));
     await screen.findByRole('heading', { name: 'Chép 10 mã dự phòng' });
     expect(within(screen.getByRole('list', { name: 'Chép 10 mã dự phòng' })).getAllByRole('listitem')).toHaveLength(10);
-    expect(screen.queryByRole('heading', { name: 'Góp ý chờ xử lý' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Việc cần làm', level: 1 })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Tôi đã lưu' }));
-    await screen.findByRole('heading', { name: 'Góp ý chờ xử lý' });
+    await screen.findByRole('heading', { name: 'Việc cần làm', level: 1 });
   });
 
-  it('tải lại trang: khôi phục phiên bằng cookie, không hỏi lại mật khẩu/mã', async () => {
-    const g = setup();
+  it('tải lại trang: khôi phục phiên bằng cookie, giữ đúng hash #can-xu-ly/gop-y', async () => {
+    const g = setup({}, '#can-xu-ly/gop-y');
     await screen.findByRole('heading', { name: 'Góp ý chờ xử lý' });
     expect(g.calls[0]!.path).toBe('/admin/v1/auth/refresh');
     expect(screen.queryByLabelText('Mật khẩu')).toBeNull();
@@ -253,6 +280,7 @@ describe('đăng nhập', () => {
 describe('hàng chờ và chi tiết', () => {
   it('bộ lọc đổi query; chọn dòng → chi tiết hiện ảnh (img) và video (controls) bằng URL ký; nội dung HTML chỉ là chữ', async () => {
     const g = setup();
+    await openFeedback();
     await screen.findByText('App bị đứng khi mở màn phát âm');
     fireEvent.change(screen.getByLabelText('Trạng thái'), { target: { value: 'done' } });
     await waitFor(() => expect(g.calls.some((c) => c.path.includes('/queue') && c.path.includes('status=done'))).toBe(true));
@@ -263,7 +291,6 @@ describe('hàng chờ và chi tiết', () => {
     const video = await screen.findByLabelText('Video đính kèm 2');
     expect(video.tagName).toBe('VIDEO');
     expect(video.hasAttribute('controls')).toBe(true);
-    // nội dung người dùng chứa thẻ HTML: phải hiện thành chữ, không tạo phần tử
     expect(screen.getByText(/Nội dung <img src=x onerror=alert\(1\)> thử/)).toBeTruthy();
     expect(document.querySelectorAll('img[src="x"]').length).toBe(0);
     expect(document.querySelector('iframe, object, embed')).toBeNull();
@@ -271,6 +298,7 @@ describe('hàng chờ và chi tiết', () => {
 
   it('URL ký hết hạn / ảnh lỗi: hiện nút "Tải lại tệp" và xin URL mới', async () => {
     const g = setup();
+    await openFeedback();
     fireEvent.click(await screen.findByRole('button', { name: /App bị đứng/ }));
     const img = await screen.findByRole('img', { name: 'Ảnh đính kèm 1' });
     fireEvent.error(img);
@@ -281,6 +309,7 @@ describe('hàng chờ và chi tiết', () => {
 
   it('đổi ngôn ngữ KHÔNG tải lại hàng chờ/chi tiết và không xin lại URL tệp (mỗi lần xin ghi nhật ký)', async () => {
     const g = setup();
+    await openFeedback();
     fireEvent.click(await screen.findByRole('button', { name: /App bị đứng/ }));
     await screen.findByRole('img', { name: 'Ảnh đính kèm 1' });
     const before = g.calls.length;
@@ -292,6 +321,7 @@ describe('hàng chờ và chi tiết', () => {
 
   it('lưu trạng thái + lời nhắn: gửi đúng body, danh sách cập nhật', async () => {
     const g = setup();
+    await openFeedback();
     fireEvent.click(await screen.findByRole('button', { name: /App bị đứng/ }));
     await screen.findByRole('heading', { name: 'Chi tiết góp ý' });
     fireEvent.change(screen.getByLabelText('Trạng thái mới'), { target: { value: 'done' } });
@@ -305,6 +335,7 @@ describe('hàng chờ và chi tiết', () => {
 
   it('lời nhắn tối đa 1000 ký tự (ô nhập chặn ở maxlength)', async () => {
     setup();
+    await openFeedback();
     fireEvent.click(await screen.findByRole('button', { name: /App bị đứng/ }));
     const ta = (await screen.findByLabelText(/Lời nhắn cho người gửi/)) as HTMLTextAreaElement;
     expect(ta.maxLength).toBe(1000);
@@ -313,43 +344,54 @@ describe('hàng chờ và chi tiết', () => {
   it.each([
     { roles: ['editor'], release: false },
     { roles: ['reviewer'], release: true },
-  ])('mở thẳng Nội dung cho $roles, không gọi hàng chờ của chủ app', async ({ roles, release }) => {
+  ])('cây menu đúng quyền cho $roles, không gọi hàng chờ góp ý/báo cáo của chủ app', async ({ roles, release }) => {
     const g = setup({ roles });
-    await screen.findByRole('heading', { level: 1, name: 'Kho nội dung' });
+    await screen.findByRole('heading', { level: 1, name: 'Việc cần làm' });
     await waitFor(() => expect(g.calls.some((c) => c.path.startsWith('/admin/v1/content/items'))).toBe(true));
     expect(g.calls.some((c) => c.path.startsWith('/admin/v1/queue'))).toBe(false);
-    const nav = within(screen.getByRole('navigation'));
-    expect(nav.queryByRole('button', { name: /Góp ý bài học|Báo cáo chat|Nhật ký/ })).toBeNull();
-    expect(nav.queryAllByRole('button', { name: 'Phát hành nội dung' })).toHaveLength(release ? 1 : 0);
-    expect(nav.queryAllByRole('button', { name: 'Chờ duyệt' })).toHaveLength(release ? 1 : 0);
+    expect(g.calls.some((c) => c.path.startsWith('/admin/v1/metrics'))).toBe(false);
+    expect(g.calls.some((c) => c.path.startsWith('/admin/v1/jobs'))).toBe(false);
+
+    expect(nav().queryByRole('button', { name: /Cần xử lý|Hệ thống/ })).toBeNull();
+    fireEvent.click(nav().getByRole('button', { name: /Bài học/ }));
+    expect(nav().queryAllByRole('button', { name: 'Phát hành' })).toHaveLength(release ? 1 : 0);
+    expect(nav().queryAllByRole('button', { name: /Soạn/ })).toHaveLength(1);
+    expect(nav().queryAllByRole('button', { name: /Duyệt/ })).toHaveLength(1);
   });
 
-  it('chỉ có quyền hỗ trợ: vào thẳng Góp ý, thấy đúng mục được phép, không gọi chat_report, audit hay content', async () => {
-    const g = setup({ roles: ['support'] });
-    await screen.findByRole('heading', { level: 1, name: 'Góp ý bài học' });
-    expect(await screen.findByText('3 chưa xong')).toBeTruthy();
-    await waitFor(() => expect(g.calls.some((c) => c.path.includes('/admin/v1/queue') && c.path.includes('type=feedback'))).toBe(true));
-    expect(g.calls.some((c) => c.path.includes('chat_report') || c.path.startsWith('/admin/v1/audit') || c.path.startsWith('/admin/v1/content'))).toBe(false);
-    const nav = within(screen.getByRole('navigation'));
-    expect(nav.getAllByRole('button').map((b) => b.textContent?.trim())).toEqual(['Góp ý bài học', 'Tài khoản']);
-    expect(nav.queryByRole('button', { name: /Báo cáo chat|Nhật ký|Kho nội dung|Chủ đề|Nhập\/xuất|Phát hành|Chờ duyệt/ })).toBeNull();
+  it('chỉ có quyền hỗ trợ: mục 1 thẻ không hiện hàng thẻ, hash cấm tự về Việc cần làm, không gọi API cấm', async () => {
+    const g = setup({ roles: ['support'] }, '#he-thong/nhan-vien');
+    await screen.findByRole('heading', { level: 1, name: 'Việc cần làm' });
+    expect(window.location.hash).toBe('#tong-quan/viec-can-lam');
+    expect(await within(screen.getByRole('button', { name: 'Mở Góp ý đang mở' })).findByText('3')).toBeTruthy();
+    expect(g.calls.some((c) => c.path.includes('chat_report') || c.path.startsWith('/admin/v1/audit') || c.path.startsWith('/admin/v1/content') || c.path.startsWith('/admin/v1/metrics'))).toBe(false);
+
+    expect(nav().getAllByRole('button').map((b) => b.querySelector('.ops-nav-text')?.textContent?.trim())).toEqual([
+      'Tổng quan', 'Cần xử lý', 'Người học',
+    ]);
+    expect(screen.queryByRole('navigation', { name: 'Các thẻ trong mục' })).toBeNull();
+
+    fireEvent.click(nav().getByRole('button', { name: /Cần xử lý/ }));
+    await screen.findByRole('heading', { level: 1, name: 'Góp ý' });
+    expect(screen.queryByRole('navigation', { name: 'Các thẻ trong mục' })).toBeNull();
     fireEvent.click(await screen.findByRole('button', { name: /App bị đứng/ }));
     await screen.findByRole('img', { name: 'Ảnh đính kèm 1' });
     expect(screen.queryByText(/chỉ được xem/i)).toBeNull();
     expect(screen.getByRole('button', { name: 'Lưu và gửi' })).toBeTruthy();
   });
 
-  it('support kiêm editor mở Góp ý trước, không thấy Báo cáo chat hay Nhật ký và vẫn mở được Kho nội dung', async () => {
+  it('support kiêm editor thấy đúng Tổng quan, Bài học, Cần xử lý, Người học và mở được Kho học liệu', async () => {
     const g = setup({ roles: ['support', 'editor'] });
-    await screen.findByRole('heading', { level: 1, name: 'Góp ý bài học' });
-    await waitFor(() => expect(g.calls.some((c) => c.path.includes('/admin/v1/queue') && c.path.includes('type=feedback'))).toBe(true));
-    expect(g.calls.some((c) => c.path.includes('chat_report') || c.path.startsWith('/admin/v1/audit'))).toBe(false);
-    const nav = within(screen.getByRole('navigation'));
-    expect(nav.getByRole('button', { name: 'Góp ý bài học' })).toBeTruthy();
-    expect(nav.getByRole('button', { name: 'Kho nội dung' })).toBeTruthy();
-    expect(nav.queryByRole('button', { name: /Báo cáo chat|Nhật ký|Phát hành nội dung|Chờ duyệt/ })).toBeNull();
-    fireEvent.click(nav.getByRole('button', { name: 'Kho nội dung' }));
-    await screen.findByRole('heading', { level: 1, name: 'Kho nội dung' });
+    await screen.findByRole('heading', { level: 1, name: 'Việc cần làm' });
+    expect(nav().queryByRole('button', { name: /Hệ thống/ })).toBeNull();
+    fireEvent.click(nav().getByRole('button', { name: /Cần xử lý/ }));
+    await screen.findByRole('heading', { level: 1, name: 'Góp ý' });
+    expect(nav().queryByRole('button', { name: /Báo cáo vi phạm/ })).toBeNull();
+
+    fireEvent.click(nav().getByRole('button', { name: /Bài học/ }));
+    expect(nav().queryByRole('button', { name: 'Phát hành' })).toBeNull();
+    fireEvent.click(await screen.findByRole('button', { name: 'Kho học liệu' }));
+    expect(window.location.hash).toBe('#bai-hoc/soan/kho-hoc-lieu');
     await waitFor(() => expect(g.calls.some((c) => c.path.startsWith('/admin/v1/content/items'))).toBe(true));
   });
 
@@ -357,7 +399,6 @@ describe('hàng chờ và chi tiết', () => {
     const { g, fn } = gateway({ roles: [] });
     const listeners = new Set<() => void>();
     const rawClient = createAdminClient('http://gw.test', { fetch: fn as unknown as typeof fetch, onSessionExpired: () => listeners.forEach((f) => f()) });
-    // AdminSessionInfoSchema đòi tối thiểu 1 vai trò; bỏ qua bước parse /session ở đây để giữ độ phủ nhánh phòng vệ noWorkspace
     const client = {
       ...rawClient,
       session: async () => {
@@ -371,7 +412,7 @@ describe('hàng chờ và chi tiết', () => {
       </I18nProvider>
     );
     await screen.findByText(/chưa được phân quyền vào mục nào/i);
-    expect(screen.queryByRole('navigation')).toBeNull();
+    expect(document.getElementById('ops-nav')).toBeNull();
     expect(g.calls.map((c) => c.path)).toEqual(['/admin/v1/auth/refresh', '/admin/v1/session']);
     fireEvent.click(screen.getByRole('button', { name: 'English' }));
     expect(screen.getByText(/does not have access to any sections/i)).toBeTruthy();
@@ -380,71 +421,70 @@ describe('hàng chờ và chi tiết', () => {
     await screen.findByRole('heading', { name: 'Đăng nhập quản trị' });
   });
 
-  it('chủ app kiêm vai trò khác vẫn vào Góp ý và quản lý báo cáo', async () => {
+  it('chủ app kiêm vai trò khác vẫn mở được Cần xử lý › Báo cáo vi phạm', async () => {
     setup({ roles: ['support', 'owner'] });
-    await screen.findByRole('heading', { level: 1, name: 'Góp ý bài học' });
-    expect(screen.getByRole('button', { name: 'Báo cáo chat' })).toBeTruthy();
+    fireEvent.click(await screen.findByRole('button', { name: /Cần xử lý/ }));
+    expect(nav().getByRole('button', { name: 'Báo cáo vi phạm' })).toBeTruthy();
     expect(await screen.findByText('3 chưa xong')).toBeTruthy();
   });
 
-  it('mỗi mục điều hướng quản trị có một hình khác nhau, nhãn vẫn dành cho trình đọc màn hình', async () => {
+  it('menu chính có đúng 5 mục với biểu tượng riêng và giữ đúng cấu trúc Bài học › Soạn / Duyệt', async () => {
     setup();
-    const menu = await screen.findByRole('navigation');
-    const buttons = within(menu).getAllByRole('button');
-    const eventsEnabled = import.meta.env.VITE_PRIVATE_EVENTS_ENABLED === 'true';
-    expect(buttons).toHaveLength(eventsEnabled ? 16 : 15);
-    expect(within(menu).queryAllByRole('button', { name: 'Sự kiện nhóm' })).toHaveLength(eventsEnabled ? 1 : 0);
-    const opsGroup = within(menu).getByRole('group', { name: 'Vận hành' });
-    expect(within(opsGroup).getAllByRole('button').slice(0, 2).map((b) => b.textContent?.trim())).toEqual(['Số liệu', 'Bật/tắt và giới hạn']);
-    const shapes = buttons.map((button) => {
-      const svg = button.querySelector('svg');
-      expect(svg?.getAttribute('aria-hidden')).toBe('true');
-      expect(button.textContent?.trim()).not.toBe('');
-      return svg?.innerHTML;
-    });
-    expect(new Set(shapes).size).toBe(buttons.length);
+    await screen.findByRole('heading', { level: 1, name: 'Việc cần làm' });
+    const sectionButtons = nav().getAllByRole('button').filter((b) => b.classList.contains('ops-nav-sec-btn'));
+    expect(sectionButtons.map((b) => b.querySelector('.ops-nav-text')?.textContent?.trim())).toEqual([
+      'Tổng quan', 'Bài học', 'Cần xử lý', 'Người học', 'Hệ thống',
+    ]);
+    const shapes = sectionButtons.map((button) => button.querySelector('svg')?.innerHTML);
+    expect(new Set(shapes).size).toBe(5);
+
+    fireEvent.click(nav().getByRole('button', { name: /Bài học/ }));
+    const subNav = within(screen.getByRole('navigation', { name: 'Chế độ xem trong trang' }));
+    expect(subNav.getAllByRole('button').map((b) => b.textContent?.trim())).toEqual([
+      'Lộ trình', 'Kho học liệu', 'Tiếng còn thiếu', 'Nhập & xuất',
+    ]);
+    fireEvent.click(nav().getByRole('button', { name: /Duyệt/ }));
+    expect(window.location.hash).toBe('#bai-hoc/duyet/noi-dung');
+    expect(within(screen.getByRole('navigation', { name: 'Chế độ xem trong trang' })).getAllByRole('button').map((b) => b.textContent?.trim())).toEqual([
+      'Nội dung', 'Tiếng đọc chờ nghe',
+    ]);
+    await waitFor(() => expect((screen.getByRole('combobox', { name: 'Trạng thái' }) as HTMLSelectElement).value).toBe('in_review'));
   });
 
-  it('owner thấy và mở được trang Số liệu, trang mặc định vẫn là hàng chờ góp ý', async () => {
+  it('owner mở được Số liệu, Tính năng & giới hạn, Bảo trì & cập nhật, Nhật ký và Việc nền', async () => {
     setup();
-    await screen.findByRole('heading', { name: 'Góp ý chờ xử lý' });
-    fireEvent.click(await screen.findByRole('button', { name: 'Số liệu' }));
+    await screen.findByRole('heading', { name: 'Việc cần làm', level: 1 });
+    fireEvent.click(nav().getByRole('button', { name: 'Số liệu' }));
     await screen.findByRole('heading', { name: 'Số liệu vận hành', level: 2 });
     expect(await screen.findByText('Hội thoại AI (token)')).toBeTruthy();
-  });
 
-  it('owner thấy và mở được trang Bật/tắt và giới hạn', async () => {
-    setup();
-    await screen.findByRole('heading', { name: 'Góp ý chờ xử lý' });
-    fireEvent.click(await screen.findByRole('button', { name: 'Bật/tắt và giới hạn' }));
-    await screen.findByRole('heading', { name: 'Bật/tắt và giới hạn', level: 2 });
+    fireEvent.click(nav().getByRole('button', { name: /Hệ thống/ }));
+    await screen.findByRole('heading', { name: 'Tính năng & giới hạn', level: 2 });
     expect(await screen.findByRole('switch', { name: 'Trò chuyện' })).toBeTruthy();
-  });
+    expect(screen.queryByRole('region', { name: 'Cấu hình nhà cung cấp' })).toBeNull();
 
-  it('owner thấy nhật ký quản trị', async () => {
-    setup();
-    fireEvent.click(await screen.findByRole('button', { name: 'Nhật ký quản trị' }));
+    fireEvent.click(nav().getByRole('button', { name: 'Bảo trì & cập nhật' }));
+    await screen.findByRole('heading', { name: 'Bảo trì & cập nhật', level: 2 });
+    expect(await screen.findByRole('region', { name: 'Cấu hình nhà cung cấp' })).toBeTruthy();
+
+    fireEvent.click(nav().getByRole('button', { name: /Lịch sử/ }));
     await screen.findByRole('heading', { name: 'Nhật ký quản trị', level: 2 });
     expect(await screen.findByText('Phiên đăng nhập mới', { selector: 'h3' })).toBeTruthy();
-  });
 
-  it('owner thấy và mở được trang Việc nền', async () => {
-    setup();
-    fireEvent.click(await screen.findByRole('button', { name: 'Việc nền' }));
+    fireEvent.click(within(screen.getByRole('navigation', { name: 'Chế độ xem trong trang' })).getByRole('button', { name: 'Việc nền' }));
     await screen.findByRole('heading', { name: 'Danh sách việc nền', level: 2 });
     expect(await screen.findByText('invalid_csv')).toBeTruthy();
   });
 
-  it('server trả dữ liệu sai schema: không hiển thị, báo lỗi', async () => {
-    setup({ queue: () => ({ items: 'hỏng' }) });
+  it('server trả dữ liệu sai schema ở Góp ý: không hiển thị, báo lỗi', async () => {
+    setup({ queue: () => ({ items: 'hỏng' }) }, '#can-xu-ly/gop-y');
     expect((await screen.findByRole('alert')).textContent).toMatch(/không đúng dạng/);
   });
 });
 
 describe('hết hạn phiên', () => {
   it('401 hai lần liên tiếp giữa chừng → về màn đăng nhập kèm thông báo', async () => {
-    // lần đầu vào hàng chờ ổn; sau đó mọi request có phiên bị 401 và refresh cũng hỏng
-    const g = setup();
+    const g = setup({}, '#can-xu-ly/gop-y');
     fireEvent.click(await screen.findByRole('button', { name: /App bị đứng/ }));
     await screen.findByRole('heading', { name: 'Chi tiết góp ý' });
     g.failProtected = 99;
@@ -457,24 +497,31 @@ describe('hết hạn phiên', () => {
 
   it('đăng xuất: gọi /logout và về màn đăng nhập', async () => {
     const g = setup();
-    await screen.findByRole('heading', { name: 'Góp ý chờ xử lý' });
+    await screen.findByRole('heading', { name: 'Việc cần làm', level: 1 });
     fireEvent.click(screen.getByRole('button', { name: 'Đăng xuất' }));
     await screen.findByRole('heading', { name: 'Đăng nhập quản trị' });
     expect(g.calls.some((c) => c.path === '/admin/v1/auth/logout')).toBe(true);
   });
 
-  it('còn thay đổi chưa lưu ở SettingsPage: hỏi khi chuyển menu và đăng xuất; giữ chữ khi hết hạn phiên', async () => {
-    const g = setup();
-    fireEvent.click(await screen.findByRole('button', { name: 'Bật/tắt và giới hạn' }));
+  it('còn thay đổi chưa lưu ở SettingsPage: hỏi khi chuyển menu, đổi hash và đăng xuất; giữ chữ khi hết hạn phiên', async () => {
+    const g = setup({}, '#he-thong/tinh-nang');
     const chatSwitch = (await screen.findByRole('switch', { name: 'Trò chuyện' })) as HTMLInputElement;
     fireEvent.click(chatSwitch);
     expect(chatSwitch.checked).toBe(false);
 
     // Chuyển menu -> hỏi -> Ở lại
-    fireEvent.click(screen.getByRole('button', { name: 'Số liệu' }));
+    fireEvent.click(nav().getByRole('button', { name: 'Bảo trì & cập nhật' }));
     expect(screen.getByRole('dialog', { name: 'Bỏ thay đổi chưa lưu?' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Ở lại' }));
-    expect(screen.getByRole('heading', { name: 'Bật/tắt và giới hạn', level: 2 })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Tính năng & giới hạn', level: 2 })).toBeTruthy();
+    expect(chatSwitch.checked).toBe(false);
+
+    // Tự sửa hash / bấm Back -> hỏi -> Ở lại (URL quay lại trang đang sửa)
+    window.history.replaceState(null, '', '#tong-quan/viec-can-lam');
+    window.dispatchEvent(new HashChangeEvent('hashchange'));
+    expect(screen.getByRole('dialog', { name: 'Bỏ thay đổi chưa lưu?' })).toBeTruthy();
+    expect(window.location.hash).toBe('#he-thong/tinh-nang');
+    fireEvent.click(screen.getByRole('button', { name: 'Ở lại' }));
     expect(chatSwitch.checked).toBe(false);
 
     // Hết hạn phiên khi đang có thay đổi -> mở lớp đăng nhập đè lên trên, giữ cây trình soạn
@@ -518,7 +565,7 @@ describe('hết hạn phiên', () => {
     expect(toggle.getAttribute('aria-expanded')).toBe('true');
     expect(drawer.classList.contains('is-open')).toBe(true);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Số liệu' }));
+    fireEvent.click(nav().getByRole('button', { name: 'Số liệu' }));
     await screen.findByRole('heading', { name: 'Số liệu vận hành', level: 2 });
     expect(toggle.getAttribute('aria-expanded')).toBe('false');
     expect(drawer.classList.contains('is-open')).toBe(false);

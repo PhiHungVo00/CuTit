@@ -552,3 +552,69 @@
   .ops-wrap:not(.ops-access) .ops-rail-note { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; padding-top: 8px; }
   .ops-wrap:not(.ops-access) .rail-btn { width: auto; flex: 1 1 120px; min-height: 44px; }
 }
+
+/* ===== Khung điều hướng mới: 5 mục + thẻ con + cấp 3 + đầu trang gọn ===== */
+#ops-nav.ops-nav-tree { display: grid; gap: 4px; }
+.ops-nav-section { display: grid; gap: 2px; min-width: 0; }
+.ops-nav-sec-btn, .ops-nav-tab-btn {
+  display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px;
+  padding: 7px 10px; text-align: left; border: 1px solid transparent; border-radius: 10px;
+  background: transparent; color: var(--ct-ink); font: inherit; font-size: 14px; font-weight: 800;
+  line-height: 1.2; cursor: pointer; box-sizing: border-box;
+}
+.ops-nav-sec-btn svg, .ops-nav-tab-btn svg { width: 20px; height: 20px; flex: 0 0 20px; }
+.ops-nav-text { flex: 1; min-width: 0; overflow-wrap: break-word; }
+.ops-nav-sec-btn.is-active:not([aria-current='page']) { color: var(--ops-mint); background: var(--ct-surface); border-color: var(--ct-line); }
+.ops-nav-sec-btn[aria-current='page'], .ops-nav-tab-btn[aria-current='page'] {
+  color: var(--ops-mint); background: var(--ops-hero); border-color: var(--ops-rule);
+  box-shadow: inset 3px 0 var(--ops-mint);
+}
+.ops-nav-sec-btn:hover:not([aria-current='page']), .ops-nav-tab-btn:hover:not([aria-current='page']) {
+  background: var(--ct-surface); border-color: var(--ct-line);
+}
+.ops-nav-tabs { display: grid; gap: 2px; margin: 2px 0 6px 12px; padding-left: 8px; border-left: 2px solid var(--ops-rule); }
+.ops-nav-tab-btn { font-size: 13.5px; font-weight: 700; min-height: 44px; padding: 6px 8px; }
+.ops-nav-badge {
+  display: inline-grid; place-items: center; min-width: 22px; height: 22px; padding: 0 6px;
+  border-radius: 999px; background: var(--ct-danger); color: #ffffff; font-size: 12px; font-weight: 800;
+  line-height: 1; font-variant-numeric: tabular-nums; flex: 0 0 auto;
+}
+
+.ops-topbar {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+  gap: 8px 12px; margin-bottom: 14px; padding-bottom: 10px; border-bottom: 1px solid var(--ct-line);
+}
+.ops-topbar-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; min-width: 0; flex: 1 1 200px; }
+.ops-topbar-crumb { font-size: 12px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ops-mint); }
+.ops-topbar h1 { margin: 0; font-size: clamp(24px, 2.6vw, 30px); line-height: 1.15; color: var(--ct-ink); }
+
+.ops-tabs-mobile { display: none; }
+.ops-subtabs {
+  display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 14px;
+}
+.ops-subtabs button, .ops-tabs-mobile button {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 14px;
+  border: 1px solid var(--ct-line-strong); border-radius: 999px; background: var(--ct-surface);
+  color: var(--ct-ink); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer;
+}
+.ops-subtabs button:hover:not([aria-current='page']), .ops-tabs-mobile button:hover:not([aria-current='page']) {
+  background: var(--ops-hero);
+}
+.ops-subtabs button[aria-current='page'], .ops-tabs-mobile button[aria-current='page'] {
+  background: var(--ops-mint); border-color: var(--ops-mint); color: #ffffff;
+}
+.ops-tabs-mobile button[aria-current='page'] .ops-nav-badge {
+  background: #ffffff; color: var(--ct-danger);
+}
+
+@media (max-width: 760px) {
+  .ops-wrap:not(.ops-access) #ops-nav.ops-nav-tree { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  .ops-wrap:not(.ops-access) #ops-nav.ops-nav-tree button {
+    flex-direction: row; align-items: center; justify-content: flex-start; text-align: left;
+    gap: 8px; padding: 7px 10px; font-size: 14px; min-width: 0;
+  }
+  .ops-wrap:not(.ops-access) #ops-nav.ops-nav-tree button[aria-current='page'] { box-shadow: inset 3px 0 var(--ops-mint); }
+  .ops-wrap:not(.ops-access) .ops-nav-tabs { margin: 2px 0 4px 12px; }
+  .ops-tabs-mobile { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 12px; }
+  .ops-topbar h1 { font-size: 24px; }
+}

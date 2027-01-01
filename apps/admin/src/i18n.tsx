@@ -1,4 +1,5 @@
 import { appClientsEn, appClientsVi } from './appClients.js';
+import { navMessagesEn, navMessagesVi } from './navMessages.js';
 import { appVersionRnEn, appVersionRnVi } from './settings/appVersionMessages.js';
 import { runtimeSettingsEn, runtimeSettingsVi } from './settings/runtimeMessages.js';
 /**
@@ -13,6 +14,7 @@ const vi = {
   ...runtimeSettingsVi,
   ...appVersionRnVi,
   ...appClientsVi,
+  ...navMessagesVi,
   navGroupLearning: "Nội dung học",
   navGroupEvents: "Sự kiện",
   navGroupOperations: "Vận hành",
@@ -1013,6 +1015,7 @@ const en: Record<Key, string> = {
   ...appVersionRnEn,
   ...appClientsEn,
   ...moderationMessages.en,
+  ...navMessagesEn,
   navGroupLearning: "Learning content",
   navGroupEvents: "Events",
   navGroupOperations: "Operations",

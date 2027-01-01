@@ -172,8 +172,12 @@ function draftFrom(data: AdminSettings): {
   return { features, limits, appVersions, maintenance };
 }
 
+export type SettingsSection = 'all' | 'features' | 'maintenance';
+
 /** Bật/tắt tạm thời từng tính năng, đặt trần hạn mức và ép cập nhật app (chỉ owner). */
-export function SettingsPage({ client }: { client: AdminClient }) {
+export function SettingsPage({ client, section = 'all' }: { client: AdminClient; section?: SettingsSection }) {
+  const showFeatures = section === 'all' || section === 'features';
+  const showMaintenance = section === 'all' || section === 'maintenance';
   const { lang, t } = useI18n();
   const confirmTitleId = useId();
   const [data, setData] = useState<AdminSettings | null>(null);
@@ -224,7 +228,7 @@ export function SettingsPage({ client }: { client: AdminClient }) {
 
   const limitErrors = useMemo(() => {
     const out: Partial<Record<AdminRuntimeLimitKey, string>> = {};
-    if (!data || !limits) return out;
+    if (!showFeatures || !data || !limits) return out;
     for (const key of LIMIT_KEYS) {
       const max = data.ceilings[key];
       const raw = limits[key].trim();
@@ -251,11 +255,11 @@ export function SettingsPage({ client }: { client: AdminClient }) {
       }
     }
     return out;
-  }, [data, limits, t, fmt]);
+  }, [showFeatures, data, limits, t, fmt]);
 
   const appErrors = useMemo(() => {
     const out: Partial<Record<GatewayAppChannel, ChannelError>> = {};
-    if (!data || !appDraft) return out;
+    if (!showMaintenance || !data || !appDraft) return out;
     for (const ch of CHANNELS) {
       const file = data.appVersions.file[ch];
       const draft = appDraft[ch];
@@ -292,10 +296,10 @@ export function SettingsPage({ client }: { client: AdminClient }) {
       if (err.minBuild || err.notes) out[ch] = err;
     }
     return out;
-  }, [data, appDraft, t, fmt]);
+  }, [showMaintenance, data, appDraft, t, fmt]);
 
   const maintenanceError = useMemo(() => {
-    if (!maintenanceDraft) return null;
+    if (!showMaintenance || !maintenanceDraft) return null;
     const vi = maintenanceDraft.vi.trim();
     const en = maintenanceDraft.en.trim();
     const anyFilled = Boolean(vi || en || maintenanceDraft.startsAt || maintenanceDraft.endsAt);
@@ -312,7 +316,7 @@ export function SettingsPage({ client }: { client: AdminClient }) {
       return t('settingsMaintenanceBadRange');
     }
     return null;
-  }, [maintenanceDraft, t]);
+  }, [showMaintenance, maintenanceDraft, t]);
 
   const hasErrors = Object.keys(limitErrors).length > 0 || Object.keys(appErrors).length > 0 || Boolean(maintenanceError);
 
@@ -326,6 +330,7 @@ export function SettingsPage({ client }: { client: AdminClient }) {
       return { patch: nextPatch, changes: list, pausingChat: nextPausingChat, pausingEvents: nextPausingEvents, forcingChannels: nextForcing };
     }
 
+    if (showFeatures) {
     for (const key of FEATURE_KEYS) {
       if (!data.ceilings[key]) continue;
       const savedOn = data.overrides[key] !== false;
@@ -357,7 +362,9 @@ export function SettingsPage({ client }: { client: AdminClient }) {
         to: nextVal === undefined ? t('settingsLimitDefaultValue', { max: fmt(max) }) : fmt(nextVal)
       });
     }
+    }
 
+    if (showMaintenance) {
     const versionPatch: AppVersionsUpdate = {};
     for (const ch of CHANNELS) {
       const chName = t(CHANNEL_LABEL[ch]);
@@ -477,9 +484,10 @@ export function SettingsPage({ client }: { client: AdminClient }) {
         }
       }
     }
+    }
 
     return { patch: nextPatch, changes: list, pausingChat: nextPausingChat, pausingEvents: nextPausingEvents, forcingChannels: nextForcing };
-  }, [data, features, limits, appDraft, maintenanceDraft, limitErrors, appErrors, maintenanceError, t, fmt, lang]);
+  }, [showFeatures, showMaintenance, data, features, limits, appDraft, maintenanceDraft, limitErrors, appErrors, maintenanceError, t, fmt, lang]);
 
   const hasChanges = changes.length > 0;
   useUnsavedFlag(hasChanges, 'settings');
@@ -563,7 +571,7 @@ export function SettingsPage({ client }: { client: AdminClient }) {
       <header className="ops-panel-title">
         <div>
           <p className="eyebrow">{t('panelSettingsEyebrow')}</p>
-          <h2 id="settings-h">{t('settingsTitle')}</h2>
+          <h2 id="settings-h">{section === 'features' ? t('settingsTabFeaturesTitle') : section === 'maintenance' ? t('settingsTabMaintenanceTitle') : t('settingsTitle')}</h2>
         </div>
         <Button variant="secondary" disabled={loading || saving} onClick={() => void load()}>{t('settingsRefresh')}</Button>
       </header>
@@ -581,6 +589,7 @@ export function SettingsPage({ client }: { client: AdminClient }) {
       {data && features && limits && appDraft && maintenanceDraft ? (
         <form onSubmit={handleSubmit} noValidate>
           <div className="metrics-grid">
+            {showMaintenance ? (
             <section className="ops-block metrics-wide" aria-labelledby="settings-providers-h">
               <h3 id="settings-providers-h">{t('settingsProviderStatus')}</h3>
               <p className="muted small settings-hint">{t('settingsProviderHint')}</p>
@@ -596,6 +605,8 @@ export function SettingsPage({ client }: { client: AdminClient }) {
                 })}
               </ul>
             </section>
+            ) : null}
+            {showFeatures ? (<>
             <section className="ops-block" aria-labelledby="settings-features-h">
               <h3 id="settings-features-h"><OpsGlyph name="sliders" />{t('settingsFeaturesTitle')}</h3>
               <p className="muted small settings-hint">{t('settingsFeaturesHint')}</p>
@@ -704,7 +715,9 @@ export function SettingsPage({ client }: { client: AdminClient }) {
                 })}
               </ul>
             </section>
+            </>) : null}
 
+            {showMaintenance ? (<>
             <section className="ops-block metrics-wide" aria-labelledby="settings-maintenance-h">
               <h3 id="settings-maintenance-h"><OpsGlyph name="calendar" />{t('settingsMaintenanceTitle')}</h3>
               <p className="muted small settings-hint">{t('settingsMaintenanceHint')}</p>
@@ -912,6 +925,7 @@ export function SettingsPage({ client }: { client: AdminClient }) {
                 })}
               </div>
             </section>
+            </>) : null}
           </div>
 
           {saveError ? <p role="alert" className="error settings-feedback">{saveError}</p> : null}

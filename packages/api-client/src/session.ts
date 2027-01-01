@@ -7,6 +7,7 @@ export {
   AUTH_STORAGE_KEY,
   createAuthSession,
   fetchEmailResetAvailable,
+  fetchPasswordRegistrationOpen,
   getAuthSession,
   resetAuthSessionForTest,
   setGoogleIdTokenProvider
