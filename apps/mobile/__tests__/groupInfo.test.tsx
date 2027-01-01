@@ -355,6 +355,7 @@ test('report sheet embeds untouched ReportForm and closes independently', async 
   await pressLabel('Báo cáo nhóm');
   const reportSheet = tree!.root.findByProps({ testID: 'group-sheet-report' });
   expect(reportSheet.findByProps({ testID: 'report-form-group' })).toBeTruthy();
+  expect(reportSheet.findByType('ScrollView' as never).props.keyboardShouldPersistTaps).toBe('handled');
   expect(nodeText(reportSheet)).toContain('Báo cáo ai?');
 
   await act(async () => {

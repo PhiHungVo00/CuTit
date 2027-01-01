@@ -3,7 +3,6 @@ import {
   AppState,
   Image,
   Keyboard,
-  KeyboardAvoidingView,
   Linking,
   Platform,
   Pressable,
@@ -31,6 +30,7 @@ import { DetailButton, DetailCard, DetailField, DetailPage, DetailText } from '.
 import { SocialPushCard } from '../push/PushPromptCard';
 import { theme } from '../theme';
 import { appAlert } from '../ui/appAlert';
+import { AppKeyboardAvoidingView } from '../ui/AppKeyboardAvoidingView';
 import { CuIcon } from '../ui/CuIcon';
 import { FriendAvatar } from './FriendAvatar';
 import { AvatarCircle } from './FriendParts';
@@ -1340,10 +1340,9 @@ function ConversationSession({ cid, onBack, open, owner, ownerError, retryOwner 
   const canSend = Boolean(body.trim()) && !tooLong && !mediaBusy;
 
   return (
-    <KeyboardAvoidingView
+    <AppKeyboardAvoidingView
       testID="social-chat-avoiding"
       style={chatStyles.screen}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
       {/* Header gọn kiểu .chat-head */}
       <View testID="chat-head" style={chatStyles.head}>
@@ -1811,7 +1810,7 @@ function ConversationSession({ cid, onBack, open, owner, ownerError, retryOwner 
           </View>
         </View>
       ) : null}
-    </KeyboardAvoidingView>
+    </AppKeyboardAvoidingView>
   );
 }
 
