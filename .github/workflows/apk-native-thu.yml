@@ -102,7 +102,7 @@ jobs:
 
           SHA-256: \`$sha\`
           EOF
-          gh release create "$TAG" "$RUNNER_TEMP/out/$APK_NAME" -R "$GITHUB_REPOSITORY" --target "$SOURCE_COMMIT" \
+          gh release create "$TAG" "$RUNNER_TEMP/out/$APK_NAME" -R "$GITHUB_REPOSITORY" --target main \
             --draft --prerelease --latest=false --title "Bé Cu Tít Native · bản thử 01/01" --notes-file "$RUNNER_TEMP/notes.md"
 
   smoke:
