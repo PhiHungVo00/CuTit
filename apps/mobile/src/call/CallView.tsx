@@ -17,6 +17,7 @@ import {
 import Svg, { Defs, Ellipse, LinearGradient, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { convCallMessages, conversationMessages } from '../i18n/tools';
 import { theme } from '../theme';
+import { AppKeyboardAvoidingView } from '../ui/AppKeyboardAvoidingView';
 import type { CameraOffReason } from './callMachine';
 import { NativeCameraPreview } from './liveMedia';
 
@@ -219,7 +220,7 @@ export function CallView({
         </Svg>
       )}
 
-      <View style={styles.column}>
+      <AppKeyboardAvoidingView style={styles.column} iosPadding={false}>
         <View style={styles.top}>
           {iconButton({ icon: 'quayLai', label: tc('backToChat'), onPress: onBack, color: ink, testID: `${testPrefix}-back-btn` })}
           <Text accessibilityRole="header" numberOfLines={1} style={[styles.name, { color: ink }]}>Cu Tít</Text>
@@ -366,7 +367,7 @@ export function CallView({
             {iconButton({ icon: 'dong', label: t('hangUp'), onPress: onHangup, tone: 'end', testID: `${testPrefix}-hangup-btn` })}
           </View>
         </View>
-      </View>
+      </AppKeyboardAvoidingView>
 
       {video && (
         <View style={styles.flip}>
