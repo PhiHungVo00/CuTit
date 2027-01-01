@@ -6,19 +6,6 @@ import { GatewayRequestError } from '@vietlearning/api-client';
 import { AuthErrorCode } from '@vietlearning/contracts/api';
 
 const mockFetchPasswordRegistrationOpen = jest.fn<Promise<boolean>, [AbortSignal?]>();
-const mockNativeSession = {
-  onConfirmedOwnerDeletion: jest.fn(),
-  onUserChange: jest.fn(() => () => undefined),
-  blockedReason: jest.fn(() => null),
-  info: jest.fn(async () => ({ userId: 'u1', kind: 'guest' as const, recoveryCode: 'ABCD-EFGH-JKMN-PQRS', providers: [] })),
-  register: jest.fn(),
-  login: jest.fn(),
-  logout: jest.fn(),
-  signInWithGoogle: jest.fn(),
-  merge: jest.fn(),
-  identities: jest.fn(),
-  restore: jest.fn(),
-};
 
 jest.mock('@react-native-async-storage/async-storage', () => {
   const data = new Map<string, string>();
@@ -46,10 +33,30 @@ jest.mock('@vietlearning/api-client/session', () => ({
   fetchEmailResetAvailable: jest.fn(async () => false),
 }));
 
-jest.mock('@vietlearning/api-client/session-native', () => ({
-  getNativeAuthSession: () => mockNativeSession,
-  setGoogleIdTokenProvider: jest.fn(),
-}));
+jest.mock('@vietlearning/api-client/session-native', () => {
+  const session = {
+    onConfirmedOwnerDeletion: jest.fn(),
+    onUserChange: jest.fn(() => () => undefined),
+    blockedReason: jest.fn(() => null),
+    info: jest.fn(async () => ({
+      userId: 'u1',
+      kind: 'guest',
+      recoveryCode: 'ABCD-EFGH-JKMN-PQRS',
+      providers: [],
+    })),
+    register: jest.fn(),
+    login: jest.fn(),
+    logout: jest.fn(),
+    signInWithGoogle: jest.fn(),
+    merge: jest.fn(),
+    identities: jest.fn(),
+    restore: jest.fn(),
+  };
+  return {
+    getNativeAuthSession: () => session,
+    setGoogleIdTokenProvider: jest.fn(),
+  };
+});
 
 jest.mock('../src/networkUrls', () => ({
   gatewayUrl: (u?: string) => u ?? 'http://localhost:4000',
@@ -102,9 +109,24 @@ jest.mock('../src/sync/syncEngine', () => ({
   signInKeepingLocal: jest.fn(async <T,>(fn: () => Promise<T>) => fn()),
 }));
 
+import { getNativeAuthSession } from '@vietlearning/api-client/session-native';
 import { authErrorMessage } from '../src/auth/session';
 import { setUiLanguage } from '../src/i18n';
 import { LoginScreen } from '../src/screens/LoginScreen';
+
+const mockNativeSession = getNativeAuthSession() as unknown as {
+  onConfirmedOwnerDeletion: jest.Mock;
+  onUserChange: jest.Mock;
+  blockedReason: jest.Mock;
+  info: jest.Mock;
+  register: jest.Mock;
+  login: jest.Mock;
+  logout: jest.Mock;
+  signInWithGoogle: jest.Mock;
+  merge: jest.Mock;
+  identities: jest.Mock;
+  restore: jest.Mock;
+};
 
 const flushMicrotasks = async () => {
   await act(async () => {
