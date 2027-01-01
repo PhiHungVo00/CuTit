@@ -2,6 +2,9 @@ import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as Repack from '@callstack/repack';
+import rspackPkg from '@rspack/core';
+
+const { rspack } = rspackPkg;
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -57,6 +60,10 @@ export default Repack.defineRspackConfig({
     ],
   },
   plugins: [
+    new rspack.DefinePlugin({
+      // DSN công khai chỉ gửi lỗi, nhúng lúc dựng; mặc định chuỗi rỗng (dev/test/CI thường).
+      'process.env.CUTIT_SENTRY_DSN': JSON.stringify((process.env.CUTIT_SENTRY_DSN ?? '').trim()),
+    }),
     new Repack.RepackPlugin(),
     new Repack.plugins.ModuleFederationPluginV2({
       name: 'host',
