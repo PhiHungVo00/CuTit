@@ -58,8 +58,9 @@ describe('Gợi ý kết bạn', () => {
     }
     expect(row('Người 2').queryByRole('button')).toBeNull();
     const cancelBtn = row('Người 1').getByRole('button', { name: 'Hủy lời mời' });
-    expect(cancelBtn.textContent).toBe('✕');
-    expect(parseInt(cancelBtn.style.width, 10)).toBe(44);
+    expect(cancelBtn.textContent).toBe('Hủy lời mời');
+    expect(cancelBtn.className).toContain('quiet');
+    expect(parseInt(cancelBtn.style.minHeight, 10)).toBeGreaterThanOrEqual(44);
     fireEvent.click(cancelBtn);
     expect(await row('Người 1').findByRole('button', { name: 'Thêm bạn' })).toBeTruthy();
     expect(cancelFriendRequest).toHaveBeenCalledWith(ids.c2);
@@ -154,6 +155,50 @@ describe('Lời mời đến', () => {
     await waitFor(() => expect(screen.queryByText('Lan')).toBeNull());
     expect(respond).toHaveBeenCalledWith(ids.c2, false);
     window.removeEventListener(FRIENDS_CHANGED_EVENT, changed);
+  });
+
+  it('tải lại giữ nguyên danh sách lời mời cũ; đổi tài khoản (client) mới xóa ngay', async () => {
+    let finishReload!: (v: { requests: ReturnType<typeof request>[] }) => void;
+    let finishSwitch!: (v: { requests: ReturnType<typeof request>[] }) => void;
+    const list1 = vi.fn()
+      .mockResolvedValueOnce({ requests: [request(ids.c1, 'Minh')] })
+      .mockImplementationOnce(() => new Promise((resolve) => { finishReload = resolve; }));
+    const list2 = vi.fn(() => new Promise<{ requests: ReturnType<typeof request>[] }>((resolve) => { finishSwitch = resolve; }));
+    const c1 = fakeClient({ me: async () => eligibleMe as never, listFriendRequests: list1 }).client;
+    const c2 = fakeClient({ me: async () => eligibleMe as never, listFriendRequests: list2 }).client;
+    const { rerender } = render(<MemoryRouter><FriendDiscovery client={c1} chat /></MemoryRouter>);
+    expect(await screen.findByRole('heading', { name: 'Minh' })).toBeTruthy();
+
+    friendsChanged('find');
+    await waitFor(() => expect(list1).toHaveBeenCalledTimes(2));
+    expect(screen.getByRole('heading', { name: 'Minh' })).toBeTruthy();
+
+    finishReload({ requests: [request(ids.c2, 'Lan')] });
+    expect(await screen.findByRole('heading', { name: 'Lan' })).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: 'Minh' })).toBeNull();
+
+    rerender(<MemoryRouter><FriendDiscovery client={c2} chat /></MemoryRouter>);
+    expect(screen.queryByRole('heading', { name: 'Lan' })).toBeNull();
+    await waitFor(() => expect(list2).toHaveBeenCalledTimes(1));
+    finishSwitch({ requests: [] });
+  });
+
+  it('lỗi chấp nhận/xóa hiện cạnh mục lời mời; lỗi thêm/hủy/bỏ gợi ý hiện cạnh mục gợi ý', async () => {
+    show({
+      listFriendRequests: async () => ({ requests: [request(ids.c1, 'Minh')] }),
+      listFriendSuggestions: async () => ({ suggestions: [person(1)] }),
+      respondFriendRequest: async () => Promise.reject(new Error('mạng')),
+      dismissSuggestion: async () => Promise.reject(new Error('mạng'))
+    });
+    const reqSection = (await screen.findByRole('heading', { name: /Lời mời kết bạn/ })).closest('section')!;
+    const suggSection = screen.getByRole('heading', { name: 'Những người bạn có thể biết' }).closest('section')!;
+
+    fireEvent.click(within(reqSection).getByRole('button', { name: 'Chấp nhận' }));
+    expect(await within(reqSection).findByRole('alert')).toBeTruthy();
+    expect(within(suggSection).queryByRole('alert')).toBeNull();
+
+    fireEvent.click(within(suggSection).getByRole('button', { name: 'Bỏ gợi ý Người 1' }));
+    expect(await within(suggSection).findByRole('alert')).toBeTruthy();
   });
 
   it('không có lời mời lẫn gợi ý ⇒ chỉ cách khác ở màn Thêm bạn; kết bạn ở chỗ khác trên màn ⇒ tải lại', async () => {

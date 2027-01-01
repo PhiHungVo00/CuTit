@@ -14,6 +14,7 @@ const { useT } = defineMessages(
     linkCopied: '✓ Đã chép link, dán vào tin nhắn nhé',
     codeLabel: 'Mã',
     expires: 'Hết hạn: {when}',
+    singleUse: 'Dùng một lần',
     renew: 'Tạo mã mới',
     enter: 'Nhập mã mời',
     enterShort: 'Có mã mời?',
@@ -34,6 +35,7 @@ const { useT } = defineMessages(
     linkCopied: '✓ Link copied, paste it in a message',
     codeLabel: 'Code',
     expires: 'Expires: {when}',
+    singleUse: 'Single use',
     renew: 'Create a new code',
     enter: 'Enter an invite code',
     enterShort: 'Have an invite code?',
@@ -89,6 +91,7 @@ export default function InviteCard({ invite, api, today, lead, onChanged, onAdde
   const t = useT();
   const lang = useLearner((s) => s.preferences.uiLanguage);
   const codeId = useId();
+  const headingId = useId();
   const [entering, setEntering] = useState(false);
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState<'share' | 'renew' | 'accept' | null>(null);
@@ -144,12 +147,15 @@ export default function InviteCard({ invite, api, today, lead, onChanged, onAdde
       </div>
       <span className="note" style={{ fontSize: 12 }}>
         {t('expires', { when: new Date(invite.expiresAt).toLocaleString(lang === 'vi' ? 'vi-VN' : 'en-GB', { dateStyle: 'short', timeStyle: 'short' }) })}
+        {' · '}
+        {t('singleUse')}
       </span>
     </div>
   );
 
   return (
-    <section className={lead ? 'invite-card' : 'card invite-card'} aria-label={t('title')} style={{ minWidth: 0 }}>
+    <section className={lead ? 'invite-card' : 'card invite-card'} aria-labelledby={headingId} style={{ minWidth: 0 }}>
+      <h2 id={headingId} className="sr-only">{t('title')}</h2>
       {lead ? (
         <>
           <button type="button" data-tour="friends-invite" className="cta block" disabled={busy !== null} onClick={() => void share()}>

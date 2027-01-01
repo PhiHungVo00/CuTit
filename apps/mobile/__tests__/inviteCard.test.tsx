@@ -34,10 +34,24 @@ let tree: ReactTestRenderer | undefined;
 const mount = async (el: React.ReactElement) => {
   await act(async () => { tree = create(el); });
 };
-const allText = () =>
-  tree!.root.findAllByType('Text' as never).map(n => [n.props.children].flat().join('')).join('\n');
+const visibleText = () =>
+  tree!.root
+    .findAllByType('Text' as never)
+    .filter(n => n.props.accessibilityRole !== 'header')
+    .map(n => [n.props.children].flat().join(''))
+    .join('\n');
 const byId = (id: string) =>
   tree!.root.findAll(n => typeof n.type === 'string' && n.props.testID === id);
+const expectHiddenHeading = (title: string) => {
+  const heading = tree!.root.findByProps({ accessibilityRole: 'header' });
+  expect(heading.props.children).toBe(title);
+  expect(heading.props.style).toMatchObject({
+    position: 'absolute',
+    width: 1,
+    height: 1,
+    overflow: 'hidden',
+  });
+};
 
 beforeEach(() => {
   mockUiLanguage = 'vi';
@@ -62,9 +76,9 @@ describe('InviteCard gọn nhẹ', () => {
     );
 
     expect(tree!.root.findAllByType('SettingPaper' as never)).toHaveLength(0);
-    expect(allText()).not.toContain('Rủ bạn học cùng');
-    expect(allText()).not.toContain('Link dùng được một lần');
-    expect(tree!.root.findByProps({ accessibilityLabel: 'Rủ bạn học cùng' })).toBeTruthy();
+    expect(visibleText()).not.toContain('Rủ bạn học cùng');
+    expect(visibleText()).not.toContain('Link dùng được một lần');
+    expectHiddenHeading('Rủ bạn học cùng');
 
     expect(byId('friend-share-invite')[0]!.type).toBe('PrimaryButton');
     const enterBtn = byId('friend-enter-code')[0]!;
@@ -95,15 +109,16 @@ describe('InviteCard gọn nhẹ', () => {
     );
 
     expect(tree!.root.findAllByType('SettingPaper' as never)).toHaveLength(1);
-    expect(allText()).not.toContain('Rủ bạn học cùng');
-    expect(allText()).not.toContain('Link dùng được một lần');
-    expect(tree!.root.findByProps({ accessibilityLabel: 'Rủ bạn học cùng' })).toBeTruthy();
+    expect(visibleText()).not.toContain('Rủ bạn học cùng');
+    expect(visibleText()).not.toContain('Link dùng được một lần');
+    expectHiddenHeading('Rủ bạn học cùng');
 
     expect(byId('friend-share-invite')[0]!.type).toBe('QuietButton');
     expect(byId('friend-enter-code')[0]!.type).toBe('QuietButton');
     expect(byId('friend-invite-code')[0]!.props.children).toBe('ABCD-2345');
-    expect(allText()).toContain('Mã');
-    expect(allText()).toContain('Hết hạn:');
+    expect(visibleText()).toContain('Mã');
+    expect(visibleText()).toContain('Hết hạn:');
+    expect(visibleText()).toContain('Dùng một lần');
 
     const renewBtn = tree!.root.findAll(
       n => (n.type as unknown) === 'Pressable' && n.findAllByType('Text' as never).some(t => t.props.children === 'Tạo mã mới'),
@@ -125,12 +140,13 @@ describe('InviteCard gọn nhẹ', () => {
       />,
     );
 
-    expect(tree!.root.findByProps({ accessibilityLabel: 'Invite a study buddy' })).toBeTruthy();
-    expect(allText()).not.toContain('Invite a study buddy');
-    expect(allText()).not.toContain('The link works once');
-    expect(allText()).toContain('Code');
-    expect(allText()).toContain('Create a new code');
-    expect(allText()).toContain('Expires:');
-    expect(allText()).toContain('Have an invite code?');
+    expectHiddenHeading('Invite a study buddy');
+    expect(visibleText()).not.toContain('Invite a study buddy');
+    expect(visibleText()).not.toContain('The link works once');
+    expect(visibleText()).toContain('Code');
+    expect(visibleText()).toContain('Create a new code');
+    expect(visibleText()).toContain('Expires:');
+    expect(visibleText()).toContain('Single use');
+    expect(visibleText()).toContain('Have an invite code?');
   });
 });

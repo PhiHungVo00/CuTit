@@ -408,6 +408,8 @@ function FindFriendPage({ onBack, open }: SocialProps) {
   const [me, setMe] = useState<Me>();
   const [copied, setCopied] = useState(false);
   const [privacyOpen, setPrivacyOpen] = useState(false);
+  const [findableAvailable, setFindableAvailable] = useState<boolean | null>(null);
+  const hidePrivacy = me?.settings.suggestible === undefined && findableAvailable !== true;
   const [revision, setRevision] = useState(0);
   const [busy, setBusy] = useState<'find' | 'link' | null>(null);
   const [msg, setMsg] = useState<{ tone: 'info' | 'error'; text: string } | null>(null);
@@ -641,7 +643,7 @@ function FindFriendPage({ onBack, open }: SocialProps) {
         ) : null}
       </SettingPaper>
       </FriendDiscovery>
-      <SettingPaper style={styles.privacyCard}>
+      <SettingPaper style={[styles.privacyCard, hidePrivacy && styles.hidden]}>
         <Pressable
           testID="find-privacy-toggle"
           accessibilityRole="button"
@@ -655,12 +657,16 @@ function FindFriendPage({ onBack, open }: SocialProps) {
             <CuIcon id="chevron-down" size={18} color={theme.colors.inkMuted} />
           </View>
         </Pressable>
-        {privacyOpen ? (
-          <View style={styles.privacyBody}>
-            {me ? <SuggestMeSwitch bare last={false} initial={me.settings.suggestible} /> : null}
-            <FindableByNameSwitch bare last />
-          </View>
-        ) : null}
+        <View style={[styles.privacyBody, !privacyOpen && styles.hidden]}>
+          {me ? (
+            <SuggestMeSwitch
+              bare
+              last={findableAvailable !== true}
+              initial={me.settings.suggestible}
+            />
+          ) : null}
+          <FindableByNameSwitch bare last onAvailable={setFindableAvailable} />
+        </View>
       </SettingPaper>
     </DetailPage>
   );
@@ -886,6 +892,9 @@ const styles = StyleSheet.create({
   },
   privacyBody: {
     paddingTop: 4,
+  },
+  hidden: {
+    display: 'none',
   },
   findTitle: {
     fontFamily: theme.fonts.display,

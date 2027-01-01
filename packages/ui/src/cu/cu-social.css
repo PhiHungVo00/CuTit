@@ -27,7 +27,6 @@
 .cu:where(.cu-social) .quest-detail{display:grid;gap:6px;border:1px solid var(--line);border-radius:12px;background:var(--paper);padding:10px 12px;font-size:14px}
 .cu:where(.cu-social) .quest-detail p{margin:0}
 .cu:where(.cu-social) .quest-detail ul{margin:0;padding:0;list-style:none;display:grid;gap:2px}
-.cu:where(.cu-social) .invite-code{display:block;border:1px dashed var(--book-rim);border-radius:10px;background:var(--view-wash,var(--moss));padding:8px 12px;font:800 24px/1.2 ui-monospace,Menlo,Consolas,monospace;letter-spacing:.14em;user-select:all}
 .cu:where(.cu-social) .msg{margin:0;border-radius:12px;padding:10px 12px;font-size:14px;background:var(--moss)}
 .cu:where(.cu-social) .msg.error{background:var(--error);color:var(--rust);font-weight:800}
 .cu:where(.cu-social) .invite-card .inset-head{margin:0}

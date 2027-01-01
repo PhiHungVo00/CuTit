@@ -70,33 +70,6 @@ function RowButton({
   );
 }
 
-function IconCloseButton({
-  label,
-  disabled = false,
-  onPress,
-}: {
-  label: string;
-  disabled?: boolean;
-  onPress: () => void;
-}) {
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      accessibilityState={{ disabled }}
-      disabled={disabled}
-      onPress={onPress}
-      style={({ pressed }) => [
-        styles.iconButton,
-        disabled && styles.dimmed,
-        pressed && !disabled && styles.pressed,
-      ]}
-    >
-      <Text style={styles.iconGlyph} accessible={false}>✕</Text>
-    </Pressable>
-  );
-}
-
 export function SearchResults({
   query,
   results,
@@ -242,11 +215,12 @@ export function SearchResults({
                 <>
                   <Text accessibilityLiveRegion="polite" style={styles.caption}>{t('sent')}</Text>
                   {state.refId ? (
-                    <IconCloseButton
-                      label={`${t('cancel')} ${p.displayName}`}
-                      disabled={Boolean(state.busy)}
-                      onPress={() => void cancel(p, state.refId!)}
-                    />
+                <RowButton
+                  label={t('cancel')}
+                  name={p.displayName}
+                  disabled={Boolean(state.busy)}
+                  onPress={() => void cancel(p, state.refId!)}
+                />
                   ) : null}
                 </>
               ) : null}
@@ -281,20 +255,38 @@ export function SearchResults({
 }
 
 /** Công tắc cho người khác tìm mình theo tên hiển thị. Đọc khi mở; lỗi đọc thì ẩn; lỗi lưu thì trả lại và báo. */
-export function FindableByNameSwitch({ bare = false, last = true }: { bare?: boolean; last?: boolean } = {}) {
+export function FindableByNameSwitch({
+  bare = false,
+  last = true,
+  onAvailable,
+}: {
+  bare?: boolean;
+  last?: boolean;
+  onAvailable?: (available: boolean) => void;
+} = {}) {
   const t = friendSearchMessages.useT();
   const [on, setOn] = useState<boolean | undefined>(undefined);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const alive = useRef(true);
+  const notify = useRef(onAvailable);
+  notify.current = onAvailable;
 
   useEffect(() => {
     alive.current = true;
     const controller = new AbortController();
     social.getSearchSetting(controller.signal).then(
-      r => { if (alive.current && !controller.signal.aborted) setOn(r.findableByName); },
-      () => { if (alive.current && !controller.signal.aborted) setOn(undefined); },
+      r => {
+        if (!alive.current || controller.signal.aborted) return;
+        setOn(r.findableByName);
+        notify.current?.(true);
+      },
+      () => {
+        if (!alive.current || controller.signal.aborted) return;
+        setOn(undefined);
+        notify.current?.(false);
+      },
     );
     const off = session.onUserChange(() => {
       controller.abort();
@@ -302,6 +294,7 @@ export function FindableByNameSwitch({ bare = false, last = true }: { bare?: boo
         setOn(undefined);
         setFailed(false);
         setBusy(false);
+        notify.current?.(false);
         setAttempt(n => n + 1);
       }
     });
@@ -413,7 +406,7 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
     alignItems: 'center',
     justifyContent: 'flex-end',
-    gap: 6,
+    gap: 8,
     marginLeft: 'auto',
     flexShrink: 1,
   },
@@ -427,23 +420,6 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: theme.colors.line,
     backgroundColor: theme.colors.surface,
-  },
-  iconButton: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    borderWidth: 1,
-    borderColor: theme.colors.line,
-    backgroundColor: theme.colors.surface,
-    alignItems: 'center',
-    justifyContent: 'center',
-    flexShrink: 0,
-  },
-  iconGlyph: {
-    fontSize: 16,
-    lineHeight: 20,
-    color: theme.colors.inkMuted,
-    includeFontPadding: false,
   },
   main: {
     backgroundColor: theme.colors.surface2,

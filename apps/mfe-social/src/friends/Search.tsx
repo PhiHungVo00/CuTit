@@ -26,9 +26,9 @@ function why(t: T, p: Pick<FriendSearchResult, 'mutualFriends' | 'mutualNames' |
 
 const rowStyle: CSSProperties = { flexWrap: 'wrap', alignItems: 'center', gap: 10 };
 const metaStyle: CSSProperties = { flex: '1 1 120px', minWidth: 0, overflowWrap: 'anywhere' };
-const actionGroup: CSSProperties = { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6, flex: '0 0 auto', marginLeft: 'auto' };
+const actionGroup: CSSProperties = { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, flex: '0 0 auto', marginLeft: 'auto' };
 const primaryRowBtn: CSSProperties = { minHeight: 44, padding: '6px 12px', background: 'var(--moss)', borderColor: 'var(--green)', whiteSpace: 'nowrap' };
-const closeIconBtn: CSSProperties = { width: 44, height: 44, minHeight: 44, flex: '0 0 44px', padding: 0, borderRadius: '50%' };
+const cancelTextBtn: CSSProperties = { minHeight: 44, padding: '6px 12px', whiteSpace: 'nowrap' };
 
 /** Danh sách kết quả tìm bạn (nạp lười cùng công tắc để giữ nhẹ chunk Thêm bạn). */
 export function SearchResults({ client, query, results, chat }: { client: SocialClient; query: string; results: FriendSearchResult[]; chat: boolean }) {
@@ -134,8 +134,8 @@ export function SearchResults({ client, query, results, chat }: { client: Social
                   <>
                     <span role="status" className="caption">{t('sent')}</span>
                     {state.refId && (
-                      <button type="button" className="quiet" style={closeIconBtn} aria-label={t('cancel')} title={t('cancel')} aria-describedby={`s-${p.id}`} disabled={state.busy} onClick={() => void cancel(p, state.refId!)}>
-                        <span aria-hidden="true">✕</span>
+                      <button type="button" className="quiet" style={cancelTextBtn} aria-describedby={`s-${p.id}`} disabled={state.busy} onClick={() => void cancel(p, state.refId!)}>
+                        {t('cancel')}
                       </button>
                     )}
                   </>

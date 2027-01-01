@@ -143,7 +143,7 @@ describe('Gợi ý kết bạn (app)', () => {
     expect(tree!.root.findAllByType('FriendAvatar' as never).every(a => a.props.px === 44)).toBe(true);
     expect(button('Bỏ gợi ý Người 1')?.findByType('Text' as never).props.children).toBe('✕');
     await press('Thêm bạn Người 1');
-    expect(button('Hủy lời mời Người 1')?.findByType('Text' as never).props.children).toBe('✕');
+    expect(button('Hủy lời mời Người 1')?.findByType('Text' as never).props.children).toBe('Hủy lời mời');
     await press('Hủy lời mời Người 1');
     expect(mockSocial.cancelFriendRequest).toHaveBeenCalledWith('loi-moi-2', expect.anything());
     await press('Thêm bạn Người 2');
@@ -154,10 +154,10 @@ describe('Gợi ý kết bạn (app)', () => {
       ((n.type as unknown) === 'Text' && n.props.accessibilityRole === 'alert')
     ));
     expect(nodes.map(n => n.props.testID ?? n.props.children)).toEqual([
-      'Mục này không còn nữa.',
       'friend-requests-title',
       'search-slot',
       'friend-suggestions-title',
+      'Mục này không còn nữa.',
     ]);
 
     await act(async () => { tree!.unmount(); });
@@ -241,6 +241,71 @@ describe('Gợi ý kết bạn (app)', () => {
     expect(text()).not.toContain('Minh');
     expect(text()).toContain('Chưa có ai để gợi ý');
     expect(text().indexOf('Thẻ tìm bạn')).toBeLessThan(text().indexOf('Chưa có ai để gợi ý'));
+  });
+
+  it('tải lại khi revision đổi giữ nguyên danh sách lời mời cũ; đổi tài khoản mới xóa ngay', async () => {
+    let finishReload!: (v: { requests: ReturnType<typeof request>[] }) => void;
+    let finishSwitch!: (v: { requests: ReturnType<typeof request>[] }) => void;
+    mockSocial.listFriendRequests
+      .mockResolvedValueOnce({ requests: [request('r1', 'Minh')] })
+      .mockImplementationOnce(() => new Promise(resolve => { finishReload = resolve; }))
+      .mockImplementationOnce(() => new Promise(resolve => { finishSwitch = resolve; }));
+    await show(<FriendDiscovery revision={0}><Text testID="search-slot">Thẻ tìm bạn</Text></FriendDiscovery>);
+    expect(text()).toContain('Minh');
+
+    await act(async () => { tree!.update(<FriendDiscovery revision={1}><Text testID="search-slot">Thẻ tìm bạn</Text></FriendDiscovery>); });
+    expect(text()).toContain('Minh');
+    expect(mockSocial.listFriendRequests).toHaveBeenCalledTimes(2);
+
+    await act(async () => { finishReload({ requests: [request('r2', 'Lan')] }); });
+    expect(text()).not.toContain('Minh');
+    expect(text()).toContain('Lan');
+
+    await act(async () => { [...mockUserListeners].forEach(fn => fn()); });
+    expect(text()).not.toContain('Lan');
+    expect(mockSocial.listFriendRequests).toHaveBeenCalledTimes(3);
+    await act(async () => { finishSwitch({ requests: [] }); });
+  });
+
+  it('lỗi từ chấp nhận/xóa lời mời hiện ở mục lời mời; lỗi từ bỏ gợi ý/hủy lời mời hiện ở mục gợi ý', async () => {
+    mockSocial.listFriendRequests.mockResolvedValue({ requests: [request('r1', 'Minh')] });
+    mockSocial.listFriendSuggestions.mockResolvedValue({ suggestions: [person(1)] });
+    mockSocial.acceptFriendRequest.mockRejectedValueOnce(new Error('mạng'));
+    mockSocial.dismissSuggestion.mockRejectedValueOnce(new Error('mạng'));
+    await show(<FriendDiscovery><Text testID="search-slot">Thẻ tìm bạn</Text></FriendDiscovery>);
+
+    const order = () => tree!.root.findAll(n => typeof n.type === 'string' && (
+      n.props.testID === 'friend-requests-title' ||
+      n.props.testID === 'search-slot' ||
+      n.props.testID === 'friend-suggestions-title' ||
+      ((n.type as unknown) === 'Text' && n.props.accessibilityRole === 'alert')
+    )).map(n => n.props.testID ?? n.props.children);
+
+    await press('Chấp nhận Minh');
+    expect(order()).toEqual([
+      'friend-requests-title',
+      'Chưa làm được, hãy thử lại.',
+      'search-slot',
+      'friend-suggestions-title',
+    ]);
+
+    await press('Bỏ gợi ý Người 1');
+    expect(order()).toEqual([
+      'friend-requests-title',
+      'Chưa làm được, hãy thử lại.',
+      'search-slot',
+      'friend-suggestions-title',
+      'Chưa làm được, hãy thử lại.',
+    ]);
+
+    mockSocial.declineFriendRequest.mockRejectedValueOnce(gatewayError(404, 'request_not_found'));
+    await press('Xóa Minh');
+    expect(order()).toEqual([
+      'Mục này không còn nữa.',
+      'search-slot',
+      'friend-suggestions-title',
+      'Chưa làm được, hãy thử lại.',
+    ]);
   });
 
   it('đổi tài khoản thì bỏ người cũ và tải lại', async () => {

@@ -58,9 +58,13 @@ export function FriendDiscovery({ only, revision = 0, onFriendsChanged, onMessag
   const [attempt, setAttempt] = useState(0);
   const [marks, setMarks] = useState<Record<string, Mark>>({});
   const [all, setAll] = useState(false);
-  const [error, setError] = useState('');
+  const [reqError, setReqError] = useState('');
+  const [suggError, setSuggError] = useState('');
   const running = useRef(new Set<string>());
+  const requestIdsRef = useRef(new Set<string>());
   const lifetime = useRef<AbortController | null>(null);
+  const setSectionError = (section: 'requests' | 'suggestions', text: string) =>
+    (section === 'requests' ? setReqError : setSuggError)(text);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -68,10 +72,6 @@ export function FriendDiscovery({ only, revision = 0, onFriendsChanged, onMessag
     lifetime.current = controller;
     running.current.clear();
     setFailed(false);
-    setRequests(null);
-    setPeople(null);
-    setMarks({});
-    setError('');
     const load = async () => {
       if (only) {
         const me = await social.getSocialMe(signal);
@@ -80,7 +80,23 @@ export function FriendDiscovery({ only, revision = 0, onFriendsChanged, onMessag
       if (signal.aborted) return;
       if (only !== 'suggestions') {
         social.listFriendRequests(signal).then(
-          result => { if (!signal.aborted) setRequests(result.requests); },
+          result => {
+            if (signal.aborted) return;
+            const nextIds = new Set(result.requests.map(r => r.id));
+            setMarks(prev => {
+              let changed = false;
+              const next = { ...prev };
+              for (const id of Object.keys(next)) {
+                if (requestIdsRef.current.has(id) || nextIds.has(id)) {
+                  delete next[id];
+                  changed = true;
+                }
+              }
+              return changed ? next : prev;
+            });
+            requestIdsRef.current = nextIds;
+            setRequests(result.requests);
+          },
           () => { if (!signal.aborted) setFailed(true); },
         );
       }
@@ -88,13 +104,20 @@ export function FriendDiscovery({ only, revision = 0, onFriendsChanged, onMessag
       if (only !== 'requests') {
         social.listFriendSuggestions(signal).then(
           result => { if (!signal.aborted) setPeople(result.suggestions); },
-          () => { if (!signal.aborted) setPeople([]); },
+          () => { if (!signal.aborted) setPeople(list => list ?? []); },
         );
       }
     };
     load().catch(() => {});
     const off = session.onUserChange(() => {
       controller.abort();
+      requestIdsRef.current.clear();
+      setRequests(null);
+      setPeople(null);
+      setMarks({});
+      setAll(false);
+      setReqError('');
+      setSuggError('');
       setAttempt(n => n + 1);
     });
     return () => {
@@ -104,14 +127,14 @@ export function FriendDiscovery({ only, revision = 0, onFriendsChanged, onMessag
   }, [attempt, only, revision]);
 
   /** Khóa riêng từng người: chạm hai lần chỉ gửi một, còn người khác vẫn bấm được. Lỗi thì trả nút về như trước. */
-  const act = async (id: string, work: (signal: AbortSignal) => Promise<Mark | 'remove' | null>) => {
+  const act = async (section: 'requests' | 'suggestions', id: string, work: (signal: AbortSignal) => Promise<Mark | 'remove' | null>) => {
     const signal = lifetime.current?.signal;
     if (!signal || running.current.has(id)) return;
     running.current.add(id);
     const before = marks[id];
     const mark = (next?: Mark | null) => setMarks(m => (next ? { ...m, [id]: next } : without(m, id)));
     mark({ is: 'busy' });
-    setError('');
+    setSectionError(section, '');
     const remove = () => {
       setPeople(list => list && list.filter(p => p.id !== id));
       setRequests(list => list && list.filter(r => r.id !== id));
@@ -130,15 +153,15 @@ export function FriendDiscovery({ only, revision = 0, onFriendsChanged, onMessag
       const known = err instanceof GatewayRequestError ? err : undefined;
       if (known?.code === 'suggestion_gone' || known?.code === 'request_not_found') {
         remove();
-        setError(t('err.gone'));
-      } else if (known?.code === 'request_limit') setError(t('err.request_limit'));
-      else setError(t(known?.kind === 'offline' || known?.kind === 'timeout' ? 'err.offline' : 'err.other'));
+        setSectionError(section, t('err.gone'));
+      } else if (known?.code === 'request_limit') setSectionError(section, t('err.request_limit'));
+      else setSectionError(section, t(known?.kind === 'offline' || known?.kind === 'timeout' ? 'err.offline' : 'err.other'));
     } finally {
       if (!signal.aborted) running.current.delete(id);
     }
   };
 
-  const invite = (p: FriendSuggestion) => act(p.id, async signal => {
+  const invite = (p: FriendSuggestion) => act('suggestions', p.id, async signal => {
     const { status, requestId } = await social.inviteSuggestion(p.id, signal);
     return status === 'accepted' ? { is: 'accepted' } : { is: 'invited', id: requestId };
   });
@@ -152,19 +175,12 @@ export function FriendDiscovery({ only, revision = 0, onFriendsChanged, onMessag
           <>
             <Text accessibilityLiveRegion="polite" style={[styles.note, strip && styles.center]}>{t(mark.is)}</Text>
             {mark.is === 'invited' && mark.id ? (
-              strip ? (
-                <RowButton
-                  stacked
-                  label={t('cancel')}
-                  name={p.displayName}
-                  onPress={() => void act(p.id, async signal => (await social.cancelFriendRequest(mark.id!, signal), null))}
-                />
-              ) : (
-                <IconCloseButton
-                  label={`${t('cancel')} ${p.displayName}`}
-                  onPress={() => void act(p.id, async signal => (await social.cancelFriendRequest(mark.id!, signal), null))}
-                />
-              )
+              <RowButton
+                stacked={strip}
+                label={t('cancel')}
+                name={p.displayName}
+                onPress={() => void act('suggestions', p.id, async signal => (await social.cancelFriendRequest(mark.id!, signal), null))}
+              />
             ) : null}
           </>
         ) : (
@@ -177,13 +193,13 @@ export function FriendDiscovery({ only, revision = 0, onFriendsChanged, onMessag
                 spoken={t('dismiss', { name: p.displayName })}
                 name={p.displayName}
                 disabled={!!mark}
-                onPress={() => void act(p.id, async signal => (await social.dismissSuggestion(p.id, signal), 'remove'))}
+                onPress={() => void act('suggestions', p.id, async signal => (await social.dismissSuggestion(p.id, signal), 'remove'))}
               />
             ) : (
               <IconCloseButton
                 label={t('dismiss', { name: p.displayName })}
                 disabled={!!mark}
-                onPress={() => void act(p.id, async signal => (await social.dismissSuggestion(p.id, signal), 'remove'))}
+                onPress={() => void act('suggestions', p.id, async signal => (await social.dismissSuggestion(p.id, signal), 'remove'))}
               />
             )}
           </>
@@ -194,12 +210,12 @@ export function FriendDiscovery({ only, revision = 0, onFriendsChanged, onMessag
 
   return (
     <>
-      {error ? (
-        <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.error}>{error}</Text>
-      ) : null}
       {requests?.length ? (
         <SettingPaper>
           <Text testID="friend-requests-title" accessibilityRole="header" style={styles.title}>{t('requests', { n: requests.length })}</Text>
+          {reqError ? (
+            <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.error}>{reqError}</Text>
+          ) : null}
           {requests.map(r => {
             const mark = marks[r.id];
             const name = r.from.displayName;
@@ -217,12 +233,12 @@ export function FriendDiscovery({ only, revision = 0, onFriendsChanged, onMessag
                       label={t('accept')}
                       name={name}
                       disabled={mark?.is === 'busy'}
-                      onPress={() => void act(r.id, async signal => ({ is: 'accepted', id: (await social.acceptFriendRequest(r.id, signal)).id }))}
+                      onPress={() => void act('requests', r.id, async signal => ({ is: 'accepted', id: (await social.acceptFriendRequest(r.id, signal)).id }))}
                     />
                     <IconCloseButton
                       label={`${t('decline')} ${name}`}
                       disabled={mark?.is === 'busy'}
-                      onPress={() => void act(r.id, async signal => (await social.declineFriendRequest(r.id, signal), 'remove'))}
+                      onPress={() => void act('requests', r.id, async signal => (await social.declineFriendRequest(r.id, signal), 'remove'))}
                     />
                   </>
                 )}
@@ -230,6 +246,8 @@ export function FriendDiscovery({ only, revision = 0, onFriendsChanged, onMessag
             );
           })}
         </SettingPaper>
+      ) : reqError ? (
+        <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.error}>{reqError}</Text>
       ) : null}
       {children}
       {failed && !only ? (
@@ -242,6 +260,9 @@ export function FriendDiscovery({ only, revision = 0, onFriendsChanged, onMessag
       {people?.length ? (
         <SettingPaper>
           <Text testID="friend-suggestions-title" accessibilityRole="header" style={styles.title}>{t('suggestions')}</Text>
+          {suggError ? (
+            <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.error}>{suggError}</Text>
+          ) : null}
           {strip ? (
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.track}>{suggested}</ScrollView>
           ) : suggested}
@@ -249,6 +270,8 @@ export function FriendDiscovery({ only, revision = 0, onFriendsChanged, onMessag
             <QuietButton fullWidth label={t('more', { n: people.length - shown!.length })} onPress={() => setAll(true)} />
           ) : null}
         </SettingPaper>
+      ) : suggError ? (
+        <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.error}>{suggError}</Text>
       ) : null}
     </>
   );
@@ -441,7 +464,7 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
     alignItems: 'center',
     justifyContent: 'flex-end',
-    gap: 6,
+    gap: 8,
     marginLeft: 'auto',
     flexShrink: 1,
   },

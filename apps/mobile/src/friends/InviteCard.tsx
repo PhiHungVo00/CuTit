@@ -62,9 +62,9 @@ export function InviteCard({ invite, lead, busy, onShare, onRenew, onAccept }: {
         </Pressable>
       </View>
       <Text style={styles.expiryNote}>
-        {t('inviteExpires', {
+        {`${t('inviteExpires', {
           when: new Date(invite.expiresAt).toLocaleString(lang === 'en' ? 'en-GB' : 'vi-VN', { dateStyle: 'short', timeStyle: 'short' }),
-        })}
+        })} · ${t('inviteSingleUse')}`}
       </Text>
     </View>
   ) : null;
@@ -92,9 +92,16 @@ export function InviteCard({ invite, lead, busy, onShare, onRenew, onAccept }: {
     </View>
   ) : null;
 
+  const hiddenHeading = (
+    <Text accessibilityRole="header" style={styles.srOnly}>
+      {t('inviteTitle')}
+    </Text>
+  );
+
   if (lead) {
     return (
-      <View accessibilityLabel={t('inviteTitle')} style={styles.leadWrap}>
+      <View style={styles.leadWrap}>
+        {hiddenHeading}
         <PrimaryButton testID="friend-share-invite" fullWidth disabled={busy !== null} label={t(busy === 'invite' ? 'working' : 'share')} onPress={onShare} />
         {compactCode}
         <Pressable
@@ -112,8 +119,9 @@ export function InviteCard({ invite, lead, busy, onShare, onRenew, onAccept }: {
   }
 
   return (
-    <View accessibilityLabel={t('inviteTitle')}>
+    <View>
       <SettingPaper>
+        {hiddenHeading}
         <View style={styles.rowActions}>
           <QuietButton
             testID="friend-share-invite"
@@ -225,5 +233,14 @@ const styles = StyleSheet.create({
   },
   input: {
     fontFamily: mono,
+  },
+  srOnly: {
+    position: 'absolute',
+    width: 1,
+    height: 1,
+    margin: -1,
+    padding: 0,
+    overflow: 'hidden',
+    left: -10000,
   },
 });

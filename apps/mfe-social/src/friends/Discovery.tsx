@@ -46,8 +46,13 @@ export function FriendDiscovery({ client, only, chat: chatReady = false, childre
   const [attempt, setAttempt] = useState(0);
   const [marks, setMarks] = useState<Record<string, Mark>>({});
   const [all, setAll] = useState(false);
-  const [error, setError] = useState('');
+  const [reqError, setReqError] = useState('');
+  const [suggError, setSuggError] = useState('');
   const running = useRef(new Set<string>());
+  const lastClient = useRef(client);
+  const requestIdsRef = useRef(new Set<string>());
+  const setSectionError = (section: 'requests' | 'suggestions', text: string) =>
+    (section === 'requests' ? setReqError : setSuggError)(text);
   /** mỗi lần dùng là một nguồn phát riêng */
   const [self] = useState(() => ({}));
   const changed = () => friendsChanged(self);
@@ -61,11 +66,37 @@ export function FriendDiscovery({ client, only, chat: chatReady = false, childre
   useEffect(() => {
     let alive = true;
     setFailed(false);
+    if (lastClient.current !== client) {
+      lastClient.current = client;
+      requestIdsRef.current.clear();
+      setRequests(null);
+      setPeople(null);
+      setMarks({});
+      setAll(false);
+      setReqError('');
+      setSuggError('');
+    }
     const load = () => {
       if (!alive) return;
       if (only !== 'suggestions')
         client.rest.listFriendRequests().then(
-          (r) => alive && (setMarks({}), setRequests(r.requests)),
+          (r) => {
+            if (!alive) return;
+            const nextIds = new Set(r.requests.map((req) => req.id));
+            setMarks((prev) => {
+              let changedMark = false;
+              const next = { ...prev };
+              for (const id of Object.keys(next)) {
+                if (requestIdsRef.current.has(id) || nextIds.has(id)) {
+                  delete next[id];
+                  changedMark = true;
+                }
+              }
+              return changedMark ? next : prev;
+            });
+            requestIdsRef.current = nextIds;
+            setRequests(r.requests);
+          },
           () => alive && setFailed(true)
         );
       // Gateway cũ chưa có, hoặc chủ app tắt: im lặng, màn vẫn dùng được
@@ -93,13 +124,13 @@ export function FriendDiscovery({ client, only, chat: chatReady = false, childre
   }, [client, attempt, only]);
 
   /** Khóa riêng từng người: chạm hai lần chỉ gửi một, còn người khác vẫn bấm được. Lỗi thì trả nút về như trước. */
-  const act = async (id: string, work: () => Promise<Mark | null>) => {
+  const act = async (section: 'requests' | 'suggestions', id: string, work: () => Promise<Mark | null>) => {
     if (running.current.has(id)) return;
     running.current.add(id);
     const before = marks[id];
     const mark = (next?: Mark | null) => setMarks(({ [id]: _drop, ...rest }) => (next ? { ...rest, [id]: next } : rest));
     mark({ is: 'busy' });
-    setError('');
+    setSectionError(section, '');
     try {
       mark(await work());
     } catch (e) {
@@ -108,14 +139,14 @@ export function FriendDiscovery({ client, only, chat: chatReady = false, childre
       if (code === 'suggestion_gone' || code === 'request_not_found') {
         setPeople((l) => l && l.filter((p) => p.id !== id));
         setRequests((l) => l && l.filter((r) => r.id !== id));
-        setError(t('err.gone'));
-      } else setError(t(code === 'request_limit' ? 'err.request_limit' : isOffline(e) ? 'err.offline' : 'err.other'));
+        setSectionError(section, t('err.gone'));
+      } else setSectionError(section, t(code === 'request_limit' ? 'err.request_limit' : isOffline(e) ? 'err.offline' : 'err.other'));
     }
     running.current.delete(id);
   };
 
   const answer = (r: FriendRequest, accept: boolean) =>
-    act(r.id, async () => {
+    act('requests', r.id, async () => {
       const friendship = await client.rest.respondFriendRequest(r.id, accept);
       if (accept) {
         changed();
@@ -125,15 +156,16 @@ export function FriendDiscovery({ client, only, chat: chatReady = false, childre
       return null;
     });
   const invite = (p: FriendSuggestion) =>
-    act(p.id, async () => {
+    act('suggestions', p.id, async () => {
       const { status, requestId } = await client.rest.inviteSuggestion(p.id);
       if (status === 'pending') return { is: 'invited', id: requestId };
       changed();
       return { is: 'accepted' };
     });
-  const cancel = (p: FriendSuggestion, requestId: string) => act(p.id, async () => (await client.rest.cancelFriendRequest(requestId), null));
+  const cancel = (p: FriendSuggestion, requestId: string) =>
+    act('suggestions', p.id, async () => (await client.rest.cancelFriendRequest(requestId), null));
   const dismiss = (p: FriendSuggestion) =>
-    act(p.id, async () => {
+    act('suggestions', p.id, async () => {
       await client.rest.dismissSuggestion(p.id);
       setPeople((l) => l && l.filter((x) => x.id !== p.id));
       return null;
@@ -144,10 +176,10 @@ export function FriendDiscovery({ client, only, chat: chatReady = false, childre
 
   return (
     <>
-      {error && <Notice tone="error">{error}</Notice>}
-      {!!requests?.length && (
+      {requests?.length ? (
         <section className="card friend-list" aria-labelledby="friend-requests-title">
           <h2 id="friend-requests-title" className="m-0">{t('requests', { n: requests.length })}</h2>
+          {reqError && <Notice tone="error">{reqError}</Notice>}
           <ul className="rows m-0 list-none p-0">
             {requests.map((r) => {
               const mark = marks[r.id];
@@ -173,7 +205,9 @@ export function FriendDiscovery({ client, only, chat: chatReady = false, childre
             })}
           </ul>
         </section>
-      )}
+      ) : reqError ? (
+        <Notice tone="error">{reqError}</Notice>
+      ) : null}
       {children}
       {failed && !only && (
         <div className="card stack">
@@ -184,9 +218,10 @@ export function FriendDiscovery({ client, only, chat: chatReady = false, childre
         </div>
       )}
       {!only && requests?.length === 0 && people?.length === 0 && <p className="note">{t('none')}</p>}
-      {!!people?.length && (
+      {people?.length ? (
         <section className="card friend-list" aria-labelledby="friend-suggestions-title" style={{ minWidth: 0 }}>
           <h2 id="friend-suggestions-title" className="m-0">{t('suggestions')}</h2>
+          {suggError && <Notice tone="error">{suggError}</Notice>}
           <ul className={strip ? 'm-0 list-none' : 'rows m-0 list-none p-0'} style={strip ? track : undefined}>
             {shown!.map((p) => {
               const mark = marks[p.id];
@@ -196,13 +231,9 @@ export function FriendDiscovery({ client, only, chat: chatReady = false, childre
                     <>
                       <span role="status" className="caption">{t(mark.is)}</span>
                       {mark.is === 'invited' && mark.id && (
-                        strip ? (
-                          <button type="button" className="quiet" style={side} aria-describedby={`p-${p.id}`} onClick={() => void cancel(p, mark.id!)}>{t('cancel')}</button>
-                        ) : (
-                          <button type="button" className="quiet" style={closeIconBtn} aria-label={t('cancel')} title={t('cancel')} aria-describedby={`p-${p.id}`} onClick={() => void cancel(p, mark.id!)}>
-                            <span aria-hidden="true">✕</span>
-                          </button>
-                        )
+                        <button type="button" className="quiet" style={strip ? side : cancelTextBtn} aria-describedby={`p-${p.id}`} onClick={() => void cancel(p, mark.id!)}>
+                          {t('cancel')}
+                        </button>
                       )}
                     </>
                   ) : (
@@ -231,7 +262,9 @@ export function FriendDiscovery({ client, only, chat: chatReady = false, childre
             </button>
           )}
         </section>
-      )}
+      ) : suggError ? (
+        <Notice tone="error">{suggError}</Notice>
+      ) : null}
     </>
   );
 }
@@ -242,8 +275,9 @@ const side: CSSProperties = { flex: '1 1 84px', minHeight: 44, padding: '6px 8px
 const main: CSSProperties = { ...side, background: 'var(--moss)', borderColor: 'var(--green)' };
 const rowStyle: CSSProperties = { flexWrap: 'wrap', alignItems: 'center', gap: 10 };
 const metaStyle: CSSProperties = { flex: '1 1 120px', minWidth: 0, overflowWrap: 'anywhere' };
-const actionGroup: CSSProperties = { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6, flex: '0 0 auto', marginLeft: 'auto' };
+const actionGroup: CSSProperties = { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, flex: '0 0 auto', marginLeft: 'auto' };
 const primaryRowBtn: CSSProperties = { minHeight: 44, padding: '6px 12px', background: 'var(--moss)', borderColor: 'var(--green)', whiteSpace: 'nowrap' };
+const cancelTextBtn: CSSProperties = { minHeight: 44, padding: '6px 12px', whiteSpace: 'nowrap' };
 const closeIconBtn: CSSProperties = { width: 44, height: 44, minHeight: 44, flex: '0 0 44px', padding: 0, borderRadius: '50%' };
 const track: CSSProperties = { display: 'flex', gap: 10, minWidth: 0, margin: 0, padding: '0 0 4px', overflowX: 'auto', scrollSnapType: 'x proximity' };
 const tile: CSSProperties = {

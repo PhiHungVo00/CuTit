@@ -258,8 +258,9 @@ describe('Tìm bạn một ô', () => {
 
     expect(row('Minh Đã Gửi').getByRole('status').textContent).toBe('Đã gửi lời mời');
     const cancelBtn = row('Minh Đã Gửi').getByRole('button', { name: 'Hủy lời mời' });
-    expect(cancelBtn.textContent).toBe('✕');
-    expect(parseInt(cancelBtn.style.width, 10)).toBe(44);
+    expect(cancelBtn.textContent).toBe('Hủy lời mời');
+    expect(cancelBtn.className).toContain('quiet');
+    expect(parseInt(cancelBtn.style.minHeight, 10)).toBeGreaterThanOrEqual(44);
     expect(row('Minh Đã Gửi').getByRole('heading', { name: 'Minh Đã Gửi' }).closest('li')!.querySelector('.avatar')!.getAttribute('style')).toContain('width: 44px');
     fireEvent.click(cancelBtn);
     expect(await row('Minh Đã Gửi').findByRole('button', { name: 'Kết bạn' })).toBeTruthy();

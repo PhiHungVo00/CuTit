@@ -69,7 +69,8 @@ describe('FriendsPanel (GĐ4c bạn học hợp tác)', () => {
     render(<FriendsPanel api={api} />);
     const shareBtn = await screen.findByRole('button', { name: 'Gửi link mời' });
     const inviteSection = screen.getByRole('region', { name: 'Rủ bạn học cùng' });
-    expect(screen.queryByRole('heading', { name: 'Rủ bạn học cùng' })).toBeNull();
+    const inviteHeading = screen.getByRole('heading', { name: 'Rủ bạn học cùng' });
+    expect(inviteHeading.className).toContain('sr-only');
     expect(inviteSection.classList.contains('card')).toBe(false);
     expect(shareBtn.getAttribute('data-tour')).toBe('friends-invite');
     const haveCode = screen.getByRole('button', { name: 'Có mã mời?' });
@@ -81,6 +82,7 @@ describe('FriendsPanel (GĐ4c bạn học hợp tác)', () => {
     expect(codeEl.parentElement?.textContent).toBe('Mã ABCD-EFGH');
     expect(screen.getByRole('button', { name: 'Tạo mã mới' })).toBeTruthy();
     expect(screen.getByText(/Hết hạn:/)).toBeTruthy();
+    expect(screen.getByText(/Dùng một lần/)).toBeTruthy();
 
     await waitFor(() => expect(screen.getByRole('button', { name: 'Gửi link mời' })).toHaveProperty('disabled', false));
     await enterCode();
