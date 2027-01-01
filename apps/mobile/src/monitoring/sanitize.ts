@@ -16,6 +16,9 @@ const MAX_FUNC = 120;
 const MAX_FILE = 120;
 
 const URL_PATTERN = /\b(?:https?|wss?|file|content|capacitor):\/\/[^\s"'<>)]*/gi;
+/** Chỉ nhận tên hàm JS hợp lệ (kể cả `global code` của JSC và `?anon_N_` của Hermes). */
+const SAFE_FUNC_NAME =
+  /^(?:global code|\?anon_\d+_[A-Za-z0-9_$]*|(?:(?:new|get|set|bound)\s+)?[A-Za-z_$#<][A-Za-z0-9_$<>#.]*)$/;
 
 const NOISE_NAMES = new Set([
   'AbortError',
@@ -76,23 +79,33 @@ function splitLocation(rawLoc: string): SentryFrame | null {
   return { filename: basenameFile(loc) };
 }
 
-function cleanFunctionName(name: string): string | undefined {
-  const cleaned = stripUrls(name).trim().slice(0, MAX_FUNC);
-  return cleaned || undefined;
+function cleanFunctionName(name: string, message?: string): string | undefined {
+  const trimmed = name.trim().slice(0, MAX_FUNC);
+  if (!trimmed || !SAFE_FUNC_NAME.test(trimmed)) {
+    return undefined;
+  }
+  const msg = message?.trim();
+  if (msg && trimmed.toLowerCase() === msg.toLowerCase()) {
+    return undefined;
+  }
+  return trimmed;
 }
 
 /**
  * Phân tích stack trace của Hermes/V8 và JSC thành danh sách frame theo chuẩn Sentry
  * (khung cũ nhất đứng đầu, khung mới nhất ở cuối).
+ * Chỉ giữ tên hàm JS hợp lệ để không lọt nội dung từ `message`.
  */
 export function parseStackFrames(stack: string, message?: string): SentryFrame[] {
   if (!stack) {
     return [];
   }
-  // Bỏ phần đầu chứa thông báo lỗi chưa lọc để tránh nhận nhầm email/URL là khung JSC.
-  const msgIndex = message ? stack.indexOf(message) : -1;
-  const body = msgIndex >= 0 ? stack.slice(msgIndex + message!.length) : stack;
-  const lines = body.split(/\r?\n/);
+  // Bỏ phần đầu chứa thông báo lỗi chưa lọc để tránh nhận nhầm email/URL/chữ tự do là khung.
+  const normStack = stack.replace(/\r\n/g, '\n');
+  const normMessage = message ? message.replace(/\r\n/g, '\n') : '';
+  const msgIndex = normMessage ? normStack.indexOf(normMessage) : -1;
+  const body = msgIndex >= 0 ? normStack.slice(msgIndex + normMessage.length) : normStack;
+  const lines = body.split('\n');
   const parsed: SentryFrame[] = [];
 
   for (const line of lines) {
@@ -102,10 +115,13 @@ export function parseStackFrames(stack: string, message?: string): SentryFrame[]
 
     const withParens = AT_PARENS.exec(line);
     if (withParens) {
+      const fn = cleanFunctionName(withParens[1], normMessage);
+      if (!fn) {
+        continue;
+      }
       const loc = splitLocation(withParens[2]);
       if (loc) {
-        const fn = cleanFunctionName(withParens[1]);
-        parsed.push({ ...(fn ? { function: fn } : {}), ...loc });
+        parsed.push({ function: fn, ...loc });
       }
       continue;
     }
@@ -123,9 +139,13 @@ export function parseStackFrames(stack: string, message?: string): SentryFrame[]
     if (jsc) {
       const rawLoc = jsc[2].trim();
       if (/:\d+$/.test(rawLoc) || rawLoc === '[native code]') {
+        const rawFn = jsc[1].trim();
+        const fn = rawFn ? cleanFunctionName(rawFn, normMessage) : undefined;
+        if (rawFn && !fn) {
+          continue;
+        }
         const loc = splitLocation(rawLoc);
         if (loc) {
-          const fn = cleanFunctionName(jsc[1]);
           parsed.push({ ...(fn ? { function: fn } : {}), ...loc });
         }
       }

@@ -1,6 +1,5 @@
 import { Platform } from 'react-native';
 import {
-  errorCause,
   errorKey,
   EventThrottle,
   safeEvent,
@@ -30,8 +29,9 @@ interface NormalizedError {
   name: string;
   message: string;
   stack: string;
-  cause: string | undefined;
 }
+
+const SAFE_ERROR_TYPE = /^[A-Za-z][A-Za-z0-9_]{0,63}$/;
 
 const DAY_MS = 24 * 3600_000;
 /** Mỗi lần mở app tối đa 5 lỗi khác nhau. */
@@ -78,17 +78,16 @@ function safeAppVersion(): string {
   }
 }
 
-function safeCause(err: unknown): string | undefined {
-  const c = (err as { cause?: { code?: unknown; message?: unknown } } | null | undefined)?.cause;
-  if (!c || typeof c !== 'object') {
-    return undefined;
+function sanitizeErrorType(name: string, message: string): string {
+  const trimmed = name.trim();
+  if (!trimmed || !SAFE_ERROR_TYPE.test(trimmed)) {
+    return 'Error';
   }
-  return errorCause({
-    cause: {
-      code: typeof c.code === 'string' ? stripUrls(c.code) : c.code,
-      message: typeof c.message === 'string' ? stripUrls(c.message) : c.message,
-    },
-  });
+  const msg = message.trim();
+  if (msg && trimmed.toLowerCase() === msg.toLowerCase()) {
+    return 'Error';
+  }
+  return trimmed;
 }
 
 function normalizeError(err: unknown): NormalizedError {
@@ -97,17 +96,15 @@ function normalizeError(err: unknown): NormalizedError {
       name: typeof err.name === 'string' && err.name ? err.name : 'Error',
       message: typeof err.message === 'string' ? err.message : '',
       stack: typeof err.stack === 'string' ? err.stack : '',
-      cause: safeCause(err),
     };
   }
   if (typeof err === 'string') {
-    return { name: 'Error', message: err, stack: '', cause: undefined };
+    return { name: 'Error', message: err, stack: '' };
   }
   return {
     name: 'Error',
     message: 'Lỗi không phải kiểu Error',
     stack: '',
-    cause: safeCause(err),
   };
 }
 
@@ -123,9 +120,6 @@ function throttleKey(err: unknown, info: NormalizedError, frames: ReturnType<typ
     ? `at ${top.function ?? 'anonymous'} (${top.filename ?? 'unknown'}:${top.lineno ?? 0}:${top.colno ?? 0})`
     : '';
   keyErr.stack = `${keyErr.name}: ${safeMsg}${topLine ? `\n    ${topLine}` : ''}`;
-  if (info.cause) {
-    (keyErr as { cause?: { message: string } }).cause = { message: info.cause };
-  }
   return errorKey(keyErr);
 }
 
@@ -169,13 +163,13 @@ export function reportError(
         app_version: appVersion,
         where,
         ...(os ? { os } : {}),
-        ...(info.cause ? { cause: info.cause } : {}),
       },
       exception: {
         values: [
           {
-            type: stripUrls(info.name),
-            value: stripUrls(info.message),
+            type: sanitizeErrorType(info.name, info.message),
+            // Không gửi câu báo lỗi; safeEvent trả value: '' để giữ đúng cấu trúc sự kiện.
+            value: '',
             ...(frames.length > 0 ? { stacktrace: { frames } } : {}),
           },
         ],

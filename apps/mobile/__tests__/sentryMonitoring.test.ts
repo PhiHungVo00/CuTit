@@ -233,8 +233,11 @@ describe('monitoring (Sentry envelope thuần)', () => {
       app_version: '1.2.3',
       os: 'Android 14',
       where: 'screen',
-      cause: 'ECONN socket [url] failed',
     });
+    expect(payload.tags.cause).toBeUndefined();
+    expect(payload.message).toBeUndefined();
+    expect(payload.exception.values[0].type).toBe('CustomError');
+    expect(payload.exception.values[0].value).toBe('');
 
     const serialized = init.body as string;
     expect(serialized).not.toMatch(/(?:https?|wss?|file|content|capacitor):\/\//i);
@@ -242,12 +245,105 @@ describe('monitoring (Sentry envelope thuần)', () => {
     expect(serialized).not.toContain('550e8400-e29b-41d4-a716-446655440000');
     expect(serialized).not.toContain('/home/alice/');
     expect(serialized).not.toContain('/data/user/0/');
+    expect(serialized).not.toContain('Failed loading');
+    expect(serialized).not.toContain('token=secret');
+    expect(serialized).not.toContain('"cause"');
+    expect(serialized).not.toContain('ECONN');
+    expect(serialized).not.toContain('987654321');
 
     const frames = payload.exception.values[0].stacktrace.frames;
     expect(frames).toEqual([
       { function: 'root', filename: 'index.android.bundle', lineno: 1, colno: 1234 },
       { function: 'send', filename: 'send.ts', lineno: 44, colno: 9 },
     ]);
+  });
+
+  test('thân envelope tuyệt đối không chứa message lẫn cause qua mọi đường', () => {
+    process.env.CUTIT_SENTRY_DSN = FAKE_DSN;
+    const { reportError } = loadModule();
+
+    const getBody = (callIndex: number) => fetchMock.mock.calls[callIndex][1].body as string;
+    const getPayload = (callIndex: number) => JSON.parse(getBody(callIndex).split('\n')[2]);
+
+    // 1. Lỗi thường có message chữ thường + cause (code và message) + fake frame trong message.
+    const msg1 = 'Hoc vien NguyenVanA bi loi mat khau rieng';
+    const err1 = new Error(
+      `${msg1}\n    at fakeFromMessage (secret.bundle:99:1)`,
+    ) as Error & { cause?: { code?: string; message?: string } };
+    err1.name = 'TypeError: NguyenVanA nhap sai';
+    err1.cause = { code: 'ECONN_CAUSE_CODE', message: 'Chi tiet cause bi mat' };
+    err1.stack = [
+      `TypeError: ${err1.message}`,
+      '    at secret message text (index.android.bundle:2:3)',
+      'TypeError: alice@example.com:1:2',
+      '    at realHandler (Chat.tsx:12:4)',
+    ].join('\n');
+    reportError(err1, 'screen');
+
+    // 2. err.name trùng hệt message một từ -> ép về 'Error'.
+    const msg2 = 'BiMatMotTu';
+    const err2 = new Error(msg2);
+    err2.name = msg2;
+    err2.stack = `BiMatMotTu: ${msg2}\n    at BiMatMotTu (Chat.tsx:20:1)\n    at caller (Chat.tsx:21:2)`;
+    reportError(err2, 'window');
+
+    // 3. Lỗi dạng chuỗi trần.
+    const msg3 = 'Chuoi loi rieng tu';
+    reportError(msg3, 'promise');
+
+    // 4. Đối tượng không phải Error có cause.
+    reportError({ cause: { code: 'NON_ERR_CAUSE', message: 'Cau cause doi tuong' } }, 'window');
+
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+
+    const body1 = getBody(0);
+    const payload1 = getPayload(0);
+    expect(payload1.exception.values[0].type).toBe('Error');
+    expect(payload1.exception.values[0].value).toBe('');
+    expect(payload1.tags.cause).toBeUndefined();
+    expect(payload1.message).toBeUndefined();
+    expect(payload1.exception.values[0].stacktrace.frames).toEqual([
+      { function: 'realHandler', filename: 'Chat.tsx', lineno: 12, colno: 4 },
+    ]);
+    for (const forbidden of [
+      msg1,
+      'NguyenVanA',
+      'fakeFromMessage',
+      'secret.bundle',
+      'secret message text',
+      'alice@example.com',
+      '"cause"',
+      'ECONN_CAUSE_CODE',
+      'Chi tiet cause bi mat',
+    ]) {
+      expect(body1).not.toContain(forbidden);
+    }
+
+    const body2 = getBody(1);
+    const payload2 = getPayload(1);
+    expect(payload2.exception.values[0].type).toBe('Error');
+    expect(payload2.exception.values[0].value).toBe('');
+    expect(payload2.exception.values[0].stacktrace.frames).toEqual([
+      { function: 'caller', filename: 'Chat.tsx', lineno: 21, colno: 2 },
+    ]);
+    expect(body2).not.toContain(msg2);
+
+    const body3 = getBody(2);
+    const payload3 = getPayload(2);
+    expect(payload3.exception.values[0].type).toBe('Error');
+    expect(payload3.exception.values[0].value).toBe('');
+    expect(payload3.tags.cause).toBeUndefined();
+    expect(body3).not.toContain(msg3);
+
+    const body4 = getBody(3);
+    const payload4 = getPayload(3);
+    expect(payload4.exception.values[0].type).toBe('Error');
+    expect(payload4.exception.values[0].value).toBe('');
+    expect(payload4.tags.cause).toBeUndefined();
+    expect(body4).not.toContain('Lỗi không phải kiểu Error');
+    expect(body4).not.toContain('"cause"');
+    expect(body4).not.toContain('NON_ERR_CAUSE');
+    expect(body4).not.toContain('Cau cause doi tuong');
   });
 
   test('trên iOS đặt nhãn source=ios và os chỉ gồm số chính', () => {
