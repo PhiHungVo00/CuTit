@@ -15,3 +15,9 @@ Phiên Claude điều phối, 01/01/2027.
 - Cần cập nhật máy chủ: Gateway (nhật ký, công tắc đăng ký) và trang quản trị. Không cần migration.
 - Mỗi lần mở trang quản trị gọi thêm tối đa 7 API đếm việc; e2e phải nâng trần 120/phút trong Gateway thử.
 - Chưa làm: chưa thử trên máy Android thật phần báo đóng đăng ký.
+
+## 02/01/2027: CI đỏ ở Jest React Native
+
+- `android-smoke` đỏ vì mock phiên trong `LoginScreen.registration.test.tsx` chưa sẵn sàng lúc `session.ts` nạp (hoisting). agy sửa tệp test, giữ đủ 4 ca.
+- Đã kiểm trên máy: `apps/mobile` typecheck đạt; Jest 88/88 bộ, 886 đạt, 5 bỏ qua sẵn có.
+- Chưa kiểm: APK và smoke trên máy ảo Android (chờ CI).
