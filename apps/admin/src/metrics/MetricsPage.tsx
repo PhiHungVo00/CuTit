@@ -63,7 +63,8 @@ const FEATURE_KEYS: Record<AdminFeatureKey, I18nKey> = {
   visionCamera: 'feat_visionCamera',
   visionChatImage: 'feat_visionChatImage',
   friendSuggestions: 'feat_friendSuggestions',
-  friendSearch: 'feat_friendSearch'
+  friendSearch: 'feat_friendSearch',
+  passwordRegistration: 'feat_passwordRegistration'
 };
 
 const capLabel = (t: T, capability: string) =>
@@ -177,7 +178,7 @@ export function MetricsPage({ client }: { client: AdminClient }) {
           <section className="ops-block" aria-labelledby="metrics-health-h">
             <h3 id="metrics-health-h">{copy('health')}</h3>
             <dl className="ctx" aria-live="polite">
-              {row('Gateway', copy(health[0]))}
+              {row(copy('appServer'), copy(health[0]))}
               {row(copy('database'), copy(health[1]))}
             </dl>
           </section>

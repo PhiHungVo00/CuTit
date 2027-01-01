@@ -191,7 +191,10 @@ test('nhật ký: trả actorUsername và targetName (không lộ email/nội du
     assert.equal(find((r) => r.action === 'content.create' && r.targetId === 'w-audit-1').targetName, 'bánh mì');
     assert.equal(find((r) => r.action === 'content.audio_upload').targetName, 'xin chào (north)');
     assert.equal(find((r) => r.action === 'feedback.status').targetName, null);
-    assert.equal(find((r) => r.targetId === 'khong-phai-uuid').targetName, null);
+    const nonUuid = find((r) => r.targetType === 'user' && r.targetId === 'khong-ph');
+    assert.ok(nonUuid);
+    assert.equal(nonUuid.actorUsername, 'a_b.mod');
+    assert.equal(nonUuid.targetName, null);
     assert.equal(find((r) => r.targetType === 'chat_report').targetName, null);
 
     const cliRow = find((r) => r.actorKind === 'cli');

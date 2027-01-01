@@ -462,13 +462,14 @@ test('luồng đầy đủ: đăng ký mã 6 số lần đầu → hàng chờ �
   await page.locator('#ops-nav').getByRole('button', { name: 'Tính năng & giới hạn', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Tính năng & giới hạn', level: 2 })).toBeVisible();
   if (SHOTS) await page.screenshot({ path: join(SHOTS, '6-bat-tat-va-gioi-han.png'), fullPage: true, animations: 'disabled' });
+  await page.getByRole('tab', { name: 'Bạn bè & chat' }).click();
   const suggestions = page.getByRole('switch', { name: 'Gợi ý kết bạn' });
   await expect(suggestions).toBeVisible();
   await suggestions.scrollIntoViewIfNeeded();
   await shot(page, '6b-cong-tac-goi-y-ket-ban');
 
   await page.locator('#ops-nav').getByRole('button', { name: 'Bảo trì & cập nhật', exact: true }).click();
-  await expect(page.getByRole('region', { name: 'Cấu hình nhà cung cấp' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Dịch vụ đã cấu hình' })).toBeVisible();
 
   // tải lại trang: khôi phục phiên bằng cookie HttpOnly và giữ đúng hash đang mở
   await page.reload();

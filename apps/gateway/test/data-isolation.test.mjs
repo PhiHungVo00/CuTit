@@ -60,6 +60,8 @@ const PUBLIC = new Set([
   'POST /v1/auth/guest', 'POST /v1/auth/google', 'GET /v1/auth/nonce',
   // Chỉ boolean năng lực email chung, không định danh/tra tài khoản/gửi thư (auth-recovery-options.test.mjs).
   'GET /v1/auth/recovery-options',
+  // Chỉ boolean cho biết có đang mở đăng ký tài khoản mật khẩu mới hay không, không định danh/tra tài khoản.
+  'GET /v1/auth/registration-options',
   // nội dung khóa học và phiên bản app, giống nhau cho mọi người
   'GET /v1/app/version', 'GET /v1/content/manifest', 'GET /v1/content/packs/:file',
   // chữ ký HMAC 5 phút thay cho token (chat-attachments.test.mjs)

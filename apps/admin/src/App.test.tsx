@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { createAdminClient } from '@vietlearning/api-client/admin';
 import { App } from './App.js';
 import { I18nProvider } from './i18n.js';
@@ -170,7 +170,7 @@ async function openFeedback() {
 it('chỉ chủ app thấy mục Hệ thống › Nhân viên và tải danh sách khi mở', async () => {
   const owner = setup();
   fireEvent.click(await screen.findByRole('button', { name: /Hệ thống/ }));
-  fireEvent.click(await screen.findByRole('button', { name: 'Nhân viên' }));
+  fireEvent.click(await nav().findByRole('button', { name: 'Nhân viên' }));
   expect(await screen.findByRole('button', { name: 'Thêm nhân viên' })).toBeTruthy();
   await waitFor(() => expect(owner.calls).toContainEqual(expect.objectContaining({
     method: 'GET', path: '/admin/v1/staff', auth: 'Bearer acc'
@@ -460,12 +460,14 @@ describe('hàng chờ và chi tiết', () => {
 
     fireEvent.click(nav().getByRole('button', { name: /Hệ thống/ }));
     await screen.findByRole('heading', { name: 'Tính năng & giới hạn', level: 2 });
+    expect(await screen.findByRole('tab', { name: 'AI' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('tab', { name: 'Bạn bè & chat' }));
     expect(await screen.findByRole('switch', { name: 'Trò chuyện' })).toBeTruthy();
-    expect(screen.queryByRole('region', { name: 'Cấu hình nhà cung cấp' })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Dịch vụ đã cấu hình' })).toBeNull();
 
     fireEvent.click(nav().getByRole('button', { name: 'Bảo trì & cập nhật' }));
     await screen.findByRole('heading', { name: 'Bảo trì & cập nhật', level: 2 });
-    expect(await screen.findByRole('region', { name: 'Cấu hình nhà cung cấp' })).toBeTruthy();
+    expect(await screen.findByRole('region', { name: 'Dịch vụ đã cấu hình' })).toBeTruthy();
 
     fireEvent.click(nav().getByRole('button', { name: /Lịch sử/ }));
     await screen.findByRole('heading', { name: 'Nhật ký quản trị', level: 2 });
@@ -505,6 +507,7 @@ describe('hết hạn phiên', () => {
 
   it('còn thay đổi chưa lưu ở SettingsPage: hỏi khi chuyển menu, đổi hash và đăng xuất; giữ chữ khi hết hạn phiên', async () => {
     const g = setup({}, '#he-thong/tinh-nang');
+    fireEvent.click(await screen.findByRole('tab', { name: 'Bạn bè & chat' }));
     const chatSwitch = (await screen.findByRole('switch', { name: 'Trò chuyện' })) as HTMLInputElement;
     fireEvent.click(chatSwitch);
     expect(chatSwitch.checked).toBe(false);
@@ -517,8 +520,10 @@ describe('hết hạn phiên', () => {
     expect(chatSwitch.checked).toBe(false);
 
     // Tự sửa hash / bấm Back -> hỏi -> Ở lại (URL quay lại trang đang sửa)
-    window.history.replaceState(null, '', '#tong-quan/viec-can-lam');
-    window.dispatchEvent(new HashChangeEvent('hashchange'));
+    act(() => {
+      window.history.replaceState(null, '', '#tong-quan/viec-can-lam');
+      window.dispatchEvent(new HashChangeEvent('hashchange'));
+    });
     expect(screen.getByRole('dialog', { name: 'Bỏ thay đổi chưa lưu?' })).toBeTruthy();
     expect(window.location.hash).toBe('#he-thong/tinh-nang');
     fireEvent.click(screen.getByRole('button', { name: 'Ở lại' }));

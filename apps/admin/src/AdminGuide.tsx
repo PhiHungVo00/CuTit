@@ -40,6 +40,7 @@ const copy = {
     progress: (i: number, n: number) => `Bước ${i}/${n}`,
     here: (name: string) => `Bạn đang ở: ${name}`,
     intro: 'Chỉ xem cách dùng ở đây, không thực hiện thao tác.',
+    navCurrent: 'Bạn đang mở mục này trên thanh điều hướng.',
     topics: {
       overview: 'Xem nhanh các việc đang chờ theo quyền của bạn. Bấm vào một thẻ để mở thẳng danh sách tương ứng.',
       metrics: 'Xem số liệu tổng hợp toàn ứng dụng như người dùng, lượt AI, bạn bè, cuộc gọi, góp ý, thông báo và trạng thái tính năng.',
@@ -75,6 +76,7 @@ const copy = {
     progress: (i: number, n: number) => `Step ${i} of ${n}`,
     here: (name: string) => `You are here: ${name}`,
     intro: 'This is a walkthrough; it does not perform actions.',
+    navCurrent: 'This is the section you are currently viewing in the navigation.',
     topics: {
       overview: 'Review pending tasks permitted for your role. Select any card to jump directly to its queue.',
       metrics: 'View app-wide aggregate metrics covering users, AI usage, friends, calls, feedback, push devices and feature flags.',
@@ -244,7 +246,10 @@ export function AdminGuide({ info, entries, current, currentLabel, menuOpen = fa
       { id: `control-${current}`, target: `.ops-swap ${contextualStep.selector}`, title: contextualStep[lang],
         text: lang === 'vi' ? contextualStep.textVi : contextualStep.textEn },
       ...entries.map(({ id, label, selector, topic }) => ({
-        id: `nav-${id}`, target: selector, title: label, text: textFor(topic),
+        id: `nav-${id}`,
+        target: selector,
+        title: label,
+        text: topic === current ? labels.navCurrent : textFor(topic),
       })),
     ].filter((step) => findAdminTarget(step.target) || canRevealTarget(step.target));
     if (steps.length) {
