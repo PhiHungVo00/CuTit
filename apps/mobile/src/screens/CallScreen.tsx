@@ -79,13 +79,14 @@ export function CallScreen({ target, onBack }: { target?: CallTarget; onBack?():
   } = useTrialCall(target);
 
   if (status === 'prepare') {
-    const displayName = peerName?.trim() || tc(video ? 'call.prepareVideo' : 'call.prepareVoice');
+    const trimmedPeerName = peerName?.trim();
     const prepareLabel = tc(video ? 'call.prepareVideo' : 'call.prepareVoice');
+    const displayName = trimmedPeerName || prepareLabel;
     const canSwitchToVideo = !video && Boolean(target?.conversationId);
     return (
       <CallStage
         title={displayName}
-        status={prepareLabel}
+        status={trimmedPeerName ? prepareLabel : undefined}
         statusTestID="call-status"
         pill
         avatar={displayName}

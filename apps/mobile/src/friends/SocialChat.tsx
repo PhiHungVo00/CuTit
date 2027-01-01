@@ -92,6 +92,7 @@ type ConversationOwner = { id: string; epoch: number; controller: AbortControlle
 const cutitSleep = require('../assets/cutit/cutit-ngu.webp');
 const cutitThink = require('../assets/cutit/cutit-suy-nghi.webp');
 const cutitSad = require('../assets/cutit/cutit-buon.webp');
+const maiArt = require('../assets/mai.webp');
 
 const conversationTitle = (conversation: Conversation, fallback: string) =>
   conversation.peer?.displayName ?? conversation.title ?? fallback;
@@ -222,7 +223,14 @@ export function InboxPage({ onBack, open }: SocialProps) {
                   <Pressable
                     key={item.id}
                     accessibilityRole="button"
-                    accessibilityLabel={`${name}${item.unread ? `, ${t('list.unread', { n: item.unread })}` : ''}`}
+                    accessibilityLabel={[
+                      name,
+                      item.kind === 'group' ? t('list.group') : undefined,
+                      item.kind === 'group' && item.memberCount !== undefined
+                        ? t('group.memberCount', { n: item.memberCount })
+                        : undefined,
+                      item.unread ? t('list.unread', { n: item.unread }) : undefined,
+                    ].filter(Boolean).join(', ')}
                     onPress={() => open(`/tin-nhan/${item.id}`)}
                     style={({ pressed }) => [
                       inboxStyles.row,
@@ -1542,7 +1550,7 @@ function ConversationSession({ cid, onBack, open, owner, ownerError, retryOwner 
 
         {empty ? (
           <View style={chatStyles.emptyWrap}>
-            <Image source={cutitSleep} style={chatStyles.emptyMascot} resizeMode="contain" accessible={false} />
+            <Image source={maiArt} style={chatStyles.emptyMascot} resizeMode="contain" accessible={false} />
             <DetailText title>{t('chat.empty')}</DetailText>
           </View>
         ) : null}

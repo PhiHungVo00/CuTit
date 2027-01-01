@@ -738,3 +738,10 @@ describe('mở tin nhắn với bạn mới kết', () => {
     expect(renderer!.root.findByType('DetailButton' as never).props.label).toBe('retry');
   });
 });
+
+test('empty conversation renders Mai illustration matching web', async () => {
+  mockListMessages.mockResolvedValueOnce({ messages: [], hasMore: false });
+  await mountRoute('empty-mai');
+  const images = renderer!.root.findAllByType('Image' as never);
+  expect(images.some(img => img.props.source === require('../src/assets/mai.webp'))).toBe(true);
+});
