@@ -10,7 +10,7 @@ permissions:
   contents: read
 
 env:
-  SOURCE_COMMIT: ec8776037430cea887fca774759f0d8382ddc9cb
+  SOURCE_COMMIT: ae21a6fd6c7fc76346108b62ec9bb6e6c2efcf98
   TAG: rn-thu-20270101
   APK_NAME: becutit-native-thu-20270101.apk
   OLD_TAG: rn-thu-20261231
