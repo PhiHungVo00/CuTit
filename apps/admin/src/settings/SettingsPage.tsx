@@ -244,6 +244,7 @@ export function SettingsPage({ client, section = 'all' }: { client: AdminClient;
   const showMaintenance = section === 'all' || section === 'maintenance';
   const { lang, t } = useI18n();
   const confirmTitleId = useId();
+  const tabStatusIdPrefix = useId();
   const [data, setData] = useState<AdminSettings | null>(null);
   const [features, setFeatures] = useState<FeatureDraft | null>(null);
   const [limits, setLimits] = useState<LimitDraft | null>(null);
@@ -754,7 +755,7 @@ export function SettingsPage({ client, section = 'all' }: { client: AdminClient;
     const targetTabs = isSearching ? FEATURE_TABS : FEATURE_TABS.filter((tab) => tab.id === activeTab);
     return targetTabs.map((tab) => {
       const groups = tab.groups.map((def) => splitGroup(def, data.ceilings, normalizedQuery, t));
-      const activeGroups = groups.filter((g) => g.activeParent || g.activeChildren.length > 0 || g.activeLimits.length > 0);
+      const activeGroups = groups.filter((g) => g.activeParent || g.activeChildren.length > 0 || g.activeLimits.length > 0 || (!isSearching && Boolean(g.def.noteKey)));
       const lockedFeatures = groups.flatMap((g) => g.lockedFeatures);
       const lockedLimits = groups.flatMap((g) => g.lockedLimits);
       return { tab, activeGroups, lockedFeatures, lockedLimits };
@@ -782,10 +783,12 @@ export function SettingsPage({ client, section = 'all' }: { client: AdminClient;
       <div key={def.id} className="settings-tree-group">
         {hasHeading ? <h4 className="settings-group-title">{t(def.titleKey!)}</h4> : null}
         {def.noteKey ? <p className="muted small settings-group-note">{t(def.noteKey)}</p> : null}
-        <ul className="settings-list">
-          {activeParent ? renderFeatureRow(activeParent, false) : null}
-          {!activeParent ? activeChildren.map((key) => renderFeatureRow(key, false)) : null}
-        </ul>
+        {(activeParent || activeChildren.length > 0) ? (
+          <ul className="settings-list">
+            {activeParent ? renderFeatureRow(activeParent, false) : null}
+            {!activeParent ? activeChildren.map((key) => renderFeatureRow(key, false)) : null}
+          </ul>
+        ) : null}
         {activeLimits.length > 0 ? (
           <ul className={activeParent ? 'settings-list settings-nested-limits' : 'settings-list'}>
             {activeLimits.map((key) => renderLimitRow(key))}
@@ -831,12 +834,14 @@ export function SettingsPage({ client, section = 'all' }: { client: AdminClient;
                     const selected = !isSearching && activeTab === tab.id;
                     const dirtyCount = tabChangeCounts[tab.id];
                     const errCount = tabErrorCounts[tab.id];
+                    const statusId = errCount > 0 || dirtyCount > 0 ? `${tabStatusIdPrefix}-${tab.id}` : undefined;
                     return (
                       <button
                         key={tab.id}
                         type="button"
                         role="tab"
                         aria-selected={selected}
+                        aria-describedby={statusId}
                         onClick={() => {
                           setActiveTab(tab.id);
                           setSearch('');
@@ -844,14 +849,24 @@ export function SettingsPage({ client, section = 'all' }: { client: AdminClient;
                       >
                         <span>{t(tab.labelKey)}</span>
                         {errCount > 0 ? (
-                          <span className="settings-tab-dot is-error" aria-label={t('settingsErrorSummary', { n: errCount })}>{errCount}</span>
+                          <span className="settings-tab-dot is-error" aria-hidden="true">{errCount}</span>
                         ) : dirtyCount > 0 ? (
-                          <span className="settings-tab-dot">{dirtyCount}</span>
+                          <span className="settings-tab-dot" aria-hidden="true">{dirtyCount}</span>
                         ) : null}
                       </button>
                     );
                   })}
                 </div>
+                {FEATURE_TABS.map((tab) => {
+                  const dirtyCount = tabChangeCounts[tab.id];
+                  const errCount = tabErrorCounts[tab.id];
+                  if (errCount === 0 && dirtyCount === 0) return null;
+                  return (
+                    <span key={tab.id} id={`${tabStatusIdPrefix}-${tab.id}`} className="sr-only">
+                      {errCount > 0 ? t('settingsErrorSummary', { n: errCount }) : t('settingsDirtySummary', { n: dirtyCount })}
+                    </span>
+                  );
+                })}
                 <div className="settings-search-box">
                   <label htmlFor="settings-search" className="sr-only">{t('settingsSearchLabel')}</label>
                   <input
@@ -862,7 +877,7 @@ export function SettingsPage({ client, section = 'all' }: { client: AdminClient;
                     aria-label={t('settingsSearchLabel')}
                     onChange={(e) => setSearch(e.target.value)}
                   />
-                  {search ? (
+                  {search && visibleTabs.length > 0 ? (
                     <button type="button" className="linklike settings-search-clear" onClick={() => setSearch('')}>
                       {t('settingsSearchClear')}
                     </button>
