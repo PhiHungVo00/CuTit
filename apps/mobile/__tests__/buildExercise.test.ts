@@ -563,4 +563,11 @@ describe('refKey, parseRefKey, helpers', () => {
     }
     expect(nextLessonAfter(allDone)).toBeUndefined();
   });
+
+  it('bỏ Nhập môn và unit đã thi vượt khi tìm bài tiếp theo', () => {
+    const [firstTopic, secondTopic] = getCourse().units.filter(unit => !unit.group);
+    expect(nextLessonAfter({}, {}, true)?.id).toBe(firstTopic.lessons[0].id);
+    expect(nextLessonAfter({}, { [firstTopic.id]: '2027-01-01' })?.id).toBe(secondTopic.lessons[0].id);
+    expect(nextLessonAfter({ [firstTopic.lessons[0].id]: true })?.id).toBe(firstTopic.lessons[1].id);
+  });
 });
