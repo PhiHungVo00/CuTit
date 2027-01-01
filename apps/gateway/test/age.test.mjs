@@ -44,10 +44,12 @@ test('PUT cũ trả đúng schema và giữ nguyên bản ghi cho cả ba giá t
 
 test('Đầu vào xấu: 1899, năm tương lai, chuỗi, thiếu, trường lạ → 400 và thân lỗi KHÔNG phản chiếu giá trị', async () => {
   const u = await fresh('Vân');
-  for (const body of [{ birthYear: 1899 }, { birthYear: Y + 1 }, { birthYear: '1985' }, { birthYear: 1985.5 }, {}, { birthYear: 1985, extra: 1 }, { birthYear: null }]) {
+  const futureYear = new Date().getUTCFullYear() + 1;
+  const reflected = new RegExp(`1899|1985|${futureYear}`);
+  for (const body of [{ birthYear: 1899 }, { birthYear: futureYear }, { birthYear: '1985' }, { birthYear: 1985.5 }, {}, { birthYear: 1985, extra: 1 }, { birthYear: null }]) {
     const r = await ctx.call(u, 'PUT', '/v1/me/age', body);
     assert.equal(r.statusCode, 400, JSON.stringify(body));
-    assert.doesNotMatch(r.body, /1899|1985|2027/);
+    assert.doesNotMatch(r.body, reflected);
   }
   assert.equal((await flag(u)).a, null, 'không đổi cờ');
   assert.equal((await ctx.app.inject({ method: 'PUT', url: '/v1/me/age', payload: { birthYear: 1990 } })).statusCode, 401);
