@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { GatewayRequestError } from '@vietlearning/api-client';
-import { AppState, PermissionsAndroid, Platform } from 'react-native';
+import { AppState, PermissionsAndroid, Platform, type AppStateStatus } from 'react-native';
 import { createRealtime, createSocialRest } from '@vietlearning/api-client/social';
 import type { CallJoinInfo, CallParticipant, WsServerFrame } from '@vietlearning/contracts/api';
 import type { MediaStream as NativeStream } from 'react-native-webrtc';
@@ -109,6 +109,7 @@ function describeError(error: unknown): string {
 }
 
 const CAM_OFF_MANY_THRESHOLD = 5;
+const PERMISSION_RESUME_GRACE_MS = 1_000;
 
 function isPermissionDeniedError(err: unknown): boolean {
   if (!(err instanceof Error)) return false;
@@ -135,6 +136,29 @@ function createTrialCall(publish: (view: CallView) => void, target?: CallTarget)
   let onlineTimer: ReturnType<typeof setTimeout> | undefined;
   let active: Attempt | null = null;
   let started = false;
+  let requestingPermission = 0;
+  let pendingBackground = false;
+  let backgroundTimer: ReturnType<typeof setTimeout> | undefined;
+
+  function clearBackgroundCheck() {
+    pendingBackground = false;
+    clearTimeout(backgroundTimer);
+    backgroundTimer = undefined;
+  }
+
+  function scheduleBackgroundCheck() {
+    if (closed || !active) {
+      clearBackgroundCheck();
+      return;
+    }
+    clearTimeout(backgroundTimer);
+    backgroundTimer = setTimeout(() => {
+      backgroundTimer = undefined;
+      const shouldHangUp = pendingBackground && AppState.currentState === 'background';
+      pendingBackground = false;
+      if (!closed && shouldHangUp) finish('ended', socialCallMessages.t('call.endedHangup'));
+    }, PERMISSION_RESUME_GRACE_MS);
+  }
 
   function update(next: Partial<CallView>) {
     if (closed) return;
@@ -156,6 +180,7 @@ function createTrialCall(publish: (view: CallView) => void, target?: CallTarget)
     const call = active;
     if (!call) return;
     active = null;
+    clearBackgroundCheck();
     clearTimeout(call.connectTimer);
     clearInterval(call.statsTimer);
     try {
@@ -363,7 +388,13 @@ function createTrialCall(publish: (view: CallView) => void, target?: CallTarget)
     if (Platform.OS === 'android') {
       const permissions = [PermissionsAndroid.PERMISSIONS.RECORD_AUDIO];
       const requested = call.video ? [...permissions, PermissionsAndroid.PERMISSIONS.CAMERA] : permissions;
-      const result = await PermissionsAndroid.requestMultiple(requested);
+      requestingPermission += 1;
+      const result = await PermissionsAndroid.requestMultiple(requested).finally(() => {
+        requestingPermission -= 1;
+        if (requestingPermission === 0 && pendingBackground && isCurrent(call)) {
+          scheduleBackgroundCheck();
+        }
+      });
       if (result[PermissionsAndroid.PERMISSIONS.RECORD_AUDIO] !== PermissionsAndroid.RESULTS.GRANTED) {
         throw new Error('mic-permission-denied');
       }
@@ -394,6 +425,7 @@ function createTrialCall(publish: (view: CallView) => void, target?: CallTarget)
     if (isPermissionDeniedError(error)) {
       if (active !== call) return;
       active = null;
+      clearBackgroundCheck();
       update({
         status: 'denied',
         detail: socialCallMessages.t('call.deniedBody'),
@@ -627,9 +659,22 @@ function createTrialCall(publish: (view: CallView) => void, target?: CallTarget)
       update({ speaker: next });
       void setSpeakerphone(next);
     },
+    onAppState(state: AppStateStatus) {
+      if (state === 'active') {
+        clearBackgroundCheck();
+        return;
+      }
+      if (state !== 'background' || !active) return;
+      if (requestingPermission > 0) {
+        pendingBackground = true;
+        return;
+      }
+      finish('ended', socialCallMessages.t('call.endedHangup'));
+    },
     close() {
       closed = true;
       loading?.abort();
+      clearBackgroundCheck();
       finish('ended', '', true, true);
       closeSocket();
     },
@@ -656,7 +701,7 @@ export function useTrialCall(target?: CallTarget): CallView & {
     controller.current = trial;
     void trial.refresh();
     const off = session.onUserChange(() => { trial.hangUp(); void trial.refresh(); });
-    const app = AppState.addEventListener('change', state => { if (state === 'background') trial.hangUp(); });
+    const app = AppState.addEventListener('change', state => { trial.onAppState(state); });
     return () => {
       controller.current = null;
       app.remove();

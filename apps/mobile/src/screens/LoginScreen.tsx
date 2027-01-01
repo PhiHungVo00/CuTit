@@ -83,6 +83,11 @@ function suggestPassword() {
   return Array.from(bytes, byte => alphabet[byte % alphabet.length]).join('');
 }
 
+const readBlockedReason = (): 'merged_elsewhere' | 'signed_out' | null => {
+  const r = session.blockedReason?.();
+  return r === 'merged_elsewhere' || r === 'signed_out' ? r : null;
+};
+
 export function LoginScreen({ initialTab = 'login', open, onBack, onDone }: {
   initialTab?: Tab;
   /** Đăng nhập xong thì rời màn như web; bỏ trống (mục Debug QA) thì ở lại xem phiên. */
@@ -130,10 +135,7 @@ export function LoginScreen({ initialTab = 'login', open, onBack, onDone }: {
   const [registrationClosed, setRegistrationClosed] = useState(false);
   const [registrationClosedFromSubmit, setRegistrationClosedFromSubmit] = useState(false);
   const [blockedReason, setBlockedReason] = useState<'merged_elsewhere' | 'signed_out' | null>(
-    () => {
-      const r = session.blockedReason?.();
-      return r === 'merged_elsewhere' || r === 'signed_out' ? r : null;
-    },
+    readBlockedReason,
   );
   const googleEnabled = isGoogleSignInAvailable();
   const usernameInput = useRef<ComponentRef<typeof TextInput>>(null);
@@ -143,9 +145,22 @@ export function LoginScreen({ initialTab = 'login', open, onBack, onDone }: {
 
   useEffect(() => {
     let active = true;
+    const probeToken = async () => {
+      if (!session.getToken) return;
+      try {
+        await session.getToken();
+      } catch {
+        // Thiếu mạng hoặc phiên vừa hết hạn: đọc lại blockedReason ngay bên dưới.
+      }
+      if (active) setBlockedReason(readBlockedReason());
+    };
     currentUser()
       .then(info => {
-        if (active) setUser(info);
+        if (!active) return;
+        setUser(info);
+        const r = readBlockedReason();
+        setBlockedReason(r);
+        if (info && !r) void probeToken();
       })
       .catch(err => {
         if (active) setError(authErrorMessage(err));
@@ -155,8 +170,9 @@ export function LoginScreen({ initialTab = 'login', open, onBack, onDone }: {
       });
     const off = session.onUserChange?.(() => {
       if (!active) return;
-      const r = session.blockedReason?.();
-      setBlockedReason(r === 'merged_elsewhere' || r === 'signed_out' ? r : null);
+      const r = readBlockedReason();
+      setBlockedReason(r);
+      if (r) setNotice(undefined);
     });
     return () => {
       active = false;
@@ -176,7 +192,7 @@ export function LoginScreen({ initialTab = 'login', open, onBack, onDone }: {
   }, []);
 
   const isRegister = tab === 'register';
-  const signedIn = user?.kind === 'account';
+  const signedIn = user?.kind === 'account' && blockedReason === null;
   const isBusy = busyAction !== null;
   const name = UsernameSchema.safeParse(username);
   const problem = isRegister
@@ -257,6 +273,7 @@ export function LoginScreen({ initialTab = 'login', open, onBack, onDone }: {
 
   const showSession = async (message: string) => {
     setUser(await currentUser());
+    setBlockedReason(readBlockedReason());
     setNotice(message);
     scroll.current?.scrollTo({ y: 0, animated: false });
   };
@@ -558,7 +575,7 @@ export function LoginScreen({ initialTab = 'login', open, onBack, onDone }: {
         <>
           <AuthHero
             title={labels[tab]}
-            intro={t('authGuestHint')}
+            intro={!blockedReason && user?.kind !== 'account' ? t('authGuestHint') : t('authIntro')}
           />
           <AuthCard>
             {blockedReason ? (
