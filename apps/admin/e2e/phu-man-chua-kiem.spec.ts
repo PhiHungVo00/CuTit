@@ -6,6 +6,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
 import { ADMIN_PORT, GATEWAY_PORT, LEARNER_ORIGIN } from '../playwright.config';
+import { openNav } from './helpers';
 
 /**
  * e2e thật cho các màn quản trị chưa có ca riêng: Việc nền, Thông báo hàng loạt, Tiếng đọc,
@@ -131,11 +132,9 @@ async function signIn(page: Page, username: string): Promise<void> {
   if (await skip.isVisible().catch(() => false)) await skip.click();
 }
 
-const nav = (page: Page, name: string) => page.getByRole('navigation').getByRole('button', { name, exact: true });
-
-async function openView(page: Page, name: string): Promise<void> {
-  await nav(page, name).click();
-  await expect(page.getByRole('heading', { level: 1, name, exact: true })).toBeVisible();
+async function openView(page: Page, section: string, tab: string, sub?: string): Promise<void> {
+  await openNav(page, section, tab, sub);
+  await expect(page.getByRole('heading', { level: 1, name: tab, exact: true })).toBeVisible();
 }
 
 /** Chờ job xem trước nhập liệu kết thúc rồi mới kiểm nội dung (Worker và trình duyệt có nhịp riêng). */
@@ -182,11 +181,11 @@ test('Việc nền: nhập liệu xem trước tạo việc, lọc theo loại v
   await page.setViewportSize({ width: 1120, height: 780 });
 
   // Tạo một việc nền thật: xem trước tệp nhập JSON.
-  await nav(page, 'Nhập/xuất học liệu').click();
+  await openNav(page, 'Bài học', 'Soạn', 'Nhập & xuất');
   await page.getByLabel('Tệp nội dung').setInputFiles(join(ROOT, 'apps/gateway/test/fixtures/import/words.json'));
   await requestImportPreview(page);
 
-  await openView(page, 'Việc nền');
+  await openView(page, 'Hệ thống', 'Lịch sử', 'Việc nền');
   await expect(page.getByRole('heading', { level: 2, name: 'Danh sách việc nền' })).toBeVisible();
   const importRow = page.getByRole('row').filter({ hasText: 'Nhập liệu' });
   await expect(importRow).toHaveCount(1);
@@ -214,7 +213,7 @@ test('Việc nền: nhập liệu xem trước tạo việc, lọc theo loại v
 
 test('Thông báo hàng loạt: soạn nháp, sửa, xem trước, công tắc gửi bị khóa khi chưa có nhà cung cấp push, hủy chiến dịch', async ({ page }) => {
   await signIn(page, BROADCAST_OWNER);
-  await openView(page, 'Thông báo hàng loạt');
+  await openView(page, 'Người học', 'Thông báo');
   await expect(page.getByRole('heading', { level: 2, name: 'Số liệu gộp' })).toBeVisible();
   await expect(page.getByText('Chưa có thông báo hàng loạt nào.')).toBeVisible();
   // Gateway thử không cấu hình nhà cung cấp push.
@@ -259,7 +258,7 @@ test('Thông báo hàng loạt: soạn nháp, sửa, xem trước, công tắc g
   await expect(edited.getByRole('button', { name: 'Xem trước' })).toHaveCount(0);
 
   // Mọi thao tác được ghi vào nhật ký quản trị.
-  await openView(page, 'Nhật ký quản trị');
+  await openView(page, 'Hệ thống', 'Lịch sử', 'Nhật ký');
   await expect(page.getByRole('heading', { level: 3, name: 'Tạo nháp thông báo hàng loạt' }).first()).toBeVisible();
   await expect(page.getByRole('heading', { level: 3, name: 'Hủy thông báo hàng loạt' }).first()).toBeVisible();
 });
@@ -267,7 +266,8 @@ test('Thông báo hàng loạt: soạn nháp, sửa, xem trước, công tắc g
 test('Tiếng đọc: bảng độ phủ theo miền, đổi chương, chuyển sang hàng chờ nghe duyệt', async ({ page }) => {
   await signIn(page, AUDIO_OWNER);
   await page.setViewportSize({ width: 1120, height: 780 });
-  await openView(page, 'Tiếng đọc');
+  await openNav(page, 'Bài học', 'Soạn', 'Tiếng còn thiếu');
+  await expect(page.getByRole('heading', { level: 1, name: 'Soạn', exact: true })).toBeVisible();
 
   await expect(page.getByRole('heading', { level: 2, name: 'Độ phủ' })).toBeVisible();
   const unit = page.locator('.audio-overview-unit select');
@@ -291,13 +291,13 @@ test('Tiếng đọc: bảng độ phủ theo miền, đổi chương, chuyển 
     await expect(table).toBeVisible();
   }
 
-  const queueTab = page.getByRole('button', { name: 'Chờ nghe duyệt', exact: true });
-  await queueTab.click();
-  await expect(queueTab).toHaveAttribute('aria-pressed', 'true');
+  await openNav(page, 'Bài học', 'Duyệt', 'Tiếng đọc chờ nghe');
+  await expect(page.getByRole('heading', { level: 1, name: 'Duyệt', exact: true })).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'Chế độ xem trong trang' }).getByRole('button', { name: 'Tiếng đọc chờ nghe', exact: true })).toHaveAttribute('aria-current', 'page');
   await expect(page.getByRole('heading', { level: 2, name: 'Chờ nghe duyệt' })).toBeVisible();
   await expect(page.getByText('Không có bản ghi chờ duyệt.').or(page.locator('.audio-row').first())).toBeVisible();
 
-  await page.getByRole('button', { name: 'Độ phủ', exact: true }).click();
+  await openNav(page, 'Bài học', 'Soạn', 'Tiếng còn thiếu');
   await expect(page.getByRole('heading', { level: 2, name: 'Độ phủ' })).toBeVisible();
   await expect(table).toBeVisible();
 });
@@ -305,7 +305,7 @@ test('Tiếng đọc: bảng độ phủ theo miền, đổi chương, chuyển 
 test('Số liệu: số liệu vận hành, sức khỏe dịch vụ, thống kê theo tính năng và làm mới', async ({ page }) => {
   await signIn(page, METRICS_OWNER);
   await page.setViewportSize({ width: 1120, height: 780 });
-  await openView(page, 'Số liệu');
+  await openView(page, 'Tổng quan', 'Số liệu');
 
   await expect(page.getByRole('heading', { level: 2, name: 'Số liệu vận hành' })).toBeVisible();
   await expect(page.getByText(/^Cập nhật lúc /)).toBeVisible();
@@ -345,14 +345,23 @@ test('Số liệu: số liệu vận hành, sức khỏe dịch vụ, thống k�
 test('Bật/tắt và giới hạn: xem trạng thái nhà cung cấp, đặt thông báo bảo trì có xác nhận rồi xóa', async ({ page }) => {
   await signIn(page, SETTINGS_OWNER);
   await page.setViewportSize({ width: 1120, height: 900 });
-  await openView(page, 'Bật/tắt và giới hạn');
+  await openView(page, 'Hệ thống', 'Tính năng & giới hạn');
 
-  await expect(page.getByRole('heading', { level: 2, name: 'Bật/tắt và giới hạn' })).toBeVisible();
-  await expect(page.getByRole('heading', { level: 3, name: 'Bật/tắt tính năng' })).toBeVisible();
-  await expect(page.getByRole('heading', { level: 3, name: 'Hạn mức sử dụng' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 2, name: 'Tính năng & giới hạn' })).toBeVisible();
+  const tablist = page.getByRole('tablist', { name: 'Nhóm tính năng' });
+  for (const label of ['AI', 'Bạn bè & chat', 'Gọi', 'Tài khoản, thư & thông báo']) {
+    await expect(tablist.getByRole('tab', { name: label })).toBeVisible();
+  }
+  await expect(page.getByRole('searchbox', { name: 'Tìm tính năng hoặc hạn mức' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Lưu thay đổi', exact: true })).toBeDisabled();
+
+  await openView(page, 'Hệ thống', 'Bảo trì & cập nhật');
+  await expect(page.getByRole('heading', { level: 2, name: 'Bảo trì & cập nhật' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Dịch vụ đã cấu hình' })).toBeVisible();
   await expect(page.getByRole('heading', { level: 3, name: 'Ép cập nhật ứng dụng' })).toBeVisible();
-  const save = page.getByRole('button', { name: 'Lưu thay đổi', exact: true });
-  await expect(save).toBeDisabled();
+  const saveIdle = page.getByRole('button', { name: 'Lưu thay đổi', exact: true });
+  const saveOne = page.getByRole('button', { name: 'Lưu 1 thay đổi', exact: true });
+  await expect(saveIdle).toBeDisabled();
 
   const maintenance = page.getByRole('region', { name: 'Thông báo bảo trì' });
   await maintenance.getByLabel('Nội dung tiếng Việt').fill('Bảo trì thử nghiệm.');
@@ -360,19 +369,19 @@ test('Bật/tắt và giới hạn: xem trạng thái nhà cung cấp, đặt th
   await maintenance.getByLabel('Bắt đầu').fill('2035-01-01T10:00');
   await maintenance.getByLabel('Kết thúc').fill('2035-01-01T11:00');
   await maintenance.getByRole('switch', { name: 'Bật thông báo bảo trì' }).check();
-  await expect(save).toBeEnabled();
+  await expect(saveOne).toBeEnabled();
 
-  await save.click();
+  await saveOne.click();
   const dialog = page.getByRole('dialog', { name: 'Xác nhận thay đổi?' });
   await expect(dialog.getByText('Thông báo bảo trì', { exact: true })).toBeVisible();
   await dialog.getByRole('button', { name: 'Hủy', exact: true }).click();
   await expect(dialog).toHaveCount(0);
-  await expect(save).toBeEnabled();
+  await expect(saveOne).toBeEnabled();
 
-  await save.click();
+  await saveOne.click();
   await dialog.getByRole('button', { name: 'Xác nhận lưu', exact: true }).click();
   await expect(page.getByText('Đã lưu thay đổi.')).toBeVisible();
-  await expect(save).toBeDisabled();
+  await expect(saveIdle).toBeDisabled();
 
   // Tải lại từ Gateway: giá trị đã được lưu thật.
   await page.getByRole('button', { name: 'Làm mới', exact: true }).click();
@@ -381,22 +390,22 @@ test('Bật/tắt và giới hạn: xem trạng thái nhà cung cấp, đặt th
 
   // Dọn lại để không để lại thông báo bảo trì.
   await maintenance.getByRole('button', { name: 'Xóa thông báo bảo trì' }).click();
-  await expect(save).toBeEnabled();
-  await save.click();
+  await expect(saveOne).toBeEnabled();
+  await saveOne.click();
   await dialog.getByRole('button', { name: 'Xác nhận lưu', exact: true }).click();
   await expect(page.getByText('Đã lưu thay đổi.')).toBeVisible();
   await page.getByRole('button', { name: 'Làm mới', exact: true }).click();
   await expect(maintenance.getByLabel('Nội dung tiếng Việt')).toHaveValue('');
   await expect(maintenance.getByRole('switch', { name: 'Bật thông báo bảo trì' })).not.toBeChecked();
 
-  await openView(page, 'Nhật ký quản trị');
+  await openView(page, 'Hệ thống', 'Lịch sử', 'Nhật ký');
   await expect(page.getByRole('heading', { level: 3, name: 'Cập nhật bật/tắt và giới hạn' }).first()).toBeVisible();
 });
 
 test('Nhân viên: danh sách vai trò và TOTP, mở phần quản lý, mở form thêm rồi hủy', async ({ page }) => {
   await signIn(page, STAFF_OWNER);
   await page.setViewportSize({ width: 1120, height: 900 });
-  await openView(page, 'Nhân viên');
+  await openView(page, 'Hệ thống', 'Nhân viên');
 
   const self = page.locator('li.staff-member').filter({ hasText: STAFF_OWNER });
   await expect(self).toContainText('Bạn');

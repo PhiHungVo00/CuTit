@@ -28,6 +28,7 @@ import {
   DeleteMeResultSchema,
   IdentityListResponseSchema,
   PasswordRecoveryOptionsResponseSchema,
+  RegistrationOptionsResponseSchema,
   formatRecoveryCode,
   type AuthProvider,
   type AuthRegisterResponse,
@@ -69,6 +70,36 @@ export async function fetchEmailResetAvailable(signal?: AbortSignal): Promise<bo
     return !controller.signal.aborted && parsed.success && parsed.data.emailResetAvailable;
   } catch {
     return false;
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener('abort', abort);
+  }
+}
+
+/**
+ * Trạng thái mở/đóng đăng ký tài khoản mật khẩu mới. Không cần phiên: không tạo khách, không gửi token/cookie.
+ * Mặc định đang mở (`true`) khi Gateway cũ (404), mạng lỗi hoặc phản hồi lệch contract; Gateway vẫn chặn ở POST /v1/auth/register.
+ */
+export async function fetchPasswordRegistrationOpen(signal?: AbortSignal): Promise<boolean> {
+  if (signal?.aborted) return true;
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  signal?.addEventListener('abort', abort, { once: true });
+  const timer = setTimeout(abort, 4000);
+  try {
+    const res = await fetch(`${gatewayBaseUrl()}/v1/auth/registration-options`, {
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+      cache: 'no-store',
+      credentials: 'omit',
+      redirect: 'error',
+      signal: controller.signal
+    });
+    if (!res.ok || controller.signal.aborted) return true;
+    const parsed = RegistrationOptionsResponseSchema.safeParse(await res.json());
+    return controller.signal.aborted || !parsed.success ? true : parsed.data.passwordRegistrationOpen;
+  } catch {
+    return true;
   } finally {
     clearTimeout(timer);
     signal?.removeEventListener('abort', abort);

@@ -433,7 +433,7 @@ export function createAdminClient(baseUrl: string, opts: AdminClientOptions = {}
     removeUserAvatar: (id, reason) => authed(`/admin/v1/users/${encodeURIComponent(id)}/avatar/remove`, 'POST', { reason }, AdminUserDetailSchema),
     resetUserName: (id, reason) => authed(`/admin/v1/users/${encodeURIComponent(id)}/name/reset`, 'POST', { reason }, AdminUserDetailSchema),
     resetUserHandle: (id) => authed(`/admin/v1/users/${encodeURIComponent(id)}/handle/reset`, 'POST', undefined, AdminUserDetailSchema),
-    audit: (q = {}) => authed(`/admin/v1/audit${qs({ action: q.action, from: q.from, to: q.to, cursor: q.cursor, limit: q.limit })}`, 'GET', undefined, AuditListResponseSchema),
+    audit: (q = {}) => authed(`/admin/v1/audit${qs({ action: q.action, actor: q.actor, from: q.from, to: q.to, cursor: q.cursor, limit: q.limit })}`, 'GET', undefined, AuditListResponseSchema),
     contentJobs: (q = {}) => authed(`/admin/v1/jobs${qs({ kind: q.kind, status: q.status, cursor: q.cursor, limit: q.limit })}`, 'GET', undefined, AdminContentJobsResponseSchema),
     retryContentJob: (jobId, file) => {
       const body = new FormData();

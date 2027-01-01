@@ -184,16 +184,17 @@ function ReviewQueue({ api, mayReview }: { api: AudioApi; mayReview: boolean }) 
   </>;
 }
 
-export function AudioPage({ api, mayReview }: { api: AudioApi; mayReview: boolean }) {
+export function AudioPage({ api, mayReview, mode }: { api: AudioApi; mayReview: boolean; mode?: 'coverage' | 'queue' }) {
   const { lang } = useI18n();
-  const [view, setView] = useState<'coverage' | 'queue'>('coverage');
+  const [view, setView] = useState<'coverage' | 'queue'>(mode ?? 'coverage');
+  const active = mode ?? view;
   const copy = labels[lang];
   return <section className="card audio-overview" aria-labelledby="audio-overview-heading">
-    <div className="row gap audio-overview-actions">
-      <Button type="button" variant="secondary" aria-pressed={view === 'coverage'} onClick={() => setView('coverage')}>{copy.coverage}</Button>
-      <Button type="button" variant="secondary" aria-pressed={view === 'queue'} onClick={() => setView('queue')}>{copy.queue}</Button>
-    </div>
-    <h2 id="audio-overview-heading">{copy[view]}</h2>
-    {view === 'coverage' ? <Coverage api={api} /> : <ReviewQueue api={api} mayReview={mayReview} />}
+    {!mode && <div className="row gap audio-overview-actions">
+      <Button type="button" variant="secondary" aria-pressed={active === 'coverage'} onClick={() => setView('coverage')}>{copy.coverage}</Button>
+      <Button type="button" variant="secondary" aria-pressed={active === 'queue'} onClick={() => setView('queue')}>{copy.queue}</Button>
+    </div>}
+    <h2 id="audio-overview-heading" className={mode ? 'sr-only' : undefined}>{copy[active]}</h2>
+    {active === 'coverage' ? <Coverage api={api} /> : <ReviewQueue api={api} mayReview={mayReview} />}
   </section>;
 }

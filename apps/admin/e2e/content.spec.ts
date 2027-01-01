@@ -5,6 +5,7 @@ import { expect, test, type Page, type Locator } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import type { ContentEntry, ReleaseHistory, ReleasePreview } from '@vietlearning/contracts/api';
 import { ADMIN_PORT, GATEWAY_PORT } from '../playwright.config';
+import { ensureMenuOpen, navButtonName, navMenu, openNav } from './helpers';
 
 const at = '2026-12-12T00:00:00.000Z';
 function hashEntry(id: string, rev: number, status: string, doc: object): string {
@@ -172,7 +173,7 @@ async function mockContent(page: Page, releases?: { preview: ReleasePreview; his
 test('kho nội dung: từ thẻ đến chi tiết và về đúng thẻ trên màn hẹp; không đổi tiêu điểm desktop', async ({ page }) => {
   const { calls: writes } = await mockContent(page);
   await page.goto(`http://localhost:${ADMIN_PORT}/`);
-  await page.getByRole('button', { name: 'Kho nội dung', exact: true }).click();
+  await openNav(page, 'Bài học', 'Soạn', 'Kho học liệu');
   const item = page.getByRole('button', { name: /cà tím.*w801/ });
   const detail = page.getByRole('region', { name: 'Chi tiết nội dung' });
   const back = page.getByRole('button', { name: 'Về danh sách nội dung' });
@@ -214,8 +215,7 @@ test('kho nội dung: giữ tìm kiếm và bộ lọc khi trở về, có đíc
   await mockContent(page);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`http://localhost:${ADMIN_PORT}/`);
-  await page.getByRole('button', { name: 'Menu', exact: true }).click();
-  await page.getByRole('button', { name: 'Kho nội dung', exact: true }).click();
+  await openNav(page, 'Bài học', 'Soạn', 'Kho học liệu');
   const kind = page.getByRole('combobox', { name: 'Loại nội dung', exact: true });
   const search = page.getByLabel('Tìm nội dung');
   const item = page.getByRole('button', { name: /cà tím.*w801/ });
@@ -262,7 +262,7 @@ test('chuyển mục và xem trước: các nút không trượt khi xuất hi�
   for (const reduce of [false, true]) {
     await page.emulateMedia({ reducedMotion: reduce ? 'reduce' : 'no-preference' });
     await page.goto(`http://localhost:${ADMIN_PORT}/`);
-    await page.getByRole('button', { name: 'Chủ đề & bài học', exact: true }).click();
+    await openNav(page, 'Bài học', 'Soạn', 'Lộ trình');
     const unit = page.getByRole('button', { name: /Đi chợ cùng Cu Tít.*u801/ });
     await expect(unit).toBeVisible();
     await checkFrame(unit, reduce);
@@ -290,8 +290,8 @@ test('soạn từ, xếp unit và bài, xem trước nội dung nháp', async ({
   await page.setViewportSize({ width: 1120, height: 780 });
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto(`http://localhost:${ADMIN_PORT}/`);
-  await page.getByRole('button', { name: 'Kho nội dung', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Phát hành nội dung', exact: true })).toHaveCount(0);
+  await openNav(page, 'Bài học', 'Soạn', 'Kho học liệu');
+  await expect(navMenu(page).getByRole('button', { name: /^Phát hành/ })).toHaveCount(0);
   await page.getByRole('combobox', { name: 'Loại nội dung', exact: true }).selectOption('word');
   await page.getByLabel('Tìm nội dung').fill('ca tim');
   await page.getByRole('button', { name: /cà tím.*w801/ }).click();
@@ -303,7 +303,7 @@ test('soạn từ, xếp unit và bài, xem trước nội dung nháp', async ({
   await expect(page.getByRole('status').filter({ hasText: 'Đã lưu bản chỉnh sửa.' })).toBeVisible();
   expect(calls[0]).toMatchObject({ id: 'w801', body: { baseRev: 2, baseHash: expect.stringMatching(/^[a-f0-9]{64}$/), doc: { vi: 'cà tím Nhật' } } });
 
-  await page.getByRole('button', { name: 'Chủ đề & bài học', exact: true }).click();
+  await openNav(page, 'Bài học', 'Soạn', 'Lộ trình');
   await page.getByRole('button', { name: /Đi chợ cùng Cu Tít.*u801/ }).click();
   await expect(page.getByRole('button', { name: 'Xem trước', exact: true })).toBeEnabled();
   await screenshot('02-unit-va-bai.png');
@@ -345,7 +345,7 @@ test('thêm tranh: chọn từ thư viện Fluent và tải ảnh lên', async (
   await page.setViewportSize({ width: 1120, height: 1000 });
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto(`http://localhost:${ADMIN_PORT}/`);
-  await page.getByRole('button', { name: 'Kho nội dung', exact: true }).click();
+  await openNav(page, 'Bài học', 'Soạn', 'Kho học liệu');
   await page.getByLabel('Soạn mục mới').selectOption('media');
   await expect(page.getByRole('heading', { name: 'Thêm tranh mới' })).toBeVisible();
   await page.getByRole('searchbox', { name: 'Tìm tranh Fluent' }).fill('cow');
@@ -407,7 +407,7 @@ test('trang phát hành: kiểm trợ năng, quay lại và mở mục có lỗi
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await mockContent(page, releases);
   await page.goto(`http://localhost:${ADMIN_PORT}/`);
-  const openRelease = () => page.getByRole('button', { name: 'Phát hành nội dung', exact: true }).click();
+  const openRelease = () => openNav(page, 'Bài học', 'Phát hành');
   await openRelease();
   await expect(page.getByRole('button', { name: 'Phát hành ngay' })).toBeEnabled();
   await expect(page.getByText('Đang dùng', { exact: true })).toBeVisible();
@@ -432,7 +432,7 @@ test('trang phát hành: kiểm trợ năng, quay lại và mở mục có lỗi
 
   const preview: ReleasePreview = releases.preview;
   preview.errors.push({ from: 'w801', to: 'm99', reason: 'broken_ref', itemId: 'w801', label: 'cà tím' });
-  await page.getByRole('button', { name: 'Kho nội dung', exact: true }).click();
+  await openNav(page, 'Bài học', 'Soạn', 'Kho học liệu');
   await openRelease();
   await expect(page.getByRole('heading', { name: 'Cần sửa trước khi phát hành' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Phát hành ngay' })).toBeDisabled();
@@ -468,7 +468,7 @@ test('âm thanh: trạng thái rỗng, nghe bản chờ duyệt rồi duyệt v�
   await page.emulateMedia({ reducedMotion: 'reduce' });
   const { audioPreviews } = await mockContent(page, releases);
   await page.goto(`http://localhost:${ADMIN_PORT}/`);
-  await page.getByRole('button', { name: 'Kho nội dung', exact: true }).click();
+  await openNav(page, 'Bài học', 'Soạn', 'Kho học liệu');
   await page.getByRole('combobox', { name: 'Loại nội dung', exact: true }).selectOption('word');
   await page.getByLabel('Tìm nội dung').fill('bi do');
   await page.getByRole('button', { name: /bí đỏ.*w803/ }).click();
@@ -485,7 +485,7 @@ test('âm thanh: trạng thái rỗng, nghe bản chờ duyệt rồi duyệt v�
   await screenshot('02-ban-ghi-cho-duyet.png');
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
 
-  await page.getByRole('button', { name: 'Duyệt', exact: true }).click();
+  await page.locator('fieldset.audio-panel').getByRole('button', { name: 'Duyệt', exact: true }).click();
   await expect(page.getByText('Đã lưu.')).toBeVisible();
   await expect(page.locator('audio')).toHaveCount(2);
 
@@ -555,7 +555,7 @@ test('nhập bằng AI: dán văn bản, xem đề xuất và báo khi máy ch�
     return route.fallback();
   });
   await page.goto(`http://localhost:${ADMIN_PORT}/`);
-  await page.getByRole('button', { name: 'Nhập/xuất học liệu', exact: true }).click();
+  await openNav(page, 'Bài học', 'Soạn', 'Nhập & xuất');
   await expect(page.getByText('Chưa có nội dung xem trước')).toBeVisible();
   await page.getByLabel('Hoặc dán văn bản').fill('Bài 3: Chào hỏi. Xin chào! Tôi tên là Lan.');
   await capture('01-dan-van-ban.png');
@@ -582,27 +582,25 @@ test('menu chủ app: chữ nằm trong từng nút, đủ vùng chạm và Tab 
   const buttons = page.locator('#ops-nav button');
   await expect(buttons.first()).toBeVisible();
   const count = await buttons.count();
-  const eventsOn = process.env.VITE_PRIVATE_EVENTS_ENABLED === 'true';
-  expect(count).toBe(eventsOn ? 16 : 15);
-  const groupLabels = page.locator('#ops-nav .ops-nav-group-label');
-  const menuToggle = page.getByRole('button', { name: 'Menu', exact: true });
-  const ensureMenuOpen = async () => {
-    if (await menuToggle.isVisible() && (await menuToggle.getAttribute('aria-expanded')) === 'false') {
-      await menuToggle.click();
-    }
-  };
-  for (const lang of ['vi', 'en']) {
+  // Mặc định mở Tổng quan: 5 mục cấp 1 + 2 thẻ con (Việc cần làm, Số liệu)
+  expect(count).toBe(7);
+  const sectionLabels = page.locator('#ops-nav .ops-nav-sec-btn .ops-nav-text');
+  const tabLabels = page.locator('#ops-nav .ops-nav-tab-btn .ops-nav-text');
+  for (const lang of ['vi', 'en'] as const) {
     if (lang === 'en') {
-      await ensureMenuOpen();
+      await ensureMenuOpen(page);
       await page.getByRole('button', { name: 'English', exact: true }).click();
     }
-    await expect(buttons.first()).toHaveAccessibleName(lang === 'vi' ? 'Kho nội dung' : 'Content library');
-    await expect(groupLabels).toHaveText(lang === 'vi'
-      ? ['Nội dung học', ...(eventsOn ? ['Sự kiện'] : []), 'Vận hành']
-      : ['Learning content', ...(eventsOn ? ['Events'] : []), 'Operations']);
+    await expect(buttons.first()).toHaveAccessibleName(lang === 'vi' ? 'Tổng quan' : 'Overview');
+    await expect(sectionLabels).toHaveText(lang === 'vi'
+      ? ['Tổng quan', 'Bài học', 'Cần xử lý', 'Người học', 'Hệ thống']
+      : ['Overview', 'Lessons', 'Inbox', 'Learners', 'System']);
+    await expect(tabLabels).toHaveText(lang === 'vi'
+      ? ['Việc cần làm', 'Số liệu']
+      : ['To do', 'Metrics']);
     for (const width of [320, 390, 520, 521, 1280]) {
       await page.setViewportSize({ width, height: 800 });
-      await ensureMenuOpen();
+      await ensureMenuOpen(page);
       const bad = await buttons.evaluateAll(async (nodes) => {
         await document.fonts.ready;
         return nodes.filter((button) => {
@@ -620,7 +618,7 @@ test('menu chủ app: chữ nằm trong từng nút, đủ vùng chạm và Tab 
         await page.keyboard.press('Tab');
         await expect(buttons.nth(index)).toBeFocused();
       }
-      await expect(page.locator('[data-admin-guide="nav-queue"]')).toHaveAttribute('aria-current', 'page');
+      await expect(page.locator('[data-admin-guide="nav-tab-tong-quan-viec-can-lam"]')).toHaveAttribute('aria-current', 'page');
     }
   }
 });
@@ -638,9 +636,11 @@ test('Chờ duyệt vào Kho nội dung với bộ lọc thật, không ghi, kh�
   await page.goto(`http://localhost:${ADMIN_PORT}/`);
   const menuToggle = page.getByRole('button', { name: 'Menu', exact: true });
   await menuToggle.click();
-  const nav = page.getByRole('navigation');
-  await expect(nav.getByRole('button', { name: 'Góp ý bài học' })).toHaveAttribute('aria-current', 'page');
-  const shortcut = nav.getByRole('button', { name: 'Chờ duyệt', exact: true });
+  const nav = navMenu(page);
+  await expect(nav.getByRole('button', { name: 'Việc cần làm', exact: true })).toHaveAttribute('aria-current', 'page');
+  await nav.getByRole('button', { name: navButtonName('Bài học') }).click();
+  await menuToggle.click();
+  const shortcut = nav.getByRole('button', { name: navButtonName('Duyệt') });
   const status = page.getByRole('combobox', { name: 'Trạng thái', exact: true });
   const getsReview = () => page.waitForRequest((request) => {
     const url = new URL(request.url());
@@ -660,7 +660,7 @@ test('Chờ duyệt vào Kho nội dung với bộ lọc thật, không ghi, kh�
   await draft.fill('cà tím đang soạn');
   await page.getByRole('searchbox', { name: 'Tìm nội dung' }).fill('không trùng');
   await menuToggle.click();
-  await expect(nav.getByRole('button', { name: 'Kho nội dung', exact: true })).toHaveAttribute('aria-current', 'page');
+  await expect(shortcut).toHaveAttribute('aria-current', 'page');
   await Promise.all([getsReview(), shortcut.click()]);
   await expect(status).toBeFocused();
   await expect(status).toHaveValue('in_review');

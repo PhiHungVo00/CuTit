@@ -104,7 +104,9 @@ export const AuthErrorCode = {
   /** 429: khóa tạm theo (IP, tên) / trần IP */
   rateLimited: 'rate_limited',
   /** 409: vé gộp sai / hết hạn / đã dùng / không thuộc khách này (POST /v1/me/merge) — đăng nhập lại để lấy vé mới */
-  mergeTicketInvalid: 'merge_ticket_invalid'
+  mergeTicketInvalid: 'merge_ticket_invalid',
+  /** 503: chủ app đã tạm đóng đăng ký tài khoản mật khẩu mới (đăng nhập cũ, khách, mã khôi phục vẫn chạy) */
+  registrationClosed: 'registration_closed'
 } as const;
 export type AuthErrorCodeValue = (typeof AuthErrorCode)[keyof typeof AuthErrorCode];
 
@@ -208,6 +210,10 @@ export const EmailVerifyRequestSchema = z.object({ email: EmailSchema, code: Otp
 
 /** GET /v1/auth/recovery-options — chỉ năng lực cấu hình chung, không phải kết quả gửi thư hay thông tin tài khoản. */
 export const PasswordRecoveryOptionsResponseSchema = z.object({ emailResetAvailable: z.boolean() }).strict();
+
+/** GET /v1/auth/registration-options — trạng thái mở/đóng đăng ký tài khoản mật khẩu mới (mặc định mở). Không cần phiên, không lộ tài khoản. */
+export const RegistrationOptionsResponseSchema = z.object({ passwordRegistrationOpen: z.boolean() });
+export type RegistrationOptionsResponse = z.infer<typeof RegistrationOptionsResponseSchema>;
 
 // POST /v1/auth/password/forgot (luôn 202, không lộ)
 export const PasswordForgotRequestSchema = z.object({ usernameOrEmail: z.string().trim().min(1).max(254) });

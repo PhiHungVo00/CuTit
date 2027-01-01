@@ -2,6 +2,7 @@ import { errCode } from '../services/monitoring/errorReporter.js';
 import type { FastifyInstance, FastifyPluginAsync, FastifyRequest } from 'fastify';
 import { and, eq, isNull } from 'drizzle-orm';
 import {
+  AuthErrorCode,
   AuthPasswordLoginRequestSchema,
   AuthRegisterRequestSchema,
   AuthRegisterResponseSchema,
@@ -10,7 +11,8 @@ import {
   PasswordForgotRequestSchema,
   PasswordRecoveryOptionsResponseSchema,
   PasswordResetWithBackupRequestSchema,
-  PasswordResetWithEmailRequestSchema
+  PasswordResetWithEmailRequestSchema,
+  RegistrationOptionsResponseSchema
 } from '@vietlearning/contracts/api';
 import type { RouteDeps } from '../app.js';
 import { schema, type Db } from '../db/client.js';
@@ -153,8 +155,19 @@ export const passwordAuthRoutes: FastifyPluginAsync<RouteDeps> = async (server, 
     return respond(PasswordRecoveryOptionsResponseSchema, { emailResetAvailable: deps.mail.available() });
   });
 
+  // Công khai, cùng giới hạn IP của /v1/auth. Chỉ báo chủ app có đang tạm đóng đăng ký tài khoản mật khẩu mới hay không.
+  server.get('/registration-options', async (_req, reply) => {
+    reply.header('cache-control', 'no-store');
+    const paused = await deps.settings.paused('passwordRegistration');
+    return respond(RegistrationOptionsResponseSchema, { passwordRegistrationOpen: !paused });
+  });
+
   // ---------- POST /v1/auth/register ----------
   server.post('/register', async (req, reply) => {
+    // Kiểm trước bearer/body/tìm tên để không lộ tên đã tồn tại và không tốn argon2 khi đang đóng đăng ký
+    if (await deps.settings.paused('passwordRegistration')) {
+      return reply.status(503).send({ error: AuthErrorCode.registrationClosed });
+    }
     const session = await bearerSession(req);
     if (session === 'invalid') return reply.status(401).send({ error: 'invalid_token' });
     const bearer = session?.userId;

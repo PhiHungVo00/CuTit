@@ -69,13 +69,12 @@ export function ChatReportPage({ client, roles }: { client: AdminClient; roles: 
   return (
     <div className="split">
       <section aria-labelledby="chatq-h" className="ops-panel list">
-        <header className="ops-panel-title">
-          <div>
-            <p className="eyebrow">{t('panelChatEyebrow')}</p>
-            <h2 id="chatq-h">{t('chatQueueTitle')}</h2>
-          </div>
-          {pending !== null ? <span className="ops-count" role="status">{t('chatPending', { n: pending })}</span> : null}
-        </header>
+        <h2 id="chatq-h" className="sr-only">{t('chatQueueTitle')}</h2>
+        {pending !== null ? (
+          <header className="ops-panel-actions">
+            <span className="ops-count" role="status">{t('chatPending', { n: pending })}</span>
+          </header>
+        ) : null}
         <label>
           {t('statusLabel')}
           <select value={status} onChange={(e) => setStatus(e.target.value as Status | '')}>

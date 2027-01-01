@@ -5,7 +5,7 @@ import { render } from '@testing-library/react';
 import type { AuthDeps } from './deps';
 
 /** Bản giả của phiên + engine cho test màn tài khoản (không mạng) */
-export function makeDeps(over: { google?: boolean; mail?: boolean; emailResetAvailable?: (signal: AbortSignal) => Promise<boolean>; progress?: boolean; kind?: 'guest' | 'account' | null; blocked?: 'signed_out' | 'merged_elsewhere' | null; providers?: string[] } = {}) {
+export function makeDeps(over: { google?: boolean; mail?: boolean; emailResetAvailable?: (signal: AbortSignal) => Promise<boolean>; passwordRegistrationOpen?: (signal: AbortSignal) => Promise<boolean>; progress?: boolean; kind?: 'guest' | 'account' | null; blocked?: 'signed_out' | 'merged_elsewhere' | null; providers?: string[] } = {}) {
   const calls: string[] = [];
   const signedIn = (extra = {}) => ({ status: 'signed_in', isGuest: false, providers: ['password'], accessToken: 'a'.repeat(12), refreshToken: 'r'.repeat(24), expiresIn: 900, userId: '00000000-0000-4000-8000-000000000001', ...extra });
   const kind = over.kind === undefined ? 'guest' : over.kind;
@@ -62,6 +62,7 @@ export function makeDeps(over: { google?: boolean; mail?: boolean; emailResetAva
     stop: () => undefined
   };
   const emailResetAvailable = vi.fn(over.emailResetAvailable ?? (async (_signal: AbortSignal) => over.mail ?? false));
+  const passwordRegistrationOpen = vi.fn(over.passwordRegistrationOpen ?? (async (_signal: AbortSignal) => true));
   const deps = {
     session: async () => session,
     engine: async () => engine,
@@ -69,9 +70,10 @@ export function makeDeps(over: { google?: boolean; mail?: boolean; emailResetAva
     beginGoogleSignIn: vi.fn(() => vi.fn()),
     mailReset: () => over.mail ?? false,
     emailResetAvailable,
+    passwordRegistrationOpen,
     hasLocalProgress: () => over.progress ?? false
   } as unknown as AuthDeps;
-  return { deps, session, engine, calls, status, statusListeners, emailResetAvailable };
+  return { deps, session, engine, calls, status, statusListeners, emailResetAvailable, passwordRegistrationOpen };
 }
 
 function Where() {

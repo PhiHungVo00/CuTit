@@ -18,7 +18,7 @@ const vi = {
   challengeExpired: 'Vòng đã hết hạn',
   eventRegistrations: 'Lượt đăng ký sự kiện',
   eventCompleted: 'Lượt hoàn tất sự kiện',
-  turnTitle: 'TURN tháng {month} (UTC)',
+  turnTitle: 'Chuyển tiếp cuộc gọi tháng {month} (UTC)',
   relaySeconds: 'Số giây chuyển tiếp',
   turnBudget: 'Lưu lượng ước tính / ngân sách',
   storage: 'Dung lượng kho đã dùng / trần',
@@ -33,6 +33,7 @@ const vi = {
   warnings: 'Cảnh báo hạn mức',
   warningValue: '{used}% đã dùng (mốc {threshold}%)',
   health: 'Sức khỏe dịch vụ',
+  appServer: 'Máy chủ ứng dụng',
   database: 'Cơ sở dữ liệu',
   healthy: 'Hoạt động',
   db_unavailable: 'Cơ sở dữ liệu không phản hồi',
@@ -84,7 +85,7 @@ const vi = {
   vision: 'Nhận diện hình ảnh hôm nay',
   live: 'Cuộc gọi AI hôm nay',
   mail: 'Email gửi hôm nay',
-  turn: 'Ngân sách TURN tháng này'
+  turn: 'Hạn mức chuyển tiếp cuộc gọi tháng này'
 };
 
 const en: typeof vi = {
@@ -104,7 +105,7 @@ const en: typeof vi = {
   challengeExpired: 'Expired rounds',
   eventRegistrations: 'Event registrations',
   eventCompleted: 'Event completions',
-  turnTitle: 'TURN in {month} (UTC)',
+  turnTitle: 'Call relay in {month} (UTC)',
   relaySeconds: 'Relay seconds',
   turnBudget: 'Estimated traffic / budget',
   storage: 'Storage used / limit',
@@ -119,6 +120,7 @@ const en: typeof vi = {
   warnings: 'Quota warnings',
   warningValue: '{used}% used ({threshold}% threshold)',
   health: 'Service health',
+  appServer: 'App server',
   database: 'Database',
   healthy: 'Operational',
   db_unavailable: 'Database is not responding',
@@ -170,7 +172,7 @@ const en: typeof vi = {
   vision: 'Image recognition today',
   live: 'AI calls today',
   mail: 'Outgoing email today',
-  turn: 'Monthly TURN budget'
+  turn: 'Monthly call relay budget'
 };
 
 export function statsText(lang: Lang, key: keyof typeof vi, vars: Record<string, string | number> = {}) {

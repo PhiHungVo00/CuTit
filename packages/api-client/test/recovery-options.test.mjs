@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { configureGateway } from '../dist/config.js';
-import { fetchEmailResetAvailable } from '../dist/session.js';
+import { fetchEmailResetAvailable, fetchPasswordRegistrationOpen } from '../dist/session.js';
 
 const url = 'https://gateway.test/v1/auth/recovery-options';
+const regUrl = 'https://gateway.test/v1/auth/registration-options';
 const json = (data, status = 200) => new Response(JSON.stringify(data), { status });
 
 test.beforeEach(() => {
@@ -64,4 +65,47 @@ test('quá hạn 4 giây: hủy GET và giữ mã dự phòng', async (t) => {
   const pending = fetchEmailResetAvailable();
   t.mock.timers.tick(4000);
   assert.equal(await pending, false);
+});
+
+test('fetchPasswordRegistrationOpen: đọc đúng trạng thái, không token/cookie/cache', async (t) => {
+  const answers = [{ passwordRegistrationOpen: false }, { passwordRegistrationOpen: true }];
+  t.mock.method(globalThis, 'fetch', async (endpoint, init) => {
+    assert.equal(endpoint, regUrl);
+    assert.equal(init.method, 'GET');
+    assert.equal(init.credentials, 'omit');
+    assert.equal(init.cache, 'no-store');
+    assert.equal(init.redirect, 'error');
+    assert.deepEqual(init.headers, { Accept: 'application/json' });
+    return json(answers.shift());
+  });
+  assert.equal(await fetchPasswordRegistrationOpen(), false);
+  assert.equal(await fetchPasswordRegistrationOpen(), true);
+});
+
+test('fetchPasswordRegistrationOpen: Gateway cũ/lỗi/mất mạng/hủy => mặc định đang mở (true)', async (t) => {
+  const cases = [
+    () => json({ error: 'not_found' }, 404),
+    () => json({ error: 'rate_limited' }, 429),
+    () => json({ error: 'unavailable' }, 503),
+    () => json({}),
+    () => json({ passwordRegistrationOpen: 'false' }),
+    () => new Response('not json'),
+    () => { throw new Error('offline'); }
+  ];
+  t.mock.method(globalThis, 'fetch', async () => cases.shift()());
+  for (let i = cases.length; i > 0; i--) assert.equal(await fetchPasswordRegistrationOpen(), true);
+});
+
+test('fetchPasswordRegistrationOpen: hủy hoặc quá hạn 4 giây => mặc định mở (true)', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  t.mock.method(globalThis, 'fetch', pendingFetch);
+  const controller = new AbortController();
+  const aborted = fetchPasswordRegistrationOpen(controller.signal);
+  controller.abort();
+  assert.equal(await aborted, true);
+  assert.equal(await fetchPasswordRegistrationOpen(controller.signal), true);
+
+  const timedOut = fetchPasswordRegistrationOpen();
+  t.mock.timers.tick(4000);
+  assert.equal(await timedOut, true);
 });

@@ -1,5 +1,5 @@
 import { useId, useState, type ReactNode, type Ref } from 'react';
-import { PASSWORD_MIN } from '@vietlearning/contracts/api';
+import { AuthErrorCode, PASSWORD_MIN } from '@vietlearning/contracts/api';
 import { useT } from './i18n';
 
 type T = ReturnType<typeof useT>;
@@ -224,5 +224,6 @@ export function authError(err: unknown, t: T, ctx: Ctx = 'auth'): string | null 
   if (code === 'otp_invalid' || code === 'otp_expired') return t('errOtp');
   if (code === 'otp_locked') return t('errOtpLocked');
   if (code === 'provider_unavailable') return t('errProviderUnavailable');
+  if (code === AuthErrorCode.registrationClosed) return t('errRegistrationClosed');
   return t(ctx === 'google' ? 'errGoogleFailed' : 'errGeneric');
 }

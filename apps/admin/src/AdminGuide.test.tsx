@@ -16,12 +16,22 @@ const info: AdminSessionInfo = {
 };
 
 it.each([
-  { lang: 'vi', trigger: 'Hướng dẫn quản trị', audio: 'Tiếng đọc', coverage: 'Tiếng còn thiếu', units: 'Ngừng dùng bài', sentence: 'Hiện ở màn Ghép câu' },
-  { lang: 'en', trigger: 'Admin guide', audio: 'Speech audio', coverage: 'Missing audio', units: 'Deactivate lesson', sentence: 'Show in Sentence Builder' },
-] as const)('hướng dẫn riêng cho Tiếng đọc và các thao tác soạn bài ($lang)', ({ lang, trigger, audio, coverage, units, sentence }) => {
+  { lang: 'vi', trigger: 'Hướng dẫn quản trị', missing: 'Tiếng còn thiếu', units: 'Ngừng dùng bài', sentence: 'Hiện ở màn Ghép câu', overview: 'Bấm vào một thẻ' },
+  { lang: 'en', trigger: 'Admin guide', missing: 'Missing audio', units: 'Deactivate lesson', sentence: 'Show in Sentence Builder', overview: 'Select any card' },
+] as const)('hướng dẫn riêng theo menu mới cho Tiếng còn thiếu và các thao tác soạn bài ($lang)', ({ lang, trigger, missing, units, sentence, overview }) => {
   render(<I18nProvider initial={lang}>
-    <AdminGuide info={info} current="audio" entries={[{ id: 'audio', label: audio }, { id: 'units', label: 'Units' }, { id: 'content', label: 'Content' }]} />
+    <AdminGuide
+      info={info}
+      current="overview"
+      compact
+      entries={[
+        { id: 'overview', label: 'Overview', selector: '[data-admin-guide="nav-sec-tong-quan"]', topic: 'overview' },
+        { id: 'missing', label: missing, selector: '[data-admin-guide="nav-tab-bai-hoc-soan"]', topic: 'audio-coverage' },
+        { id: 'units', label: 'Units', selector: '[data-admin-guide="nav-sec-bai-hoc"]', topic: 'units' },
+        { id: 'content', label: 'Content', selector: '[data-admin-guide="nav-tab-bai-hoc-duyet"]', topic: 'content' },
+      ]}
+    />
   </I18nProvider>);
   fireEvent.click(screen.getByRole('button', { name: trigger }));
-  for (const text of [coverage, units, sentence]) expect(screen.getByText(new RegExp(text))).toBeTruthy();
+  for (const text of [overview, missing, units, sentence]) expect(screen.getByText(new RegExp(text))).toBeTruthy();
 });

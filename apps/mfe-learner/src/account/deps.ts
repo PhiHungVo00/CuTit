@@ -16,6 +16,8 @@ export interface AuthDeps {
   mailReset(): boolean;
   /** Tín hiệu cấu hình khôi phục qua email từ Gateway, không đăng nhập / gửi thư. */
   emailResetAvailable(signal: AbortSignal): Promise<boolean>;
+  /** Trạng thái mở/đóng đăng ký tài khoản mật khẩu mới từ Gateway (Gateway cũ/lỗi => true). */
+  passwordRegistrationOpen?(signal: AbortSignal): Promise<boolean>;
   /** Máy này có tiến độ học chưa đồng bộ vào tài khoản nào (để hỏi gộp/thay khi đăng nhập) */
   hasLocalProgress(): boolean;
 }
@@ -34,5 +36,6 @@ export const defaultDeps: AuthDeps = {
   beginGoogleSignIn,
   mailReset: () => (import.meta as unknown as { env?: Record<string, string | undefined> }).env?.VITE_MAIL_RESET === '1',
   emailResetAvailable: (signal) => import('@vietlearning/api-client/session').then((m) => m.fetchEmailResetAvailable(signal)),
+  passwordRegistrationOpen: (signal) => import('@vietlearning/api-client/session').then((m) => m.fetchPasswordRegistrationOpen(signal)),
   hasLocalProgress: localProgressExists
 };

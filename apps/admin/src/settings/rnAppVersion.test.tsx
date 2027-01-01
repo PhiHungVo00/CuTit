@@ -36,7 +36,7 @@ function renderSettings(settings: AdminSettings, updateSettings = vi.fn(async ()
   render(
     <I18nProvider initial="vi">
       <Toggle />
-      <SettingsPage client={client} />
+      <SettingsPage client={client} section="maintenance" />
     </I18nProvider>
   );
   return { updateSettings };
@@ -48,11 +48,11 @@ describe('SettingsPage — kênh App React Native (rn)', () => {
 
     const rnGroup = await screen.findByRole('group', { name: 'App React Native' });
     expect(within(rnGroup).getByText(/chưa được cấu hình trong tệp phát hành/i)).toBeTruthy();
-    expect((within(rnGroup).getByLabelText('Build tối thiểu (App React Native)') as HTMLInputElement).disabled).toBe(true);
+    expect((within(rnGroup).getByLabelText('Bản tối thiểu (App React Native)') as HTMLInputElement).disabled).toBe(true);
     expect((within(rnGroup).getByLabelText('Ghi chú tiếng Việt (App React Native)') as HTMLTextAreaElement).disabled).toBe(true);
     expect((within(rnGroup).getByLabelText('Ghi chú tiếng Anh (App React Native)') as HTMLTextAreaElement).disabled).toBe(true);
     // Kênh apk vẫn hoạt động bình thường
-    expect((screen.getByLabelText('Build tối thiểu (APK)') as HTMLInputElement).disabled).toBe(false);
+    expect((screen.getByLabelText('Bản tối thiểu (APK)') as HTMLInputElement).disabled).toBe(false);
   });
 
   it('có overrides.rn cũ khi tệp tạm bỏ rn: không lỗi và cho xóa ghi đè về trống', async () => {
@@ -64,7 +64,7 @@ describe('SettingsPage — kênh App React Native (rn)', () => {
     const { updateSettings } = renderSettings(stale);
 
     const rnGroup = await screen.findByRole('group', { name: 'App React Native' });
-    const minInput = within(rnGroup).getByLabelText('Build tối thiểu (App React Native)') as HTMLInputElement;
+    const minInput = within(rnGroup).getByLabelText('Bản tối thiểu (App React Native)') as HTMLInputElement;
     expect(minInput.disabled).toBe(false);
     expect(minInput.value).toBe('1001500');
 
@@ -75,7 +75,7 @@ describe('SettingsPage — kênh App React Native (rn)', () => {
     // Xóa cả minBuild lẫn ghi chú cũ -> gửi null
     fireEvent.change(minInput, { target: { value: '' } });
     fireEvent.click(within(rnGroup).getByRole('button', { name: 'Dùng ghi chú mặc định' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Lưu thay đổi' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu 2 thay đổi' }));
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Xác nhận lưu' }));
 
     await waitFor(() => expect(updateSettings).toHaveBeenCalledWith({
@@ -91,7 +91,7 @@ describe('SettingsPage — kênh App React Native (rn)', () => {
     const { updateSettings } = renderSettings(makeSettings({ file: channels, effective: channels, overrides: {} }));
 
     const rnGroup = await screen.findByRole('group', { name: 'App React Native' });
-    const minInput = within(rnGroup).getByLabelText('Build tối thiểu (App React Native)');
+    const minInput = within(rnGroup).getByLabelText('Bản tối thiểu (App React Native)');
     const saveBtn = screen.getByRole('button', { name: 'Lưu thay đổi' }) as HTMLButtonElement;
 
     fireEvent.change(minInput, { target: { value: '1000999' } });

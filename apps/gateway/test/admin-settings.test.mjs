@@ -14,7 +14,7 @@ import { applyAppVersionOverrides, createAppVersionStore } from '../dist/service
 import { buildAllowed } from '../dist/services/realtime/auth.js';
 import { createBlobStore } from '../dist/services/blob/index.js';
 import { runNextImport } from '../dist/jobs/contentJobs.js';
-import { bearer, createAdmin, enrollFully, makeAdminApp, registerUser } from './admin-helpers.mjs';
+import { bearer, createAdmin, enrollFully, makeAdminApp, PW, registerUser } from './admin-helpers.mjs';
 
 const imageBase64 = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(200, 1)]).toString('base64');
 const liveBody = { persona: 'be_cu_tit', dialect: 'north', level: 1, explanationLanguage: 'vi', video: false };
@@ -732,4 +732,76 @@ test('runtime cache expires, keeps its last good read on DB failure, and caps st
   assert.equal(buildAllowed(effectiveStore, 4, 'play', nowMs), true);
   assert.equal(applyAppVersionOverrides(file, { web: { minBuild: 1 } }).web.minBuild, 2);
   assert.equal(applyAppVersionOverrides(file, { web: { minBuild: 99 } }).web.minBuild, 10);
+});
+
+test('passwordRegistration toggle: đóng đăng ký mật khẩu mới, giữ đăng nhập cũ/khách/mã khôi phục', async () => {
+  const ctx = await makeAdminApp({ RATE_LIMIT_PER_MINUTE: '1000', ADMIN_API_RATE_LIMIT_PER_MINUTE: '1000' });
+  try {
+    await createAdmin(ctx, 'chu.app');
+    await createAdmin(ctx, 'nv.support', 'support');
+    const { accessToken: owner } = await enrollFully(ctx, 'chu.app');
+    const { accessToken: support } = await enrollFully(ctx, 'nv.support');
+
+    const req = (method, url, token, payload) =>
+      ctx.app.inject({ method, url, payload, headers: token ? bearer(token) : {} });
+
+    // Mặc định đang mở
+    const openRes = await req('GET', '/v1/auth/registration-options');
+    assert.equal(openRes.statusCode, 200);
+    assert.equal(openRes.headers['cache-control'], 'no-store');
+    assert.deepEqual(openRes.json(), { passwordRegistrationOpen: true });
+
+    // Tạo sẵn tài khoản cũ và khách trước khi đóng
+    await registerUser(ctx, 'cu.nguoi');
+    const guestRes = await req('POST', '/v1/auth/guest', '', {});
+    assert.equal(guestRes.statusCode, 200, guestRes.body);
+    const guest = guestRes.json();
+
+    // Phân quyền & kiểm tra giá trị
+    assert.equal((await req('PUT', '/admin/v1/settings', support, { passwordRegistration: false })).statusCode, 403);
+    assert.equal((await req('PUT', '/admin/v1/settings', owner, { passwordRegistration: true })).statusCode, 400);
+
+    // Chủ app tạm đóng đăng ký mật khẩu mới
+    const closed = await req('PUT', '/admin/v1/settings', owner, { passwordRegistration: false });
+    assert.equal(closed.statusCode, 200, closed.body);
+    assert.equal(closed.json().effective.passwordRegistration, false);
+
+    // Có ghi nhật ký quản trị
+    const audit = (await req('GET', '/admin/v1/audit?action=settings.update', owner)).json().items;
+    assert.ok(audit.some((r) => r.meta?.passwordRegistration === false && r.actorUsername === 'chu.app'));
+
+    // App đọc được trạng thái đang đóng; không bật cờ aiPaused
+    const statusRes = await req('GET', '/v1/auth/registration-options');
+    assert.equal(statusRes.statusCode, 200);
+    assert.deepEqual(statusRes.json(), { passwordRegistrationOpen: false });
+    assert.equal((await req('GET', '/v1/app/version?channel=web&build=1')).json().aiPaused, false);
+
+    // Chặn đăng ký mới (không lộ username_taken) và chặn nâng cấp khách sang mật khẩu
+    const regNew = await req('POST', '/v1/auth/register', '', { username: 'nguoi.moi', password: PW });
+    assert.equal(regNew.statusCode, 503);
+    assert.equal(regNew.json().error, 'registration_closed');
+
+    const regDup = await req('POST', '/v1/auth/register', '', { username: 'cu.nguoi', password: PW });
+    assert.equal(regDup.statusCode, 503);
+    assert.equal(regDup.json().error, 'registration_closed');
+
+    const regUpgrade = await req('POST', '/v1/auth/register', guest.accessToken, { username: 'nang.cap', password: PW });
+    assert.equal(regUpgrade.statusCode, 503);
+    assert.equal(regUpgrade.json().error, 'registration_closed');
+
+    // Đăng nhập tài khoản cũ, tạo khách mới, dùng mã khôi phục vẫn chạy bình thường
+    const loginRes = await req('POST', '/v1/auth/login', '', { username: 'cu.nguoi', password: PW });
+    assert.equal(loginRes.statusCode, 200, loginRes.body);
+    assert.equal((await req('POST', '/v1/auth/guest', '', {})).statusCode, 200);
+    assert.equal((await req('POST', '/v1/auth/recover', '', { recoveryCode: guest.recoveryCode })).statusCode, 200);
+
+    // Mở lại đăng ký
+    const reopened = await req('PUT', '/admin/v1/settings', owner, { passwordRegistration: null });
+    assert.equal(reopened.statusCode, 200, reopened.body);
+    assert.equal(reopened.json().effective.passwordRegistration, true);
+    assert.deepEqual((await req('GET', '/v1/auth/registration-options')).json(), { passwordRegistrationOpen: true });
+    assert.equal((await req('POST', '/v1/auth/register', '', { username: 'nguoi.moi', password: PW })).statusCode, 200);
+  } finally {
+    await ctx.close();
+  }
 });

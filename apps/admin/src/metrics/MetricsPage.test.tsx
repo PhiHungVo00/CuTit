@@ -110,6 +110,7 @@ describe('MetricsPage', () => {
   it('mọi công tắc đều có tên đọc được, không lộ khóa kỹ thuật', async () => {
     renderPage(vi.fn().mockResolvedValue(sample({ features: AdminFeatureKeySchema.options.map((key) => ({ key, on: true })) })));
     await screen.findByText('Video trong cuộc gọi Cu Tít');
+    expect(screen.getByText('Cho đăng ký tài khoản mật khẩu mới')).toBeTruthy();
     for (const key of AdminFeatureKeySchema.options) expect(screen.queryByText(key)).toBeNull();
   });
 
@@ -134,8 +135,8 @@ describe('MetricsPage', () => {
 
     const ai = within(screen.getByRole('region', { name: 'Lượt AI theo năng lực' }));
     expect(ai.getByText('Hội thoại AI (token)')).toBeTruthy();
-    expect(ai.getByText('Nhận diện giọng nói (STT)')).toBeTruthy();
-    expect(ai.getByText('Đọc văn bản (TTS)')).toBeTruthy();
+    expect(ai.getByText('Nhận diện giọng nói')).toBeTruthy();
+    expect(ai.getByText('Đọc văn bản')).toBeTruthy();
     expect(ai.getByText('Nhận diện hình ảnh')).toBeTruthy();
     expect(ai.getByText('Cuộc gọi AI (giây)')).toBeTruthy();
     expect(ai.getByText('Email đã gửi')).toBeTruthy();

@@ -13,10 +13,12 @@ import {
 } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import {
+  AuthErrorCode,
   PASSWORD_MIN,
   UsernameSchema,
   passwordProblem,
 } from '@vietlearning/contracts/api';
+import { fetchPasswordRegistrationOpen } from '@vietlearning/api-client/session';
 import { AuthHero } from '../auth-ui/AuthHero';
 import {
   AuthButton,
@@ -107,6 +109,7 @@ export function LoginScreen({ initialTab = 'login', open, onBack, onDone }: {
       case 'rate_limited': return t('errRateLimited');
       case 'account_locked': return t('errLocked');
       case 'account_pending_deletion': return t('errPendingDeletion');
+      case AuthErrorCode.registrationClosed: return t('errRegistrationClosed');
       default: return t('errGeneric');
     }
   };
@@ -129,6 +132,8 @@ export function LoginScreen({ initialTab = 'login', open, onBack, onDone }: {
   const [error, setError] = useState<string>();
   const [googleError, setGoogleError] = useState<string>();
   const [notice, setNotice] = useState<string>();
+  const [registrationClosed, setRegistrationClosed] = useState(false);
+  const [registrationClosedFromSubmit, setRegistrationClosedFromSubmit] = useState(false);
   const [blockedReason, setBlockedReason] = useState<'merged_elsewhere' | 'signed_out' | null>(
     readBlockedReason,
   );
@@ -175,6 +180,17 @@ export function LoginScreen({ initialTab = 'login', open, onBack, onDone }: {
     };
   }, []);
 
+  useEffect(() => {
+    const abort = new AbortController();
+    // Gateway cũ/lỗi mạng trả true; POST /v1/auth/register vẫn tự chặn nếu chủ app đã đóng đăng ký.
+    void fetchPasswordRegistrationOpen(abort.signal)
+      .then(open => {
+        if (!abort.signal.aborted && open === false) setRegistrationClosed(true);
+      })
+      .catch(() => undefined);
+    return () => abort.abort();
+  }, []);
+
   const isRegister = tab === 'register';
   const signedIn = user?.kind === 'account' && blockedReason === null;
   const isBusy = busyAction !== null;
@@ -195,6 +211,7 @@ export function LoginScreen({ initialTab = 'login', open, onBack, onDone }: {
     setUsernameError(undefined);
     setPasswordError(undefined);
     setError(undefined);
+    setRegistrationClosedFromSubmit(false);
     setSuggested(false);
   };
 
@@ -238,6 +255,9 @@ export function LoginScreen({ initialTab = 'login', open, onBack, onDone }: {
             : t('errWeakPassword'),
         );
         passwordInput.current?.focus();
+      } else if (action === 'register' && code === AuthErrorCode.registrationClosed) {
+        setRegistrationClosed(true);
+        setRegistrationClosedFromSubmit(true);
       } else {
         setError(
           action === 'login' || action === 'register' || localLogin
@@ -342,7 +362,7 @@ export function LoginScreen({ initialTab = 'login', open, onBack, onDone }: {
   };
 
   const submit = () => {
-    if (running.current) return;
+    if (running.current || (isRegister && registrationClosed)) return;
     setError(undefined);
     setUsernameError(name.success ? undefined : t('errUsernameBad'));
     const invalidPassword = problem
@@ -604,6 +624,11 @@ export function LoginScreen({ initialTab = 'login', open, onBack, onDone }: {
                 onPress={() => selectTab('register')}
               />
             </View>
+            {isRegister && registrationClosed ? (
+              <AuthMessage error={registrationClosedFromSubmit}>
+                {t('errRegistrationClosed')}
+              </AuthMessage>
+            ) : null}
             <AuthField
               inputRef={usernameInput}
               testID="login-username"
@@ -680,7 +705,7 @@ export function LoginScreen({ initialTab = 'login', open, onBack, onDone }: {
               primary
               testID={isRegister ? 'login-register' : 'login-submit'}
               label={isBusy ? t('working') : labels[tab]}
-              disabled={isBusy}
+              disabled={isBusy || (isRegister && registrationClosed)}
               onPress={submit}
             />
             {isRegister ? (

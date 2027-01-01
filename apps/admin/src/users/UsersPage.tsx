@@ -107,12 +107,7 @@ export function UsersPage({ client, roles }: { client: AdminClient; roles: reado
   return (
     <div className="split">
       <section aria-labelledby="users-h" className="ops-panel list">
-        <header className="ops-panel-title">
-          <div>
-            <p className="eyebrow">{t('panelUsersEyebrow')}</p>
-            <h2 id="users-h">{t('usersTitle')}</h2>
-          </div>
-        </header>
+        <h2 id="users-h" className="sr-only">{t('usersTitle')}</h2>
         <form className="users-search" role="search" onSubmit={search} noValidate>
           <label htmlFor="users-q">{t('userSearchLabel')}</label>
           <div className="users-search-row">

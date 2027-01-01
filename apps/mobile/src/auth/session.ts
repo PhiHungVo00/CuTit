@@ -8,10 +8,11 @@ import {
   setGoogleIdTokenProvider,
   type SignInResult,
 } from '@vietlearning/api-client/session-native';
-import type {
-  AuthProvider,
-  AuthRegisterResponse,
-  AuthSignedIn,
+import {
+  AuthErrorCode,
+  type AuthProvider,
+  type AuthRegisterResponse,
+  type AuthSignedIn,
 } from '@vietlearning/contracts/api';
 import { getUiLanguage } from '../i18n';
 import { gatewayUrl } from '../networkUrls';
@@ -73,6 +74,10 @@ const ERROR_BY_CODE: Record<string, { vi: string; en: string }> = {
   invalid_recovery_code: { vi: 'Mã khôi phục không đúng.', en: 'That recovery code is incorrect.' },
   password_required: { vi: 'Tài khoản chưa có mật khẩu.', en: 'This account does not have a password yet.' },
   provider_unavailable: { vi: 'Tính năng đang tạm ngưng, vui lòng thử lại sau.', en: 'This feature is temporarily unavailable. Please try again later.' },
+  [AuthErrorCode.registrationClosed]: {
+    vi: 'Tạm đóng đăng ký tài khoản mới. Bạn vẫn dùng được tài khoản cũ, tài khoản khách và mã khôi phục.',
+    en: 'New account registration is temporarily closed. Existing accounts, guest mode, and recovery codes still work as usual.',
+  },
 };
 
 /** Đổi lỗi bất kỳ (thường là GatewayRequestError) thành AuthError có thông báo theo ngôn ngữ giao diện. */
