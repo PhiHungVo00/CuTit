@@ -7,6 +7,7 @@ import {
   View,
 } from 'react-native';
 import { getUiLanguage, useUiLanguage } from '../i18n';
+import { reportError } from '../monitoring';
 import { debugNetwork } from '../networkUrls';
 import { ensureExerciseRemoteRegistered } from './setupRemote';
 
@@ -45,6 +46,7 @@ class RemoteErrorBoundary extends Component<BoundaryProps, BoundaryState> {
 
   componentDidCatch(error: Error, info: React.ErrorInfo): void {
     if (debugNetwork) console.error(`[${TAG}] render error`, error, info.componentStack);
+    reportError(error, 'screen');
   }
 
   render() {
