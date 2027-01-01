@@ -26,6 +26,7 @@ import { useUiLanguage } from '../i18n';
 import { BubbleIntro } from '../shell/BubbleIntro';
 import { ChapterSheet, EarlyLessonDialog, PathDialog } from '../shell/PathSheets';
 import { getCourseUnits, type CourseLesson, type CourseUnit } from '../shell/courseData';
+import { isStudyGoalHash } from '../shell/studyGoalLink';
 import { findLesson, lessonSupported } from '../lesson/contentData';
 import { MoreIcon } from '../more/MoreParts';
 import { setTourLesson, setTourTargetRevealer, setTourTargetScroller, tourTarget } from '../shell/tourTargets';
@@ -43,6 +44,7 @@ export interface HomeScreenProps {
   onDismissBubble?(): void;
   onAskCuTit?: () => void;
   hash?: string;
+  onGoalDismissed?: () => void;
 }
 
 const baNamImage = require('../assets/ba-nam.webp');
@@ -283,7 +285,7 @@ function MissionKicker({ text }: { text: string }) {
   );
 }
 
-export function HomeScreen({ onAskCuTit, onOpenRoute, bubble = null, onDismissBubble, hash }: HomeScreenProps) {
+export function HomeScreen({ onAskCuTit, onOpenRoute, bubble = null, onDismissBubble, hash, onGoalDismissed }: HomeScreenProps) {
   const ts = shellMessages.useT();
   const tp = pathMessages.useT();
   const tpf = pathFullMessages.useT();
@@ -306,10 +308,14 @@ export function HomeScreen({ onAskCuTit, onOpenRoute, bubble = null, onDismissBu
   const [more, setMore] = useState<'menu' | 'goal' | null>(null);
   const [mapWidth, setMapWidth] = useState(380);
   useEffect(() => {
-    if (hash === '#ct-week-sum' || hash === '#ct-goal' || hash === '#ct-reminder') {
+    if (hash && isStudyGoalHash(hash)) {
       setMore('goal');
     }
   }, [hash]);
+  const leaveGoal = (next: 'menu' | null) => {
+    setMore(next);
+    onGoalDismissed?.();
+  };
 
   const courseUnits = getCourseUnits();
   const hasUnsupportedLessons = courseUnits.some(unit =>
@@ -914,10 +920,10 @@ export function HomeScreen({ onAskCuTit, onOpenRoute, bubble = null, onDismissBu
 
       {/* Bảng Thêm phủ trên lộ trình như Web (`PathInfo.tsx`); nút Quay lại ở mục tiêu mở lại bảng. */}
       {more === 'goal' && <PathDialog title={tpf('badgesShortcut')} dismissLabel={tpf('closeInfo')}
-        onClose={() => setMore(null)} onBack={() => setMore('menu')}>
+        onClose={() => leaveGoal(null)} onBack={() => leaveGoal('menu')}>
         <ScrollView style={styles.sheetScroll} contentContainerStyle={styles.sheetContent} keyboardShouldPersistTaps="handled">
-          <HomeGoalSheet sheet onBack={() => setMore('menu')} open={route => {
-            setMore(null);
+          <HomeGoalSheet sheet onBack={() => leaveGoal('menu')} open={route => {
+            leaveGoal(null);
             onOpenRoute?.(route);
           }} />
         </ScrollView>

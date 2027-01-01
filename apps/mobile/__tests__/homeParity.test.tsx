@@ -185,6 +185,20 @@ test('More is an overlay; goal back reopens menu; progress and placement keep re
   expect(open).toHaveBeenLastCalledWith('/bat-dau');
 });
 
+test.each(['#ct-week-sum', '#ct-goal', '#ct-reminder'])('hộp mục tiêu mở lại với cùng %s trên màn Học', hash => {
+  const { tree, press } = render();
+  const onGoalDismissed = jest.fn();
+  for (let visit = 0; visit < 2; visit += 1) {
+    act(() => tree.update(<HomeScreen hash={hash} onGoalDismissed={onGoalDismissed} />));
+    expect(tree.root.findByProps({ testID: 'goal-fixture-back' })).toBeTruthy();
+    press('goal-fixture-back');
+    expect(onGoalDismissed).toHaveBeenCalledTimes(visit + 1);
+    act(() => tree.update(<HomeScreen onGoalDismissed={onGoalDismissed} />));
+    expect(tree.root.findAllByProps({ testID: 'goal-fixture-back' })).toHaveLength(0);
+  }
+  act(() => tree.unmount());
+});
+
 
 test('valid hydration triggers genuine freeze notice once and revokes it on owner change', async () => {
   mockReady = false;
