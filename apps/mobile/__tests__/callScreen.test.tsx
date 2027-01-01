@@ -303,3 +303,21 @@ test('CallStage applies safe area insets and renders ringing incoming controls',
   await act(async () => { renderer!.root.findByProps({ testID: 'call-accept' }).props.onPress(); });
   expect(onAccept).toHaveBeenCalledTimes(1);
 });
+
+test('prepare screen omits duplicate status chip when peerName is missing and shows it when loaded', async () => {
+  mockTrialCall.status = 'prepare';
+  mockTrialCall.peerName = null as unknown as string;
+  mockTrialCall.video = false;
+
+  await act(async () => {
+    renderer = create(<CallScreen target={{ conversationId: 'cid-1', video: false }} onBack={jest.fn()} />);
+  });
+  expect(renderer!.root.findAllByProps({ testID: 'call-status' })).toHaveLength(0);
+
+  mockTrialCall.peerName = 'Lan';
+  await act(async () => {
+    renderer!.update(<CallScreen target={{ conversationId: 'cid-1', video: false }} onBack={jest.fn()} />);
+  });
+  const statusNode = renderer!.root.findByProps({ testID: 'call-status' });
+  expect(statusNode.props.children).toBe('call.prepareVoice');
+});

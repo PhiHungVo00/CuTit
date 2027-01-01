@@ -466,7 +466,7 @@ export function ProfileScreen({ onOpen, onOpenRoute }: ProfileScreenProps) {
         <Pressable
           testID="profile-compete"
           accessibilityRole="button"
-          accessibilityLabel={lang === 'en' ? 'Compete' : 'Thi đua'}
+          accessibilityLabel={t('rowCompete')}
           onPress={() => openRoute('/thi-dua')}
           style={({ pressed }) => [
             styles.linkRow,
@@ -475,7 +475,7 @@ export function ProfileScreen({ onOpen, onOpenRoute }: ProfileScreenProps) {
           ]}
         >
           <MoreIcon id="sparkle" size={20} />
-          <Text style={styles.linkLabel}>{lang === 'en' ? 'Compete' : 'Thi đua'}</Text>
+          <Text style={styles.linkLabel}>{t('rowCompete')}</Text>
           <Text style={styles.chev} accessible={false}>
             ›
           </Text>
