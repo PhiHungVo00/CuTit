@@ -5,7 +5,6 @@ import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from '
 import {
   Image,
   Keyboard,
-  KeyboardAvoidingView,
   Linking,
   Platform,
   Pressable,
@@ -21,6 +20,7 @@ import type {
 } from '@vietlearning/contracts/api/chat';
 import { sanitizeAgentBlocks } from '../../../../packages/ui/src/agent-blocks/sanitize';
 import { EventBus } from '@vietlearning/shared';
+import { AppKeyboardAvoidingView } from '../ui/AppKeyboardAvoidingView';
 import { CuIcon } from '../ui/CuIcon';
 import { tourTarget, useTourScroll } from '../shell/tourTargets';
 import { conversationMessages } from '../i18n/tools';
@@ -585,9 +585,8 @@ function ChatSessionScreen({
   }
 
   return (
-    <KeyboardAvoidingView
+    <AppKeyboardAvoidingView
       style={styles.screen}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       testID="tutor-chat-avoiding"
     >
       <View style={wide ? styles.wideBody : styles.screen}>
@@ -919,6 +918,6 @@ function ChatSessionScreen({
         onDelete={chat.removeHistory}
         onRetry={() => void chat.refreshHistory()}
       />}
-    </KeyboardAvoidingView>
+    </AppKeyboardAvoidingView>
   );
 }
