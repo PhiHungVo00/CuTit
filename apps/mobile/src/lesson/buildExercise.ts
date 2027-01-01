@@ -6,6 +6,7 @@ import { lessonHonorificPair } from '../../../../packages/content/src/honorifics
  * Xác định theo seed để cùng bài + cùng seed => cùng đề & thứ tự đáp án.
  */
 import {
+  dialogueForLesson,
   getCourse,
   getDialectEntries,
   getHonorificPairs,
@@ -819,11 +820,21 @@ export function withTeachCards(lesson: Lesson): ExerciseRef[] {
 
 export function nextLessonAfter(
   lessonsDoneMap: Record<string, unknown>,
+  testedOut: Readonly<Record<string, string>> = {},
+  skipIntro = false,
 ): Lesson | undefined {
-  for (const unit of getCourse().units) {
-    for (const lesson of unit.lessons) {
-      if (lessonSupported(lesson.id) && !lessonsDoneMap[lesson.id]) return lesson;
-    }
+  const units = getCourse().units
+    .filter(unit => !('inactive' in unit && unit.inactive) && (!isIntroUnit(unit) || unit.reviewed || __DEV__))
+    .map(unit => ({ unit, active: unit.lessons.filter(lesson => !lesson.inactive) }))
+    .filter(({ active }) => active.some(lesson => lessonSupported(lesson.id)));
+  const introSkipped = skipIntro || units.some(({ unit, active }) => !isIntroUnit(unit) &&
+    (Boolean(testedOut[unit.id]) || active.some(lesson => Boolean(lessonsDoneMap[lesson.id]))));
+
+  for (const { unit, active } of units) {
+    if (testedOut[unit.id] || (introSkipped && isIntroUnit(unit))) continue;
+    const next = active.find(lesson => !lessonsDoneMap[lesson.id] && lessonSupported(lesson.id) &&
+      (!lesson.roleplay || dialogueForLesson(unit.id, lesson, { includeUnreviewed: __DEV__ })));
+    if (next) return next;
   }
   return undefined;
 }

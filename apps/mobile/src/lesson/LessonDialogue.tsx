@@ -14,6 +14,14 @@ import {
 } from 'react-native';
 import { localizeText, type Dialogue, type DialogueNode } from './contentData';
 
+import { playSfx } from '../audio/appAudio';
+import { getSpeechPreferences, playSample, stopSample, type Dialect } from '../audio/playSample';
+import { useUiLanguage } from '../i18n';
+import { exerciseMessages, pathFullMessages } from '../i18n/lesson';
+import { theme } from '../theme';
+import { SpeakerIcon } from './LessonIcons';
+import type { SessionOutcome } from './SessionRunner';
+
 /** Chép thuần từ `packages/exercises/src/dialogue/engine.ts` để tránh phụ thuộc gói `@vietlearning/content` trong tsconfig RN. */
 interface StepResult {
   next: string;
@@ -41,13 +49,6 @@ function scoreRun(steps: readonly Pick<StepResult, 'honorificOk' | 'graded'>[]) 
   const ok = graded.filter(s => s.honorificOk).length;
   return { total: graded.length, ok, honorificScore: graded.length ? ok / graded.length : 1 };
 }
-import { playSfx } from '../audio/appAudio';
-import { getSpeechPreferences, playSample, stopSample, type Dialect } from '../audio/playSample';
-import { useUiLanguage } from '../i18n';
-import { exerciseMessages, pathFullMessages } from '../i18n/lesson';
-import { theme } from '../theme';
-import { SpeakerIcon } from './LessonIcons';
-import type { SessionOutcome } from './SessionRunner';
 
 const cutitPortrait = require('../assets/cutit/cutit-chan-dung.webp');
 const cutitCelebrate = require('../assets/cutit/cutit-an-mung.webp');
@@ -56,6 +57,23 @@ const cutitPraise = require('../assets/cutit/cutit-dong-vien.webp');
 
 const isRight = (result: StepResult) => result.honorificOk && result.next !== 'end-retry';
 
+function ListenButton({ text, label, pack, testID }: { text: string; label: string; pack?: string; testID: string }) {
+  return (
+    <Pressable
+      testID={testID}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      onPress={() => {
+        stopSample();
+        void playSample(text, { pack });
+      }}
+      style={({ pressed }) => [styles.listenBtn, pressed && styles.pressed]}
+    >
+      <SpeakerIcon size={20} color={theme.colors.ink} />
+    </Pressable>
+  );
+}
+
 export interface LessonDialogueProps {
   dialogue: Dialogue;
   pack?: string;
@@ -63,6 +81,7 @@ export interface LessonDialogueProps {
   onDone(outcome: SessionOutcome): void;
   onPractice?(aiScenarioId: string): void;
   onSeeSummary?: () => void;
+  onFeedbackLayout?: () => void;
 }
 
 export function LessonDialogue({
@@ -72,6 +91,7 @@ export function LessonDialogue({
   onDone,
   onPractice,
   onSeeSummary,
+  onFeedbackLayout,
 }: LessonDialogueProps) {
   const te = exerciseMessages.useT();
   const tp = pathFullMessages.useT();
@@ -213,18 +233,12 @@ export function LessonDialogue({
             <Text style={styles.sceneText}>{sceneText}</Text>
             {en && node.cutitEn ? <Text style={styles.sceneEn}>{node.cutitEn}</Text> : null}
           </View>
-          <Pressable
+          <ListenButton
             testID="dialogue-listen"
-            accessibilityRole="button"
-            accessibilityLabel={te('listenSentence')}
-            onPress={() => {
-              stopSample();
-              void playSample(sceneText, { pack });
-            }}
-            style={({ pressed }) => [styles.listenBtn, pressed && styles.pressed]}
-          >
-            <SpeakerIcon size={20} color={theme.colors.ink} />
-          </Pressable>
+            text={sceneText}
+            label={te('listenSentence')}
+            pack={pack}
+          />
         </View>
 
         <View accessibilityLabel={te('dlgChoose')} style={styles.choices}>
@@ -233,29 +247,31 @@ export function LessonDialogue({
             const selected = pending?.index === index;
             const mark = pending ? (isRight(result) ? 'right' : selected ? 'wrong' : undefined) : undefined;
             return (
-              <Pressable
-                key={`${nodeId}-${index}`}
-                testID={`dialogue-opt-${index}`}
-                accessibilityRole="button"
-                accessibilityState={{ selected, disabled: pending !== null }}
-                disabled={pending !== null}
-                onPress={() => choose(index, result)}
-                style={[
-                  styles.choice,
-                  mark === 'right' && styles.choiceRight,
-                  mark === 'wrong' && styles.choiceWrong,
-                ]}
-              >
-                <View style={styles.letter}>
-                  <Text style={styles.letterText}>{letter}</Text>
-                </View>
-                <View style={styles.choiceTextWrap}>
-                  <Text style={[styles.choiceText, mark === 'right' && styles.rightText, mark === 'wrong' && styles.wrongText]}>
-                    {text}
-                  </Text>
-                  {en && textEn ? <Text style={styles.choiceEn}>{textEn}</Text> : null}
-                </View>
-              </Pressable>
+              <View key={`${nodeId}-${index}`} style={styles.choiceRow}>
+                <Pressable
+                  testID={`dialogue-opt-${index}`}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected, disabled: pending !== null }}
+                  disabled={pending !== null}
+                  onPress={() => choose(index, result)}
+                  style={[
+                    styles.choice,
+                    mark === 'right' && styles.choiceRight,
+                    mark === 'wrong' && styles.choiceWrong,
+                  ]}
+                >
+                  <View style={styles.letter}>
+                    <Text style={styles.letterText}>{letter}</Text>
+                  </View>
+                  <View style={styles.choiceTextWrap}>
+                    <Text style={[styles.choiceText, mark === 'right' && styles.rightText, mark === 'wrong' && styles.wrongText]}>
+                      {text}
+                    </Text>
+                    {en && textEn ? <Text style={styles.choiceEn}>{textEn}</Text> : null}
+                  </View>
+                </Pressable>
+              <ListenButton testID={`dialogue-listen-${index}`} text={text} label={te('storyLine', { i: letter })} pack={pack} />
+              </View>
             );
           })}
         </View>
@@ -263,6 +279,7 @@ export function LessonDialogue({
         {pending && feedback ? (
           <View
             testID="dialogue-feedback"
+            onLayout={onFeedbackLayout}
             accessibilityRole="alert"
             accessibilityLiveRegion="polite"
             style={[styles.feedback, !correct && styles.feedbackWrong]}
@@ -403,7 +420,14 @@ const styles = StyleSheet.create({
   choices: {
     gap: 8,
   },
+  choiceRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
   choice: {
+    flex: 1,
+    minWidth: 0,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,

@@ -8,14 +8,14 @@ import { useUiLanguage } from '../i18n';
 import { shellFullMessages } from '../i18n/shell';
 import { useSyncStatus } from '../sync/syncEngine';
 import { theme } from '../theme';
-import { setOnlineStatus } from './networkStatus';
+import { onNetworkReconnect, setOnlineStatus, useOnlineStatus } from './networkStatus';
 import { readServiceStatus, serviceMessages, serviceNoticeAt, serviceStatusSchema, type ServiceStatus } from './serviceStatus';
 
 function useServiceNotice() {
   const [status, setStatus] = useState<ServiceStatus | null>(null);
   const [now, setNow] = useState(Date.now);
   const notice = serviceNoticeAt(status, now);
-  const [offline, setOffline] = useState(false);
+  const offline = !useOnlineStatus();
   const check = useRef<() => void>(undefined);
   // Đồng bộ vừa báo mất mạng thì hỏi lại Gateway ngay để hiện hoặc gỡ dải ngoại tuyến.
   const syncOffline = useSyncStatus().error === 'offline';
@@ -26,19 +26,21 @@ function useServiceNotice() {
     const { signal } = controller;
     let latest = false;
     let pending = false;
+    let recheckPending = false;
     let refreshTimer: ReturnType<typeof setTimeout>;
     const refresh = async () => {
       setNow(Date.now());
       if (pending) return;
       pending = true;
+      recheckPending = false;
       clearTimeout(refreshTimer);
       let delay = 60_000;
       try {
         const next = await readServiceStatus(signal);
         if (signal.aborted) return;
         latest = true;
+        recheckPending = false;
         setStatus(next);
-        setOffline(false);
         setOnlineStatus(true);
         setNow(Date.now());
         delay = next.checkAfterSec * 1000;
@@ -46,14 +48,16 @@ function useServiceNotice() {
       } catch (error) {
         if (signal.aborted) return;
         if (error instanceof GatewayRequestError && error.kind === 'offline') {
-          setOffline(true);
-          setOnlineStatus(false);
+          if (!recheckPending) setOnlineStatus(false);
           delay = 15_000;
         }
         // Giữ thông báo gần nhất khi mất mạng. Lịch bảo trì vẫn kết thúc theo giờ đã lưu.
       } finally {
         pending = false;
-        if (!signal.aborted) refreshTimer = setTimeout(refresh, delay);
+        if (!signal.aborted) {
+          if (recheckPending) void refresh();
+          else refreshTimer = setTimeout(refresh, delay);
+        }
       }
     };
     void AsyncStorage.getItem(key).then(raw => {
@@ -63,12 +67,20 @@ function useServiceNotice() {
     }).catch(() => undefined);
     check.current = () => void refresh();
     void refresh();
+    const offReconnect = onNetworkReconnect(() => {
+      if (pending) {
+        recheckPending = true;
+        return;
+      }
+      void refresh();
+    });
     const app = AppState.addEventListener('change', state => {
       if (state === 'active') void refresh();
     });
     return () => {
       controller.abort();
       clearTimeout(refreshTimer);
+      offReconnect();
       app.remove();
     };
   }, []);

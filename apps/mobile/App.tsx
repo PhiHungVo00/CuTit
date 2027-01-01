@@ -55,6 +55,7 @@ import { LoginScreen } from './src/screens/LoginScreen';
 import { RecordScreen } from './src/screens/RecordScreen';
 import { RemoteScreen } from './src/screens/RemoteScreen';
 import { deepLinkRoute } from './src/shell/deepLink';
+import { isStudyGoalHash, isStudyGoalLink, splitRouteHash } from './src/shell/studyGoalLink';
 import { PushBanner } from './src/push/PushPromptCard';
 import { openAnnouncementFromDeepLink, startPushWiring } from './src/push/pushWiring';
 import { AccountNotice, useAccountNotice } from './src/shell/AccountNotice';
@@ -155,6 +156,8 @@ function AppContent() {
   const [chatTarget, setChatTarget] = useState<{ scenarioId?: string; conversationId?: string }>({});
   const [subScreen, setSubScreen] = useState<SubScreen | null>(null);
   const [routeStack, setRouteStack] = useState<string[]>([]);
+  const [homeHash, setHomeHash] = useState<string>();
+  const clearHomeHash = useCallback(() => setHomeHash(undefined), []);
   const [tourReplay, setTourReplay] = useState<{ id: PageTourId; nonce: number } | null>(null);
   const replaySeqRef = useRef(0);
 
@@ -175,7 +178,7 @@ function AppContent() {
   const { welcome, tour, bubble, setTour, startTour, replayTour, leaveWelcome, finishTour, closeBubble } = useHomeIntro({
     ready: learningReady,
     hasProgress: Boolean(learning.lessonsDone || learning.attempts.length || totalXp),
-    onHome: activeTab === 'hoc' && !activeRoute && !subScreen,
+    onHome: activeTab === 'hoc' && !activeRoute && !subScreen && !homeHash,
   });
 
   const activePageTourId = onCallRoute || subScreen !== null ? undefined : pageTourId(currentRoutePath);
@@ -197,7 +200,8 @@ function AppContent() {
 
   const openRoute = useCallback((route: string) => {
     if (isDeletingAccount()) return;
-    const [rawPath, rawQuery] = route.split('?');
+    const [routeWithoutHash, hash] = splitRouteHash(route);
+    const [rawPath, rawQuery] = routeWithoutHash.split('?');
     const normalized = rawPath.replace(/\/+$/, '') || '/';
     const path = LEGACY_ROUTES[normalized] ?? normalized;
     const queryParams = rawQuery ? new URLSearchParams(rawQuery) : null;
@@ -208,6 +212,12 @@ function AppContent() {
     route = query ? `${path}?${query}` : path;
     const targetTourId = pageTourId(path);
     setTourReplay(replayScreen && targetTourId ? { id: targetTourId, nonce: ++replaySeqRef.current } : null);
+    if (path === '/' && isStudyGoalHash(hash)) {
+      setHomeHash(hash);
+      setPhotoStudy(false);
+    } else {
+      clearHomeHash();
+    }
     const tabTarget = TAB_ROUTES[path];
     if (tabTarget) {
       if (replayLearner) replayTour();
@@ -240,7 +250,7 @@ function AppContent() {
       setSubScreen(null);
       setRouteStack(previous => previous.at(-1) === '/cai-dat' ? previous : [...previous, '/cai-dat']);
     }
-  }, [replayTour]);
+  }, [clearHomeHash, replayTour]);
 
   useEffect(() => {
     let active = true;
@@ -248,7 +258,7 @@ function AppContent() {
       const route = url ? deepLinkRoute(url) : null;
       if (!active || !route) return;
       setPhotoStudy(false);
-      if (/^becutit:\/\/app(\/|$)/i.test(url ?? '')) {
+      if (!isStudyGoalLink(route) && /^becutit:\/\/app(\/|$)/i.test(url ?? '')) {
         openAnnouncementFromDeepLink(route);
       } else {
         openRoute(route);
@@ -303,8 +313,9 @@ function AppContent() {
     playSfx('chuyen_tab');
     triggerHaptic(10);
     setTourReplay(null);
+    clearHomeHash();
     setActiveTab(tab);
-  }, []);
+  }, [clearHomeHash]);
 
   useEffect(() => {
     applyDarkStatusBar();
@@ -366,6 +377,8 @@ function AppContent() {
       case 'hoc':
         return (
           <HomeScreen
+            hash={homeHash}
+            onGoalDismissed={clearHomeHash}
             bubble={bubble}
             onDismissBubble={closeBubble}
             onOpenRoute={openRoute}

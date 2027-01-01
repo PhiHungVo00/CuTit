@@ -1,3 +1,5 @@
+import { isStudyGoalHash, splitRouteHash } from './studyGoalLink';
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const INVITE = /^[a-z0-9][a-z0-9-]{2,38}[a-z0-9]$/i;
 const UNSAFE_CHARS = /[\u0000-\u001f\u007f\s\\]/;
@@ -23,6 +25,8 @@ export function deepLinkRoute(url: string): string | null {
   const appMatch = /^becutit:\/\/app(\/[^?#]*)?(?:[?#].*)?$/i.exec(url);
   if (appMatch) {
     const p = (appMatch[1] || '/').replace(/\/+$/, '') || '/';
+    const [, hash] = splitRouteHash(url);
+    if (p === '/' && isStudyGoalHash(hash)) return `/${hash}`;
     return ALLOWED_APP_PATHS.has(p) ? p : null;
   }
   const match = /^becutit:\/\/(chat|call|moi)\/([^/?#]+)\/?(?:\?([^#]*))?(?:#.*)?$/i.exec(url);

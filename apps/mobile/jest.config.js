@@ -27,6 +27,7 @@ function workspaceAliases(names) {
 
 module.exports = {
   ...rnPreset,
+  setupFiles: [...rnPreset.setupFiles, path.resolve(__dirname, 'jest.setup.js')],
   moduleDirectories: ['node_modules', path.resolve(__dirname, 'node_modules')],
   moduleNameMapper: {
     ...rnPreset.moduleNameMapper,

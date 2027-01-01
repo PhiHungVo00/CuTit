@@ -2,7 +2,7 @@
  * Màn phiên bài học `/bai-hoc/:lessonId` — dựng khớp `_ref/01-bai-hoc-u0al1.png`
  * và bản web (`apps/mfe-path/src/screens/LessonScreen.tsx`, `lesson.css`).
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import {
   Image,
   Pressable,
@@ -187,6 +187,7 @@ export function LessonScreen({
   const [round, setRound] = useState(0);
   const [ready, setReady] = useState(false);
   const [summaryShown, setSummaryShown] = useState(false);
+  const dialogueScroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const [dialect, setDialect] = useState<Dialect>('north');
   useEffect(() => {
     let mounted = true;
@@ -283,6 +284,7 @@ export function LessonScreen({
   if (lesson.roleplay && dialogue && (!result || !summaryShown)) {
     return (
       <ScrollView
+        ref={dialogueScroll}
         style={styles.root}
         contentContainerStyle={[
           styles.content,
@@ -307,7 +309,8 @@ export function LessonScreen({
         <LessonDialogue
           dialogue={dialogue}
           pack={unit.id}
-          onClose={onBack}
+          onClose={() => onOpen('/')}
+          onFeedbackLayout={() => dialogueScroll.current?.scrollToEnd({ animated: true })}
           onDone={outcome => handleFinish(outcome, undefined, false)}
           onPractice={id => onOpen(`/hoi-thoai?tinh-huong=${encodeURIComponent(id)}`)}
           onSeeSummary={result ? () => setSummaryShown(true) : undefined}
@@ -405,7 +408,7 @@ export function LessonScreen({
   const next = nextLessonAfter({
     ...learning.lessons,
     [lessonId]: { best: result.accuracy, times: 1, at: '' },
-  });
+  }, learning.testedOut, learning.onboarding?.skipIntro);
   const showNext = Boolean(next && next.id !== lessonId);
 
   return (
@@ -503,6 +506,7 @@ export function LessonScreen({
         <View style={styles.finishBar}>
           {showNext && next ? (
             <Pressable
+              testID="lesson-summary-next"
               accessibilityRole="button"
               onPress={() => onOpen(`/bai-hoc/${next.id}`)}
               style={styles.finishBtnFlex}
@@ -519,8 +523,9 @@ export function LessonScreen({
             </Pressable>
           ) : null}
           <Pressable
+            testID="lesson-summary-path"
             accessibilityRole="button"
-            onPress={onBack}
+            onPress={() => onOpen('/')}
             style={showNext ? styles.finishQuiet : styles.finishBtnFlex}
           >
             {({ pressed }) =>
