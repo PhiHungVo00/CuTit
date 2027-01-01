@@ -2,11 +2,9 @@ import React from 'react';
 import { Linking } from 'react-native';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import App from '../App';
-import { pushOpenPath } from '../src/push/pushLogic';
 import { HomeScreen } from '../src/screens/HomeScreen';
 import { TabBar } from '../src/shell/TabBar';
 
-let mockPushNavigate: (route: string) => void;
 jest.mock('react-native-webrtc', () => ({ RTCView: 'RTCView' }));
 jest.mock('@react-native-async-storage/async-storage', () => ({
   __esModule: true,
@@ -28,10 +26,7 @@ jest.mock('../src/update/start', () => ({ setUpdatePath: jest.fn(), startUpdates
 jest.mock('../src/push/PushPromptCard', () => ({ PushBanner: () => null }));
 jest.mock('../src/push/pushWiring', () => ({
   openAnnouncementFromDeepLink: jest.fn(),
-  startPushWiring: (navigate: typeof mockPushNavigate) => {
-    mockPushNavigate = navigate;
-    return () => undefined;
-  },
+  startPushWiring: () => () => undefined,
 }));
 jest.mock('../src/auth/deleteAccount', () => ({ isDeletingAccount: () => false, resumeDeleteCleanup: async () => undefined }));
 jest.mock('../src/auth/session', () => ({
@@ -52,7 +47,7 @@ afterEach(async () => {
   jest.restoreAllMocks();
 });
 
-test('App chuyển Học từ URL nguội, nhận lại cùng hash khi đang ở Học, và nhận đường dẫn push từ tab khác', async () => {
+test('App chuyển Học từ URL nguội, nhận lại cùng hash khi đang ở Học, và nhận deep link từ tab khác', async () => {
   let follow: (event: { url: string }) => void = () => undefined;
   jest.spyOn(Linking, 'addEventListener').mockImplementation((_event, handler) => {
     follow = handler;
@@ -70,9 +65,7 @@ test('App chuyển Học từ URL nguội, nhận lại cùng hash khi đang ở
   act(() => home().props.onGoalDismissed());
   act(() => tab().props.onSelect('luyen-tap'));
   expect(tab().props.active).toBe('luyen-tap');
-  const path = pushOpenPath({ type: 'announcement', path: '/#ct-reminder' });
-  expect(path).toBe('/#ct-reminder');
-  act(() => mockPushNavigate(path!));
+  act(() => follow({ url: 'becutit://app/#ct-reminder' }));
   expect(tab().props.active).toBe('hoc');
   expect(home().props.hash).toBe('#ct-reminder');
   act(() => home().props.onGoalDismissed());
