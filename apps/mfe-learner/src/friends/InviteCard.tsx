@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type FormEvent } from 'react';
+import { useId, useRef, useState, type CSSProperties, type FormEvent } from 'react';
 import type { FriendInvite } from '@vietlearning/contracts/api';
 import { defineMessages, useLearner } from '@vietlearning/state';
 import { shareInvite } from '@vietlearning/ui/cu';
@@ -9,14 +9,14 @@ import type { FriendsApi } from './FriendsPanel';
 const { useT } = defineMessages(
   {
     title: 'Rủ bạn học cùng',
-    hint: 'Link dùng được một lần, trong 48 giờ.',
     share: 'Gửi link mời',
     shareText: 'Học tiếng Việt cùng mình trên Bé Cu Tít nhé!',
     linkCopied: '✓ Đã chép link, dán vào tin nhắn nhé',
-    code: 'Hoặc đọc mã này cho bạn',
+    codeLabel: 'Mã',
     expires: 'Hết hạn: {when}',
     renew: 'Tạo mã mới',
     enter: 'Nhập mã mời',
+    enterShort: 'Có mã mời?',
     label: 'Mã mời của bạn bè',
     accept: 'Kết bạn',
     working: 'Đang gửi…',
@@ -29,14 +29,14 @@ const { useT } = defineMessages(
   },
   {
     title: 'Invite a study buddy',
-    hint: 'The link works once, for 48 hours.',
     share: 'Send invite link',
     shareText: 'Learn Vietnamese with me on Bé Cu Tít!',
     linkCopied: '✓ Link copied, paste it in a message',
-    code: 'Or read this code to your friend',
+    codeLabel: 'Code',
     expires: 'Expires: {when}',
     renew: 'Create a new code',
     enter: 'Enter an invite code',
+    enterShort: 'Have an invite code?',
     label: 'Friend’s invite code',
     accept: 'Add friend',
     working: 'Sending…',
@@ -49,6 +49,20 @@ const { useT } = defineMessages(
   }
 );
 type T = ReturnType<typeof useT>;
+
+const textBtn: CSSProperties = {
+  border: 0,
+  background: 'transparent',
+  minHeight: 44,
+  padding: '6px 8px',
+  fontSize: 14,
+  color: 'var(--green)'
+};
+
+const pairBtn: CSSProperties = {
+  flex: '1 1 130px',
+  minHeight: 44
+};
 
 /** Mã lỗi Gateway => câu dễ hiểu (không lộ chi tiết kỹ thuật) */
 function errText(e: unknown, t: T): string {
@@ -115,32 +129,50 @@ export default function InviteCard({ invite, api, today, lead, onChanged, onAdde
     });
   };
 
-  return (
-    <section className="card invite-card" aria-labelledby="friend-invite-title">
-      <div>
-        <h2 id="friend-invite-title" className="m-0">{t('title')}</h2>
-        <p className="note m-0">{t('hint')}</p>
+  const codeBlock = invite && (
+    <div className="stack" style={{ gap: 2 }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+        <span style={{ fontSize: 15 }}>
+          {t('codeLabel')}{' '}
+          <span data-testid="friend-invite-code" className="font-mono font-extrabold" style={{ letterSpacing: '.08em', userSelect: 'all' }}>
+            {invite.code}
+          </span>
+        </span>
+        <button type="button" className="quiet" style={textBtn} disabled={busy !== null} onClick={() => void run('renew', async () => (await api.invite(), await onChanged(), null))}>
+          <BusyLabel busy={busy === 'renew'} label={t('renew')} busyLabel={t('working')} />
+        </button>
       </div>
-      <button type="button" data-tour="friends-invite" className={lead ? 'cta block' : 'quiet block'} disabled={busy !== null} onClick={() => void share()}>
-        <BusyLabel busy={busy === 'share'} label={t('share')} busyLabel={t('working')} />
-      </button>
-      {invite && (
-        <div className="stack">
-          <span className="lbl">{t('code')}</span>
-          <span data-testid="friend-invite-code" className="invite-code">{invite.code}</span>
-          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-            <span className="note">
-              {t('expires', { when: new Date(invite.expiresAt).toLocaleString(lang === 'vi' ? 'vi-VN' : 'en-GB', { dateStyle: 'short', timeStyle: 'short' }) })}
-            </span>
-            <button type="button" className="quiet" disabled={busy !== null} onClick={() => void run('renew', async () => (await api.invite(), await onChanged(), null))}>
-              <BusyLabel busy={busy === 'renew'} label={t('renew')} busyLabel={t('working')} />
+      <span className="note" style={{ fontSize: 12 }}>
+        {t('expires', { when: new Date(invite.expiresAt).toLocaleString(lang === 'vi' ? 'vi-VN' : 'en-GB', { dateStyle: 'short', timeStyle: 'short' }) })}
+      </span>
+    </div>
+  );
+
+  return (
+    <section className={lead ? 'invite-card' : 'card invite-card'} aria-label={t('title')} style={{ minWidth: 0 }}>
+      {lead ? (
+        <>
+          <button type="button" data-tour="friends-invite" className="cta block" disabled={busy !== null} onClick={() => void share()}>
+            <BusyLabel busy={busy === 'share'} label={t('share')} busyLabel={t('working')} />
+          </button>
+          {codeBlock}
+          <button type="button" className="quiet" style={{ ...textBtn, justifySelf: 'center' }} aria-expanded={entering} onClick={() => setEntering((v) => !v)}>
+            {t('enterShort')}
+          </button>
+        </>
+      ) : (
+        <>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+            <button type="button" data-tour="friends-invite" className="quiet" style={pairBtn} disabled={busy !== null} onClick={() => void share()}>
+              <BusyLabel busy={busy === 'share'} label={t('share')} busyLabel={t('working')} />
+            </button>
+            <button type="button" className="quiet" style={pairBtn} aria-expanded={entering} onClick={() => setEntering((v) => !v)}>
+              {t('enter')}
             </button>
           </div>
-        </div>
+          {codeBlock}
+        </>
       )}
-      <button type="button" className="quiet block" aria-expanded={entering} onClick={() => setEntering((v) => !v)}>
-        {t('enter')}
-      </button>
       {entering && (
         <form className="stack" onSubmit={accept}>
           <label htmlFor={codeId} className="lbl">{t('label')}</label>

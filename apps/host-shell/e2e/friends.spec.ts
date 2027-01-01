@@ -64,7 +64,7 @@ test.describe('GĐ4c Bạn học hợp tác', () => {
     await lan.getByRole('button', { name: 'Gửi link mời' }).click();
     const code = (await lan.getByTestId('friend-invite-code').textContent())!;
     expect(code).toMatch(/^[0-9A-Z]{4}-[0-9A-Z]{4}$/);
-    await tom.getByRole('button', { name: 'Nhập mã mời' }).click();
+    await tom.getByRole('button', { name: 'Có mã mời?' }).click();
     await tom.getByLabel('Mã mời của bạn bè').fill(` ${code.toLowerCase()} `);
     await tom.getByRole('button', { name: 'Kết bạn', exact: true }).click();
     await expect(tom.getByText('✓ Đã kết bạn với Lan!')).toBeVisible({ timeout: 15_000 });

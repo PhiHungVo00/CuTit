@@ -70,6 +70,33 @@ function RowButton({
   );
 }
 
+function IconCloseButton({
+  label,
+  disabled = false,
+  onPress,
+}: {
+  label: string;
+  disabled?: boolean;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled }}
+      disabled={disabled}
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.iconButton,
+        disabled && styles.dimmed,
+        pressed && !disabled && styles.pressed,
+      ]}
+    >
+      <Text style={styles.iconGlyph} accessible={false}>✕</Text>
+    </Pressable>
+  );
+}
+
 export function SearchResults({
   query,
   results,
@@ -187,65 +214,64 @@ export function SearchResults({
             <View style={styles.copy}>
               <Text style={styles.name}>{p.displayName}</Text>
               {note ? <Text style={styles.note}>{note}</Text> : null}
-              <View style={styles.actions}>
-                {state.relation === 'none' ? (
-                  <RowButton
-                    main
-                    label={t(state.busy ? 'working' : 'add')}
-                    name={p.displayName}
-                    disabled={Boolean(state.busy)}
-                    onPress={() => void invite(p)}
-                  />
-                ) : null}
-                {state.relation === 'friend' ? (
-                  <>
-                    <Text style={styles.caption}>{t('friend')}</Text>
-                    {chat && state.refId && onMessage ? (
-                      <RowButton
-                        main
-                        label={t('message')}
-                        name={p.displayName}
-                        onPress={() => onMessage(state.refId!)}
-                      />
-                    ) : null}
-                  </>
-                ) : null}
-                {state.relation === 'sent' ? (
-                  <>
-                    <Text accessibilityLiveRegion="polite" style={styles.caption}>{t('sent')}</Text>
-                    {state.refId ? (
-                      <RowButton
-                        label={t('cancel')}
-                        name={p.displayName}
-                        disabled={Boolean(state.busy)}
-                        onPress={() => void cancel(p, state.refId!)}
-                      />
-                    ) : null}
-                  </>
-                ) : null}
-                {state.relation === 'accepted' ? (
-                  <>
-                    <Text accessibilityLiveRegion="polite" style={styles.caption}>{t('accepted')}</Text>
-                    {chat && state.refId && onMessage ? (
-                      <RowButton
-                        main
-                        label={t('message')}
-                        name={p.displayName}
-                        onPress={() => onMessage(state.refId!)}
-                      />
-                    ) : null}
-                  </>
-                ) : null}
-                {state.relation === 'received' && state.refId ? (
-                  <RowButton
-                    main
-                    label={t(state.busy ? 'working' : 'accept')}
-                    name={p.displayName}
-                    disabled={Boolean(state.busy)}
-                    onPress={() => void accept(p, state.refId!)}
-                  />
-                ) : null}
-              </View>
+            </View>
+            <View style={styles.actions}>
+              {state.relation === 'none' ? (
+                <RowButton
+                  main
+                  label={t(state.busy ? 'working' : 'add')}
+                  name={p.displayName}
+                  disabled={Boolean(state.busy)}
+                  onPress={() => void invite(p)}
+                />
+              ) : null}
+              {state.relation === 'friend' ? (
+                <>
+                  <Text style={styles.caption}>{t('friend')}</Text>
+                  {chat && state.refId && onMessage ? (
+                    <RowButton
+                      main
+                      label={t('message')}
+                      name={p.displayName}
+                      onPress={() => onMessage(state.refId!)}
+                    />
+                  ) : null}
+                </>
+              ) : null}
+              {state.relation === 'sent' ? (
+                <>
+                  <Text accessibilityLiveRegion="polite" style={styles.caption}>{t('sent')}</Text>
+                  {state.refId ? (
+                    <IconCloseButton
+                      label={`${t('cancel')} ${p.displayName}`}
+                      disabled={Boolean(state.busy)}
+                      onPress={() => void cancel(p, state.refId!)}
+                    />
+                  ) : null}
+                </>
+              ) : null}
+              {state.relation === 'accepted' ? (
+                <>
+                  <Text accessibilityLiveRegion="polite" style={styles.caption}>{t('accepted')}</Text>
+                  {chat && state.refId && onMessage ? (
+                    <RowButton
+                      main
+                      label={t('message')}
+                      name={p.displayName}
+                      onPress={() => onMessage(state.refId!)}
+                    />
+                  ) : null}
+                </>
+              ) : null}
+              {state.relation === 'received' && state.refId ? (
+                <RowButton
+                  main
+                  label={t(state.busy ? 'working' : 'accept')}
+                  name={p.displayName}
+                  disabled={Boolean(state.busy)}
+                  onPress={() => void accept(p, state.refId!)}
+                />
+              ) : null}
             </View>
           </View>
         );
@@ -255,7 +281,7 @@ export function SearchResults({
 }
 
 /** Công tắc cho người khác tìm mình theo tên hiển thị. Đọc khi mở; lỗi đọc thì ẩn; lỗi lưu thì trả lại và báo. */
-export function FindableByNameSwitch() {
+export function FindableByNameSwitch({ bare = false, last = true }: { bare?: boolean; last?: boolean } = {}) {
   const t = friendSearchMessages.useT();
   const [on, setOn] = useState<boolean | undefined>(undefined);
   const [busy, setBusy] = useState(false);
@@ -303,8 +329,8 @@ export function FindableByNameSwitch() {
     if (alive.current) setBusy(false);
   };
 
-  return (
-    <SettingPaper>
+  const inner = (
+    <>
       <SettingSwitchRow
         testID="findable-by-name-switch"
         icon="lock"
@@ -312,7 +338,7 @@ export function FindableByNameSwitch() {
         hint={t('findableHint')}
         checked={on}
         disabled={busy}
-        last
+        last={last}
         onChange={next => void change(next)}
       />
       {failed ? (
@@ -320,8 +346,10 @@ export function FindableByNameSwitch() {
           {t('findableFailed')}
         </Text>
       ) : null}
-    </SettingPaper>
+    </>
   );
+
+  return bare ? <View>{inner}</View> : <SettingPaper>{inner}</SettingPaper>;
 }
 
 const styles = StyleSheet.create({
@@ -330,8 +358,10 @@ const styles = StyleSheet.create({
   },
   row: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 12,
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    columnGap: 10,
+    rowGap: 8,
     paddingVertical: 4,
   },
   rowBorder: {
@@ -340,9 +370,9 @@ const styles = StyleSheet.create({
     paddingTop: 12,
   },
   avatar: {
-    width: 60,
-    height: 60,
-    borderRadius: 30,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     backgroundColor: theme.colors.surface2,
     alignItems: 'center',
     justifyContent: 'center',
@@ -350,14 +380,14 @@ const styles = StyleSheet.create({
   },
   avatarInitial: {
     fontFamily: theme.fonts.bodyExtraBold,
-    fontSize: 20,
-    lineHeight: 25,
+    fontSize: 16,
+    lineHeight: 20,
     color: theme.colors.ink,
     includeFontPadding: false,
   },
   copy: {
     flex: 1,
-    minWidth: 0,
+    minWidth: 110,
     gap: 2,
   },
   name: {
@@ -382,21 +412,38 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     alignItems: 'center',
-    gap: 8,
-    marginTop: 6,
+    justifyContent: 'flex-end',
+    gap: 6,
+    marginLeft: 'auto',
+    flexShrink: 1,
   },
   rowButton: {
-    flexGrow: 1,
-    flexBasis: 84,
     alignItems: 'center',
     justifyContent: 'center',
     minHeight: 44,
-    paddingHorizontal: 8,
+    paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: theme.radius.md,
     borderWidth: 1,
     borderColor: theme.colors.line,
     backgroundColor: theme.colors.surface,
+  },
+  iconButton: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    borderWidth: 1,
+    borderColor: theme.colors.line,
+    backgroundColor: theme.colors.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
+  iconGlyph: {
+    fontSize: 16,
+    lineHeight: 20,
+    color: theme.colors.inkMuted,
+    includeFontPadding: false,
   },
   main: {
     backgroundColor: theme.colors.surface2,

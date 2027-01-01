@@ -24,9 +24,11 @@ function why(t: T, p: Pick<FriendSearchResult, 'mutualFriends' | 'mutualNames' |
   return [mutual, p.sharedGroup && t('group', { title: p.sharedGroup })].filter(Boolean).join(' · ');
 }
 
-const side: CSSProperties = { flex: '1 1 84px', minHeight: 44, padding: '6px 8px', gap: 6 };
-const main: CSSProperties = { ...side, background: 'var(--moss)', borderColor: 'var(--green)' };
-const buttons: CSSProperties = { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginTop: 6 };
+const rowStyle: CSSProperties = { flexWrap: 'wrap', alignItems: 'center', gap: 10 };
+const metaStyle: CSSProperties = { flex: '1 1 120px', minWidth: 0, overflowWrap: 'anywhere' };
+const actionGroup: CSSProperties = { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6, flex: '0 0 auto', marginLeft: 'auto' };
+const primaryRowBtn: CSSProperties = { minHeight: 44, padding: '6px 12px', background: 'var(--moss)', borderColor: 'var(--green)', whiteSpace: 'nowrap' };
+const closeIconBtn: CSSProperties = { width: 44, height: 44, minHeight: 44, flex: '0 0 44px', padding: 0, borderRadius: '50%' };
 
 /** Danh sách kết quả tìm bạn (nạp lười cùng công tắc để giữ nhẹ chunk Thêm bạn). */
 export function SearchResults({ client, query, results, chat }: { client: SocialClient; query: string; results: FriendSearchResult[]; chat: boolean }) {
@@ -106,53 +108,53 @@ export function SearchResults({ client, query, results, chat }: { client: Social
           const state = overrides[p.id] ?? { relation: p.relation, refId: p.refId };
           const note = why(t, p);
           return (
-            <li key={p.id} className="row" style={{ flexWrap: 'nowrap', alignItems: 'flex-start', gap: 12 }}>
-              <AvatarCircle cls="avatar" name={p.displayName} src={null} px={60} />
-              <div className="profile-meta" style={{ display: 'block', flex: 1, overflowWrap: 'anywhere' }}>
+            <li key={p.id} className="row" style={rowStyle}>
+              <AvatarCircle cls="avatar" name={p.displayName} src={null} px={44} />
+              <div className="profile-meta" style={{ ...metaStyle, display: 'block' }}>
                 <h3 id={`s-${p.id}`}>{p.displayName}</h3>
                 {note && <p className="m-0">{note}</p>}
-                <div style={buttons}>
-                  {state.relation === 'none' && (
-                    <button type="button" className="quiet" style={main} aria-describedby={`s-${p.id}`} disabled={state.busy} onClick={() => void invite(p)}>
-                      {t(state.busy ? 'working' : 'add')}
-                    </button>
-                  )}
-                  {state.relation === 'friend' && (
-                    <>
-                      <span className="caption">{t('friend')}</span>
-                      {chat && state.refId && (
-                        <Link to={`/tin-nhan/ban-be/${state.refId}`} className="quiet" style={main}>
-                          {t('message')}
-                        </Link>
-                      )}
-                    </>
-                  )}
-                  {state.relation === 'sent' && (
-                    <>
-                      <span role="status" className="caption">{t('sent')}</span>
-                      {state.refId && (
-                        <button type="button" className="quiet" style={side} aria-describedby={`s-${p.id}`} disabled={state.busy} onClick={() => void cancel(p, state.refId!)}>
-                          {t('cancel')}
-                        </button>
-                      )}
-                    </>
-                  )}
-                  {state.relation === 'accepted' && (
-                    <>
-                      <span role="status" className="caption">{t('accepted')}</span>
-                      {chat && state.refId && (
-                        <Link to={`/tin-nhan/ban-be/${state.refId}`} className="quiet" style={main}>
-                          {t('message')}
-                        </Link>
-                      )}
-                    </>
-                  )}
-                  {state.relation === 'received' && state.refId && (
-                    <button type="button" className="quiet" style={main} aria-describedby={`s-${p.id}`} disabled={state.busy} onClick={() => void accept(p, state.refId!)}>
-                      {t(state.busy ? 'working' : 'accept')}
-                    </button>
-                  )}
-                </div>
+              </div>
+              <div style={actionGroup}>
+                {state.relation === 'none' && (
+                  <button type="button" className="quiet" style={primaryRowBtn} aria-describedby={`s-${p.id}`} disabled={state.busy} onClick={() => void invite(p)}>
+                    {t(state.busy ? 'working' : 'add')}
+                  </button>
+                )}
+                {state.relation === 'friend' && (
+                  <>
+                    <span className="caption">{t('friend')}</span>
+                    {chat && state.refId && (
+                      <Link to={`/tin-nhan/ban-be/${state.refId}`} className="quiet" style={primaryRowBtn}>
+                        {t('message')}
+                      </Link>
+                    )}
+                  </>
+                )}
+                {state.relation === 'sent' && (
+                  <>
+                    <span role="status" className="caption">{t('sent')}</span>
+                    {state.refId && (
+                      <button type="button" className="quiet" style={closeIconBtn} aria-label={t('cancel')} title={t('cancel')} aria-describedby={`s-${p.id}`} disabled={state.busy} onClick={() => void cancel(p, state.refId!)}>
+                        <span aria-hidden="true">✕</span>
+                      </button>
+                    )}
+                  </>
+                )}
+                {state.relation === 'accepted' && (
+                  <>
+                    <span role="status" className="caption">{t('accepted')}</span>
+                    {chat && state.refId && (
+                      <Link to={`/tin-nhan/ban-be/${state.refId}`} className="quiet" style={primaryRowBtn}>
+                        {t('message')}
+                      </Link>
+                    )}
+                  </>
+                )}
+                {state.relation === 'received' && state.refId && (
+                  <button type="button" className="quiet" style={primaryRowBtn} aria-describedby={`s-${p.id}`} disabled={state.busy} onClick={() => void accept(p, state.refId!)}>
+                    {t(state.busy ? 'working' : 'accept')}
+                  </button>
+                )}
               </div>
             </li>
           );
@@ -163,17 +165,27 @@ export function SearchResults({ client, query, results, chat }: { client: Social
 }
 
 /** Công tắc cho người khác tìm mình theo tên hiển thị. Đọc khi mở; lỗi đọc thì ẩn; lỗi lưu thì trả lại và báo. */
-export function FindableByNameSwitch({ client }: { client: SocialClient }) {
+export function FindableByNameSwitch({ client, inline = false, onAvailable }: { client: SocialClient; inline?: boolean; onAvailable?: (available: boolean) => void }) {
   const t = useT();
   const [on, setOn] = useState<boolean | undefined>(undefined);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
+  const notify = useRef(onAvailable);
+  notify.current = onAvailable;
 
   useEffect(() => {
     let alive = true;
     client.rest.getSearchSetting().then(
-      (r) => alive && setOn(r.findableByName),
-      () => alive && setOn(undefined)
+      (r) => {
+        if (!alive) return;
+        setOn(r.findableByName);
+        notify.current?.(true);
+      },
+      () => {
+        if (!alive) return;
+        setOn(undefined);
+        notify.current?.(false);
+      }
     );
     return () => {
       alive = false;
@@ -195,18 +207,28 @@ export function FindableByNameSwitch({ client }: { client: SocialClient }) {
     setBusy(false);
   };
 
+  const control = (
+    <label className="checkpref">
+      <CuIcon id="lock" />
+      <span>
+        <b>{t('findable')}</b>
+        <small>{t('findableHint')}</small>
+      </span>
+      <input type="checkbox" role="switch" aria-label={t('findable')} checked={on} disabled={busy} onChange={(e) => void change(e.target.checked)} />
+    </label>
+  );
+
+  if (inline)
+    return (
+      <div className="setting-list" style={{ borderTop: '1px solid var(--line)' }}>
+        {control}
+        {failed && <Notice tone="error">{t('findableFailed')}</Notice>}
+      </div>
+    );
+
   return (
     <section className="card setting-paper">
-      <div className="setting-list">
-        <label className="checkpref">
-          <CuIcon id="lock" />
-          <span>
-            <b>{t('findable')}</b>
-            <small>{t('findableHint')}</small>
-          </span>
-          <input type="checkbox" role="switch" aria-label={t('findable')} checked={on} disabled={busy} onChange={(e) => void change(e.target.checked)} />
-        </label>
-      </div>
+      <div className="setting-list">{control}</div>
       {failed && <Notice tone="error">{t('findableFailed')}</Notice>}
     </section>
   );

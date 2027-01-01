@@ -1,4 +1,5 @@
 import React from 'react';
+import { Text } from 'react-native';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 
 const mockSocial = {
@@ -99,6 +100,10 @@ describe('Gợi ý kết bạn (app)', () => {
     expect(text()).toContain('1 bạn chung');
     expect(text()).toContain('Mai và 2 bạn chung khác');
     expect(text()).not.toContain('Người 6');
+    expect(tree!.root.findAllByType('FriendAvatar' as never).every(a => a.props.px === 44)).toBe(true);
+    const dismissBtn = button('Bỏ gợi ý Người 1');
+    expect(dismissBtn?.findByType('Text' as never).props.children).toBe('✕');
+    expect(dismissBtn?.props.style({ pressed: false })).toEqual(expect.arrayContaining([expect.objectContaining({ width: 44, height: 44 })]));
     const target = button('Thêm bạn Người 1');
     await act(async () => { target!.props.onPress(); target!.props.onPress(); });
     expect(mockSocial.inviteSuggestion).toHaveBeenCalledTimes(1);
@@ -113,11 +118,72 @@ describe('Gợi ý kết bạn (app)', () => {
     mockSocial.inviteSuggestion.mockResolvedValue({ status: 'pending', requestId: 'loi-moi' });
     await show(<FriendDiscovery only="suggestions" />);
     expect(tree!.root.findAllByType('ScrollView' as never)).toHaveLength(1);
-    expect(tree!.root.findByType('FriendAvatar' as never).props).toMatchObject({ kind: 'suggestion', id: person(1).id });
+    expect(tree!.root.findByType('FriendAvatar' as never).props).toMatchObject({ kind: 'suggestion', id: person(1).id, px: 76 });
+    expect(button('Bỏ gợi ý Người 1')?.findByType('Text' as never).props.children).toBe('Gỡ');
     await press('Thêm bạn Người 1');
+    expect(button('Hủy lời mời Người 1')?.findByType('Text' as never).props.children).toBe('Hủy lời mời');
     await press('Hủy lời mời Người 1');
     expect(mockSocial.cancelFriendRequest).toHaveBeenCalledWith('loi-moi', expect.anything());
     expect(button('Thêm bạn Người 1')).toBeTruthy();
+  });
+
+  it('màn Thêm bạn dùng một FriendDiscovery có children: không gọi getSocialMe, không ScrollView, ảnh 44px, nút ✕ giữ nhãn truy cập, đúng thứ tự render như web', async () => {
+    mockSocial.listFriendRequests.mockResolvedValue({ requests: [request('r1', 'Minh')] });
+    mockSocial.listFriendSuggestions.mockResolvedValue({ suggestions: [person(1), person(2)] });
+    mockSocial.inviteSuggestion
+      .mockResolvedValueOnce({ status: 'pending', requestId: 'loi-moi-2' })
+      .mockRejectedValueOnce(gatewayError(404, 'suggestion_gone'));
+    await show(
+      <FriendDiscovery>
+        <Text testID="search-slot">Thẻ tìm bạn</Text>
+      </FriendDiscovery>,
+    );
+    expect(mockSocial.getSocialMe).not.toHaveBeenCalled();
+    expect(tree!.root.findAllByType('ScrollView' as never)).toHaveLength(0);
+    expect(tree!.root.findAllByType('FriendAvatar' as never).every(a => a.props.px === 44)).toBe(true);
+    expect(button('Bỏ gợi ý Người 1')?.findByType('Text' as never).props.children).toBe('✕');
+    await press('Thêm bạn Người 1');
+    expect(button('Hủy lời mời Người 1')?.findByType('Text' as never).props.children).toBe('✕');
+    await press('Hủy lời mời Người 1');
+    expect(mockSocial.cancelFriendRequest).toHaveBeenCalledWith('loi-moi-2', expect.anything());
+    await press('Thêm bạn Người 2');
+    const nodes = tree!.root.findAll(n => typeof n.type === 'string' && (
+      n.props.testID === 'friend-requests-title' ||
+      n.props.testID === 'search-slot' ||
+      n.props.testID === 'friend-suggestions-title' ||
+      ((n.type as unknown) === 'Text' && n.props.accessibilityRole === 'alert')
+    ));
+    expect(nodes.map(n => n.props.testID ?? n.props.children)).toEqual([
+      'Mục này không còn nữa.',
+      'friend-requests-title',
+      'search-slot',
+      'friend-suggestions-title',
+    ]);
+
+    await act(async () => { tree!.unmount(); });
+    mockSocial.listFriendRequests.mockRejectedValueOnce(new Error('mạng'));
+    mockSocial.listFriendSuggestions.mockResolvedValue({ suggestions: [person(1)] });
+    await show(
+      <FriendDiscovery>
+        <Text testID="search-slot">Thẻ tìm bạn</Text>
+      </FriendDiscovery>,
+    );
+    expect(mockSocial.getSocialMe).not.toHaveBeenCalled();
+    expect(text()).toContain('Chưa tải được lời mời');
+    const failNodes = tree!.root.findAll(n => typeof n.type === 'string' && (
+      n.props.testID === 'search-slot' ||
+      n.props.testID === 'friend-suggestions-title' ||
+      ((n.type as unknown) === 'Text' && n.props.accessibilityRole === 'alert')
+    ));
+    expect(failNodes.map(n => n.props.testID ?? n.props.children)).toEqual([
+      'search-slot',
+      'Chưa tải được lời mời. Kiểm tra mạng rồi thử lại.',
+      'friend-suggestions-title',
+    ]);
+    mockSocial.listFriendRequests.mockResolvedValueOnce({ requests: [request('r1', 'Minh')] });
+    await press('Thử lại');
+    expect(text()).toContain('Minh');
+    expect(button('Xóa Minh')?.findByType('Text' as never).props.children).toBe('✕');
   });
 
   it('bỏ gợi ý thì hàng biến mất; gợi ý hết hạn thì bỏ hàng và nói ngắn', async () => {
@@ -169,11 +235,12 @@ describe('Gợi ý kết bạn (app)', () => {
 
   it('không có lời mời lẫn gợi ý thì chỉ cách khác ở màn Thêm bạn; vừa có bạn ở chỗ khác thì tải lại', async () => {
     mockSocial.listFriendRequests.mockResolvedValueOnce({ requests: [request('r1', 'Minh')] });
-    await show(<FriendDiscovery revision={0} />);
+    await show(<FriendDiscovery revision={0}><Text testID="search-slot">Thẻ tìm bạn</Text></FriendDiscovery>);
     expect(text()).toContain('Minh');
-    await act(async () => { tree!.update(<FriendDiscovery revision={1} />); });
+    await act(async () => { tree!.update(<FriendDiscovery revision={1}><Text testID="search-slot">Thẻ tìm bạn</Text></FriendDiscovery>); });
     expect(text()).not.toContain('Minh');
     expect(text()).toContain('Chưa có ai để gợi ý');
+    expect(text().indexOf('Thẻ tìm bạn')).toBeLessThan(text().indexOf('Chưa có ai để gợi ý'));
   });
 
   it('đổi tài khoản thì bỏ người cũ và tải lại', async () => {

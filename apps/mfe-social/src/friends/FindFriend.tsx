@@ -7,7 +7,7 @@ import { useT } from '../i18n';
 import { useT as useFriendT } from './i18n';
 import { Gate } from '../privacy/Gate';
 import { isValidHandle, normalizeHandle } from '../privacy/handle';
-import { ScreenFrame, card, input, linkBtn, Notice, primaryBtn } from '../ui';
+import { ScreenFrame, card, input, Notice, primaryBtn } from '../ui';
 import { FriendDiscovery, friendsChanged, SuggestMeSwitch } from './Discovery';
 
 const SearchResults = lazy(() => import('./Search').then((m) => ({ default: m.SearchResults })));
@@ -38,6 +38,8 @@ function Find({ client, me }: { client: SocialClient; me: SocialMe }) {
   const [msg, setMsg] = useState<{ tone: 'info' | 'error'; text: string } | null>(null);
   const [linkMsg, setLinkMsg] = useState<{ tone: 'info' | 'error'; text: string } | null>(null);
   const [copied, setCopied] = useState(false);
+  const [findableVisible, setFindableVisible] = useState<boolean | null>(null);
+  const hidePrivacy = me.settings.suggestible === undefined && findableVisible !== true;
 
   const code = readCode(value);
   const trimmed = value.trim();
@@ -132,65 +134,80 @@ function Find({ client, me }: { client: SocialClient; me: SocialMe }) {
         }} />
       </span>
     }>
-      <section className={card}>
-        <form
-          className="stack"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (showSubmit) void submit();
-          }}
-        >
-          <label htmlFor="friend-handle" className="lbl">
-            {tf('find.label')}
-          </label>
-          <input
-            id="friend-handle"
-            className={input}
-            value={value}
-            placeholder={tf('find.placeholder')}
-            autoCapitalize="none"
-            autoCorrect="off"
-            spellCheck={false}
-            aria-describedby={searchOff ? 'friend-handle-hint' : undefined}
-            onChange={(e) => {
-              setValue(e.target.value);
-              if (msg) setMsg(null);
+      <FriendDiscovery client={client} chat={me.chatAvailable !== false}>
+        <section className={card}>
+          <form
+            className="stack"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (showSubmit) void submit();
             }}
-          />
-          {searchOff && (
-            <p id="friend-handle-hint" className="note">
-              {tf('find.hint')}
-            </p>
+          >
+            <label htmlFor="friend-handle" className="sr-only">
+              {tf('find.label')}
+            </label>
+            <input
+              id="friend-handle"
+              className={input}
+              value={value}
+              placeholder={tf('find.placeholder')}
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+              aria-describedby={searchOff ? 'friend-handle-hint' : undefined}
+              onChange={(e) => {
+                setValue(e.target.value);
+                if (msg) setMsg(null);
+              }}
+            />
+            {searchOff && (
+              <p id="friend-handle-hint" className="note">
+                {tf('find.hint')}
+              </p>
+            )}
+            {msg && <Notice tone={msg.tone}>{msg.text}</Notice>}
+            {showSubmit && (
+              <button type="submit" className={primaryBtn} disabled={busy !== null || !value.trim()}>
+                {busy === 'find' ? tf('find.sending') : tf('find.submit')}
+              </button>
+            )}
+          </form>
+          {results && (
+            <Suspense fallback={null}>
+              <SearchResults client={client} query={trimmed} results={results} chat={me.chatAvailable !== false} />
+            </Suspense>
           )}
-          {msg && <Notice tone={msg.tone}>{msg.text}</Notice>}
-          {showSubmit && (
-            <button type="submit" className={primaryBtn} disabled={busy !== null || !value.trim()}>
-              {busy === 'find' ? tf('find.sending') : tf('find.submit')}
-            </button>
+          <button type="button" className="quiet block" aria-describedby="friend-link-hint" disabled={busy !== null} onClick={() => void sendLink()}>
+            {busy === 'link' ? tf('find.sending') : tf('find.link')}
+          </button>
+          <p id="friend-link-hint" className="note m-0">{tf('find.linkHint')}</p>
+          {linkMsg && <Notice tone={linkMsg.tone}>{linkMsg.text}</Notice>}
+          {me.handle && (
+            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+              <p className="note m-0" style={{ minWidth: 0, overflowWrap: 'anywhere' }}>{tf('find.mine', { handle: me.handle })}</p>
+              <button
+                type="button"
+                className="quiet"
+                style={{ border: 0, background: 'transparent', minHeight: 44, minWidth: 44, padding: '6px 8px', fontSize: 13, color: 'var(--green)', flex: '0 0 auto' }}
+                onClick={() => void copyHandle()}
+              >
+                {tf(copied ? 'find.copied' : 'find.copy')}
+              </button>
+            </div>
           )}
-        </form>
-        {results && (
+        </section>
+      </FriendDiscovery>
+      <details className="card" style={hidePrivacy ? { display: 'none' } : undefined}>
+        <summary style={{ minHeight: 44, paddingBlock: 12, cursor: 'pointer', font: '800 16px/1.25 var(--display)', color: 'var(--ink)' }}>
+          {tf('find.privacy')}
+        </summary>
+        <div className="setting-paper" style={{ gap: 0, marginTop: 6 }}>
+          <SuggestMeSwitch client={client} initial={me.settings.suggestible} inline />
           <Suspense fallback={null}>
-            <SearchResults client={client} query={trimmed} results={results} chat={me.chatAvailable !== false} />
+            <FindableByNameSwitch client={client} inline onAvailable={setFindableVisible} />
           </Suspense>
-        )}
-        <button type="button" className="quiet block" aria-describedby="friend-link-hint" disabled={busy !== null} onClick={() => void sendLink()}>
-          {busy === 'link' ? tf('find.sending') : tf('find.link')}
-        </button>
-        <p id="friend-link-hint" className="note">{tf('find.linkHint')}</p>
-        {linkMsg && <Notice tone={linkMsg.tone}>{linkMsg.text}</Notice>}
-        {me.handle && (
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-            <p className="note" style={{ minWidth: 0, overflowWrap: 'anywhere' }}>{tf('find.mine', { handle: me.handle })}</p>
-            <button type="button" className={linkBtn} onClick={() => void copyHandle()}>{tf(copied ? 'find.copied' : 'find.copy')}</button>
-          </div>
-        )}
-      </section>
-      <FriendDiscovery client={client} chat={me.chatAvailable !== false} />
-      <SuggestMeSwitch client={client} initial={me.settings.suggestible} />
-      <Suspense fallback={null}>
-        <FindableByNameSwitch client={client} />
-      </Suspense>
+        </div>
+      </details>
     </ScreenFrame>
   );
 }

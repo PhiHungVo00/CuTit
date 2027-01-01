@@ -115,6 +115,7 @@ test('kết bạn: lời mời đến và người có thể quen', async ({ bro
     await hoa.page.reload();
     await expect(forHoa).toHaveCount(2);
     await expect(forHoa.filter({ hasText: 'Lan' })).toHaveCount(0);
+    await hoa.page.getByText('Ai tìm được mình?').click();
     const allow = hoa.page.getByRole('switch', { name: 'Gợi ý mình cho người khác' });
     await expect(allow).toBeChecked();
     const saved = hoa.page.waitForResponse((r) => r.url().endsWith('/v1/chat/settings') && r.request().method() === 'PUT');

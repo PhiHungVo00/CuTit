@@ -57,9 +57,26 @@ describe('Gợi ý kết bạn', () => {
       await row(name).findByRole('status');
     }
     expect(row('Người 2').queryByRole('button')).toBeNull();
-    fireEvent.click(row('Người 1').getByRole('button', { name: 'Hủy lời mời' }));
+    const cancelBtn = row('Người 1').getByRole('button', { name: 'Hủy lời mời' });
+    expect(cancelBtn.textContent).toBe('✕');
+    expect(parseInt(cancelBtn.style.width, 10)).toBe(44);
+    fireEvent.click(cancelBtn);
     expect(await row('Người 1').findByRole('button', { name: 'Thêm bạn' })).toBeTruthy();
     expect(cancelFriendRequest).toHaveBeenCalledWith(ids.c2);
+  });
+
+  it('hàng gọn dùng ảnh 44px và nút biểu tượng ✕; dải gợi ý trên tab giữ nguyên ảnh 76px và chữ Gỡ', async () => {
+    show({ listFriendSuggestions: async () => ({ suggestions: [person(1)] }) });
+    await screen.findByRole('heading', { name: 'Người 1' });
+    const rowLi = screen.getByRole('heading', { name: 'Người 1' }).closest('li')!;
+    expect(rowLi.querySelector('.avatar')!.getAttribute('style')).toContain('width: 44px');
+    expect(row('Người 1').getByRole('button', { name: 'Bỏ gợi ý Người 1' }).textContent).toBe('✕');
+    cleanup();
+    show({ listFriendSuggestions: async () => ({ suggestions: [person(1)] }) }, 'suggestions');
+    await screen.findByRole('heading', { name: 'Người 1' });
+    const cardLi = screen.getByRole('heading', { name: 'Người 1' }).closest('li')!;
+    expect(cardLi.querySelector('.avatar')!.getAttribute('style')).toContain('width: 76px');
+    expect(row('Người 1').getByRole('button', { name: 'Bỏ gợi ý Người 1' }).textContent).toBe('Gỡ');
   });
 
   it('ảnh: đọc theo mã trong danh sách, không đọc lại sau khi mời, thu hồi khi rời màn', async () => {

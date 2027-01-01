@@ -106,6 +106,7 @@ jest.mock('../src/more/WebControls', () => ({
   SettingSwitchRow: 'SettingSwitchRow',
   WebField: 'WebField',
 }));
+jest.mock('../src/ui/CuIcon', () => ({ CuIcon: 'CuIcon' }));
 jest.mock('../src/friends/FriendDiscovery', () => ({
   FriendDiscovery: 'FriendDiscovery',
   SuggestMeSwitch: 'SuggestMeSwitch',
@@ -212,20 +213,39 @@ describe('Một ô tìm bạn (PR 615)', () => {
     });
     await mount(<SocialRoutes route="/ban-be/tim" onBack={jest.fn()} open={open} />);
 
-    // Kiểm tra thứ tự: ô tìm bạn trước FriendDiscovery và FindableByNameSwitch ở dưới
+    // Kiểm tra thứ tự: (1) một FriendDiscovery không có only/layout/quiet bọc thẻ tìm bạn -> (2) hàng gập quyền riêng tư (mặc định đóng)
     expect(tree!.root.findAllByType('SettingPaper' as never).length).toBeGreaterThanOrEqual(2);
+    expect(byId('find-friend-input')[0]!.props.accessibilityLabel).toBe('Tìm bạn');
     expect(byId('find-friend-input')[0]!.props.placeholder).toBe('Gõ tên, @tên, mã mời hoặc dán link');
+    expect(allText()).not.toContain('Tìm bạn');
+    expect(allText()).toContain('Link dùng một lần, trong 48 giờ.');
+    expect(byId('find-copy-handle')[0]!.type).toBe('Pressable');
+    expect(byId('find-copy-handle')[0]!.props.accessibilityLabel).toBe('Chép');
     expect(byId('find-friend-hint')).toHaveLength(0);
     expect(byId('find-friend-submit')).toHaveLength(0);
 
     const children = tree!.root.findByType('DetailPage' as never).props.children;
     const flat = React.Children.toArray(children) as React.ReactElement[];
-    const searchIdx = flat.findIndex(c => c.type === 'SettingPaper');
+    expect(tree!.root.findAllByType('FriendDiscovery' as never)).toHaveLength(1);
     const discoveryIdx = flat.findIndex(c => c.type === 'FriendDiscovery');
-    const switchIdx = flat.findIndex(c => c.type === FindableByNameSwitch);
-    expect(searchIdx).toBeGreaterThanOrEqual(0);
-    expect(discoveryIdx).toBeGreaterThan(searchIdx);
-    expect(switchIdx).toBeGreaterThan(discoveryIdx);
+    const privacyIdx = flat.findIndex(c => c.type === 'SettingPaper');
+    expect(discoveryIdx).toBe(0);
+    expect(privacyIdx).toBe(1);
+    const discoveryProps = flat[discoveryIdx]!.props as { only?: string; layout?: string; quiet?: boolean; children?: React.ReactNode };
+    expect(discoveryProps.only).toBeUndefined();
+    expect(discoveryProps.layout).toBeUndefined();
+    expect(discoveryProps.quiet).toBeUndefined();
+    const discoveryChildren = React.Children.toArray(discoveryProps.children) as React.ReactElement[];
+    expect(discoveryChildren.some(c => c.type === 'SettingPaper')).toBe(true);
+    expect(byId('find-privacy-toggle')[0]!.props.accessibilityState).toEqual({ expanded: false });
+    expect(byId('findable-by-name-switch')).toHaveLength(0);
+    await act(async () => {
+      byId('find-privacy-toggle')[0]!.props.onPress();
+      await flush();
+    });
+    expect(byId('find-privacy-toggle')[0]!.props.accessibilityState).toEqual({ expanded: true });
+    expect(tree!.root.findByType('SuggestMeSwitch' as never).props).toMatchObject({ bare: true, last: false, initial: true });
+    expect(byId('findable-by-name-switch')).toHaveLength(1);
 
     await typeSearch('  an  ');
     await act(async () => { byId('find-friend-input')[0]!.props.onSubmitEditing(); });
@@ -417,7 +437,10 @@ describe('Một ô tìm bạn (PR 615)', () => {
     });
     expect(mockSocial.inviteFound).toHaveBeenCalledTimes(1);
     expect(mockSocial.inviteFound).toHaveBeenCalledWith(found(1).id, 'minh', expect.any(AbortSignal));
-    expect(button('Hủy lời mời Minh Một')).toBeTruthy();
+    expect(button('Hủy lời mời Minh Một')?.findByType('Text' as never).props.children).toBe('✕');
+    expect(button('Hủy lời mời Minh Một')?.props.style({ pressed: false })).toEqual(
+      expect.arrayContaining([expect.objectContaining({ width: 44, height: 44 })]),
+    );
 
     await press('Kết bạn Minh Hai');
     expect(onChanged).toHaveBeenCalledTimes(1);
@@ -482,6 +505,15 @@ describe('Một ô tìm bạn (PR 615)', () => {
     expect(tree!.root.findByType('DetailPage' as never).props.title).toBe('Add a friend');
     expect(byId('find-friend-input')[0]!.props.accessibilityLabel).toBe('Find a friend');
     expect(byId('find-friend-input')[0]!.props.placeholder).toBe('Type a name, @username, invite code or paste a link');
+    expect(allText()).not.toContain('Find a friend');
+    expect(allText()).toContain('Works once, for 48 hours.');
+    expect(byId('find-privacy-toggle')[0]!.props.accessibilityLabel).toBe('Who can find me?');
+    expect(byId('find-privacy-toggle')[0]!.props.accessibilityState).toEqual({ expanded: false });
+    expect(byId('findable-by-name-switch')).toHaveLength(0);
+    await act(async () => {
+      byId('find-privacy-toggle')[0]!.props.onPress();
+      await flush();
+    });
     expect(byId('findable-by-name-switch')[0]!.props.label).toBe('Let others find me by name');
     expect(byId('findable-by-name-switch')[0]!.props.hint).toBe('Anyone can find you by your display name. Under 18? It is best to keep this off.');
     expect(allText()).not.toContain('Cho người khác');

@@ -37,7 +37,7 @@ function why(t: T, p: { mutualFriends?: number; mutualNames?: string[]; sharedGr
  * lời mời ở trên, gợi ý là dải thẻ lướt ngang sau danh sách bạn; ở đó lỗi hay không có gì thì ẩn vì tab còn nội dung khác.
  * Hai mục luôn tách khối, chữ trên nút khác nhau, để không ai bấm nhầm mời cả loạt khi đang trả lời lời mời.
  */
-export function FriendDiscovery({ client, only, chat: chatReady = false }: { client: SocialClient; only?: 'requests' | 'suggestions'; chat?: boolean }) {
+export function FriendDiscovery({ client, only, chat: chatReady = false, children }: { client: SocialClient; only?: 'requests' | 'suggestions'; chat?: boolean; children?: ReactNode }) {
   const t = useT();
   const [requests, setRequests] = useState<FriendRequest[] | null>(null);
   const [people, setPeople] = useState<FriendSuggestion[] | null>(null);
@@ -144,16 +144,7 @@ export function FriendDiscovery({ client, only, chat: chatReady = false }: { cli
 
   return (
     <>
-      {failed && !only && (
-        <div className="card stack">
-          <Notice tone="error">{t('failed')}</Notice>
-          <button type="button" className="quiet block" onClick={() => setAttempt((n) => n + 1)}>
-            {t('retry')}
-          </button>
-        </div>
-      )}
       {error && <Notice tone="error">{error}</Notice>}
-      {!only && requests?.length === 0 && people?.length === 0 && <p className="note">{t('none')}</p>}
       {!!requests?.length && (
         <section className="card friend-list" aria-labelledby="friend-requests-title">
           <h2 id="friend-requests-title" className="m-0">{t('requests', { n: requests.length })}</h2>
@@ -165,15 +156,15 @@ export function FriendDiscovery({ client, only, chat: chatReady = false }: { cli
                   {mark?.is === 'accepted' ? (
                     <>
                       <span role="status" className="caption">{t('accepted')}</span>
-                      {chat && mark.id && <Link to={`/tin-nhan/ban-be/${mark.id}`} className="quiet" style={main}>{t('message')}</Link>}
+                      {chat && mark.id && <Link to={`/tin-nhan/ban-be/${mark.id}`} className="quiet" style={primaryRowBtn}>{t('message')}</Link>}
                     </>
                   ) : (
                     <>
-                      <button type="button" className="quiet" style={main} aria-describedby={`p-${r.id}`} disabled={mark?.is === 'busy'} onClick={() => void answer(r, true)}>
+                      <button type="button" className="quiet" style={primaryRowBtn} aria-describedby={`p-${r.id}`} disabled={mark?.is === 'busy'} onClick={() => void answer(r, true)}>
                         {t('accept')}
                       </button>
-                      <button type="button" className="quiet" style={side} aria-describedby={`p-${r.id}`} disabled={mark?.is === 'busy'} onClick={() => void answer(r, false)}>
-                        {t('decline')}
+                      <button type="button" className="quiet" style={closeIconBtn} aria-label={t('decline')} title={t('decline')} aria-describedby={`p-${r.id}`} disabled={mark?.is === 'busy'} onClick={() => void answer(r, false)}>
+                        <span aria-hidden="true">✕</span>
                       </button>
                     </>
                   )}
@@ -183,6 +174,16 @@ export function FriendDiscovery({ client, only, chat: chatReady = false }: { cli
           </ul>
         </section>
       )}
+      {children}
+      {failed && !only && (
+        <div className="card stack">
+          <Notice tone="error">{t('failed')}</Notice>
+          <button type="button" className="quiet block" onClick={() => setAttempt((n) => n + 1)}>
+            {t('retry')}
+          </button>
+        </div>
+      )}
+      {!only && requests?.length === 0 && people?.length === 0 && <p className="note">{t('none')}</p>}
       {!!people?.length && (
         <section className="card friend-list" aria-labelledby="friend-suggestions-title" style={{ minWidth: 0 }}>
           <h2 id="friend-suggestions-title" className="m-0">{t('suggestions')}</h2>
@@ -195,17 +196,29 @@ export function FriendDiscovery({ client, only, chat: chatReady = false }: { cli
                     <>
                       <span role="status" className="caption">{t(mark.is)}</span>
                       {mark.is === 'invited' && mark.id && (
-                        <button type="button" className="quiet" style={side} aria-describedby={`p-${p.id}`} onClick={() => void cancel(p, mark.id!)}>{t('cancel')}</button>
+                        strip ? (
+                          <button type="button" className="quiet" style={side} aria-describedby={`p-${p.id}`} onClick={() => void cancel(p, mark.id!)}>{t('cancel')}</button>
+                        ) : (
+                          <button type="button" className="quiet" style={closeIconBtn} aria-label={t('cancel')} title={t('cancel')} aria-describedby={`p-${p.id}`} onClick={() => void cancel(p, mark.id!)}>
+                            <span aria-hidden="true">✕</span>
+                          </button>
+                        )
                       )}
                     </>
                   ) : (
                     <>
-                      <button type="button" className="quiet" style={main} aria-describedby={`p-${p.id}`} disabled={!!mark} onClick={() => void invite(p)}>
+                      <button type="button" className="quiet" style={strip ? main : primaryRowBtn} aria-describedby={`p-${p.id}`} disabled={!!mark} onClick={() => void invite(p)}>
                         {t(mark ? 'working' : 'invite')}
                       </button>
-                      <button type="button" className="quiet" style={side} aria-label={t('dismiss', { name: p.displayName })} disabled={!!mark} onClick={() => void dismiss(p)}>
-                        {t('remove')}
-                      </button>
+                      {strip ? (
+                        <button type="button" className="quiet" style={side} aria-label={t('dismiss', { name: p.displayName })} disabled={!!mark} onClick={() => void dismiss(p)}>
+                          {t('remove')}
+                        </button>
+                      ) : (
+                        <button type="button" className="quiet" style={closeIconBtn} aria-label={t('dismiss', { name: p.displayName })} title={t('dismiss', { name: p.displayName })} disabled={!!mark} onClick={() => void dismiss(p)}>
+                          <span aria-hidden="true">✕</span>
+                        </button>
+                      )}
                     </>
                   )}
                 </Person>
@@ -225,18 +238,22 @@ export function FriendDiscovery({ client, only, chat: chatReady = false }: { cli
 
 // Kiểu đặt tại chỗ: cu-social.css đã sát trần dung lượng, và chỉ mục này dùng
 const side: CSSProperties = { flex: '1 1 84px', minHeight: 44, padding: '6px 8px', gap: 6 };
-/** Nút nên bấm của một hàng: nền xanh nhạt, không phải nút đậm thứ hai của màn */
+/** Nút nên bấm của một hàng/thẻ: nền xanh nhạt, không phải nút đậm thứ hai của màn */
 const main: CSSProperties = { ...side, background: 'var(--moss)', borderColor: 'var(--green)' };
+const rowStyle: CSSProperties = { flexWrap: 'wrap', alignItems: 'center', gap: 10 };
+const metaStyle: CSSProperties = { flex: '1 1 120px', minWidth: 0, overflowWrap: 'anywhere' };
+const actionGroup: CSSProperties = { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6, flex: '0 0 auto', marginLeft: 'auto' };
+const primaryRowBtn: CSSProperties = { minHeight: 44, padding: '6px 12px', background: 'var(--moss)', borderColor: 'var(--green)', whiteSpace: 'nowrap' };
+const closeIconBtn: CSSProperties = { width: 44, height: 44, minHeight: 44, flex: '0 0 44px', padding: 0, borderRadius: '50%' };
 const track: CSSProperties = { display: 'flex', gap: 10, minWidth: 0, margin: 0, padding: '0 0 4px', overflowX: 'auto', scrollSnapType: 'x proximity' };
 const tile: CSSProperties = {
   flex: '0 0 150px', display: 'grid', gridTemplateRows: 'auto auto 1fr auto', justifyItems: 'center', alignContent: 'start', gap: 4,
   padding: '14px 10px 10px', borderRadius: 14, background: 'var(--paper)', textAlign: 'center', scrollSnapAlign: 'start'
 };
-const buttons: CSSProperties = { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginTop: 6 };
 
-/** Một người: ảnh to, tên, lý do quen, hai nút cạnh nhau bên dưới. `card` = thẻ đứng trong dải lướt ngang. */
+/** Một người: hàng gọn [ảnh 44px][tên + lý do][nút chính][✕] (hẹp thì xuống dòng). `card` = thẻ đứng trong dải lướt ngang. */
 function Person({ client, kind, id, name, note, card = false, children }: { client: SocialClient; kind: 'request' | 'suggestion'; id: string; name: string; note: string; card?: boolean; children: ReactNode }) {
-  const photo = <Photo client={client} kind={kind} id={id} name={name} px={card ? 76 : 60} />;
+  const photo = <Photo client={client} kind={kind} id={id} name={name} px={card ? 76 : 44} />;
   if (card)
     return (
       <li style={tile}>
@@ -247,13 +264,13 @@ function Person({ client, kind, id, name, note, card = false, children }: { clie
       </li>
     );
   return (
-    <li className="row" style={{ flexWrap: 'nowrap', alignItems: 'flex-start', gap: 12 }}>
+    <li className="row" style={rowStyle}>
       {photo}
-      <div className="profile-meta" style={{ display: 'block', flex: 1, overflowWrap: 'anywhere' }}>
+      <div className="profile-meta" style={{ ...metaStyle, display: 'block' }}>
         <h3 id={`p-${id}`}>{name}</h3>
-        <p className="m-0">{note}</p>
-        <div style={buttons}>{children}</div>
+        {note && <p className="m-0">{note}</p>}
       </div>
+      <div style={actionGroup}>{children}</div>
     </li>
   );
 }
@@ -281,7 +298,7 @@ function Photo({ client, kind, id, name, px }: { client: SocialClient; kind: 're
 }
 
 /** Công tắc riêng tư cạnh chính tính năng. Gateway cũ chưa trả `suggestible` thì không hiện. */
-export function SuggestMeSwitch({ client, initial }: { client: SocialClient; initial: boolean | undefined }) {
+export function SuggestMeSwitch({ client, initial, inline = false }: { client: SocialClient; initial: boolean | undefined; inline?: boolean }) {
   const t = useT();
   const [on, setOn] = useState(initial);
   const [busy, setBusy] = useState(false);
@@ -299,18 +316,26 @@ export function SuggestMeSwitch({ client, initial }: { client: SocialClient; ini
     }
     setBusy(false);
   };
+  const control = (
+    <label className="checkpref">
+      <CuIcon id="lock" />
+      <span>
+        <b>{t('allow')}</b>
+        <small>{t('allowHint')}</small>
+      </span>
+      <input type="checkbox" role="switch" aria-label={t('allow')} checked={on} disabled={busy} onChange={(e) => void change(e.target.checked)} />
+    </label>
+  );
+  if (inline)
+    return (
+      <div className="setting-list" style={{ borderTop: '1px solid var(--line)' }}>
+        {control}
+        {failed && <Notice tone="error">{t('allowFailed')}</Notice>}
+      </div>
+    );
   return (
     <section className="card setting-paper">
-      <div className="setting-list">
-        <label className="checkpref">
-          <CuIcon id="lock" />
-          <span>
-            <b>{t('allow')}</b>
-            <small>{t('allowHint')}</small>
-          </span>
-          <input type="checkbox" role="switch" aria-label={t('allow')} checked={on} disabled={busy} onChange={(e) => void change(e.target.checked)} />
-        </label>
-      </div>
+      <div className="setting-list">{control}</div>
       {failed && <Notice tone="error">{t('allowFailed')}</Notice>}
     </section>
   );

@@ -3,7 +3,7 @@
  * Chuyển từ `apps/mfe-learner/src/friends/InviteCard.tsx`. Dùng được cả với khách nên nằm ở tab Bạn bè.
  */
 import { useState } from 'react';
-import { Platform, Share, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, Share, StyleSheet, Text, View } from 'react-native';
 import type { FriendInvite } from '@vietlearning/contracts/api';
 import { friendsMessages } from '../i18n/social';
 import { useUiLanguage } from '../i18n';
@@ -43,107 +43,185 @@ export function InviteCard({ invite, lead, busy, onShare, onRenew, onAccept }: {
     setCode('');
     setEntering(false);
   };
-  const ShareButton = lead ? PrimaryButton : QuietButton;
-  return (
-    <SettingPaper>
-      <View>
-        <Text accessibilityRole="header" style={styles.title}>{t('inviteTitle')}</Text>
-        <Text style={styles.note}>{t('inviteHint')}</Text>
+
+  const compactCode = invite ? (
+    <View style={styles.codeBlock}>
+      <View style={styles.codeRow}>
+        <View style={styles.codePair}>
+          <Text style={styles.codeLabel}>{t('inviteCodeShort')}</Text>
+          <Text testID="friend-invite-code" selectable style={styles.code}>{invite.code}</Text>
+        </View>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityState={{ disabled: busy !== null }}
+          disabled={busy !== null}
+          onPress={onRenew}
+          style={({ pressed }) => [styles.textBtn, busy !== null && styles.dimmed, pressed && busy === null && styles.textBtnPressed]}
+        >
+          <Text style={styles.textBtnLabel}>{t(busy === 'renew' ? 'working' : 'inviteNew')}</Text>
+        </Pressable>
       </View>
-      <ShareButton testID="friend-share-invite" fullWidth disabled={busy !== null} label={t(busy === 'invite' ? 'working' : 'share')} onPress={onShare} />
-      {invite ? (
-        <View style={styles.stack}>
-          <Text style={styles.label}>{t('inviteCode')}</Text>
-          <View style={styles.codeBox}>
-            <Text testID="friend-invite-code" selectable style={styles.code}>{invite.code}</Text>
-          </View>
-          <View style={styles.expiry}>
-            <Text style={[styles.note, styles.grow]}>
-              {t('inviteExpires', {
-                when: new Date(invite.expiresAt).toLocaleString(lang === 'en' ? 'en-GB' : 'vi-VN', { dateStyle: 'short', timeStyle: 'short' }),
-              })}
-            </Text>
-            <QuietButton disabled={busy !== null} label={t(busy === 'renew' ? 'working' : 'inviteNew')} onPress={onRenew} />
-          </View>
-        </View>
-      ) : null}
-      <QuietButton testID="friend-enter-code" fullWidth label={t('enterCode')} onPress={() => setEntering(value => !value)} />
-      {entering ? (
-        <View style={styles.stack}>
-          <Text style={styles.label}>{t('acceptLabel')}</Text>
-          <WebField
-            testID="friend-code-input"
-            accessibilityLabel={t('acceptLabel')}
-            value={code}
-            maxLength={20}
-            autoFocus
-            autoComplete="off"
-            autoCorrect={false}
-            autoCapitalize="characters"
-            spellCheck={false}
-            placeholder="XXXX-XXXX"
-            returnKeyType="done"
-            onSubmitEditing={() => void accept()}
-            onChangeText={setCode}
-            style={styles.input}
+      <Text style={styles.expiryNote}>
+        {t('inviteExpires', {
+          when: new Date(invite.expiresAt).toLocaleString(lang === 'en' ? 'en-GB' : 'vi-VN', { dateStyle: 'short', timeStyle: 'short' }),
+        })}
+      </Text>
+    </View>
+  ) : null;
+
+  const enterForm = entering ? (
+    <View style={styles.stack}>
+      <Text style={styles.label}>{t('acceptLabel')}</Text>
+      <WebField
+        testID="friend-code-input"
+        accessibilityLabel={t('acceptLabel')}
+        value={code}
+        maxLength={20}
+        autoFocus
+        autoComplete="off"
+        autoCorrect={false}
+        autoCapitalize="characters"
+        spellCheck={false}
+        placeholder="XXXX-XXXX"
+        returnKeyType="done"
+        onSubmitEditing={() => void accept()}
+        onChangeText={setCode}
+        style={styles.input}
+      />
+      <QuietButton testID="friend-accept-btn" fullWidth disabled={blocked} label={t(busy === 'accept' ? 'working' : 'acceptBtn')} onPress={() => void accept()} />
+    </View>
+  ) : null;
+
+  if (lead) {
+    return (
+      <View accessibilityLabel={t('inviteTitle')} style={styles.leadWrap}>
+        <PrimaryButton testID="friend-share-invite" fullWidth disabled={busy !== null} label={t(busy === 'invite' ? 'working' : 'share')} onPress={onShare} />
+        {compactCode}
+        <Pressable
+          testID="friend-enter-code"
+          accessibilityRole="button"
+          accessibilityState={{ expanded: entering }}
+          onPress={() => setEntering(value => !value)}
+          style={({ pressed }) => [styles.textBtn, styles.centerBtn, pressed && styles.textBtnPressed]}
+        >
+          <Text style={styles.textBtnLabel}>{t('hasCode')}</Text>
+        </Pressable>
+        {enterForm}
+      </View>
+    );
+  }
+
+  return (
+    <View accessibilityLabel={t('inviteTitle')}>
+      <SettingPaper>
+        <View style={styles.rowActions}>
+          <QuietButton
+            testID="friend-share-invite"
+            disabled={busy !== null}
+            label={t(busy === 'invite' ? 'working' : 'share')}
+            onPress={onShare}
+            style={styles.rowActionBtn}
           />
-          <QuietButton testID="friend-accept-btn" fullWidth disabled={blocked} label={t(busy === 'accept' ? 'working' : 'acceptBtn')} onPress={() => void accept()} />
+          <QuietButton
+            testID="friend-enter-code"
+            label={t('enterCode')}
+            onPress={() => setEntering(value => !value)}
+            style={styles.rowActionBtn}
+          />
         </View>
-      ) : null}
-    </SettingPaper>
+        {enterForm}
+        {compactCode}
+      </SettingPaper>
+    </View>
   );
 }
 
 const mono = Platform.select({ ios: 'Menlo', android: 'monospace', default: 'monospace' });
 
 const styles = StyleSheet.create({
+  leadWrap: {
+    gap: 6,
+  },
   stack: {
     gap: 10,
   },
-  title: {
-    fontFamily: theme.fonts.display,
-    fontSize: 20,
-    lineHeight: 24,
-    color: theme.colors.ink,
+  rowActions: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
   },
-  note: {
+  rowActionBtn: {
+    flexGrow: 1,
+    flexBasis: 130,
+    alignSelf: 'auto',
+  },
+  codeBlock: {
+    gap: 2,
+  },
+  codeRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    columnGap: 8,
+    rowGap: 0,
+  },
+  codePair: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    flexShrink: 1,
+  },
+  codeLabel: {
     fontFamily: theme.fonts.body,
     fontSize: 13,
-    lineHeight: 20,
+    lineHeight: 19,
     color: theme.colors.inkMuted,
+    includeFontPadding: false,
+  },
+  code: {
+    fontFamily: mono,
+    fontWeight: '800',
+    fontSize: 15,
+    lineHeight: 20,
+    letterSpacing: 1.2,
+    color: theme.colors.ink,
+  },
+  expiryNote: {
+    fontFamily: theme.fonts.body,
+    fontSize: 12,
+    lineHeight: 17,
+    color: theme.colors.inkMuted,
+    includeFontPadding: false,
+  },
+  textBtn: {
+    minHeight: 44,
+    paddingHorizontal: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: theme.radius.sm,
+  },
+  centerBtn: {
+    alignSelf: 'center',
+  },
+  textBtnPressed: {
+    backgroundColor: theme.colors.surface2,
+  },
+  textBtnLabel: {
+    fontFamily: theme.fonts.bodyBold,
+    fontSize: 14,
+    lineHeight: 20,
+    color: theme.colors.accentText,
+    includeFontPadding: false,
+  },
+  dimmed: {
+    opacity: 0.55,
   },
   label: {
     fontFamily: theme.fonts.bodyExtraBold,
     fontSize: 13,
     lineHeight: 18,
     color: theme.colors.ink,
-  },
-  codeBox: {
-    borderWidth: 1,
-    borderStyle: 'dashed',
-    borderColor: theme.colors.bookRim,
-    borderRadius: 10,
-    backgroundColor: theme.colors.zoneFriends,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-  },
-  code: {
-    fontFamily: mono,
-    fontWeight: '800',
-    fontSize: 24,
-    lineHeight: 29,
-    letterSpacing: 3.36,
-    color: theme.colors.ink,
-  },
-  expiry: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    gap: 8,
-  },
-  grow: {
-    flex: 1,
-    minWidth: 120,
   },
   input: {
     fontFamily: mono,
