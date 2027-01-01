@@ -191,7 +191,16 @@ function Call({ video, onBack, onHome, onOpenRoute, onAgain, onSwitchToVideo }: 
             <ChatIcon name={video ? 'camera' : 'phone'} size={22} color={theme.colors.accentInk} />
             <Text style={styles.primaryText}>{video ? tc('videoStart') : t('callStart')}</Text>
           </Pressable>
-          <Pressable testID="call-type-instead-btn" accessibilityRole="button" onPress={() => startRegular('text', false)} style={styles.secondary}>
+          <Pressable
+            testID="call-type-instead-btn"
+            accessibilityRole="button"
+            onPress={() => {
+              pendingStartRef.current?.abort();
+              pendingStartRef.current = null;
+              startRegular('text', false);
+            }}
+            style={styles.secondary}
+          >
             <Text style={styles.secondaryText}>{t('typeInstead')}</Text>
           </Pressable>
           <Text testID="call-turn-rule" style={styles.rule}>{tc(video ? 'turnRuleVideo' : 'turnRule')}</Text>

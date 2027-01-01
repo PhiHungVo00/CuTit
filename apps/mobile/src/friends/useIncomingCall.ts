@@ -18,6 +18,8 @@ type Invite = Extract<WsServerFrame, { t: 'call.invite' }>;
 
 /** Nhịp lặp chuông gọi đến (0,5s âm thông báo + 2,5s nghỉ, khớp web `ringtone.ts`). */
 const RING_INTERVAL_MS = 3000;
+/** Thử lại có giới hạn khi đọc phiên / quyền chat lỗi tạm thời. */
+const RETRY_DELAYS_MS = [2000, 5000, 15000] as const;
 
 export function useIncomingCall(enabled: boolean) {
   const [invite, setInvite] = useState<Invite>();
@@ -31,10 +33,38 @@ export function useIncomingCall(enabled: boolean) {
     const controller = new AbortController();
     let socket: ReturnType<typeof createRealtime> | undefined;
     let expire: ReturnType<typeof setTimeout> | undefined;
+    let retryTimer: ReturnType<typeof setTimeout> | undefined;
+    let retryCount = 0;
+    let appActive = AppState.currentState === 'active';
     let ringTimer: ReturnType<typeof setInterval> | undefined;
     let activeUserId: string | undefined;
     let activeInviteId: string | undefined;
     let running = false;
+
+    const clearRetry = () => {
+      if (retryTimer !== undefined) {
+        clearTimeout(retryTimer);
+        retryTimer = undefined;
+      }
+    };
+
+    const scheduleRetry = () => {
+      if (
+        controller.signal.aborted ||
+        socket ||
+        !appActive ||
+        retryTimer !== undefined ||
+        retryCount >= RETRY_DELAYS_MS.length
+      ) {
+        return;
+      }
+      const delay = RETRY_DELAYS_MS[retryCount];
+      retryCount += 1;
+      retryTimer = setTimeout(() => {
+        retryTimer = undefined;
+        void read();
+      }, delay);
+    };
 
     const stopRing = () => {
       if (ringTimer !== undefined) {
@@ -46,7 +76,7 @@ export function useIncomingCall(enabled: boolean) {
 
     const canRing = () =>
       !controller.signal.aborted &&
-      AppState.currentState === 'active' &&
+      appActive &&
       socket?.state === 'online' &&
       getDeviceSettings().sfx &&
       !isAudioBusy();
@@ -65,14 +95,17 @@ export function useIncomingCall(enabled: boolean) {
     };
 
     const read = async () => {
-      if (running || socket || controller.signal.aborted) return;
+      if (running || socket || controller.signal.aborted || session.blockedReason?.()) return;
+      clearRetry();
       running = true;
       try {
         const user = await session.info();
         if (user?.kind !== 'account' || controller.signal.aborted) return;
         activeUserId = user.userId;
         const me = await social.getSocialMe(controller.signal);
-        if (controller.signal.aborted || me.chatAvailable === false || me.ineligible) return;
+        if (controller.signal.aborted || !appActive || socket || me.chatAvailable === false || me.ineligible) return;
+        retryCount = 0;
+        clearRetry();
         socket = createRealtime({
           ...appRealtimeDefaults(),
           getToken: () => session.getAccountToken(user.userId),
@@ -123,14 +156,19 @@ export function useIncomingCall(enabled: boolean) {
         });
         socket.connect();
       } catch {
-        // Kiểm lại ở lần tiếp theo khi ứng dụng trở lại.
+        scheduleRetry();
       } finally {
         running = false;
       }
     };
     const app = AppState.addEventListener('change', state => {
-      if (state === 'active') void read();
-      else {
+      appActive = state === 'active';
+      if (appActive) {
+        retryCount = 0;
+        clearRetry();
+        void read();
+      } else {
+        clearRetry();
         stopRing();
         setInvite(undefined);
       }
@@ -138,6 +176,7 @@ export function useIncomingCall(enabled: boolean) {
     void read();
     return () => {
       controller.abort();
+      clearRetry();
       app.remove();
       stopRing();
       stopRingRef.current = () => undefined;
