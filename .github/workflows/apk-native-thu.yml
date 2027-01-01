@@ -10,7 +10,7 @@ permissions:
   contents: read
 
 env:
-  SOURCE_COMMIT: 7e4454bc994e40acb95bfee009372258305724d3
+  SOURCE_COMMIT: ec8776037430cea887fca774759f0d8382ddc9cb
   TAG: rn-thu-20270101
   APK_NAME: becutit-native-thu-20270101.apk
   OLD_TAG: rn-thu-20261231
@@ -97,7 +97,7 @@ jobs:
           Bản **Native** (React Native) để thử nghiệm. Không phải bản chính: bản đang dùng là APK PWA trên https://becutit.me/tai-apk.
 
           - Cài thành ứng dụng riêng "Bé Cu Tít Native" (\`vn.edu.uit.becutit.rn\`), bản debug. Cùng chữ ký với bản \`$OLD_TAG\` nên cài đè được.
-          - Dựng từ commit \`${SOURCE_COMMIT:0:8}\` (main kèm báo lỗi Sentry); chạy với máy chủ thử \`api-thu.becutit.me\`.
+          - Dựng từ commit \`${SOURCE_COMMIT:0:8}\` (main kèm PR #642 và #649); chạy với máy chủ thử \`api-thu.becutit.me\`.
           - Chưa tự cập nhật. Chưa thử trên điện thoại thật.
 
           SHA-256: \`$sha\`
