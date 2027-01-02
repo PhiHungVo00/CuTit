@@ -9,8 +9,9 @@
  * - Chạy trong MỘT transaction, khóa `content_releases` và `content_entries` ở chế độ SHARE ROW EXCLUSIVE.
  * - Chạy thử rollback toàn bộ và thay `put`/`delete` của kho tệp bằng no-op.
  * - Từ chối nếu DB hiện tại khác bản phát hành mới nhất hoặc có lỗi.
- * - Chỉ thay mục có bản mới nhất là `approved` với `origin = 'seed'`; bỏ qua mục do quản trị/AI sửa hoặc có bản nháp mới hơn.
- * - Không bao giờ xóa hay ngừng dùng mục nào; chỉ thêm mục đóng sẵn còn thiếu ở trạng thái `approved`, `origin = 'seed'`.
+ * - Chỉ thay mục khóa học (`CONTENT_KINDS`) có bản mới nhất là `approved`, `origin = 'seed'` và chưa có bản nào có `editedBy` khác null; bỏ qua mục do quản trị/AI sửa (`non_seed_origin`, `admin_edited`), có bản nháp mới hơn, hoặc nội dung người học (`LEARNER_CONTENT_KINDS`, kể cả `app_page` — báo `needs_review`).
+ * - Không bao giờ xóa hay ngừng dùng mục nào; chỉ thêm mục khóa học đóng sẵn còn thiếu ở trạng thái `approved`, `origin = 'seed'`.
+ * - Mã thoát: 0 thành công, 1 lỗi trước commit (đã rollback), 2 sai tham số, 3 ĐÃ commit nhưng kiểm sau commit thất bại.
  * - Giữ nguyên mọi cặp khóa/giá trị cũ trong `audioMap`; thiếu âm thanh cho văn bản mới thì hủy.
  * - Chỉ in mã mục, số lượng, phiên bản, văn bản bài học; lỗi DB đi qua `redactDbErrorText`; không in cấu hình/env.
  */
@@ -29,7 +30,7 @@ import {
   type ContentBundle,
 } from '@vietlearning/content';
 import { AudioPackSchema, DialectSchema, type ReleasePreview } from '@vietlearning/contracts/api';
-import { CONTENT_KINDS, type AuthoringContentKind, type ContentManifest } from '@vietlearning/contracts/course';
+import { CONTENT_KINDS, LEARNER_CONTENT_KINDS, type AuthoringContentKind, type ContentManifest } from '@vietlearning/contracts/course';
 import { loadConfig } from '../config.js';
 import { createDbProvider, schema, type Db } from '../db/client.js';
 import { redactDbErrorText } from '../lib/dbErrorRedact.js';
@@ -49,6 +50,8 @@ const BASE_VERSION_RE = /^[1-9][0-9]{0,8}$/;
 const PLAN_HASH_RE = /^[0-9a-f]{16}$/;
 const BATCH = 200;
 const USAGE = 'Cách dùng: phat-kho-bai <thu | ghi <baseVersion> <planHash>>';
+const COURSE_KIND_SET: ReadonlySet<string> = new Set(CONTENT_KINDS);
+const LEARNER_KIND_SET: ReadonlySet<string> = new Set(LEARNER_CONTENT_KINDS);
 
 const cmpStr = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 const entryKey = (kind: string, id: string) => `${kind}:${id}`;
@@ -64,7 +67,7 @@ export type ChangePlanItem =
 export interface SkippedItem {
   kind: AuthoringContentKind;
   id: string;
-  reason: 'non_seed_origin' | 'newer_rev' | 'no_approved' | 'deprecated' | 'unreviewed_bundled';
+  reason: 'non_seed_origin' | 'admin_edited' | 'newer_rev' | 'no_approved' | 'deprecated' | 'unreviewed_bundled' | 'needs_review';
   origin?: string;
   latestStatus?: string;
   latestRev?: number;
@@ -169,7 +172,7 @@ function createDryRunBlob(real: BlobStore): BlobStore {
 }
 
 function buildBundledEntries(bundle: ContentBundle, learnerEntries: BundledSeedEntry[]): BundledSeedEntry[] {
-  const courseEntries = bundleEntries(bundle).filter(({ kind }) => (CONTENT_KINDS as readonly string[]).includes(kind));
+  const courseEntries = bundleEntries(bundle).filter(({ kind }) => COURSE_KIND_SET.has(kind));
   const combined = [...courseEntries, ...learnerEntries];
   const seen = new Map<string, AuthoringContentKind>();
   for (const item of combined) {
@@ -522,10 +525,15 @@ export async function runPhatKhoBai(argv: string[], opts: PhatKhoBaiOptions): Pr
       for (const item of bundledEntries) {
         const rows = rowsById.get(item.id) ?? [];
         const docReviewed = (item.doc as { reviewed?: boolean } | null)?.reviewed;
+        const isLearner = LEARNER_KIND_SET.has(item.kind) || !COURSE_KIND_SET.has(item.kind);
 
         if (rows.length === 0) {
-          // Nội dung người học mới phải qua duyệt ở trang quản trị, nút này không tự thêm.
-          if (docReviewed === false || !(CONTENT_KINDS as readonly string[]).includes(item.kind)) {
+          // Nội dung người học (kể cả app_page) phải qua duyệt ở trang quản trị, công cụ này không tự thêm.
+          if (isLearner) {
+            skipped.push({ kind: item.kind, id: item.id, reason: 'needs_review' });
+            continue;
+          }
+          if (docReviewed === false) {
             skipped.push({ kind: item.kind, id: item.id, reason: 'unreviewed_bundled' });
             continue;
           }
@@ -566,6 +574,17 @@ export async function runPhatKhoBai(argv: string[], opts: PhatKhoBaiOptions): Pr
         if (stableStringify(approved.doc) === stableStringify(item.doc)) {
           continue;
         }
+        if (isLearner) {
+          skipped.push({
+            kind: item.kind,
+            id: item.id,
+            reason: 'needs_review',
+            origin: approved.origin,
+            latestStatus: latest.status,
+            latestRev: latest.rev,
+          });
+          continue;
+        }
         if (latest.rev !== approved.rev || latest.status !== 'approved') {
           skipped.push({
             kind: item.kind,
@@ -582,6 +601,18 @@ export async function runPhatKhoBai(argv: string[], opts: PhatKhoBaiOptions): Pr
             kind: item.kind,
             id: item.id,
             reason: 'non_seed_origin',
+            origin: approved.origin,
+            latestStatus: latest.status,
+            latestRev: latest.rev,
+          });
+          continue;
+        }
+        // Sửa nháp seed qua quy trình quản trị giữ nguyên origin='seed', chỉ đặt editedBy.
+        if (rows.some((r) => r.editedBy !== null)) {
+          skipped.push({
+            kind: item.kind,
+            id: item.id,
+            reason: 'admin_edited',
             origin: approved.origin,
             latestStatus: latest.status,
             latestRev: latest.rev,
@@ -812,60 +843,72 @@ export async function runPhatKhoBai(argv: string[], opts: PhatKhoBaiOptions): Pr
     };
   }
 
-  // Kiểm lại SAU khi commit.
-  const latest = await latestRelease(opts.db);
-  if (!latest || latest.version !== committedInfo.newVersion) {
-    return {
-      code: 1,
-      ok: false,
-      mode: 'ghi',
-      baseVersion: committedInfo.baseVersion,
-      newVersion: committedInfo.newVersion,
-      planHash: committedInfo.planHash,
-      error: `Kiểm sau commit thất bại: phiên bản mới nhất là ${latest?.version ?? 'không có'}, mong đợi ${committedInfo.newVersion}.`,
-    };
-  }
-  const postDocErr = await verifyChangedDocs(opts.db, committedInfo.changes);
-  if (postDocErr) {
-    return {
-      code: 1,
-      ok: false,
-      mode: 'ghi',
-      baseVersion: committedInfo.baseVersion,
-      newVersion: committedInfo.newVersion,
-      planHash: committedInfo.planHash,
-      error: `Kiểm sau commit thất bại: ${postDocErr}`,
-    };
-  }
-  const postAudioErr = verifyOldAudioUnchanged(committedInfo.prevAudioMap, (latest.audioMap ?? {}) as AudioMap);
-  if (postAudioErr) {
-    return {
-      code: 1,
-      ok: false,
-      mode: 'ghi',
-      baseVersion: committedInfo.baseVersion,
-      newVersion: committedInfo.newVersion,
-      planHash: committedInfo.planHash,
-      error: `Kiểm sau commit thất bại: ${postAudioErr}`,
-    };
-  }
-
-  if (opts.manifestUrl !== null) {
-    const port = opts.port ?? 4000;
-    const url = opts.manifestUrl ?? `http://127.0.0.1:${port}/v1/content/manifest`;
-    const check = await verifyManifestHttp(url, committedInfo.newVersion, opts.fetchImpl ?? fetch);
-    if (!check.ok) {
+  // Kiểm lại SAU khi commit; mọi lỗi từ đây trở đi trả mã 3 để caller biết DB ĐÃ ghi.
+  try {
+    const latest = await latestRelease(opts.db);
+    if (!latest || latest.version !== committedInfo.newVersion) {
       return {
-        code: 1,
+        code: 3,
         ok: false,
         mode: 'ghi',
         baseVersion: committedInfo.baseVersion,
         newVersion: committedInfo.newVersion,
         planHash: committedInfo.planHash,
-        error: `Đã commit bản ${committedInfo.newVersion}, nhưng kiểm manifest công khai thất bại: ${check.reason}.`,
+        error: `Kiểm sau commit thất bại: phiên bản mới nhất là ${latest?.version ?? 'không có'}, mong đợi ${committedInfo.newVersion}.`,
       };
     }
-    out(`OK: manifest công khai đã trả bản ${committedInfo.newVersion}.`);
+    const postDocErr = await verifyChangedDocs(opts.db, committedInfo.changes);
+    if (postDocErr) {
+      return {
+        code: 3,
+        ok: false,
+        mode: 'ghi',
+        baseVersion: committedInfo.baseVersion,
+        newVersion: committedInfo.newVersion,
+        planHash: committedInfo.planHash,
+        error: `Kiểm sau commit thất bại: ${postDocErr}`,
+      };
+    }
+    const postAudioErr = verifyOldAudioUnchanged(committedInfo.prevAudioMap, (latest.audioMap ?? {}) as AudioMap);
+    if (postAudioErr) {
+      return {
+        code: 3,
+        ok: false,
+        mode: 'ghi',
+        baseVersion: committedInfo.baseVersion,
+        newVersion: committedInfo.newVersion,
+        planHash: committedInfo.planHash,
+        error: `Kiểm sau commit thất bại: ${postAudioErr}`,
+      };
+    }
+
+    if (opts.manifestUrl !== null) {
+      const port = opts.port ?? 4000;
+      const url = opts.manifestUrl ?? `http://127.0.0.1:${port}/v1/content/manifest`;
+      const check = await verifyManifestHttp(url, committedInfo.newVersion, opts.fetchImpl ?? fetch);
+      if (!check.ok) {
+        return {
+          code: 3,
+          ok: false,
+          mode: 'ghi',
+          baseVersion: committedInfo.baseVersion,
+          newVersion: committedInfo.newVersion,
+          planHash: committedInfo.planHash,
+          error: `Đã commit bản ${committedInfo.newVersion}, nhưng kiểm manifest công khai thất bại: ${check.reason}.`,
+        };
+      }
+      out(`OK: manifest công khai đã trả bản ${committedInfo.newVersion}.`);
+    }
+  } catch (err) {
+    return {
+      code: 3,
+      ok: false,
+      mode: 'ghi',
+      baseVersion: committedInfo.baseVersion,
+      newVersion: committedInfo.newVersion,
+      planHash: committedInfo.planHash,
+      error: `Đã commit bản ${committedInfo.newVersion}, nhưng kiểm sau commit gặp lỗi: ${redactDbErrorText(err)}.`,
+    };
   }
 
   out(`OK: đã phát hành kho bài bản ${committedInfo.newVersion} (từ bản ${committedInfo.baseVersion}, planHash ${committedInfo.planHash}).`);

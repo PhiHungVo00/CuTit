@@ -133,7 +133,8 @@ if [[ "$HEADER" =~ $KHO_BAI_RE ]]; then
   fi
 
   echo "==> Chạy phát kho bài ($KB_MODE) bằng user $APP_USER"
-  if ! "$SYSTEMD_RUN_BIN" \
+  KB_RC=0
+  "$SYSTEMD_RUN_BIN" \
     --pipe --wait -q \
     -p "User=$APP_USER" \
     -p "Group=$APP_GROUP" \
@@ -144,9 +145,14 @@ if [[ "$HEADER" =~ $KHO_BAI_RE ]]; then
     -p ProtectHome=true \
     -p PrivateTmp=true \
     -p NoNewPrivileges=true \
-    "$NODE_BIN" "$TOOL" "${KB_ARGS[@]}" 9>&-; then
-    echo "!! Phát kho bài ($KB_MODE) thất bại." >&2
-    exit 1
+    "$NODE_BIN" "$TOOL" "${KB_ARGS[@]}" 9>&- || KB_RC=$?
+  if [ "$KB_RC" -ne 0 ]; then
+    if [ "$KB_MODE" = "ghi" ] && [ "$KB_RC" -eq 3 ]; then
+      printf '%s\n' "!! CẢNH BÁO: Kho bài ĐÃ ghi vào DB nhưng kiểm sau commit thất bại (mã 3). Vẫn khởi động lại $GATEWAY_SERVICE và kiểm /healthz." >&2 || true
+    else
+      echo "!! Phát kho bài ($KB_MODE) thất bại (mã $KB_RC)." >&2
+      exit 1
+    fi
   fi
 
   if [ "$KB_MODE" = "ghi" ]; then
@@ -171,6 +177,10 @@ if [[ "$HEADER" =~ $KHO_BAI_RE ]]; then
     done
     if [ "$KB_OK" != 1 ]; then
       printf '%s\n' "!! CẢNH BÁO: Kho bài ĐÃ ghi xong, nhưng $GATEWAY_SERVICE không lên /healthz trong ${KB_WAIT_SEC}s." >&2 || true
+      exit 1
+    fi
+    if [ "$KB_RC" -eq 3 ]; then
+      printf '%s\n' "!! CẢNH BÁO: Nội dung ĐÃ được ghi vào DB và $GATEWAY_SERVICE đã chạy lại, nhưng bước kiểm sau commit của công cụ báo lỗi (mã 3). Hãy kiểm tra lại kho bài và /v1/content/manifest." >&2 || true
       exit 1
     fi
     printf '%s\n' "OK: $GATEWAY_SERVICE đã chạy lại và nạp bản kho bài mới." || true

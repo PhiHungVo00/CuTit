@@ -166,7 +166,8 @@ Cách dùng:
 
 Quy tắc an toàn:
 - Từ chối nếu bản Gateway đang chạy thiếu `dist/tools/phat-kho-bai.js`, nếu có tiến trình cập nhật/phát hành khác đang chạy, hoặc nếu DB đang lệch so với bản phát hành mới nhất (có nội dung đã duyệt chưa phát hành).
-- Chỉ thay mục có bản mới nhất là `approved` và `origin = 'seed'`; bỏ qua mục do quản trị/AI sửa hoặc có bản nháp mới hơn. Không bao giờ xóa hay ngừng dùng mục nào.
+- Chỉ thay mục khóa học (`CONTENT_KINDS`) có bản mới nhất là `approved`, `origin = 'seed'` và chưa có bản nào có `editedBy` khác null; bỏ qua mục do quản trị/AI sửa (`non_seed_origin`, `admin_edited`) hoặc có bản nháp mới hơn. Không bao giờ tự thêm hay thay nội dung người học (`LEARNER_CONTENT_KINDS`, kể cả `app_page`): khác bản đóng sẵn hoặc chưa có trong DB thì ghi nhận bỏ qua với lý do `needs_review`. Không bao giờ xóa hay ngừng dùng mục nào.
+- Nếu công cụ trả mã thoát `3` (đã commit nhưng kiểm sau commit thất bại) ở chế độ `ghi`, script trên máy chủ vẫn khởi động lại `becutit-gateway` và kiểm `/healthz`, rồi thoát `1` kèm cảnh báo rằng nội dung **ĐÃ** được ghi vào DB.
 - Giữ nguyên mọi cặp khóa/giá trị cũ trong `audioMap`; thiếu âm thanh cho văn bản mới thì hủy và liệt kê nhóm + văn bản.
 
 ## Kiểm mức dùng Neon

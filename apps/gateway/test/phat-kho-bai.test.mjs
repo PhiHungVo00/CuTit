@@ -12,10 +12,11 @@ import { DialectSchema } from '@vietlearning/contracts/api';
 import { createDbProvider, schema } from '../dist/db/client.js';
 import { FsBlobStore } from '../dist/services/blob/fsBlobStore.js';
 import { publish } from '../dist/services/content/publish.js';
-import { seedFromBundled } from '../dist/services/content/seed.js';
+import { buildBundledLearnerEntries, seedFromBundled } from '../dist/services/content/seed.js';
+import { approveItem, entryHash, submitItem, updateItem } from '../dist/services/content/workflow.js';
 import { parsePhatKhoBaiArgs, runPhatKhoBai } from '../dist/tools/phat-kho-bai.js';
 
-const { contentEntries, contentReleases, contentAudio, adminAuditLog } = schema;
+const { adminAccounts, contentEntries, contentReleases, contentAudio, adminAuditLog } = schema;
 const NOW = new Date('2027-01-02T10:00:00Z');
 const repoRoot = fileURLToPath(new URL('../../..', import.meta.url));
 const capScript = join(repoRoot, 'deploy/azure/cap-nhat-tu-github.sh');
@@ -429,6 +430,270 @@ test('phat-kho-bai: thiếu âm thanh thì hủy và liệt kê nhóm + văn b�
   }
 });
 
+test('phat-kho-bai: bỏ qua mục seed đã bị quản trị sửa qua luồng workflow (giữ origin=seed, editedBy khác null) hoặc có bản cũ editedBy khác null', async () => {
+  const s = await setup();
+  try {
+    const [editor] = await s.db.insert(adminAccounts).values({ username: 'editor1', passwordHash: 'x' }).returning();
+    const [reviewer] = await s.db.insert(adminAccounts).values({ username: 'reviewer1', passwordHash: 'x' }).returning();
+
+    const oldBundle = structuredClone(BUNDLED);
+    const workflowWord = oldBundle.words[0];
+    const untouchedWord = oldBundle.words[1];
+    const oldEditedWord = oldBundle.words[2];
+    const origUntouchedEn = untouchedWord.en;
+
+    workflowWord.en = 'SEEDED_DRAFT_EN';
+    workflowWord.reviewed = false;
+    untouchedWord.en = 'OLD_UNTOUCHED_SEED_EN';
+    oldEditedWord.en = 'OLD_V2_AFTER_ADMIN_EDIT_EN';
+
+    await seedFromBundled(s.db, { bundle: oldBundle, now: NOW });
+    await seedFullAudio(s.db, BUNDLED);
+
+    const [seededDraft] = await s.db.select().from(contentEntries).where(eq(contentEntries.id, workflowWord.id));
+    assert.equal(seededDraft.status, 'draft');
+    assert.equal(seededDraft.origin, 'seed');
+    assert.equal(seededDraft.editedBy, null);
+
+    // Sửa nháp seed qua đúng 3 hàm workflow thật: update -> submit -> approve.
+    const { id: _id, reviewed: _rev, ...draftInput } = { ...workflowWord, en: 'ADMIN_WORKFLOW_EN' };
+    await s.db.transaction(async (tx) => {
+      const updated = await updateItem(tx, workflowWord.id, {
+        doc: draftInput,
+        baseRev: seededDraft.rev,
+        baseHash: entryHash(seededDraft),
+        actorUserId: editor.id,
+        now: NOW,
+        blob: s.blob,
+      });
+      const submitted = await submitItem(tx, workflowWord.id, editor.id, NOW, entryHash(updated));
+      await approveItem(tx, workflowWord.id, reviewer.id, NOW, entryHash(submitted), { blob: s.blob });
+    });
+
+    const [approvedAfterWorkflow] = await s.db.select().from(contentEntries).where(eq(contentEntries.id, workflowWord.id));
+    assert.equal(approvedAfterWorkflow.status, 'approved');
+    assert.equal(approvedAfterWorkflow.origin, 'seed');
+    assert.equal(approvedAfterWorkflow.editedBy, editor.id);
+    assert.equal(approvedAfterWorkflow.doc.en, 'ADMIN_WORKFLOW_EN');
+
+    // Trường hợp bản cũ (superseded) có editedBy khác null nhưng bản mới nhất (approved) có origin='seed' và editedBy=null.
+    await s.db.update(contentEntries)
+      .set({ status: 'superseded', editedBy: editor.id })
+      .where(and(eq(contentEntries.id, oldEditedWord.id), eq(contentEntries.rev, 1)));
+    await s.db.insert(contentEntries).values({
+      id: oldEditedWord.id,
+      kind: 'word',
+      rev: 2,
+      status: 'approved',
+      origin: 'seed',
+      doc: { ...oldEditedWord, en: 'OLD_V2_AFTER_ADMIN_EDIT_EN', reviewed: true },
+      editedBy: null,
+      editedAt: NOW,
+      reviewedAt: NOW,
+    });
+
+    const pub = await publish(s.db, s.blob, { actorUserId: null, now: NOW });
+    assert.ok(pub.ok && pub.version === 1);
+
+    const dry = await runPhatKhoBai(['thu'], {
+      db: s.db,
+      blob: s.blob,
+      bundle: BUNDLED,
+      learnerEntries: [],
+      manifestUrl: null,
+      now: () => NOW,
+      out: () => {},
+    });
+    assert.equal(dry.code, 0, dry.error);
+    assert.equal(dry.changes.some((c) => c.id === workflowWord.id), false);
+    assert.equal(dry.skipped.some((x) => x.id === workflowWord.id && x.reason === 'admin_edited' && x.origin === 'seed'), true);
+    assert.equal(dry.changes.some((c) => c.id === oldEditedWord.id), false);
+    assert.equal(dry.skipped.some((x) => x.id === oldEditedWord.id && x.reason === 'admin_edited' && x.origin === 'seed'), true);
+    assert.equal(dry.changes.some((c) => c.action === 'replace' && c.id === untouchedWord.id), true);
+
+    const writeRes = await runPhatKhoBai(['ghi', String(dry.baseVersion), dry.planHash], {
+      db: s.db,
+      blob: s.blob,
+      bundle: BUNDLED,
+      learnerEntries: [],
+      manifestUrl: null,
+      now: () => NOW,
+      out: () => {},
+    });
+    assert.equal(writeRes.code, 0, writeRes.error);
+    assert.equal(writeRes.newVersion, 2);
+
+    const wfRevs = await s.db.select().from(contentEntries).where(eq(contentEntries.id, workflowWord.id));
+    assert.equal(wfRevs.length, 1);
+    assert.equal(wfRevs[0].origin, 'seed');
+    assert.equal(wfRevs[0].editedBy, editor.id);
+    assert.equal(wfRevs[0].doc.en, 'ADMIN_WORKFLOW_EN');
+
+    const oldEdRevs = await s.db.select().from(contentEntries).where(eq(contentEntries.id, oldEditedWord.id));
+    assert.equal(oldEdRevs.length, 2);
+    assert.equal(oldEdRevs.find((r) => r.status === 'approved').doc.en, 'OLD_V2_AFTER_ADMIN_EDIT_EN');
+
+    const untouchedRevs = await s.db.select().from(contentEntries).where(eq(contentEntries.id, untouchedWord.id));
+    assert.equal(untouchedRevs.find((r) => r.status === 'approved').doc.en, origUntouchedEn);
+  } finally {
+    await s.close();
+  }
+});
+
+test('phat-kho-bai: không bao giờ thêm hoặc thay nội dung người học (LEARNER_CONTENT_KINDS, kể cả app_page); khác bản đóng sẵn thì bỏ qua với needs_review', async () => {
+  const s = await setup();
+  try {
+    const allLearner = buildBundledLearnerEntries(true);
+    const appPageEntry = allLearner.find((e) => e.kind === 'app_page');
+    const roleplayEntry = allLearner.find((e) => e.kind === 'roleplay_scenario');
+    const missingCultureEntry = allLearner.find((e) => e.kind === 'culture_card');
+    const identicalHonorificEntry = allLearner.find((e) => e.kind === 'honorific_pair');
+    assert.ok(appPageEntry && roleplayEntry && missingCultureEntry && identicalHonorificEntry);
+
+    const modifiedAppPageDoc = structuredClone(appPageEntry.doc);
+    const firstViKey = Object.keys(modifiedAppPageDoc.vi).find((k) => !k.startsWith('topic'));
+    assert.ok(firstViKey);
+    modifiedAppPageDoc.vi[firstViKey] = 'OLD_APP_PAGE_VALUE';
+
+    const modifiedRoleplayDoc = structuredClone(roleplayEntry.doc);
+    modifiedRoleplayDoc.title = 'OLD_ROLEPLAY_TITLE';
+
+    const oldBundle = structuredClone(BUNDLED);
+    const targetWord = oldBundle.words[0];
+    const origWordEn = targetWord.en;
+    targetWord.en = 'OLD_WORD_WITH_LEARNER_SKIP';
+
+    await seedFromBundled(s.db, { bundle: oldBundle, now: NOW });
+    await seedFullAudio(s.db, BUNDLED);
+    await s.db.insert(contentEntries).values([
+      {
+        id: appPageEntry.id,
+        kind: appPageEntry.kind,
+        rev: 1,
+        status: 'approved',
+        origin: 'seed',
+        doc: modifiedAppPageDoc,
+        editedBy: null,
+        editedAt: NOW,
+        reviewedAt: NOW,
+      },
+      {
+        id: roleplayEntry.id,
+        kind: roleplayEntry.kind,
+        rev: 1,
+        status: 'approved',
+        origin: 'seed',
+        doc: modifiedRoleplayDoc,
+        editedBy: null,
+        editedAt: NOW,
+        reviewedAt: NOW,
+      },
+      {
+        id: identicalHonorificEntry.id,
+        kind: identicalHonorificEntry.kind,
+        rev: 1,
+        status: 'approved',
+        origin: 'seed',
+        doc: structuredClone(identicalHonorificEntry.doc),
+        editedBy: null,
+        editedAt: NOW,
+        reviewedAt: NOW,
+      },
+    ]);
+    assert.ok((await publish(s.db, s.blob, { actorUserId: null, now: NOW })).ok);
+
+    const learnerSubset = [appPageEntry, roleplayEntry, missingCultureEntry, identicalHonorificEntry];
+    const dry = await runPhatKhoBai(['thu'], {
+      db: s.db,
+      blob: s.blob,
+      bundle: BUNDLED,
+      learnerEntries: learnerSubset,
+      manifestUrl: null,
+      now: () => NOW,
+      out: () => {},
+    });
+    assert.equal(dry.code, 0, dry.error);
+    assert.deepEqual(
+      dry.changes.map((c) => c.id),
+      [targetWord.id],
+    );
+    assert.equal(dry.skipped.some((x) => x.id === appPageEntry.id && x.reason === 'needs_review'), true);
+    assert.equal(dry.skipped.some((x) => x.id === roleplayEntry.id && x.reason === 'needs_review'), true);
+    assert.equal(dry.skipped.some((x) => x.id === missingCultureEntry.id && x.reason === 'needs_review'), true);
+    assert.equal(dry.skipped.some((x) => x.id === identicalHonorificEntry.id), false);
+
+    const writeRes = await runPhatKhoBai(['ghi', String(dry.baseVersion), dry.planHash], {
+      db: s.db,
+      blob: s.blob,
+      bundle: BUNDLED,
+      learnerEntries: learnerSubset,
+      manifestUrl: null,
+      now: () => NOW,
+      out: () => {},
+    });
+    assert.equal(writeRes.code, 0, writeRes.error);
+
+    const appPageRevs = await s.db.select().from(contentEntries).where(eq(contentEntries.id, appPageEntry.id));
+    assert.equal(appPageRevs.length, 1);
+    assert.equal(appPageRevs[0].doc.vi[firstViKey], 'OLD_APP_PAGE_VALUE');
+
+    const roleplayRevs = await s.db.select().from(contentEntries).where(eq(contentEntries.id, roleplayEntry.id));
+    assert.equal(roleplayRevs.length, 1);
+    assert.equal(roleplayRevs[0].doc.title, 'OLD_ROLEPLAY_TITLE');
+
+    const missingCultureRevs = await s.db.select().from(contentEntries).where(eq(contentEntries.id, missingCultureEntry.id));
+    assert.equal(missingCultureRevs.length, 0);
+
+    const wordRevs = await s.db.select().from(contentEntries).where(eq(contentEntries.id, targetWord.id));
+    assert.equal(wordRevs.find((r) => r.status === 'approved').doc.en, origWordEn);
+  } finally {
+    await s.close();
+  }
+});
+
+test('phat-kho-bai (ghi): kiểm sau commit thất bại thì trả mã thoát 3 nhưng DB đã commit', async () => {
+  const s = await setup();
+  try {
+    const oldBundle = structuredClone(BUNDLED);
+    oldBundle.words[0].en = 'OLD_EN_FOR_POST_COMMIT';
+    await seedFromBundled(s.db, { bundle: oldBundle, now: NOW });
+    await seedFullAudio(s.db, BUNDLED);
+    assert.ok((await publish(s.db, s.blob, { actorUserId: null, now: NOW })).ok);
+
+    const dry = await runPhatKhoBai(['thu'], {
+      db: s.db,
+      blob: s.blob,
+      bundle: BUNDLED,
+      learnerEntries: [],
+      manifestUrl: null,
+      now: () => NOW,
+      out: () => {},
+    });
+    assert.equal(dry.code, 0, dry.error);
+
+    const writeRes = await runPhatKhoBai(['ghi', String(dry.baseVersion), dry.planHash], {
+      db: s.db,
+      blob: s.blob,
+      bundle: BUNDLED,
+      learnerEntries: [],
+      manifestUrl: 'http://127.0.0.1:4000/v1/content/manifest',
+      fetchImpl: async () => new Response(JSON.stringify({ version: 1 }), { status: 200, headers: { 'content-type': 'application/json' } }),
+      now: () => NOW,
+      out: () => {},
+    });
+    assert.equal(writeRes.code, 3);
+    assert.equal(writeRes.ok, false);
+    assert.equal(writeRes.newVersion, 2);
+    assert.match(writeRes.error, /Đã commit bản 2/);
+    assert.match(writeRes.error, /manifest/);
+
+    const releases = await s.db.select().from(contentReleases);
+    assert.deepEqual(releases.map((r) => r.version).sort((a, b) => a - b), [1, 2]);
+  } finally {
+    await s.close();
+  }
+});
+
 test('workflow phat-kho-bai.yml: chỉ chạy tay trên main, cùng khóa/cloudflared/SSH, không nội suy input vào run', () => {
   const yml = stripComments(read('.github/workflows/phat-kho-bai.yml'));
   const deployYml = stripComments(read('.github/workflows/cap-nhat-may-chu-thu.yml'));
@@ -545,7 +810,7 @@ exit 0
     `#!/usr/bin/env bash
 printf 'systemd-run %s\\n' "$*" >> "${logFile}"
 echo "planHash: 0123456789abcdef"
-exit 0
+exit "\${STUB_SYSTEMD_RUN_EXIT:-0}"
 `,
     { mode: 0o755 },
   );
@@ -656,4 +921,43 @@ test('cap-nhat-tu-github.sh (kho-bai): thu không backup/ReadWritePaths/restart;
   assert.doesNotMatch(r2Ghi.calls(), /ReadWritePaths=/);
   assert.match(r2Ghi.calls(), /systemctl start becutit-backup\.service/);
   assert.match(r2Ghi.calls(), /systemctl restart becutit-gateway/);
+});
+
+test('cap-nhat-tu-github.sh (kho-bai): mã 3 ở chế độ ghi vẫn khởi động lại Gateway, kiểm /healthz rồi thoát 1 kèm cảnh báo', linux, (t) => {
+  const okHealth = createKhoBaiScriptFixture(t, { blobProvider: 'fs' });
+  const r3Ok = okHealth.runHeader('kho-bai ghi 18 0123456789abcdef', { extraEnv: { STUB_SYSTEMD_RUN_EXIT: '3' } });
+  assert.equal(r3Ok.status, 1);
+  const okCalls = okHealth.calls();
+  const backupIdx = okCalls.indexOf('systemctl start becutit-backup.service');
+  const runIdx = okCalls.indexOf('systemd-run');
+  const restartIdx = okCalls.indexOf('systemctl restart becutit-gateway');
+  assert.ok(backupIdx >= 0 && runIdx > backupIdx && restartIdx > runIdx, okCalls);
+  assert.match(r3Ok.stderr, /ĐÃ được ghi/);
+  assert.match(r3Ok.stderr, /mã 3/);
+
+  const badHealth = createKhoBaiScriptFixture(t, { blobProvider: 'fs' });
+  const r3Bad = badHealth.runHeader('kho-bai ghi 18 0123456789abcdef', {
+    extraEnv: {
+      STUB_SYSTEMD_RUN_EXIT: '3',
+      BECUTIT_HEALTH_URL: `file://${join(badHealth.root, 'khong-ton-tai')}`,
+      BECUTIT_HEALTH_WAIT_SEC: '1',
+    },
+  });
+  assert.equal(r3Bad.status, 1);
+  assert.match(badHealth.calls(), /systemctl restart becutit-gateway/);
+  assert.match(r3Bad.stderr, /ĐÃ ghi/);
+  assert.match(r3Bad.stderr, /healthz/);
+
+  const r1Ghi = createKhoBaiScriptFixture(t, { blobProvider: 'fs' });
+  const r1Res = r1Ghi.runHeader('kho-bai ghi 18 0123456789abcdef', { extraEnv: { STUB_SYSTEMD_RUN_EXIT: '1' } });
+  assert.equal(r1Res.status, 1);
+  assert.match(r1Ghi.calls(), /systemctl start becutit-backup\.service/);
+  assert.match(r1Ghi.calls(), /systemd-run/);
+  assert.doesNotMatch(r1Ghi.calls(), /systemctl restart becutit-gateway/);
+
+  const r3Thu = createKhoBaiScriptFixture(t, { blobProvider: 'fs' });
+  const r3ThuRes = r3Thu.runHeader('kho-bai thu', { extraEnv: { STUB_SYSTEMD_RUN_EXIT: '3' } });
+  assert.equal(r3ThuRes.status, 1);
+  assert.doesNotMatch(r3Thu.calls(), /systemctl start becutit-backup\.service/);
+  assert.doesNotMatch(r3Thu.calls(), /systemctl restart becutit-gateway/);
 });
