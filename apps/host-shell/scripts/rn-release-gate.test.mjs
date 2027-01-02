@@ -12,6 +12,7 @@ import {
   RELEASE_CERT_SHA256,
   REPO,
   buildComparePrUrl,
+  buildReceiptPrBody,
   buildRnReleaseReceipt,
   checkLiveVersionGate,
   evaluateExistingRelease,
@@ -232,14 +233,24 @@ test('evaluateExistingRelease: chưa có = missing, đã bất biến khớp = i
   }
 });
 
-test('buildComparePrUrl: tạo link mở PR 1 cú nhấp có quick_pull=1 và giữ dấu / của nhánh', () => {
-  const url = buildComparePrUrl({ branch: 'phat-hanh/rn-v1.2.0', version: '1.2.0', sha256: APK_SHA, bytes: APK_BYTES.length, sourceCommit: COMMIT });
-  const parsed = new URL(url);
+test('buildComparePrUrl và buildReceiptPrBody: đường tay giữ câu chữ cũ, đường tự động ghi rõ chưa thử máy thật', () => {
+  const manualUrl = buildComparePrUrl({ branch: 'phat-hanh/rn-v1.2.0', version: '1.2.0', sha256: APK_SHA, bytes: APK_BYTES.length, sourceCommit: COMMIT });
+  const parsed = new URL(manualUrl);
   assert.equal(parsed.origin, 'https://github.com');
   assert.equal(parsed.pathname, `/${REPO}/compare/main...phat-hanh/rn-v1.2.0`);
   assert.equal(parsed.searchParams.get('quick_pull'), '1');
   assert.match(parsed.searchParams.get('title') ?? '', /1\.2\.0/);
-  assert.match(parsed.searchParams.get('body') ?? '', new RegExp(APK_SHA));
+  const manualBody = parsed.searchParams.get('body') ?? '';
+  assert.match(manualBody, new RegExp(APK_SHA));
+  assert.match(manualBody, /Không tự gộp\./);
+  assert.doesNotMatch(manualBody, /Chưa thử trên máy thật/);
+
+  const autoUrl = buildComparePrUrl({ branch: 'phat-hanh/rn-v1.2.0', version: '1.2.0', sha256: APK_SHA, bytes: APK_BYTES.length, sourceCommit: COMMIT, tuDong: true });
+  const autoBody = new URL(autoUrl).searchParams.get('body') ?? '';
+  assert.match(autoBody, /Chưa thử trên máy thật/);
+  assert.match(autoBody, new RegExp(APK_SHA));
+  assert.doesNotMatch(autoBody, /Không tự gộp/);
+  assert.equal(buildReceiptPrBody({ version: '1.2.0', sha256: APK_SHA, bytes: APK_BYTES.length, sourceCommit: COMMIT, tuDong: true }), autoBody);
 });
 
 test('verifyCandidateApk: kiểm đúng tệp, SHA-256, bytes, apksigner và aapt2 (mock công cụ SDK)', async (t) => {
