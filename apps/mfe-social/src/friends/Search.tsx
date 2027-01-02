@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AvatarCircle } from '@vietlearning/ui';
 import { CuIcon } from '@vietlearning/ui/cu';
@@ -8,27 +8,13 @@ import { errCode, isOffline } from '../client/errors';
 import { Notice } from '../ui';
 import { friendsChanged } from './Discovery';
 import { useT } from './searchI18n';
+import { actionGroup, cancelTextBtn, formatMutualWhy, metaStyle, primaryRowBtn, rowStyle } from './shared';
 
-type T = ReturnType<typeof useT>;
 type RowState = {
   relation: FriendSearchResult['relation'] | 'accepted';
   refId: string | null;
   busy?: boolean;
 };
-
-/** Giống cách viết ở Discovery.tsx: nêu tên bạn chung để nhận ra ngay. */
-function why(t: T, p: Pick<FriendSearchResult, 'mutualFriends' | 'mutualNames' | 'sharedGroup'>): string {
-  const n = p.mutualFriends ?? 0;
-  const [a, b] = p.mutualNames ?? [];
-  const mutual = !n ? '' : !a ? t(n === 1 ? 'mutualOne' : 'mutual', { n }) : n === 1 ? t('mutualName', { a }) : n === 2 && b ? t('mutualTwo', { a, b }) : t('mutualMore', { a, n: n - 1 });
-  return [mutual, p.sharedGroup && t('group', { title: p.sharedGroup })].filter(Boolean).join(' · ');
-}
-
-const rowStyle: CSSProperties = { flexWrap: 'wrap', alignItems: 'center', gap: 10 };
-const metaStyle: CSSProperties = { flex: '1 1 120px', minWidth: 0, overflowWrap: 'anywhere' };
-const actionGroup: CSSProperties = { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, flex: '0 0 auto', marginLeft: 'auto' };
-const primaryRowBtn: CSSProperties = { minHeight: 44, padding: '6px 12px', background: 'var(--moss)', borderColor: 'var(--green)', whiteSpace: 'nowrap' };
-const cancelTextBtn: CSSProperties = { minHeight: 44, padding: '6px 12px', whiteSpace: 'nowrap' };
 
 /** Danh sách kết quả tìm bạn (nạp lười cùng công tắc để giữ nhẹ chunk Thêm bạn). */
 export function SearchResults({ client, query, results, chat }: { client: SocialClient; query: string; results: FriendSearchResult[]; chat: boolean }) {
@@ -106,7 +92,7 @@ export function SearchResults({ client, query, results, chat }: { client: Social
       <ul className="rows m-0 list-none p-0">
         {results.map((p) => {
           const state = overrides[p.id] ?? { relation: p.relation, refId: p.refId };
-          const note = why(t, p);
+          const note = formatMutualWhy(t, p);
           return (
             <li key={p.id} className="row" style={rowStyle}>
               <AvatarCircle cls="avatar" name={p.displayName} src={null} px={44} />

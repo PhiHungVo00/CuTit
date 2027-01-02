@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { acquireAudio } from '@vietlearning/shared/audio/focus';
+import { PauseIcon, PlayIcon } from '../chat/icons';
 import { useT } from '../i18n';
 
 const fmt = (ms: number) => `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`;
@@ -35,16 +36,43 @@ export function VoiceBubble({ url, durationMs = 0, waveform = [] }: { url: strin
   const frac = durationMs > 0 ? Math.min(1, pos / durationMs) : 0;
   const bars = waveform.length ? waveform : Array.from({ length: 24 }, () => 40);
   return (
-    <div className="flex min-w-[200px] items-center gap-2">
-      <button type="button" aria-label={playing ? t('media.pause') : t('media.play')} className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-accent font-extrabold text-accent-ink" onClick={toggle}>
-        <span aria-hidden="true">{playing ? '❚❚' : '▶'}</span>
+    <div style={{ display: 'flex', alignItems: 'center', gap: 9, width: 'min(244px, 70vw)' }}>
+      <button
+        type="button"
+        aria-label={playing ? t('media.pause') : t('media.play')}
+        style={{
+          display: 'inline-grid',
+          placeItems: 'center',
+          width: 44,
+          height: 44,
+          flex: '0 0 44px',
+          borderRadius: '50%',
+          border: 0,
+          background: 'var(--ct-accent)',
+          color: 'var(--ct-accent-ink)',
+          padding: 0
+        }}
+        onClick={toggle}
+      >
+        {playing ? <PauseIcon /> : <PlayIcon />}
       </button>
-      <div data-waveform aria-hidden="true" className="flex h-8 flex-1 items-center gap-px">
+      <div data-waveform aria-hidden="true" style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 2, height: 33, color: 'var(--ct-accent)' }}>
         {bars.map((v, i) => (
-          <span key={i} style={{ height: `${Math.max(8, (v / 255) * 100)}%`, width: 3, opacity: i / bars.length <= frac ? 1 : 0.4 }} className="rounded-full bg-ink" />
+          <span
+            key={i}
+            style={{
+              display: 'block',
+              flex: 1,
+              maxWidth: 4,
+              height: `${Math.max(16, (v / 255) * 100)}%`,
+              borderRadius: 8,
+              background: 'currentColor',
+              opacity: i / bars.length <= frac ? 0.94 : 0.33
+            }}
+          />
         ))}
       </div>
-      <span className="text-sm tabular-nums text-ink-soft">{fmt(playing || pos > 0 ? pos : durationMs)}</span>
+      <span style={{ fontSize: 12, fontWeight: 600, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap', color: 'var(--ct-ink-soft)' }}>{fmt(playing || pos > 0 ? pos : durationMs)}</span>
       <audio
         ref={audio}
         preload="none"

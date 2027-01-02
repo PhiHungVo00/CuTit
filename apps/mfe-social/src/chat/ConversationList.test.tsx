@@ -212,7 +212,7 @@ describe('Danh sách cuộc trò chuyện', () => {
     expect(cta).toBeTruthy();
     expect(cta.getAttribute('href')).toBe('/ban-be/tim');
     expect(cta.classList.contains('cta')).toBe(true);
-    expect(screen.getByRole('link', { name: 'Lời mời kết bạn' }).textContent).toBe('Lời mời kết bạn');
+    expect(screen.queryByRole('link', { name: 'Lời mời kết bạn' })).toBeNull();
   });
 
   it('có cuộc trò chuyện ⇒ không hiện nút Thêm bạn ở trạng thái rỗng', async () => {

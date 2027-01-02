@@ -12,7 +12,6 @@ import {
 } from '@vietlearning/contracts/api';
 import { dayKey } from '@vietlearning/state';
 import { AvatarCircle, EmptyState } from '@vietlearning/ui';
-import { CuIcon } from '@vietlearning/ui/cu';
 import { useT } from './i18n';
 
 const DiligencePanel = lazy(() => import('./DiligencePanel'));
@@ -63,6 +62,14 @@ function errText(e: unknown, t: T): string {
 /** "Hòa" tìm được bằng "hoa" */
 const plain = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/đ/g, 'd');
 
+function ChatBubbleIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width={18} height={18} fill="none" stroke="currentColor" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+      <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2Z" />
+    </svg>
+  );
+}
+
 /** Một người bạn, một hàng: ảnh, tên, tiến độ chung, nhắn tin. Việc ít dùng (đổi mục tiêu, hủy kết bạn) nằm sau ⋯. */
 function Friend({ f, t, messagingEnabled, children }: { f: FriendQuest; t: T; messagingEnabled: boolean; children: ReactNode }) {
   const [open, setOpen] = useState(false);
@@ -71,7 +78,7 @@ function Friend({ f, t, messagingEnabled, children }: { f: FriendQuest; t: T; me
   return (
     <section className="row" aria-label={t('questTitle', { name: f.displayName })}>
       <div className="profile-meta" style={{ flex: '1 1 0' }}>
-        <Suspense fallback={<AvatarCircle cls="avatar" name={f.displayName} />}>
+        <Suspense fallback={<AvatarCircle cls="avatar" name={f.displayName} px={42} />}>
           <Portrait kind="friend" id={f.id} name={f.displayName} />
         </Suspense>
         <div style={{ flex: 1, minWidth: 0, overflowWrap: 'anywhere' }}>
@@ -80,7 +87,7 @@ function Friend({ f, t, messagingEnabled, children }: { f: FriendQuest; t: T; me
             <>
               <p>{we}</p>
               {/* Một thanh “chúng ta” — không tách màu theo người để không thành so sánh ai hơn ai */}
-              <div className="qbar" style={{ height: 6, marginTop: 4 }} role="progressbar" aria-valuenow={total} aria-valuemin={0} aria-valuemax={goal} aria-label={we}>
+              <div className="qbar" style={{ height: 5, marginTop: 6, maxWidth: 165 }} role="progressbar" aria-valuenow={total} aria-valuemin={0} aria-valuemax={goal} aria-label={we}>
                 <div style={{ width: `${Math.min(100, Math.round((total / goal) * 100))}%` }} />
               </div>
             </>
@@ -88,8 +95,13 @@ function Friend({ f, t, messagingEnabled, children }: { f: FriendQuest; t: T; me
         </div>
       </div>
       {messagingEnabled && (
-        <Link to={`/tin-nhan/ban-be/${f.id}`} className="quiet icon-btn" aria-label={t('messageFriend', { name: f.displayName })}>
-          <CuIcon id="letter-note-prop" viewBox="0 0 100 82" className="size-5" />
+        <Link
+          to={`/tin-nhan/ban-be/${f.id}`}
+          className="quiet icon-btn"
+          aria-label={t('messageFriend', { name: f.displayName })}
+          style={{ border: 0, background: 'var(--ct-surface-2)', color: 'var(--ct-accent)' }}
+        >
+          <ChatBubbleIcon />
         </Link>
       )}
       <button type="button" className="quiet icon-btn" aria-label={t('options', { name: f.displayName })} aria-expanded={open} onClick={() => setOpen((v) => !v)}>
@@ -104,7 +116,7 @@ function Friend({ f, t, messagingEnabled, children }: { f: FriendQuest; t: T; me
  * GĐ4c — Bạn học hợp tác (tab Bạn bè). Người trước, việc sau: danh sách bạn, gợi ý, rồi hoạt động chung và thẻ mời.
  * Không có bảng xếp hạng (D7): mỗi cặp bạn một nhiệm vụ tuần chung “chúng ta”.
  */
-export function FriendsPanel({ api = gatewayApi, messagingEnabled = false, suggestions, onCount }: { api?: FriendsApi; messagingEnabled?: boolean; suggestions?: ReactNode; onCount?: (friends: number) => void }) {
+export function FriendsPanel({ api = gatewayApi, messagingEnabled = false, suggestions, onCount, searchQuery }: { api?: FriendsApi; messagingEnabled?: boolean; suggestions?: ReactNode; onCount?: (friends: number) => void; searchQuery?: string }) {
   const t = useT();
   const [data, setData] = useState<FriendsResponse | null>(null);
   const [load, setLoad] = useState<'loading' | 'ok' | 'error'>('loading');
@@ -188,7 +200,8 @@ export function FriendsPanel({ api = gatewayApi, messagingEnabled = false, sugge
   );
 
   const { friends } = data;
-  const wanted = plain(filter.trim());
+  const activeFilter = searchQuery ?? filter;
+  const wanted = plain(activeFilter.trim());
   const found = wanted ? friends.filter((f) => plain(f.displayName).includes(wanted)) : friends;
   const shown = all || wanted ? found : found.slice(0, FIRST);
   const invite = (
@@ -222,8 +235,25 @@ export function FriendsPanel({ api = gatewayApi, messagingEnabled = false, sugge
         </>
       ) : (
         <section className="card friend-list" aria-labelledby="friends-title">
-          <h2 id="friends-title" className="m-0">{t('friends', { n: friends.length })}</h2>
-          {friends.length >= FILTER_FROM && (
+          <h2 id="friends-title" className="m-0" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <span>{t('friends')}</span>{' '}
+            <span
+              style={{
+                borderRadius: 999,
+                background: 'var(--ct-surface-2)',
+                color: 'var(--ct-accent)',
+                fontSize: 12,
+                fontWeight: 600,
+                minWidth: 23,
+                padding: '1px 6px',
+                textAlign: 'center',
+                lineHeight: 1.4
+              }}
+            >
+              {friends.length}
+            </span>
+          </h2>
+          {searchQuery === undefined && friends.length >= FILTER_FROM && (
             <input type="search" className="field" aria-label={t('filter')} placeholder={t('filter')} value={filter} onChange={(e) => setFilter(e.target.value)} />
           )}
           <div className="rows">

@@ -1,10 +1,158 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import type { ProfileReportField, ReportCreate } from '@vietlearning/contracts/api';
 import type { SocialClient } from '../client/types';
 import { errCode, errStatus } from '../client/errors';
 import { defineMessages } from '@vietlearning/state';
+import { BanIcon, CloseIcon, FlagIcon, UserAlertIcon } from '../chat/icons';
 import { useT } from '../i18n';
 import { card, input, Notice, primaryBtn, secondaryBtn } from '../ui';
+
+const scrimStyle: CSSProperties = {
+  position: 'fixed',
+  inset: 0,
+  zIndex: 50,
+  display: 'flex',
+  alignItems: 'flex-end',
+  justifyContent: 'center',
+  background: 'rgba(38, 62, 50, 0.43)'
+};
+const sheetStyle: CSSProperties = {
+  width: '100%',
+  maxWidth: 480,
+  maxHeight: '85dvh',
+  display: 'flex',
+  flexDirection: 'column',
+  background: 'var(--ct-surface)',
+  color: 'var(--ct-ink)',
+  borderRadius: '24px 24px 0 0',
+  padding: '8px 16px calc(12px + env(safe-area-inset-bottom))',
+  boxShadow: '0 -8px 32px rgba(29, 58, 43, 0.12)',
+  outline: 'none',
+  overflowY: 'auto'
+};
+const grabStyle: CSSProperties = {
+  width: 34,
+  height: 4,
+  borderRadius: 8,
+  background: 'var(--ct-line-strong)',
+  margin: '0 auto 5px',
+  flex: '0 0 auto'
+};
+const sheetHeadStyle: CSSProperties = {
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'space-between',
+  gap: 8,
+  paddingBottom: 6
+};
+const closeBtnStyle: CSSProperties = {
+  width: 44,
+  height: 44,
+  flex: '0 0 44px',
+  borderRadius: '50%',
+  border: 0,
+  background: 'var(--ct-surface-2)',
+  color: 'var(--ct-accent)',
+  display: 'inline-grid',
+  placeItems: 'center',
+  padding: 0
+};
+const sheetRowStyle = (danger = false): CSSProperties => ({
+  width: '100%',
+  display: 'flex',
+  alignItems: 'center',
+  gap: 12,
+  textAlign: 'left',
+  minHeight: 58,
+  padding: '8px 0',
+  fontWeight: 600,
+  fontSize: 15,
+  background: 'transparent',
+  border: 0,
+  borderTop: '1px solid var(--ct-line)',
+  color: danger ? 'var(--ct-danger)' : 'var(--ct-ink)',
+  cursor: 'pointer'
+});
+const tileStyle = (danger = false): CSSProperties => ({
+  width: 36,
+  height: 36,
+  flex: '0 0 36px',
+  borderRadius: 11,
+  display: 'grid',
+  placeItems: 'center',
+  background: danger ? 'var(--ct-danger-soft)' : 'var(--ct-surface-2)',
+  color: danger ? 'var(--ct-danger)' : 'var(--ct-accent)'
+});
+const dangerBtnStyle: CSSProperties = {
+  width: '100%',
+  minHeight: 48,
+  borderRadius: 14,
+  border: 0,
+  background: 'var(--ct-danger)',
+  color: 'var(--ct-accent-ink)',
+  fontWeight: 800,
+  fontSize: 15,
+  padding: '0 16px'
+};
+
+function ActionSheet({ label, title, closeLabel, onClose, children }: {
+  label: string;
+  title: string;
+  closeLabel: string;
+  onClose: () => void;
+  children: ReactNode;
+}) {
+  const sheetRef = useRef<HTMLDivElement>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
+  useEffect(() => {
+    const prev = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    sheetRef.current?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        onCloseRef.current();
+      }
+    };
+    document.addEventListener('keydown', onKey);
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      document.body.style.overflow = prevOverflow;
+      prev?.focus();
+    };
+  }, []);
+
+  const node = (
+    <div style={scrimStyle} onClick={() => onCloseRef.current()}>
+      <div
+        ref={sheetRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label={label}
+        tabIndex={-1}
+        className="cu cu-social"
+        style={sheetStyle}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <span aria-hidden="true" style={grabStyle} />
+        <div style={sheetHeadStyle}>
+          <h2 style={{ margin: 0, fontSize: 20, fontFamily: 'var(--display)', fontWeight: 800, color: 'var(--ct-heading)', minWidth: 0, overflowWrap: 'anywhere' }}>{title}</h2>
+          <button type="button" aria-label={closeLabel} style={closeBtnStyle} onClick={() => onCloseRef.current()}>
+            <CloseIcon />
+          </button>
+        </div>
+        {children}
+      </div>
+    </div>
+  );
+
+  return typeof document === 'undefined' ? node : createPortal(node, document.body);
+}
 
 // Chữ chỉ biểu mẫu chặn/báo cáo dùng: để cùng chunk lười này, không nặng màn Tin nhắn
 const { useT: useLocalT } = defineMessages(
@@ -125,7 +273,7 @@ function buildReportPayload(target: ReportTarget, reason: Reason, note: string, 
  * Biểu mẫu báo cáo dùng chung cho tin nhắn, hồ sơ (ảnh/tên/handle), nhóm chat và cuộc gọi.
  * Chỉ dùng lớp sẵn có của `../ui` (không thêm CSS mới). Nếu Gateway cũ (404/400) chưa hỗ trợ loại báo cáo mới thì báo lỗi nhẹ.
  */
-export function ReportForm({ client, target, onClose }: { client: SocialClient; target: ReportTarget; onClose: () => void }) {
+export function ReportForm({ client, target, onClose, embedded = false }: { client: SocialClient; target: ReportTarget; onClose: () => void; embedded?: boolean }) {
   const shared = useT();
   const local = useLocalT();
   const t = (k: string, vars?: Record<string, string | number>) =>
@@ -164,25 +312,31 @@ export function ReportForm({ client, target, onClose }: { client: SocialClient; 
   };
 
   if (sent) {
-    return (
-      <section role="dialog" aria-modal="false" aria-label={t('safety.report')} className={card}>
+    const done = (
+      <>
         <Notice>{t('safety.sent')}</Notice>
         <button type="button" className={secondaryBtn} onClick={onClose}>
           {t('back')}
         </button>
+      </>
+    );
+    return embedded ? (
+      <div className="stack">{done}</div>
+    ) : (
+      <section role="dialog" aria-modal="false" aria-label={t('safety.report')} className={card}>
+        {done}
       </section>
     );
   }
 
-  return (
-    <section role="dialog" aria-modal="false" aria-label={t('safety.reportTitle', { name: target.name })} className={card}>
-      <form
-        className="flex flex-col gap-3"
-        onSubmit={(e) => {
-          e.preventDefault();
-          void doReport();
-        }}
-      >
+  const form = (
+    <form
+      className="flex flex-col gap-3"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void doReport();
+      }}
+    >
         {target.type === 'group' && target.members && target.members.length > 0 && (
           <label htmlFor="report-member" className="flex flex-col gap-1 text-[15px] font-bold text-ink-soft">
             {t('safety.reportWho')}
@@ -228,13 +382,19 @@ export function ReportForm({ client, target, onClose }: { client: SocialClient; 
           {t('safety.cancel')}
         </button>
       </form>
+  );
+  return embedded ? (
+    <div>{form}</div>
+  ) : (
+    <section role="dialog" aria-modal="false" aria-label={t('safety.reportTitle', { name: target.name })} className={card}>
+      {form}
     </section>
   );
 }
 
 /**
- * Bảng chặn / báo cáo của một cuộc trò chuyện 1-1. Chặn có xác nhận (xóa bạn, không nhắn riêng nữa);
- * báo cáo tin nhắn hoặc hồ sơ (ảnh, tên hiển thị, handle) và chỉ nói "đã gửi", không cho biết gì về xử lý.
+ * Bảng trượt từ dưới lên cho menu "..." của cuộc trò chuyện 1-1: báo cáo tin nhắn, báo cáo hồ sơ,
+ * chặn (màu đỏ, luôn có bước xác nhận trước khi thực hiện).
  */
 export function BlockReport({ client, cid, peer, onClose, onBlocked }: { client: SocialClient; cid: string; peer: { id: string; displayName: string }; onClose: () => void; onBlocked: () => void }) {
   const shared = useT();
@@ -257,43 +417,58 @@ export function BlockReport({ client, cid, peer, onClose, onBlocked }: { client:
     }
   };
 
-  if (view === 'report') {
-    return <ReportForm client={client} target={{ type: 'message', conversationId: cid, reportedUserId: peer.id, name: peer.displayName }} onClose={onClose} />;
-  }
-  if (view === 'profile') {
-    return <ReportForm client={client} target={{ type: 'profile', reportedUserId: peer.id, conversationId: cid, name: peer.displayName }} onClose={onClose} />;
-  }
+  const title = view === 'report' || view === 'profile'
+    ? t('safety.reportTitle', { name: peer.displayName })
+    : view === 'block'
+      ? t('safety.block')
+      : peer.displayName;
 
   return (
-    <section role="dialog" aria-modal="false" aria-label={t('safety.menu')} className={card}>
+    <ActionSheet label={view === 'report' || view === 'profile' ? title : t('safety.menu')} title={title} closeLabel={t('safety.close')} onClose={onClose}>
       {view === 'menu' && (
-        <>
-          <button type="button" className={secondaryBtn} onClick={() => setView('report')}>
-            {t('safety.report')}
+        <div>
+          <button type="button" style={sheetRowStyle(false)} onClick={() => setView('report')}>
+            <span aria-hidden="true" style={tileStyle(false)}>
+              <FlagIcon />
+            </span>
+            <span>{t('safety.report')}</span>
           </button>
-          <button type="button" className={secondaryBtn} onClick={() => setView('profile')}>
-            {t('safety.reportProfile')}
+          <button type="button" style={sheetRowStyle(false)} onClick={() => setView('profile')}>
+            <span aria-hidden="true" style={tileStyle(false)}>
+              <UserAlertIcon />
+            </span>
+            <span>{t('safety.reportProfile')}</span>
           </button>
-          <button type="button" className={secondaryBtn} onClick={() => setView('block')}>
-            {t('safety.block')}
+          <button type="button" style={sheetRowStyle(true)} onClick={() => setView('block')}>
+            <span aria-hidden="true" style={tileStyle(true)}>
+              <BanIcon />
+            </span>
+            <span>{t('safety.block')}</span>
           </button>
-          <button type="button" className="min-h-11 font-bold text-ink-soft" onClick={onClose}>
-            {t('safety.cancel')}
-          </button>
-        </>
+        </div>
       )}
       {view === 'block' && (
-        <>
+        <div className="stack" style={{ paddingTop: 8, borderTop: '1px solid var(--ct-line)' }}>
           <p className="m-0 text-[15px] text-ink">{t('safety.blockConfirm', { name: peer.displayName })}</p>
           {err && <Notice tone="error">{err}</Notice>}
-          <button type="button" className={primaryBtn} disabled={busy} onClick={() => void doBlock()}>
+          <button type="button" style={dangerBtnStyle} disabled={busy} onClick={() => void doBlock()}>
             {t('safety.blockYes')}
           </button>
-          <button type="button" className="min-h-11 font-bold text-ink-soft" onClick={onClose}>
+          <button type="button" className={secondaryBtn} disabled={busy} onClick={onClose}>
             {t('safety.cancel')}
           </button>
-        </>
+        </div>
       )}
-    </section>
+      {view === 'report' && (
+        <div style={{ paddingTop: 8, borderTop: '1px solid var(--ct-line)' }}>
+          <ReportForm embedded client={client} target={{ type: 'message', conversationId: cid, reportedUserId: peer.id, name: peer.displayName }} onClose={onClose} />
+        </div>
+      )}
+      {view === 'profile' && (
+        <div style={{ paddingTop: 8, borderTop: '1px solid var(--ct-line)' }}>
+          <ReportForm embedded client={client} target={{ type: 'profile', reportedUserId: peer.id, conversationId: cid, name: peer.displayName }} onClose={onClose} />
+        </div>
+      )}
+    </ActionSheet>
   );
 }

@@ -77,13 +77,27 @@ export default function FriendDetail({ f, busy, pending, onGoal, onRemove }: {
           <p className="m-0">{t('confirm', { name: f.displayName })}</p>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
             <button type="button" className="quiet" disabled={busy} onClick={() => setConfirm(false)}>{t('no')}</button>
-            <button type="button" className="quiet" disabled={busy} onClick={onRemove}>
+            <button
+              type="button"
+              className="quiet"
+              style={{ background: 'var(--ct-danger)', color: 'var(--ct-accent-ink)', borderColor: 'var(--ct-danger)' }}
+              disabled={busy}
+              onClick={onRemove}
+            >
               <BusyLabel busy={pending === 'remove'} label={t('yes')} busyLabel={t('working')} />
             </button>
           </div>
         </div>
       ) : (
-        <button type="button" className="quiet block" disabled={busy} onClick={() => setConfirm(true)}>{t('remove')}</button>
+        <button
+          type="button"
+          className="quiet block"
+          style={{ color: 'var(--ct-danger)', background: 'var(--ct-danger-soft)', borderColor: 'transparent' }}
+          disabled={busy}
+          onClick={() => setConfirm(true)}
+        >
+          {t('remove')}
+        </button>
       )}
     </div>
   );

@@ -52,9 +52,9 @@ test('hộp thư: tìm tên cục bộ, giữ đủ lối đi và cập nhật k
         await page.getByRole('radio', { name: 'English', exact: true }).check();
         await send(dm1.id, mai.accessToken, 'Mình đã sẵn sàng học tiếp.');
       }
-      const [title, create, add, privacy, requests, scope, noMatch, clear, back] = lang === 'vi'
-        ? ['Tin nhắn', 'Tạo nhóm', 'Thêm bạn', 'Quyền riêng tư', 'Lời mời kết bạn', 'Chỉ tìm trong danh sách đã tải.', 'Không thấy hội thoại.', 'Xóa tìm kiếm', 'Quay lại']
-        : ['Messages', 'Create group', 'Add a friend', 'Privacy', 'Friend requests', 'Only searches loaded chats.', 'No matching chats.', 'Clear search', 'Back'];
+      const [title, create, add, privacy, scope, noMatch, clear, back] = lang === 'vi'
+        ? ['Tin nhắn', 'Tạo nhóm', 'Thêm bạn', 'Quyền riêng tư', 'Chỉ tìm trong danh sách đã tải.', 'Không thấy hội thoại.', 'Xóa tìm kiếm', 'Quay lại']
+        : ['Messages', 'Create group', 'Add a friend', 'Privacy', 'Only searches loaded chats.', 'No matching chats.', 'Clear search', 'Back'];
       const entries = page.getByRole('list', { name: title, exact: true });
       for (const [width,height] of [[320,592], [390,844], [1280,800]] as const) {
         await page.setViewportSize({ width, height });
@@ -93,9 +93,6 @@ test('hộp thư: tìm tên cục bộ, giữ đủ lối đi và cập nhật k
         await expect(page.getByRole('link', { name: create, exact: true })).toHaveAttribute('href', '/tin-nhan/moi');
         await expect(page.getByRole('link', { name: add, exact: true })).toHaveAttribute('href', '/ban-be/tim');
         await expect(page.getByRole('link', { name: privacy, exact: true })).toHaveAttribute('href', '/cai-dat/quyen-rieng-tu');
-        const requestsLink = page.getByRole('link', { name: requests, exact: true });
-        await expect(requestsLink).toHaveAttribute('href', '/ban-be/tim');
-        await expect(requestsLink).toHaveText(requests);
         await expect(page.locator('[data-chat-push="ask"]')).toHaveCount(1);
         const boxes = await Promise.all([heading, createLink, addLink, privacyLink, backLink].map(async (item, i) => {
           const b = await item.boundingBox();

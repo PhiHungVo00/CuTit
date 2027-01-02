@@ -185,7 +185,7 @@ describe('FriendsPanel (GĐ4c bạn học hợp tác)', () => {
 
   it('tên đã đặt: không có nút đổi tên; mỗi người một hàng có tên và phút chung', async () => {
     render(<FriendsPanel api={fakeApi({ friends: [quest()] })} />);
-    expect(await screen.findByRole('heading', { name: 'Bạn bè · 1' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Bạn của bạn 1' })).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Tom' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Đổi tên' })).toBeNull();
     expect(screen.queryByLabelText('Tên hiển thị cho bạn bè')).toBeNull();
@@ -197,7 +197,7 @@ describe('FriendsPanel (GĐ4c bạn học hợp tác)', () => {
     const friends = names.map((displayName, i) => ({ ...quest(), id: `11111111-1111-4111-8111-11111111111${i}`, displayName, ...(i > 4 && { questActive: false }) }));
     render(<FriendsPanel api={fakeApi({ friends })} />);
     const rows = () => screen.getAllByRole('region', { name: /^Bạn và / });
-    await screen.findByRole('heading', { name: 'Bạn bè · 9' });
+    await screen.findByRole('heading', { name: 'Bạn của bạn 9' });
     expect(rows()).toHaveLength(5);
     fireEvent.click(screen.getByRole('button', { name: 'Xem tất cả (9)' }));
     expect(rows()).toHaveLength(9);
