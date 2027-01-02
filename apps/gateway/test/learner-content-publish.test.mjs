@@ -71,7 +71,7 @@ test('placement releases stay private and active sessions keep their bank; tone 
     assert.deepEqual(Object.keys(question).sort(), ['id', 'index', 'maxQuestions', 'options', 'prompt', 'promptEn']);
     assert.equal((await admin(learner, 'GET', `/items/${question.id}`)).statusCode, 401);
 
-    await ok(admin(reviewer, 'POST', `/items/${question.id}/deprecate`));
+    await ok(admin(reviewer, 'POST', `/items/${question.id}/deprecate`, { baseHash: await hashOf(reviewer, question.id) }));
     const blocked = await release();
     assert.equal(blocked.statusCode, 422, blocked.body);
     assert.ok(blocked.json().errors.some((e) => e.reason === 'placement_pool_too_small' && e.to === '2'));
@@ -341,7 +341,7 @@ test('pitch_reference: soạn/duyệt/phát hành đường cao độ mẫu, ki�
     const reviewHash = await hashOf(reviewer, 'ngang');
     await ok(admin(reviewer, 'POST', '/items/ngang/approve', { baseHash: reviewHash }));
     // Không cho ngừng dùng một trong 6 thanh điệu cố định
-    assert.equal((await admin(reviewer, 'POST', '/items/ngang/deprecate')).statusCode, 409);
+    assert.equal((await admin(reviewer, 'POST', '/items/ngang/deprecate', { baseHash: await hashOf(reviewer, 'ngang') })).statusCode, 409);
     // Chưa phát hành => vẫn trả bản đóng gói
     assert.deepEqual([...PitchReferenceFlyweight.get('ngang').contour], [...bundledNgang.contour]);
     assert.equal((await ok(admin(reviewer, 'POST', '/release'))).version, 1);
