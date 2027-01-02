@@ -14,6 +14,7 @@ const stripComments = (text) => text.split(/\r?\n/).filter((line) => !/^\s*#/.te
 const capScript = join(repoRoot, 'deploy/azure/cap-nhat-tu-github.sh');
 const updateScript = join(repoRoot, 'deploy/azure/update.sh');
 const checkerScript = join(repoRoot, 'deploy/azure/kiem-goi.py');
+const xetScript = join(repoRoot, 'deploy/azure/xet-trien-khai.sh');
 const linux = { skip: process.platform !== 'linux' };
 
 function findPython() {
@@ -185,35 +186,81 @@ with tarfile.open(sys.argv[1], mode='r:gz') as tf:
   return JSON.parse(out);
 }
 
-test('workflow cap-nhat-may-chu-thu.yml: chỉ chạy tay trên main, environment/secret chỉ ở job triển khai, ghim SHA', () => {
+test('workflow cap-nhat-may-chu-thu.yml: tự chạy sau CI xanh hoặc bấm tay trên main, chốt guard workflow_run, environment/secret chỉ ở job triển khai, ghim SHA', () => {
   const raw = read('.github/workflows/cap-nhat-may-chu-thu.yml');
   const yml = stripComments(raw);
 
-  // Trigger chỉ có workflow_dispatch
+  // Trigger gồm workflow_dispatch và workflow_run cho CI trên main
   const onMatch = yml.match(/^on:\r?\n([\s\S]*?)^permissions:/m);
   assert.ok(onMatch, 'thiếu khối on:');
   assert.match(onMatch[1], /\bworkflow_dispatch:/);
-  assert.doesNotMatch(onMatch[1], /\b(push|pull_request|schedule|workflow_run)\s*:/);
+  assert.match(onMatch[1], /\bworkflow_run:/);
+  assert.match(onMatch[1], /workflows:\s*\[CI\]/);
+  assert.match(onMatch[1], /types:\s*\[completed\]/);
+  assert.match(onMatch[1], /branches:\s*\[main\]/);
+  assert.doesNotMatch(onMatch[1], /\b(push|pull_request|schedule)\s*:/);
 
-  // Quyền chỉ đọc & concurrency không hủy lượt đang chạy
+  // Quyền gốc chỉ đọc; không có quyền ghi ở bất kỳ khối permissions nào
   assert.match(yml, /^permissions:\r?\n\s+contents:\s*read\b/m);
-  assert.doesNotMatch(yml, /^permissions:[\s\S]*?write/m);
-  assert.match(yml, /group:\s*cap-nhat-may-chu-thu/);
-  assert.match(yml, /cancel-in-progress:\s*false/);
+  const permBlocks = [...yml.matchAll(/^([ \t]*)permissions:\r?\n([\s\S]*?)(?=\r?\n\1\S|\r?\n\S|$)/gm)];
+  assert.ok(permBlocks.length >= 2, 'thiếu khối permissions ở workflow hoặc job xet');
+  for (const m of permBlocks) {
+    assert.doesNotMatch(m[2], /\bwrite\b/, 'phát hiện quyền write trong khối permissions');
+  }
 
-  // Tách 3 job theo tiêu đề cấp 2 dưới jobs:
+  // concurrency KHÔNG đặt ở cấp workflow (để lượt CI đỏ/bỏ qua không hủy deploy đang chờ)
+  const headerPart = yml.split(/^jobs:\r?\n/m)[0];
+  assert.doesNotMatch(headerPart, /^concurrency:/m);
+
+  // Tách 4 job theo tiêu đề cấp 2 dưới jobs:
   const jobsPart = yml.split(/^jobs:\r?\n/m)[1];
   assert.ok(jobsPart, 'thiếu khối jobs:');
+  const jobXet = jobsPart.match(/^  xet:\r?\n([\s\S]*?)^  dong-goi:/m)?.[1];
   const jobDongGoi = jobsPart.match(/^  dong-goi:\r?\n([\s\S]*?)^  trien-khai:/m)?.[1];
   const jobTrienKhai = jobsPart.match(/^  trien-khai:\r?\n([\s\S]*?)^  kiem:/m)?.[1];
   const jobKiem = jobsPart.match(/^  kiem:\r?\n([\s\S]*)/m)?.[1];
-  assert.ok(jobDongGoi && jobTrienKhai && jobKiem, 'thiếu một trong 3 job dong-goi / trien-khai / kiem');
+  assert.ok(jobXet && jobDongGoi && jobTrienKhai && jobKiem, 'thiếu một trong 4 job xet / dong-goi / trien-khai / kiem');
 
-  for (const [name, body] of [['dong-goi', jobDongGoi], ['trien-khai', jobTrienKhai], ['kiem', jobKiem]]) {
-    assert.match(body, /if:\s*github\.ref == 'refs\/heads\/main'/, `job ${name} thiếu điều kiện nhánh main`);
+  for (const [name, body] of [['xet', jobXet], ['dong-goi', jobDongGoi], ['trien-khai', jobTrienKhai], ['kiem', jobKiem]]) {
+    assert.match(body, /github\.ref == 'refs\/heads\/main'/, `job ${name} thiếu điều kiện nhánh main`);
   }
 
+  // Đủ 4 guard của workflow_run + nhánh dispatch ở job xet
+  for (const guard of [
+    "github.event_name == 'workflow_dispatch'",
+    "github.event.workflow_run.conclusion == 'success'",
+    "github.event.workflow_run.event == 'push'",
+    "github.event.workflow_run.head_branch == 'main'",
+    'github.event.workflow_run.head_repository.full_name == github.repository',
+  ]) {
+    assert.ok(jobXet.includes(guard), `job xet thiếu điều kiện: ${guard}`);
+  }
+  assert.match(jobXet, /permissions:\r?\n\s+contents:\s*read\r?\n\s+deployments:\s*read\b/);
+  assert.match(jobXet, /fetch-depth:\s*0\b/);
+  assert.ok(jobXet.includes('deploy/azure/xet-trien-khai.sh'));
+  assert.doesNotMatch(jobXet, /run:[^\n]*\$\{\{/);
+  assert.match(jobXet, /EVENT_NAME:\s*\$\{\{\s*github\.event_name\s*\}\}/);
+  assert.match(jobXet, /HEAD_SHA:\s*\$\{\{\s*github\.event\.workflow_run\.head_sha\s*\}\}/);
+  assert.match(jobXet, /GH_TOKEN:\s*\$\{\{\s*github\.token\s*\}\}/);
+
+  // Chuỗi phụ thuộc và điều kiện bỏ qua sạch
+  assert.match(jobDongGoi, /needs:\s*xet\b/);
+  assert.ok(jobDongGoi.includes("needs.xet.outputs.chay == 'true'"));
+  assert.match(jobTrienKhai, /needs:\s*dong-goi\b/);
+  assert.ok(jobTrienKhai.includes("needs.dong-goi.result == 'success'"));
+  assert.match(jobKiem, /needs:\s*trien-khai\b/);
+  assert.ok(jobKiem.includes("needs.trien-khai.result == 'success'"));
+  assert.doesNotMatch(jobKiem, /continue-on-error:\s*true/);
+
+  // concurrency đặt ở job trien-khai và không hủy lượt đang chạy
+  assert.doesNotMatch(jobXet, /\bconcurrency:/);
+  assert.doesNotMatch(jobDongGoi, /\bconcurrency:/);
+  assert.doesNotMatch(jobKiem, /\bconcurrency:/);
+  assert.match(jobTrienKhai, /concurrency:\r?\n\s+group:\s*cap-nhat-may-chu-thu\r?\n\s+cancel-in-progress:\s*false\b/);
+
   // environment và secrets chỉ nằm trong job trien-khai
+  assert.doesNotMatch(jobXet, /\benvironment:/);
+  assert.doesNotMatch(jobXet, /\bsecrets\./);
   assert.doesNotMatch(jobDongGoi, /\benvironment:/);
   assert.doesNotMatch(jobDongGoi, /\bsecrets\./);
   assert.doesNotMatch(jobKiem, /\benvironment:/);
@@ -224,7 +271,7 @@ test('workflow cap-nhat-may-chu-thu.yml: chỉ chạy tay trên main, environmen
 
   // Mọi uses: phải ghim SHA 40 ký tự hex
   const usesList = [...yml.matchAll(/uses:\s*([^\s]+)/g)].map((m) => m[1]);
-  assert.ok(usesList.length >= 4, 'thiếu bước uses:');
+  assert.ok(usesList.length >= 5, 'thiếu bước uses:');
   for (const ref of usesList) {
     assert.match(ref, /@[0-9a-f]{40}$/, `action chưa ghim SHA: ${ref}`);
   }
@@ -249,6 +296,58 @@ test('workflow cap-nhat-may-chu-thu.yml: chỉ chạy tay trên main, environmen
   }
   assert.doesNotMatch(jobTrienKhai, /\bssh\s+-v/);
   assert.doesNotMatch(jobTrienKhai, /\bset\s+-x\b/);
+});
+
+test('xet-trien-khai.sh: danh sách đường dẫn bao phủ mọi gói @vietlearning/* phụ thuộc bắc cầu của apps/gateway', () => {
+  const script = read('deploy/azure/xet-trien-khai.sh');
+  const match = script.match(/DIFF_PATHS=\(([\s\S]*?)\)/);
+  assert.ok(match, 'thiếu mảng DIFF_PATHS trong xet-trien-khai.sh');
+  const listedPaths = match[1]
+    .split(/\r?\n/)
+    .map((line) => line.replace(/#.*$/, '').trim())
+    .filter(Boolean);
+  const pathSet = new Set(listedPaths);
+
+  for (const rel of listedPaths) {
+    assert.ok(existsSync(join(repoRoot, rel)), `đường dẫn không tồn tại trong repo: ${rel}`);
+  }
+
+  const workspaceMap = new Map();
+  for (const group of ['apps', 'packages']) {
+    const groupDir = join(repoRoot, group);
+    if (!existsSync(groupDir)) continue;
+    for (const entry of readdirSync(groupDir)) {
+      const pkgFile = join(groupDir, entry, 'package.json');
+      if (!existsSync(pkgFile)) continue;
+      const pkg = JSON.parse(readFileSync(pkgFile, 'utf8'));
+      if (typeof pkg.name === 'string' && pkg.name.startsWith('@vietlearning/')) {
+        workspaceMap.set(pkg.name, `${group}/${entry}`);
+      }
+    }
+  }
+
+  const visited = new Set();
+  const queue = ['apps/gateway'];
+  while (queue.length > 0) {
+    const rel = queue.shift();
+    if (visited.has(rel)) continue;
+    visited.add(rel);
+    assert.ok(pathSet.has(rel), `DIFF_PATHS thiếu gói phụ thuộc bắc cầu của apps/gateway: ${rel}`);
+    const pkg = JSON.parse(readFileSync(join(repoRoot, rel, 'package.json'), 'utf8'));
+    for (const field of ['dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies']) {
+      const deps = pkg[field] ?? {};
+      for (const name of Object.keys(deps)) {
+        if (!name.startsWith('@vietlearning/')) continue;
+        const target = workspaceMap.get(name);
+        assert.ok(target, `không tìm thấy workspace cho ${name} (được ${rel} khai báo)`);
+        if (!visited.has(target)) queue.push(target);
+      }
+    }
+  }
+
+  for (const extra of ['pnpm-lock.yaml', 'pnpm-workspace.yaml', 'package.json', 'turbo.json', 'tsconfig.base.json', 'deploy/azure']) {
+    assert.ok(pathSet.has(extra), `DIFF_PATHS thiếu đường dẫn: ${extra}`);
+  }
 });
 
 test('workflow dong-goi-gateway.yml: đã bỏ ghép PR 119 và mở rộng paths pull_request', () => {
@@ -799,4 +898,228 @@ test('cap-nhat-tu-github.sh: không bao giờ giải nén mục ẩn từ tấn 
   } else {
     assert.equal(realpathSync(f.current), prevRelease);
   }
+});
+
+function createXetFixture(t) {
+  const tmp = mkdtempSync(join(tmpdir(), 'xet-trien-khai-'));
+  t.after(() => rmSync(tmp, { recursive: true, force: true }));
+
+  const origin = join(tmp, 'origin.git');
+  const repo = join(tmp, 'repo');
+  const binDir = join(tmp, 'bin');
+  const ghCalls = join(tmp, 'gh-calls.log');
+  const ghData = join(tmp, 'gh-data.json');
+  mkdirSync(binDir, { recursive: true });
+  writeFileSync(ghCalls, '');
+  writeFileSync(ghData, JSON.stringify({ deployments: [], statuses: {} }));
+
+  const git = (cwd, ...args) =>
+    execFileSync('git', args, {
+      cwd,
+      encoding: 'utf8',
+      env: {
+        ...process.env,
+        GIT_AUTHOR_NAME: 'Test',
+        GIT_AUTHOR_EMAIL: 'test@example.com',
+        GIT_COMMITTER_NAME: 'Test',
+        GIT_COMMITTER_EMAIL: 'test@example.com',
+      },
+    }).trim();
+
+  git(tmp, 'init', '--bare', origin);
+  git(tmp, 'clone', origin, repo);
+  git(repo, 'checkout', '-B', 'main');
+
+  function commitFile(relPath, content, message) {
+    const full = join(repo, relPath);
+    mkdirSync(join(full, '..'), { recursive: true });
+    writeFileSync(full, content);
+    git(repo, 'add', relPath);
+    git(repo, 'commit', '-m', message);
+    return git(repo, 'rev-parse', 'HEAD');
+  }
+
+  function pushMain() {
+    git(repo, 'push', 'origin', 'main');
+  }
+
+  const ghStub = join(binDir, 'gh');
+  writeFileSync(
+    ghStub,
+    `#!/usr/bin/env bash
+set -euo pipefail
+printf '%s\\n' "$*" >> "${ghCalls}"
+if [ "\${STUB_GH_FAIL:-0}" = "1" ]; then
+  echo "simulated API error" >&2
+  exit 1
+fi
+node -e '
+  const fs = require("node:fs");
+  const endpoint = process.argv[1] || "";
+  const data = JSON.parse(fs.readFileSync(process.env.STUB_GH_DATA, "utf8"));
+  if (endpoint.includes("/deployments?environment=")) {
+    process.stdout.write(JSON.stringify(data.deployments));
+    process.exit(0);
+  }
+  const m = endpoint.match(/\\/deployments\\/([^/]+)\\/statuses$/);
+  if (m) {
+    const list = data.statuses[m[1]];
+    if (list === "ERROR") {
+      console.error("simulated status error");
+      process.exit(1);
+    }
+    process.stdout.write(JSON.stringify(list ?? []));
+    process.exit(0);
+  }
+  console.error("unexpected endpoint:", endpoint);
+  process.exit(1);
+' "\${2:-}"
+`,
+    { mode: 0o755 }
+  );
+
+  function setGhData(obj) {
+    writeFileSync(ghData, JSON.stringify(obj));
+  }
+
+  function runXet({ eventName = 'workflow_run', headSha, githubSha, extraEnv = {} }) {
+    const outFile = join(tmp, `out-${Math.random().toString(16).slice(2)}.txt`);
+    const sumFile = join(tmp, `sum-${Math.random().toString(16).slice(2)}.md`);
+    writeFileSync(outFile, '');
+    writeFileSync(sumFile, '');
+    const res = spawnSync('bash', [xetScript], {
+      cwd: repo,
+      encoding: 'utf8',
+      timeout: 15_000,
+      env: {
+        PATH: `${binDir}:${process.env.PATH}`,
+        HOME: tmp,
+        EVENT_NAME: eventName,
+        HEAD_SHA: headSha ?? '',
+        GITHUB_SHA: githubSha ?? headSha ?? '',
+        GITHUB_REPOSITORY: 'owner/repo',
+        GITHUB_OUTPUT: outFile,
+        GITHUB_STEP_SUMMARY: sumFile,
+        GH_TOKEN: 'stub-token',
+        STUB_GH_DATA: ghData,
+        ...extraEnv,
+      },
+    });
+    const output = readFileSync(outFile, 'utf8');
+    const summary = readFileSync(sumFile, 'utf8');
+    const chay = output.match(/^chay=(true|false)$/m)?.[1];
+    return { ...res, output, summary, chay, ghCalls: readFileSync(ghCalls, 'utf8') };
+  }
+
+  return { repo, origin, commitFile, pushMain, setGhData, runXet, git };
+}
+
+test('xet-trien-khai.sh: đổi mã máy chủ => true, chỉ đổi docs => false', linux, (t) => {
+  const f = createXetFixture(t);
+  const c1 = f.commitFile('apps/gateway/src/a.ts', 'export const a = 1;\n', 'init');
+  const c2 = f.commitFile('apps/gateway/src/a.ts', 'export const a = 2;\n', 'server change');
+  f.pushMain();
+  f.setGhData({
+    deployments: [{ id: 101, sha: c1 }],
+    statuses: { 101: [{ state: 'inactive' }, { state: 'success' }] },
+  });
+
+  const rServer = f.runXet({ headSha: c2 });
+  assert.equal(rServer.status, 0, rServer.stderr || rServer.stdout);
+  assert.equal(rServer.chay, 'true');
+  assert.ok(rServer.summary.trim().length > 0);
+
+  const c3 = f.commitFile('docs/note.md', 'hello\n', 'docs only');
+  f.pushMain();
+  f.setGhData({
+    deployments: [{ id: 102, sha: c2 }],
+    statuses: { 102: [{ state: 'success' }] },
+  });
+
+  const rDocs = f.runXet({ headSha: c3 });
+  assert.equal(rDocs.status, 0, rDocs.stderr || rDocs.stdout);
+  assert.equal(rDocs.chay, 'false');
+  assert.ok(rDocs.summary.trim().length > 0);
+});
+
+test('xet-trien-khai.sh: lượt cũ (stale head) => false; workflow_dispatch => true không gọi gh', linux, (t) => {
+  const f = createXetFixture(t);
+  const c1 = f.commitFile('apps/gateway/src/a.ts', '1\n', 'c1');
+  const c2 = f.commitFile('apps/gateway/src/a.ts', '2\n', 'c2');
+  f.pushMain();
+
+  // origin/main đã ở c2 nhưng headSha là c1
+  const rStaleTip = f.runXet({ headSha: c1, githubSha: c1 });
+  assert.equal(rStaleTip.status, 0, rStaleTip.stderr || rStaleTip.stdout);
+  assert.equal(rStaleTip.chay, 'false');
+
+  // headSha khác GITHUB_SHA
+  const rMismatch = f.runXet({ headSha: c1, githubSha: c2 });
+  assert.equal(rMismatch.status, 0, rMismatch.stderr || rMismatch.stdout);
+  assert.equal(rMismatch.chay, 'false');
+
+  // workflow_dispatch luôn true và không gọi gh
+  const rDispatch = f.runXet({ eventName: 'workflow_dispatch', headSha: '', githubSha: '' });
+  assert.equal(rDispatch.status, 0, rDispatch.stderr || rDispatch.stdout);
+  assert.equal(rDispatch.chay, 'true');
+  assert.equal(rDispatch.ghCalls.trim(), '');
+});
+
+test('xet-trien-khai.sh: chưa có deployment thì so HEAD^1; bỏ qua deployment chỉ lỗi; base thiếu => true; lỗi API phải fail', linux, (t) => {
+  const f = createXetFixture(t);
+  f.commitFile('apps/gateway/src/a.ts', '1\n', 'c1');
+  const c2 = f.commitFile('docs/a.md', 'docs\n', 'c2 docs');
+  f.pushMain();
+  f.setGhData({ deployments: [], statuses: {} });
+
+  const rNoDepDocs = f.runXet({ headSha: c2 });
+  assert.equal(rNoDepDocs.status, 0, rNoDepDocs.stderr || rNoDepDocs.stdout);
+  assert.equal(rNoDepDocs.chay, 'false');
+
+  const c3 = f.commitFile('apps/gateway/src/b.ts', '2\n', 'c3 server');
+  f.pushMain();
+
+  const rNoDepServer = f.runXet({ headSha: c3 });
+  assert.equal(rNoDepServer.status, 0, rNoDepServer.stderr || rNoDepServer.stdout);
+  assert.equal(rNoDepServer.chay, 'true');
+
+  // Deployment mới nhất chỉ có failure => bỏ qua, lùi về HEAD^1 (c4 chỉ đổi docs => false)
+  const c4 = f.commitFile('docs/b.md', 'more docs\n', 'c4 docs');
+  f.pushMain();
+  f.setGhData({
+    deployments: [{ id: 201, sha: c2 }],
+    statuses: { 201: [{ state: 'failure' }, { state: 'error' }] },
+  });
+
+  const rFailedOnly = f.runXet({ headSha: c4 });
+  assert.equal(rFailedOnly.status, 0, rFailedOnly.stderr || rFailedOnly.stdout);
+  assert.equal(rFailedOnly.chay, 'false');
+
+  // Deployment cũ thành công ở c2, mới lỗi ở c4 => vẫn so với c2 (có thay đổi b.ts => true)
+  f.setGhData({
+    deployments: [
+      { id: 202, sha: c4 },
+      { id: 201, sha: c2 },
+    ],
+    statuses: {
+      202: [{ state: 'failure' }],
+      201: [{ state: 'success' }],
+    },
+  });
+  const rSkipFailed = f.runXet({ headSha: c4 });
+  assert.equal(rSkipFailed.status, 0, rSkipFailed.stderr || rSkipFailed.stdout);
+  assert.equal(rSkipFailed.chay, 'true');
+
+  // Mốc base không có trong lịch sử git => true
+  f.setGhData({
+    deployments: [{ id: 203, sha: 'f'.repeat(40) }],
+    statuses: { 203: [{ state: 'success' }] },
+  });
+  const rMissingBase = f.runXet({ headSha: c4 });
+  assert.equal(rMissingBase.status, 0, rMissingBase.stderr || rMissingBase.stdout);
+  assert.equal(rMissingBase.chay, 'true');
+
+  // Lỗi GitHub API phải làm job đỏ
+  const rApiErr = f.runXet({ headSha: c4, extraEnv: { STUB_GH_FAIL: '1' } });
+  assert.notEqual(rApiErr.status, 0);
 });

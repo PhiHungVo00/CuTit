@@ -1,26 +1,59 @@
-# Nút bấm cập nhật máy chủ thử Azure từ GitHub Actions.
-# Chỉ chạy tay (workflow_dispatch) trên nhánh main.
-# Gồm 3 job:
-#   - dong-goi: đóng gói Gateway (KHÔNG dùng secret).
-#   - trien-khai: gửi gói qua SSH + cloudflared tới forced command trên máy chủ thử (environment: may-chu-thu).
+# Tự động cập nhật máy chủ thử Azure sau khi CI xanh trên main khi mã máy chủ thay đổi,
+# và vẫn bấm tay được (workflow_dispatch) trên nhánh main.
+# Gồm 4 job:
+#   - xet: xét xem có cần cập nhật không (KHÔNG dùng secret hay environment; quyền đọc contents và deployments).
+#   - dong-goi: đóng gói Gateway khi xet trả chay=true (KHÔNG dùng secret).
+#   - trien-khai: gửi gói qua SSH + cloudflared tới forced command trên máy chủ thử (environment: may-chu-thu, concurrency đặt ở đây).
 #   - kiem: chạy script kiểm tra máy chủ (KHÔNG dùng secret hay environment).
 # Repo công khai: tuyệt đối không in khóa, mật khẩu, IP máy chủ hay nội dung gateway.env.
 name: Cập nhật máy chủ thử
 
 on:
   workflow_dispatch:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
 
 permissions:
   contents: read
 
-concurrency:
-  group: cap-nhat-may-chu-thu
-  cancel-in-progress: false
-
 jobs:
+  xet:
+    name: Xét có cần cập nhật
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.head_repository.full_name == github.repository))
+    permissions:
+      contents: read
+      deployments: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      chay: ${{ steps.xet.outputs.chay }}
+    steps:
+      - name: Tải mã nguồn (đủ lịch sử để so diff)
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Xét thay đổi mã máy chủ
+        id: xet
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          GH_TOKEN: ${{ github.token }}
+        run: bash deploy/azure/xet-trien-khai.sh
+
   dong-goi:
     name: Đóng gói Gateway
-    if: github.ref == 'refs/heads/main'
+    needs: xet
+    if: github.ref == 'refs/heads/main' && needs.xet.outputs.chay == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     outputs:
@@ -104,8 +137,11 @@ jobs:
   trien-khai:
     name: Triển khai lên máy chủ thử
     needs: dong-goi
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && needs.dong-goi.result == 'success'
     environment: may-chu-thu
+    concurrency:
+      group: cap-nhat-may-chu-thu
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -202,7 +238,7 @@ jobs:
   kiem:
     name: Kiểm tra máy chủ sau triển khai
     needs: trien-khai
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && needs.trien-khai.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
