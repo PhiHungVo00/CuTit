@@ -335,10 +335,10 @@ test('HomeTour đọc đủ 8 bước từ page-guide, xếp nút "?" trước b
   expect(open).toHaveBeenCalledWith('/bai-hoc/u0al1');
 });
 
-test('PageTour chỉ tự mở một lần và mở lại khi replay > 0', async () => {
+test('PageTour chỉ tự mở khi app cho phép và mở lại khi replay > 0', async () => {
   mountTarget('practice-review', { x: 20, y: 120, width: 220, height: 48 });
   await act(async () => {
-    tree = create(<PageTour id="luyen-tap-chung" open={jest.fn()} />);
+    tree = create(<PageTour id="luyen-tap-chung" automatic open={jest.fn()} />);
   });
   await flush();
   expect(findByTestID(tree!.root, 'learner-tour')).toBeTruthy();
@@ -346,6 +346,7 @@ test('PageTour chỉ tự mở một lần và mở lại khi replay > 0', async
 
   await act(async () => findByTestID(tree!.root, 'tour-finish')!.props.onPress());
   await act(async () => tree!.unmount());
+  mockStore.delete(tourKey('luyen-tap-chung'));
 
   await act(async () => {
     tree = create(<PageTour id="luyen-tap-chung" open={jest.fn()} />);

@@ -4,7 +4,7 @@ import { defineMessages, useUiLanguage } from '@vietlearning/state';
 import { APP_PAGE_MESSAGES } from '@vietlearning/content/pages';
 import { useAppPageText } from '../content/useAppPageText';
 import { placeTourTip, spotlightBox, type Box } from './tourGeometry';
-import { markTourSeen, tourSeen } from './welcomeFlag';
+import { markTourSeen } from './welcomeFlag';
 import type { PageTourId } from './pageTourId';
 import './learner-spotlight.css';
 
@@ -294,16 +294,17 @@ export function HomeTour(props: { onClose: () => void; paused: boolean }) {
 }
 
 /** Mounted once per route visit. A replay flag is removed from its history entry. */
-export function PageTour({ id }: { id: PageTourId }) {
+export function PageTour({ id, automatic, replay }: { id: PageTourId; automatic: boolean; replay: boolean }) {
   const location = useLocation();
   const navigate = useNavigate();
-  const [active, setActive] = useState(() => location.state?.screenTour === true || !tourSeen(id));
-  const close = useCallback(() => setActive(false), []);
+  const [active, setActive] = useState<'replay' | 'automatic' | null>(replay ? 'replay' : automatic ? 'automatic' : null);
+  const close = useCallback(() => setActive(null), []);
   useEffect(() => {
-    if (location.state?.screenTour !== true) return;
+    if (!replay) return;
+    setActive('replay');
     const { screenTour: _replay, ...state } = location.state;
     navigate(location.pathname + location.search + location.hash, { replace: true, state });
-  }, [location, navigate]);
+  }, [location, navigate, replay]);
 
-  return active ? <ConfiguredTour id={id} onClose={close} /> : null;
+  return active === 'replay' || (active === 'automatic' && automatic) ? <ConfiguredTour id={id} onClose={close} /> : null;
 }
