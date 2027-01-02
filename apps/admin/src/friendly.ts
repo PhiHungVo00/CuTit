@@ -6,7 +6,7 @@ const ACTIONS = new Set([
   'auth_login', 'auth_logout', 'auth_signin', 'auth_register', 'auth_failed', 'auth_failure_burst', 'auth_rate_limited', 'auth_totp_enrolled',
   'auth_backup_code_rotated', 'auth_password_changed', 'auth_password_reset', 'auth_account_merged', 'auth_email_code_sent', 'auth_email_code_failed',
   'auth_guest_created', 'auth_identity_linked', 'auth_recover', 'auth_refresh_reuse', 'chat_lift', 'chat_report_resolve', 'chat_report_view',
-  'chat_restrict', 'chat_user_blocked', 'chat_group_rename', 'chat_group_delete', 'chat_message_delete',
+  'chat_restrict', 'chat_user_blocked', 'chat_group_view', 'chat_group_rename', 'chat_group_delete', 'chat_message_delete',
   'feedback_status', 'feedback_view_file', 'feedback_delete', 'role_grant', 'role_revoke',
   'account_create', 'account_password', 'account_disable', 'account_enable', 'account_delete',
   'user_view', 'user_lock', 'user_unlock', 'user_avatar_view', 'user_avatar_remove', 'user_name_reset', 'user_profile_notice',
@@ -28,7 +28,7 @@ const SCREENS = new Set(['luyen_tap', 'ban_be', 'ho_so', 'cai_dat', 'hoc']);
 
 export const actionLabel = (t: T, action: string) => {
   const k = action.replace(/\./g, '_');
-  return ACTIONS.has(k) ? t(`act_${k}` as never) : t('act_other');
+  return ACTIONS.has(k) ? t(`act_${k}` as never) : action;
 };
 // Thao tác trên mục nội dung ghi đích là loại mục (word, sentence...), nên dùng nhãn loại nội dung.
 export const targetLabel = (t: T, type: string) =>

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { Button } from '@vietlearning/ui';
 import type { AdminClient } from '@vietlearning/api-client/admin';
-import { AuditEntrySchema, type AdminAuditQuery, type AuditEntry } from '@vietlearning/contracts/api';
+import { AuditFilterActionSchema, type AdminAuditQuery, type AuditEntry } from '@vietlearning/contracts/api';
 import { useI18n } from '../i18n.js';
 import { actionLabel, metaSummary, targetLabel } from '../friendly.js';
 import { OpsGlyph } from '../ops.js';
@@ -9,10 +9,10 @@ import { errorText } from '../session.js';
 import { auditText } from './auditMessages.js';
 import './audit.css';
 
-const ACTION_OPTIONS = AuditEntrySchema.shape.action.options;
+const ACTION_OPTIONS = AuditFilterActionSchema.options;
 const ACTOR_DEBOUNCE_MS = 350;
 const ACTOR_MAX_LENGTH = 64;
-type ActionFilter = AuditEntry['action'] | '';
+type ActionFilter = NonNullable<AdminAuditQuery['action']> | '';
 
 function hasActorField(entry: AuditEntry): boolean {
   return Object.prototype.hasOwnProperty.call(entry, 'actorUsername') && entry.actorUsername !== undefined;

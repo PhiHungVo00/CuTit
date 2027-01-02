@@ -49,13 +49,22 @@ export async function recallMessage(db: Db, bus: RealtimeBus, userId: string, me
 /** Hoàn tác thu hồi (chỉ người gửi, chỉ tin do CHÍNH họ thu hồi). Tin chưa thu hồi → không đổi gì. */
 export async function restoreMessage(db: Db, bus: RealtimeBus, userId: string, messageId: string): Promise<void> {
   const row = await loadOwnMessage(db, userId, messageId);
+  if (row.m.deletedKind === 'moderated') {
+    throw new GatewayError(403, ChatErrorCode.forbidden, 'Tin nhắn đã bị quản trị viên xóa');
+  }
   if (!row.m.deletedAt) return;
   const changed = await db
     .update(chatMessages)
     .set({ deletedAt: null, deletedKind: null })
     .where(and(eq(chatMessages.id, messageId), eq(chatMessages.deletedKind, 'recalled')))
     .returning({ id: chatMessages.id });
-  if (!changed.length) return;
+  if (!changed.length) {
+    const fresh = await loadMessageRow(db, messageId);
+    if (fresh?.m.deletedKind === 'moderated') {
+      throw new GatewayError(403, ChatErrorCode.forbidden, 'Tin nhắn đã bị quản trị viên xóa');
+    }
+    return;
+  }
   await bestEffort(async () => {
     const fresh = await loadMessageRow(db, messageId);
     if (fresh) await publishMessageFrame(db, bus, fresh, 'restore');

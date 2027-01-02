@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
+import { eq } from 'drizzle-orm';
+import { CHAT_LIMITS } from '@vietlearning/contracts/api';
+import { schema } from '../dist/db/client.js';
 import { setup } from './chat-admin-helpers.mjs';
 
 const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(150)]);
@@ -45,8 +48,13 @@ test('2F áp dụng hạn mức nhóm, báo cáo, gửi tin và phân trang tr�
     clientMsgId: randomUUID(), kind: 'text', body
   });
 
+  await expectStatus(
+    world.app.inject({ method: 'PUT', url: '/admin/v1/settings', headers: world.h, payload: { CHAT_PAGE_MAX: CHAT_LIMITS.pageDefault - 1 } }),
+    400,
+    'invalid_request'
+  );
   await configure(world, {
-    CHAT_BODY_MAX: 5, CHAT_GROUP_TITLE_MAX: 5, CHAT_GROUPS_PER_DAY: 1, CHAT_PAGE_MAX: 1,
+    CHAT_BODY_MAX: 5, CHAT_GROUP_TITLE_MAX: 5, CHAT_GROUPS_PER_DAY: 1, CHAT_PAGE_MAX: CHAT_LIMITS.pageDefault,
     CHAT_REPORT_NOTE_MAX: 3, CHAT_REPORTS_PER_DAY: 1, CHAT_PER_CONV_PER_10S: 1
   });
   await expectStatus(changeTitle('Tên nhóm dài'), 400, 'invalid_request');
@@ -56,11 +64,35 @@ test('2F áp dụng hạn mức nhóm, báo cáo, gửi tin và phân trang tr�
   const target = await expectStatus(send(binh, 'một'), 200);
   await expectStatus(send(binh, 'hai'), 429, 'chat_rate');
 
+  const extraCount = CHAT_LIMITS.pageDefault;
+  const now = world.ctx.clock();
+  await world.db.insert(schema.chatMessages).values(
+    Array.from({ length: extraCount }, (_, i) => ({
+      conversationId: id,
+      seq: target.seq + i + 1,
+      senderId: binh.userId,
+      clientMsgId: randomUUID(),
+      kind: 'text',
+      body: 'm',
+      createdAt: now
+    }))
+  );
+  await world.db.update(schema.conversations).set({ lastSeq: target.seq + extraCount }).where(eq(schema.conversations.id, id));
+  const extraUsers = await world.db.insert(schema.users).values(
+    Array.from({ length: extraCount }, () => ({ isGuest: false, isAdult: true, ageDeclaredAt: now }))
+  ).returning({ id: schema.users.id });
+  await world.db.insert(schema.socialProfiles).values(
+    extraUsers.map((u, i) => ({ userId: u.id, displayName: `Thanh vien ${i}`, handle: `tv${i}_${u.id.slice(0, 6)}` }))
+  );
+  await world.db.insert(schema.conversationMembers).values(
+    extraUsers.map((u) => ({ conversationId: id, userId: u.id, role: 'member', joinedAt: now, joinedSeq: 0, lastReadSeq: 0 }))
+  );
+
   const page = await expectStatus(world.api(an, 'GET', `/v1/chat/conversations/${id}/messages?limit=99`), 200);
-  assert.equal(page.messages.length, 1);
+  assert.equal(page.messages.length, CHAT_LIMITS.pageDefault);
   assert.equal(page.hasMore, true);
   const members = await expectStatus(world.api(an, 'GET', `/v1/chat/groups/${id}/members?limit=99`), 200);
-  assert.equal(members.members.length, 1);
+  assert.equal(members.members.length, CHAT_LIMITS.pageDefault);
   assert.ok(members.nextCursor);
   const report = { conversationId: id, messageId: target.id, reportedUserId: binh.userId, reason: 'spam' };
   await expectStatus(world.report(an, { ...report, note: 'ghi chú dài' }), 400, 'invalid_request');
@@ -86,21 +118,36 @@ test('2F áp dụng hạn mức tệp chat, góp ý, lời mời và tìm bạn 
   const id = await world.dm(an, binh);
   const upload = (file, meta = {}) => multipart(world, an, '/v1/chat/attachments', { cid: id, ...meta }, file);
 
+  for (const rejected of [
+    { CHAT_IMAGE_BYTES: CHAT_LIMITS.imageBytes - 1 },
+    { CHAT_VOICE_BYTES: CHAT_LIMITS.voiceBytes - 1 },
+    { CHAT_VOICE_MS: CHAT_LIMITS.voiceMs - 1 },
+    { CHAT_IMAGE_MAX_EDGE: 10 },
+    { CHAT_WAVEFORM_MAX: 1 }
+  ]) {
+    await expectStatus(world.app.inject({ method: 'PUT', url: '/admin/v1/settings', headers: world.h, payload: rejected }), 400, 'invalid_request');
+  }
+
   const patch = {
-    CHAT_IMAGES_PER_DAY: 1, CHAT_VOICE_PER_DAY: 1, CHAT_IMAGE_BYTES: 100, CHAT_VOICE_BYTES: 100,
-    CHAT_IMAGE_MAX_EDGE: 10, CHAT_VOICE_MS: 1000, CHAT_WAVEFORM_MAX: 1,
+    CHAT_IMAGES_PER_DAY: 1, CHAT_VOICE_PER_DAY: 1,
     MAX_FRIENDS: 1, INVITE_TTL_HOURS: 1, FEEDBACK_PER_DAY: 1, FRIEND_SEARCHES_PER_DAY: 1,
     CHAT_FRIEND_REQUESTS_PER_DAY: 1, CHAT_BAD_HANDLE_LOOKUPS_PER_HOUR: 1
   };
   const configured = await configure(world, patch);
   for (const [key, value] of Object.entries(patch)) assert.equal(configured.effective[key], value, key);
-  await expectStatus(upload(png, { width: 11 }), 400, 'attachment_invalid');
-  await expectStatus(upload(ogg, { durationMs: 1001 }), 400, 'attachment_invalid');
-  await expectStatus(upload(ogg, { waveform: [1, 2] }), 400, 'attachment_invalid');
-  await expectStatus(upload(png), 413, 'file_too_large');
-  await expectStatus(upload(ogg), 413, 'file_too_large');
-  await expectStatus(upload(png.subarray(0, 100), { width: 10 }), 200);
-  await expectStatus(upload(ogg.subarray(0, 100), { durationMs: 1000, waveform: [1] }), 200);
+  assert.equal(configured.effective.CHAT_IMAGE_BYTES, CHAT_LIMITS.imageBytes);
+  assert.equal(configured.effective.CHAT_VOICE_BYTES, CHAT_LIMITS.voiceBytes);
+  assert.equal(configured.effective.CHAT_VOICE_MS, CHAT_LIMITS.voiceMs);
+
+  const tooBigPng = Buffer.concat([png, Buffer.alloc(CHAT_LIMITS.imageBytes + 1 - png.length)]);
+  const tooBigOgg = Buffer.concat([ogg, Buffer.alloc(CHAT_LIMITS.voiceBytes + 1 - ogg.length)]);
+  await expectStatus(upload(png, { width: CHAT_LIMITS.imageMaxEdge + 1 }), 400, 'attachment_invalid');
+  await expectStatus(upload(ogg, { durationMs: CHAT_LIMITS.voiceMs + 1 }), 400, 'attachment_invalid');
+  await expectStatus(upload(ogg, { waveform: Array(CHAT_LIMITS.waveformMax + 1).fill(1) }), 400, 'attachment_invalid');
+  await expectStatus(upload(tooBigPng), 413, 'file_too_large');
+  await expectStatus(upload(tooBigOgg), 413, 'file_too_large');
+  await expectStatus(upload(png.subarray(0, 100), { width: CHAT_LIMITS.imageMaxEdge }), 200);
+  await expectStatus(upload(ogg.subarray(0, 100), { durationMs: CHAT_LIMITS.voiceMs, waveform: Array(CHAT_LIMITS.waveformMax).fill(1) }), 200);
   await expectStatus(upload(png.subarray(0, 100)), 429, 'chat_rate');
   await expectStatus(upload(ogg.subarray(0, 100)), 429, 'chat_rate');
 

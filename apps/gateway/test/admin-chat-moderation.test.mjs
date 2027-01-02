@@ -55,6 +55,16 @@ test('nhóm chat: owner xem tên và số người, đổi tên và xóa, suppor
     assert.equal(logs[0].targetId, id);
     assert.deepEqual(logs[0].meta, {});
   }
+  const viewLogs = await auditRows(t, 'chat.group_view');
+  assert.equal(viewLogs.length, 3);
+  for (const log of viewLogs) {
+    assert.equal(log.targetType, 'chat_group');
+    assert.equal(log.targetId, null);
+    assert.equal(typeof log.meta.count, 'number');
+  }
+  for (const title of ['Nhóm ban đầu', 'Nhóm thứ hai', 'Tên mới']) {
+    assert.equal(JSON.stringify(viewLogs).includes(title), false);
+  }
 });
 
 test('xóa đúng tin trong báo cáo, chặn hoàn tác và URL cũ, giữ ảnh chụp cùng bằng chứng', async (tc) => {
@@ -75,7 +85,9 @@ test('xóa đúng tin trong báo cáo, chặn hoàn tác và URL cũ, giữ ản
   assert.equal((await t.api(b, 'POST', `/v1/chat/messages/${image.id}/recall`)).statusCode, 204);
   assert.deepEqual((await admin(t, 'DELETE', `${report}/message`)).json(), { deleted: true });
   assert.deepEqual((await admin(t, 'DELETE', `${report}/message`)).json(), { deleted: false });
-  assert.equal((await t.api(b, 'POST', `/v1/chat/messages/${image.id}/restore`)).statusCode, 204);
+  const restored = await t.api(b, 'POST', `/v1/chat/messages/${image.id}/restore`);
+  assert.equal(restored.statusCode, 403);
+  assert.equal(restored.json().error, 'forbidden');
   const after = (await t.api(b, 'GET', `/v1/chat/conversations/${id}/messages`)).json().messages;
   assert.equal(after.find((m) => m.id === sibling.id).body, 'Tin xung quanh, không phải đích');
   const gone = after.find((m) => m.id === image.id);

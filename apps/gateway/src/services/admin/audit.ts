@@ -178,6 +178,31 @@ export async function enrichAdminAuditRows<T extends { id: number; actorUserId: 
   ]);
 
   const adminMap = new Map<string, string | null>(adminRows.map((r) => [r.id, cleanLabel(r.username)]));
+  const deletedActorIds = [...new Set(
+    rows
+      .map((r) => r.actorUserId)
+      .filter((id): id is string => Boolean(id && UUID_RE.test(id) && !adminMap.has(id)))
+  )];
+  const deletedActorMap = new Map<string, string>();
+  if (deletedActorIds.length) {
+    const deletedRows = await db
+      .select({ targetId: schema.adminAuditLog.targetId, meta: schema.adminAuditLog.meta })
+      .from(schema.adminAuditLog)
+      .where(and(
+        eq(schema.adminAuditLog.action, 'account.delete'),
+        eq(schema.adminAuditLog.targetType, 'admin_account'),
+        inArray(schema.adminAuditLog.targetId, deletedActorIds)
+      ))
+      .orderBy(desc(schema.adminAuditLog.id));
+    for (const r of deletedRows) {
+      if (!r.targetId || deletedActorMap.has(r.targetId)) continue;
+      const rawName = r.meta && typeof r.meta === 'object' && 'username' in r.meta && typeof r.meta.username === 'string'
+        ? r.meta.username
+        : null;
+      const label = cleanLabel(rawName);
+      if (label) deletedActorMap.set(r.targetId, label);
+    }
+  }
   const userNameMap = new Map<string, string | null>();
   for (const r of userProfileRows) {
     userNameMap.set(r.userId, cleanLabel(r.handle) ?? cleanLabel(r.displayName));
@@ -198,7 +223,7 @@ export async function enrichAdminAuditRows<T extends { id: number; actorUserId: 
   }
 
   return rows.map((r) => {
-    const actorUsername = r.actorUserId ? (adminMap.get(r.actorUserId) ?? null) : null;
+    const actorUsername = r.actorUserId ? (adminMap.get(r.actorUserId) ?? deletedActorMap.get(r.actorUserId) ?? null) : null;
     let targetName: string | null = null;
     if (r.targetId) {
       if (r.targetType === 'admin_account') targetName = adminMap.get(r.targetId) ?? null;

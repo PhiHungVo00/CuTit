@@ -1,4 +1,5 @@
 import {
+  ADMIN_RUNTIME_LIMIT_FLOORS,
   CHAT_LIMITS, FEEDBACK_LIMITS, INVITE_TTL_HOURS, MAX_FRIENDS,
   AdminFeatureKeySchema, AdminRuntimeLimitKeySchema, AdminSettingsSchema, GatewayAppChannelSchema,
   type AdminFeatureKey, type AdminRuntimeLimitKey, type AdminSettings, type AdminSettingsUpdate,
@@ -12,6 +13,7 @@ import { withAdminAudit, type AdminAuditEntry } from './audit.js';
 import { eventsEnabled } from '../social/privateEvents.js';
 
 const CACHE_MS = 15_000;
+const LIMIT_FLOORS: Partial<Record<AdminRuntimeLimitKey, number>> = ADMIN_RUNTIME_LIMIT_FLOORS;
 const table = schema.adminRuntimeSettings;
 type RuntimeValues = Required<AdminSettings['ceilings']>;
 export type RuntimeSettingsSnapshot = AdminSettings & { ceilings: RuntimeValues; effective: RuntimeValues };
@@ -84,10 +86,8 @@ export function runtimeCeilings(
     CHAT_BAD_HANDLE_LOOKUPS_PER_HOUR: CHAT_LIMITS.badHandleLookupsPerHour,
     CHAT_REPORTS_PER_DAY: CHAT_LIMITS.reportsPerDay,
     CHAT_IMAGE_BYTES: CHAT_LIMITS.imageBytes,
-    CHAT_IMAGE_MAX_EDGE: CHAT_LIMITS.imageMaxEdge,
     CHAT_VOICE_BYTES: CHAT_LIMITS.voiceBytes,
     CHAT_VOICE_MS: CHAT_LIMITS.voiceMs,
-    CHAT_WAVEFORM_MAX: CHAT_LIMITS.waveformMax,
     CHAT_PAGE_MAX: CHAT_LIMITS.pageMax,
     CHAT_GROUP_TITLE_MAX: CHAT_LIMITS.groupTitleMax,
     CHAT_REPORT_NOTE_MAX: CHAT_LIMITS.reportNoteMax,
@@ -183,7 +183,8 @@ export class RuntimeSettings {
       effective[key] = this.ceilings[key] && overrides[key] !== false;
     }
     for (const key of AdminRuntimeLimitKeySchema.options) {
-      effective[key] = Math.min(this.ceilings[key], overrides[key] ?? this.ceilings[key]);
+      const floor = LIMIT_FLOORS[key] ?? 0;
+      effective[key] = Math.min(this.ceilings[key], Math.max(floor, overrides[key] ?? this.ceilings[key]));
     }
     if (!effective.liveCall) {
       effective.liveVideo = false;
@@ -274,7 +275,8 @@ export class RuntimeSettings {
     const featureOrLimit = AdminFeatureKeySchema.options.find((key) => update[key] === false && !this.ceilings[key]) ??
       AdminRuntimeLimitKeySchema.options.find((key) => {
         const value = update[key];
-        return typeof value === 'number' && value >= this.ceilings[key];
+        const floor = LIMIT_FLOORS[key] ?? 0;
+        return typeof value === 'number' && (value >= this.ceilings[key] || value < floor);
       });
     if (featureOrLimit) return featureOrLimit;
     if (update.appVersions) {

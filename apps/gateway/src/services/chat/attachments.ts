@@ -148,8 +148,6 @@ export interface AttachmentDeps {
     CHAT_IMAGES_PER_DAY: number;
     CHAT_VOICE_PER_DAY: number;
     CHAT_VOICE_MS: number;
-    CHAT_WAVEFORM_MAX: number;
-    CHAT_IMAGE_MAX_EDGE: number;
   };
   /** cảnh báo ≥ 80% dung lượng (route ghi vào log; trang quản trị sẽ đọc `chatBlobUsage`) */
   onWarning?: (u: ChatBlobUsage) => void;
@@ -184,8 +182,8 @@ export async function saveAttachment(deps: AttachmentDeps, a: SaveArgs): Promise
   const width = media === 'image' ? a.meta.width : undefined;
   const height = media === 'image' ? a.meta.height : undefined;
   const voiceMs = limits?.CHAT_VOICE_MS ?? CHAT_LIMITS.voiceMs;
-  const waveformMax = limits?.CHAT_WAVEFORM_MAX ?? CHAT_LIMITS.waveformMax;
-  const imageMaxEdge = limits?.CHAT_IMAGE_MAX_EDGE ?? CHAT_LIMITS.imageMaxEdge;
+  const waveformMax = CHAT_LIMITS.waveformMax;
+  const imageMaxEdge = CHAT_LIMITS.imageMaxEdge;
   if (durationMs !== undefined && (!Number.isInteger(durationMs) || durationMs < 0 || durationMs > voiceMs)) throw invalid(`Giọng nói tối đa ${voiceMs / 1000} giây`);
   if (waveform && (waveform.length > waveformMax || waveform.some((n) => !Number.isInteger(n) || n < 0 || n > 255))) throw invalid('Sóng âm không hợp lệ');
   for (const d of [width, height]) if (d !== undefined && (!Number.isInteger(d) || d < 1 || d > imageMaxEdge)) throw invalid('Kích thước ảnh không hợp lệ');

@@ -6,6 +6,7 @@ import {
   AdminRuntimeLimitKeySchema,
   AdminSettingsSchema,
   AdminSettingsUpdateSchema,
+  CHAT_LIMITS,
   type AdminSettings
 } from '@vietlearning/contracts/api';
 import { I18nProvider, useI18n } from '../i18n.js';
@@ -359,6 +360,71 @@ describe('SettingsPage', () => {
     for (const body of [{ liveCall: false, future: false }, { googleSignIn: true }, { CALL_MAX_PARTICIPANTS: 1 }]) {
       expect(AdminSettingsUpdateSchema.safeParse(body).success).toBe(false);
     }
+  });
+
+  it('bỏ CHAT_WAVEFORM_MAX/CHAT_IMAGE_MAX_EDGE và áp sàn hạn mức chat trong schema lẫn màn Cài đặt', async () => {
+    expect(AdminRuntimeLimitKeySchema.options).not.toContain('CHAT_WAVEFORM_MAX');
+    expect(AdminRuntimeLimitKeySchema.options).not.toContain('CHAT_IMAGE_MAX_EDGE');
+    for (const removed of [{ CHAT_WAVEFORM_MAX: 32 }, { CHAT_IMAGE_MAX_EDGE: 640 }]) {
+      expect(AdminSettingsUpdateSchema.safeParse(removed).success).toBe(false);
+    }
+    for (const belowFloor of [
+      { CHAT_PAGE_MAX: 39 },
+      { CHAT_BAD_HANDLE_LOOKUPS_PER_HOUR: 0 },
+      { CHAT_REPORTS_PER_DAY: 0 },
+      { CHAT_IMAGE_BYTES: CHAT_LIMITS.imageBytes - 1 },
+      { CHAT_VOICE_BYTES: CHAT_LIMITS.voiceBytes - 1 },
+      { CHAT_VOICE_MS: CHAT_LIMITS.voiceMs - 1 }
+    ]) {
+      expect(AdminSettingsUpdateSchema.safeParse(belowFloor).success).toBe(false);
+      expect(AdminSettingsSchema.shape.overrides.safeParse(belowFloor).success).toBe(false);
+    }
+    for (const atFloor of [
+      { CHAT_PAGE_MAX: 40 },
+      { CHAT_BAD_HANDLE_LOOKUPS_PER_HOUR: 1 },
+      { CHAT_REPORTS_PER_DAY: 1 },
+      { CHAT_IMAGE_BYTES: CHAT_LIMITS.imageBytes },
+      { CHAT_VOICE_BYTES: CHAT_LIMITS.voiceBytes },
+      { CHAT_VOICE_MS: CHAT_LIMITS.voiceMs }
+    ]) {
+      expect(AdminSettingsUpdateSchema.safeParse(atFloor).success).toBe(true);
+      expect(AdminSettingsSchema.shape.overrides.safeParse(atFloor).success).toBe(true);
+    }
+
+    const old = base();
+    const data = base({
+      ceilings: {
+        ...old.ceilings,
+        CHAT_PAGE_MAX: CHAT_LIMITS.pageMax,
+        CHAT_BAD_HANDLE_LOOKUPS_PER_HOUR: CHAT_LIMITS.badHandleLookupsPerHour,
+        CHAT_REPORTS_PER_DAY: CHAT_LIMITS.reportsPerDay,
+        CHAT_IMAGE_BYTES: CHAT_LIMITS.imageBytes,
+        CHAT_VOICE_BYTES: CHAT_LIMITS.voiceBytes,
+        CHAT_VOICE_MS: CHAT_LIMITS.voiceMs
+      }
+    });
+    renderPage(vi.fn().mockResolvedValue(data));
+    await screen.findByRole('tab', { name: 'Bạn bè & chat' });
+    openTab('Bạn bè & chat');
+
+    expect(screen.queryByLabelText(/sóng âm/i)).toBeNull();
+    expect(screen.queryByLabelText(/Cạnh ảnh chat/i)).toBeNull();
+
+    const pageMax = screen.getByLabelText('Số mục mỗi trang trong chat');
+    fireEvent.change(pageMax, { target: { value: '39' } });
+    expect(screen.getByText(/từ 40 trở lên/)).toBeTruthy();
+    fireEvent.change(pageMax, { target: { value: '40' } });
+    expect(screen.queryByText(/từ 40 trở lên/)).toBeNull();
+
+    const badLookups = screen.getByLabelText('Lượt tra tên bạn bè sai mỗi người/giờ');
+    fireEvent.change(badLookups, { target: { value: '0' } });
+    const reports = screen.getByLabelText('Báo cáo chat mỗi người/ngày');
+    fireEvent.change(reports, { target: { value: '0' } });
+    expect(screen.getAllByText(/số nguyên dương \(tối thiểu 1\)/)).toHaveLength(2);
+
+    expect((screen.getByLabelText('Dung lượng mỗi ảnh chat (byte)') as HTMLInputElement).disabled).toBe(true);
+    expect((screen.getByLabelText('Dung lượng mỗi tin thoại (byte)') as HTMLInputElement).disabled).toBe(true);
+    expect((screen.getByLabelText('Thời lượng tin thoại (ms)') as HTMLInputElement).disabled).toBe(true);
   });
 
   it('gom công tắc máy chủ chưa bật vào mục thu gọn ở cuối từng thẻ và khóa đúng ô hạn mức', async () => {

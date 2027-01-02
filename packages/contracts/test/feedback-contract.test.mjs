@@ -28,6 +28,8 @@ import {
   AdminFeedbackDetailSchema,
   AdminStatusRequestSchema,
   SignedUrlSchema,
+  AdminAuditQuerySchema,
+  AuditActionSchema,
   AuditEntrySchema,
   AuditListResponseSchema
 } from '../dist/api/index.js';
@@ -247,7 +249,12 @@ test('URL ký + nhật ký quản trị', () => {
   ok(AuditEntrySchema, e);
   ok(AuditEntrySchema, { ...e, actorKind: 'user', actorUserIdShort: 'a1b2c3d4', targetId: null });
   bad(AuditEntrySchema, { ...e, actorKind: 'robot' });
-  bad(AuditEntrySchema, { ...e, action: 'user.delete_everything' });
+  // Đầu ra nhật ký chấp nhận action lạ (1–64 ký tự) để tương thích khi lùi phiên bản; danh sách trắng và bộ lọc truy vấn vẫn từ chối.
+  ok(AuditEntrySchema, { ...e, action: 'user.delete_everything' });
+  bad(AuditEntrySchema, { ...e, action: '' });
+  bad(AuditEntrySchema, { ...e, action: 'a'.repeat(65) });
+  bad(AuditActionSchema, 'user.delete_everything');
+  bad(AdminAuditQuerySchema, { action: 'user.delete_everything' });
   ok(AuditListResponseSchema, { items: [e], nextCursor: null });
 });
 

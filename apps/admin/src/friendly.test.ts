@@ -1,13 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import { AuditEntrySchema } from '@vietlearning/contracts/api';
+import { AuditFilterActionSchema } from '@vietlearning/contracts/api';
 import { actionLabel, targetLabel } from './friendly.js';
 import { makeT } from './i18n.js';
 
 describe('nhãn nhật ký quản trị', () => {
   it.each(['vi', 'en'] as const)('mọi mã hành động có nhãn riêng (%s)', (lang) => {
     const t = makeT(lang);
-    const missing = AuditEntrySchema.shape.action.options.filter((a) => actionLabel(t, a) === t('act_other'));
+    const missing = AuditFilterActionSchema.options.filter((a) => actionLabel(t, a) === a);
     expect(missing).toEqual([]);
+  });
+
+  it('mã hành động lạ hiện nguyên mã thay vì nhãn chung', () => {
+    expect(actionLabel(makeT('vi'), 'future.unknown_action')).toBe('future.unknown_action');
+    expect(actionLabel(makeT('en'), 'future.unknown_action')).toBe('future.unknown_action');
   });
 
   it('đích là loại mục nội dung thì dùng nhãn loại', () => {

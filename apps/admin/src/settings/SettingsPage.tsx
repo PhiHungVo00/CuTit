@@ -2,6 +2,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEven
 import { Button } from '@vietlearning/ui';
 import { AdminRequestError, type AdminClient } from '@vietlearning/api-client/admin';
 import {
+  ADMIN_RUNTIME_LIMIT_FLOORS,
   AdminFeatureKeySchema,
   AdminRuntimeLimitKeySchema,
   GatewayAppChannelSchema,
@@ -33,13 +34,7 @@ type I18nKey = Parameters<T>[0];
 const FEATURE_KEYS = AdminFeatureKeySchema.options;
 const LIMIT_KEYS = AdminRuntimeLimitKeySchema.options;
 const CHANNELS = GatewayAppChannelSchema.options;
-const POSITIVE_LIMIT_KEYS = new Set<AdminRuntimeLimitKey>([
-  'GROUP_SOFT_CAP', 'CHAT_RATE_LIMIT_PER_MINUTE', 'FRIEND_INVITE_RATE_LIMIT_PER_MINUTE',
-  'FEEDBACK_IP_PER_HOUR', 'MAX_FRIENDS', 'INVITE_TTL_HOURS', 'CHAT_BODY_MAX',
-  'CHAT_IMAGE_BYTES', 'CHAT_IMAGE_MAX_EDGE', 'CHAT_VOICE_BYTES', 'CHAT_VOICE_MS',
-  'CHAT_WAVEFORM_MAX', 'CHAT_PAGE_MAX', 'CHAT_GROUP_TITLE_MAX', 'CHAT_REPORT_NOTE_MAX'
-]);
-const AUTH_RATE_LIMIT_MIN = 10;
+const LIMIT_FLOORS: Partial<Record<AdminRuntimeLimitKey, number>> = ADMIN_RUNTIME_LIMIT_FLOORS;
 const DECIMAL_LIMIT_KEYS = new Set<AdminRuntimeLimitKey>(['GUEST_QUOTA_FACTOR', 'MAIL_RESET_RESERVE_RATIO']);
 
 function settingsErrorText(t: T, e: unknown): string {
@@ -108,10 +103,8 @@ const LIMIT_LABEL: Record<AdminRuntimeLimitKey, I18nKey> = {
   CHAT_BAD_HANDLE_LOOKUPS_PER_HOUR: 'settingsLimit_CHAT_BAD_HANDLE_LOOKUPS_PER_HOUR',
   CHAT_REPORTS_PER_DAY: 'settingsLimit_CHAT_REPORTS_PER_DAY',
   CHAT_IMAGE_BYTES: 'settingsLimit_CHAT_IMAGE_BYTES',
-  CHAT_IMAGE_MAX_EDGE: 'settingsLimit_CHAT_IMAGE_MAX_EDGE',
   CHAT_VOICE_BYTES: 'settingsLimit_CHAT_VOICE_BYTES',
   CHAT_VOICE_MS: 'settingsLimit_CHAT_VOICE_MS',
-  CHAT_WAVEFORM_MAX: 'settingsLimit_CHAT_WAVEFORM_MAX',
   CHAT_PAGE_MAX: 'settingsLimit_CHAT_PAGE_MAX',
   CHAT_GROUP_TITLE_MAX: 'settingsLimit_CHAT_GROUP_TITLE_MAX',
   CHAT_REPORT_NOTE_MAX: 'settingsLimit_CHAT_REPORT_NOTE_MAX',
@@ -326,6 +319,7 @@ export function SettingsPage({ client, section = 'all' }: { client: AdminClient;
       const raw = limits[key].trim();
       if (max === undefined || !raw) continue;
       const num = Number(raw.replace(',', '.'));
+      const min = LIMIT_FLOORS[key] ?? 0;
       const factor = key === 'GUEST_QUOTA_FACTOR';
       const ratio = key === 'MAIL_RESET_RESERVE_RATIO';
       if (factor && (!/^\d+(?:[.,]\d+)?$/.test(raw) || num > 1)) {
@@ -333,15 +327,23 @@ export function SettingsPage({ client, section = 'all' }: { client: AdminClient;
       } else if (ratio && (!/^\d+(?:[.,]\d+)?$/.test(raw) || num > 0.9)) {
         out[key] = t('settingsRatioBadNumber');
       } else if (!factor && !ratio && (!/^\d+$/.test(raw) || !Number.isSafeInteger(num))) {
-        out[key] = t(key === 'AUTH_RATE_LIMIT_PER_MINUTE'
-          ? 'settingsAuthLimitMinimum'
-          : POSITIVE_LIMIT_KEYS.has(key) ? 'settingsPositiveLimitBadNumber' : 'settingsLimitBadNumber');
-      } else if (key === 'AUTH_RATE_LIMIT_PER_MINUTE' && num < AUTH_RATE_LIMIT_MIN) {
+        out[key] = key === 'AUTH_RATE_LIMIT_PER_MINUTE'
+          ? t('settingsAuthLimitMinimum')
+          : key === 'CALL_MAX_PARTICIPANTS'
+            ? t('settingsCallMinimum')
+            : min > 1
+              ? t('settingsLimitFloor', { min: fmt(min) })
+              : min === 1
+                ? t('settingsPositiveLimitBadNumber')
+                : t('settingsLimitBadNumber');
+      } else if (key === 'AUTH_RATE_LIMIT_PER_MINUTE' && num < min) {
         out[key] = t('settingsAuthLimitMinimum');
-      } else if (POSITIVE_LIMIT_KEYS.has(key) && num < 1) {
-        out[key] = t('settingsPositiveLimitBadNumber');
-      } else if (key === 'CALL_MAX_PARTICIPANTS' && num < 2) {
+      } else if (key === 'CALL_MAX_PARTICIPANTS' && num < min) {
         out[key] = t('settingsCallMinimum');
+      } else if (min === 1 && num < 1) {
+        out[key] = t('settingsPositiveLimitBadNumber');
+      } else if (min > 1 && num < min) {
+        out[key] = t('settingsLimitFloor', { min: fmt(min) });
       } else if (num >= max) {
         out[key] = t('settingsLimitTooHigh', { max: fmt(max) });
       }
@@ -743,7 +745,7 @@ export function SettingsPage({ client, section = 'all' }: { client: AdminClient;
     const id = `setting-limit-${key}`;
     const hintId = `${id}-hint`;
     const errId = `${id}-err`;
-    const min = key === 'CALL_MAX_PARTICIPANTS' ? 2 : key === 'AUTH_RATE_LIMIT_PER_MINUTE' ? AUTH_RATE_LIMIT_MIN : POSITIVE_LIMIT_KEYS.has(key) ? 1 : 0;
+    const min = LIMIT_FLOORS[key] ?? 0;
     const locked = max <= min && val.trim() === '';
 
     return (
@@ -751,7 +753,13 @@ export function SettingsPage({ client, section = 'all' }: { client: AdminClient;
         <div className="settings-row-copy">
           <label htmlFor={id} className="settings-row-label">{t(LIMIT_LABEL[key])}</label>
           <p id={hintId} className="small muted">
-            {max === 0 ? t('settingsLimitZeroHint') : t('settingsLimitMaxHint', { max: fmt(max) })}
+            {max === 0
+              ? t('settingsLimitZeroHint')
+              : max <= min
+                ? t('settingsLimitFixedHint', { min: fmt(min) })
+                : min > 1
+                  ? t('settingsLimitRangeHint', { min: fmt(min), max: fmt(max) })
+                  : t('settingsLimitMaxHint', { max: fmt(max) })}
           </p>
           {err ? <p id={errId} className="content-field-error">{err}</p> : null}
         </div>

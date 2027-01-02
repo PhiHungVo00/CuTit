@@ -104,11 +104,9 @@ export const FEATURE_TABS: readonly FeatureTabDef[] = [
           'CHAT_BAD_HANDLE_LOOKUPS_PER_HOUR',
           'CHAT_IMAGES_PER_DAY',
           'CHAT_IMAGE_BYTES',
-          'CHAT_IMAGE_MAX_EDGE',
           'CHAT_VOICE_PER_DAY',
           'CHAT_VOICE_BYTES',
           'CHAT_VOICE_MS',
-          'CHAT_WAVEFORM_MAX',
         ],
         children: [
           'chatImages',

@@ -100,6 +100,25 @@ test('Tin của người đã xóa tài khoản và tin hệ thống không thu 
   assert.equal(page[0].system.type, 'call_missed');
 });
 
+test('Tin bị quản trị viên xóa (deleted_kind=moderated): người gửi hoàn tác → 403, không phát khung, người ngoài → 404', async () => {
+  const a = await person(t, 'Mod A');
+  const b = await person(t, 'Mod B');
+  const c = await person(t, 'Mod C');
+  const cid = await openDm(t, a, b);
+  const sent = (await sendHttp(t, a, cid, 'tin bị gỡ')).json();
+  const db = await t.dbp.get();
+  const { eq } = await import('drizzle-orm');
+  await db.update(schema.chatMessages).set({ body: null, deletedAt: new Date(), deletedKind: 'moderated' }).where(eq(schema.chatMessages.id, sent.id));
+  t.bus.clear();
+  const r = await call(t, a, 'POST', `/v1/chat/messages/${sent.id}/restore`);
+  assert.equal(r.statusCode, 403);
+  assert.equal(r.json().error, 'forbidden');
+  assert.equal(t.bus.published.filter((p) => p.frame.t === 'restore').length, 0);
+  const [row] = await db.select().from(schema.chatMessages).where(eq(schema.chatMessages.id, sent.id));
+  assert.equal(row.deletedKind, 'moderated');
+  assert.equal((await call(t, c, 'POST', `/v1/chat/messages/${sent.id}/restore`)).statusCode, 404);
+});
+
 test('Tin của người bạn đã chặn: cờ blocked, không nội dung, không người gửi; không hiện ở xem trước', async () => {
   const a = await person(t, 'Chặn A');
   const b = await person(t, 'Chặn B');

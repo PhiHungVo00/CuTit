@@ -28,9 +28,14 @@ async function lockActiveGroup(tx: Tx, id: string) {
 
 export const adminChatGroupRoutes: FastifyPluginAsync<RouteDeps & { guard: Guard }> = async (server, { db, bus, clock, audit, guard, settings }) => {
   const owner = { preHandler: guard('owner') };
-  const auditEntry = (req: FastifyRequest, action: 'chat.group_rename' | 'chat.group_delete', id: string) => {
+  const auditEntry = (
+    req: FastifyRequest,
+    action: 'chat.group_view' | 'chat.group_rename' | 'chat.group_delete',
+    id: string | null,
+    meta?: Record<string, unknown>
+  ) => {
     const ctx = AuditLog.context(req);
-    return { actorKind: 'user' as const, actorUserId: req.admin!.userId, action, targetType: 'chat_group', targetId: id, ipHash: ctx.ip ? audit.hashIp(ctx.ip) : null, userAgent: ctx.userAgent };
+    return { actorKind: 'user' as const, actorUserId: req.admin!.userId, action, targetType: 'chat_group', targetId: id, ...(meta ? { meta } : {}), ipHash: ctx.ip ? audit.hashIp(ctx.ip) : null, userAgent: ctx.userAgent };
   };
 
   server.get('/chat/groups', owner, async (req, reply) => {
@@ -39,12 +44,16 @@ export const adminChatGroupRoutes: FastifyPluginAsync<RouteDeps & { guard: Guard
     const cursor = q.cursor === undefined ? undefined : z.guid().safeParse(q.cursor);
     if (cursor && !cursor.success) return reply.status(400).send({ error: 'invalid_request' });
     const d = await db.get();
-    const rows = await d.select({ id: conversations.id, title: conversations.title, memberCount: count() }).from(conversations)
-      .innerJoin(conversationMembers, and(eq(conversationMembers.conversationId, conversations.id), isNull(conversationMembers.leftAt)))
-      .where(and(eq(conversations.kind, 'group'), cursor?.data ? lt(conversations.id, cursor.data) : undefined))
-      .groupBy(conversations.id, conversations.title).orderBy(desc(conversations.id)).limit(q.limit + 1);
-    const items = rows.slice(0, q.limit);
-    return respond(AdminChatGroupsSchema, { items, nextCursor: rows.length > q.limit ? items.at(-1)!.id : null });
+    const payload = await d.transaction(async (tx) => {
+      const rows = await tx.select({ id: conversations.id, title: conversations.title, memberCount: count() }).from(conversations)
+        .innerJoin(conversationMembers, and(eq(conversationMembers.conversationId, conversations.id), isNull(conversationMembers.leftAt)))
+        .where(and(eq(conversations.kind, 'group'), cursor?.data ? lt(conversations.id, cursor.data) : undefined))
+        .groupBy(conversations.id, conversations.title).orderBy(desc(conversations.id)).limit(q.limit + 1);
+      const items = rows.slice(0, q.limit);
+      await insertAdminAudit(tx, auditEntry(req, 'chat.group_view', null, { count: items.length, limit: q.limit, hasCursor: Boolean(cursor?.data) }));
+      return { items, nextCursor: rows.length > q.limit ? items.at(-1)!.id : null };
+    });
+    return respond(AdminChatGroupsSchema, payload);
   });
 
   server.patch('/chat/groups/:id', owner, async (req, reply) => {

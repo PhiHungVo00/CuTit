@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { AdminClient } from '@vietlearning/api-client/admin';
-import type { AuditEntry } from '@vietlearning/contracts/api';
+import { AuditEntrySchema, type AuditEntry } from '@vietlearning/contracts/api';
 import { I18nProvider, useI18n } from '../i18n.js';
 import { AuditPage } from './AuditPage.js';
 
@@ -241,6 +241,16 @@ describe('AuditPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Thử lại' }));
     expect(await screen.findByText('Phiên đăng nhập mới')).toBeTruthy();
     expect(audit).toHaveBeenLastCalledWith({ action: undefined, from: undefined, to: undefined, cursor: '2' });
+  });
+
+  it('hiện nguyên mã action lạ từ Gateway mới hơn và tên người làm đã xóa', async () => {
+    const unknownEntry = AuditEntrySchema.parse(entry(99, 'future.rollback_action', {
+      actorUsername: 'cu_nhan_vien',
+      targetName: null
+    }));
+    setup([unknownEntry]);
+    await screen.findByText('future.rollback_action', { selector: 'h3' });
+    expect(screen.getByText(/cu_nhan_vien/)).toBeTruthy();
   });
 
   it('đổi ngôn ngữ không gọi lại API', async () => {

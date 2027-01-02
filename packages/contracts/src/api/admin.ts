@@ -294,6 +294,11 @@ const RuntimeLimitsSchema = z.object({
   LIVE_MAX_SECONDS_PER_DAY: Count
 }).strict();
 const PositiveLimit = z.number().int().min(1);
+// Sàn cố định theo hằng số client đã cài (mfe-social + mobile Android/iOS).
+const ChatImageBytesLimit = z.number().int().min(CHAT_LIMITS.imageBytes);
+const ChatVoiceBytesLimit = z.number().int().min(CHAT_LIMITS.voiceBytes);
+const ChatVoiceMsLimit = z.number().int().min(CHAT_LIMITS.voiceMs);
+const ChatPageMaxLimit = z.number().int().min(CHAT_LIMITS.pageDefault);
 const AdditionalRuntimeLimitsSchema = z.object({
   MAX_VISION_PER_DAY: Count,
   MAX_FRIENDS: PositiveLimit,
@@ -308,14 +313,12 @@ const AdditionalRuntimeLimitsSchema = z.object({
   CHAT_VOICE_PER_DAY: Count,
   CHAT_GROUPS_PER_DAY: Count,
   CHAT_FRIEND_REQUESTS_PER_DAY: Count,
-  CHAT_BAD_HANDLE_LOOKUPS_PER_HOUR: Count,
-  CHAT_REPORTS_PER_DAY: Count,
-  CHAT_IMAGE_BYTES: PositiveLimit,
-  CHAT_IMAGE_MAX_EDGE: PositiveLimit,
-  CHAT_VOICE_BYTES: PositiveLimit,
-  CHAT_VOICE_MS: PositiveLimit,
-  CHAT_WAVEFORM_MAX: PositiveLimit,
-  CHAT_PAGE_MAX: PositiveLimit,
+  CHAT_BAD_HANDLE_LOOKUPS_PER_HOUR: PositiveLimit,
+  CHAT_REPORTS_PER_DAY: PositiveLimit,
+  CHAT_IMAGE_BYTES: ChatImageBytesLimit,
+  CHAT_VOICE_BYTES: ChatVoiceBytesLimit,
+  CHAT_VOICE_MS: ChatVoiceMsLimit,
+  CHAT_PAGE_MAX: ChatPageMaxLimit,
   CHAT_GROUP_TITLE_MAX: PositiveLimit,
   CHAT_REPORT_NOTE_MAX: PositiveLimit,
   LIVE_MAX_SESSIONS_PER_DAY: Count,
@@ -338,6 +341,25 @@ const AdditionalRuntimeLimitsSchema = z.object({
 const AllRuntimeLimitsSchema = RuntimeLimitsSchema.merge(AdditionalRuntimeLimitsSchema);
 export const AdminRuntimeLimitKeySchema = AllRuntimeLimitsSchema.keyof();
 export type AdminRuntimeLimitKey = z.infer<typeof AdminRuntimeLimitKeySchema>;
+export const ADMIN_RUNTIME_LIMIT_FLOORS = {
+  MAX_FRIENDS: 1,
+  INVITE_TTL_HOURS: 1,
+  CHAT_BODY_MAX: 1,
+  CHAT_BAD_HANDLE_LOOKUPS_PER_HOUR: 1,
+  CHAT_REPORTS_PER_DAY: 1,
+  CHAT_IMAGE_BYTES: CHAT_LIMITS.imageBytes,
+  CHAT_VOICE_BYTES: CHAT_LIMITS.voiceBytes,
+  CHAT_VOICE_MS: CHAT_LIMITS.voiceMs,
+  CHAT_PAGE_MAX: CHAT_LIMITS.pageDefault,
+  CHAT_GROUP_TITLE_MAX: 1,
+  CHAT_REPORT_NOTE_MAX: 1,
+  CALL_MAX_PARTICIPANTS: 2,
+  GROUP_SOFT_CAP: 1,
+  CHAT_RATE_LIMIT_PER_MINUTE: 1,
+  FRIEND_INVITE_RATE_LIMIT_PER_MINUTE: 1,
+  FEEDBACK_IP_PER_HOUR: 1,
+  AUTH_RATE_LIMIT_PER_MINUTE: 10
+} as const satisfies Partial<Record<AdminRuntimeLimitKey, number>>;
 
 const FeaturesSchema = z.object({
   chat: z.boolean(), liveCall: z.boolean(), privateEvents: z.boolean(),
@@ -475,14 +497,12 @@ export const AdminSettingsUpdateSchema = z.object({
   CHAT_VOICE_PER_DAY: Count.nullish(),
   CHAT_GROUPS_PER_DAY: Count.nullish(),
   CHAT_FRIEND_REQUESTS_PER_DAY: Count.nullish(),
-  CHAT_BAD_HANDLE_LOOKUPS_PER_HOUR: Count.nullish(),
-  CHAT_REPORTS_PER_DAY: Count.nullish(),
-  CHAT_IMAGE_BYTES: PositiveLimit.nullish(),
-  CHAT_IMAGE_MAX_EDGE: PositiveLimit.nullish(),
-  CHAT_VOICE_BYTES: PositiveLimit.nullish(),
-  CHAT_VOICE_MS: PositiveLimit.nullish(),
-  CHAT_WAVEFORM_MAX: PositiveLimit.nullish(),
-  CHAT_PAGE_MAX: PositiveLimit.nullish(),
+  CHAT_BAD_HANDLE_LOOKUPS_PER_HOUR: PositiveLimit.nullish(),
+  CHAT_REPORTS_PER_DAY: PositiveLimit.nullish(),
+  CHAT_IMAGE_BYTES: ChatImageBytesLimit.nullish(),
+  CHAT_VOICE_BYTES: ChatVoiceBytesLimit.nullish(),
+  CHAT_VOICE_MS: ChatVoiceMsLimit.nullish(),
+  CHAT_PAGE_MAX: ChatPageMaxLimit.nullish(),
   CHAT_GROUP_TITLE_MAX: PositiveLimit.nullish(),
   CHAT_REPORT_NOTE_MAX: PositiveLimit.nullish(),
   LIVE_MAX_SESSIONS_PER_DAY: Count.nullish(),
@@ -710,7 +730,7 @@ export type AdminUserLockRequest = z.infer<typeof AdminUserLockRequestSchema>;
 // ---------- Nhật ký quản trị ----------
 
 export const AUDIT_ACTIONS = [
-  'user.create', 'user.delete', 'chat.group_rename', 'chat.group_delete', 'chat.message_delete',
+  'user.create', 'user.delete', 'chat.group_view', 'chat.group_rename', 'chat.group_delete', 'chat.message_delete',
   'auth.login',
   'auth.totp_enrolled',
   'auth.failed',
@@ -800,7 +820,7 @@ export const AuditEntrySchema = z.object({
   actorUserIdShort: z.string().min(1).max(16).nullable(),
   /** Tên đăng nhập quản trị thực hiện; null/vắng khi là CLI, tài khoản đã xóa hoặc Gateway cũ */
   actorUsername: z.string().min(1).max(64).nullable().optional(),
-  action: AuditFilterActionSchema,
+  action: z.union([AuditFilterActionSchema, z.string().min(1).max(64)]),
   targetType: z.string().min(1).max(40),
   targetId: z.string().max(200).nullable(),
   /** Nhãn ngắn của đối tượng (khi có và không lộ dữ liệu riêng của người học); null/vắng khi không có hoặc Gateway cũ */
