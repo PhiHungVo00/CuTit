@@ -11,7 +11,7 @@
 
 ## 2. Dựng và ký ứng viên (không đăng phát hành)
 
-- Sau khi mã RN/migration đã vào main đúng CI, chủ dự án duyệt chạy thủ công workflow `RN Android · ứng viên đã ký (chưa phát hành)`. Chọn main, nhập SHA đúng 40 ký tự, phiên bản x.y.z dự kiến (không đặt trước số bản công khai), chọn xác nhận ứng viên. Workflow kiểm SHA đang là main, CI push/verify thành công, versionCode theo công thức x×1.000.000+y×1.000+z, phải cao hơn apk và rn trong manifest live.
+- Sau khi mã RN/migration đã vào main đúng CI, chạy workflow `RN Android · ứng viên đã ký (chưa phát hành)`: tự động khi nâng phiên bản ở `apps/mobile/rn-version.json` (mục 6, chủ dự án duyệt 2/1/2027) hoặc chạy tay như dưới đây. Chọn main, nhập SHA đúng 40 ký tự, phiên bản x.y.z dự kiến (không đặt trước số bản công khai), chọn xác nhận ứng viên. Workflow kiểm SHA đang là main, CI push/verify thành công, versionCode theo công thức x×1.000.000+y×1.000+z, phải cao hơn apk và rn trong manifest live.
 - Job build không có khóa ký, dựng unsigned production arm64-v8a + x86_64 bằng SDK RN, nhúng Hermes, bundle MF exercise offline, kiểm kiểu/unit test. Tái dùng cấu hình Firebase **cùng package cũ** qua trình kiểm hiện hữu, OAuth client công khai của release cũ; không tự tạo app Google/FCM mới. Không log cấu hình. Không dùng bản debug hay fixture làm bản phát hành.
 - Job sign chỉ trên Environment `phat-hanh` từ main, không cài package hay dùng token Pages. Kiểm SHA artifact unsigned, package/profile/version, min/target SDK, ABI/bundle/Hermes, không debuggable/cleartext/backup, Firebase, ZIP/alignment **trước** khi nạp khóa ký. Ký bằng cùng chứng chỉ app cũ, kiểm đúng một signer, v2, vân tay công khai, băm SHA-256 và số byte của đúng file đã kiểm. Chỉ upload artifact Actions `rn-signed-candidate-<version>` và `rn-candidate.json` (SHA commit, version, build, APK hash/bytes/cert, package/ABI); không đăng GitHub Release hay Cloudflare.
 - Nếu main hoặc bản live mới hơn trong lúc làm ứng viên, dừng và dựng/ký/kiểm lại đúng phiên bản. Không đổi tên version trong manifest để hợp thức hóa APK cũ. Không dùng chung khóa production cho fixture.
@@ -44,3 +44,20 @@ Phần đuôi sau khi đã có ứng viên đã ký (`mobile-rn-release.yml`) v�
    - Chạy `apps/host-shell/scripts/kiem-phat-hanh-rn.mjs` đối chiếu `apps/landing/rn-release.json` với `https://becutit.me/apk/app-versions.json`, `/apk/rn-release.json`, trang `/tai-apk`, endpoint Gateway `/v1/app/version` (cả kênh `rn` và `apk`, chờ có giới hạn ~7,5 phút theo timer đồng bộ 5 phút + TTL cache 1 phút của `dong-bo-phien-ban.mjs`) và tải stream APK kiểm đúng kích thước + SHA-256. Lệch bất kỳ mục nào đều báo đỏ.
 
 Mã kiểm tra nằm trong `apps/host-shell/scripts/rn-release-gate.mjs` và `apps/host-shell/scripts/kiem-phat-hanh-rn.mjs`, kèm unit test và test tĩnh workflow (`*.test.mjs`) chạy tự động cùng `pnpm --filter @vietlearning/host-shell test`.
+
+## 6. Tự dựng ứng viên đã ký khi nâng số phiên bản RN
+
+Chỗ duy nhất để khai báo phiên bản RN muốn dựng ứng viên là **`apps/mobile/rn-version.json`** (dạng `{"version":"x.y.z"}`). Hiện tệp đặt `{"version":"1.1.0"}` đúng bằng `apps/landing/rn-release.json` để chưa kích hoạt lượt dựng nào.
+
+Workflow **`.github/workflows/chuan-bi-phat-hanh-rn.yml` (`Chuẩn bị phát hành RN Android`)**:
+
+- **Kích hoạt (xét theo trạng thái):** tự chạy sau khi `CI` hoàn tất `success` (`push`, `main`, đúng repo), hoặc bấm tay (`workflow_dispatch`, chỉ `main`). Không xét diff `HEAD^1` và không dùng artifact chờ thử lại (tránh mất lượt nâng phiên bản khi `ci.yml` hủy lượt cũ trên `main`). Mỗi lượt chỉ xét trạng thái hiện tại: nếu phiên bản khai báo cao hơn `apps/landing/rn-release.json`, chưa có release/tag và chưa có ứng viên còn hạn thì dựng.
+- **Điều kiện bỏ qua (kết thúc xanh, ghi rõ lý do):** phiên bản khai báo không cao hơn `apps/landing/rn-release.json`; đã có GitHub Release (kể cả draft) hoặc tag `rn-v<version>`; đã có artifact `rn-signed-candidate-<version>` chưa hết hạn từ lượt `mobile-rn-release.yml` thành công trên `main`. Phiên bản sai dạng `x.y.z` thì báo đỏ ngay.
+- **Quyền và luồng dựng:**
+  - Job `xet` chỉ đọc (`contents: read`, `actions: read`).
+  - Job `dung-ung-vien` là job duy nhất có `actions: write`, tự kiểm `ci.yml` (`push`, `verify`) và dispatch không trùng 3 cổng `workflow_dispatch` trên `main` (`mobile-rn-apk.yml`, `mobile-rn-ios.yml`, và `mobile-rn-migration.yml` kèm `source_commit=<SHA>`). Chờ đủ cổng xanh đúng SHA/job/bước bắt buộc rồi mới dispatch `mobile-rn-release.yml` (`source_commit=<SHA>`, `release_version`, `confirm_candidate=true`) và chờ hoàn tất.
+  - Sau khi xong, chạy kiểm chỉ đọc `node apps/host-shell/scripts/rn-release-gate.mjs verify-run`, rồi ghi `candidate_run_id` và hướng dẫn việc người thật phải làm vào `GITHUB_STEP_SUMMARY`.
+- **An toàn khi `main` di chuyển hoặc cổng đỏ:** nếu `main` đã đi khỏi SHA đang dựng trước khi xong, workflow kết thúc xanh kèm `::warning::` để lượt `CI` xanh kế tiếp trên SHA mới tự thử lại. Cổng kiểm đỏ thật trên đúng SHA `main` thì lượt đó đỏ, không thử lại trên cùng SHA, nhưng lượt `CI` xanh kế tiếp trên SHA mới sẽ thử lại cho tới khi có ứng viên. Workflow dùng `concurrency` riêng với `cancel-in-progress: false`.
+- **Ranh giới cổng người thật:** workflow **không** gọi `phat-hanh-rn.yml`, **không** đặt `da_thu_cai_de_may_that`, **không** tạo Release/tag/PR. Sau khi có `candidate_run_id`, người thật tải artifact `rn-signed-candidate-<version>`, thử cài đè trên máy Android thật giữ nguyên dữ liệu, rồi mới bấm tay **Phát hành RN Android** với ID đó.
+
+Mã xử lý và test giả lập (không mạng): `apps/host-shell/scripts/chuan-bi-phat-hanh-rn.mjs` và `apps/host-shell/scripts/chuan-bi-phat-hanh-rn.test.mjs`.

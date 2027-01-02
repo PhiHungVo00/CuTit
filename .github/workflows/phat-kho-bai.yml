@@ -1,5 +1,10 @@
-# Nút bấm thủ công phát hành kho bài đóng sẵn trong Gateway đang chạy lên máy chủ thử.
-# Chỉ chạy qua workflow_dispatch trên nhánh main, dùng cùng khóa SSH/cloudflared và forced command với cap-nhat-may-chu-thu.yml.
+# Phát hành kho bài đóng sẵn trong Gateway đang chạy lên máy chủ thử:
+# - Nút bấm thủ công (workflow_dispatch) trên nhánh main: giữ nguyên chế độ thu / ghi.
+# - Tự động (workflow_run) sau khi workflow "Cập nhật máy chủ thử" hoàn thành trên nhánh main:
+#   job xet-tu-dong kiểm bằng GitHub API (không secret, không environment, không concurrency group)
+#   rằng job "Kiểm tra máy chủ sau triển khai" của lượt đó thành công; chỉ khi đó job tu-phat-kho-bai
+#   mới xếp hàng vào group cap-nhat-may-chu-thu, chạy thu rồi tự ghi nếu khớp đúng một dòng xác nhận.
+# Dùng cùng khóa SSH/cloudflared và forced command với cap-nhat-may-chu-thu.yml.
 # Repo công khai: tuyệt đối không in khóa, mật khẩu, IP máy chủ hay nội dung gateway.env.
 name: Phát kho bài đóng sẵn (máy chủ thử)
 
@@ -22,14 +27,143 @@ on:
         type: string
         default: ''
         required: false
+  workflow_run:
+    workflows: [Cập nhật máy chủ thử]
+    types: [completed]
+    branches: [main]
 
 permissions:
   contents: read
 
 jobs:
+  xet-tu-dong:
+    name: Xét lượt triển khai trước khi tự phát kho bài
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      github.event_name == 'workflow_run' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      chay: ${{ steps.xet.outputs.chay }}
+    steps:
+      - name: Tải riêng script xét tự phát kho bài
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          sparse-checkout: deploy/azure/xet-tu-phat-kho-bai.mjs
+          sparse-checkout-cone-mode: false
+
+      - name: Cài Node.js 24
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '24'
+
+      - name: Kiểm tra job "Kiểm tra máy chủ sau triển khai" thành công
+        id: xet
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          RUN_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+          RUN_CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+          HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          HEAD_REPO: ${{ github.event.workflow_run.head_repository.full_name }}
+        run: node deploy/azure/xet-tu-phat-kho-bai.mjs
+
+  tu-phat-kho-bai:
+    name: Tự phát kho bài trên máy chủ thử
+    needs: xet-tu-dong
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      github.event_name == 'workflow_run' &&
+      needs.xet-tu-dong.result == 'success' &&
+      needs.xet-tu-dong.outputs.chay == 'true'
+    environment: may-chu-thu
+    concurrency:
+      group: cap-nhat-may-chu-thu
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Tải known_hosts và script tự phát kho bài
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            deploy/azure/known_hosts
+            deploy/azure/tu-phat-kho-bai.mjs
+          sparse-checkout-cone-mode: false
+
+      - name: Cài Node.js 24
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '24'
+
+      - name: Cài cloudflared 2026.12.2 và kiểm SHA-256
+        env:
+          CLOUDFLARED_VERSION: '2026.12.2'
+          CLOUDFLARED_SHA256: '758796d8fdea3c095a6899865e50a7a80b99d12d63a6e0e881ac14dcb1da51c2'
+        run: |
+          set -euo pipefail
+          if [[ ! "$CLOUDFLARED_SHA256" =~ ^[0-9a-f]{64}$ ]]; then
+            echo "::error::Mã SHA-256 của cloudflared phải gồm đúng 64 ký tự hex." >&2
+            exit 1
+          fi
+          BIN="$RUNNER_TEMP/cloudflared"
+          curl -fsSL --retry 3 -o "$BIN" \
+            "https://github.com/cloudflare/cloudflared/releases/download/${CLOUDFLARED_VERSION}/cloudflared-linux-amd64"
+          printf '%s  %s\n' "$CLOUDFLARED_SHA256" "$BIN" | sha256sum -c -
+          chmod 0755 "$BIN"
+          install -d "$RUNNER_TEMP/bin"
+          mv "$BIN" "$RUNNER_TEMP/bin/cloudflared"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/bin/cloudflared" --version
+
+      - name: Chạy thử rồi tự ghi kho bài qua SSH
+        id: phat
+        env:
+          MAY_CHU_THU_SSH_KEY: ${{ secrets.MAY_CHU_THU_SSH_KEY }}
+        run: node deploy/azure/tu-phat-kho-bai.mjs
+
+      - name: Kiểm tra manifest công khai sau khi ghi
+        if: steps.phat.outputs.da_ghi == 'true'
+        env:
+          BASE_VERSION: ${{ steps.phat.outputs.base_version }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$BASE_VERSION" =~ ^[1-9][0-9]{0,8}$ ]]; then
+            echo "::error::base_version không hợp lệ." >&2
+            exit 1
+          fi
+          EXPECTED=$((BASE_VERSION + 1))
+          BODY="$(curl -fsSL --retry 3 --max-time 30 -H 'Cache-Control: no-cache' https://api-thu.becutit.me/v1/content/manifest)"
+          SUMMARY_LINE="$(printf '%s' "$BODY" | python3 -I -c '
+          import json, sys
+          expected = int(sys.argv[1])
+          data = json.load(sys.stdin)
+          version = data.get("version")
+          if isinstance(version, bool) or not isinstance(version, int) or version != expected:
+              print(f"Manifest công khai trả bản {version!r}, mong đợi {expected}.", file=sys.stderr)
+              sys.exit(1)
+          units = data.get("units") or {}
+          shared = (data.get("shared") or {}).get("hash", "")
+          print(f"OK: https://api-thu.becutit.me/v1/content/manifest đang ở bản {version} ({len(units)} chương, shared {shared[:8]}).")
+          ' "$EXPECTED")"
+          echo "$SUMMARY_LINE"
+          {
+            echo ""
+            echo "#### Kiểm manifest công khai"
+            echo "$SUMMARY_LINE"
+          } >> "$GITHUB_STEP_SUMMARY"
+
   phat-kho-bai:
     name: Phát kho bài trên máy chủ thử
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
     environment: may-chu-thu
     concurrency:
       group: cap-nhat-may-chu-thu
