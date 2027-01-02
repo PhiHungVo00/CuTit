@@ -4,7 +4,7 @@ import { defineMessages } from './index';
 export const friendDiscoveryMessages = defineMessages(
   {
     requests: 'Lời mời kết bạn · {n}',
-    none: 'Chưa có ai để gợi ý. Rủ bạn bằng link hoặc tên bên dưới nhé.',
+    none: 'Chưa có ai để gợi ý. Rủ bạn bằng link hoặc tên bên trên nhé.',
     wants: 'Muốn kết bạn với bạn',
     accept: 'Chấp nhận',
     decline: 'Xóa',
@@ -36,7 +36,7 @@ export const friendDiscoveryMessages = defineMessages(
   },
   {
     requests: 'Friend requests · {n}',
-    none: 'No suggestions yet. Invite someone with a link or their name below.',
+    none: 'No suggestions yet. Invite someone with a link or their name above.',
     wants: 'Wants to be your friend',
     accept: 'Accept',
     decline: 'Delete',

@@ -42,6 +42,7 @@ jest.mock('react-native', () => ({
   NativeModules: {},
   Pressable: 'Pressable',
   ScrollView: 'ScrollView',
+  StatusBar: 'StatusBar',
   StyleSheet: { create: (styles: object) => styles },
   Text: 'Text',
   View: 'View',
@@ -131,6 +132,8 @@ const mockCallState = {
   stats: null,
   video: false,
   streams: {},
+  localStream: null,
+  frontCamera: false,
   refresh: jest.fn(),
   startCall: jest.fn(),
   accept: jest.fn(),
@@ -150,6 +153,7 @@ jest.mock('../src/call/useTrialCall', () => ({
 
 import { useIncomingCall } from '../src/friends/useIncomingCall';
 import { CallScreen } from '../src/screens/CallScreen';
+import { PulseRings } from '../src/call/CallStage';
 
 const actEnvironment = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
 
@@ -223,6 +227,10 @@ describe('CallScreen prepare / denied / listenOnly / relayOff / avatar (#13, #14
       tree = create(<CallScreen target={{ conversationId: 'conv1', video: false }} onBack={jest.fn()} />);
     });
     expect(tree.root.findByProps({ testID: 'call-prepare-rationale' })).toBeTruthy();
+    const controls = tree.root.findByProps({ testID: 'call-controls' });
+    expect(controls.props.style).toMatchObject({ flexDirection: 'row', flexWrap: 'nowrap' });
+    expect(controls.findByProps({ testID: 'call-prepare-start', accessibilityRole: 'button' }).props.accessibilityLabel)
+      .toBe('call.start');
     expect(tree.root.findByType('FriendAvatar' as React.ElementType).props.id).toBe(mockCallState.peerId);
 
     await act(async () => {
@@ -263,6 +271,29 @@ describe('CallScreen prepare / denied / listenOnly / relayOff / avatar (#13, #14
       tree.root.findByProps({ testID: 'call-to-video' }).props.onPress();
     });
     expect(mockCallState.switchToVideo).toHaveBeenCalledTimes(1);
+    await act(async () => { tree.unmount(); });
+  });
+
+  // Màn gọi thoại và video trên RN dùng chung khung toàn màn hình.
+  test.each([false, true])('shares the full-screen stage and warning overlays when video=%s', async (video) => {
+    Object.assign(mockCallState, { status: 'connecting', video, listenOnly: true, relayOff: true });
+    let tree!: ReactTestRenderer;
+    const insets = { top: 36, right: 0, bottom: 24, left: 0 };
+    await act(async () => {
+      tree = create(<CallScreen target={{ conversationId: 'conv1', video }} insets={insets} />);
+    });
+    const stage = tree.root.findByProps({ testID: 'call-stage' });
+    expect(stage.findByType('FriendAvatar' as React.ElementType).props.id).toBe(mockCallState.peerId);
+    expect(stage.findByType(PulseRings).props.active).toBe(true);
+    expect(stage.findByProps({ testID: 'call-listen-only-badge' })).toBeTruthy();
+    expect(stage.findByProps({ testID: 'call-relay-off' })).toBeTruthy();
+    expect(stage.findAllByProps({ testID: 'call-stats' })).toHaveLength(0);
+    expect(stage.findByProps({ testID: 'call-header' }).props.style).toEqual(
+      expect.arrayContaining([expect.objectContaining({ paddingTop: 44 })]),
+    );
+    expect(stage.findByProps({ testID: 'call-footer' }).props.style).toEqual(
+      expect.arrayContaining([expect.objectContaining({ paddingBottom: 40 })]),
+    );
     await act(async () => { tree.unmount(); });
   });
 });

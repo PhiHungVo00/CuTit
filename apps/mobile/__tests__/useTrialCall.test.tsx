@@ -84,9 +84,10 @@ const mockSocialRest = {
   reportCallStats: jest.fn(async () => undefined),
 };
 
+const mockCamera = { getSettings: () => ({ facingMode: 'user' }) };
 const mockStream = {
   getAudioTracks: () => [{ enabled: true, stop: jest.fn() }],
-  getVideoTracks: () => [],
+  getVideoTracks: (): typeof mockCamera[] => [],
   getTracks: () => [{ enabled: true, stop: jest.fn() }],
   release: jest.fn(),
 };
@@ -106,6 +107,7 @@ const mockSession = {
 
 const mockOpenMicrophone = jest.fn(async () => mockStream);
 const mockStopMicrophone = jest.fn();
+const mockSwitchCamera = jest.fn(async (_stream: unknown) => false);
 
 jest.mock('react-native', () => ({
   AppState: mockAppState,
@@ -153,8 +155,8 @@ jest.mock('../src/call/nativeMedia', () => ({
   readAudioStats: jest.fn(async () => ({ bytesSent: 0, bytesReceived: 0 })),
   restoreCallAudio: jest.fn(async () => undefined),
   setSpeakerphone: jest.fn(async () => true),
-  stopMicrophone: () => mockStopMicrophone(),
-  switchCameraTrack: jest.fn(),
+  stopMicrophone: (stream: unknown) => mockStopMicrophone(stream),
+  switchCameraTrack: (stream: unknown) => mockSwitchCamera(stream),
   toggleCameraTrack: jest.fn(),
 }));
 
@@ -193,9 +195,9 @@ async function flushMicrotasks() {
   });
 }
 
-async function mountPreparedCall() {
+async function mountPreparedCall(video = false) {
   await act(async () => {
-    renderer = create(<Harness target={{ conversationId: 'conv-1', video: false }} />);
+    renderer = create(<Harness target={{ conversationId: 'conv-1', video }} />);
   });
   await flushMicrotasks();
   expect(latest.status).toBe('prepare');
@@ -213,6 +215,35 @@ beforeEach(() => {
   consoleError = jest.spyOn(console, 'error').mockImplementation((message, ...args) => {
     if (!String(message).includes('react-test-renderer is deprecated')) log(message, ...args);
   });
+});
+
+test('publishes local video on attachment and clears it on hangup and refresh', async () => {
+  mockRequestMultiple.mockResolvedValueOnce({
+    [mockPermissionsAndroid.PERMISSIONS.RECORD_AUDIO]: 'granted',
+    [mockPermissionsAndroid.PERMISSIONS.CAMERA]: 'granted',
+  });
+  const stream = { ...mockStream, getVideoTracks: () => [mockCamera] };
+  mockOpenMicrophone.mockResolvedValueOnce(stream);
+  await mountPreparedCall(true);
+  expect(latest.localStream).toBeNull();
+
+  await act(async () => { latest.begin(false); });
+  expect(latest.localStream).toBe(stream);
+  expect(latest.frontCamera).toBe(true);
+  expect(latest.camOn).toBe(true);
+  expect(latest.streams).toEqual({});
+
+  await act(async () => { latest.switchCamera(); });
+  expect(mockSwitchCamera).toHaveBeenCalledWith(stream);
+  expect(latest.frontCamera).toBe(false);
+
+  await act(async () => { latest.hangUp(); });
+  expect(latest.localStream).toBeNull();
+  expect(latest.frontCamera).toBe(false);
+  expect(mockStopMicrophone).toHaveBeenCalledWith(stream);
+  await act(async () => { latest.refresh(); });
+  expect(latest.status).toBe('prepare');
+  expect(latest.localStream).toBeNull();
 });
 
 afterEach(async () => {
