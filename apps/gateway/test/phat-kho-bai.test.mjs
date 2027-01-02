@@ -757,7 +757,8 @@ test('workflow phat-kho-bai.yml: chỉ chạy tay trên main, cùng khóa/cloudf
     assert.ok(yml.includes(flag), `thiếu tùy chọn SSH: ${flag}`);
   }
   assert.ok(yml.includes('GITHUB_STEP_SUMMARY'));
-  assert.ok(yml.includes('https://api-thu.becutit.me/v1/content/manifest'));
+  // So khớp nguyên từ (không so chuỗi con) để CodeQL không báo nhầm kiểm URL.
+  assert.ok(yml.split(/[\s"'()]+/).includes('https://api-thu.becutit.me/v1/content/manifest'));
   assert.doesNotMatch(yml, /\bssh\s+-v/);
   assert.doesNotMatch(yml, /\bset\s+-x\b/);
 });
