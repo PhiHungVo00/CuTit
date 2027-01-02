@@ -117,6 +117,12 @@ Cài khóa một lần trên máy chủ thử (từ thư mục chứa `cai-khoa-
 sudo bash cai-khoa-github.sh <tệp khóa công khai>
 ```
 
+Khi sửa bất kỳ tệp nào trong `cap-nhat-tu-github.sh`, `kiem-goi.py` hoặc `update.sh`, cần chép lại lên máy chủ thử: chạy lại `sudo bash cai-khoa-github.sh <tệp khóa công khai>` để cập nhật `cap-nhat-tu-github.sh` và `kiem-goi.py`. Lưu ý `cai-khoa-github.sh` **KHÔNG** cài `update.sh`, nên chép riêng bằng:
+
+```bash
+sudo install -m 0755 -o root -g root update.sh /opt/becutit/update.sh
+```
+
 Cách bấm nút:
 1. Vào GitHub → tab **Actions** → chọn **Cập nhật máy chủ thử** (`.github/workflows/cap-nhat-may-chu-thu.yml`).
 2. Bấm **Run workflow**, giữ nhánh **`main`** rồi xác nhận (chỉ chạy trên `main`; các nhánh khác bị bỏ qua).

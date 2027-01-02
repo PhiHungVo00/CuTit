@@ -131,12 +131,19 @@ if ! tar --no-same-owner --no-same-permissions -xzf "$PKG" -C "$TRIAL_DIR"; then
   exit 1
 fi
 CONFIG_CHECK_CODE="const {loadConfig}=await import('${TRIAL_DIR}/apps/gateway/dist/config.js'); loadConfig()"
+# Cô lập filesystem: máy chủ hiện hữu có thể vẫn để /etc/becutit thuộc user becutit, nên mã
+# trong gói không được phép cài cắm tệp/symlink ở đó mà root sẽ đi theo ở các bước sau.
+# Bật PrivateTmp vẫn ổn vì TRIAL_DIR nằm dưới $ROOT (/opt/becutit), không nằm trong /tmp.
 if "$SYSTEMD_RUN_BIN" \
   --pipe --wait -q \
   -p "User=$APP_USER" \
   -p "Group=$APP_GROUP" \
   -p "EnvironmentFile=$ENV_FILE" \
   -p "WorkingDirectory=$TRIAL_DIR" \
+  -p ProtectSystem=strict \
+  -p ProtectHome=true \
+  -p PrivateTmp=true \
+  -p NoNewPrivileges=true \
   "$NODE_BIN" --input-type=module -e "$CONFIG_CHECK_CODE" >/dev/null 2>&1 9>&-; then
   echo "OK: kiểm cấu hình đạt."
 else

@@ -35,6 +35,7 @@
 - `docs/nhat-ky/viec/2027-01-02-nut-cap-nhat-may-chu.md` (mới)
 
 ## Đã kiểm / chưa kiểm
-- **Đã kiểm:** rà tĩnh từng tệp đã tạo/sửa theo đúng yêu cầu bảo mật (không có bí mật, không có IP máy chủ, khóa chỉ xuất hiện ở 1 bước `env:`, không `set -x`/`ssh -v`, SHA action khớp đúng).
-- **Chưa kiểm (do phiên này chỉ sửa tệp, không chạy lệnh/test):** chưa chạy `node --test apps/gateway/test/azure-*.test.mjs`, chưa chạy `bash -n deploy/azure/*.sh`, chưa chạy `python3 -I -m py_compile deploy/azure/kiem-goi.py`, chưa dò toàn bộ repo tìm các nhắc tới cũ của `gateway-release.yml` ngoài các tệp đã đọc. Người điều phối cần chạy kiểm thử trên Linux để xác nhận cả test hành vi, `bash -n` và `kiem-goi.py`.
-- **Chưa làm (ngoài phạm vi):** chưa commit, đẩy, mở PR, SSH vào máy chủ hay sửa secret/environment GitHub.
+- CI của PR #665 (commit đầu) xanh: 1591 test Gateway đạt, gồm các ca hành vi Linux của lệnh máy chủ; workflow đóng gói chạy `kiem-goi.py` trên gói thật đạt.
+- Trên máy chủ thử (chỉ đọc, không đổi bản chạy): `loadConfig` của bản đang chạy đạt khi bị cô lập bằng đúng bốn thuộc tính systemd của bước thử cấu hình.
+- Sau rà soát: `/etc/becutit` trên máy đang chạy thuộc `becutit` (700), nên bước thử cấu hình được cô lập; `bootstrap.sh` đổi sang `root:becutit 0750`. Thư mục trên máy đang chạy **chưa đổi**.
+- Chưa kiểm: chạy workflow thật từ GitHub, cài hoặc tự lùi thật qua đường này.

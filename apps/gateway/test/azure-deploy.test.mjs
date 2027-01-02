@@ -90,6 +90,11 @@ test('/opt/becutit (chứa update.sh) chỉ root ghi được', () => {
   assert.doesNotMatch(service, /ReadWritePaths=[^\n]*\/opt/);
 });
 
+test('/etc/becutit thuộc root để user dịch vụ không cài tệp/symlink cho root', () => {
+  assert.doesNotMatch(bootstrap, /-o "\$APP_USER"[^\n]*\/etc\/becutit/);
+  assert.match(bootstrap, /install -d -m 0750 -o root -g "\$APP_USER" \/etc\/becutit/);
+});
+
 test('bản phát hành chứa chỉ mục, ảnh Fluent và giấy phép, không gom toàn bộ data/', () => {
   const { files } = JSON.parse(read('apps/gateway/package.json'));
   assert.ok(files.includes('data/fluent-index.json'));

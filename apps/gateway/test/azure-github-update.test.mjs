@@ -128,6 +128,15 @@ test('cấu hình forced command, sudoers, known_hosts và update.sh', () => {
   assert.ok(cap.includes("trap '' PIPE HUP"));
   assert.ok(cap.includes('UPDATE_LOG="$TMP/update.log"'));
   assert.ok(cap.includes('cat "$UPDATE_LOG" || true'));
+  const systemdRunCall = cap.match(/"\$SYSTEMD_RUN_BIN"[\s\S]*?"\$NODE_BIN"/)?.[0] ?? '';
+  for (const prop of [
+    '-p ProtectSystem=strict',
+    '-p ProtectHome=true',
+    '-p PrivateTmp=true',
+    '-p NoNewPrivileges=true',
+  ]) {
+    assert.ok(systemdRunCall.includes(prop), `thiếu thuộc tính cô lập systemd-run: ${prop}`);
+  }
 });
 
 function fixture(t) {

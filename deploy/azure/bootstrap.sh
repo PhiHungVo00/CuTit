@@ -53,7 +53,8 @@ install -d -m 0755 -o root -g root /opt/becutit /opt/becutit/releases
 # Máy đã cài bằng bản bootstrap cũ (thư mục thuộc becutit): trả các bản đã giải nén về root.
 chown -R root:root /opt/becutit/releases
 install -d -m 0750 -o "$APP_USER" -g "$APP_USER" /var/lib/becutit /var/lib/becutit/blobs /var/lib/becutit/tts
-install -d -m 0700 -o "$APP_USER" -g "$APP_USER" /etc/becutit
+# /etc/becutit thuộc root:$APP_USER (0750) để user dịch vụ chỉ đọc cấu hình, không cài tệp/symlink cho root.
+install -d -m 0750 -o root -g "$APP_USER" /etc/becutit
 
 echo "==> Tường lửa: chỉ SSH"
 ufw default deny incoming
