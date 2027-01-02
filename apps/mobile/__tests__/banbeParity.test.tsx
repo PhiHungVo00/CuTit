@@ -159,6 +159,8 @@ jest.mock('../src/more/WebControls', () => ({
   MockHeroArt: 'MockHeroArt',
 }));
 
+jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }) }));
+
 import { deepLinkRoute } from '../src/shell/deepLink';
 import { ChatAttachment } from '../src/friends/ChatAttachment';
 import { shareInvite } from '../src/friends/InviteCard';
