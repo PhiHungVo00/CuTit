@@ -11,6 +11,8 @@ export type ItemListResponse = Awaited<ReturnType<AdminLearnerContentClient['lis
 export type ItemSummary = ItemListResponse['items'][number];
 export type ItemDetail = Awaited<ReturnType<AdminLearnerContentClient['detail']>>;
 export type DeprecateResult = Awaited<ReturnType<AdminLearnerContentClient['deprecate']>>;
+export type DeletionStatus = Awaited<ReturnType<AdminLearnerContentClient['deletionStatus']>>;
+export type ContentDeleteResult = Awaited<ReturnType<AdminLearnerContentClient['deleteLesson']>>;
 
 const isLearnerKind = (kind: AuthoringContentKind | undefined): kind is LearnerContentKind =>
   kind !== undefined && (LEARNER_CONTENT_KINDS as readonly string[]).includes(kind);
@@ -38,7 +40,10 @@ export function contentApi(client: AdminContentClient) {
     transition: (id: string, action: 'submit' | 'approve' | 'reject', body: { baseHash: string; reason?: string }): Promise<ItemDetail> =>
       client.learnerContent.transition(id, action, body),
     previewMedia: client.contentMediaPreview,
-    deprecate: (id: string): Promise<DeprecateResult> => client.learnerContent.deprecate(id),
+    deletionStatus: (id: string): Promise<DeletionStatus> => client.learnerContent.deletionStatus(id),
+    deleteLesson: (unitId: string, lessonId: string, baseHash: string): Promise<ContentDeleteResult> =>
+      client.learnerContent.deleteLesson(unitId, lessonId, baseHash),
+    deprecate: (id: string, baseHash: string): Promise<DeprecateResult> => client.learnerContent.deprecate(id, baseHash),
     audio: {
       list: client.contentAudio,
       upload: client.contentAudioUpload,
@@ -49,7 +54,9 @@ export function contentApi(client: AdminContentClient) {
   };
 }
 
-export type ContentApi = ReturnType<typeof contentApi>;
+type RawContentApi = ReturnType<typeof contentApi>;
+export type ContentApi = Omit<RawContentApi, 'deletionStatus' | 'deleteLesson'> &
+  Partial<Pick<RawContentApi, 'deletionStatus' | 'deleteLesson'>>;
 export type ContentAudioApi = ContentApi['audio'];
 
 export function releaseApi(client: AdminClient) {

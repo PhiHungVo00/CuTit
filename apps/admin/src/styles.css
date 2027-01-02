@@ -2,6 +2,9 @@
 @import 'tailwindcss';
 @import '@vietlearning/ui/theme.css';
 
+@source '../../../packages/exercises/src';
+@source '../../../packages/ui/src';
+
 @layer base {
   html {
     background: var(--ct-canvas);
@@ -206,7 +209,23 @@
 .content-preview-progress progress::-webkit-progress-value { background: var(--ct-accent); }
 .content-preview-progress progress::-moz-progress-bar { background: var(--ct-accent); }
 .content-preview { padding: 16px; border: 1px solid var(--ops-rule); border-radius: 12px; background: var(--ct-canvas); }
-.content-preview-dialog .content-preview h2 { padding: 0; font-size: clamp(22px, 4vw, 28px); line-height: 1.25; }
+/* Khung xem trước dùng cùng lớp .cu và CSS học như app người học; giữ hộp vừa khung thoại, không kéo min-height toàn màn. */
+.content-preview.cu { min-height: 0; max-width: none; margin: 0; background: var(--ct-canvas); }
+.content-preview.cu .thumb-bar { position: static; }
+.content-preview-dialog .content-preview h2:not(.teach-glyph) { padding: 0; font-size: clamp(22px, 4vw, 28px); line-height: 1.25; }
+.content-preview.cu .teach-scene { margin: 0; min-height: 0; gap: 16px; padding-block: 12px; }
+.content-preview.cu .teach-pick { justify-content: center; }
+.content-preview.cu .teach-scene .person { flex: none; width: 112px; height: 112px; background: none; border: 0; border-radius: 0; }
+.content-preview.cu .teach-scene img.teach-pic { width: 100px; height: 100px; max-height: none; object-fit: contain; }
+.content-preview.cu .teach-scene.teach-pick img.teach-pic { width: 128px; height: 128px; }
+.content-preview.cu .teach-copy { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 4px; }
+.content-preview.cu .teach-scene h2.teach-glyph { margin: 0; padding: 0; overflow-wrap: anywhere; font-size: 60px; font-weight: 900; line-height: 1; }
+.content-preview.cu .teach-meaning { margin: 0; font-size: 18px; font-weight: 700; }
+.content-preview.cu .teach-scene > .teach-copy:only-child { padding-inline: 12px; }
+.content-preview.cu .assemble .replies { gap: 8px; }
+.content-preview.cu .assemble .word, .content-preview.cu .assemble .reaction > div { max-width: 100%; overflow-wrap: anywhere; }
+.content-preview.cu .assemble > button { min-height: 44px; place-self: start; }
+.content-preview.cu .assemble .quiet { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
 .content-preview-actions { padding-top: 16px; border-top: 1px solid var(--ct-line); }
 .content-preview .choices { display: grid; gap: 8px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .content-preview .choice { display: flex; gap: 12px; align-items: center; min-height: 48px; padding: 8px 12px; border: 1px solid var(--ops-rule); border-radius: 10px; background: var(--ct-surface-2); text-align: left; color: var(--ct-ink); font-weight: 700; cursor: pointer; }

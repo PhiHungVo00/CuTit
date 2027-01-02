@@ -34,7 +34,7 @@ const WAIT_TONE_MS = 1800;
 
 const hashText = (canonical: string) => bytesToHex(sha256(utf8ToBytes(canonical)));
 const speechAllowed = () => getDeviceSettings().voiceConsent === true;
-const isGraded = (ref: ExerciseRef) => ref.type !== 'teach' && ref.type !== 'trace';
+const isGraded = (ref: ExerciseRef) => ref.type !== 'teach' && ref.type !== 'trace' && ref.type !== 'traceLetter';
 const statusOf = (error: unknown) => (error as { status?: unknown } | null)?.status;
 const isIndexes = (a: VerifiedAnswer): a is number[] =>
   Array.isArray(a) && (a as unknown[]).every(x => typeof x === 'number');

@@ -7,7 +7,8 @@ import type { BlobStore } from '../../blob/BlobStore.js';
 import { lockContentStorage } from '../limits.js';
 import { saveAudioUpload } from '../audio.js';
 import { storeImage } from '../images.js';
-import { allocateId } from '../repo.js';
+import { allocateId, lockContentWrite } from '../repo.js';
+import { assertLessonsRetained, WorkflowError } from '../workflow.js';
 import { collectRefs } from '../refs.js';
 import { stableStringify } from '../publish.js';
 import { draftDocument, readSource } from './pipeline.js';
@@ -57,6 +58,7 @@ export async function acceptImport(
       if (item.kind === 'course') throw new ImportAcceptError(422, 'schema', item.row);
       ids.set(item.id, await allocateId(tx as unknown as Db, item.kind));
     }
+    await lockContentWrite(tx);
     const documents = selected.map((item) => {
       const id = ids.get(item.id) ?? item.id;
       const parsed = draftDocument(item.kind, id, replaceReferences(item.kind, item.doc, ids));
@@ -90,6 +92,12 @@ export async function acceptImport(
         if (!current || current.rev !== base.rev || current.status !== base.status ||
             current.editedAt.toISOString() !== base.editedAt || stableStringify(current.doc) !== stableStringify(item.before)) {
           throw new ImportAcceptError(409, 'stale', item.row);
+        }
+        try {
+          assertLessonsRetained(item.kind, doc, current.doc, approved.get(id)?.doc);
+        } catch (err) {
+          if (err instanceof WorkflowError) throw new ImportAcceptError(409, err.code, item.row);
+          throw err;
         }
       }
     }

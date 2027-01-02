@@ -3,7 +3,7 @@ import { isRecord } from './json.js';
 
 const exerciseField: Record<string, string> = {
   meaning: 'word', listen: 'word', fill: 'sentence', build: 'sentence', speak: 'sentence',
-  situation: 'situation', story: 'story', assemble: 'syllable',
+  situation: 'situation', story: 'story', assemble: 'syllable', traceLetter: 'letter',
 };
 
 /** Chỉ thay mã tại trường tham chiếu, giữ nguyên chữ bài học có nội dung giống mã tạm. */

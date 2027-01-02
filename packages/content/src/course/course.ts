@@ -17,6 +17,7 @@ export interface Letter {
   nameAlt?: string;
   spellingNote?: string;
   spellingNoteEn?: string;
+  traceGuide?: { width: number; strokes: string[] };
   reviewed: boolean;
 }
 
@@ -58,6 +59,7 @@ export const TRACE_GLYPHS = [
   'a', 'ă', 'â', 'b', 'c', 'd', 'đ', 'e', 'ê', 'g', 'h', 'i', 'k', 'l', 'm', 'n', 'o', 'ô', 'ơ', 'p', 'q', 'r', 's', 't', 'u', 'ư', 'v', 'x', 'y', 'huyen', 'sac', 'hoi', 'nga', 'nang',
 ] as const;
 export type TraceGlyph = (typeof TRACE_GLYPHS)[number];
+export type TraceTarget = TraceGlyph | `l${number}`;
 
 export type ExerciseRef =
   /** trắc nghiệm nghĩa: vi-en = thấy từ Việt chọn nghĩa; en-vi = thấy nghĩa chọn từ Việt */
@@ -84,8 +86,10 @@ export type ExerciseRef =
   | { type: 'pickImage'; target: { kind: 'word' | 'syllable'; id: string } }
   | { type: 'listenPick'; target: { kind: 'syllable' | 'letter' | 'rime'; id: string } }
   | { type: 'assemble'; syllable: string }
-  /** tô theo nét mẫu, không chấm điểm: chữ cái thường hoặc tên dấu thanh (TRACE_GLYPHS) */
-  | { type: 'trace'; glyph: TraceGlyph };
+  /** Tô nét đóng gói sẵn (`TRACE_GLYPHS`). */
+  | { type: 'trace'; glyph: TraceGlyph }
+  /** Tô nét chữ cái mới do quản trị soạn (`l<số>`); tách dạng riêng để app RN 1.1.0 bỏ qua an toàn. */
+  | { type: 'traceLetter'; letter: `l${number}` };
 
 export interface CourseWord {
   id: string;

@@ -14,7 +14,7 @@ import { schema, type Db } from '../../db/client.js';
 import { insertAdminAudit, type AdminAuditEntry, type Tx } from '../admin/audit.js';
 import type { BlobStore } from '../blob/BlobStore.js';
 import { lockContentStorage } from './limits.js';
-import { loadApproved } from './repo.js';
+import { loadApproved, lockReleases } from './repo.js';
 import { BUNDLE_FIELDS as FIELD, bundleEntries, collectRefs, exerciseRefs } from './refs.js';
 import { mediaFileExists } from './mediaFiles.js';
 import { placementBank } from '../placement/placementBank.js';
@@ -308,10 +308,6 @@ async function writeRelease(
   return manifest;
 }
 
-async function lockReleases(tx: Tx) {
-  await tx.execute(sql`lock table ${contentReleases} in share row exclusive mode`);
-}
-
 const cachedMediaPacks = createReleaseVersionCache(async (db, version) => {
   const [row] = await db.select({ snapshot: contentReleases.snapshot }).from(contentReleases)
     .where(eq(contentReleases.version, version)).limit(1);
@@ -472,6 +468,17 @@ async function prepareRelease(db: Db | Tx, assets: { blob: Pick<BlobStore, 'exis
     for (const r of collectRefs(e.kind, e.doc)) {
       if (!have.has(key(r.kind, r.id)) && e.kind !== 'course') {
         errors.push({ from: e.id, to: r.id, reason: 'broken_ref', itemId: e.id, label: labelOf(e.id, e.doc) });
+      }
+    }
+  }
+  const traceLetters = new Set(bundle.letters.filter(({ traceGuide }) => traceGuide).map(({ id }) => id));
+  for (const unit of activeCourseBundle(bundle).course.units) {
+    const groups = [{ id: unit.id, title: unit.title, exercises: unit.testOut }, ...unit.lessons];
+    for (const { id, title, exercises } of groups) {
+      for (const ref of exercises) {
+        if (ref.type === 'traceLetter' && !traceLetters.has(ref.letter)) {
+          errors.push({ from: id, to: ref.letter, reason: 'broken_ref', itemId: unit.id, label: title });
+        }
       }
     }
   }

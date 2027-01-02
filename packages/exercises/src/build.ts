@@ -315,6 +315,8 @@ export function refKey(ref: ExerciseRef): string {
       return `${ref.type}:${ref.syllable}`;
     case 'trace':
       return `${ref.type}:${ref.glyph}`;
+    case 'traceLetter':
+      return `${ref.type}:${ref.letter}`;
   }
 }
 
@@ -356,6 +358,8 @@ export function parseRefKey(key: string): ExerciseRef | null {
     case 'trace':
       // nét lạ đã có TraceExercise lo, khỏi kéo danh sách nét vào bộ chạy bài
       return b === undefined ? { type, glyph: a as TraceGlyph } : null;
+    case 'traceLetter':
+      return b === undefined && /^l\d+$/.test(a) ? { type, letter: a as `l${number}` } : null;
     default:
       return null;
   }
@@ -380,6 +384,8 @@ export function buildItem(ref: ExerciseRef, seed: number, choices = 4, lessonId?
       return teachItem(ref.target, key);
     case 'trace':
       return { kind: 'trace', key, prompt: t('tracePrompt'), glyph: ref.glyph };
+    case 'traceLetter':
+      return { kind: 'trace', key, prompt: t('tracePrompt'), glyph: ref.letter };
     case 'pickImage':
     case 'listenPick':
       return introChoice(ref, key, choices, r);
@@ -542,8 +548,9 @@ export function summarizeExercises({ firstTry, queue, skipped: skippedSlots, pos
     if (right < count) mistakes.add(queue[Number(slot)]!.key);
   }
   // Bỏ qua hết thẻ tô thì bài chưa xong. Đã tô ít nhất một thẻ thì không tính các thẻ tô đã bỏ qua.
-  const traced = queue.some((entry, i) => i < pos && entry.ref.type === 'trace' && !skippedSlots.includes(entry.slot));
-  const skipped = traced ? skippedSlots.filter((slot) => queue[slot]?.ref.type !== 'trace').length : skippedSlots.length;
+  const isTrace = (ref: ExerciseRef | undefined) => ref?.type === 'trace' || ref?.type === 'traceLetter';
+  const traced = queue.some((entry, i) => i < pos && isTrace(entry.ref) && !skippedSlots.includes(entry.slot));
+  const skipped = traced ? skippedSlots.filter((slot) => !isTrace(queue[slot]?.ref)).length : skippedSlots.length;
   const pendingSpeak = pending.filter((slot) => {
     const type = queue.find((entry) => entry.slot === slot)?.ref.type;
     return type === 'speak' || type === 'tone';

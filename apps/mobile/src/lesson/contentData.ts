@@ -1,8 +1,8 @@
 import tonesData from '../../../../packages/content/src/data/tones.json';
 import { setRuntimeAppBuild } from '../../../../packages/content/src/source';
 
-/** Build đầu tiên hỗ trợ tô chữ, theo cùng thang `versionToBuild` với web. */
-export const RN_APP_BUILD = 1_000_060;
+/** Build tối thiểu theo thang `versionToBuild` với web: 1.1.0 (1_001_000) chưa hỗ trợ nét tô mới, >= 1.1.1 (1_001_001) có hỗ trợ. */
+export const RN_APP_BUILD = 1_001_001;
 setRuntimeAppBuild(RN_APP_BUILD);
 
 export {
@@ -11,7 +11,7 @@ export {
   setRuntimeAppBuild, setTestOutMinBuilds, testOutSupported,
 } from '../../../../packages/content/src/source';
 export { TRACE_GLYPHS, sentenceText } from '../../../../packages/content/src/course/course';
-export type { ExerciseRef, Lesson, Unit, TraceGlyph, Syllable, TeachTarget } from '../../../../packages/content/src/course/course';
+export type { ExerciseRef, Lesson, Unit, TraceTarget as TraceGlyph, Syllable, TeachTarget } from '../../../../packages/content/src/course/course';
 import type { SentenceBank as CourseSentence } from '../../../../packages/content/src/sentences/sentences';
 export type SentenceBank = CourseSentence & { grammar?: string; grammarEn?: string };
 export type { ToneId } from '../../../../packages/content/src/pitch/PitchReferenceFlyweight';

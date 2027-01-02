@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { TraceGuideSchema } from './traceGuide.js';
 
 export const ToneIdSchema = z.enum(['ngang', 'huyen', 'sac', 'hoi', 'nga', 'nang']);
 
@@ -8,6 +9,10 @@ export const TRACE_GLYPHS = [
   't', 'u', 'ư', 'v', 'x', 'y', 'huyen', 'sac', 'hoi', 'nga', 'nang',
 ] as const;
 export type TraceGlyph = (typeof TRACE_GLYPHS)[number];
+const letterId = z.string().regex(/^l\d+$/);
+const rimeId = z.string().regex(/^r\d+$/);
+export const isTraceLetter = (target: unknown): target is `l${number}` => typeof target === 'string' && /^l\d+$/.test(target);
+export const TraceTargetSchema = z.union([z.enum(TRACE_GLYPHS), z.custom<`l${number}`>(isTraceLetter)]);
 
 export const TeachTargetSchema = z.object({
   kind: z.enum(['word', 'syllable', 'letter', 'rime']),
@@ -36,6 +41,8 @@ export const ExerciseRefSchema = z.discriminatedUnion('type', [
   }),
   z.object({ type: z.literal('assemble'), syllable: z.string() }),
   z.object({ type: z.literal('trace'), glyph: z.enum(TRACE_GLYPHS) }),
+  /** Dạng riêng cho nét chữ mới do quản trị soạn để app RN 1.1.0 (chỉ hiểu TRACE_GLYPHS ở dạng trace) bỏ qua an toàn. */
+  z.object({ type: z.literal('traceLetter'), letter: z.custom<`l${number}`>(isTraceLetter) }),
 ]);
 
 export const CourseWordSchema = z.object({
@@ -76,9 +83,6 @@ export const CourseSchema = z.object({
   units: z.array(UnitSchema),
 });
 
-const letterId = z.string().regex(/^l\d+$/);
-const rimeId = z.string().regex(/^r\d+$/);
-
 export const LetterSchema = z.object({
   id: letterId,
   glyph: z.string(),
@@ -87,6 +91,7 @@ export const LetterSchema = z.object({
   nameAlt: z.string().optional(),
   spellingNote: z.string().optional(),
   spellingNoteEn: z.string().optional(),
+  traceGuide: TraceGuideSchema.optional(),
   reviewed: z.boolean(),
 });
 

@@ -18,6 +18,8 @@ import { ReferenceInput } from './ReferenceInput';
 import { DialogueFields, PitchReferenceFields, PlacementFields, SituationFields, StoryFields, ToneSetFields } from './StructuredFields';
 import { honorificRelationLabels, listenerGenderLabels, speakerGenderLabels, targetDialectLabels, toneLabels } from './labels';
 import type { ContentApi } from './api';
+import { TraceGuideEditor } from './TraceGuideEditor';
+import type { TraceGuide } from '@vietlearning/contracts/course';
 
 export type Doc = Record<string, unknown>;
 type Key = Parameters<T>[0];
@@ -456,6 +458,9 @@ export function ItemFields({ api, kind, doc, set, errors, pending }: {
       })}
     </div>}
     {kind === 'sentence' && <SentenceFields doc={doc} set={set} errors={errors} />}
+    {kind === 'letter' && <TraceGuideEditor value={doc.traceGuide as TraceGuide | undefined}
+      onChange={(guide) => set('traceGuide', guide)}
+      error={Object.entries(errors).find(([key]) => key === 'traceGuide' || key.startsWith('traceGuide.'))?.[1]} />}
     {kind === 'situation' && <SituationFields doc={doc} set={set} errors={errors} />}
     {kind === 'story' && <StoryFields doc={doc} set={set} errors={errors} />}
     {kind === 'dialogue' && <DialogueFields doc={doc} set={set} errors={errors} />}

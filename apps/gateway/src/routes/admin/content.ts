@@ -22,7 +22,10 @@ import {
   type AuditAction,
   type AuthoringContentEntry as ContentEntry
 } from '@vietlearning/contracts/api';
-import type { AuthoringContentKind as ContentKind } from '@vietlearning/contracts/course';
+import {
+  ContentDeleteRequestSchema, ContentDeleteResultSchema, ContentDeletionStatusSchema, LessonDeleteParamsSchema,
+  type AuthoringContentKind as ContentKind,
+} from '@vietlearning/contracts/course';
 import type { RouteDeps } from '../../app.js';
 import type { EntryRow } from '../../services/content/repo.js';
 import { listCurrent } from '../../services/content/repo.js';
@@ -38,7 +41,8 @@ import { hasRole } from '../../services/admin/roles.js';
 import { and, desc, eq, inArray } from 'drizzle-orm';
 import { schema } from '../../db/client.js';
 import {
-  WorkflowError, approveItem, createItem, deprecateItem, entryHash, labelOf, matches, rejectItem, revisions, submitItem, updateItem
+  WorkflowError, approveItem, createItem, deleteUnreleasedItem, deleteUnreleasedLesson, deletionStatus,
+  deprecateItem, entryHash, labelOf, matches, rejectItem, revisions, submitItem, updateItem
 } from '../../services/content/workflow.js';
 import type { Guard } from './feedback.js';
 import { adminContentAudioRoutes } from './contentAudio.js';
@@ -305,12 +309,44 @@ export const adminContentRoutes: FastifyPluginAsync<RouteDeps & { guard: Guard }
     return write(req, reply, 'content.reject', p.id, (tx) => rejectItem(tx, p.id, req.admin!.userId, body.reason, clock(), body.baseHash), { reason: maskContacts(body.reason) });
   });
 
-  server.post('/items/:id/deprecate', { preHandler: REVIEW }, async (req, reply) => {
+  server.get('/items/:id/deletion', { preHandler: REVIEW }, async (req, reply) => {
     const p = params(req, reply);
     if (!p) return reply;
+    try {
+      return respond(ContentDeletionStatusSchema, await deletionStatus(await db.get(), p.id));
+    } catch (err) {
+      return fail(reply, err);
+    }
+  });
+
+  server.delete('/items/:id', { preHandler: REVIEW }, async (req, reply) => {
+    const p = params(req, reply);
+    const body = p && parseOr400(ContentDeleteRequestSchema, req.body, reply);
+    if (!p || !body) return reply;
+    return erase(req, reply, p.id, undefined, (tx) => deleteUnreleasedItem(tx, p.id, body.baseHash));
+  });
+
+  server.delete('/items/:id/lessons/:lessonId', { preHandler: REVIEW }, async (req, reply) => {
+    const p = parseOr400(LessonDeleteParamsSchema, req.params, reply);
+    const body = p && parseOr400(ContentDeleteRequestSchema, req.body, reply);
+    if (!p || !body) return reply;
+    return erase(req, reply, p.id, p.lessonId, (tx) => deleteUnreleasedLesson(tx, p.id, p.lessonId, body.baseHash));
+  });
+
+  server.post('/items/:id/deprecate', { preHandler: REVIEW }, async (req, reply) => {
+    const p = params(req, reply);
+    const body = p && parseOr400(ContentBaseHashRequestSchema, req.body, reply);
+    if (!p || !body) return reply;
     const d = await db.get();
     try {
-      const res = await withAdminAudit(d, await auditEntry(req, 'content.deprecate', p.id), (tx) => deprecateItem(tx, p.id));
+      const entry = await auditEntry(req, 'content.deprecate', p.id);
+      const res = await withAdminAudit(d, entry, async (tx) => {
+        const result = await deprecateItem(tx, p.id, body.baseHash);
+        entry.meta = result.removed
+          ? { removed: true, label: result.label, doc: result.doc }
+          : { removed: false };
+        return result;
+      });
       return res.removed ? { removed: true } : { removed: false, entry: toEntry(res.row) };
     } catch (err) {
       return fail(reply, err);
@@ -318,6 +354,20 @@ export const adminContentRoutes: FastifyPluginAsync<RouteDeps & { guard: Guard }
   });
 
   // --- phụ ---
+  async function erase(req: FastifyRequest, reply: FastifyReply, id: string, lessonId: string | undefined,
+    remove: (tx: Parameters<Parameters<Awaited<ReturnType<typeof db.get>>['transaction']>[0]>[0]) => Promise<{ label: string; doc: unknown }>) {
+    try {
+      const entry = await auditEntry(req, 'content.deprecate', id, { removed: true, ...(lessonId ? { lessonId } : {}) });
+      await withAdminAudit(await db.get(), entry, async (tx) => {
+        const removed = await remove(tx);
+        entry.meta = { ...entry.meta, label: removed.label, doc: removed.doc };
+      });
+      return respond(ContentDeleteResultSchema, { removed: true });
+    } catch (err) {
+      return fail(reply, err);
+    }
+  }
+
   async function approvedSet(d: Awaited<ReturnType<typeof db.get>>, ids: string[]): Promise<Set<string>> {
     if (!ids.length) return new Set();
     const rows = await d

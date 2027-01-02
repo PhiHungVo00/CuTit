@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { deflateSync } from 'node:zlib';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
+import { DIALECT_DICTIONARY, HONORIFIC_PAIRS_20 } from '@vietlearning/content';
 import { ADMIN_PORT, GATEWAY_PORT, LEARNER_ORIGIN } from '../playwright.config';
 import { navMenu, openNav } from './helpers';
 
@@ -33,6 +34,7 @@ const EDITOR = 'bien.tap.thu';
 const IMPORT_EDITOR = 'nhap.bang.thu';
 const RELEASE_EDITOR = 'soan.bai.thu';
 const REVIEWER = 'duyet.bai.thu';
+const TRACE_OWNER = 'chu.net.mau.thu';
 const REPORTED = 'nguoi.bi.bao';
 const REPORTED_MESSAGE = 'Tin nhắn cần quản trị xem xét.';
 const LATER_MESSAGE = 'Tin nhắn gửi sau khi đã báo cáo.';
@@ -267,6 +269,7 @@ test.beforeAll(async () => {
   grant(IMPORT_EDITOR, 'editor');
   grant(RELEASE_EDITOR, 'editor');
   grant(REVIEWER, 'reviewer');
+  grant(TRACE_OWNER, 'owner');
   await startGateway();
   await seedFeedback(reporter.accessToken, 'Màn luyện tập bị đứng khi bấm nghe mẫu hai lần. <script>window.__xss=1</script>', true);
   await seedFeedback(reporter.accessToken, 'Em muốn có thêm bài tập về thanh điệu', false);
@@ -276,6 +279,245 @@ test.beforeAll(async () => {
 test.afterAll(async () => {
   await stopGateway();
   if (tmp) rmSync(tmp, { recursive: true, force: true });
+});
+
+test('vẽ và lưu nét chữ in, rồi soạn và xem trước mọi dạng bài', async ({ page }) => {
+  test.setTimeout(300_000);
+  page.setDefaultTimeout(10_000);
+  const auth = page.waitForRequest((request) => request.url() === `${GW}/admin/v1/session` && Boolean(request.headers().authorization));
+  await page.goto(ADMIN_ORIGIN);
+  await enrollStaff(page, TRACE_OWNER);
+  const guide = page.getByRole('button', { name: 'Bỏ qua', exact: true });
+  if (await guide.isVisible()) await guide.click();
+  await openNav(page, 'Bài học', 'Soạn', 'Kho học liệu');
+  await page.getByRole('combobox', { name: 'Soạn mục mới' }).selectOption('letter');
+  await page.getByLabel('Mặt chữ', { exact: true }).fill('f');
+  await page.getByLabel('Cách đọc', { exact: true }).fill('ép');
+  const grid = page.getByRole('img', { name: 'Lưới vẽ nét mẫu' });
+  await grid.scrollIntoViewIfNeeded();
+  const box = (await grid.boundingBox())!;
+  const draw = async ([start, ...points]: [number, number][]) => {
+    await page.mouse.move(box.x + box.width * start[0], box.y + box.height * start[1]);
+    await page.mouse.down();
+    for (const [x, y] of points) await page.mouse.move(box.x + box.width * x, box.y + box.height * y, { steps: 5 });
+    await page.mouse.up();
+  };
+  await draw([[0.62, 0.29], [0.53, 0.265], [0.45, 0.275], [0.41, 0.31], [0.40, 0.625]]);
+  await draw([[0.27, 0.43], [0.6, 0.43]]);
+  await expect(grid.locator('path')).toHaveCount(2);
+  await shot(page, '663-01-ve-net-mau');
+  const save = page.waitForResponse((response) => response.url().endsWith('/content/items') && response.request().method() === 'POST');
+  await page.getByRole('button', { name: 'Tạo bản nháp' }).click();
+  const result = await save;
+  expect(result.status()).toBe(200);
+  const guideEntry = (await result.json()).current;
+  expect(guideEntry.doc.traceGuide.strokes).toHaveLength(2);
+  await expect(page.getByRole('button', { name: 'Gửi duyệt', exact: true })).toBeVisible();
+
+  // Thêm hai mục thử đã duyệt để bộ chọn bài có đủ dữ liệu trong kho quản trị tạm.
+  const token = (await auth).headers().authorization.slice('Bearer '.length);
+  const approvedRef = async (kind: string, doc: object) => {
+    const { current } = await fixture<{ current: { id: string; hash: string } }>('/admin/v1/content/items', 'POST', { kind, doc }, token);
+    const path = `/admin/v1/content/items/${current.id}`;
+    const submitted = await fixture<{ current: { hash: string } }>(`${path}/submit`, 'POST', { baseHash: current.hash }, token);
+    await fixture(`${path}/approve`, 'POST', { baseHash: submitted.current.hash }, token);
+    return current.id;
+  };
+  const pair = await approvedRef('honorific_pair', HONORIFIC_PAIRS_20[0]);
+  const dialectEntry = await approvedRef('dialect_entry', DIALECT_DICTIONARY[0]);
+
+  const create = page.getByRole('combobox', { name: 'Soạn mục mới' });
+  await create.selectOption('media');
+  await page.getByRole('button', { name: 'Tải lên', exact: true }).click();
+  await page.getByLabel('Tệp ảnh').setInputFiles({ name: 'tranh-thu.png', mimeType: 'image/png', buffer: png() });
+  await page.getByLabel('Mô tả ảnh tiếng Việt').fill('Hình thử cho tiếng mẫu');
+  await page.getByLabel('Mô tả ảnh tiếng Anh').fill('Sample syllable image');
+  const upload = page.waitForResponse((response) => response.url().endsWith('/media/upload'));
+  await page.getByRole('button', { name: 'Lưu tranh' }).click();
+  const image = (await (await upload).json()).current.id as string;
+
+  await create.selectOption('syllable');
+  await page.getByLabel('Tiếng Việt', { exact: true }).fill('á');
+  await page.getByLabel('Tiếng Anh', { exact: true }).fill('sample sound');
+  const find = async (label: RegExp, id: string) => {
+    await page.getByRole('searchbox', { name: label }).fill(id);
+    await page.locator('.content-results').getByText(id, { exact: true }).click();
+  };
+  await find(/^Tìm vần$/i, 'l1');
+  await page.getByLabel('Thanh điệu', { exact: true }).selectOption('sac');
+  await find(/^Tìm tranh$/i, image);
+  const saveSyllable = page.waitForResponse((response) => response.url().endsWith('/content/items') && response.request().method() === 'POST');
+  await page.getByRole('button', { name: 'Tạo bản nháp' }).click();
+  const syllable = (await (await saveSyllable).json()).current.id as string;
+  const audio = page.locator('fieldset.audio-panel');
+  for (const [index, region] of ['north', 'central', 'south'].entries()) {
+    const samples = 8_000;
+    const wav = Buffer.alloc(44 + 2 * samples);
+    wav.write('RIFF', 0); wav.writeUInt32LE(wav.length - 8, 4); wav.write('WAVEfmt ', 8);
+    wav.writeUInt32LE(16, 16); wav.writeUInt16LE(1, 20); wav.writeUInt16LE(1, 22);
+    wav.writeUInt32LE(16000, 24); wav.writeUInt32LE(32000, 28); wav.writeUInt16LE(2, 32); wav.writeUInt16LE(16, 34);
+    wav.write('data', 36); wav.writeUInt32LE(2 * samples, 40);
+    wav.writeInt16LE(400 + index, 44);
+    await audio.locator('select').selectOption(region);
+    const uploaded = page.waitForResponse((response) => response.url().endsWith('/content/audio') && response.request().method() === 'POST');
+    await audio.locator('input[type=file]').setInputFiles({ name: 'thu.wav', mimeType: 'audio/wav', buffer: wav });
+    expect((await uploaded).status()).toBe(201);
+    await audio.getByRole('button', { name: 'Duyệt', exact: true }).click();
+    await expect(audio.getByText('Đã duyệt', { exact: true })).toBeVisible();
+  }
+  await audio.scrollIntoViewIfNeeded();
+  await shot(page, '663-03-tieng-va-ban-ghi');
+
+  const cases: Array<{ type: string; ref?: string; glyph?: string }> = [
+    { type: 'meaning', ref: 'w1' }, { type: 'listen', ref: 'w1' },
+    { type: 'fill', ref: 's1' }, { type: 'build', ref: 's1' }, { type: 'speak', ref: 's1' },
+    { type: 'tone' }, { type: 'pronoun', ref: pair }, { type: 'dialect', ref: dialectEntry },
+    { type: 'situation', ref: 'hs1' }, { type: 'story', ref: 'st1' },
+    { type: 'teach', ref: syllable }, { type: 'pickImage', ref: syllable },
+    { type: 'listenPick', ref: syllable }, { type: 'assemble', ref: syllable }, { type: 'trace', glyph: guideEntry.id },
+  ];
+  const lesson = page.locator('.content-lesson');
+  const preview = page.getByRole('dialog');
+  const selectOverview = () => page.getByRole('navigation', { name: 'Chế độ xem trong trang' }).getByRole('button', { name: 'Lộ trình', exact: true }).click();
+  const switchUnit = async (unitName: RegExp, expectDiscard: boolean) => {
+    await page.getByRole('button', { name: unitName }).click();
+    if (expectDiscard) {
+      const discard = page.getByRole('dialog', { name: 'Bỏ thay đổi chưa lưu?' });
+      await discard.getByRole('button', { name: 'Bỏ thay đổi' }).click();
+    }
+  };
+  const checkTraceCss = async (board: Locator) => {
+    // Playwright coi <path> thẳng đứng/ngang hoặc chấm (width hoặc height = 0) là hidden.
+    await expect(board.locator('.trace-ghost').first()).toBeAttached();
+    const style = await board.locator('.trace-ghost').first().evaluate((el) => {
+      const computed = getComputedStyle(el);
+      return { fill: computed.fill, stroke: computed.stroke };
+    });
+    expect(style.fill).toBe('none');
+    expect(style.stroke).not.toBe('none');
+  };
+  const addAndPreviewAll = async (unitName: RegExp, lessonName: RegExp, shotPrefix: string, expectDiscard: boolean, captureTraceShot = false) => {
+    await switchUnit(unitName, expectDiscard);
+    await page.getByRole('button', { name: lessonName }).click();
+    const initialCount = await lesson.locator('.content-order-row').count();
+    for (const [index, { type, ref, glyph }] of cases.entries()) {
+      await lesson.getByRole('combobox', { name: 'Chọn dạng bài' }).selectOption(type);
+      if (ref === syllable && ['teach', 'pickImage'].includes(type)) {
+        await lesson.getByRole('combobox', { name: 'Nội dung bài tập' }).selectOption('syllable');
+      }
+      if (ref) {
+        await lesson.locator('.content-add').getByRole('searchbox').fill(ref);
+        await lesson.locator('.content-add .content-results').getByText(ref, { exact: true }).click();
+      }
+      if (type === 'tone') await lesson.getByLabel('Tiếng Việt', { exact: true }).fill('ba');
+      if (type === 'trace' && glyph) {
+        const glyphSelect = lesson.getByRole('combobox', { name: 'Chữ hoặc dấu cần tô' });
+        await expect(glyphSelect.locator(`option[value="${glyph}"]`)).toBeAttached();
+        await glyphSelect.selectOption(glyph);
+      }
+      await lesson.getByRole('button', { name: 'Thêm bài tập', exact: true }).click();
+      await expect(lesson.locator('.content-order-row')).toHaveCount(initialCount + index + 1);
+      if (index > 0) {
+        const rows = lesson.locator('.content-order-row');
+        const position = initialCount + index + 1;
+        const name = (await rows.nth(position - 1).locator('strong').innerText()).replace(/^\d+\. /, '');
+        await lesson.getByRole('button', { name: new RegExp(`^Đưa ${position}\\..* lên$`) }).click();
+        await expect(rows.nth(position - 2).locator('strong')).toHaveText(`${position - 1}. ${name}`);
+      }
+    }
+    await lesson.getByRole('button', { name: 'Xem trước', exact: true }).click();
+    await expect(preview.locator('.content-preview.cu')).toBeVisible();
+    await preview.getByRole('combobox').selectOption('central');
+    await shot(page, shotPrefix);
+    let sawCustomTrace = false;
+    const total = initialCount + cases.length;
+    for (let i = 0; i < total; i++) {
+      await expect(preview.locator('.content-preview.cu')).toBeVisible();
+      const customBoard = preview.getByLabel('Khung tô f, nét 1 trên 2');
+      if (await customBoard.isVisible()) {
+        await checkTraceCss(customBoard);
+        if (captureTraceShot) await shot(page, '663-04-to-net-vua-ve');
+        sawCustomTrace = true;
+      }
+      await preview.getByRole('button', { name: 'Bài tập sau' }).click();
+    }
+    expect(sawCustomTrace).toBe(true);
+    await preview.getByRole('button', { name: 'Đóng xem trước' }).click();
+  };
+
+  await selectOverview();
+  // Chương Nguyên âm (bài 2 “ă và â”, KHÔNG đụng bài 1 “a và o”).
+  await addAndPreviewAll(/Nguyên âm.*u0a$/, /^ă và â\s/, '663-02-xem-truoc-bai', false, true);
+
+  // Thử bấm Xóa hẳn bài trên bài đã phát hành (u0al2): máy chủ chặn 409, hiện lỗi dễ hiểu.
+  await lesson.getByRole('button', { name: 'Xóa hẳn bài', exact: true }).click();
+  const deleteBlocked = page.waitForResponse((response) => /\/content\/items\/u0a\/lessons\/u0al2$/.test(response.url()) && response.request().method() === 'DELETE');
+  await page.getByRole('dialog').getByRole('button', { name: 'Xác nhận xóa hẳn', exact: true }).click();
+  expect((await deleteBlocked).status()).toBe(409);
+  await expect(lesson.getByRole('alert')).toContainText('đã từng phát hành');
+  await shot(page, '663-09-loi-xoa-bai-da-phat-hanh');
+
+  // Chương Dấu thanh và chương Vần dễ: thêm đủ mọi dạng bài, xem trước và không lưu đè dữ liệu gốc.
+  await addAndPreviewAll(/Dấu thanh.*u0b$/, /^Ngang, huyền, sắc\s/, '663-07-xem-truoc-dau-thanh', true);
+  await addAndPreviewAll(/Vần dễ.*u0d$/, /^an, ăn, ân\s/, '663-08-xem-truoc-van', true);
+
+  // Quay lại u0a: kiểm bỏ bài mới chưa lưu tại chỗ, rồi tạo bài mới gắn nét vẽ từ form, lưu, tải lại xem trước và xóa bằng nút Xóa hẳn bài.
+  await switchUnit(/Nguyên âm.*u0a$/, true);
+  await page.getByRole('button', { name: 'Thêm bài học', exact: true }).click();
+  await lesson.getByLabel('Tiêu đề tiếng Việt').fill('Bài nháp chưa lưu');
+  await lesson.getByRole('button', { name: 'Bỏ bài mới', exact: true }).click();
+  await expect(page.getByText('Đã bỏ bài mới chưa lưu.')).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Bài nháp chưa lưu/ })).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Thêm bài học', exact: true }).click();
+  await lesson.getByLabel('Tiêu đề tiếng Việt').fill('Bài thử các dạng');
+  await lesson.getByLabel('Tiêu đề tiếng Anh').fill('Exercise authoring test');
+  await lesson.getByRole('combobox', { name: 'Chọn dạng bài' }).selectOption('trace');
+  const glyphSelect = lesson.getByRole('combobox', { name: 'Chữ hoặc dấu cần tô' });
+  await expect(glyphSelect.locator(`option[value="${guideEntry.id}"]`)).toBeAttached();
+  await glyphSelect.selectOption(guideEntry.id);
+  await lesson.getByRole('button', { name: 'Thêm bài tập', exact: true }).click();
+  await expect(lesson.locator('.content-order-row')).toHaveCount(1);
+
+  const unitPath = '/admin/v1/content/items/u0a';
+  const unitSaved = page.waitForResponse((response) => response.url() === `${GW}${unitPath}` && response.request().method() === 'PUT');
+  await page.locator('.content-detail').getByRole('button', { name: 'Lưu', exact: true }).click();
+  const { current } = await (await unitSaved).json();
+  const draft = current.doc.lessons.find(({ title }: { title: string }) => title === 'Bài thử các dạng');
+  expect(draft.exercises).toEqual([{ type: 'traceLetter', letter: guideEntry.id }]);
+
+  await page.reload();
+  await openNav(page, 'Bài học', 'Soạn', 'Kho học liệu');
+  await selectOverview();
+  await page.getByRole('button', { name: /Nguyên âm.*u0a$/ }).click();
+  await page.getByRole('button', { name: /^Bài thử các dạng/ }).click();
+  await lesson.getByRole('button', { name: 'Xem trước', exact: true }).click();
+  const savedBoard = preview.getByLabel('Khung tô f, nét 1 trên 2');
+  await expect(savedBoard).toBeVisible();
+  await checkTraceCss(savedBoard);
+  await preview.getByRole('button', { name: 'Đóng xem trước' }).click();
+
+  await lesson.getByRole('button', { name: 'Xóa hẳn bài', exact: true }).click();
+  await shot(page, '663-06-xac-nhan-xoa-bai');
+  const deletedLesson = page.waitForResponse((response) =>
+    response.url() === `${GW}${unitPath}/lessons/${draft.id}` && response.request().method() === 'DELETE');
+  await page.getByRole('dialog').getByRole('button', { name: 'Xác nhận xóa hẳn', exact: true }).click();
+  expect(await (await deletedLesson).json()).toEqual({ removed: true });
+  await expect(page.getByText('Đã xóa hẳn bài chưa phát hành.')).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Bài thử các dạng/ })).toHaveCount(0);
+
+  await page.reload();
+  await openNav(page, 'Bài học', 'Soạn', 'Kho học liệu');
+  const disposable = page.getByRole('combobox', { name: 'Soạn mục mới' });
+  await disposable.selectOption('word');
+  await page.getByLabel('Tiếng Việt', { exact: true }).fill('từ tạm để xóa');
+  await page.getByLabel('Tiếng Anh', { exact: true }).fill('temporary word');
+  await page.getByRole('button', { name: 'Tạo bản nháp' }).click();
+  await page.getByRole('button', { name: 'Xóa hoặc ngừng dùng', exact: true }).click();
+  await shot(page, '663-05-xac-nhan-xoa-muc');
+  const removed = page.waitForResponse((response) => /\/items\/w\d+\/deprecate$/.test(response.url()));
+  await page.getByRole('button', { name: 'Xác nhận xóa hoặc ngừng dùng' }).click();
+  expect(await (await removed).json()).toEqual({ removed: true });
 });
 
 test('soạn, duyệt, phát hành: app đang làm bài chỉ dùng bản mới khi mở lại bài', async ({ page, context }) => {

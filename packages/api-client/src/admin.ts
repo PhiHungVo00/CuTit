@@ -27,6 +27,10 @@ import {
   type ContentExportQuery, type ContentImportJob, type ContentImportTemplate, type ContentImportTableFormat,
 } from '@vietlearning/contracts/api/content-import';
 import {
+  ContentDeleteResultSchema,
+  ContentDeletionStatusSchema,
+} from '@vietlearning/contracts/course';
+import {
   AdminChatReportDetailSchema,
   AdminEnrollResponseSchema,
   ChatReportQueueResponseSchema,
@@ -149,7 +153,9 @@ export interface AdminLearnerContentClient {
   create(body: { kind: LearnerContentKind; doc: Record<string, unknown> }): Promise<AuthoringDetail>;
   update(id: string, body: z.infer<typeof ContentUpdateRequestSchema>): Promise<AuthoringDetail>;
   transition(id: string, action: 'submit' | 'approve' | 'reject', body: { baseHash: string; reason?: string }): Promise<AuthoringDetail>;
-  deprecate(id: string): Promise<z.infer<typeof AuthoringContentDeprecateResponseSchema>>;
+  deletionStatus(id: string): Promise<z.infer<typeof ContentDeletionStatusSchema>>;
+  deleteLesson(unitId: string, lessonId: string, baseHash: string): Promise<z.infer<typeof ContentDeleteResultSchema>>;
+  deprecate(id: string, baseHash: string): Promise<z.infer<typeof AuthoringContentDeprecateResponseSchema>>;
 }
 
 export interface AdminClient {
@@ -213,7 +219,7 @@ export interface AdminClient {
   contentMediaPreview(file: string): Promise<Blob>;
   /** Xem trước WAV (kể cả bản chờ duyệt) qua phiên quản trị, trả Blob để tạo object URL. */
   contentAudioPreview(key: string): Promise<Blob>;
-  contentDeprecate(id: string): Promise<ContentDeprecateResponse>;
+  contentDeprecate(id: string, baseHash: string): Promise<ContentDeprecateResponse>;
   contentAudio(query: ContentAudioQuery): Promise<{ items: ContentAudioEntry[] }>;
   contentAudioCoverage(): Promise<AdminAudioCoverage>;
   contentAudioQueue(offset?: number): Promise<AdminAudioQueue>;
@@ -458,14 +464,17 @@ export function createAdminClient(baseUrl: string, opts: AdminClientOptions = {}
       (await authedResponse(`/admin/v1/content/media/${encodeURIComponent(file)}`, 'GET')).blob(),
     contentAudioPreview: async (key) =>
       (await authedResponse(`/admin/v1/content/audio/${encodeURIComponent(key)}.wav`, 'GET')).blob(),
-    contentDeprecate: (id) => authed(`/admin/v1/content/items/${encodeURIComponent(id)}/deprecate`, 'POST', undefined, ContentDeprecateResponseSchema),
+    contentDeprecate: (id, baseHash) => authed(`/admin/v1/content/items/${encodeURIComponent(id)}/deprecate`, 'POST', { baseHash }, ContentDeprecateResponseSchema),
     learnerContent: {
       list: (q = {}) => authed(`/admin/v1/content/items${qs(q)}`, 'GET', undefined, AuthoringContentItemsResponseSchema),
       detail: (id) => authed(`/admin/v1/content/items/${encodeURIComponent(id)}`, 'GET', undefined, AuthoringContentItemDetailSchema),
       create: (body) => authed('/admin/v1/content/items', 'POST', body, AuthoringContentItemDetailSchema),
       update: (id, body) => authed(`/admin/v1/content/items/${encodeURIComponent(id)}`, 'PUT', body, AuthoringContentItemDetailSchema),
       transition: (id, action, body) => authed(`/admin/v1/content/items/${encodeURIComponent(id)}/${action}`, 'POST', body, AuthoringContentItemDetailSchema),
-      deprecate: (id) => authed(`/admin/v1/content/items/${encodeURIComponent(id)}/deprecate`, 'POST', undefined, AuthoringContentDeprecateResponseSchema),
+      deletionStatus: (id) => authed(`/admin/v1/content/items/${encodeURIComponent(id)}/deletion`, 'GET', undefined, ContentDeletionStatusSchema),
+      deleteLesson: (unitId, lessonId, baseHash) =>
+        authed(`/admin/v1/content/items/${encodeURIComponent(unitId)}/lessons/${encodeURIComponent(lessonId)}`, 'DELETE', { baseHash }, ContentDeleteResultSchema),
+      deprecate: (id, baseHash) => authed(`/admin/v1/content/items/${encodeURIComponent(id)}/deprecate`, 'POST', { baseHash }, AuthoringContentDeprecateResponseSchema),
     },
     contentAudio: (query) => authed(`/admin/v1/content/audio${qs(query)}`, 'GET', undefined, ContentAudioListSchema),
     contentAudioCoverage: () => authed('/admin/v1/content/audio-coverage', 'GET', undefined, AdminAudioCoverageSchema),

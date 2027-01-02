@@ -1,5 +1,8 @@
 import type { ExerciseRef, Lesson } from './schema.js';
 
+/** Bản app 1.1.0 (1_001_000) đã phát hành trước khi hỗ trợ nét tô mới; bản >= 1.1.1 (1_001_001) mới hiện bài này. */
+export const CUSTOM_TRACE_MIN_APP_BUILD = 1_001_001;
+
 /**
  * Bản app tối thiểu để chạy từng dạng bài (giá trị = `versionToBuild` của bản app đầu tiên hỗ trợ dạng đó,
  * xem apps/host-shell/scripts/version.mjs). Mọi dạng hiện có chạy được ở mọi bản app: 0.
@@ -22,6 +25,7 @@ export const MIN_APP_BUILD_BY_TYPE: Record<ExerciseRef['type'], number> = {
   assemble: 0,
   // Đặt đúng bằng build của bản phát hành đầu tiên có tô chữ (kiểm lại ngay trước khi gộp).
   trace: 1_000_060,
+  traceLetter: CUSTOM_TRACE_MIN_APP_BUILD,
 };
 
 /** Lớn nhất của bảng trên các dạng trong `refs`; dạng lạ thì ném lỗi để phát hành bị chặn. */

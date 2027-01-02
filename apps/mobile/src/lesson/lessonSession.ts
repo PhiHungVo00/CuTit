@@ -72,6 +72,8 @@ export function refKey(ref: ExerciseRef): string {
       return `${ref.type}:${ref.syllable}`;
     case 'trace':
       return `${ref.type}:${ref.glyph}`;
+    case 'traceLetter':
+      return `${ref.type}:${ref.letter}`;
   }
 }
 
@@ -101,9 +103,11 @@ export function currentEntry(s: SessionState): QueueEntry | undefined {
   return s.done ? undefined : s.queue[s.pos];
 }
 
+const isTraceRef = (ref: ExerciseRef | undefined) => ref?.type === 'trace' || ref?.type === 'traceLetter';
+
 /** Thẻ dạy và thẻ tô chữ: không chấm điểm, không tính vào số câu. */
 export const isCard = (ref: ExerciseRef) =>
-  ref.type === 'teach' || ref.type === 'trace';
+  ref.type === 'teach' || isTraceRef(ref);
 
 export function answerSession(
   s: SessionState,
@@ -118,7 +122,7 @@ export function answerSession(
   const testOut = s.maxRetries === 0;
   if (isCard(cur.ref)) {
     const skipped =
-      !testOut && cur.ref.type === 'trace' && r.skipped
+      !testOut && isTraceRef(cur.ref) && r.skipped
         ? [...s.skipped, cur.slot]
         : s.skipped;
     return { ...s, pos, skipped, done: pos >= s.queue.length };
@@ -186,11 +190,11 @@ export function summarizeSession(s: SessionState) {
   const traced = s.queue.some(
     (entry, i) =>
       i < s.pos &&
-      entry.ref.type === 'trace' &&
+      isTraceRef(entry.ref) &&
       !s.skipped.includes(entry.slot),
   );
   const skipped = traced
-    ? s.skipped.filter(slot => s.queue[slot]?.ref.type !== 'trace').length
+    ? s.skipped.filter(slot => !isTraceRef(s.queue[slot]?.ref)).length
     : s.skipped.length;
   const pendingSpeak = s.pending.filter(slot => {
     const type = s.queue.find(entry => entry.slot === slot)?.ref.type;

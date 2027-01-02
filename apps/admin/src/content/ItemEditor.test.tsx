@@ -84,7 +84,7 @@ it('ngừng dùng trả { removed: true }: cần xác nhận, gọi onRemoved v�
   fireEvent.click(screen.getByRole('button', { name: 'Ngừng dùng' }));
   fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Xác nhận ngừng dùng' }));
 
-  await waitFor(() => expect(deprecate).toHaveBeenCalledWith('w800'));
+  await waitFor(() => expect(deprecate).toHaveBeenCalledWith('w800', HASH));
   expect(onRemoved).toHaveBeenCalledWith('w800');
   expect(await screen.findByText('Đã xóa mục chưa phát hành khỏi kho.')).toBeTruthy();
   expect(screen.queryByRole('button', { name: 'Lưu' })).toBeNull();
@@ -99,12 +99,50 @@ it('ngừng dùng trả { removed: false, entry }: đánh dấu ngừng dùng, c
   fireEvent.click(screen.getByRole('button', { name: 'Ngừng dùng' }));
   fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Xác nhận ngừng dùng' }));
 
-  await waitFor(() => expect(deprecate).toHaveBeenCalledWith('w800'));
+  await waitFor(() => expect(deprecate).toHaveBeenCalledWith('w800', HASH));
   expect(await screen.findByText('Đã đánh dấu ngừng dùng. Mục sẽ được bỏ khỏi bản phát hành tiếp theo.')).toBeTruthy();
   expect(screen.getByText('Đã ngừng dùng')).toBeTruthy();
   expect(screen.queryByRole('button', { name: 'Ngừng dùng' })).toBeNull();
   expect(screen.queryByRole('button', { name: 'Lưu' })).toBeNull();
   expect(onSaved).toHaveBeenCalledWith(expect.objectContaining({ current: deprecatedEntry, approved: deprecatedEntry }));
+});
+
+it('ngừng dùng mục đã phát hành đang có bản nháp: gửi hash bản nháp, giữ bản nháp hiển thị và khóa sửa/gửi', async () => {
+  const approvedHash = 'b'.repeat(64);
+  const draftEntry: ContentEntry = { ...entry, rev: 3, status: 'draft', hash: HASH, doc: { id: 'w800', vi: 'cà bản nháp', en: 'draft eggplant', reviewed: false } };
+  const approvedEntry: ContentEntry = { ...entry, rev: 2, status: 'approved', hash: approvedHash, doc: { id: 'w800', vi: 'cà đã duyệt', en: 'approved eggplant', reviewed: true } };
+  const deprecate = vi.fn(async () => ({ removed: false as const, entry: { ...draftEntry, deprecated: true } }));
+  const onSaved = vi.fn();
+  render(
+    <ItemEditor api={makeApi(deprecate)} roles={['reviewer']} kind="word"
+      detail={{ current: draftEntry, approved: approvedEntry, revisions: [draftEntry, approvedEntry] }}
+      onSaved={onSaved} />,
+  );
+
+  fireEvent.click(screen.getByRole('button', { name: 'Ngừng dùng' }));
+  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Xác nhận ngừng dùng' }));
+
+  await waitFor(() => expect(deprecate).toHaveBeenCalledWith('w800', HASH));
+  expect(await screen.findByText('Đã ngừng dùng')).toBeTruthy();
+  expect((screen.getByLabelText('Tiếng Việt') as HTMLInputElement).value).toBe('cà bản nháp');
+  expect(screen.queryByRole('button', { name: 'Ngừng dùng' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Gửi duyệt' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Lưu' })).toBeNull();
+  expect(onSaved).toHaveBeenCalledWith(expect.objectContaining({
+    current: { ...draftEntry, deprecated: true },
+    approved: { ...approvedEntry, deprecated: true },
+  }));
+});
+
+it('ngừng dùng trả 409 stale: hiện lỗi và nút Tải bản mới nhất', async () => {
+  const deprecate = vi.fn().mockRejectedValueOnce(new AdminRequestError('invalid-request', 'stale', 409, 'stale'));
+  open('approved', ['reviewer'], {}, makeApi(deprecate));
+
+  fireEvent.click(screen.getByRole('button', { name: 'Ngừng dùng' }));
+  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Xác nhận ngừng dùng' }));
+
+  expect(await screen.findByRole('alert')).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Tải bản mới nhất' })).toBeTruthy();
 });
 
 it('ngừng dùng gặp lỗi in_use: hiện thông báo dễ hiểu', async () => {

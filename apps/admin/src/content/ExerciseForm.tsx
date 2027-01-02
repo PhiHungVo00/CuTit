@@ -1,10 +1,11 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Button } from '@vietlearning/ui';
-import { ExerciseRefSchema, TRACE_GLYPHS, type AuthoringContentKind, type ContentKind, type ExerciseRef } from '@vietlearning/contracts/course';
+import { ExerciseRefSchema, isTraceLetter, TRACE_GLYPHS, TraceGuideSchema, type AuthoringContentKind, type ContentKind, type ExerciseRef } from '@vietlearning/contracts/course';
 import { useI18n } from '../i18n';
 import type { ContentApi } from './api';
 import { exerciseLabels, kindLabels, toneLabels } from './labels';
 import { ReferenceInput } from './ReferenceInput';
+import { unitLessonCopy, unitLessonError } from './unitLessonCopy';
 
 type ExerciseType = ExerciseRef['type'];
 
@@ -22,13 +23,14 @@ const targetKinds = {
 } as const satisfies Partial<Record<ExerciseType, readonly ContentKind[]>>;
 
 export function linkedContent(ref: ExerciseRef): { kind: AuthoringContentKind; id: string } | undefined {
+  if (ref.type === 'traceLetter') return { kind: 'letter', id: ref.letter };
   if ('target' in ref) return ref.target;
   const link = directRefs[ref.type as keyof typeof directRefs];
   return link ? { kind: link[0], id: (ref as unknown as Record<string, string>)[link[1]] } : undefined;
 }
 
 export function exerciseCaption(ref: ExerciseRef): string {
-  return linkedContent(ref)?.id ?? ('word' in ref ? ref.word : 'pair' in ref ? ref.pair : 'entry' in ref ? ref.entry : 'glyph' in ref ? ref.glyph : '');
+  return linkedContent(ref)?.id ?? ('word' in ref ? ref.word : 'pair' in ref ? ref.pair : 'entry' in ref ? ref.entry : 'glyph' in ref ? ref.glyph : 'letter' in ref ? ref.letter : '');
 }
 
 export function ExerciseForm({ api, onAdd }: { api: ContentApi; onAdd(ref: ExerciseRef): void }) {
@@ -38,26 +40,87 @@ export function ExerciseForm({ api, onAdd }: { api: ContentApi; onAdd(ref: Exerc
     <label>{t('unitsPickType')}
       <select value={type} onChange={(event) => setType(event.target.value as typeof type)}>
         <option value="">—</option>
-        {ExerciseRefSchema.options.map((schema) => {
-          const value = schema.shape.type.value;
-          return <option key={value} value={value}>{t(exerciseLabels[value])}</option>;
-        })}
+        {ExerciseRefSchema.options
+          .filter((schema) => schema.shape.type.value !== 'traceLetter')
+          .map((schema) => {
+            const value = schema.shape.type.value;
+            return <option key={value} value={value}>{t(exerciseLabels[value])}</option>;
+          })}
       </select>
     </label>
     {type && <ExerciseOptions key={type} api={api} type={type} onAdd={(ref) => { onAdd(ref); setType(''); }} />}
   </div>;
 }
 
+function useCustomTraceLetters(api: ContentApi, enabled: boolean) {
+  const [state, setState] = useState<{ loading: boolean; items: Array<{ id: string; label: string }>; error?: unknown }>({
+    loading: false,
+    items: [],
+  });
+
+  useEffect(() => {
+    if (!enabled) return;
+    let active = true;
+    setState({ loading: true, items: [] });
+    void (async () => {
+      const candidates: string[] = [];
+      let offset = 0;
+      let total: number;
+      do {
+        const page = await api.list({ kind: 'letter', limit: 500, offset });
+        if (!active) return;
+        for (const item of page.items) {
+          if (!item.deprecated && isTraceLetter(item.id)) candidates.push(item.id);
+        }
+        offset += page.items.length;
+        total = page.items.length ? page.total : offset;
+      } while (offset < total);
+
+      const loaded: Array<{ id: string; label: string }> = [];
+      const concurrency = 6;
+      for (let start = 0; start < candidates.length; start += concurrency) {
+        const batch = candidates.slice(start, start + concurrency);
+        const results = await Promise.all(batch.map(async (letterId) => {
+          try {
+            const { current, approved } = await api.detail(letterId);
+            const entry = current.status === 'superseded' ? approved : current;
+            if (!entry || entry.deprecated || entry.kind !== 'letter') return null;
+            const doc = entry.doc as { glyph?: unknown; traceGuide?: unknown } | undefined;
+            if (!doc || !TraceGuideSchema.safeParse(doc.traceGuide).success) return null;
+            const glyph = typeof doc.glyph === 'string' && doc.glyph.trim() ? doc.glyph.trim() : undefined;
+            return { id: letterId, label: glyph ? `${glyph} · ${letterId}` : letterId };
+          } catch {
+            return null;
+          }
+        }));
+        if (!active) return;
+        for (const item of results) if (item) loaded.push(item);
+      }
+      loaded.sort((a, b) => a.label.localeCompare(b.label, 'vi'));
+      setState({ loading: false, items: loaded });
+    })().catch((error: unknown) => {
+      if (active) setState({ loading: false, items: [], error });
+    });
+    return () => { active = false; };
+  }, [api, enabled]);
+
+  return state;
+}
+
 function ExerciseOptions({ api, type, onAdd }: { api: ContentApi; type: ExerciseType; onAdd(ref: ExerciseRef): void }) {
   const { t, lang } = useI18n();
+  const copy = unitLessonCopy[lang];
   const [values, setValues] = useState<Record<string, unknown>>({ dir: 'vi-en', blank: 0, region: 'central', tone: 'ngang', glyph: 'a' });
   const [id, setId] = useState<string>();
   const [pending, setPending] = useState(false);
+  const customTrace = useCustomTraceLetters(api, type === 'trace');
   const targets = targetKinds[type as keyof typeof targetKinds];
   const [target, setTarget] = useState<ContentKind | undefined>(targets?.[0]);
   const direct = directRefs[type as keyof typeof directRefs];
   const kind = target ?? direct?.[0];
-  const input = { type, ...values, ...(target ? { target: { kind: target, id } } : direct ? { [direct[1]]: id } : {}) };
+  const input = type === 'trace' && isTraceLetter(values.glyph)
+    ? { type: 'traceLetter', letter: values.glyph }
+    : { type, ...values, ...(target ? { target: { kind: target, id } } : direct ? { [direct[1]]: id } : {}) };
   const parsed = ExerciseRefSchema.safeParse(input);
   const region = values.region === 'south' ? 'south' : 'central';
 
@@ -85,7 +148,24 @@ function ExerciseOptions({ api, type, onAdd }: { api: ContentApi; type: Exercise
       <label>{t('fieldVi')}<input onChange={(event) => set('word', event.target.value.trim() || undefined)} /></label>
       {select('tone', t('fieldTone'), Object.entries(toneLabels).map(([value, name]) => [value, t(name)]))}
     </>}
-    {type === 'trace' && select('glyph', t('unitsGlyph'), TRACE_GLYPHS.map((glyph) => [glyph, glyph in toneLabels ? t(toneLabels[glyph as keyof typeof toneLabels]) : glyph]))}
+    {type === 'trace' && <>
+      <label>{t('unitsGlyph')}
+        <select value={String(values.glyph ?? '')} onChange={(event) => set('glyph', event.target.value || undefined)}>
+          <optgroup label={copy.traceBundledGroup}>
+            {TRACE_GLYPHS.map((glyph) => (
+              <option key={glyph} value={glyph}>
+                {glyph in toneLabels ? t(toneLabels[glyph as keyof typeof toneLabels]) : glyph}
+              </option>
+            ))}
+          </optgroup>
+          {customTrace.items.length > 0 && <optgroup label={copy.traceCustomGroup}>
+            {customTrace.items.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
+          </optgroup>}
+        </select>
+      </label>
+      {customTrace.loading && <p role="status" className="small muted">{copy.traceCustomLoading}</p>}
+      {customTrace.error !== undefined && <p role="alert" className="content-field-error">{copy.traceCustomError} ({unitLessonError(t, lang, customTrace.error)})</p>}
+    </>}
     {type === 'dialect' &&
       <label>{t('unitsRegion')}
         <select value={region} onChange={(event) => {
