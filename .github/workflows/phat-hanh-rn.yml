@@ -443,8 +443,25 @@ jobs:
           node apps/host-shell/scripts/rn-release-gate.mjs pr-body \
             --tu-dong \
             --receipt "$RECEIPT" > "$BODY_FILE"
-          PR_NUMBER=$(gh pr list --repo "$REPO" --base main --head "$BRANCH" --state open --json number --jq '.[0].number // empty')
-          if [ -z "$PR_NUMBER" ]; then
+          PRS_JSON=$(gh pr list --repo "$REPO" --state all --base main --head "$BRANCH" --json number,state)
+          PR_STATE=$(printf '%s' "$PRS_JSON" | node -e '
+            const prs = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
+            const open = prs.find((p) => p?.state === "OPEN");
+            if (open) process.stdout.write(`open:${open.number}`);
+            else if (prs.some((p) => p?.state === "CLOSED")) process.stdout.write("closed");
+            else process.stdout.write("none");
+          ')
+          PR_NUMBER=""
+          if [[ "$PR_STATE" == open:* ]]; then
+            PR_NUMBER="${PR_STATE#open:}"
+          elif [ "$PR_STATE" = "closed" ]; then
+            echo "::warning::PR biên nhận đã bị đóng, không tự mở lại."
+            {
+              echo ""
+              echo "- ⚠️ PR biên nhận đã bị đóng, không tự mở lại."
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          else
             gh pr create --repo "$REPO" --base main --head "$BRANCH" \
               --title "Phát hành RN Android $VERSION" \
               --body-file "$BODY_FILE"

@@ -68,6 +68,41 @@ const isCompleted = (r) => r?.status === 'completed';
 const isPassed = (r) => isCompleted(r) && r.conclusion === 'success';
 const candidateArtifactName = (version) => `${ARTIFACT_PREFIX}${version}`;
 const releaseTagName = (version) => `rn-v${version}`;
+const AUTO_RELEASE_MARKER = 'Chưa thử trên máy thật';
+const APP_SOURCE_ROOT_FILES = new Set(['pnpm-lock.yaml', 'pnpm-workspace.yaml', 'package.json']);
+const APP_SOURCE_PREFIXES = ['apps/mobile/', 'packages/'];
+
+function isAppSourcePath(filePath) {
+  if (typeof filePath !== 'string' || !filePath) return false;
+  return APP_SOURCE_ROOT_FILES.has(filePath) || APP_SOURCE_PREFIXES.some((prefix) => filePath.startsWith(prefix));
+}
+
+function assertCandidateMatchesSource({ gh, repo, candidate, sourceSha }) {
+  if (candidate.headSha === sourceSha) return;
+  const baseError = `Ứng viên ${candidate.artifactName} (commit ${candidate.headSha}) cũ hơn mã trên main (${sourceSha}); cần nâng apps/mobile/rn-version.json (không tự đăng APK cũ).`;
+  const compare = gh.apiJson(`repos/${repo}/compare/${candidate.headSha}...${sourceSha}`);
+  if (compare?.status !== 'identical' && compare?.status !== 'ahead') {
+    throw new Error(`${baseError} (compare status=${String(compare?.status ?? 'không xác định')})`);
+  }
+  if (!Array.isArray(compare.files) || compare.files.length >= 300) {
+    throw new Error(`${baseError} (không kiểm đủ danh sách tệp thay đổi)`);
+  }
+  for (const file of compare.files) {
+    if (typeof file?.filename !== 'string' || !file.filename) {
+      throw new Error(`${baseError} (thiếu tên tệp trong kết quả compare)`);
+    }
+    if (isAppSourcePath(file.filename) || isAppSourcePath(file.previous_filename)) {
+      throw new Error(`${baseError} (có thay đổi mã app: ${file.filename})`);
+    }
+  }
+}
+
+function hasReceiptBranch({ gh, repo = REPO, version }) {
+  const branch = `phat-hanh/rn-v${version}`;
+  const refs = gh.apiJson(`repos/${repo}/git/matching-refs/heads/${branch}`);
+  if (!Array.isArray(refs)) throw new Error(`Không đọc được danh sách nhánh cho ${branch}.`);
+  return refs.some((ref) => ref?.ref === `refs/heads/${branch}`);
+}
 
 export function assertExactSha(sha, label = 'source_sha') {
   if (typeof sha !== 'string' || !HEX40.test(sha)) {
@@ -225,7 +260,7 @@ export function getRemoteMainSha(gh, repo = REPO) {
   return assertExactSha(data?.object?.sha, 'origin/main SHA');
 }
 
-/** Kiểm đã có Release (kể cả draft) hoặc git tag `rn-v<version>` chưa. */
+/** Kiểm đã có Release hoặc git tag `rn-v<version>` chưa (job xet chỉ có `contents: read` nên GitHub có thể không liệt kê draft; chốt draft thật ở `phat-hanh-rn.yml`). */
 export function findExistingReleaseOrTag({ gh, repo = REPO, version }) {
   const tag = releaseTagName(version);
   const releases = gh.apiPaginatedArray(`repos/${repo}/releases?per_page=100`);
@@ -236,7 +271,12 @@ export function findExistingReleaseOrTag({ gh, repo = REPO, version }) {
   }
   const release = matches[0];
   if (release) {
-    return { kind: release.draft ? 'draft-release' : 'release', tag };
+    return {
+      kind: release.draft ? 'draft-release' : 'release',
+      tag,
+      body: typeof release.body === 'string' ? release.body : '',
+      target_commitish: typeof release.target_commitish === 'string' ? release.target_commitish : null
+    };
   }
 
   const refs = gh.apiJson(`repos/${repo}/git/matching-refs/tags/${encodeURIComponent(tag)}`);
@@ -257,8 +297,11 @@ export function findExistingReleaseOrTag({ gh, repo = REPO, version }) {
   return null;
 }
 
-/** Kiểm đã có artifact `rn-signed-candidate-<version>` chưa hết hạn từ lượt `mobile-rn-release.yml` thành công trên `main`. */
-export function findExistingCandidateArtifact({ gh, repo = REPO, version, nowMs = Date.now() }) {
+/** Kiểm đã có artifact `rn-signed-candidate-<version>` chưa hết hạn từ lượt `mobile-rn-release.yml` thành công trên `main` (tùy chọn lọc theo `headSha`). */
+export function findExistingCandidateArtifact({ gh, repo = REPO, version, headSha, nowMs = Date.now() }) {
+  if (headSha !== undefined && !HEX40.test(headSha ?? '')) {
+    throw new Error('headSha lọc ứng viên phải là SHA commit 40 ký tự hex thường.');
+  }
   const name = candidateArtifactName(version);
   const workflow = verifyWorkflowMeta(
     gh.apiJson(`repos/${repo}/actions/workflows/${RELEASE_WORKFLOW_FILE}`),
@@ -285,7 +328,8 @@ export function findExistingCandidateArtifact({ gh, repo = REPO, version, nowMs 
       run.event === 'workflow_dispatch' &&
       run.head_branch === 'main' &&
       isPassed(run) &&
-      HEX40.test(run.head_sha ?? '')
+      HEX40.test(run.head_sha ?? '') &&
+      (headSha === undefined || run.head_sha === headSha)
     ) {
       return {
         runId: String(run.id),
@@ -306,7 +350,8 @@ export function evaluatePlan({
   liveRaw,
   gh,
   repo = REPO,
-  nowMs = Date.now()
+  nowMs = Date.now(),
+  appConfigured = false
 }) {
   assertExactSha(sourceSha, 'source_sha');
   if (eventName !== 'workflow_run' && eventName !== 'workflow_dispatch') {
@@ -333,14 +378,19 @@ export function evaluatePlan({
       throw new Error(`Release ${existingRelease.tag} đang ở trạng thái draft; dừng để xử lý thủ công, không tự xóa.`);
     }
 
-    const existingCandidate = findExistingCandidateArtifact({ gh, repo, version: declared.version, nowMs });
-
     if (existingRelease.kind === 'tag') {
-      if (!existingCandidate) {
-        throw new Error(`Đã tồn tại tag ${existingRelease.tag} nhưng chưa có Release và không còn artifact ứng viên còn hạn; dừng để kiểm tra, không tự xóa.`);
+      if (!existingRelease.targetSha) {
+        throw new Error(`Đã tồn tại tag ${existingRelease.tag} nhưng không xác định được commit đích; dừng để kiểm tra, không tự xóa.`);
       }
-      if (!existingRelease.targetSha || existingRelease.targetSha !== existingCandidate.headSha) {
-        throw new Error(`Tag ${existingRelease.tag} lệch commit (${existingRelease.targetSha ?? 'không xác định'} != ${existingCandidate.headSha}); dừng để kiểm tra, không tự xóa.`);
+      const existingCandidate = findExistingCandidateArtifact({
+        gh,
+        repo,
+        version: declared.version,
+        headSha: existingRelease.targetSha,
+        nowMs
+      });
+      if (!existingCandidate) {
+        throw new Error(`Đã tồn tại tag ${existingRelease.tag} (commit ${existingRelease.targetSha}) nhưng chưa có Release và không còn artifact ứng viên còn hạn khớp commit (lệch commit hoặc hết hạn); dừng để kiểm tra, không tự xóa.`);
       }
       return {
         action: 'skip',
@@ -352,6 +402,45 @@ export function evaluatePlan({
       };
     }
 
+    // Không đụng vào biên nhận của Release do đường bấm tay tạo.
+    if (!existingRelease.body.includes(AUTO_RELEASE_MARKER)) {
+      return {
+        action: 'skip',
+        version: declared.version,
+        build: declared.build,
+        sourceSha,
+        reason: `Release ${existingRelease.tag} không có ghi chú '${AUTO_RELEASE_MARKER}' (đường bấm tay); bỏ qua, không đụng vào biên nhận.`
+      };
+    }
+
+    // Tránh chạy lại mỗi lần CI xanh khi nhánh biên nhận đã tồn tại và chưa cấu hình GitHub App.
+    if (!appConfigured && hasReceiptBranch({ gh, repo, version: declared.version })) {
+      return {
+        action: 'skip',
+        version: declared.version,
+        build: declared.build,
+        sourceSha,
+        reason: `Release tự động ${existingRelease.tag} và nhánh phat-hanh/rn-v${declared.version} đã tồn tại, GitHub App chưa cấu hình; bỏ qua.`
+      };
+    }
+
+    if (!HEX40.test(existingRelease.target_commitish ?? '')) {
+      return {
+        action: 'skip',
+        version: declared.version,
+        build: declared.build,
+        sourceSha,
+        reason: `Release tự động ${existingRelease.tag} có target_commitish không phải SHA 40 hex; bỏ qua.`
+      };
+    }
+
+    const existingCandidate = findExistingCandidateArtifact({
+      gh,
+      repo,
+      version: declared.version,
+      headSha: existingRelease.target_commitish,
+      nowMs
+    });
     if (existingCandidate) {
       return {
         action: 'skip',
@@ -368,12 +457,13 @@ export function evaluatePlan({
       version: declared.version,
       build: declared.build,
       sourceSha,
-      reason: `Đã tồn tại ${existingRelease.kind} ${existingRelease.tag} nhưng không còn artifact ứng viên còn hạn để tự hoàn tất biên nhận.`
+      reason: `Đã tồn tại ${existingRelease.kind} ${existingRelease.tag} nhưng không còn artifact ứng viên còn hạn khớp commit ${existingRelease.target_commitish} để tự hoàn tất biên nhận.`
     };
   }
 
   const existingCandidate = findExistingCandidateArtifact({ gh, repo, version: declared.version, nowMs });
   if (existingCandidate) {
+    assertCandidateMatchesSource({ gh, repo, candidate: existingCandidate, sourceSha });
     return {
       action: 'skip',
       version: declared.version,
@@ -750,6 +840,20 @@ export function formatCandidateSummary({ repo = REPO, candidateRunId, version, b
   ].join('\n') + '\n';
 }
 
+/** Định dạng tóm tắt job cho lệnh `xet`. */
+export function formatPlanSummary(plan) {
+  if (plan.action === 'cho_lai') {
+    return `### Hoãn dựng RN \`${plan.version}\` (main đã chuyển SHA)\n\n- ${plan.reason}\n`;
+  }
+  if (plan.action === 'skip') {
+    if (plan.candidateRunId) {
+      return `### Dùng lại ứng viên, chuyển sang phát hành RN \`${plan.version}\`\n\n- ${plan.reason}\n`;
+    }
+    return `### Bỏ qua chuẩn bị phát hành RN \`${plan.version}\`\n\n- ${plan.reason}\n`;
+  }
+  return '';
+}
+
 function appendOutputs(outputPath, entries) {
   if (!outputPath) return;
   const lines = Object.entries(entries).map(([k, v]) => `${k}=${String(v)}`);
@@ -798,16 +902,17 @@ if (import.meta.main) {
       declaredRaw,
       liveRaw,
       gh,
-      repo: a.repo
+      repo: a.repo,
+      appConfigured: process.env.APP_CONFIGURED === 'true'
     });
     if (a.out) writeFileSync(a.out, JSON.stringify(plan, null, 2) + '\n');
     console.log(plan.reason);
 
     if (plan.action === 'cho_lai') {
       console.log(`::warning::${plan.reason}`);
-      appendSummary(a['github-summary'], `### Hoãn dựng RN \`${plan.version}\` (main đã chuyển SHA)\n\n- ${plan.reason}\n`);
+      appendSummary(a['github-summary'], formatPlanSummary(plan));
     } else if (plan.action === 'skip') {
-      appendSummary(a['github-summary'], `### Bỏ qua chuẩn bị phát hành RN \`${plan.version}\`\n\n- ${plan.reason}\n`);
+      appendSummary(a['github-summary'], formatPlanSummary(plan));
     }
 
     appendOutputs(a['github-output'], {

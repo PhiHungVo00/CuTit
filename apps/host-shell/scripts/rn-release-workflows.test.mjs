@@ -135,7 +135,16 @@ test('phat-hanh-rn.yml: cấu trúc an toàn, hỗ trợ đường tay và workf
   assert.match(phatBlock, /permission-contents:\s*write/);
   assert.match(phatBlock, /permission-pull-requests:\s*write/);
   assert.match(phatBlock, /GH_TOKEN:\s*\$\{\{\s*steps\.app-token\.outputs\.token\s*\}\}/);
+  assert.match(phatBlock, /gh pr list --repo "\$REPO" --state all --base main --head "\$BRANCH" --json number,state/);
+  assert.match(phatBlock, /state === "OPEN"/);
+  assert.match(phatBlock, /state === "CLOSED"/);
+  assert.match(phatBlock, /::warning::PR biên nhận đã bị đóng, không tự mở lại\./);
+  assert.match(phatBlock, /exit 0/);
   assert.match(phatBlock, /gh pr merge "\$PR_NUMBER" --repo "\$REPO" --auto --merge/);
+  const closedWarnIdx = phatBlock.indexOf('PR biên nhận đã bị đóng, không tự mở lại');
+  const prCreateIdx = phatBlock.indexOf('gh pr create --repo');
+  const prMergeIdx = phatBlock.indexOf('gh pr merge "$PR_NUMBER"');
+  assert.ok(closedWarnIdx > 0 && prCreateIdx > closedWarnIdx && prMergeIdx > prCreateIdx);
   assert.match(phatBlock, /inputs\.tu_dong == true &&\s+steps\.branch\.outputs\.needs_pr == 'true' &&\s+vars\.RN_BIEN_NHAN_CLIENT_ID != ''/);
 
   // Cấm tự gộp qua API auto_merge, cấm PAT, cấm khóa ký, cấm force push, cấm ghi đè legacy receipt

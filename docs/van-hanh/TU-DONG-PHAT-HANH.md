@@ -30,6 +30,8 @@ Chỉ đổi tài liệu, test hoặc Gateway thì không phát hành. Số phi�
 
 Tắt khẩn cấp: chạy lại lệnh ở bước 4 với `false`.
 
+`PHAT_HANH_BAT` còn cho phép tự đăng APK React Native chưa thử máy thật (xem [PHAT-HANH-RN.md mục 6](PHAT-HANH-RN.md)).
+
 ## Máy ảo Gateway (một lần)
 
 - Chép `tools/van-hanh/dong-bo-phien-ban.mjs` vào `/opt/becutit/van-hanh/`, hai tệp `becutit-phien-ban.*` vào `/etc/systemd/system/`.

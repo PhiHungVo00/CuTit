@@ -36,3 +36,11 @@ Theo README/action.yml của `actions/create-github-app-token` v3 (3.1.0+ đến
 - Codex không sandbox bị chế độ tự động chặn; agy (chỉ sửa tệp) viết mã.
 - Chưa kiểm: lượt chạy thật trên GitHub (`workflow_call`, secret environment qua `secrets: inherit`, GitHub App); chưa chạy actionlint; **chưa phát hành thật** bản nào.
 - Chưa có GitHub App: Release tự đăng, nhưng trang tải/thông báo cập nhật chỉ đổi khi PR biên nhận được gộp.
+
+## Sửa sau rà code (2027-01-03)
+
+- `apps/host-shell/scripts/chuan-bi-phat-hanh-rn.mjs` & `chuan-bi-phat-hanh-rn.test.mjs`: chặn dùng lại ứng viên cũ hơn `main` nếu `compare` đổi mã app/`files >= 300`/status lệch (không gọi `compare` khi trùng SHA); không đụng Release tay (thiếu `Chưa thử trên máy thật`); lọc ứng viên theo `headSha` cho cả Release tự động (`target_commitish` 40 hex) và tag (`targetSha`); bỏ qua khi đã có Release tự động + nhánh `phat-hanh/rn-v<version>` mà chưa cấu hình App (`appConfigured` qua env `APP_CONFIGURED`); sửa tiêu đề tóm tắt `xet` khi dùng lại ứng viên (`formatPlanSummary`); ghi rõ giới hạn `contents: read` với Release draft.
+- `.github/workflows/chuan-bi-phat-hanh-rn.yml`: truyền `APP_CONFIGURED: ${{ vars.RN_BIEN_NHAN_CLIENT_ID != '' }}` cho bước `xet`.
+- `.github/workflows/phat-hanh-rn.yml` & `apps/host-shell/scripts/rn-release-workflows.test.mjs`: kiểm `gh pr list --state all` trước khi mở PR bằng App — nếu có PR `CLOSED` và không có `OPEN` thì cảnh báo, ghi summary và `exit 0` (không mở lại, không bật tự gộp).
+- `docs/van-hanh/TU-DONG-PHAT-HANH.md` & `docs/van-hanh/PHAT-HANH-RN.md`: bổ sung ghi chú `PHAT_HANH_BAT`, chặn bản bằng cách đóng PR biên nhận, và yêu cầu nâng phiên bản khi ứng viên cũ hơn `main`.
+- Chưa kiểm: phiên chỉ đọc/sửa tệp nên **chưa chạy** `node --test` hay actionlint.

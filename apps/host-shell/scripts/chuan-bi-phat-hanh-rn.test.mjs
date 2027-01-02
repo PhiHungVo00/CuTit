@@ -10,6 +10,7 @@ import {
   findExistingCandidateArtifact,
   findExistingReleaseOrTag,
   formatCandidateSummary,
+  formatPlanSummary,
   parseDeclaredVersion,
   parseLiveReceipt,
   runPrepareCandidate
@@ -118,6 +119,22 @@ function makeFakeGh(state) {
         const obj = state.tagObjects?.[tagObjMatch[1]];
         if (!obj) throw new Error(`missing tag object ${tagObjMatch[1]}`);
         return obj;
+      }
+
+      const branchMatch = /^repos\/[^/]+\/[^/]+\/git\/matching-refs\/heads\/(.+)$/.exec(apiPath);
+      if (branchMatch) {
+        const prefix = branchMatch[1];
+        return (state.branches ?? [])
+          .filter((b) => b.startsWith(prefix))
+          .map((b) => ({ ref: `refs/heads/${b}` }));
+      }
+
+      const compareMatch = /^repos\/[^/]+\/[^/]+\/compare\/([0-9a-f]{40})\.\.\.([0-9a-f]{40})$/.exec(apiPath);
+      if (compareMatch) {
+        if (state.compareCalls) state.compareCalls.push(`${compareMatch[1]}...${compareMatch[2]}`);
+        const key = `${compareMatch[1]}...${compareMatch[2]}`;
+        if (state.compares?.[key] !== undefined) return state.compares[key];
+        throw new Error(`unexpected compare: ${key}`);
       }
 
       throw new Error(`unexpected apiJson: ${apiPath}`);
@@ -286,14 +303,18 @@ test('evaluatePlan: xét theo trạng thái — kiểm đầy đủ điều ki�
   assert.equal(tagMatchPlan.action, 'skip');
   assert.equal(tagMatchPlan.candidateRunId, '500');
 
-  // Đã có Release (không draft) mà rn-release.json trên main chưa cập nhật và còn ứng viên -> xuất candidateRunId để phat-hanh-rn hoàn tất biên nhận.
+  // Đã có Release (tự động, không draft) mà rn-release.json trên main chưa cập nhật và còn ứng viên khớp target_commitish -> xuất candidateRunId để hoàn tất biên nhận.
+  const autoRelease = { tag_name: 'rn-v1.2.0', draft: false, body: '> **Chưa thử trên máy thật.**', target_commitish: SHA_1 };
+  const relMeta = findExistingReleaseOrTag({ gh: makeFakeGh({ releases: [autoRelease] }), version: '1.2.0' });
+  assert.equal(relMeta.body, autoRelease.body);
+  assert.equal(relMeta.target_commitish, SHA_1);
   const relWithoutReceiptPlan = evaluatePlan({
     eventName: 'workflow_run',
     sourceSha: SHA_1,
     declaredRaw: { version: '1.2.0' },
     liveRaw: baseLive,
     gh: makeFakeGh({
-      releases: [{ tag_name: 'rn-v1.2.0', draft: false }],
+      releases: [autoRelease],
       runs: [okRelRun],
       artifacts: [{ id: 9, name: 'rn-signed-candidate-1.2.0', expired: false, workflow_run: { id: 500 } }]
     }),
@@ -302,17 +323,222 @@ test('evaluatePlan: xét theo trạng thái — kiểm đầy đủ điều ki�
   assert.equal(relWithoutReceiptPlan.action, 'skip');
   assert.equal(relWithoutReceiptPlan.candidateRunId, '500');
 
-  // Đã có Release (không draft) nhưng KHÔNG còn ứng viên -> skip không xuất candidateRunId.
+  // Release đường bấm tay (thiếu ghi chú 'Chưa thử trên máy thật') -> skip không xuất candidateRunId.
+  const manualRelPlan = evaluatePlan({
+    eventName: 'workflow_run',
+    sourceSha: SHA_1,
+    declaredRaw: { version: '1.2.0' },
+    liveRaw: baseLive,
+    gh: makeFakeGh({
+      releases: [{ tag_name: 'rn-v1.2.0', draft: false, body: 'Bản xác nhận cài đè máy thật.', target_commitish: SHA_1 }],
+      runs: [okRelRun],
+      artifacts: [{ id: 9, name: 'rn-signed-candidate-1.2.0', expired: false, workflow_run: { id: 500 } }]
+    }),
+    nowMs: NOW_MS
+  });
+  assert.equal(manualRelPlan.action, 'skip');
+  assert.equal(manualRelPlan.candidateRunId, undefined);
+
+  // Release tự động nhưng ứng viên chỉ có ở SHA khác target_commitish (hoặc target_commitish không phải SHA 40 hex) -> skip không xuất candidateRunId.
+  const otherRelRun = makeRun({ id: 501, file: RELEASE_WORKFLOW_FILE, event: 'workflow_dispatch', sha: SHA_2 });
+  const relMismatchPlan = evaluatePlan({
+    eventName: 'workflow_run',
+    sourceSha: SHA_1,
+    declaredRaw: { version: '1.2.0' },
+    liveRaw: baseLive,
+    gh: makeFakeGh({
+      releases: [{ ...autoRelease, target_commitish: SHA_1 }],
+      runs: [otherRelRun],
+      artifacts: [{ id: 10, name: 'rn-signed-candidate-1.2.0', expired: false, workflow_run: { id: 501 } }]
+    }),
+    nowMs: NOW_MS
+  });
+  assert.equal(relMismatchPlan.action, 'skip');
+  assert.equal(relMismatchPlan.candidateRunId, undefined);
+
+  const relBadTargetPlan = evaluatePlan({
+    eventName: 'workflow_run',
+    sourceSha: SHA_1,
+    declaredRaw: { version: '1.2.0' },
+    liveRaw: baseLive,
+    gh: makeFakeGh({
+      releases: [{ ...autoRelease, target_commitish: 'main' }],
+      runs: [okRelRun],
+      artifacts: [{ id: 9, name: 'rn-signed-candidate-1.2.0', expired: false, workflow_run: { id: 500 } }]
+    }),
+    nowMs: NOW_MS
+  });
+  assert.equal(relBadTargetPlan.action, 'skip');
+  assert.equal(relBadTargetPlan.candidateRunId, undefined);
+
+  // Release tự động + có nhiều ứng viên còn hạn -> chọn đúng ứng viên khớp target_commitish (không lấy cái mới nhất).
+  const relPickMatchingPlan = evaluatePlan({
+    eventName: 'workflow_run',
+    sourceSha: SHA_2,
+    declaredRaw: { version: '1.2.0' },
+    liveRaw: baseLive,
+    gh: makeFakeGh({
+      releases: [autoRelease],
+      runs: [okRelRun, otherRelRun],
+      artifacts: [
+        { id: 9, name: 'rn-signed-candidate-1.2.0', expired: false, workflow_run: { id: 500 } },
+        { id: 10, name: 'rn-signed-candidate-1.2.0', expired: false, workflow_run: { id: 501 } }
+      ]
+    }),
+    nowMs: NOW_MS
+  });
+  assert.equal(relPickMatchingPlan.action, 'skip');
+  assert.equal(relPickMatchingPlan.candidateRunId, '500');
+
+  // Tag khớp ứng viên cũ hơn trong nhiều ứng viên còn hạn -> chọn đúng ứng viên theo headSha.
+  const tagPickMatchingPlan = evaluatePlan({
+    eventName: 'workflow_run',
+    sourceSha: SHA_2,
+    declaredRaw: { version: '1.2.0' },
+    liveRaw: baseLive,
+    gh: makeFakeGh({
+      tags: [{ name: 'rn-v1.2.0', object: { type: 'commit', sha: SHA_1 } }],
+      runs: [okRelRun, otherRelRun],
+      artifacts: [
+        { id: 9, name: 'rn-signed-candidate-1.2.0', expired: false, workflow_run: { id: 500 } },
+        { id: 10, name: 'rn-signed-candidate-1.2.0', expired: false, workflow_run: { id: 501 } }
+      ]
+    }),
+    nowMs: NOW_MS
+  });
+  assert.equal(tagPickMatchingPlan.action, 'skip');
+  assert.equal(tagPickMatchingPlan.candidateRunId, '500');
+
+  // Release tự động + nhánh phat-hanh/rn-v1.2.0 đã tồn tại: chưa cấu hình App -> skip không candidateRunId; đã cấu hình App (hoặc chỉ trùng tiền tố nhánh) -> vẫn trả candidateRunId.
+  const branchNoAppPlan = evaluatePlan({
+    eventName: 'workflow_run',
+    sourceSha: SHA_1,
+    declaredRaw: { version: '1.2.0' },
+    liveRaw: baseLive,
+    appConfigured: false,
+    gh: makeFakeGh({
+      releases: [autoRelease],
+      branches: ['phat-hanh/rn-v1.2.0'],
+      runs: [okRelRun],
+      artifacts: [{ id: 9, name: 'rn-signed-candidate-1.2.0', expired: false, workflow_run: { id: 500 } }]
+    }),
+    nowMs: NOW_MS
+  });
+  assert.equal(branchNoAppPlan.action, 'skip');
+  assert.equal(branchNoAppPlan.candidateRunId, undefined);
+
+  const branchWithAppPlan = evaluatePlan({
+    eventName: 'workflow_run',
+    sourceSha: SHA_1,
+    declaredRaw: { version: '1.2.0' },
+    liveRaw: baseLive,
+    appConfigured: true,
+    gh: makeFakeGh({
+      releases: [autoRelease],
+      branches: ['phat-hanh/rn-v1.2.0'],
+      runs: [okRelRun],
+      artifacts: [{ id: 9, name: 'rn-signed-candidate-1.2.0', expired: false, workflow_run: { id: 500 } }]
+    }),
+    nowMs: NOW_MS
+  });
+  assert.equal(branchWithAppPlan.action, 'skip');
+  assert.equal(branchWithAppPlan.candidateRunId, '500');
+
+  const prefixBranchPlan = evaluatePlan({
+    eventName: 'workflow_run',
+    sourceSha: SHA_1,
+    declaredRaw: { version: '1.2.0' },
+    liveRaw: baseLive,
+    appConfigured: false,
+    gh: makeFakeGh({
+      releases: [autoRelease],
+      branches: ['phat-hanh/rn-v1.2.0-backup'],
+      runs: [okRelRun],
+      artifacts: [{ id: 9, name: 'rn-signed-candidate-1.2.0', expired: false, workflow_run: { id: 500 } }]
+    }),
+    nowMs: NOW_MS
+  });
+  assert.equal(prefixBranchPlan.action, 'skip');
+  assert.equal(prefixBranchPlan.candidateRunId, '500');
+
+  // Đã có Release (tự động, không draft) nhưng KHÔNG còn ứng viên -> skip không xuất candidateRunId.
   const relNoCandPlan = evaluatePlan({
     eventName: 'workflow_run',
     sourceSha: SHA_1,
     declaredRaw: { version: '1.2.0' },
     liveRaw: baseLive,
-    gh: makeFakeGh({ releases: [{ tag_name: 'rn-v1.2.0', draft: false }] }),
+    gh: makeFakeGh({ releases: [autoRelease] }),
     nowMs: NOW_MS
   });
   assert.equal(relNoCandPlan.action, 'skip');
   assert.equal(relNoCandPlan.candidateRunId, undefined);
+
+  // Chưa có Release/tag, dùng lại ứng viên khác SHA: compare đạt (chỉ đổi docs/file ngoài app) thì dùng lại; đổi mã app, status lệch hoặc >= 300 file thì báo đỏ.
+  const compareCalls = [];
+  const reuseDocsPlan = evaluatePlan({
+    eventName: 'workflow_run',
+    sourceSha: SHA_2,
+    declaredRaw: { version: '1.2.0' },
+    liveRaw: baseLive,
+    gh: makeFakeGh({
+      compareCalls,
+      compares: {
+        [`${SHA_1}...${SHA_2}`]: {
+          status: 'ahead',
+          files: [
+            { filename: 'docs/a.md', previous_filename: 'README.md' },
+            { filename: 'apps/host-shell/package.json' }
+          ]
+        }
+      },
+      runs: [okRelRun],
+      artifacts: [{ id: 9, name: 'rn-signed-candidate-1.2.0', expired: false, workflow_run: { id: 500 } }]
+    }),
+    nowMs: NOW_MS
+  });
+  assert.equal(reuseDocsPlan.action, 'skip');
+  assert.equal(reuseDocsPlan.candidateRunId, '500');
+  assert.deepEqual(compareCalls, [`${SHA_1}...${SHA_2}`]);
+
+  const sameShaCompareCalls = [];
+  evaluatePlan({
+    eventName: 'workflow_run',
+    sourceSha: SHA_1,
+    declaredRaw: { version: '1.2.0' },
+    liveRaw: baseLive,
+    gh: makeFakeGh({
+      compareCalls: sameShaCompareCalls,
+      runs: [okRelRun],
+      artifacts: [{ id: 9, name: 'rn-signed-candidate-1.2.0', expired: false, workflow_run: { id: 500 } }]
+    }),
+    nowMs: NOW_MS
+  });
+  assert.equal(sameShaCompareCalls.length, 0);
+
+  for (const badCompare of [
+    { status: 'behind', files: [] },
+    { status: 'diverged', files: [] },
+    { status: 'ahead' },
+    { status: 'ahead', files: Array.from({ length: 300 }, (_, i) => ({ filename: `docs/${i}.md` })) },
+    { status: 'ahead', files: [{ filename: 'apps/mobile/App.tsx' }] },
+    { status: 'ahead', files: [{ filename: 'docs/moved.md', previous_filename: 'packages/shared/index.ts' }] },
+    { status: 'ahead', files: [{ filename: 'pnpm-lock.yaml' }] },
+    { status: 'ahead', files: [{ filename: 'pnpm-workspace.yaml' }] },
+    { status: 'ahead', files: [{ filename: 'package.json' }] }
+  ]) {
+    assert.throws(() => evaluatePlan({
+      eventName: 'workflow_run',
+      sourceSha: SHA_2,
+      declaredRaw: { version: '1.2.0' },
+      liveRaw: baseLive,
+      gh: makeFakeGh({
+        compares: { [`${SHA_1}...${SHA_2}`]: badCompare },
+        runs: [okRelRun],
+        artifacts: [{ id: 9, name: 'rn-signed-candidate-1.2.0', expired: false, workflow_run: { id: 500 } }]
+      }),
+      nowMs: NOW_MS
+    }), /rn-version\.json/);
+  }
 
   // Ứng viên khác phiên bản khai báo không được dùng lại.
   const wrongVerPlan = evaluatePlan({
@@ -487,6 +713,18 @@ test('createGhClient: gọi gh không qua shell và phân trang đúng', () => {
   assert.deepEqual(calls[1].args, ['workflow', 'run', 'mobile-rn-migration.yml', '--repo', REPO, '--ref', 'main', '-f', `source_commit=${SHA_1}`]);
 });
 
+test('formatPlanSummary: skip có candidateRunId phải báo dùng lại ứng viên', () => {
+  const reuseMd = formatPlanSummary({ action: 'skip', version: '1.2.0', candidateRunId: '500', reason: 'Dùng lại.' });
+  assert.match(reuseMd, /Dùng lại ứng viên, chuyển sang phát hành/);
+  assert.doesNotMatch(reuseMd, /Bỏ qua/);
+
+  const skipMd = formatPlanSummary({ action: 'skip', version: '1.2.0', reason: 'Không cần dựng.' });
+  assert.match(skipMd, /Bỏ qua chuẩn bị phát hành/);
+
+  const holdMd = formatPlanSummary({ action: 'cho_lai', version: '1.2.0', reason: 'main đã đổi.' });
+  assert.match(holdMd, /Hoãn dựng RN/);
+});
+
 test('formatCandidateSummary và workflow tĩnh tuân thủ quyền tối thiểu, SHA 40 ký tự, công tắc PHAT_HANH_BAT và gọi lồng an toàn', () => {
   const md = formatCandidateSummary({
     repo: REPO,
@@ -539,6 +777,7 @@ test('formatCandidateSummary và workflow tĩnh tuân thủ quyền tối thiể
   assert.doesNotMatch(wf, /da_thu_cai_de_may_that:/);
   assert.match(wf, /cancel-in-progress:\s*false/);
   assert.match(wf, /actions:\s*write/);
+  assert.match(wf, /APP_CONFIGURED:\s*\$\{\{\s*vars\.RN_BIEN_NHAN_CLIENT_ID != ''\s*\}\}/);
 
   // Job tu-dang chỉ chạy khi bật PHAT_HANH_BAT == 'true', dùng !cancelled(), truyền tu_dong: true, đủ quyền và secrets: inherit.
   const tuDangIdx = wf.indexOf('\n  tu-dang:\n');

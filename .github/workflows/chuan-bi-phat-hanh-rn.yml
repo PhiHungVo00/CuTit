@@ -63,6 +63,7 @@ jobs:
           SOURCE_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
           REPO: ${{ github.repository }}
           GH_TOKEN: ${{ github.token }}
+          APP_CONFIGURED: ${{ vars.RN_BIEN_NHAN_CLIENT_ID != '' }}
         run: |
           set -euo pipefail
           node apps/host-shell/scripts/chuan-bi-phat-hanh-rn.mjs xet \
