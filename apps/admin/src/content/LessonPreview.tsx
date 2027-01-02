@@ -1,5 +1,7 @@
 import { useEffect, useId, useState } from 'react';
 import { Button } from '@vietlearning/ui';
+import '@vietlearning/ui/cu-base.css';
+import '@vietlearning/ui/cu-learn.css';
 import { BUNDLED, getContentSource, setContentSource, type ContentBundle } from '@vietlearning/content';
 import { buildItem, ExerciseView, registerPreviewAudio, registerPreviewMedia, stopPlayback, type ExerciseItem } from '@vietlearning/exercises';
 import { learnerStore } from '@vietlearning/state';
@@ -148,7 +150,7 @@ export function LessonPreview({ api, lesson, unit, onClose }: {
         <p className="small muted" id={`${titleId}-progress`}>{t('previewStep', { i: index + 1, n: items.length })}</p>
         <progress aria-labelledby={`${titleId}-progress`} value={index + 1} max={items.length} />
       </div>
-      {item ? <div className="content-preview"><ExerciseView key={`${index}:${dialect}`} item={item} seed={index + 1} onDone={next} onSkip={next} /></div> :
+      {item ? <div className="content-preview cu"><ExerciseView key={`${index}:${dialect}`} item={item} seed={index + 1} onDone={next} onSkip={next} /></div> :
         <p role="alert" className="error">{t('previewUnavailable')}</p>}
       <div className="row between content-actions content-preview-actions">
         <Button type="button" variant="secondary" disabled={index === 0} onClick={() => setIndex(index - 1)}>{t('previewPrevious')}</Button>

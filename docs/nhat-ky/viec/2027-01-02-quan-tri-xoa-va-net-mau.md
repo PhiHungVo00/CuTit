@@ -34,3 +34,44 @@ Còn thiếu:
 - Form bài tô chưa chọn được nét mới; test phải gắn qua API.
 - App React Native chưa vẽ nét mới.
 - Chưa thử riêng trên chương Dấu thanh và các chương Vần.
+
+## Hoàn thiện phần quản trị (phiên agy CLI, Gemini Helium High), 02/01/2027
+
+Phiên chỉ đọc và sửa tệp (không chạy lệnh; người giao việc sẽ tự chạy build/test/e2e).
+
+### Đã sửa
+
+1. **Nút “Xóa hẳn bài” và “Bỏ bài mới”:**
+   - Thêm `deletionStatus` và `deleteLesson` (`DELETE /admin/v1/content/items/:unitId/lessons/:lessonId` kèm `baseHash`) vào `packages/api-client/src/admin.ts` và `apps/admin/src/content/api.ts` (tùy chọn trên kiểu `ContentApi` để giữ tương thích các mock test cũ).
+   - Cập nhật `apps/admin/src/content/ItemEditor.tsx`: tính trạng thái `changed` bằng so sánh chuẩn hóa (`sameDoc`) thay vì cờ thủ công, thêm `ItemEditorContext` (`current`, `applyServerChange`) để khi xóa hẳn bài đã lưu thì cập nhật `saved` (`rev`/`hash` mới) mà vẫn giữ nguyên mọi thay đổi chưa lưu khác trong chương.
+   - Cập nhật `apps/admin/src/content/UnitLessonPage.tsx` và `apps/admin/src/content/unitLessonCopy.ts`: thêm nút “Xóa hẳn bài” (`Delete lesson`) có hộp xác nhận `CaseDialog` chỉ hiện cho `reviewer`/`owner` với bài đã lưu; bài mới chưa lưu có nút “Bỏ bài mới” (`Remove draft lesson`) bỏ tại chỗ không gọi API; lỗi `409 bad_state` hiện thông báo dễ hiểu (bài đã phát hành/bài gốc => chỉ ngừng dùng). Đủ chuỗi `vi` và `en`.
+
+2. **Chọn nét mẫu mới trong form bài tập:**
+   - Cập nhật `apps/admin/src/content/ExerciseForm.tsx`: khi chọn dạng `trace`, nạp các mục `letter` có `traceGuide` hợp lệ (bỏ qua mục ngừng dùng) với giới hạn đồng thời 6 yêu cầu; ô chọn “Chữ hoặc dấu cần tô” chia hai nhóm (`Nét mẫu có sẵn` và `Nét mẫu mới (Chữ cái)`), lưu `exercise.glyph = mã mục` (vd. `l30`). Cập nhật `linkedContent` trả `{ kind: 'letter', id: ref.glyph }` cho `trace` theo mã chữ cái để danh sách bài tập hiện đúng mặt chữ kèm mã nhỏ.
+
+3. **Sửa lỗi xem trước tô chữ hiện mảng đen và đồng bộ kiểu các dạng bài khác:**
+   - Nguyên nhân gốc: `LessonPreview.tsx` không gắn lớp `.cu` và `apps/admin` chưa nạp `@vietlearning/ui/cu-base.css` + `@vietlearning/ui/cu-learn.css` (nên không có biến màu `--card`, `--line`, `--book-rim`, `--green`, `--btn`, `--btnt`, `--display`, `--r-panel` và `fill: none; stroke-linecap: round; stroke-linejoin: round;` từ `.cu svg`), đồng thời `apps/admin/src/styles.css` thiếu `@source` tới `packages/exercises/src` và `packages/ui/src` nên các lớp Tailwind trong `StoryExercise`, `SpeakExercise`, `ChoiceExercise`, `TeachCard`, `ContourChart` không được sinh; các lớp `.teach-*` / `.assemble*` nằm ở `apps/mfe-path/src/screens/lesson.css` (không import chéo MFE được theo `.dependency-cruiser.cjs`).
+   - Đã sửa `apps/admin/src/content/LessonPreview.tsx` (import `cu-base.css` + `cu-learn.css` theo chunk lười, thêm lớp `cu` vào `.content-preview.cu`) và `apps/admin/src/styles.css` (thêm `@source '../../../packages/exercises/src';`, `@source '../../../packages/ui/src';`, ghi đè `min-height: 0; max-width: none; margin: 0;` cho `.content-preview.cu`, giữ `.thumb-bar` tĩnh và bổ sung các quy tắc `.teach-*` / `.assemble*` gói trong `.content-preview.cu`, không ảnh hưởng phần còn lại của trang quản trị).
+
+4. **Test đơn vị và e2e:**
+   - Mở rộng `apps/admin/src/content/UnitLessonPage.test.tsx`: phân quyền nút xóa theo vai trò, xác nhận/hủy xóa bài chưa phát hành + giữ thay đổi chưa lưu khác + gửi hash mới khi lưu tiếp, lỗi `409 bad_state` (`vi`/`en`), bỏ bài mới chưa lưu tại chỗ, và chọn nét `traceGuide` mới trong `ExerciseForm`.
+   - Mở rộng `apps/admin/src/content/LessonPreview.test.tsx`: kiểm `.content-preview.cu` và tô nét mẫu mới từ mã chữ cái.
+   - Mở rộng `apps/admin/e2e/admin.spec.ts`: chọn nét mới trực tiếp qua form (bỏ đoạn gắn qua API); thêm đủ 15 dạng bài và xem trước trên bài 2 `u0al2` (“ă và â”, giữ nguyên bài “a và o”), `u0bl1` (“Ngang, huyền, sắc”) và `u0dl1` (“an, ăn, ân”); kiểm CSS `fill: none` và `stroke !== 'none'` trên `.trace-ghost`; kiểm lỗi `409` khi xóa `u0al2`; kiểm “Bỏ bài mới” tại chỗ; tạo bài mới gắn nét mới từ form, lưu, tải lại xem trước rồi xóa bằng nút “Xóa hẳn bài”; chụp ảnh bằng `shot()` (`663-02`, `663-04`, `663-06`, `663-07`, `663-08`, `663-09`).
+
+5. **Kiểm tra nút “Tạo âm thanh” (`POST /admin/v1/content/audio/synthesize`):**
+   - Theo `apps/gateway/src/config.ts`, `apps/gateway/src/providers/tts.ts` và `apps/gateway/src/routes/admin/contentAudio.ts`, biến `CONTENT_TTS_PROVIDER` hỗ trợ `'none' | 'gemini' | 'same' | 'local'` (mặc định: `'gemini'` nếu có `GEMINI_API_KEY`, ngược lại `'none'` → trả `503 tts_disabled`).
+   - Gateway **không** có provider TTS giả/mock trong dev. Để thử nút “Tạo âm thanh” cần bật `CONTENT_TTS_PROVIDER=local` kèm chạy tiến trình Python ngoài `tools/tts-local/server.py` (VieNeu-TTS v3 Turbo tại `TTS_BASE_URL`, mặc định `http://127.0.0.1:8765/v1`), hoặc `CONTENT_TTS_PROVIDER=gemini` kèm `GEMINI_API_KEY` (có hạn mức/phí). Vì vậy e2e không gọi nút “Tạo âm thanh”.
+
+### Chưa kiểm / còn thiếu
+
+- **Chưa chạy** `pnpm build`, `pnpm lint:boundaries`, `pnpm test`, hay `pnpm --filter @vietlearning/admin e2e` trong phiên này (giới hạn chỉ đọc/sửa tệp; chờ người giao việc chạy và gửi lại kết quả nếu có lỗi).
+- **Chưa làm** phần React Native (`apps/mobile`) vẽ nét mẫu mới (theo giới hạn giao việc).
+- **Không đụng** bài “a và o” (`u0al1`), `packages/content/src/data`, hay migration.
+- Chưa commit/push/gộp.
+
+## Kiểm sau lượt agy (phiên điều phối)
+
+- build, lint:boundaries, size-limit đạt. Test admin 222 đạt; api-client 206; exercises 275; contracts 110. Playwright admin: 30 đạt, 1 bỏ qua.
+- Ảnh xem trước bài tô đã hiện đúng nét.
+- 3 ca gateway trượt ở lượt trước: 2 ca `backup-azure` trượt vì Windows không chạy được `pg_dump` giả của test (tệp này không đổi); ca cờ Chăm chỉ đạt khi chạy riêng.
+- Bản cũ `codex-t14`: chỉ đọc; diff và tệp mới đã sao lưu ngoài repo.

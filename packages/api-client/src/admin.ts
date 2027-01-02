@@ -27,6 +27,10 @@ import {
   type ContentExportQuery, type ContentImportJob, type ContentImportTemplate, type ContentImportTableFormat,
 } from '@vietlearning/contracts/api/content-import';
 import {
+  ContentDeleteResultSchema,
+  ContentDeletionStatusSchema,
+} from '@vietlearning/contracts/course';
+import {
   AdminChatReportDetailSchema,
   AdminEnrollResponseSchema,
   ChatReportQueueResponseSchema,
@@ -149,6 +153,8 @@ export interface AdminLearnerContentClient {
   create(body: { kind: LearnerContentKind; doc: Record<string, unknown> }): Promise<AuthoringDetail>;
   update(id: string, body: z.infer<typeof ContentUpdateRequestSchema>): Promise<AuthoringDetail>;
   transition(id: string, action: 'submit' | 'approve' | 'reject', body: { baseHash: string; reason?: string }): Promise<AuthoringDetail>;
+  deletionStatus(id: string): Promise<z.infer<typeof ContentDeletionStatusSchema>>;
+  deleteLesson(unitId: string, lessonId: string, baseHash: string): Promise<z.infer<typeof ContentDeleteResultSchema>>;
   deprecate(id: string): Promise<z.infer<typeof AuthoringContentDeprecateResponseSchema>>;
 }
 
@@ -465,6 +471,9 @@ export function createAdminClient(baseUrl: string, opts: AdminClientOptions = {}
       create: (body) => authed('/admin/v1/content/items', 'POST', body, AuthoringContentItemDetailSchema),
       update: (id, body) => authed(`/admin/v1/content/items/${encodeURIComponent(id)}`, 'PUT', body, AuthoringContentItemDetailSchema),
       transition: (id, action, body) => authed(`/admin/v1/content/items/${encodeURIComponent(id)}/${action}`, 'POST', body, AuthoringContentItemDetailSchema),
+      deletionStatus: (id) => authed(`/admin/v1/content/items/${encodeURIComponent(id)}/deletion`, 'GET', undefined, ContentDeletionStatusSchema),
+      deleteLesson: (unitId, lessonId, baseHash) =>
+        authed(`/admin/v1/content/items/${encodeURIComponent(unitId)}/lessons/${encodeURIComponent(lessonId)}`, 'DELETE', { baseHash }, ContentDeleteResultSchema),
       deprecate: (id) => authed(`/admin/v1/content/items/${encodeURIComponent(id)}/deprecate`, 'POST', undefined, AuthoringContentDeprecateResponseSchema),
     },
     contentAudio: (query) => authed(`/admin/v1/content/audio${qs(query)}`, 'GET', undefined, ContentAudioListSchema),

@@ -155,3 +155,31 @@ it('bỏ qua riêng tranh tải xem trước thất bại mà không làm hỏng
     URL.revokeObjectURL = prevRevoke;
   }
 });
+
+it('bọc khung xem trước trong lớp .cu và tô đúng nét mẫu mới từ mã chữ cái', async () => {
+  const strokePath = 'M 150 240 L 150 500';
+  const letter: ContentEntry = {
+    id: 'l901', kind: 'letter', rev: 1, status: 'draft', origin: 'manual', hash: 'f'.repeat(64),
+    doc: {
+      id: 'l901', glyph: 'f', kind: 'consonant', sound: 'ép', reviewed: false,
+      traceGuide: { width: 440, strokes: [strokePath, 'M 100 320 L 220 320'] },
+    },
+    editedAt: '2026-12-12T00:00:00.000Z', editedByShort: null,
+    reviewedAt: null, reviewedByShort: null, rejectReason: null, deprecated: false,
+  };
+  const api = {
+    detail: vi.fn(async () => ({ current: letter, approved: null, revisions: [letter] })),
+    previewMedia: vi.fn(),
+    audio: { list: vi.fn(async () => ({ items: [] })), upload: vi.fn(), review: vi.fn(), synthesize: vi.fn(), preview: vi.fn() },
+  } as unknown as ContentApi;
+  const lesson: Lesson = { id: 'u0al-test', title: 'Tô chữ mới', titleEn: 'Trace custom', exercises: [{ type: 'trace', glyph: 'l901' }] };
+  const unit: Unit = { id: 'u0a', title: 'Nguyên âm', titleEn: 'Vowels', level: 'A1', icon: '🔤', reviewed: true, lessons: [lesson], testOut: [] };
+  const view = render(<LessonPreview api={api} lesson={lesson} unit={unit} onClose={vi.fn()} />);
+  try {
+    const board = await screen.findByRole('application', { name: 'Khung tô f, nét 1 trên 2' });
+    expect(board.closest('.content-preview.cu')).toBeTruthy();
+    expect(board.querySelector(`path[d="${strokePath}"]`)).toBeTruthy();
+  } finally {
+    view.unmount();
+  }
+});

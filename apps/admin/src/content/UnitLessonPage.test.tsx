@@ -1,8 +1,9 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { AdminRequestError } from '@vietlearning/api-client/admin';
 import type { AuthoringContentEntry as ContentEntry } from '@vietlearning/contracts/api';
 import { UnitSchema } from '@vietlearning/contracts/course';
+import { I18nProvider } from '../i18n';
 import { UnsavedChangesProvider } from '../unsaved';
 import { UnitLessonPage } from './UnitLessonPage';
 import { ExerciseForm } from './ExerciseForm';
@@ -184,4 +185,179 @@ it('hỏi khi còn thay đổi chưa lưu ở chủ đề mà chọn chủ đề
   fireEvent.click(screen.getByRole('button', { name: /Hai.*u2/ }));
   fireEvent.click(screen.getByRole('button', { name: 'Bỏ thay đổi' }));
   expect((await screen.findByDisplayValue('Hai'))).toBeTruthy();
+});
+
+it('chỉ reviewer và owner thấy nút Xóa hẳn bài; editor không thấy', async () => {
+  const course = entry('vi-a1', 'course', { id: 'vi-a1', unitIds: ['u801'] });
+  const unit = entry('u801', 'unit', {
+    id: 'u801', level: 'A1', title: 'Chủ đề', titleEn: 'Unit', icon: '🌱', reviewed: false,
+    lessons: [{ id: 'u801l1', title: 'Bài nháp', titleEn: 'Draft lesson', exercises: [] }],
+    testOut: [],
+  });
+  const api = makeApi({
+    detail: vi.fn(async (id) => detail(id === 'vi-a1' ? course : unit)),
+    list: vi.fn(async () => ({ items: [summary(unit)], total: 1 })),
+    deleteLesson: vi.fn(async () => ({ removed: true as const })),
+  });
+  const view = render(<UnitLessonPage api={api} roles={['editor']} initialUnitId="u801" />);
+  expect(await screen.findByRole('button', { name: 'Ngừng dùng bài' })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Xóa hẳn bài' })).toBeNull();
+  view.unmount();
+
+  const reviewerView = render(<UnitLessonPage api={api} roles={['reviewer']} initialUnitId="u801" />);
+  expect(await screen.findByRole('button', { name: 'Xóa hẳn bài' })).toBeTruthy();
+  reviewerView.unmount();
+
+  render(<UnitLessonPage api={api} roles={['owner']} initialUnitId="u801" />);
+  expect(await screen.findByRole('button', { name: 'Xóa hẳn bài' })).toBeTruthy();
+});
+
+it('xóa hẳn bài chưa phát hành cần xác nhận, đồng bộ hash mới và giữ nguyên thay đổi chưa lưu khác', async () => {
+  const course = entry('vi-a1', 'course', { id: 'vi-a1', unitIds: ['u801'] });
+  const l1 = { id: 'u801l1', title: 'Bài xóa', titleEn: 'Delete me', exercises: [] };
+  const l2 = { id: 'u801l2', title: 'Bài giữ', titleEn: 'Keep me', exercises: [] };
+  const hash1 = 'a'.repeat(64);
+  const hash2 = 'b'.repeat(64);
+  const unitV1: ContentEntry = {
+    ...entry('u801', 'unit', { id: 'u801', level: 'A1', title: 'Chương 1', titleEn: 'Unit 1', icon: '🌱', reviewed: false, lessons: [l1, l2], testOut: [] }),
+    hash: hash1,
+  };
+  const unitAfterDelete: ContentEntry = {
+    ...unitV1,
+    hash: hash2,
+    doc: { ...(unitV1.doc as object), lessons: [l2] },
+  };
+  let unitCalls = 0;
+  const deleteLesson = vi.fn(async () => ({ removed: true as const }));
+  const update = vi.fn(async (_id: string, doc: Record<string, unknown>) => detail({ ...unitAfterDelete, doc, rev: 2 }));
+  const api = makeApi({
+    detail: vi.fn(async (id) => {
+      if (id === 'vi-a1') return detail(course);
+      unitCalls += 1;
+      return detail(unitCalls === 1 ? unitV1 : unitAfterDelete);
+    }),
+    list: vi.fn(async () => ({ items: [summary(unitV1)], total: 1 })),
+    deleteLesson,
+    update,
+  });
+
+  render(<UnitLessonPage api={api} roles={['reviewer']} initialUnitId="u801" />);
+  const lessonSection = () => document.querySelector('.content-lesson') as HTMLElement;
+  // Sửa bài thứ hai (chưa lưu)
+  fireEvent.click(await screen.findByRole('button', { name: /^Bài giữ\s/ }));
+  fireEvent.change(within(lessonSection()).getByLabelText('Tiêu đề tiếng Việt'), { target: { value: 'Bài giữ đã sửa' } });
+
+  // Chọn bài thứ nhất để xóa: hủy không gọi API
+  fireEvent.click(screen.getByRole('button', { name: /^Bài xóa\s/ }));
+  fireEvent.click(screen.getByRole('button', { name: 'Xóa hẳn bài' }));
+  const dialog = screen.getByRole('dialog', { name: 'Xóa hẳn bài “Bài xóa”?' });
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Hủy' }));
+  expect(deleteLesson).not.toHaveBeenCalled();
+
+  // Xác nhận xóa: gọi API với hash cũ, tải lại hash mới và giữ thay đổi chưa lưu của bài thứ hai
+  fireEvent.click(screen.getByRole('button', { name: 'Xóa hẳn bài' }));
+  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Xác nhận xóa hẳn' }));
+  await waitFor(() => expect(deleteLesson).toHaveBeenCalledWith('u801', 'u801l1', hash1));
+  expect(await screen.findByText('Đã xóa hẳn bài chưa phát hành.')).toBeTruthy();
+  expect(screen.queryByRole('button', { name: /^Bài xóa\s/ })).toBeNull();
+  expect((within(lessonSection()).getByLabelText('Tiêu đề tiếng Việt') as HTMLInputElement).value).toBe('Bài giữ đã sửa');
+
+  // Lưu thay đổi còn lại phải gửi kèm hash mới sau khi xóa
+  fireEvent.click(screen.getByRole('button', { name: 'Lưu' }));
+  await waitFor(() => expect(update).toHaveBeenCalledWith(
+    'u801',
+    expect.objectContaining({ lessons: [{ ...l2, title: 'Bài giữ đã sửa' }] }),
+    1,
+    hash2,
+  ));
+});
+
+it.each(['vi', 'en'] as const)('xóa bài đã phát hành bị chặn: hiện lỗi dễ hiểu chỉ ngừng dùng (%s)', async (lang) => {
+  const course = entry('vi-a1', 'course', { id: 'vi-a1', unitIds: ['u0a'] });
+  const unit = entry('u0a', 'unit', {
+    id: 'u0a', level: 'A1', title: 'Nguyên âm', titleEn: 'Vowels', icon: '🔤', reviewed: true,
+    lessons: [{ id: 'u0al2', title: 'ă và â', titleEn: 'ă and â', exercises: [] }],
+    testOut: [],
+  });
+  const deleteLesson = vi.fn().mockRejectedValueOnce(new AdminRequestError('invalid-request', 'bad_state', 409, 'bad_state'));
+  const api = makeApi({
+    detail: vi.fn(async (id) => detail(id === 'vi-a1' ? course : unit)),
+    list: vi.fn(async () => ({ items: [summary(unit)], total: 1 })),
+    deleteLesson,
+  });
+
+  render(
+    <I18nProvider initial={lang}>
+      <UnitLessonPage api={api} roles={['owner']} initialUnitId="u0a" />
+    </I18nProvider>,
+  );
+  fireEvent.click(await screen.findByRole('button', { name: lang === 'vi' ? 'Xóa hẳn bài' : 'Delete lesson' }));
+  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: lang === 'vi' ? 'Xác nhận xóa hẳn' : 'Confirm delete' }));
+  const alert = await screen.findByRole('alert');
+  expect(alert.textContent).toContain(lang === 'vi' ? 'Ngừng dùng bài' : 'deactivate it');
+  expect(screen.getByRole('button', { name: /^ă và â\s/ })).toBeTruthy();
+});
+
+it('bài mới chưa lưu bỏ tại chỗ, không gọi DELETE và giữ nguyên sửa đổi khác', async () => {
+  const course = entry('vi-a1', 'course', { id: 'vi-a1', unitIds: ['u801'] });
+  const l1 = { id: 'u801l1', title: 'Bài cũ', titleEn: 'Old lesson', exercises: [] };
+  const unit = entry('u801', 'unit', {
+    id: 'u801', level: 'A1', title: 'Chủ đề', titleEn: 'Unit', icon: '🌱', reviewed: false,
+    lessons: [l1], testOut: [],
+  });
+  const deleteLesson = vi.fn();
+  const api = makeApi({
+    detail: vi.fn(async (id) => detail(id === 'vi-a1' ? course : unit)),
+    list: vi.fn(async () => ({ items: [summary(unit)], total: 1 })),
+    deleteLesson,
+  });
+
+  render(<UnitLessonPage api={api} roles={['editor']} initialUnitId="u801" />);
+  const lessonSection = () => document.querySelector('.content-lesson') as HTMLElement;
+  await screen.findByRole('button', { name: /^Bài cũ\s/ });
+  fireEvent.change(within(lessonSection()).getByLabelText('Tiêu đề tiếng Việt'), { target: { value: 'Bài cũ đã sửa' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Thêm bài học' }));
+  expect(screen.queryByRole('button', { name: 'Xóa hẳn bài' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Bỏ bài mới' }));
+  expect(deleteLesson).not.toHaveBeenCalled();
+  expect(await screen.findByText('Đã bỏ bài mới chưa lưu.')).toBeTruthy();
+  expect((within(lessonSection()).getByLabelText('Tiêu đề tiếng Việt') as HTMLInputElement).value).toBe('Bài cũ đã sửa');
+});
+
+it('ExerciseForm tô chữ nạp được nét mẫu mới (traceGuide) và lưu mã mục vào exercise.glyph', async () => {
+  const withGuide = entry('l901', 'letter', {
+    id: 'l901', glyph: 'f', kind: 'consonant', sound: 'ép', reviewed: false,
+    traceGuide: { width: 440, strokes: ['M 150 240 L 150 500'] },
+  });
+  const noGuide = entry('l902', 'letter', {
+    id: 'l902', glyph: 'z', kind: 'consonant', sound: 'dét', reviewed: false,
+  });
+  const deprecatedGuide: ContentEntry = {
+    ...entry('l903', 'letter', {
+      id: 'l903', glyph: 'w', kind: 'consonant', sound: 'vê kép', reviewed: false,
+      traceGuide: { width: 440, strokes: ['M 100 200 L 160 500'] },
+    }),
+    deprecated: true,
+  };
+  const api = makeApi({
+    list: vi.fn(async () => ({ items: [summary(withGuide), summary(noGuide), summary(deprecatedGuide)], total: 3 })),
+    detail: vi.fn(async (id) => detail(id === 'l901' ? withGuide : id === 'l902' ? noGuide : deprecatedGuide)),
+  });
+  const onAdd = vi.fn();
+  render(
+    <I18nProvider initial="vi">
+      <ExerciseForm api={api} onAdd={onAdd} />
+    </I18nProvider>,
+  );
+
+  fireEvent.change(screen.getByLabelText('Chọn dạng bài'), { target: { value: 'trace' } });
+  const select = screen.getByRole('combobox', { name: 'Chữ hoặc dấu cần tô' }) as HTMLSelectElement;
+  expect(await within(select).findByRole('option', { name: 'f · l901' })).toBeTruthy();
+  expect(within(select).queryByRole('option', { name: /l902/ })).toBeNull();
+  expect(within(select).queryByRole('option', { name: /l903/ })).toBeNull();
+  expect(within(select).getByRole('option', { name: 'a' })).toBeTruthy();
+
+  fireEvent.change(select, { target: { value: 'l901' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Thêm bài tập' }));
+  expect(onAdd).toHaveBeenCalledWith({ type: 'trace', glyph: 'l901' });
 });

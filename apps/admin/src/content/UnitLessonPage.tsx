@@ -1,16 +1,17 @@
-import { lazy, Suspense, useState } from 'react';
+import { lazy, Suspense, useId, useState } from 'react';
 import { Button } from '@vietlearning/ui';
+import { AdminRequestError, type AdminClient } from '@vietlearning/api-client/admin';
 import type { StaffRoleValue } from '@vietlearning/contracts/api';
-import type { AdminClient } from '@vietlearning/api-client/admin';
 import { CourseOrderSchema, type AuthoringContentKind, type ExerciseRef, type Lesson, type Unit } from '@vietlearning/contracts/course';
 import { useI18n } from '../i18n';
-import { OpsGlyph } from '../ops';
+import { CaseDialog, OpsGlyph } from '../ops';
 import { useUnsaved } from '../unsaved';
 import type { ContentApi, ItemSummary } from './api';
 import { ContentEmpty } from './ContentArtwork';
 import { ExerciseForm, exerciseCaption, linkedContent } from './ExerciseForm';
-import { ItemEditor } from './ItemEditor';
+import { ItemEditor, type ItemEditorContext } from './ItemEditor';
 import { ReferenceInput } from './ReferenceInput';
+import { canReviewContent } from './permissions';
 import { exerciseLabels } from './labels';
 import { unitLessonCopy, unitLessonError } from './unitLessonCopy';
 import { useContentRequest } from './useContentRequest';
@@ -96,7 +97,7 @@ export function UnitLessonPage({ api, roles, initialUnitId, exportJson }: {
       {unitId && unit.data && exportJson && <ExportPanel key={unitId} unit={unitId} request={exportJson} />}
       {unit.data && <ItemEditor key={unitId} api={api} roles={roles} kind="unit" detail={unit.data} unsavedScope="unit"
         onSaved={units.retry} onRemoved={units.retry}>
-        {(doc, set, editable, errors) => <UnitLessons api={api} unit={doc as Unit} set={set} editable={editable} errors={errors} />}
+        {(doc, set, editable, errors, context) => <UnitLessons api={api} roles={roles} unit={doc as Unit} set={set} editable={editable} errors={errors} editor={context} />}
       </ItemEditor>}
     </section>
   </div>;
@@ -128,16 +129,78 @@ function MoveButtons({ label, index, length, move }: {
   </div>;
 }
 
-function UnitLessons({ api, unit, set, editable, errors }: {
-  api: ContentApi; unit: Unit; set(name: string, value: unknown): void; editable: boolean; errors: Record<string, string>;
+function deleteLessonErrorText(t: ReturnType<typeof useI18n>['t'], lang: 'vi' | 'en', error: unknown): string {
+  const copy = unitLessonCopy[lang];
+  if (error instanceof AdminRequestError) {
+    if (error.code === 'bad_state') return copy.lessonDeletePublished;
+    if (error.code === 'not_found') return copy.lessonDeleteNotFound;
+  }
+  return unitLessonError(t, lang, error);
+}
+
+function UnitLessons({ api, roles, unit, set, editable, errors, editor }: {
+  api: ContentApi; roles: readonly StaffRoleValue[]; unit: Unit; set(name: string, value: unknown): void; editable: boolean; errors: Record<string, string>; editor: ItemEditorContext;
 }) {
   const { t, lang } = useI18n();
   const copy = unitLessonCopy[lang];
+  const deleteTitleId = useId();
   const [selected, setSelected] = useState(unit.lessons[0]?.id);
   const [preview, setPreview] = useState(false);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string>();
+  const [deleting, setDeleting] = useState(false);
+  const [lessonError, setLessonError] = useState<{ lessonId: string; error: unknown }>();
+  const [lessonNotice, setLessonNotice] = useState<string>();
   const lesson = unit.lessons.find((item) => item.id === selected);
   const lessonIndex = unit.lessons.findIndex((item) => item.id === selected);
+  const savedLessonIds = new Set(((editor.current?.doc as Unit | undefined)?.lessons ?? []).map((item) => item.id));
+  const lessonSaved = Boolean(lesson && savedLessonIds.has(lesson.id));
+  const mayDeleteSaved = Boolean(
+    lessonSaved && canReviewContent(roles) && editor.current && editor.current.status !== 'superseded' && api.deleteLesson,
+  );
   const updateLesson = (changes: Partial<Lesson>) => set('lessons', unit.lessons.map((item) => item === lesson ? { ...item, ...changes } : item));
+  const nextSelectionAfterRemoving = (removedId: string) => {
+    const index = unit.lessons.findIndex((item) => item.id === removedId);
+    const remaining = unit.lessons.filter((item) => item.id !== removedId);
+    return remaining[Math.min(index, remaining.length - 1)]?.id;
+  };
+  const discardNewLesson = (lessonId: string) => {
+    setLessonError(undefined);
+    set('lessons', unit.lessons.filter((item) => item.id !== lessonId));
+    setSelected(nextSelectionAfterRemoving(lessonId));
+    setLessonNotice(copy.lessonDiscardedNew);
+  };
+  async function deleteSavedLesson() {
+    if (!confirmDeleteId || !editor.current || !api.deleteLesson || deleting) return;
+    const lessonId = confirmDeleteId;
+    setConfirmDeleteId(undefined);
+    setDeleting(true);
+    setLessonError(undefined);
+    setLessonNotice(undefined);
+    try {
+      await api.deleteLesson(unit.id, lessonId, editor.current.hash);
+    } catch (caught) {
+      setLessonError({ lessonId, error: caught });
+      setDeleting(false);
+      return;
+    }
+    const nextSelected = nextSelectionAfterRemoving(lessonId);
+    try {
+      const fresh = await api.detail(unit.id);
+      editor.applyServerChange(fresh, (previous) => {
+        const currentLessons = Array.isArray(previous.lessons) ? previous.lessons as Lesson[] : [];
+        return { ...previous, lessons: currentLessons.filter((item) => item.id !== lessonId) };
+      });
+      setSelected(nextSelected);
+      setLessonNotice(copy.lessonDeleted);
+    } catch {
+      set('lessons', unit.lessons.filter((item) => item.id !== lessonId));
+      setSelected(nextSelected);
+      setLessonNotice(copy.lessonDeletedReloadFailed);
+    } finally {
+      setDeleting(false);
+    }
+  }
+  const confirmingLesson = unit.lessons.find((item) => item.id === confirmDeleteId);
   // Nhãn tiếng Việt của mục được bài tập trỏ tới: tải danh sách theo loại, tránh một lượt `detail` mỗi mục (giới hạn 120 lượt/phút).
   const kinds = Array.from(new Set([...unit.lessons.flatMap((item) => item.exercises), ...unit.testOut]
     .flatMap((ref) => linkedContent(ref)?.kind ?? []))).sort().join(',');
@@ -169,12 +232,19 @@ function UnitLessons({ api, unit, set, editable, errors }: {
           const id = `${unit.id}-${crypto.randomUUID()}`;
           set('lessons', [...unit.lessons, { id, title: '', titleEn: '', exercises: [] }]);
           setSelected(id);
+          setLessonError(undefined);
+          setLessonNotice(undefined);
         }}>{t('unitsNewLesson')}</Button>}
       </div>
+      {lessonNotice && <p role="status" className="ok">{lessonNotice}</p>}
       {!unit.lessons.length && <p className="content-inline-empty muted">{t('unitsNoLessons')}</p>}
       <ol className="content-order">
         {unit.lessons.map((item, index) => <li key={item.id} className="content-order-row">
-          <button type="button" className="item" aria-current={selected === item.id} onClick={() => setSelected(item.id)}>
+          <button type="button" className="item" aria-current={selected === item.id} onClick={() => {
+            setSelected(item.id);
+            setLessonError(undefined);
+            setLessonNotice(undefined);
+          }}>
             <span className="content-position" aria-hidden="true">{index + 1}</span>
             <span className="content-card-copy">
               <span className="excerpt">{item.title || t('unitsNewTitle')}</span>
@@ -204,9 +274,29 @@ function UnitLessons({ api, unit, set, editable, errors }: {
           <ReferenceInput api={api} kinds="roleplay_scenario" label={copy.roleplay} value={lesson.roleplay}
             onChange={(roleplay) => updateLesson({ roleplay })} approvedOnly hint={copy.roleplayHint}
             error={errors[`lessons.${lessonIndex}.roleplay`]} />
-          <Button type="button" variant="secondary" onClick={() => updateLesson({ inactive: lesson.inactive ? undefined : true })}>
-            {lesson.inactive ? copy.lessonActive : copy.lessonInactive}
-          </Button>
+          <div className="row gap">
+            <Button type="button" variant="secondary" onClick={() => updateLesson({ inactive: lesson.inactive ? undefined : true })}>
+              {lesson.inactive ? copy.lessonActive : copy.lessonInactive}
+            </Button>
+            {!lessonSaved && <Button type="button" variant="secondary" onClick={() => discardNewLesson(lesson.id)}>
+              {copy.lessonDiscardNew}
+            </Button>}
+            {mayDeleteSaved && <Button type="button" variant="secondary" disabled={deleting} onClick={() => {
+              setLessonError(undefined);
+              setLessonNotice(undefined);
+              setConfirmDeleteId(lesson.id);
+            }}>{copy.lessonDelete}</Button>}
+          </div>
+        </div>}
+        {!editable && mayDeleteSaved && <div className="row gap content-actions">
+          <Button type="button" variant="secondary" disabled={deleting} onClick={() => {
+            setLessonError(undefined);
+            setLessonNotice(undefined);
+            setConfirmDeleteId(lesson.id);
+          }}>{copy.lessonDelete}</Button>
+        </div>}
+        {lessonError?.lessonId === lesson.id && <div role="alert" className="error">
+          <p>{deleteLessonErrorText(t, lang, lessonError.error)}</p>
         </div>}
         {!editable && lesson.roleplay && <p className="small">{copy.roleplay} · {lesson.roleplay}</p>}
         <ExerciseOrder api={api} labels={labels.data} refs={lesson.exercises} editable={editable} onChange={(exercises) => updateLesson({ exercises })} />
@@ -219,6 +309,14 @@ function UnitLessons({ api, unit, set, editable, errors }: {
     {preview && lesson && <Suspense fallback={<p role="status">{t('loading')}</p>}>
       <LessonPreview api={api} lesson={lesson} unit={unit} onClose={() => setPreview(false)} />
     </Suspense>}
+    <CaseDialog open={Boolean(confirmingLesson)} onClose={() => !deleting && setConfirmDeleteId(undefined)} labelledBy={deleteTitleId} className="release-confirm">
+      <h2 id={deleteTitleId}>{copy.lessonDeleteTitle(confirmingLesson?.title || t('unitsNewTitle'))}</h2>
+      <p>{copy.lessonDeleteHint}</p>
+      <div className="row gap content-actions">
+        <Button type="button" variant="secondary" disabled={deleting} onClick={() => setConfirmDeleteId(undefined)}>{t('releaseCancel')}</Button>
+        <Button type="button" variant="danger" disabled={deleting} onClick={() => void deleteSavedLesson()}>{copy.lessonDeleteConfirm}</Button>
+      </div>
+    </CaseDialog>
   </>;
 }
 

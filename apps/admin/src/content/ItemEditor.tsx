@@ -27,6 +27,28 @@ const NOTICE_KEYS: Record<NoticeKind, Parameters<T>[0]> = {
 const isConflictError = (error: unknown): boolean =>
   error instanceof AdminRequestError && (error.code === 'stale' || error.code === 'bad_state');
 
+function canonicalize(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(canonicalize);
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(
+      Object.entries(value as Record<string, unknown>)
+        .filter(([, item]) => item !== undefined)
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([key, item]) => [key, canonicalize(item)]),
+    );
+  }
+  return value;
+}
+
+const sameDoc = (a: unknown, b: unknown): boolean =>
+  JSON.stringify(canonicalize(a)) === JSON.stringify(canonicalize(b));
+
+export interface ItemEditorContext {
+  current?: ItemDetail['current'];
+  /** Đồng bộ bản gốc từ máy chủ sau thao tác ngoài form (vd. xóa hẳn bài) mà không mất thay đổi chưa lưu khác. */
+  applyServerChange(next: ItemDetail, transformDoc: (doc: Doc) => Doc): void;
+}
+
 export function ItemEditor({ api, roles, kind, detail, onSaved, onRemoved, onOpenItem, unsavedScope = 'content', children, saveLabel, title }: {
   api: ContentApi;
   roles: readonly StaffRoleValue[];
@@ -36,7 +58,7 @@ export function ItemEditor({ api, roles, kind, detail, onSaved, onRemoved, onOpe
   onRemoved?(id: string): void;
   onOpenItem?(id: string): void;
   unsavedScope?: UnsavedScope;
-  children?(doc: Doc, set: (name: string, value: unknown) => void, editable: boolean, errors: Record<string, string>): ReactNode;
+  children?(doc: Doc, set: (name: string, value: unknown) => void, editable: boolean, errors: Record<string, string>, context: ItemEditorContext): ReactNode;
   saveLabel?: string;
   title?: string;
 }) {
@@ -45,7 +67,8 @@ export function ItemEditor({ api, roles, kind, detail, onSaved, onRemoved, onOpe
   const [saved, setSaved] = useState(detail);
   const current = saved?.current;
   const [doc, setDoc] = useState<Doc>(() => current?.doc as Doc ?? initialDoc(kind));
-  const [changed, setChanged] = useState(false);
+  const [dirtyNew, setDirtyNew] = useState(false);
+  const changed = current ? !sameDoc(doc, current.doc) : dirtyNew;
   const [pending, setPending] = useState<Record<string, boolean>>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>();
@@ -142,7 +165,13 @@ export function ItemEditor({ api, roles, kind, detail, onSaved, onRemoved, onOpe
 
   function set(name: string, value: unknown) {
     setDoc((previous) => ({ ...previous, [name]: value }));
-    setChanged(true);
+    if (!current) setDirtyNew(true);
+    setNotice(undefined);
+  }
+
+  function applyServerChange(next: ItemDetail, transformDoc: (previous: Doc) => Doc) {
+    setSaved(next);
+    setDoc((previous) => transformDoc(previous));
     setNotice(undefined);
   }
 
@@ -154,7 +183,7 @@ export function ItemEditor({ api, roles, kind, detail, onSaved, onRemoved, onOpe
       const next = await action();
       setSaved(next);
       setDoc(next.current.doc as Doc);
-      setChanged(false);
+      setDirtyNew(false);
       setPending({});
       setReason(undefined);
       setNotice(okNotice);
@@ -200,7 +229,7 @@ export function ItemEditor({ api, roles, kind, detail, onSaved, onRemoved, onOpe
       };
       setSaved(nextDetail);
       setDoc(updated.doc as Doc);
-      setChanged(false);
+      setDirtyNew(false);
       setPending({});
       setReason(undefined);
       setNotice('deprecated');
@@ -267,7 +296,7 @@ export function ItemEditor({ api, roles, kind, detail, onSaved, onRemoved, onOpe
         <p className="muted">{t('contentReadOnly')}</p>
         <pre className="content-json">{JSON.stringify(doc, null, 2)}</pre>
       </>}
-      {children?.(doc, set, editable && !busy, fieldErrors)}
+      {children?.(doc, set, editable && !busy, fieldErrors, { current, applyServerChange })}
       {searching && <p className="small muted">{t('contentPickRequired')}</p>}
       {error !== undefined && <div role="alert" className="error">
         <p>{contentError(t, error)}</p>
