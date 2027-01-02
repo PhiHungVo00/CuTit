@@ -146,6 +146,30 @@ sudo rm -rf /var/lib/becutit-deploy
 ```
 Sau đó xóa secret `MAY_CHU_THU_SSH_KEY` trong GitHub (environment `may-chu-thu`).
 
+## Nút bấm phát kho bài đóng sẵn lên máy chủ thử
+
+Workflow **Phát kho bài đóng sẵn (máy chủ thử)** (`.github/workflows/phat-kho-bai.yml`) dùng chung khóa SSH, `known_hosts`, luật sudoers và forced command `/opt/becutit/cap-nhat-tu-github.sh` — **không** cấp thêm quyền mới.
+
+Cài lại forced command một lần trên máy chủ thử để nhận thêm nhánh `kho-bai` (từ thư mục chứa script đã cập nhật):
+
+```bash
+sudo bash cai-khoa-github.sh <tệp khóa công khai>
+```
+
+(Hoặc chỉ chép đè script khi khóa/sudoers không đổi: `sudo install -m 0755 -o root -g root cap-nhat-tu-github.sh /opt/becutit/cap-nhat-tu-github.sh`.)
+
+Cách dùng:
+1. Vào GitHub → tab **Actions** → **Phát kho bài đóng sẵn (máy chủ thử)** → **Run workflow**, giữ nhánh **`main`**.
+2. Chạy chế độ **`thu`** trước (mặc định). Công cụ `dist/tools/phat-kho-bai.js` chạy bằng user `becutit` dưới sandbox chỉ đọc (`ProtectSystem=strict`, không `ReadWritePaths`), khóa `content_releases` + `content_entries`, rollback toàn bộ transaction và không ghi DB hay kho tệp.
+3. Mở **Summary** của lượt chạy để kiểm `base_version`, `planHash`, danh sách mục thay thế/thêm mới/bỏ qua và âm thanh thêm mới.
+4. Chạy lại workflow với **`mode = ghi`**, điền đúng **`base_version`** và **`plan_hash`** vừa kiểm. Script trên máy chủ tự chạy `becutit-backup.service` trước khi ghi, cấp `ReadWritePaths` chỉ khi `BLOB_PROVIDER=fs`, ghi bản phát hành + `admin_audit_log` (`actorKind = 'cli'`), khởi động lại `becutit-gateway` để nạp bản mới vào bộ nhớ RAM rồi kiểm `/healthz`. Sau đó workflow kiểm manifest công khai tại `https://api-thu.becutit.me/v1/content/manifest`.
+
+Quy tắc an toàn:
+- Từ chối nếu bản Gateway đang chạy thiếu `dist/tools/phat-kho-bai.js`, nếu có tiến trình cập nhật/phát hành khác đang chạy, hoặc nếu DB đang lệch so với bản phát hành mới nhất (có nội dung đã duyệt chưa phát hành).
+- Chỉ thay mục khóa học (`CONTENT_KINDS`) có bản mới nhất là `approved`, `origin = 'seed'` và chưa có bản nào có `editedBy` khác null; bỏ qua mục do quản trị/AI sửa (`non_seed_origin`, `admin_edited`) hoặc có bản nháp mới hơn. Không bao giờ tự thêm hay thay nội dung người học (`LEARNER_CONTENT_KINDS`, kể cả `app_page`): khác bản đóng sẵn hoặc chưa có trong DB thì ghi nhận bỏ qua với lý do `needs_review`. Không bao giờ xóa hay ngừng dùng mục nào.
+- Nếu công cụ trả mã thoát `3` (đã commit nhưng kiểm sau commit thất bại) ở chế độ `ghi`, script trên máy chủ vẫn khởi động lại `becutit-gateway` và kiểm `/healthz`, rồi thoát `1` kèm cảnh báo rằng nội dung **ĐÃ** được ghi vào DB.
+- Giữ nguyên mọi cặp khóa/giá trị cũ trong `audioMap`; thiếu âm thanh cho văn bản mới thì hủy và liệt kê nhóm + văn bản.
+
 ## Kiểm mức dùng Neon
 `main` đã xử lý việc vòng quét cuộc gọi 5 giây giữ Neon thức (#147). `CALL_SWEEP_EVERY_MS` vẫn là 5.000 ms khi bật chat, nhưng vòng lặp gọi `calls.sweepIfNeeded()`. Lần đầu kiểm tra để phục hồi trạng thái sau restart. Khi không còn cuộc gọi mở, hàm trả về trước khi mở DB. Một cuộc gọi mới bật lại cờ. [Vòng lặp trong app.ts](../../apps/gateway/src/app.ts#L382) · [Điều kiện trong calls.ts](../../apps/gateway/src/services/calls/calls.ts#L484)
 
