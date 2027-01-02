@@ -27,3 +27,20 @@
 - Số versionCode phải cao hơn bản live mới nhất ngay ở thời điểm chuyển. Kế hoạch sửa lỗi/rollback dùng bản ký cùng ID có versionCode cao hơn (fix-forward), giữ dữ liệu cũ; quay lại Capacitor chỉ nếu có migration ngược đã thử, không hạ bản hoặc xóa dữ liệu.
 - Cloudflare Pages giới hạn mỗi asset 25 MiB ([tài liệu](https://developers.cloudflare.com/pages/platform/limits/)); nếu RN lớn hơn, dùng asset GitHub Release theo tag/version cố định dưới 2 GiB ([tài liệu](https://docs.github.com/en/repositories/releasing-projects-on-github/about-releases)) **chỉ sau phê duyệt đăng**. Tải kiểm đúng SHA/size/cert thực tế. Cổng chờ support timer/landing và CI đã kiểm riêng: cài đúng package qua trang tải, cả kênh apk cũ và rn mới cùng build RN, `downloadUrl` HTTPS landing cố định; nếu chỉ mở trình duyệt thì `apkFile:null` chỉ hợp lệ với cặp RN version đồng nhất đã kiểm, không đổi allowlist. Giữ link APK legacy cuối cho Android 6/chưa nâng; không khuyên gỡ/cài lùi. minBuild giữ nguyên. Web vẫn được phát hành nhưng không được ghi đè metadata RN hoặc tự sinh APK Capacitor mới để cài đè sau chuyển đổi.
 - Cho đến khi các cổng này có bằng chứng thật và chủ dự án quyết định, trang `/tai-apk`, manifest, timer và nút tải hiện tại không đổi.
+
+## 5. Nút phát hành và tự kiểm trên GitHub Actions
+
+Phần đuôi sau khi đã có ứng viên đã ký (`mobile-rn-release.yml`) và **người thật đã thử cài đè giữ dữ liệu** được gom thành hai workflow:
+
+1. **Nút phát hành — `.github/workflows/phat-hanh-rn.yml` (`Phát hành RN Android`)**
+   - Chỉ bấm tay (`workflow_dispatch`) trên nhánh `main`, với hai đầu vào: `candidate_run_id` (ID lượt chạy `mobile-rn-release.yml` thành công trên `main`, chỉ chữ số) và `da_thu_cai_de_may_that` (bắt buộc chọn `true`).
+   - **Cổng người thật:** việc thử cài đè trên máy Android thật, giữ dữ liệu và kiểm các luồng chính vẫn do người thật thực hiện và xác nhận trước khi bấm nút. Không có tự động hóa nào thay bước này.
+   - **Job `kiem`** (chỉ đọc: `actions: read`, `contents: read`): xác minh run thuộc `mobile-rn-release.yml` của repo này (`workflow_dispatch`, `main`, `success`), tải artifact `rn-signed-candidate-<version>`, đối chiếu `rn-candidate.json` với APK bằng `apksigner` và `aapt2` (SHA-256, số byte, `applicationId`, công thức `versionCode`, hai ABI `arm64-v8a` + `x86_64`, vân tay chứng chỉ cố định), kiểm `sourceCommit` là tổ tiên của `main`, kiểm số build cao hơn cả `apk` và `rn` trên `https://becutit.me/apk/app-versions.json` (cho phép chạy lại/tiếp tục nếu cùng phiên bản đã phát hành với đúng SHA-256).
+   - **Job `phat-hanh`** (`environment: phat-hanh`, chỉ quyền `contents: write`): tạo GitHub Release bất biến `rn-v<version>` theo đúng quy trình `draft → tải đúng APK đã kiểm → phát hành` (nếu đã tồn tại, bất biến và khớp SHA-256 thì tiếp tục; khác thì dừng), sinh `apps/landing/rn-release.json` đúng schema (giữ nguyên `apps/landing/legacy-apk-release.json`), đẩy nhánh `phat-hanh/rn-v<version>` chỉ chứa thay đổi đó, rồi ghi link mở PR một cú nhấp (`quick_pull=1`) vào phần tóm tắt job.
+   - Repo không cho `GITHUB_TOKEN` tự tạo hoặc duyệt PR; chủ dự án bấm link mở PR để chạy CI `verify`, xanh thì duyệt gộp (không tự gộp).
+
+2. **Tự kiểm sau phát hành — `.github/workflows/kiem-phat-hanh-rn.yml` (`Kiểm phát hành RN`)**
+   - Tự chạy sau khi workflow `Phát hành` hoàn tất thành công trên `main` (hoặc bấm tay `workflow_dispatch`), chỉ đọc (`contents: read`), không dùng secret.
+   - Chạy `apps/host-shell/scripts/kiem-phat-hanh-rn.mjs` đối chiếu `apps/landing/rn-release.json` với `https://becutit.me/apk/app-versions.json`, `/apk/rn-release.json`, trang `/tai-apk`, endpoint Gateway `/v1/app/version` (cả kênh `rn` và `apk`, chờ có giới hạn ~7,5 phút theo timer đồng bộ 5 phút + TTL cache 1 phút của `dong-bo-phien-ban.mjs`) và tải stream APK kiểm đúng kích thước + SHA-256. Lệch bất kỳ mục nào đều báo đỏ.
+
+Mã kiểm tra nằm trong `apps/host-shell/scripts/rn-release-gate.mjs` và `apps/host-shell/scripts/kiem-phat-hanh-rn.mjs`, kèm unit test và test tĩnh workflow (`*.test.mjs`) chạy tự động cùng `pnpm --filter @vietlearning/host-shell test`.
