@@ -45,3 +45,5 @@
 - Environment `may-chu-thu` (chỉ nhánh `main`), secret `MAY_CHU_THU_SSH_KEY`; khóa riêng trên máy cá nhân đã xóa.
 - Thử bằng khóa đó với đúng tùy chọn SSH của workflow: tiêu đề sai và gói thiếu tệp bị từ chối, lệnh kèm theo bị bỏ qua, chuyển tiếp cổng bị chặn. Bản đang chạy và `gateway.env` không đổi, `healthz` 200.
 - Gỡ: `sudo rm -f /etc/sudoers.d/91-becutit-deploy /opt/becutit/cap-nhat-tu-github.sh /opt/becutit/kiem-goi.py; sudo userdel becutit-deploy; sudo rm -rf /var/lib/becutit-deploy`, rồi xóa secret.
+- Gói thật của PR (17.285 tệp, 682 liên kết): dựng lại bằng `kiem-goi.py` trên Ubuntu (WSL) rồi so với bản gốc, nội dung, quyền và liên kết giống hệt.
+- CI commit `e7b93bc3` (chỉ đổi nhật ký): hai ca `/v1/feedback` trả 413 đỏ, ngoài phạm vi PR; commit mã trước đó xanh.
