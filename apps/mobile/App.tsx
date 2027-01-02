@@ -143,9 +143,8 @@ function App() {
 }
 
 function AppContent() {
-  const screenInsets = useSafeAreaInsets();
-  const { notice, clear: clearNotice, banner } = useAccountNotice();
-  const safeAreaInsets = banner ? { ...screenInsets, top: 0 } : screenInsets;
+  const safeAreaInsets = useSafeAreaInsets();
+  const { notice, clear: clearNotice } = useAccountNotice();
   const tsp = spotlightMessages.useT();
   const tc = socialCallMessages.useT();
   const lang = useUiLanguage();
@@ -633,7 +632,7 @@ function AppContent() {
   };
 
   return <>
-    <AccountNotice notice={notice} clear={clearNotice} path={currentRoutePath} open={openRoute} topInset={screenInsets.top} />
+    <AccountNotice notice={notice} clear={clearNotice} path={currentRoutePath} open={openRoute} />
     <ScreenErrorBoundary resetKey={currentRoutePath} onReport={() => openRoute('/gop-y?loai=loi')}>
       <ScreenView render={renderScreen} />
     </ScreenErrorBoundary>
