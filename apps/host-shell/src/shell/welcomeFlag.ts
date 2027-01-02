@@ -5,32 +5,27 @@
  */
 export const WELCOME_KEY = 'becutit.welcome';
 export const TOUR_KEY = 'becutit.learner-tour';
-const FIRST_OPEN_KEY = 'becutit.first-open';
-export type LearnerIntro = 'welcome' | 'replay';
+export type LearnerIntro = 'welcome' | 'tour' | 'replay';
 
-/** Chạy một lần khi mở tài liệu, trước khi đồng bộ tài khoản hoặc ghi tùy chọn ngôn ngữ. */
-export async function claimFirstGuidance(): Promise<boolean> {
-  try {
-    const storage = globalThis.localStorage;
-    const existingKeys = [
-      WELCOME_KEY, TOUR_KEY, 'becutit.learner', 'becutit.progress', 'becutit.device',
-      'becutit.theme', 'becutit.auth', 'becutit.sync',
-    ];
-    const returning = existingKeys.some(key => storage.getItem(key) !== null) ||
-      Object.keys(storage).some(key => key.startsWith('becutit.tour.'));
-    const claim = () => {
-      if (storage.getItem(FIRST_OPEN_KEY) !== null) return false;
-      storage.setItem(FIRST_OPEN_KEY, '1');
-      return !returning;
-    };
-    return navigator.locks ? await navigator.locks.request(FIRST_OPEN_KEY, claim) : claim();
-  } catch {
-    return false;
-  }
+/** Bộ nhớ bị chặn => coi như đã thấy (không nhớ được lựa chọn thì đừng hiện lại mỗi lần mở) */
+export function welcomeSeen(): boolean {
+  return seen(WELCOME_KEY);
 }
 
 export function tourKey(id: string): string {
   return id === 'hoc' ? TOUR_KEY : `becutit.tour.${id}`;
+}
+
+export function tourSeen(id = 'hoc'): boolean {
+  return seen(tourKey(id));
+}
+
+function seen(key: string): boolean {
+  try {
+    return globalThis.localStorage?.getItem(key) === '1';
+  } catch {
+    return true;
+  }
 }
 
 export function markWelcomeSeen(): void {

@@ -6,7 +6,7 @@ import { defineMessages, useLearner } from '@vietlearning/state';
 import { useProgress, totalXp } from '@vietlearning/state/progress';
 import { useDeferredWidget } from '../components/useDeferredWidget';
 import { prefetchPath } from '../routes';
-import { markWelcomeSeen, type LearnerIntro } from './welcomeFlag';
+import { markWelcomeSeen, tourSeen, type LearnerIntro } from './welcomeFlag';
 import './welcome.css';
 
 const { useT } = defineMessages(
@@ -66,9 +66,7 @@ function useIntroBlocked() {
   return blocked;
 }
 
-export default function WelcomeSheet({ onClose, onStartTour, intro, online }: {
-  onClose: () => void; onStartTour: () => void; intro: LearnerIntro; online: boolean;
-}) {
+export default function WelcomeSheet({ onClose, intro, online }: { onClose: () => void; intro: LearnerIntro; online: boolean }) {
   const t = useT();
   const navigate = useNavigate();
   const ref = useRef<HTMLDialogElement>(null);
@@ -80,16 +78,25 @@ export default function WelcomeSheet({ onClose, onStartTour, intro, online }: {
   const { Component: Spotlight, failed } = useDeferredWidget(loadTour, showTour, online);
 
   useEffect(() => {
-    if (returning || failed) onClose();
+    if (intro === 'replay') {
+      markWelcomeSeen();
+      navigate('/', { replace: true }); // chỉ dùng ý định mở tour một lần
+    }
+  }, [intro, navigate]);
+
+  useEffect(() => {
+    if (returning) {
+      markWelcomeSeen();
+      if (!tourSeen()) setShowTour(true);
+      else onClose();
+    }
+    if (failed) onClose();
   }, [returning, failed, onClose]);
 
   useLayoutEffect(() => {
     if (returning || showTour || blocked) return;
     const d = ref.current;
-    if (d && !d.open) {
-      markWelcomeSeen();
-      d.showModal?.();
-    }
+    if (d && !d.open) d.showModal?.();
     return () => d?.close?.();
   }, [returning, showTour, blocked]);
 
@@ -97,10 +104,12 @@ export default function WelcomeSheet({ onClose, onStartTour, intro, online }: {
   if (returning) return null;
 
   const tryAsGuest = () => {
-    onStartTour();
-    setShowTour(true);
+    markWelcomeSeen();
+    if (tourSeen()) onClose();
+    else setShowTour(true);
   };
   const go = (to: string) => {
+    markWelcomeSeen();
     onClose();
     navigate(to);
   };
@@ -127,7 +136,10 @@ export default function WelcomeSheet({ onClose, onStartTour, intro, online }: {
       <button type="button" className="welcome-primary block w-full border border-accent bg-accent" onClick={tryAsGuest}>
         {t('guest')}
       </button>
-      <button type="button" className="welcome-secondary block w-full border border-line bg-surface-2" onPointerDown={() => void loadTour().catch(() => undefined)} onClick={tryAsGuest}>
+      <button type="button" className="welcome-secondary block w-full border border-line bg-surface-2" onPointerDown={() => void loadTour().catch(() => undefined)} onClick={() => {
+        markWelcomeSeen();
+        setShowTour(true);
+      }}>
         {t('guide')} <span aria-hidden="true">→</span>
       </button>
       <p className="welcome-note text-ink-soft">{t('saved')}</p>

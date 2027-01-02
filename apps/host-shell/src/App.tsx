@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useRef, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { bootstrapNative } from './native/bootstrap';
 import { SCREENS } from './routes';
@@ -18,6 +18,7 @@ import { useDeferredWidget } from './components/useDeferredWidget';
 import { afterPaint } from '@vietlearning/shared';
 import { isNativeApp } from './native/platform';
 import { pageTourId } from './shell/pageTourId';
+import { tourSeen } from './shell/welcomeFlag';
 
 const loadNotice = () => import('./notice/NoticeBanner');
 // Chấm đỏ "có lời nhắn chưa đọc" trên tab Hồ sơ (Góp ý): chunk lười, hỏi Gateway sau lần vẽ đầu
@@ -65,32 +66,18 @@ function ScreenLoading() {
   );
 }
 
-export function App({ firstGuidance = false }: { firstGuidance?: boolean }) {
+export function App() {
   // Lần vẽ đầu thật (FCP): các widget nền chỉ nạp từ đây, không tranh tải/chạy với nội dung chính
   const [painted, setPainted] = useState(false);
   useEffect(() => afterPaint(() => setPainted(true)), []);
   const online = useOnline();
   const [notice, setNotice] = useState(readNotice);
   useEffect(() => onNotice(setNotice), []);
-  const { pathname, search, hash, state, key } = useLocation();
-  const navigate = useNavigate();
-  const initialEntry = useRef(key);
-  const atInitialEntry = initialEntry.current === key;
-  useEffect(() => {
-    if (!atInitialEntry || (state?.screenTour !== true && state?.learnerTour !== true)) return;
-    const { screenTour: _screen, learnerTour: _home, ...rest } = state;
-    navigate(pathname + search + hash, { replace: true, state: rest });
-  }, [atInitialEntry, hash, navigate, pathname, search, state]);
-  const [guidanceEntry, setGuidanceEntry] = useState(firstGuidance ? key : null);
-  const autoGuidance = guidanceEntry === key;
-  useEffect(() => {
-    if (!autoGuidance) setGuidanceEntry(null);
-  }, [autoGuidance]);
+  const { pathname, search, state } = useLocation();
   const tourId = isNativeApp ? undefined : pageTourId(pathname);
-  const replayPage = !atInitialEntry && state?.screenTour === true;
-  const showPageTour = replayPage || autoGuidance;
   const { Component: PageTour } = useDeferredWidget(loadPageTour,
-    painted && !!tourId && showPageTour, online);
+    painted && !!tourId && (state?.screenTour === true || !tourSeen(tourId)), online);
+  const navigate = useNavigate();
   useStudyTimer();
   const t = useT();
   const lang = useUiLanguage();
@@ -151,8 +138,7 @@ export function App({ firstGuidance = false }: { firstGuidance?: boolean }) {
         <ScreenErrorBoundary resetKey={pathname}>
           <Suspense fallback={<ScreenLoading />}>
             <Routes>
-              <Route path="/" element={<Home painted={painted} bubbleReady={bubbleReady} online={online}
-                autoGuidance={autoGuidance} replayRequested={!atInitialEntry && state?.learnerTour === true} />} />
+              <Route path="/" element={<Home painted={painted} bubbleReady={bubbleReady} online={online} />} />
               {SCREENS.map(({ path, Component }) => (
                 <Route key={path} path={path} element={<Component />} />
               ))}
@@ -167,7 +153,7 @@ export function App({ firstGuidance = false }: { firstGuidance?: boolean }) {
       {showContext && DesktopContext && <DesktopContext />}
       {IncomingCallHost && <IncomingCallHost />}
       {FeedbackDot && <FeedbackDot />}
-      {painted && tourId && PageTour && <PageTour key={pathname + search} id={tourId} automatic={autoGuidance} replay={replayPage} />}
+      {painted && tourId && PageTour && <PageTour key={pathname + search} id={tourId} />}
     </div>
   );
 }

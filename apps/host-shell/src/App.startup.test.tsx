@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { learnerStore } from '@vietlearning/state';
 import { App } from './App';
 import { loaderOf } from './routes';
-import { claimFirstGuidance } from './shell/welcomeFlag';
+import { WELCOME_KEY } from './shell/welcomeFlag';
 
 const imports = vi.hoisted(() => ({ incoming: vi.fn(), welcome: vi.fn(), studyBar: vi.fn() }));
 vi.mock('./screens/hoc/PathHomeRoute', () => ({ default: () => <p>Bản đồ bài học</p> }));
@@ -46,8 +46,7 @@ afterEach(() => {
 describe('khởi động App', () => {
   it('vẽ lộ trình trước khi nạp lại chào, cuộc gọi, thanh tiến độ nóng', async () => {
     learnerStore.getState().reset();
-    localStorage.clear();
-    const firstGuidance = await claimFirstGuidance();
+    localStorage.removeItem(WELCOME_KEY);
     await loaderOf('/')!();
     vi.stubGlobal('scrollTo', vi.fn());
     FakeObserver.instances = [];
@@ -55,7 +54,7 @@ describe('khởi động App', () => {
     render(
       <StrictMode>
         <MemoryRouter>
-          <App firstGuidance={firstGuidance} />
+          <App />
         </MemoryRouter>
       </StrictMode>
     );

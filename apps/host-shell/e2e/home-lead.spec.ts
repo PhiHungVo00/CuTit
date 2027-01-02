@@ -44,12 +44,14 @@ test('đóng khi đổi màn, chỉ hiện một lần mỗi ngày và hiện l�
   await expect(reminder).toHaveCount(0);
 });
 
-test('người học cũ chưa có cờ giới thiệu chỉ nhận lời nhắc tiếng Anh', async ({ page }) => {
+test('ưu tiên giới thiệu Cu Tít, lời nhắc tiếng Anh chờ lần mở app sau', async ({ page }) => {
   await seed(page, 'en', false);
   await page.goto('/');
   const reminder = page.getByRole('status').filter({ hasText: enReminder });
   const intro = page.getByRole('dialog', { name: /Cu Tít is here/ });
-  await expect(reminder).toBeVisible();
+  await expect(intro).toBeVisible();
+  await expect(reminder).toHaveCount(0);
+  await intro.getByRole('button', { name: 'Got it' }).click();
   await expect(intro).toHaveCount(0);
   await page.getByRole('link', { name: 'Practice', exact: true }).click();
   await expect(page).toHaveURL(/\/luyen-tap-chung$/);
@@ -57,12 +59,12 @@ test('người học cũ chưa có cờ giới thiệu chỉ nhận lời nhắc
   await expect(page).toHaveURL(/\/$/);
   await expect(reminder).toHaveCount(0);
   await page.reload();
-  await expect(reminder).toHaveCount(0);
+  await expect(reminder).toBeVisible();
 });
 
 
 test('màn chào và spotlight hiện trước bong bóng', async ({ page }) => {
-  await page.addInitScript(() => localStorage.clear());
+  await page.addInitScript(() => localStorage.removeItem('becutit.welcome'));
   await page.goto('/');
   const welcome = page.getByRole('dialog', { name: 'Chào bạn mới!' });
   await expect(welcome).toBeVisible();
@@ -207,45 +209,48 @@ for (const [width, height] of viewports) {
     const shortcuts = page.locator('.world > .ct-map + .ct-shortcuts');
     const tiles = shortcuts.locator(':scope > *');
 
-    await expect(bubble).toContainText(viReminder);
-    await expect(summary).toBeVisible();
-    await expect(tiles).toHaveCount(2);
-    expect(await shortcuts.evaluate((row) =>
-      row.getBoundingClientRect().top >= row.previousElementSibling!.getBoundingClientRect().bottom)).toBe(true);
-    await shortcuts.evaluate((row) => row.scrollIntoView({ block: 'center' }));
-    await expect(shortcuts).toBeInViewport({ ratio: 1 });
-    const actions = (await shortcuts.boundingBox())!;
-    expect(actions.y + actions.height).toBeLessThan((await bubble.boundingBox())!.y);
-    for (const tile of await tiles.all()) {
-      await expect(tile).toBeInViewport({ ratio: 1 });
-      await tile.click({ trial: true });
-      const [link, callout] = await Promise.all([tile.boundingBox(), bubble.boundingBox()]);
-      expect(link && callout && link.x < callout.x + callout.width && callout.x < link.x + link.width &&
-        link.y < callout.y + callout.height && callout.y < link.y + link.height).toBe(false);
-    }
-    for (const stop of await page.locator('.ct-map :is(.pin-copy strong, .mission h3)').all()) {
-      await stop.evaluate((el) => el.scrollIntoView({ block: 'center' }));
-      await expect(stop).toBeInViewport({ ratio: 1 });
-      const [label, callout] = await Promise.all([stop.boundingBox(), bubble.boundingBox()]);
-      expect(label && callout && label.x < callout.x + callout.width && callout.x < label.x + label.width &&
-        label.y < callout.y + callout.height && callout.y < label.y + label.height).toBe(false);
-    }
-    await summary.scrollIntoViewIfNeeded();
-    await expect(summary).toBeInViewport({ ratio: 1 });
-    const row = (await summary.boundingBox())!;
-    expect(row.y + row.height).toBeLessThan((await bubble.boundingBox())!.y);
-    await summary.click();
-    await page.getByRole('dialog', { name: 'Thêm' }).getByRole('button', { name: 'Huy hiệu & nhắc học' }).click();
-    await expect(page.getByRole('region', { name: 'Tổng kết tuần' })).toBeVisible();
-    await expect(bubble).toBeVisible();
+    for (const message of [/Cu Tít ở đây!/, viReminder]) {
+      await expect(bubble).toContainText(message);
+      await expect(summary).toBeVisible();
+      await expect(tiles).toHaveCount(2);
+      expect(await shortcuts.evaluate((row) =>
+        row.getBoundingClientRect().top >= row.previousElementSibling!.getBoundingClientRect().bottom)).toBe(true);
+      await shortcuts.evaluate((row) => row.scrollIntoView({ block: 'center' }));
+      await expect(shortcuts).toBeInViewport({ ratio: 1 });
+      const actions = (await shortcuts.boundingBox())!;
+      expect(actions.y + actions.height).toBeLessThan((await bubble.boundingBox())!.y);
+      for (const tile of await tiles.all()) {
+        await expect(tile).toBeInViewport({ ratio: 1 });
+        await tile.click({ trial: true });
+        const [link, callout] = await Promise.all([tile.boundingBox(), bubble.boundingBox()]);
+        expect(link && callout && link.x < callout.x + callout.width && callout.x < link.x + link.width &&
+          link.y < callout.y + callout.height && callout.y < link.y + link.height).toBe(false);
+      }
+      for (const stop of await page.locator('.ct-map :is(.pin-copy strong, .mission h3)').all()) {
+        await stop.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+        await expect(stop).toBeInViewport({ ratio: 1 });
+        const [label, callout] = await Promise.all([stop.boundingBox(), bubble.boundingBox()]);
+        expect(label && callout && label.x < callout.x + callout.width && callout.x < label.x + label.width &&
+          label.y < callout.y + callout.height && callout.y < label.y + label.height).toBe(false);
+      }
+      await summary.scrollIntoViewIfNeeded();
+      await expect(summary).toBeInViewport({ ratio: 1 });
+      const row = (await summary.boundingBox())!;
+      expect(row.y + row.height).toBeLessThan((await bubble.boundingBox())!.y);
+      await summary.click();
+      await page.getByRole('dialog', { name: 'Thêm' }).getByRole('button', { name: 'Huy hiệu & nhắc học' }).click();
+      await expect(page.getByRole('region', { name: 'Tổng kết tuần' })).toBeVisible();
+      await expect(bubble).toBeVisible();
 
-    await page.keyboard.press('Escape');
-    await expect(summary).toBeFocused();
-    const openHeight = await main.evaluate((el) => el.clientHeight);
-    expect(await main.evaluate((el) => parseFloat(getComputedStyle(el).paddingBottom))).toBeGreaterThan(0);
-    await bubble.getByRole('button', { name: 'Đã hiểu' }).click();
-    await expect(bubble).toHaveCount(0);
-    expect(await main.evaluate((el) => el.clientHeight)).toBe(openHeight);
-    await expect(main).toHaveCSS('padding-bottom', '0px');
+      await page.keyboard.press('Escape');
+      await expect(summary).toBeFocused();
+      const openHeight = await main.evaluate((el) => el.clientHeight);
+      expect(await main.evaluate((el) => parseFloat(getComputedStyle(el).paddingBottom))).toBeGreaterThan(0);
+      await bubble.getByRole('button', { name: 'Đã hiểu' }).click();
+      await expect(bubble).toHaveCount(0);
+      expect(await main.evaluate((el) => el.clientHeight)).toBe(openHeight);
+      await expect(main).toHaveCSS('padding-bottom', '0px');
+      if (message !== viReminder) await page.reload();
+    }
   });
 }

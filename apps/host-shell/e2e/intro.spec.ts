@@ -21,6 +21,7 @@ test('khách mới thấy Nguyên âm đầu danh sách chương và học hết
   const start = page.getByRole('link', { name: 'Bắt đầu bài đầu tiên' });
   await expect(start).toHaveAttribute('href', '/bai-hoc/u0al1');
   await start.click();
+  await page.locator('dialog[data-tour-id="bai-hoc"]').getByRole('button', { name: 'Bỏ qua' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'a và o' })).toBeVisible();
   await solveFirstIntroLesson(page);
   await expect(page.getByText('Đúng ngay lần đầu: 100%')).toBeVisible();
@@ -110,7 +111,8 @@ async function playDraftIntro(page: Page, audioDir?: string) {
   // Giữ nguồn đi kèm app để kiểm riêng luồng lưu sẵn và mở lại ngoại tuyến.
   await page.route('**/v1/content/manifest', (route) => route.abort('internetdisconnected'));
   await page.goto('/');
-  await expect(page.getByRole('dialog', { name: 'Chào bạn mới!' })).toHaveCount(0);
+  await page.getByRole('dialog', { name: 'Chào bạn mới!' }).getByRole('button', { name: 'Học thử, chưa cần tài khoản' }).click();
+  await page.getByRole('button', { name: 'Bỏ qua', exact: true }).click();
   await page.getByRole('navigation').getByRole('link', { name: 'Hồ sơ' }).click();
   await page.goto('/');
   await (await openMore(page)).getByRole('link', { name: 'Làm quen & xếp lớp', exact: true }).click();
@@ -130,6 +132,7 @@ async function playDraftIntro(page: Page, audioDir?: string) {
   await page.keyboard.press('Escape');
   await page.getByRole('link', { name: /Bắt đầu bài đầu tiên|Học tiếp/ }).click();
   await expect(page).toHaveURL(/\/bai-hoc\/u0al1$/);
+  await page.locator('dialog[data-tour-id="bai-hoc"]').getByRole('button', { name: 'Bỏ qua' }).click();
 
   async function listen(text: string) {
     const button = page.getByRole('button', { name: 'Nghe', exact: true });
