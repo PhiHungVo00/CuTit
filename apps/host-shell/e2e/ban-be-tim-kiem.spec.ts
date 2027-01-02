@@ -14,6 +14,7 @@ test('tìm bạn theo tên không dấu sau khi người kia bật công tắc',
     await expect(lan.page.getByText(/^Không thấy ai tên này/)).toBeVisible();
 
     await hung.page.goto('/ban-be/tim');
+    await hung.page.getByText('Ai tìm được mình?').click();
     const allow = hung.page.getByRole('switch', { name: 'Cho người khác tìm mình theo tên' });
     await expect(allow).not.toBeChecked();
     await allow.click();
