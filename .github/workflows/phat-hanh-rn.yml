@@ -49,6 +49,7 @@ jobs:
     name: Kiểm ứng viên đã ký
     # Phân biệt đường tay/tự động bằng inputs.tu_dong (không dùng tên sự kiện vì trong workflow_call nó thuộc workflow gọi).
     if: >-
+      !cancelled() &&
       github.ref == 'refs/heads/main' &&
       github.repository == 'PhiHungVo00/CuTit' &&
       (inputs.tu_dong == true || inputs.da_thu_cai_de_may_that == true)

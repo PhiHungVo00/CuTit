@@ -45,6 +45,7 @@ function assertAllActionsPinnedBySha(yaml, name) {
 test('phat-hanh-rn.yml: cấu trúc an toàn, hỗ trợ đường tay và workflow_call tự động, ghim SHA, Release bất biến', () => {
   const yml = readWorkflow('phat-hanh-rn.yml');
   assertAllActionsPinnedBySha(yml, 'phat-hanh-rn.yml');
+  assert.match(yml, /if: >-\n\s*!cancelled\(\) &&\n\s*github\.ref == 'refs\/heads\/main' &&\n\s*github\.repository == 'PhiHungVo00\/CuTit' &&\n\s*\(inputs\.tu_dong/);
   // Job phat-hanh không được dựa vào success() ngầm (bị skip khi workflow gọi có job skip).
   assert.match(yml, /needs: kiem\n(\s*#.*\n)?\s*if: >-\n\s*!cancelled\(\) &&/);
 
