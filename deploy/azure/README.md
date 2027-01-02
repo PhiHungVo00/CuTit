@@ -10,6 +10,7 @@ Repo công khai: **không** ghi bí mật vào đâu trong repo. Tên miền c�
 | `becutit-gateway.service` | systemd, siết quyền, ghi chỉ ở `/var/lib/becutit` |
 | `update.sh <tag>` | Tải Release, kiểm SHA-256, đổi `current`, restart, chờ `/healthz`; hỏng thì quay về bản cũ |
 | `cap-nhat-tu-github.sh` | Lệnh SSH bắt buộc (forced command) cho nút cập nhật từ GitHub Actions; gọi `kiem-goi.py` kiểm gói và migration, thử cấu hình bằng user `becutit`, sao lưu rồi mới gọi `update.sh` |
+| `xet-trien-khai.sh` | Script do job `xet` của GitHub Actions gọi để quyết định có cần cập nhật máy chủ thử hay không |
 | `kiem-goi.py` | Bộ kiểm an toàn tarball (chạy với `python3 -I`) và liệt kê thay đổi migration trước khi giải nén |
 | `cai-khoa-github.sh <pubkey>` | Chạy một lần bằng `sudo`: tạo user `becutit-deploy`, khóa `authorized_keys`, cài `cap-nhat-tu-github.sh`, `kiem-goi.py` và luật sudoers |
 | `known_hosts` | Khóa công khai của máy chủ thử dùng cho bước SSH trong GitHub Actions (`HostKeyAlias=becutit-thu`) |
@@ -109,7 +110,7 @@ Dòng `TÊN_BIẾN=` trống lấy mặc định của Gateway. Các giá trị 
 - Hoàn tác bản thử: `sudo systemctl disable --now becutit-gateway cloudflared`, xóa tunnel, nhánh Neon, và VM (kèm đĩa + IP công khai để khỏi tính tiền).
 - Đường lui: `render.yaml` (Render) vẫn còn.
 
-## Nút bấm cập nhật máy chủ thử từ GitHub Actions
+## Nút bấm và tự động cập nhật máy chủ thử từ GitHub Actions
 
 Cài khóa một lần trên máy chủ thử (từ thư mục chứa `cai-khoa-github.sh`, `cap-nhat-tu-github.sh`, `kiem-goi.py` và tệp khóa công khai `ssh-ed25519`):
 
@@ -123,17 +124,19 @@ Khi sửa bất kỳ tệp nào trong `cap-nhat-tu-github.sh`, `kiem-goi.py` ho�
 sudo install -m 0755 -o root -g root update.sh /opt/becutit/update.sh
 ```
 
-Cách bấm nút:
-1. Vào GitHub → tab **Actions** → chọn **Cập nhật máy chủ thử** (`.github/workflows/cap-nhat-may-chu-thu.yml`).
-2. Bấm **Run workflow**, giữ nhánh **`main`** rồi xác nhận (chỉ chạy trên `main`; các nhánh khác bị bỏ qua).
-3. Nếu environment `may-chu-thu` bật duyệt tay, duyệt job `trien-khai`.
+Cách chạy:
+- **Tự động (mặc định):** workflow **Cập nhật máy chủ thử** (`.github/workflows/cap-nhat-may-chu-thu.yml`) tự chạy sau khi **CI** xanh trên nhánh `main` (chỉ với sự kiện `push` từ chính repo) nếu có thay đổi trong mã máy chủ (`apps/gateway`, các gói `@vietlearning/*` phụ thuộc bắc cầu, tệp cấu hình gốc monorepo hoặc `deploy/azure`) so với deployment thành công gần nhất của environment `may-chu-thu` (nếu chưa có thì so `HEAD^1`). Các tệp không đưa lên máy chủ (`apps/gateway/test`, `packages/*/test`, `*.test.*`, mọi tệp `*.md` và chính `deploy/azure/xet-trien-khai.sh`) được bỏ qua khi xét thay đổi. Nếu `main` đã có commit mới hơn, lượt cũ tự bỏ qua.
+- **Bấm tay (vẫn hoạt động):** vào GitHub → tab **Actions** → chọn **Cập nhật máy chủ thử** → **Run workflow**, giữ nhánh **`main`** rồi xác nhận (luôn chạy bất kể diff).
+- Nếu environment `may-chu-thu` bật duyệt tay, duyệt job `trien-khai`.
+- **Tạm dừng tự cập nhật:** vào GitHub → tab **Actions** → chọn **Cập nhật máy chủ thử** → nút **`...`** → **Disable workflow**.
 
-Nút này thực hiện 3 job:
-1. **`dong-goi`** (không dùng secret): kiểm sớm `tools/van-hanh/kiem-may-chu.mjs`, đóng gói Gateway bằng `pack-release.mjs` với tag `thu-gh-<run_number>.<run_attempt>-<8 ký tự sha>`, kiểm tra nhanh và lưu artifact.
-2. **`trien-khai`** (`environment: may-chu-thu`): chỉ tải riêng `deploy/azure/known_hosts`, tải artifact, cài `cloudflared` `2026.12.2` đã kiểm SHA-256, gửi tiêu đề `<tag> <sha256> <size>` + dữ liệu gói qua SSH (`becutit-deploy@ssh.becutit.me`) tới forced command `/opt/becutit/cap-nhat-tu-github.sh`. Script trên máy chủ lần lượt: khóa chống chạy đồng thời (`flock -n`) và chặn khi có `update.sh`/`phat-hanh-`; kiểm tiêu đề, kích thước và SHA-256; kiểm tarball bằng `python3 -I /opt/becutit/kiem-goi.py` (chặn đường dẫn tuyệt đối, `..`, `.release.sha256`, bit setuid/setgid/sticky, symlink thoát gốc kể cả chuỗi symlink theo kiểu `realpath` hoặc quá 40 bước, mục dưới symlink, loại mục lạ, đòi đủ `dist/index.js` và `dist/config.js`); in migration mới/thiếu (đã làm sạch tên); thử `loadConfig()` bằng user `becutit` (ẩn toàn bộ stdout/stderr để tránh lộ bí mật ra log công khai); chạy `becutit-backup.service`; chặn `SIGPIPE`/`SIGHUP` trong bước 7–8, sao lưu `gateway.env` và cập nhật `SENTRY_RELEASE` nếu có; gọi `update.sh` (ghi log ra tệp tạm rồi `cat` không làm gãy script). Nếu `update.sh` thất bại, script khôi phục `gateway.env` từ bản sao lưu và khởi động lại `becutit-gateway`.
-3. **`kiem`** (không dùng secret hay environment): chạy `node tools/van-hanh/kiem-may-chu.mjs`.
+Workflow này thực hiện 4 job:
+1. **`xet`** (không dùng secret hay environment; quyền đọc `contents` và `deployments`): gọi `deploy/azure/xet-trien-khai.sh` để xuất `chay=true/false` (lỗi API làm job đỏ, không bỏ qua âm thầm).
+2. **`dong-goi`** (không dùng secret; chỉ chạy khi `chay=true`): kiểm sớm `tools/van-hanh/kiem-may-chu.mjs`, đóng gói Gateway bằng `pack-release.mjs` với tag `thu-gh-<run_number>.<run_attempt>-<8 ký tự sha>`, kiểm tra nhanh và lưu artifact.
+3. **`trien-khai`** (`environment: may-chu-thu`, `concurrency` đặt ở job này để lượt CI đỏ/bỏ qua không hủy lượt triển khai đang chờ): chỉ tải riêng `deploy/azure/known_hosts`, tải artifact, cài `cloudflared` `2026.12.2` đã kiểm SHA-256, gửi tiêu đề `<tag> <sha256> <size>` + dữ liệu gói qua SSH (`becutit-deploy@ssh.becutit.me`) tới forced command `/opt/becutit/cap-nhat-tu-github.sh`. Script trên máy chủ lần lượt: khóa chống chạy đồng thời (`flock -n`) và chặn khi có `update.sh`/`phat-hanh-`; kiểm tiêu đề, kích thước và SHA-256; kiểm tarball bằng `python3 -I /opt/becutit/kiem-goi.py` (chặn đường dẫn tuyệt đối, `..`, `.release.sha256`, bit setuid/setgid/sticky, symlink thoát gốc kể cả chuỗi symlink theo kiểu `realpath` hoặc quá 40 bước, mục dưới symlink, loại mục lạ, đòi đủ `dist/index.js` và `dist/config.js`); in migration mới/thiếu (đã làm sạch tên); thử `loadConfig()` bằng user `becutit` (ẩn toàn bộ stdout/stderr để tránh lộ bí mật ra log công khai); chạy `becutit-backup.service`; chặn `SIGPIPE`/`SIGHUP` trong bước 7–8, sao lưu `gateway.env` và cập nhật `SENTRY_RELEASE` nếu có; gọi `update.sh` (ghi log ra tệp tạm rồi `cat` không làm gãy script). Nếu `update.sh` thất bại, script khôi phục `gateway.env` từ bản sao lưu và khởi động lại `becutit-gateway`.
+4. **`kiem`** (không dùng secret hay environment): chạy `node tools/van-hanh/kiem-may-chu.mjs`.
 
-**Lưu ý quan trọng:** quay lui mã chạy (rollback) **KHÔNG** hoàn tác cơ sở dữ liệu (DB). Nếu migration đã áp cần khôi phục DB, dùng bản sao lưu theo hướng dẫn backup.
+**Lưu ý quan trọng:** quay lui mã chạy (rollback) **KHÔNG** tự hoàn tác cơ sở dữ liệu (DB). Migration hỏng không tự lùi; cần khôi phục DB từ bản sao lưu theo hướng dẫn backup.
 
 Thu hồi khóa triển khai GitHub:
 ```bash
