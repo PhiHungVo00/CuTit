@@ -428,13 +428,10 @@ const styles = StyleSheet.create({
     lineHeight: 96,
     color: theme.colors.accentText,
   },
-  footer: { alignItems: 'center' },
+  footer: { alignItems: 'center', gap: 8 },
   badges: {
-    position: 'absolute',
-    bottom: '100%',
     alignItems: 'center',
     gap: 4,
-    paddingBottom: 8,
     maxWidth: '92%',
   },
   bar: {
