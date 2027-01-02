@@ -413,7 +413,7 @@ jobs:
           test "$(wc -c < legacy-song.apk | tr -d ' ')" = "$(node -p "require('./$LEGACY').bytes")"
           echo "$(node -p "require('./$LEGACY').sha256")  legacy-song.apk" | sha256sum -c -
           # Release bất biến đã được kiểm trước khi đăng; xác nhận link tải thật trong trang công khai.
-          curl -fsS "$LANDING_SITE_ORIGIN/tai-apk" -o trang-song.html
+          curl -fsSL --proto-redir '=https' "$LANDING_SITE_ORIGIN/tai-apk" -o trang-song.html
           grep -Fq "$RN_URL" trang-song.html
           grep -Fq "$LEGACY_URL" trang-song.html
           curl -fsS -o /dev/null "$LANDING_APP_ORIGIN/"
