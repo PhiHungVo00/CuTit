@@ -8,22 +8,12 @@ export const TOUR_KEY = 'becutit.learner-tour';
 const FIRST_OPEN_KEY = 'becutit.first-open';
 export type LearnerIntro = 'welcome' | 'replay';
 
-/** Chạy một lần khi mở tài liệu, trước khi đồng bộ tài khoản hoặc ghi tùy chọn ngôn ngữ. */
-export async function claimFirstGuidance(): Promise<boolean> {
+/** Gọi một lần khi mở tài liệu, trước khi ghi gì: máy chưa có khóa becutit.* nào là lần mở đầu. */
+export function claimFirstGuidance(): boolean {
   try {
-    const storage = globalThis.localStorage;
-    const existingKeys = [
-      WELCOME_KEY, TOUR_KEY, 'becutit.learner', 'becutit.progress', 'becutit.device',
-      'becutit.theme', 'becutit.auth', 'becutit.sync',
-    ];
-    const returning = existingKeys.some(key => storage.getItem(key) !== null) ||
-      Object.keys(storage).some(key => key.startsWith('becutit.tour.'));
-    const claim = () => {
-      if (storage.getItem(FIRST_OPEN_KEY) !== null) return false;
-      storage.setItem(FIRST_OPEN_KEY, '1');
-      return !returning;
-    };
-    return navigator.locks ? await navigator.locks.request(FIRST_OPEN_KEY, claim) : claim();
+    const first = !Object.keys(localStorage).some(key => key.startsWith('becutit.'));
+    localStorage.setItem(FIRST_OPEN_KEY, '1');
+    return first;
   } catch {
     return false;
   }
