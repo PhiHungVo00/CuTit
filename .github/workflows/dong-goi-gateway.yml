@@ -26,6 +26,8 @@ permissions:
 env:
   NODE_VERSION: '24'
   PR_119_BRANCH: claude/project-thread-m69ilg
+  # Gốc chung cũ từ trước khi lịch sử main bị viết lại ngày 31/12/2026; chỉ dùng khi git không tìm thấy merge base.
+  PR_119_BASE: 4da2da24c0f46a1facef0bcebe4e15f6a792acad
 
 jobs:
   pack:
@@ -64,6 +66,7 @@ jobs:
         id: merge
         env:
           PR_119_BRANCH: ${{ env.PR_119_BRANCH }}
+          PR_119_BASE: ${{ env.PR_119_BASE }}
           BUILD_DIR: ${{ runner.temp }}/src-dong-goi
         run: |
           set -euo pipefail
@@ -75,9 +78,22 @@ jobs:
 
           MERGE_OUT="$RUNNER_TEMP/merge-tree.out"
           MERGE_ERR="$RUNNER_TEMP/merge-tree.err"
+          # Lịch sử main đã bị viết lại nên có thể không còn gốc chung: khi đó dùng gốc cũ PR_119_BASE.
+          MERGE_BASE_ARGS=()
+          if MERGE_BASE_FOUND="$(git merge-base "$BASE_SHA" "$PR_SHA")"; then
+            MERGE_BASE_DESC="gốc chung do git tìm được ($MERGE_BASE_FOUND)"
+          else
+            if ! git merge-base --is-ancestor "$PR_119_BASE" "$PR_SHA"; then
+              echo "::error::Không có gốc chung giữa $BASE_SHA và $PR_SHA, và $PR_119_BASE không phải tổ tiên của nhánh $PR_119_BRANCH" >&2
+              exit 1
+            fi
+            MERGE_BASE_ARGS=(--merge-base="$PR_119_BASE")
+            MERGE_BASE_DESC="gốc cũ PR_119_BASE ($PR_119_BASE), vì git không tìm thấy gốc chung"
+          fi
+          echo "Gốc dùng để ghép: $MERGE_BASE_DESC"
           # Xung đột chỉ ở docs/ thì vẫn đóng gói (tài liệu không vào gói); xung đột ở mã thì dừng.
           set +e
-          git -c core.quotePath=false merge-tree --write-tree --name-only --no-messages "$BASE_SHA" "$PR_SHA" >"$MERGE_OUT" 2>"$MERGE_ERR"
+          git -c core.quotePath=false merge-tree --write-tree --name-only --no-messages "${MERGE_BASE_ARGS[@]}" "$BASE_SHA" "$PR_SHA" >"$MERGE_OUT" 2>"$MERGE_ERR"
           MERGE_CODE=$?
           set -e
           if [ "$MERGE_CODE" -gt 1 ] || tail -n +2 "$MERGE_OUT" | grep -v '^docs/' | grep -q .; then
@@ -91,6 +107,17 @@ jobs:
             exit 1
           fi
           echo "Tree sau khi ghép: $TREE_OID"
+
+          {
+            echo "### Ghép PR 119 vào nhánh hiện tại"
+            echo ""
+            echo "- Gốc dùng để ghép: $MERGE_BASE_DESC"
+            echo "- PR 119 thêm gì so với nhánh hiện tại (không tính \`docs/\`):"
+            echo ""
+            echo '```'
+            git diff --stat "$BASE_SHA" "$TREE_OID" -- . ':!docs'
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
 
           rm -rf "$BUILD_DIR"
           mkdir -p "$BUILD_DIR"
