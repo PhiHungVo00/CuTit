@@ -4,8 +4,16 @@ import * as path from 'node:path';
 
 const mobileRoot = path.resolve(__dirname, '..');
 
-const stripXmlComments = (xml: string): string =>
-  xml.replace(/<!--[\s\S]*?-->/g, '');
+// Lặp tới khi không còn đổi để không sót '<!--' ghép lại sau một lượt xóa (CodeQL).
+const stripXmlComments = (xml: string): string => {
+  let previous: string;
+  let next = xml;
+  do {
+    previous = next;
+    next = previous.replace(/<!--[\s\S]*?-->/g, '');
+  } while (next !== previous);
+  return next;
+};
 
 const escapeRegExp = (value: string): string =>
   value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
