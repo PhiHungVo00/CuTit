@@ -26,6 +26,7 @@ import {
 } from '../lesson/studyReminders';
 import { ChatIcon } from '../chat/ChatIcon';
 import { theme } from '../theme';
+import { useRevealFocusedInput } from '../ui/AppKeyboardAvoidingView';
 import { CuIcon } from '../ui/CuIcon';
 import { DetailPage } from './DetailParts';
 import {
@@ -432,6 +433,7 @@ function MotivationSection() {
 function GoalPanel({ expanded = false }: { expanded?: boolean }) {
   const tp = pathFullMessages.useT();
   const en = useUiLanguage() === 'en';
+  const revealFocusedInput = useRevealFocusedInput();
   const { dailyGoal, studyReminder } = useDeviceSettings();
   const [open, setOpen] = useState(expanded);
   const [time, setTime] = useState(() => {
@@ -594,6 +596,7 @@ function GoalPanel({ expanded = false }: { expanded?: boolean }) {
                         accessibilityLabel={tp('reminderTime')}
                         value={time}
                         onChangeText={value => applyTimeText(value, false)}
+                        onFocus={revealFocusedInput}
                         onBlur={() => applyTimeText(time, true)}
                         editable={!busy}
                         maxLength={5}

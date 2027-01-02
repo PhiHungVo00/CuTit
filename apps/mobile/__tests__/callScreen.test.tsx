@@ -56,12 +56,22 @@ jest.mock('react-native', () => ({
     sequence: () => ({}),
     timing: () => ({}),
   },
+  Dimensions: { get: () => ({ width: 400, height: 800 }) },
   Easing: { out: (fn: unknown) => fn, ease: () => 0 },
+  Keyboard: { addListener: () => ({ remove: jest.fn() }) },
+  KeyboardAvoidingView: 'KeyboardAvoidingView',
   NativeModules: { CuTitCallAudio: mockCallAudio },
+  Platform: { OS: 'ios' },
   Pressable: 'Pressable',
   ScrollView: 'ScrollView',
-  StyleSheet: { create: (styles: object) => styles },
+  StyleSheet: {
+    create: (styles: object) => styles,
+    flatten: (style: unknown) => (Array.isArray(style) ? Object.assign({}, ...style.filter(Boolean)) : style),
+  },
   Text: 'Text',
+  TextInput: Object.assign('TextInput', {
+    State: { currentlyFocusedInput: () => null },
+  }),
   View: 'View',
 }));
 jest.mock('react-native-svg', () => ({

@@ -33,6 +33,7 @@ import { setTourLesson, setTourTargetRevealer, setTourTargetScroller, tourTarget
 import { theme } from '../theme';
 import { useDeviceSettings } from '../more/deviceSettings';
 import { appAlert } from '../ui/appAlert';
+import { AppKeyboardAvoidingScrollView } from '../ui/AppKeyboardAvoidingView';
 import { CuIcon } from '../ui/CuIcon';
 
 export type SubScreen = 'login' | 'remote' | 'record' | 'call';
@@ -921,12 +922,12 @@ export function HomeScreen({ onAskCuTit, onOpenRoute, bubble = null, onDismissBu
       {/* Bảng Thêm phủ trên lộ trình như Web (`PathInfo.tsx`); nút Quay lại ở mục tiêu mở lại bảng. */}
       {more === 'goal' && <PathDialog title={tpf('badgesShortcut')} dismissLabel={tpf('closeInfo')}
         onClose={() => leaveGoal(null)} onBack={() => leaveGoal('menu')}>
-        <ScrollView style={styles.sheetScroll} contentContainerStyle={styles.sheetContent} keyboardShouldPersistTaps="handled">
+        <AppKeyboardAvoidingScrollView iosPadding={false} avoidKeyboard={false} style={styles.sheetScroll} contentContainerStyle={styles.sheetContent} keyboardShouldPersistTaps="handled">
           <HomeGoalSheet sheet onBack={() => leaveGoal('menu')} open={route => {
             leaveGoal(null);
             onOpenRoute?.(route);
           }} />
-        </ScrollView>
+        </AppKeyboardAvoidingScrollView>
       </PathDialog>}
       {more === 'menu' && <PathDialog testID="home-more-sheet" title={tp('more')} dismissLabel={tpf('closeInfo')} onClose={() => setMore(null)}>
         {([

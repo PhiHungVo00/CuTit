@@ -447,13 +447,17 @@ function createTrialCall(publish: (view: CallView) => void, target?: CallTarget)
     if (!ws || !selfId) throw new Error(socialCallMessages.t('call.endedError'));
     const ice = await rest.getIceServers(id).catch(() => null);
     if (!isCurrent(call)) return;
-    if (ice && ice.relayAvailable === false) update({ relayOff: true });
+    // Gateway có thể trả STUN khi nhà cung cấp TURN lỗi ở lần cấp tiếp theo.
+    const hasJoinRelay = info.iceServers.some(server => [server.urls].flat().some(url => /^turns?:/i.test(url)));
+    const useFreshIce = ice && ice.iceServers.length > 0 && (ice.relayAvailable || !hasJoinRelay);
+    const iceServers = useFreshIce ? ice.iceServers : info.iceServers;
+    if (ice?.relayAvailable === false && !hasJoinRelay) update({ relayOff: true });
     const descriptions = new Set<string>();
     const pendingIce = new Map<string, Signal['data'][]>();
     const mesh = new MeshTransport({
       selfId,
       createPc: (_config, peerId) => {
-        const pc = createNativePeer({ iceServers: ice?.iceServers.length ? ice.iceServers : info.iceServers });
+        const pc = createNativePeer({ iceServers });
         call.peer = pc;
         descriptions.delete(peerId);
         pendingIce.delete(peerId);

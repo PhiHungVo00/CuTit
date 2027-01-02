@@ -20,6 +20,7 @@ import { createRealtime, createSocialRest } from '@vietlearning/api-client/socia
 import { CHAT_LIMITS, SocialMeSchema, MessagePageSchema, ConversationSchema, type Conversation, type Message } from '@vietlearning/contracts/api/chat-social';
 import type { FriendQuest } from '@vietlearning/contracts/api/friends';
 import { authErrorMessage, session } from '../auth/session';
+import { realtimeTokens } from '../auth/realtimeTokens';
 import { appRealtimeDefaults } from '../update/realtime';
 import { socialMessages } from '../i18n/messages';
 import { socialFullMessages, socialGroupMessages } from '../i18n/social';
@@ -786,7 +787,7 @@ function ConversationSession({ cid, onBack, open, owner, ownerError, retryOwner 
     };
     const realtime = createRealtime({
       ...appRealtimeDefaults(),
-      getToken: async () => isCurrent(scope) && !signal.aborted ? getToken() : null,
+      ...realtimeTokens(getToken, live),
       visibility: {
         isVisible: () => AppState.currentState === 'active',
         subscribe: callback => {

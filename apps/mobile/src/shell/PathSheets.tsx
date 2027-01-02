@@ -8,6 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { pathFullMessages } from '../i18n/lesson';
 import { useReduceMotion } from '../more/deviceSettings';
 import { theme } from '../theme';
+import { AppKeyboardAvoidingView } from '../ui/AppKeyboardAvoidingView';
 import { CuIcon } from '../ui/CuIcon';
 
 /** `.ct-early` (hỏi nhanh, giữa màn) và `.ct-info-sheet` (có nút Đóng, bám đáy). */
@@ -26,7 +27,7 @@ export function PathDialog({ title, description, dismissLabel, onClose, onBack =
   const sheet = Boolean(dismissLabel);
   return (
     <Modal visible transparent animationType={reduceMotion ? 'none' : 'fade'} onRequestClose={onBack}>
-      <View style={[
+      <AppKeyboardAvoidingView iosPadding={false} style={[
         styles.backdrop,
         { paddingTop: 16 + insets.top, paddingBottom: (sheet ? 8 : 16) + insets.bottom },
         sheet && styles.backdropSheet,
@@ -45,7 +46,7 @@ export function PathDialog({ title, description, dismissLabel, onClose, onBack =
           {description ? <Text style={styles.description}>{description}</Text> : null}
           {children}
         </View>
-      </View>
+      </AppKeyboardAvoidingView>
     </Modal>
   );
 }

@@ -58,6 +58,23 @@ test('lần mở sau chỉ còn lời nhắc, mỗi ngày một lần', async ()
   expect(intro.bubble).toBeNull();
 });
 
+test('bong bóng giới thiệu chỉ hiện một lần dù người học chưa bấm Đã hiểu', async () => {
+  await open();
+  await act(async () => intro.startTour());
+  await act(async () => intro.finishTour());
+  expect(intro.bubble).toBe('intro');
+  await reopen();
+  expect(shown()).toEqual({ welcome: false, tour: undefined, bubble: 'reminder' });
+});
+
+test('đã xem hướng dẫn thì không quay về màn chào khi tiến độ chưa tải', async () => {
+  await open({ hasProgress: true });
+  await act(async () => intro.finishTour());
+  await reopen({ hasProgress: false });
+  expect(intro.welcome).toBe(false);
+  expect(intro.tour).toBeUndefined();
+});
+
 test('chọn đăng nhập ở màn chào thì lần sau mới hiện hướng dẫn', async () => {
   await open();
   await act(async () => intro.leaveWelcome());

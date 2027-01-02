@@ -19,6 +19,7 @@ import { DetailButton } from '../more/DetailParts';
 import { MoreZoneHeader } from '../more/MoreParts';
 import { PrimaryButton, QuietButton } from '../more/WebControls';
 import { theme } from '../theme';
+import { AppKeyboardAvoidingScrollView } from '../ui/AppKeyboardAvoidingView';
 
 type CallStatus = ReturnType<typeof useTrialCall>['status'];
 
@@ -311,7 +312,8 @@ export function CallScreen({ target, onBack }: { target?: CallTarget; onBack?():
 
   if ((status === 'ended' || status === 'error') && (target || lastCallId)) {
     return (
-      <ScrollView
+      <AppKeyboardAvoidingScrollView
+        iosPadding={false}
         style={styles.scroll}
         contentContainerStyle={styles.endedContent}
         keyboardShouldPersistTaps="handled"
@@ -340,7 +342,7 @@ export function CallScreen({ target, onBack }: { target?: CallTarget; onBack?():
             )}
           </>
         )}
-      </ScrollView>
+      </AppKeyboardAvoidingScrollView>
     );
   }
 

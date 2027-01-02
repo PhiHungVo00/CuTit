@@ -1,5 +1,6 @@
 import ReactTestRenderer, { act } from 'react-test-renderer';
 import { GatewayRequestError } from '@vietlearning/api-client';
+import { setOnlineStatus } from '../src/shell/networkStatus';
 import { ServiceNotice } from '../src/shell/ServiceNotice';
 
 type NetListener = (state: {
@@ -94,6 +95,10 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  act(() => {
+    netListener?.({ type: 'wifi', isConnected: true, isInternetReachable: false });
+    setOnlineStatus(true);
+  });
   jest.useRealTimers();
 });
 
@@ -172,6 +177,206 @@ test('lỗi mạng từ request cũ đang bay không ghi đè thành offline sau
 
   expect(offlineBanners(tree)).toHaveLength(0);
   expect(mockReadServiceStatus).toHaveBeenCalledTimes(2);
+
+  act(() => {
+    tree.unmount();
+  });
+});
+
+test('khi nguồn khác đặt ngoại tuyến trong lúc Wi-Fi còn bật thì hỏi lại Gateway ngay và thử lại 5s, 15s, 30s rồi gỡ dải', async () => {
+  mockReadServiceStatus
+    .mockResolvedValueOnce({
+      maintenance: null,
+      aiPaused: false,
+      checkAfterSec: 21_600,
+    })
+    .mockRejectedValueOnce(new GatewayRequestError('offline', 'offline', 0))
+    .mockRejectedValueOnce(new GatewayRequestError('offline', 'offline', 0))
+    .mockRejectedValueOnce(new GatewayRequestError('offline', 'offline', 0))
+    .mockResolvedValueOnce({
+      maintenance: null,
+      aiPaused: false,
+      checkAfterSec: 300,
+    });
+
+  let tree!: ReactTestRenderer.ReactTestRenderer;
+  await act(async () => {
+    tree = ReactTestRenderer.create(<ServiceNotice>{null}</ServiceNotice>);
+  });
+  await flushMicrotasks();
+
+  act(() => {
+    netListener?.({ type: 'wifi', isConnected: true, isInternetReachable: false });
+  });
+  expect(offlineBanners(tree)).toHaveLength(0);
+  expect(mockReadServiceStatus).toHaveBeenCalledTimes(1);
+
+  // Nguồn khác (vd API / hộp thư) đặt offline -> hỏi lại Gateway ngay lập tức
+  await act(async () => {
+    setOnlineStatus(false);
+  });
+  await flushMicrotasks();
+  expect(offlineBanners(tree)).toHaveLength(1);
+  expect(mockReadServiceStatus).toHaveBeenCalledTimes(2);
+
+  // Lần thử lại 1 sau 5s
+  await act(async () => {
+    jest.advanceTimersByTime(4_999);
+  });
+  expect(mockReadServiceStatus).toHaveBeenCalledTimes(2);
+  await act(async () => {
+    jest.advanceTimersByTime(1);
+  });
+  await flushMicrotasks();
+  expect(mockReadServiceStatus).toHaveBeenCalledTimes(3);
+  expect(offlineBanners(tree)).toHaveLength(1);
+
+  // Lần thử lại 2 sau 15s
+  await act(async () => {
+    jest.advanceTimersByTime(14_999);
+  });
+  expect(mockReadServiceStatus).toHaveBeenCalledTimes(3);
+  await act(async () => {
+    jest.advanceTimersByTime(1);
+  });
+  await flushMicrotasks();
+  expect(mockReadServiceStatus).toHaveBeenCalledTimes(4);
+  expect(offlineBanners(tree)).toHaveLength(1);
+
+  // Lần thử lại 3 sau 30s -> thành công và gỡ dải
+  await act(async () => {
+    jest.advanceTimersByTime(29_999);
+  });
+  expect(mockReadServiceStatus).toHaveBeenCalledTimes(4);
+  await act(async () => {
+    jest.advanceTimersByTime(1);
+  });
+  await flushMicrotasks();
+  expect(mockReadServiceStatus).toHaveBeenCalledTimes(5);
+  expect(offlineBanners(tree)).toHaveLength(0);
+
+  act(() => {
+    tree.unmount();
+  });
+});
+
+test('lỗi offline do chính ServiceNotice phát hiện không lặp ngay mà thử lại theo nhịp 5s -> 15s -> 30s', async () => {
+  mockReadServiceStatus
+    .mockRejectedValueOnce(new GatewayRequestError('offline', 'offline', 0))
+    .mockRejectedValueOnce(new GatewayRequestError('offline', 'offline', 0))
+    .mockResolvedValueOnce({
+      maintenance: null,
+      aiPaused: false,
+      checkAfterSec: 300,
+    });
+
+  let tree!: ReactTestRenderer.ReactTestRenderer;
+  await act(async () => {
+    tree = ReactTestRenderer.create(<ServiceNotice>{null}</ServiceNotice>);
+  });
+  await flushMicrotasks();
+
+  expect(mockReadServiceStatus).toHaveBeenCalledTimes(1);
+  expect(offlineBanners(tree)).toHaveLength(1);
+
+  await act(async () => {
+    jest.advanceTimersByTime(4_999);
+  });
+  expect(mockReadServiceStatus).toHaveBeenCalledTimes(1);
+  await act(async () => {
+    jest.advanceTimersByTime(1);
+  });
+  await flushMicrotasks();
+  expect(mockReadServiceStatus).toHaveBeenCalledTimes(2);
+  expect(offlineBanners(tree)).toHaveLength(1);
+
+  await act(async () => {
+    jest.advanceTimersByTime(14_999);
+  });
+  expect(mockReadServiceStatus).toHaveBeenCalledTimes(2);
+  await act(async () => {
+    jest.advanceTimersByTime(1);
+  });
+  await flushMicrotasks();
+  expect(mockReadServiceStatus).toHaveBeenCalledTimes(3);
+  expect(offlineBanners(tree)).toHaveLength(0);
+
+  act(() => {
+    tree.unmount();
+  });
+});
+
+test('khi OS báo mất mạng thì không dò lại Gateway theo nhịp ngắn', async () => {
+  mockReadServiceStatus.mockResolvedValueOnce({
+    maintenance: null,
+    aiPaused: false,
+    checkAfterSec: 21_600,
+  });
+
+  let tree!: ReactTestRenderer.ReactTestRenderer;
+  await act(async () => {
+    tree = ReactTestRenderer.create(<ServiceNotice>{null}</ServiceNotice>);
+  });
+  await flushMicrotasks();
+
+  act(() => {
+    netListener?.({ type: 'none', isConnected: false, isInternetReachable: false });
+  });
+  expect(offlineBanners(tree)).toHaveLength(1);
+  expect(mockReadServiceStatus).toHaveBeenCalledTimes(1);
+
+  await act(async () => {
+    jest.advanceTimersByTime(35_000);
+  });
+  await flushMicrotasks();
+  expect(mockReadServiceStatus).toHaveBeenCalledTimes(1);
+
+  act(() => {
+    tree.unmount();
+  });
+});
+
+test('khi đang ngoại tuyến và Gateway trả timeout thì vẫn thử lại theo nhịp ngắn tới khi gỡ dải', async () => {
+  mockReadServiceStatus
+    .mockResolvedValueOnce({
+      maintenance: null,
+      aiPaused: false,
+      checkAfterSec: 21_600,
+    })
+    .mockRejectedValueOnce(new GatewayRequestError('timeout', 'timeout', 0))
+    .mockResolvedValueOnce({
+      maintenance: null,
+      aiPaused: false,
+      checkAfterSec: 300,
+    });
+
+  let tree!: ReactTestRenderer.ReactTestRenderer;
+  await act(async () => {
+    tree = ReactTestRenderer.create(<ServiceNotice>{null}</ServiceNotice>);
+  });
+  await flushMicrotasks();
+
+  act(() => {
+    netListener?.({ type: 'wifi', isConnected: true, isInternetReachable: false });
+  });
+  await act(async () => {
+    setOnlineStatus(false);
+  });
+  await flushMicrotasks();
+
+  expect(mockReadServiceStatus).toHaveBeenCalledTimes(2);
+  expect(offlineBanners(tree)).toHaveLength(1);
+
+  await act(async () => {
+    jest.advanceTimersByTime(4_999);
+  });
+  expect(mockReadServiceStatus).toHaveBeenCalledTimes(2);
+  await act(async () => {
+    jest.advanceTimersByTime(1);
+  });
+  await flushMicrotasks();
+  expect(mockReadServiceStatus).toHaveBeenCalledTimes(3);
+  expect(offlineBanners(tree)).toHaveLength(0);
 
   act(() => {
     tree.unmount();

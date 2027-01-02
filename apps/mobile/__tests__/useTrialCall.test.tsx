@@ -53,6 +53,10 @@ const mockSocket = {
   }),
 };
 
+const mockTurn = { urls: ['turn:relay.example.test'], username: 'test', credential: 'test' };
+const mockStun = { urls: ['stun:stun.example.test'] };
+const mockCreateNativePeer = jest.fn();
+
 const mockSocialRest = {
   getSocialMe: jest.fn(async () => ({ chatAvailable: true, ineligible: false })),
   listFriends: jest.fn(async () => ({ friends: [] as { id: string; displayName: string }[] })),
@@ -68,7 +72,7 @@ const mockSocialRest = {
   })),
   startCall: jest.fn(async () => ({
     callId: 'call-1',
-    join: { mode: 'mesh', iceServers: [] },
+    join: { mode: 'mesh', iceServers: [] as (typeof mockTurn | typeof mockStun)[] },
   })),
   joinCall: jest.fn(async () => ({
     participants: [],
@@ -76,7 +80,7 @@ const mockSocialRest = {
   })),
   leaveCall: jest.fn(async () => undefined),
   declineCall: jest.fn(async () => undefined),
-  getIceServers: jest.fn(async () => ({ iceServers: [], relayAvailable: true })),
+  getIceServers: jest.fn(async () => ({ iceServers: [] as (typeof mockTurn | typeof mockStun)[], relayAvailable: true })),
   reportCallStats: jest.fn(async () => undefined),
 };
 
@@ -119,7 +123,12 @@ jest.mock('@vietlearning/api-client/social', () => ({
 }));
 jest.mock('../src/call/transport/MeshTransport', () => ({
   MeshTransport: class {
-    join = jest.fn(async () => undefined);
+    join;
+    constructor(deps: { createPc: (config: { iceServers: unknown[] }, id: string) => unknown }) {
+      this.join = jest.fn(async (info: { iceServers: unknown[] }) => {
+        deps.createPc({ iceServers: info.iceServers }, 'peer-1');
+      });
+    }
     leave = jest.fn();
     on = jest.fn(() => jest.fn());
     setParticipants = jest.fn();
@@ -139,7 +148,7 @@ jest.mock('../src/i18n/social', () => ({
   socialCallMessages: { t: (key: string) => key },
 }));
 jest.mock('../src/call/nativeMedia', () => ({
-  createNativePeer: jest.fn(),
+  createNativePeer: (config: unknown) => mockCreateNativePeer(config),
   openMicrophone: () => mockOpenMicrophone(),
   readAudioStats: jest.fn(async () => ({ bytesSent: 0, bytesReceived: 0 })),
   restoreCallAudio: jest.fn(async () => undefined),
@@ -212,6 +221,19 @@ afterEach(async () => {
   jest.useRealTimers();
   consoleError.mockRestore();
   delete actEnvironment.IS_REACT_ACT_ENVIRONMENT;
+});
+
+test('giữ TURN đã cấp khi yêu cầu ICE tiếp theo chỉ trả STUN', async () => {
+  mockRequestMultiple.mockResolvedValueOnce({ [mockPermissionsAndroid.PERMISSIONS.RECORD_AUDIO]: 'granted' });
+  mockSocialRest.startCall.mockResolvedValueOnce({
+    callId: 'call-1',
+    join: { mode: 'mesh', iceServers: [mockStun, mockTurn] },
+  });
+  mockSocialRest.getIceServers.mockResolvedValueOnce({ iceServers: [mockStun], relayAvailable: false });
+  await mountPreparedCall();
+  await act(async () => { latest.begin(false); });
+  expect(mockCreateNativePeer).toHaveBeenCalledWith({ iceServers: [mockStun, mockTurn] });
+  expect(latest.relayOff).toBe(false);
 });
 
 test('keeps the call alive when permission dialog pauses the app and requestMultiple resolves before active', async () => {

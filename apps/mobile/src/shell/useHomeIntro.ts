@@ -46,7 +46,7 @@ export function useHomeIntro({ ready, hasProgress, onHome }: { ready: boolean; h
 
   useEffect(() => {
     if (!ready || !flags || !onHome || intro !== undefined) return;
-    setIntro(!hasProgress && !flags.welcome ? 'welcome' : flags.tour ? null : 'tour');
+    setIntro(flags.tour ? null : !hasProgress && !flags.welcome ? 'welcome' : 'tour');
   }, [flags, hasProgress, intro, onHome, ready]);
 
   const markWelcome = useCallback(() => {
@@ -91,7 +91,9 @@ export function useHomeIntro({ ready, hasProgress, onHome }: { ready: boolean; h
     }
     const today = dayKey();
     if (!flags.bubble) {
+      save(BUBBLE_KEY, '1');
       showedIntro.current = true;
+      setFlags({ ...flags, bubble: true });
       setBubble('intro');
     } else if (!showedIntro.current && flags.reminderDay !== today) {
       save(REMINDER_KEY, today);
@@ -114,12 +116,6 @@ export function useHomeIntro({ ready, hasProgress, onHome }: { ready: boolean; h
       setIntro(null);
     },
     finishTour,
-    closeBubble: () => {
-      if (bubble === 'intro') {
-        save(BUBBLE_KEY, '1');
-        setFlags(value => value && { ...value, bubble: true });
-      }
-      setBubble(null);
-    },
+    closeBubble: () => setBubble(null),
   };
 }

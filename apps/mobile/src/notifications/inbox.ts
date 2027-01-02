@@ -76,9 +76,13 @@ export async function loadInbox(signal: AbortSignal): Promise<InboxItem[]> {
     });
     if (allOffline) {
       const offlineErr = reasons.find(
-        r => r && typeof r === 'object' && 'kind' in r && (r.kind === 'offline' || r.kind === 'timeout'),
+        r => (r as { kind?: string } | null)?.kind === 'offline',
       );
       if (offlineErr) throw offlineErr;
+      const timeoutErr = reasons.find(
+        r => (r as { kind?: string } | null)?.kind === 'timeout',
+      );
+      if (timeoutErr) throw timeoutErr;
       const err = new Error('inbox_offline');
       (err as Error & { kind?: string }).kind = 'offline';
       throw err;

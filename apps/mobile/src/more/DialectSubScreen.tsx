@@ -10,10 +10,8 @@ import { getCourse } from '../../../../packages/content/src/source';
 import { contentRevision, subscribeContent } from '../content/source';
 import {
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from 'react-native';
 import { SpeakerIcon } from '../lesson/LessonIcons';
@@ -21,6 +19,10 @@ import { addCard, useLearningState } from '../lesson/learningStore';
 import { speechLabMessages } from '../i18n/tools';
 import { useUiLanguage } from '../i18n';
 import { theme } from '../theme';
+import {
+  AppKeyboardAvoidingScrollView,
+  KeyboardAwareTextInput,
+} from '../ui/AppKeyboardAvoidingView';
 import { CuIcon } from '../ui/CuIcon';
 import {
   foldVietnamese,
@@ -107,7 +109,8 @@ export function DialectSubScreen({ onBack }: SubRouteProps) {
   };
 
   return (
-    <ScrollView
+    <AppKeyboardAvoidingScrollView
+      iosPadding={false}
       testID="dialect-scroll"
       style={styles.scroll}
       contentContainerStyle={styles.content}
@@ -280,7 +283,7 @@ export function DialectSubScreen({ onBack }: SubRouteProps) {
         {/* Tra cứu */}
         <Text style={styles.moreWords}>{t('moreWords')}</Text>
         <View style={styles.lookupTools}>
-          <TextInput
+          <KeyboardAwareTextInput
             testID="dialect-search"
             accessibilityLabel={t('search')}
             value={query}
@@ -388,7 +391,7 @@ export function DialectSubScreen({ onBack }: SubRouteProps) {
           {t('oneVoice')}
         </Text>
       </View>
-    </ScrollView>
+    </AppKeyboardAvoidingScrollView>
   );
 }
 

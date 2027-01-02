@@ -98,14 +98,16 @@ export function useInbox(refreshKey?: string): InboxState {
       if (!alive || op.signal.aborted) return;
       if (!items) {
         const failureKind = (failure as { kind?: string } | null)?.kind;
-        const offline =
-          !isOnlineNow() ||
+        const isNetworkOffline =
           failureKind === 'offline' ||
+          (failure instanceof GatewayRequestError && failure.kind === 'offline');
+        const isTimeout =
           failureKind === 'timeout' ||
-          (failure instanceof GatewayRequestError &&
-            (failure.kind === 'offline' || failure.kind === 'timeout'));
-        if (offline) setOnlineStatus(false);
-        setInbox({ userId, items: [], status: offline ? 'offline' : 'error' });
+          (failure instanceof GatewayRequestError && failure.kind === 'timeout');
+        // Timeout riêng của hộp thông báo không được bật dải ngoại tuyến toàn app.
+        if (isNetworkOffline) setOnlineStatus(false);
+        const showOffline = !isOnlineNow() || isNetworkOffline || isTimeout;
+        setInbox({ userId, items: [], status: showOffline ? 'offline' : 'error' });
         return;
       }
       setOnlineStatus(true);
