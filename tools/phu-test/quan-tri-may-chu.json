@@ -56,6 +56,7 @@
     {"id":"ad-auth","source":"apps/admin/src/auth/LoginPage.tsx","tests":["apps/admin/e2e/admin.spec.ts","apps/admin/src/App.test.tsx"]},
     {"id":"ad-auth-enroll","source":"apps/admin/src/auth/EnrollPage.tsx","tests":["apps/admin/e2e/admin.spec.ts"]},
     {"id":"ad-auth-totp","source":"apps/admin/src/auth/TotpPage.tsx","tests":["apps/admin/e2e/admin.spec.ts"]},
+    {"id":"ad-overview","source":"apps/admin/src/overview/OverviewPage.tsx","tests":["apps/admin/src/overview/OverviewPage.test.tsx","apps/admin/src/App.test.tsx","apps/admin/e2e/admin.spec.ts"]},
     {"id":"ad-queue","source":"apps/admin/src/queue/QueuePage.tsx","tests":["apps/admin/e2e/admin.spec.ts"]},
     {"id":"ad-queue-detail","source":"apps/admin/src/queue/DetailPanel.tsx","tests":["apps/admin/e2e/admin.spec.ts"]},
     {"id":"ad-chatreports","source":"apps/admin/src/chatreports/ChatReportPage.tsx","tests":["apps/admin/e2e/admin.spec.ts","apps/admin/src/chatreports/ChatReportPage.test.tsx"]},

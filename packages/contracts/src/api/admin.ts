@@ -262,7 +262,7 @@ export const AdminFeatureKeySchema = z.enum([
   'tutorCards', 'tutorQuiz', 'tutorQuickReplies', 'messagePush', 'callPush',
   'broadcastPush', 'friendCalls', 'chatImages', 'chatVoice', 'googleSignIn',
   'liveVideo', 'friendVoiceCalls', 'friendVideoCalls', 'visionCamera', 'visionChatImage',
-  'friendSuggestions', 'friendSearch'
+  'friendSuggestions', 'friendSearch', 'passwordRegistration'
 ]);
 export type AdminFeatureKey = z.infer<typeof AdminFeatureKeySchema>;
 
@@ -319,7 +319,8 @@ const AdditionalFeaturesSchema = z.object({
   friendVideoCalls: z.boolean(),
   visionCamera: z.boolean(),
   visionChatImage: z.boolean(),
-  friendSuggestions: z.boolean(), friendSearch: z.boolean()
+  friendSuggestions: z.boolean(), friendSearch: z.boolean(),
+  passwordRegistration: z.boolean()
 });
 const AllFeaturesSchema = FeaturesSchema.merge(AdditionalFeaturesSchema);
 // Gateway cũ không gửi các trường mới. UI chỉ cho sửa những trường Gateway thực sự trả về.
@@ -395,7 +396,7 @@ const OverridesSchema = AllRuntimeLimitsSchema.extend({
   messagePush: Off, callPush: Off, broadcastPush: Off, friendCalls: Off,
   chatImages: Off, chatVoice: Off, googleSignIn: Off,
   liveVideo: Off, friendVoiceCalls: Off, friendVideoCalls: Off,
-  visionCamera: Off, visionChatImage: Off, friendSuggestions: Off, friendSearch: Off,
+  visionCamera: Off, visionChatImage: Off, friendSuggestions: Off, friendSearch: Off, passwordRegistration: Off,
   appVersions: AppVersionsOverridesSchema,
   maintenance: AdminMaintenanceSchema
 }).partial().strip();
@@ -418,6 +419,7 @@ export const AdminSettingsUpdateSchema = z.object({
   chatImages: Off.nullish(), chatVoice: Off.nullish(), googleSignIn: Off.nullish(),
   liveVideo: Off.nullish(), friendVoiceCalls: Off.nullish(), friendVideoCalls: Off.nullish(),
   visionCamera: Off.nullish(), visionChatImage: Off.nullish(), friendSuggestions: Off.nullish(), friendSearch: Off.nullish(),
+  passwordRegistration: Off.nullish(),
   LIVE_MAX_SESSIONS_PER_DAY: Count.nullish(),
   MAX_CHAT_TURNS_PER_DAY: Count.nullish(),
   MAX_LLM_TOKENS_PER_DAY: Count.nullish(),
@@ -696,10 +698,12 @@ function isRealCalendarDate(value: string): boolean {
 }
 const AuditDateParam = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(isRealCalendarDate, { message: 'Ngày không hợp lệ' });
 
-/** `GET /admin/v1/audit` — lọc theo loại thao tác và khoảng ngày UTC (`YYYY-MM-DD`, gồm cả ngày `from` và `to`). */
+/** `GET /admin/v1/audit` — lọc theo loại thao tác, người làm và khoảng ngày UTC (`YYYY-MM-DD`, gồm cả ngày `from` và `to`). */
 export const AdminAuditQuerySchema = z
   .object({
     action: AuditFilterActionSchema.optional(),
+    /** Lọc người làm: 'cli' (không phân biệt hoa thường), tên đăng nhập quản trị (chứa), hoặc đầu mã admin (hex 4–36 ký tự). */
+    actor: z.string().trim().min(1).max(64).optional(),
     from: AuditDateParam.optional(),
     to: AuditDateParam.optional(),
     cursor: z.string().regex(/^[1-9]\d{0,15}$/).optional(),
@@ -714,9 +718,13 @@ export const AuditEntrySchema = z.object({
   at: IsoDate,
   actorKind: z.enum(['user', 'cli']),
   actorUserIdShort: z.string().min(1).max(16).nullable(),
+  /** Tên đăng nhập quản trị thực hiện; null/vắng khi là CLI, tài khoản đã xóa hoặc Gateway cũ */
+  actorUsername: z.string().min(1).max(64).nullable().optional(),
   action: AuditFilterActionSchema,
   targetType: z.string().min(1).max(40),
   targetId: z.string().max(200).nullable(),
+  /** Nhãn ngắn của đối tượng (khi có và không lộ dữ liệu riêng của người học); null/vắng khi không có hoặc Gateway cũ */
+  targetName: z.string().min(1).max(200).nullable().optional(),
   meta: z.record(z.string(), z.unknown())
 });
 export type AuditEntry = z.infer<typeof AuditEntrySchema>;

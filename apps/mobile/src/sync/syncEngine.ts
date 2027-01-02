@@ -1527,6 +1527,12 @@ export async function cancelSignOut(): Promise<void> {
   notify();
 }
 
+async function cancelPendingSignOutFor(userId: string): Promise<void> {
+  if (!revokingSession && rec.signOut?.userId === userId) {
+    await cancelSignOut();
+  }
+}
+
 export async function signOutKeepLocal(): Promise<void> {
   if (!(await loadAll()) || switching) throw new Error('Cannot read local sync data');
   switching = true;
@@ -1694,9 +1700,13 @@ export async function signInKeepingLocal<T extends object>(signIn: () => Promise
     heldUser = user && (result as { restorable?: unknown }).restorable ? user.userId : undefined;
     return user;
   };
-  if (!(await loadAll()) || switching || pausedReason || !guestOwnsLocal(await session.info())) {
+  const loaded = await loadAll();
+  if (!loaded || switching || pausedReason || !guestOwnsLocal(await session.info())) {
     const result = await signIn();
-    await holdFor(result);
+    const user = await holdFor(result);
+    if (loaded && !heldUser && (result as { status?: string }).status !== 'needs_merge' && user) {
+      await cancelPendingSignOutFor(user.userId);
+    }
     return result;
   }
   let result: T;
@@ -1729,14 +1739,23 @@ export async function signInKeepingLocal<T extends object>(signIn: () => Promise
     switching = false;
     notify();
   }
-  if (!moved) schedule(0); // khách được nâng cấp giữ nguyên mã, hoặc Google cần hỏi gộp
-  else if (!heldUser) await flush({ pull: true }).catch(() => false);
+  if (!moved) {
+    const user = await session.info().catch(() => null);
+    if (!heldUser && (result as { status?: string }).status !== 'needs_merge' && user) {
+      await cancelPendingSignOutFor(user.userId);
+    }
+    schedule(0); // khách được nâng cấp giữ nguyên mã, hoặc Google cần hỏi gộp
+  } else if (!heldUser) await flush({ pull: true }).catch(() => false);
   return result;
 }
 
 /** Người học đã đồng ý khôi phục tài khoản: giờ mới gửi/kéo dữ liệu. */
 export async function finishRestoredSignIn(): Promise<void> {
   heldUser = undefined;
+  if (await loadAll()) {
+    const user = await session.info().catch(() => null);
+    if (user) await cancelPendingSignOutFor(user.userId);
+  }
   await flush({ pull: true }).catch(() => false);
 }
 
@@ -1871,6 +1890,27 @@ export function startAccountSync(): () => void {
           {ownerId:deletedOwner,clearOwnerOnly:()=>clearLocalChatHistory(deletedOwner)});
         await markOwnerLearningCleanup(deletedOwner);
       })().catch(()=>undefined);
+    } else if (
+      (event.reason === 'signed-in' || event.reason === 'merged' || event.reason === 'recovered') &&
+      event.userId &&
+      !revokingSession
+    ) {
+      const signedInId = event.userId;
+      if (ready) {
+        if (rec.signOut?.userId === signedInId) {
+          rec.signOut = undefined;
+          void save().then(notify);
+        }
+        if (!switching) schedule(0);
+      } else {
+        void loadAll().then(loaded => {
+          if (loaded && !revokingSession && rec.signOut?.userId === signedInId) {
+            rec.signOut = undefined;
+            void save().then(notify);
+          }
+          if (current() && !switching) schedule(0);
+        });
+      }
     } else if (event.userId && !switching) {
       schedule(0);
     }

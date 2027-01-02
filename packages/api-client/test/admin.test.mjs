@@ -397,3 +397,29 @@ test('lockUser và unlockUser: đúng đường dẫn, thân và xử lý lỗi 
   await assert.rejects(c.lockUser(UUID, 'lý do'), (e) => e instanceof AdminRequestError && e.kind === 'forbidden' && e.status === 403);
   await assert.rejects(c.unlockUser(UUID), (e) => e instanceof AdminRequestError && e.kind === 'not-found' && e.status === 404);
 });
+
+test('audit: gửi bộ lọc actor và tương thích cả Gateway cũ lẫn mới (actorUsername/targetName tùy chọn)', async () => {
+  const at = '2026-12-20T00:00:00.000Z';
+  const oldRow = { id: 1, at, actorKind: 'cli', actorUserIdShort: null, action: 'account.create', targetType: 'admin_account', targetId: 'abcd1234', meta: {} };
+  const newRow = {
+    id: 2, at, actorKind: 'user', actorUserIdShort: '11111111', actorUsername: 'chu.app',
+    action: 'user.lock', targetType: 'user', targetId: '22222222', targetName: 'lan.anh', meta: {}
+  };
+  const m = mock(
+    json(200, SESSION),
+    json(200, { items: [oldRow], nextCursor: null }),
+    json(200, { items: [newRow], nextCursor: null })
+  );
+  const c = createAdminClient('http://gw.test', { fetch: m.fn });
+  await c.restore();
+
+  const oldRes = await c.audit({ action: 'account.create' });
+  assert.equal(oldRes.items[0].actorUsername, undefined);
+  assert.equal(oldRes.items[0].targetName, undefined);
+  assert.equal(m.calls[1].url, 'http://gw.test/admin/v1/audit?action=account.create');
+
+  const newRes = await c.audit({ actor: 'chu.app', action: 'user.lock' });
+  assert.equal(newRes.items[0].actorUsername, 'chu.app');
+  assert.equal(newRes.items[0].targetName, 'lan.anh');
+  assert.equal(m.calls[2].url, 'http://gw.test/admin/v1/audit?action=user.lock&actor=chu.app');
+});

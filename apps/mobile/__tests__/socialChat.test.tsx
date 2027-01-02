@@ -50,11 +50,28 @@ jest.mock('@react-native-async-storage/async-storage', () => ({
 }));
 
 
+const mockKeyboardListeners = new Map<string, Set<(event?: unknown) => void>>();
+const mockEmitKeyboard = (name: string, event?: unknown) => {
+  for (const listener of [...(mockKeyboardListeners.get(name) ?? [])]) {
+    listener(event);
+  }
+};
+
 jest.mock('react-native', () => ({
   Alert: { alert: (...args: unknown[]) => mockAlert(...args) },
   AppState: { currentState: 'active', addEventListener: () => ({ remove: () => undefined }) },
   Image: 'Image',
-  Keyboard: { addListener: () => ({ remove: () => undefined }) },
+  Keyboard: {
+    addListener: (name: string, cb: (event?: unknown) => void) => {
+      if (!mockKeyboardListeners.has(name)) mockKeyboardListeners.set(name, new Set());
+      mockKeyboardListeners.get(name)!.add(cb);
+      return {
+        remove: () => {
+          mockKeyboardListeners.get(name)?.delete(cb);
+        },
+      };
+    },
+  },
   KeyboardAvoidingView: 'KeyboardAvoidingView',
   Modal: 'Modal',
   Platform: { OS: 'android' },
@@ -203,6 +220,7 @@ const flush = async () => {
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockKeyboardListeners.clear();
   mockRealtimeListeners.clear();
   mockOutboxStorage.clear();
   mockStorageFail = false;
@@ -737,4 +755,51 @@ describe('mở tin nhắn với bạn mới kết', () => {
     expect(lines).toEqual(['dm.peerUnavailable', 'dm.peerHint']);
     expect(renderer!.root.findByType('DetailButton' as never).props.label).toBe('retry');
   });
+});
+
+test('empty conversation renders Mai illustration matching web', async () => {
+  mockListMessages.mockResolvedValueOnce({ messages: [], hasMore: false });
+  await mountRoute('empty-mai');
+  const images = renderer!.root.findAllByType('Image' as never);
+  expect(images.some(img => img.props.source === require('../src/assets/mai.webp'))).toBe(true);
+});
+
+test('Android edge-to-edge keyboard lifts composer and keeps keyboardShouldPersistTaps="handled"', async () => {
+  await act(async () => {
+    renderer = create(
+      <ConversationPage route="/tin-nhan/kb-1" cid="kb-1" onBack={jest.fn()} open={jest.fn()} />,
+      {
+        createNodeMock: element =>
+          (element.props as { testID?: string }).testID === 'social-chat-avoiding'
+            ? {
+                measureInWindow: (cb: (x: number, y: number, w: number, h: number) => void) =>
+                  cb(0, 0, 390, 816),
+              }
+            : null,
+      },
+    );
+  });
+  await flush();
+
+  expect(renderer!.root.findByProps({ testID: 'chat-scroll' }).props.keyboardShouldPersistTaps).toBe('handled');
+  const avoiding = () =>
+    renderer!.root.find(node => String(node.type) === 'View' && node.props.testID === 'social-chat-avoiding');
+  const readPaddingBottom = () => {
+    const style = avoiding().props.style;
+    const flat = Array.isArray(style)
+      ? Object.assign({}, ...style.filter(Boolean))
+      : (style as Record<string, unknown>);
+    return flat?.paddingBottom;
+  };
+
+  expect(readPaddingBottom()).toBeUndefined();
+  await act(async () => {
+    mockEmitKeyboard('keyboardDidShow', { endCoordinates: { screenX: 0, screenY: 540, width: 390, height: 300 } });
+  });
+  expect(readPaddingBottom()).toBe(276);
+
+  await act(async () => {
+    mockEmitKeyboard('keyboardDidHide');
+  });
+  expect(readPaddingBottom()).toBeUndefined();
 });

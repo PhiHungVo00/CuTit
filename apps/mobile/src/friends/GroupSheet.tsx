@@ -4,9 +4,7 @@
  */
 import type { ReactNode } from 'react';
 import {
-  KeyboardAvoidingView,
   Modal,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -15,6 +13,7 @@ import {
 } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { theme } from '../theme';
+import { AppKeyboardAvoidingView } from '../ui/AppKeyboardAvoidingView';
 
 const ICON_PATHS = {
   userPlus:
@@ -74,10 +73,7 @@ export function GroupSheet({
       animationType="slide"
       onRequestClose={onClose}
     >
-      <KeyboardAvoidingView
-        style={styles.overlay}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      >
+      <AppKeyboardAvoidingView style={styles.overlay}>
         <Pressable
           testID={testID ? `${testID}-backdrop` : 'group-sheet-backdrop'}
           accessible={false}
@@ -109,7 +105,7 @@ export function GroupSheet({
             {children}
           </ScrollView>
         </View>
-      </KeyboardAvoidingView>
+      </AppKeyboardAvoidingView>
     </Modal>
   );
 }
