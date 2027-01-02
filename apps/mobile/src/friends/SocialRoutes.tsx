@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { AppState, Image, Pressable, StyleSheet, Text, View, type ImageSourcePropType } from 'react-native';
+import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
+import { AppState, Image, Pressable, StyleSheet, Text, TextInput, View, type ImageSourcePropType } from 'react-native';
 import { GatewayRequestError } from '@vietlearning/api-client';
 import { createSocialRest } from '@vietlearning/api-client/social';
 import { HandleSchema } from '@vietlearning/contracts/api/account';
@@ -20,7 +20,9 @@ import { DetailPage } from '../more/DetailParts';
 import { MockHeroArt, PrimaryButton, QuietButton, SettingPaper, WebField } from '../more/WebControls';
 import type { SubRouteProps } from '../more';
 import { theme } from '../theme';
+import { useRevealFocusedInput } from '../ui/AppKeyboardAvoidingView';
 import { CuIcon } from '../ui/CuIcon';
+import { ChatActionIcon } from './ConversationParts';
 import { dayKey, friendsApi } from './friendsApi';
 import { FriendDiscovery, SuggestMeSwitch } from './FriendDiscovery';
 import { FindableByNameSwitch, SearchResults } from './FriendSearch';
@@ -383,15 +385,16 @@ function Gate({
 }
 
 const SEARCH_DELAY_MS = 300;
-const asCode = (s: string) => s.replace(/[\s-]/g, '').toUpperCase();
+const INVITE_CODE_RE = /^[A-Z0-9]{8}$/;
+const cleanInviteCode = (s: string) => s.replace(/[\s-]/g, '').toUpperCase();
 /** Chắc chắn là mã mời: link '/moi/…' hoặc 'abcd-2345' */
 function readCode(typed: string): string | null {
   const s = typed.trim();
   const code = /\/moi\/([a-z0-9-]+)/i.exec(s)?.[1] ?? (/^[a-z0-9]{4}-[a-z0-9]{4}$/i.test(s) ? s : null);
-  return code && asCode(code);
+  return code && cleanInviteCode(code);
 }
 /** 'abcd 2345' có thể là mã mà cũng có thể là tên ("Minh Tuan"): vẫn tìm tên, không thấy ai mới mời dùng làm mã */
-const spacedCode = (typed: string) => (/^[a-z0-9]{4}\s[a-z0-9]{4}$/i.test(typed.trim()) ? asCode(typed.trim()) : null);
+const spacedCode = (typed: string) => (/^[a-z0-9]{4}\s[a-z0-9]{4}$/i.test(typed.trim()) ? cleanInviteCode(typed.trim()) : null);
 const normalizeHandle = (s: string) => s.trim().replace(/^@/, '').toLowerCase();
 
 const errorCode = (error: unknown) => (error instanceof GatewayRequestError ? error.code : undefined);
@@ -401,6 +404,7 @@ const isOfflineError = (error: unknown) =>
 function FindFriendPage({ onBack, open }: SocialProps) {
   const t = socialFullMessages.useT();
   const ts = settingsFullMessages.useT();
+  const revealFocusedInput = useRevealFocusedInput();
   const [typed, setTyped] = useState('');
   const [searchOff, setSearchOff] = useState(false);
   const [found, setFound] = useState<{ q: string; results: FriendSearchResult[] | null } | null>(null);
@@ -408,12 +412,14 @@ function FindFriendPage({ onBack, open }: SocialProps) {
   const [me, setMe] = useState<Me>();
   const [copied, setCopied] = useState(false);
   const [privacyOpen, setPrivacyOpen] = useState(false);
+  const [codeHintOpen, setCodeHintOpen] = useState(false);
   const [findableAvailable, setFindableAvailable] = useState<boolean | null>(null);
   const hidePrivacy = me?.settings.suggestible === undefined && findableAvailable !== true;
   const [revision, setRevision] = useState(0);
   const [busy, setBusy] = useState<'find' | 'link' | null>(null);
   const [msg, setMsg] = useState<{ tone: 'info' | 'error'; text: string } | null>(null);
   const [linkMsg, setLinkMsg] = useState<{ tone: 'info' | 'error'; text: string } | null>(null);
+  const findInputRef = useRef<ComponentRef<typeof TextInput>>(null);
   const runningRef = useRef(false);
   const actionRef = useRef<AbortController | null>(null);
   const eyebrow = ts('friendsEyebrow').toUpperCase();
@@ -555,32 +561,50 @@ function FindFriendPage({ onBack, open }: SocialProps) {
       eyebrow={eyebrow}
       zone="friends"
       withArrowIcon
-      headerRight={<Image source={maiArt} style={styles.findHeaderArt} resizeMode="contain" accessible={false} />}
       onBack={onBack}
     >
-      <FriendDiscovery
-        revision={revision}
-        onMessage={me && me.chatAvailable !== false ? id => open(`/tin-nhan/ban-be/${id}`) : undefined}
-      >
-        <SettingPaper>
-        <WebField
-          testID="find-friend-input"
-          accessibilityLabel={t('find.label')}
-          placeholder={t('find.placeholder')}
-          autoCapitalize="none"
-          autoCorrect={false}
-          value={typed}
-          onChangeText={next => {
-            setTyped(next);
-            if (msg) setMsg(null);
-          }}
-          onSubmitEditing={() => {
-            if (showSubmit && busy === null && typed.trim()) void submit();
-          }}
-          editable={busy === null}
-          maxLength={80}
-        />
+      {/* 1. Ô tìm và kết quả lên đầu */}
+      <View style={styles.searchSection}>
+        <View style={styles.searchBox}>
+          <ChatActionIcon name="search" size={18} color={theme.colors.accent} />
+          <TextInput
+            ref={findInputRef}
+            testID="find-friend-input"
+            accessibilityLabel={t('find.label')}
+            placeholder={t('find.placeholder')}
+            placeholderTextColor={theme.colors.inkMuted}
+            autoCapitalize="none"
+            autoCorrect={false}
+            value={typed}
+            onFocus={revealFocusedInput}
+            onChangeText={next => {
+              setTyped(next);
+              if (msg) setMsg(null);
+            }}
+            onSubmitEditing={() => {
+              if (showSubmit && busy === null && typed.trim()) void submit();
+            }}
+            editable={busy === null}
+            maxLength={80}
+            style={styles.searchInput}
+          />
+          {typed ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t('list.clearSearch')}
+              onPress={() => {
+                setTyped('');
+                setMsg(null);
+                findInputRef.current?.focus();
+              }}
+              style={styles.clearBtn}
+            >
+              <ChatActionIcon name="close" size={16} color={theme.colors.inkMuted} />
+            </Pressable>
+          ) : null}
+        </View>
         {searchOff ? <Text testID="find-friend-hint" style={styles.note}>{t('find.hint')}</Text> : null}
+        {codeHintOpen && !typed ? <Text style={styles.note}>{t('find.enterCodeHint')}</Text> : null}
         {msg ? (
           <Text
             accessibilityRole={msg.tone === 'error' ? 'alert' : undefined}
@@ -600,32 +624,67 @@ function FindFriendPage({ onBack, open }: SocialProps) {
           />
         ) : null}
         {results !== null ? (
-          <SearchResults
-            query={trimmed}
-            results={results}
-            chat={chatAvailable}
-            onFriendsChanged={() => setRevision(n => n + 1)}
-            onMessage={id => open(`/tin-nhan/ban-be/${id}`)}
-          />
+          <View style={styles.resultsCard}>
+            <SearchResults
+              query={trimmed}
+              results={results}
+              chat={chatAvailable}
+              onFriendsChanged={() => setRevision(n => n + 1)}
+              onMessage={id => open(`/tin-nhan/ban-be/${id}`)}
+            />
+          </View>
         ) : null}
-        <QuietButton
-          fullWidth
-          disabled={busy !== null}
-          label={busy === 'link' ? t('find.sending') : t('find.link')}
-          onPress={() => void sendLink()}
-        />
-        <Text style={styles.note}>{t('find.linkHint')}</Text>
-        {linkMsg ? (
-          <Text
-            accessibilityRole={linkMsg.tone === 'error' ? 'alert' : undefined}
-            accessibilityLiveRegion="polite"
-            style={linkMsg.tone === 'error' ? styles.errorNotice : styles.notice}
-          >
-            {linkMsg.text}
-          </Text>
-        ) : null}
+      </View>
+
+      {/* 2. Thẻ Gửi link mời */}
+      <View style={styles.inviteCard}>
+        <View style={styles.inviteCopy}>
+          <Text style={styles.inviteCardTitle}>{t('find.inviteCardTitle')}</Text>
+          <Text style={styles.note}>{t('find.linkHint')}</Text>
+          <View style={styles.inviteBtnWrap}>
+            <PrimaryButton
+              testID="find-send-link"
+              disabled={busy !== null}
+              label={busy === 'link' ? t('find.sending') : t('find.link')}
+              onPress={() => void sendLink()}
+            />
+          </View>
+        </View>
+        <Image source={maiArt} style={styles.inviteArt} resizeMode="contain" accessible={false} />
+      </View>
+      {linkMsg ? (
+        <Text
+          accessibilityRole={linkMsg.tone === 'error' ? 'alert' : undefined}
+          accessibilityLiveRegion="polite"
+          style={linkMsg.tone === 'error' ? styles.errorNotice : styles.notice}
+        >
+          {linkMsg.text}
+        </Text>
+      ) : null}
+
+      {/* 3. Nhập mã/dán link & 4. Tên của bạn + Chép */}
+      <View style={styles.linksSection}>
+        <Pressable
+          testID="find-enter-code-row"
+          accessibilityRole="button"
+          accessibilityLabel={t('find.enterCodeRow')}
+          onPress={() => {
+            setCodeHintOpen(true);
+            findInputRef.current?.focus();
+          }}
+          style={({ pressed }) => [styles.linkRow, pressed && styles.textActionPressed]}
+        >
+          <View style={styles.linkTile} accessible={false}>
+            <ChatActionIcon name="link" size={18} color={theme.colors.accent} />
+          </View>
+          <Text style={styles.linkRowLabel}>{t('find.enterCodeRow')}</Text>
+          <ChatActionIcon name="chevronRight" size={18} color={theme.colors.inkMuted} />
+        </Pressable>
         {me?.handle ? (
-          <View style={styles.mineRow}>
+          <View style={[styles.linkRow, styles.linkRowBorder]}>
+            <View style={styles.linkTile} accessible={false}>
+              <ChatActionIcon name="profile" size={18} color={theme.colors.accent} />
+            </View>
             <Text selectable style={[styles.note, styles.mineText]}>{t('find.mine', { handle: me.handle })}</Text>
             <Pressable
               testID="find-copy-handle"
@@ -641,8 +700,9 @@ function FindFriendPage({ onBack, open }: SocialProps) {
             </Pressable>
           </View>
         ) : null}
-      </SettingPaper>
-      </FriendDiscovery>
+      </View>
+
+      {/* 5. Ai tìm được mình? */}
       <SettingPaper style={[styles.privacyCard, hidePrivacy && styles.hidden]}>
         <Pressable
           testID="find-privacy-toggle"
@@ -652,7 +712,12 @@ function FindFriendPage({ onBack, open }: SocialProps) {
           onPress={() => setPrivacyOpen(v => !v)}
           style={({ pressed }) => [styles.privacyToggle, pressed && styles.textActionPressed]}
         >
-          <Text style={styles.privacyToggleText}>{t('find.privacyToggle')}</Text>
+          <View style={styles.privacyToggleLeft}>
+            <View style={styles.linkTile} accessible={false}>
+              <CuIcon id="lock" size={18} />
+            </View>
+            <Text style={styles.privacyToggleText}>{t('find.privacyToggle')}</Text>
+          </View>
           <View style={[styles.privacyChevron, privacyOpen && styles.privacyChevronOpen]} accessible={false}>
             <CuIcon id="chevron-down" size={18} color={theme.colors.inkMuted} />
           </View>
@@ -668,13 +733,17 @@ function FindFriendPage({ onBack, open }: SocialProps) {
           <FindableByNameSwitch bare last onAvailable={setFindableAvailable} />
         </View>
       </SettingPaper>
+
+      {/* Lời mời & Gợi ý giữ lại bên dưới */}
+      <FriendDiscovery
+        revision={revision}
+        onMessage={me && me.chatAvailable !== false ? id => open(`/tin-nhan/ban-be/${id}`) : undefined}
+      />
     </DetailPage>
   );
 }
 
 const cutitKhen = require('../assets/cutit/cutit-khen.webp');
-const INVITE_CODE_RE = /^[A-Z0-9]{8}$/;
-const cleanInviteCode = (s: string) => s.replace(/[\s-]/g, '').toUpperCase();
 
 function InvitePage({ route, onBack, open }: SocialProps) {
   const t = socialFullMessages.useT();
@@ -831,24 +900,118 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 10,
   },
-  findHeaderArt: {
-    width: 56,
-    height: 56,
+  searchSection: {
+    gap: 10,
   },
-  mineRow: {
+  searchBox: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
     alignItems: 'center',
-    columnGap: 4,
-    rowGap: 0,
+    gap: 9,
+    minHeight: 48,
+    paddingHorizontal: 13,
+    borderRadius: 15,
+    borderWidth: 1,
+    borderColor: theme.colors.line,
+    backgroundColor: theme.colors.surface,
+  },
+  searchInput: {
+    flex: 1,
+    minWidth: 0,
+    minHeight: 44,
+    paddingHorizontal: 0,
+    paddingVertical: 6,
+    fontFamily: theme.fonts.body,
+    fontSize: 15,
+    color: theme.colors.ink,
+  },
+  clearBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  resultsCard: {
+    backgroundColor: theme.colors.surface,
+    borderWidth: 1,
+    borderColor: theme.colors.line,
+    borderRadius: theme.radius.lg,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+  },
+  inviteCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: theme.colors.line,
+    backgroundColor: theme.colors.zoneFriends,
+    paddingHorizontal: 14,
+    paddingVertical: 15,
+    marginTop: 4,
+  },
+  inviteCopy: {
+    flex: 1,
+    minWidth: 0,
+    gap: 4,
+  },
+  inviteCardTitle: {
+    fontFamily: theme.fonts.display,
+    fontSize: 22,
+    lineHeight: 26,
+    color: theme.colors.heading,
+    includeFontPadding: false,
+  },
+  inviteBtnWrap: {
+    marginTop: 8,
+  },
+  inviteArt: {
+    width: 76,
+    height: 84,
+    flexShrink: 0,
+  },
+  linksSection: {
+    borderTopWidth: 1,
+    borderTopColor: theme.colors.line,
+    marginTop: 4,
+    paddingTop: 6,
+  },
+  linkRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    minHeight: 54,
+    paddingVertical: 6,
+  },
+  linkRowBorder: {
+    borderTopWidth: 1,
+    borderTopColor: theme.colors.line,
+  },
+  linkTile: {
+    width: 36,
+    height: 36,
+    borderRadius: 11,
+    backgroundColor: theme.colors.surface2,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
+  linkRowLabel: {
+    flex: 1,
+    minWidth: 0,
+    fontFamily: theme.fonts.bodyBold,
+    fontSize: 14.5,
+    lineHeight: 20,
+    color: theme.colors.ink,
   },
   mineText: {
-    flexShrink: 1,
+    flex: 1,
     minWidth: 0,
   },
   textAction: {
     minHeight: 44,
-    paddingHorizontal: 8,
+    paddingHorizontal: 10,
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: theme.radius.sm,
@@ -858,7 +1021,7 @@ const styles = StyleSheet.create({
   },
   textActionLabel: {
     fontFamily: theme.fonts.bodyBold,
-    fontSize: 13,
+    fontSize: 13.5,
     lineHeight: 18,
     color: theme.colors.accentText,
     includeFontPadding: false,
@@ -868,13 +1031,20 @@ const styles = StyleSheet.create({
     gap: 0,
   },
   privacyToggle: {
-    minHeight: 44,
+    minHeight: 48,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 8,
     paddingHorizontal: 4,
     borderRadius: theme.radius.sm,
+  },
+  privacyToggleLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    flex: 1,
+    minWidth: 0,
   },
   privacyToggleText: {
     fontFamily: theme.fonts.display,
@@ -895,12 +1065,6 @@ const styles = StyleSheet.create({
   },
   hidden: {
     display: 'none',
-  },
-  findTitle: {
-    fontFamily: theme.fonts.display,
-    fontSize: 20,
-    lineHeight: 24,
-    color: theme.colors.ink,
   },
   emptyWrap: {
     alignItems: 'center',
@@ -933,23 +1097,11 @@ const styles = StyleSheet.create({
     maxWidth: 340,
     marginTop: 6,
   },
-  formTitle: {
-    fontFamily: theme.fonts.display,
-    fontSize: 20,
-    lineHeight: 24,
-    color: theme.colors.ink,
-  },
   label: {
     fontFamily: theme.fonts.bodyExtraBold,
     fontSize: 13.5,
     lineHeight: 19,
     color: theme.colors.ink,
-  },
-  body: {
-    fontFamily: theme.fonts.body,
-    fontSize: 15,
-    lineHeight: 22,
-    color: theme.colors.inkSoft,
   },
   note: {
     fontFamily: theme.fonts.body,

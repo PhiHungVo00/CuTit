@@ -14,7 +14,7 @@ import type { FriendQuest, FriendsResponse } from '@vietlearning/contracts/api';
 import { session } from '../auth/session';
 import { friendsMessages } from '../i18n/social';
 import { tourTarget } from '../shell/tourTargets';
-import { QuietButton, SettingPaper, WebField } from '../more/WebControls';
+import { QuietButton, WebField } from '../more/WebControls';
 import { theme } from '../theme';
 import { dayKey, friendsApi, type FriendsApi } from './friendsApi';
 import { FriendsEmptyState } from './FriendParts';
@@ -43,6 +43,9 @@ export interface FriendsPanelProps {
   flags?: FriendActivityFlags;
   /** Đổi số thì tải lại danh sách bạn */
   revision?: number;
+  /** Từ khóa lọc do FriendsScreen giữ (không truyền thì tự quản khi đủ dài) */
+  filter?: string;
+  onFilterChange?: (next: string) => void;
   /** Vừa kết bạn bằng mã mời */
   onFriendAdded?: () => void;
   /** Số bạn sau mỗi lần tải (chưa đặt tên thì là 0) */
@@ -61,6 +64,8 @@ export function FriendsPanel({
   messagingEnabled = false,
   flags,
   revision = 0,
+  filter: filterProp,
+  onFilterChange,
   onFriendAdded,
   onCount,
   suggestions,
@@ -90,7 +95,9 @@ export function FriendsPanel({
   const [loadErr, setLoadErr] = useState('');
   const [loadOffline, setLoadOffline] = useState(false);
   const [all, setAll] = useState(false);
-  const [filter, setFilter] = useState('');
+  const [localFilter, setLocalFilter] = useState('');
+  const filter = filterProp ?? localFilter;
+  const setFilter = onFilterChange ?? setLocalFilter;
   const [busy, setBusyState] = useState<string | null>(null);
   const busyRef = useRef(false);
   const [msg, setMsg] = useState<Msg>(null);
@@ -259,28 +266,43 @@ export function FriendsPanel({
           {invite}
         </>
       ) : (
-        <SettingPaper>
-          <Text testID="friends-title" accessibilityRole="header" style={styles.title}>{t('friends', { n: friends.length })}</Text>
-          {friends.length >= FILTER_FROM ? (
+        <View style={styles.section}>
+          <View style={styles.sectionTitleRow}>
+            <Text testID="friends-title" accessibilityRole="header" style={styles.title}>{t('friendsSection')}</Text>
+            <View style={styles.countBadge} accessible={false}>
+              <Text style={styles.countText}>{friends.length}</Text>
+            </View>
+          </View>
+          {filterProp === undefined && friends.length >= FILTER_FROM ? (
             <WebField testID="friends-filter" accessibilityLabel={t('filter')} placeholder={t('filter')} autoCorrect={false} value={filter} onChangeText={setFilter} />
           ) : null}
-          {shown.map(friend => (
-            <FriendRow
-              key={friend.id}
-              friend={friend}
-              busy={busy !== null}
-              messagingEnabled={messagingEnabled}
-              pending={busy === `goal:${friend.id}` ? 'goal' : busy === `remove:${friend.id}` ? 'remove' : null}
-              onGoal={g => void run(`goal:${friend.id}`, async () => (await api.setGoal(friend.id, g, dayKey()), null))}
-              onRemove={() => void run(`remove:${friend.id}`, async () => (await api.remove(friend.id), null))}
-              onMessage={onMessageFriend}
-            />
-          ))}
-          {found.length === 0 ? <Text accessibilityLiveRegion="polite" style={styles.note}>{t('filterNone')}</Text> : null}
+          <View>
+            {shown.map((friend, index) => (
+              <View key={friend.id} style={index > 0 ? styles.rowDivider : undefined}>
+                <FriendRow
+                  friend={friend}
+                  busy={busy !== null}
+                  messagingEnabled={messagingEnabled}
+                  pending={busy === `goal:${friend.id}` ? 'goal' : busy === `remove:${friend.id}` ? 'remove' : null}
+                  onGoal={g => void run(`goal:${friend.id}`, async () => (await api.setGoal(friend.id, g, dayKey()), null))}
+                  onRemove={() => void run(`remove:${friend.id}`, async () => (await api.remove(friend.id), null))}
+                  onMessage={onMessageFriend}
+                />
+              </View>
+            ))}
+          </View>
+          {found.length === 0 ? (
+            <View style={styles.emptyFilter}>
+              <Text accessibilityLiveRegion="polite" style={styles.note}>{t('filterNone')}</Text>
+              {onOpenFind ? (
+                <QuietButton fullWidth label={t('filterFindAll')} onPress={onOpenFind} />
+              ) : null}
+            </View>
+          ) : null}
           {found.length > shown.length ? (
             <QuietButton fullWidth label={t('all', { n: found.length })} onPress={() => setAll(true)} />
           ) : null}
-        </SettingPaper>
+        </View>
       )}
 
       {suggestions}
@@ -318,11 +340,45 @@ const styles = StyleSheet.create({
     padding: 13,
     gap: 10,
   },
+  section: {
+    borderTopWidth: 1,
+    borderTopColor: theme.colors.line,
+    paddingTop: 12,
+    gap: 8,
+  },
+  sectionTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  countBadge: {
+    minWidth: 23,
+    paddingHorizontal: 6,
+    paddingVertical: 1,
+    borderRadius: 999,
+    backgroundColor: theme.colors.surface2,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  countText: {
+    fontFamily: theme.fonts.bodyBold,
+    fontSize: 12,
+    color: theme.colors.accent,
+    includeFontPadding: false,
+  },
+  rowDivider: {
+    borderTopWidth: 1,
+    borderTopColor: theme.colors.line,
+  },
+  emptyFilter: {
+    gap: 8,
+    paddingVertical: 4,
+  },
   title: {
     fontFamily: theme.fonts.display,
-    fontSize: 20,
-    lineHeight: 24,
-    color: theme.colors.ink,
+    fontSize: 19,
+    lineHeight: 23,
+    color: theme.colors.heading,
   },
   note: {
     fontFamily: theme.fonts.body,

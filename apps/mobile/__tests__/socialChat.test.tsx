@@ -292,21 +292,47 @@ test('cancels voice recording while it is still preparing', async () => {
   expect(renderer!.root.findByProps({ testID: 'chat-head' })).toBeTruthy();
 
   const btn = () => renderer!.root.findByProps({ testID: 'chat-record-voice' });
+  const attachToggle = () => renderer!.root.findByProps({ testID: 'chat-attach-toggle' });
+  await act(async () => { attachToggle().props.onPress(); });
+  expect(renderer!.root.findByProps({ testID: 'chat-send-image' }).props.disabled).toBe(false);
+  expect(renderer!.root.findByProps({ testID: 'chat-send-file' }).props.disabled).toBe(false);
+
   await act(async () => { btn().props.onPress(); });
   expect(mockStartVoice).toHaveBeenCalledTimes(1);
   expect(capturedSignal.aborted).toBe(false);
   expect(btn().props.accessibilityState.selected).toBe(true);
-  expect(renderer!.root.findByProps({ testID: 'chat-send-image' }).props.disabled).toBe(true);
-  expect(renderer!.root.findByProps({ testID: 'chat-send-file' }).props.disabled).toBe(true);
+  expect(attachToggle().props.disabled).toBe(true);
+  expect(renderer!.root.findAllByProps({ testID: 'chat-attach-menu' })).toHaveLength(0);
+  expect(renderer!.root.findByProps({ testID: 'chat-recorder-card' })).toBeTruthy();
+  expect(renderer!.root.findByProps({ testID: 'chat-record-cancel' })).toBeTruthy();
+  expect(renderer!.root.findByProps({ testID: 'chat-record-send' }).props.disabled).toBe(true);
 
   await act(async () => { btn().props.onPress(); });
   expect(capturedSignal.aborted).toBe(true);
   expect(btn().props.accessibilityState.selected).toBe(false);
-  expect(renderer!.root.findByProps({ testID: 'chat-send-image' }).props.disabled).toBe(false);
+  expect(attachToggle().props.disabled).toBe(false);
 
   await act(async () => { resolveStart(true); });
   expect(mockStopVoice).toHaveBeenCalledWith(true);
   expect(mockAlert).not.toHaveBeenCalled();
+});
+
+test('DM "..." safety menu opens bottom sheet with close and block confirmation', async () => {
+  await act(async () => {
+    renderer = create(<ConversationPage route="/tin-nhan/dm-sheet" cid="dm-sheet" onBack={jest.fn()} open={jest.fn()} />);
+  });
+  await flush();
+
+  await act(async () => { renderer!.root.findByProps({ testID: 'chat-safety-menu' }).props.onPress(); });
+  expect(renderer!.root.findByProps({ testID: 'chat-safety-sheet' })).toBeTruthy();
+  expect(renderer!.root.findByProps({ testID: 'chat-safety-report' })).toBeTruthy();
+  expect(renderer!.root.findByProps({ testID: 'chat-safety-report-profile' })).toBeTruthy();
+  expect(renderer!.root.findByProps({ testID: 'chat-safety-block' })).toBeTruthy();
+  expect(renderer!.root.findByProps({ testID: 'chat-safety-close' })).toBeTruthy();
+
+  await act(async () => { renderer!.root.findByProps({ testID: 'chat-safety-block' }).props.onPress(); });
+  expect(renderer!.root.findAllByProps({ testID: 'chat-safety-sheet' })).toHaveLength(0);
+  expect(mockAlert).toHaveBeenCalledTimes(1);
 });
 
 test.each([true, false])('holding the mic and releasing with swipe cancellation %s', async cancel => {
@@ -556,6 +582,7 @@ test('media upload and send use same owner provider and abort signal, then clean
   mockPickImage.mockResolvedValueOnce(photo);
   await mountRoute('media-owner');
   const beforeMedia = mockGetAccountToken.mock.calls.length;
+  await act(async () => { renderer!.root.findByProps({ testID: 'chat-attach-toggle' }).props.onPress(); });
   await act(async () => { renderer!.root.findByProps({ testID: 'chat-send-image' }).props.onPress(); });
   expect(mockUploadAttachment).toHaveBeenCalledTimes(1);
   const [cid, , kind, signal, getToken] = mockUploadAttachment.mock.calls[0];
@@ -575,6 +602,7 @@ test('late picker from previous conversation is cleaned without upload or resend
   let resolvePhoto!: (value: unknown) => void;
   mockPickImage.mockImplementationOnce(() => new Promise(resolve => { resolvePhoto = resolve; }));
   await mountRoute('picker-old');
+  await act(async () => { renderer!.root.findByProps({ testID: 'chat-attach-toggle' }).props.onPress(); });
   await act(async () => { renderer!.root.findByProps({ testID: 'chat-send-image' }).props.onPress(); });
   await changeRoute('picker-new');
   await act(async () => { resolvePhoto(photo); });
@@ -588,6 +616,7 @@ test('late upload after owner change cannot send or show a stale pending media',
   mockPickImage.mockResolvedValueOnce(photo);
   mockUploadAttachment.mockImplementationOnce((..._args: unknown[]) => new Promise(resolve => { resolveUpload = resolve; }));
   await mountRoute('upload-old');
+  await act(async () => { renderer!.root.findByProps({ testID: 'chat-attach-toggle' }).props.onPress(); });
   await act(async () => { renderer!.root.findByProps({ testID: 'chat-send-image' }).props.onPress(); });
   const signal = mockUploadAttachment.mock.calls[0][3] as AbortSignal;
   const provider = mockUploadAttachment.mock.calls[0][4] as TokenGetter;
@@ -663,6 +692,7 @@ test('same media retry keeps client message id and only cleans after successful 
   mockPickImage.mockResolvedValueOnce(photo);
   mockSendMessage.mockRejectedValueOnce(new GatewayRequestError('chat_rate', 'rate'));
   await mountRoute('media-retry');
+  await act(async () => { renderer!.root.findByProps({ testID: 'chat-attach-toggle' }).props.onPress(); });
   await act(async () => { renderer!.root.findByProps({ testID: 'chat-send-image' }).props.onPress(); });
   expect(mockSendMessage).toHaveBeenCalledTimes(1);
   expect(mockCleanupMedia).not.toHaveBeenCalled();
@@ -678,6 +708,7 @@ test('late voice file picker returns to wrong owner and is cleaned without uploa
   let resolveFile!: (value: unknown) => void;
   mockPickVoice.mockImplementationOnce(() => new Promise(resolve => { resolveFile = resolve; }));
   await mountRoute('voice-file-old');
+  await act(async () => { renderer!.root.findByProps({ testID: 'chat-attach-toggle' }).props.onPress(); });
   await act(async () => { renderer!.root.findByProps({ testID: 'chat-send-file' }).props.onPress(); });
   await changeOwner('u2');
   const file = { uri: 'file:///test-private-cache/file.m4a', name: 'file.m4a', type: 'audio/mp4', durationMs: 1200, size: 100 };
@@ -725,6 +756,7 @@ test('managed media is retained on explicit failed send and retry reuses uploade
   mockPickImage.mockResolvedValueOnce(photo);
   mockSendMessage.mockRejectedValueOnce(new GatewayRequestError('chat_rate', 'rate'));
   await mountRoute('managed-retry');
+  await act(async () => { renderer!.root.findByProps({ testID: 'chat-attach-toggle' }).props.onPress(); });
   await act(async () => { renderer!.root.findByProps({ testID: 'chat-send-image' }).props.onPress(); });
   await flush();
   const firstId = mockSendMessage.mock.calls[0][1].clientMsgId;
@@ -773,6 +805,21 @@ describe('mở tin nhắn với bạn mới kết', () => {
     expect(lines).toEqual(['dm.peerUnavailable', 'dm.peerHint']);
     expect(renderer!.root.findByType('DetailButton' as never).props.label).toBe('retry');
   });
+});
+
+test('passes mine prop to ChatAttachment for distinct sender and peer bubbles', async () => {
+  mockListMessages.mockResolvedValueOnce({
+    messages: [
+      { id: 'm1', cid: 'att-mine', seq: 1, kind: 'image', attachment: { id: 'a1', media: 'image', width: 100, height: 80 }, createdAt: '2026-12-27T01:00:00.000Z', mine: false },
+      { id: 'm2', cid: 'att-mine', seq: 2, kind: 'voice', attachment: { id: 'a2', media: 'voice', durationMs: 3000 }, createdAt: '2026-12-27T01:01:00.000Z', mine: true },
+    ],
+    hasMore: false,
+  });
+  await mountRoute('att-mine');
+  const attachments = renderer!.root.findAllByType('ChatAttachment' as never);
+  expect(attachments).toHaveLength(2);
+  expect(attachments[0]!.props.mine).toBe(false);
+  expect(attachments[1]!.props.mine).toBe(true);
 });
 
 test('empty conversation renders Mai illustration matching web', async () => {

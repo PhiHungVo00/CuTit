@@ -20,18 +20,45 @@ const ICON_PATHS = {
   send: 'M2.01 21L23 12 2.01 3 2 10l15 2-15 2z',
 } as const;
 
+const STROKE_ICON_PATHS = {
+  search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14z M21 21l-4.35-4.35',
+  flag: 'M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z M4 22v-7',
+  profile: 'M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2 M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z',
+  ban: 'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20z M4.93 4.93l14.14 14.14',
+  close: 'M18 6L6 18 M6 6l12 12',
+  link: 'M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71 M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71',
+  hash: 'M4 9h16 M4 15h16 M10 3L8 21 M16 3l-2 18',
+  chevronRight: 'M9 18l6-6-6-6',
+} as const;
+
+export type ChatActionIconName = keyof typeof ICON_PATHS | keyof typeof STROKE_ICON_PATHS;
+
 export function ChatActionIcon({
   name,
   size = 20,
   color = theme.colors.ink,
 }: {
-  name: keyof typeof ICON_PATHS;
+  name: ChatActionIconName;
   size?: number;
   color?: string;
 }) {
+  if (name in STROKE_ICON_PATHS) {
+    return (
+      <Svg width={size} height={size} viewBox="0 0 24 24" accessible={false}>
+        <Path
+          d={STROKE_ICON_PATHS[name as keyof typeof STROKE_ICON_PATHS]}
+          fill="none"
+          stroke={color}
+          strokeWidth={2}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </Svg>
+    );
+  }
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" accessible={false}>
-      <Path d={ICON_PATHS[name]} fill={color} />
+      <Path d={ICON_PATHS[name as keyof typeof ICON_PATHS]} fill={color} />
     </Svg>
   );
 }
@@ -277,13 +304,11 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   ownBubble: {
-    backgroundColor: theme.colors.surface2,
-    borderColor: theme.colors.line,
-    borderWidth: 1,
-    borderRadius: 12,
-    borderBottomRightRadius: 4,
-    paddingHorizontal: 11,
-    paddingVertical: 8,
+    backgroundColor: theme.colors.zoneTrail,
+    borderRadius: 16,
+    borderBottomRightRadius: 5,
+    paddingHorizontal: 13,
+    paddingVertical: 9,
   },
   bubbleText: {
     fontFamily: theme.fonts.body,
