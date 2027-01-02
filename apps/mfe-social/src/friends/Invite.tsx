@@ -5,10 +5,8 @@ import type { SocialClient } from '../client/types';
 import { errCode, isOffline } from '../client/errors';
 import { useT } from '../i18n';
 import { useT as useFriendT } from './i18n';
-import { MaiHero, ScreenFrame, card, ctaLink, input, linkBtn, Notice, primaryBtn } from '../ui';
-
-const CODE_RE = /^[A-Z0-9]{8}$/;
-const clean = (s: string) => s.replace(/[\s-]/g, '').toUpperCase();
+import { MaiHero, ScreenFrame, card, ctaLink, input, Notice, primaryBtn } from '../ui';
+import { cleanInviteCode, INVITE_CODE_RE } from './shared';
 
 /**
  * Nhập mã mời (`/moi/:code`): điền sẵn mã từ link `becutit://moi/<MÃ>`. Luồng mã mời có sẵn (kết bạn ngay) mở cả cho khách.
@@ -16,7 +14,7 @@ const clean = (s: string) => s.replace(/[\s-]/g, '').toUpperCase();
 export function InviteScreen({ client, code }: { client: SocialClient; code?: string }) {
   const t = useT();
   const tf = useFriendT();
-  const [value, setValue] = useState(clean(code ?? ''));
+  const [value, setValue] = useState(cleanInviteCode(code ?? ''));
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   /** null = chưa cần; Gateway báo thiếu tên hiển thị thì hỏi ngay tại đây, không bắt rời màn rồi nhập lại mã */
@@ -24,8 +22,8 @@ export function InviteScreen({ client, code }: { client: SocialClient; code?: st
   const [friend, setFriend] = useState<string | null>(null);
 
   const submit = async () => {
-    const c = clean(value);
-    if (!CODE_RE.test(c)) return setErr(tf('invite.err.invite_invalid'));
+    const c = cleanInviteCode(value);
+    if (!INVITE_CODE_RE.test(c)) return setErr(tf('invite.err.invite_invalid'));
     setBusy(true);
     setErr(null);
     try {
@@ -69,7 +67,7 @@ export function InviteScreen({ client, code }: { client: SocialClient; code?: st
         <label htmlFor="invite-code" className="lbl">
           {tf('invite.label')}
         </label>
-        <input id="invite-code" className={input + ''} value={value} maxLength={12} autoCapitalize="characters" autoCorrect="off" spellCheck={false} aria-describedby="invite-hint" onChange={(e) => setValue(e.target.value)} />
+        <input id="invite-code" className={input} value={value} maxLength={12} autoCapitalize="characters" autoCorrect="off" spellCheck={false} aria-describedby="invite-hint" onChange={(e) => setValue(e.target.value)} />
         <p id="invite-hint" className="note">
           {tf('invite.hint')}
         </p>

@@ -91,6 +91,25 @@ describe('HoldToTalk', () => {
     expect((btn() as HTMLButtonElement).disabled).toBe(false);
   });
 
+  it('khung ghi âm màu đỏ: hiện Đang ghi âm, đồng hồ, sóng, nút Hủy và Gửi hoạt động đúng', async () => {
+    const { r } = fakeRecorder();
+    const { btn, onSend } = mount(r);
+    await act(async () => void ptr(btn(), 'pointerdown', 500));
+    expect(screen.getByText('Đang ghi âm')).toBeTruthy();
+    expect(screen.getByText('0:00')).toBeTruthy();
+    expect(document.querySelector('[data-waveform]')?.getAttribute('aria-hidden')).toBe('true');
+    fireEvent.click(screen.getByRole('button', { name: 'Hủy' }));
+    await waitFor(() => expect(r.cancel).toHaveBeenCalledTimes(1));
+    expect(onSend).not.toHaveBeenCalled();
+
+    const b = fakeRecorder();
+    cleanup();
+    const m2 = mount(b.r);
+    await act(async () => void ptr(m2.btn(), 'pointerdown', 500));
+    fireEvent.click(screen.getByRole('button', { name: 'Gửi' }));
+    await waitFor(() => expect(m2.onSend).toHaveBeenCalledWith(blob, 2000, [10, 200]));
+  });
+
   it('bàn phím: Space bắt đầu, Space lần nữa gửi; Escape hủy', async () => {
     const { r } = fakeRecorder();
     const { btn, onSend } = mount(r);

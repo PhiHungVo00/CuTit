@@ -118,9 +118,6 @@ function List({ client }: { client: SocialClient }) {
           </ul>}
         </div>
       )}
-      <div className="flex flex-wrap items-center gap-2">
-        <Link to="/ban-be/tim" className="quiet">{t('list.requests')}</Link>
-      </div>
     </ScreenFrame>
   );
 }

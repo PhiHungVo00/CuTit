@@ -163,7 +163,7 @@ describe('Tìm bạn bằng handle', () => {
 });
 
 describe('Tìm bạn một ô', () => {
-  it('lời mời ở trên cùng, rồi ô tìm, rồi gợi ý, cuối cùng quyền riêng tư; Enter khi đang tìm không tự gửi lời mời', async () => {
+  it('thứ tự Thêm bạn: ô tìm lên đầu, thẻ Gửi link mời, nhập mã/dán link, tên của bạn + Chép, Ai tìm được mình, rồi lời mời/gợi ý; Enter khi đang tìm không tự gửi lời mời', async () => {
     const create = vi.fn();
     const accept = vi.fn();
     find({
@@ -175,12 +175,16 @@ describe('Tìm bạn một ô', () => {
       searchPeople: async () => ({ results: [found(1, { displayName: 'An', mutualFriends: 1, mutualNames: ['Mai'], sharedGroup: 'Lớp tối' })] })
     });
     const box = await screen.findByLabelText('Tìm bạn');
+    const inviteBtn = screen.getByRole('button', { name: 'Gửi link mời' });
+    const codeInput = screen.getByLabelText('Nhập mã hoặc dán link');
+    const mine = screen.getByText(`Tên bạn bè của bạn: ${eligibleMe.handle}`);
+    const privacy = screen.getByText('Ai tìm được mình?');
     const reqHeading = await screen.findByRole('heading', { name: /Lời mời kết bạn/ });
     const suggHeading = await screen.findByRole('heading', { name: 'Những người bạn có thể biết' });
-    const privacy = screen.getByText('Ai tìm được mình?');
-    expect(reqHeading.compareDocumentPosition(box) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(box.compareDocumentPosition(suggHeading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(suggHeading.compareDocumentPosition(privacy) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const order = [box, inviteBtn, codeInput, mine, privacy, reqHeading, suggHeading];
+    for (let i = 1; i < order.length; i++) {
+      expect(order[i - 1]!.compareDocumentPosition(order[i]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }
     expect((privacy.closest('details') as HTMLDetailsElement).open).toBe(false);
     expect(screen.queryByRole('button', { name: 'Kết bạn' })).toBeNull();
     fireEvent.change(box, { target: { value: 'an' } });
@@ -189,6 +193,16 @@ describe('Tìm bạn một ô', () => {
     expect(accept).not.toHaveBeenCalled();
     expect(await screen.findByRole('heading', { name: 'An' })).toBeTruthy();
     expect(screen.getByText('Mai là bạn chung · Cùng nhóm Lớp tối')).toBeTruthy();
+  });
+
+  it('ô nhập mã/dán link riêng gọi acceptInvite khi bấm Dùng mã', async () => {
+    const accept = vi.fn(async () => ({ friend: { displayName: 'Minh' } }));
+    find({ acceptInvite: accept });
+    const codeInput = await screen.findByLabelText('Nhập mã hoặc dán link');
+    fireEvent.change(codeInput, { target: { value: 'https://app.becutit.me/moi/wxyz-2345' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Dùng mã' }));
+    expect((await screen.findByRole('status')).textContent).toBe('Đã kết bạn với Minh!');
+    expect(accept).toHaveBeenCalledWith('WXYZ2345');
   });
 
   it('phản hồi cũ không đè phản hồi mới và hủy yêu cầu cũ bằng AbortController', async () => {
@@ -291,11 +305,13 @@ describe('Tìm bạn một ô', () => {
   it('công tắc Cho người khác tìm mình theo tên: nằm trong hàng gập Ai tìm được mình? (mặc định đóng), lỗi đổi trả về cũ, lỗi đọc thì ẩn', async () => {
     const setFindableByName = vi.fn().mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('mạng'));
     find({ getSearchSetting: async () => ({ findableByName: true }), setFindableByName });
-    const summary = await screen.findByText('Ai tìm được mình?');
-    const details = summary.closest('details') as HTMLDetailsElement;
+    const label = await screen.findByText('Ai tìm được mình?');
+    const summary = label.closest('summary');
+    const details = label.closest('details') as HTMLDetailsElement;
     await waitFor(() => expect(details.style.display).not.toBe('none'));
     expect(details.open).toBe(false);
-    expect(summary.tagName).toBe('SUMMARY');
+    expect(summary?.tagName).toBe('SUMMARY');
+    expect(summary?.parentElement).toBe(details);
     details.open = true;
     const sw = (await screen.findByRole('switch', { name: 'Cho người khác tìm mình theo tên' })) as HTMLInputElement;
     expect(sw.checked).toBe(true);

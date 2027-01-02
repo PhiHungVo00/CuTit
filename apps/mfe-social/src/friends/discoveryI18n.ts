@@ -3,7 +3,8 @@ import { defineMessages } from '@vietlearning/state';
 /** Chuỗi của mục Lời mời + Gợi ý: nằm trong chunk lười của chính nó, không làm nặng chunk chat. */
 export const { useT } = defineMessages(
   {
-    requests: 'Lời mời kết bạn · {n}',
+    requests: 'Lời mời kết bạn',
+    requestsCount: 'Lời mời kết bạn · {n}',
     none: 'Chưa có ai để gợi ý. Rủ bạn bằng link hoặc tên bên trên nhé.',
     wants: 'Muốn kết bạn với bạn',
     accept: 'Chấp nhận',
@@ -35,7 +36,8 @@ export const { useT } = defineMessages(
     allowFailed: 'Chưa lưu được, hãy thử lại.'
   },
   {
-    requests: 'Friend requests · {n}',
+    requests: 'Friend requests',
+    requestsCount: 'Friend requests · {n}',
     none: 'No suggestions yet. Invite someone with a link or their name above.',
     wants: 'Wants to be your friend',
     accept: 'Accept',
