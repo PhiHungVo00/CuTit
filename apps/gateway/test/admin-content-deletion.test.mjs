@@ -109,6 +109,27 @@ test('xóa bài và mục chưa phát hành, chặn tham chiếu và giữ lịc
     assert.equal(traceSnapshot.manifest.units[unit.id].lessons[traceLesson.id], CUSTOM_TRACE_MIN_APP_BUILD);
     const itemStatus = await ok(call('GET', `/items/${letter.id}/deletion`));
     assert.equal(itemStatus.item, false);
+
+    // Xóa bài/mục chưa phát hành ngay sau khi từ chối: chấp nhận baseHash của bản rejected vừa trả về.
+    const unitBeforeRej = (await ok(call('GET', path))).current;
+    const rejLesson = { ...lesson, id: `${unit.id}-qa-del-rej`, exercises: unit.lessons[0].exercises };
+    const rejLessonDraft = (await save(unitBeforeRej, { ...unitBeforeRej.doc, lessons: [...unitBeforeRej.doc.lessons, rejLesson] })).current;
+    const rejLessonSub = (await ok(call('POST', `${path}/submit`, { baseHash: rejLessonDraft.hash }))).current;
+    const rejLessonRes = (await ok(call('POST', `${path}/reject`, { baseHash: rejLessonSub.hash, reason: 'xóa sau khi từ chối' }))).current;
+    assert.equal((await call('DELETE', `${path}/lessons/${rejLesson.id}`, { baseHash: '0'.repeat(64) })).statusCode, 409);
+    assert.equal((await call('DELETE', `${path}/lessons/${rejLesson.id}`, { baseHash: unitBeforeRej.hash })).statusCode, 404);
+    await ok(call('DELETE', `${path}/lessons/${rejLesson.id}`, { baseHash: rejLessonRes.hash }));
+    const afterRejLessonDel = await ok(call('GET', path));
+    assert.ok(afterRejLessonDel.revisions.every(({ doc }) => !doc.lessons.some(({ id }) => id === rejLesson.id)));
+
+    const unpubWord = (await ok(call('POST', '/items', { kind: 'word', doc: { vi: 'từ xóa sau từ chối', en: 'delete after reject' } }))).current;
+    const unpubSub1 = (await ok(call('POST', `/items/${unpubWord.id}/submit`, { baseHash: unpubWord.hash }))).current;
+    const unpubApp1 = (await ok(call('POST', `/items/${unpubWord.id}/approve`, { baseHash: unpubSub1.hash }))).current;
+    const unpubDraft2 = (await ok(call('PUT', `/items/${unpubWord.id}`, { doc: { vi: 'từ sửa bị từ chối', en: 'rejected edit' }, baseRev: unpubApp1.rev, baseHash: unpubApp1.hash }))).current;
+    const unpubSub2 = (await ok(call('POST', `/items/${unpubWord.id}/submit`, { baseHash: unpubDraft2.hash }))).current;
+    const unpubRej2 = (await ok(call('POST', `/items/${unpubWord.id}/reject`, { baseHash: unpubSub2.hash, reason: 'bỏ mục' }))).current;
+    await ok(call('DELETE', `/items/${unpubWord.id}`, { baseHash: unpubRej2.hash }));
+    assert.equal((await call('GET', `/items/${unpubWord.id}`)).statusCode, 404);
   } finally {
     setContentSource(BUNDLED);
     await ctx.close();
