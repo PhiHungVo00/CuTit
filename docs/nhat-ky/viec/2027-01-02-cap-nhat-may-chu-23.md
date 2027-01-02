@@ -7,7 +7,8 @@ Phiên Claude trên máy chủ dự án, chủ dự án yêu cầu trong dự á
 - Đang chạy `thu-ha-tang-22-693a2995`; không có tiến trình cập nhật hay phát hành nào khác.
 - CI và "Phát hành" của `da807c6a` đạt. PR #643 còn mở nên không nằm trong bản này.
 - Migration mới: `0037` (thêm cột `social_profiles.findable_by_name`, mặc định `false`). Không xóa hay sửa dữ liệu.
-- Không có biến môi trường mới; chỉ đổi `SENTRY_RELEASE`. Chuỗi LLM/STT và cờ tính năng giữ nguyên.
+- Không có biến môi trường mới; chỉ đổi `SENTRY_RELEASE`. Chuỗi LLM/STT và cờ cài đặt không đổi.
+- **Tính năng mới tự bật khi cài:** ô tìm bạn (`friendSearch`, bật theo `CHAT_ENABLED`; tắt được ở trang quản trị). Người lạ chỉ hiện nếu tự bật "tìm theo tên" (cả 9 hồ sơ đang tắt), hoặc đang bật gợi ý và có bạn chung hay cùng nhóm; bạn bè và người đang có lời mời cũng hiện (theo mã `services/social/search.ts`, chưa thử bằng hai tài khoản thật).
 
 ## Đóng gói (khác các lượt trước)
 
@@ -29,12 +30,12 @@ Lịch sử main được viết lại ngày 31/12 nên không còn gốc chung 
 - Khách mới, làm mới, đăng xuất, khôi phục; sync ghi và gửi lại nhận là trùng; preferences, srs, analytics, export, quota.
 - Nội dung bản 17: 11/11 gói khớp mã băm; mỗi miền một gói tiếng và một tệp; đặt, đọc, xóa ảnh đại diện.
 - Gia sư AI hai lượt 200 (trước và sau).
-- STT: không khai đồng ý 200; khai đồng ý v4 và có bản ghi 200 (Google Transcribe). Khai v4 mà **chưa có** bản ghi: trước 200, nay 403 `voice_consent_required` (đúng ý của PR #553).
+- STT: không khai đồng ý 200; khai đồng ý v4 và có bản ghi 200 (Google Transcribe). Khai v4 mà **chưa có** bản ghi: trước 200, nay 403 `voice_consent_required` (đúng ý của PR #553). App cũ đã khai v4 mà đồng ý chưa đồng bộ lên máy chủ cũng sẽ nhận 403; chưa thử trên app cũ thật.
 - `GET /v1/auth/registration-options`: 404 thành 200 `passwordRegistrationOpen: true`.
-- `GET /v1/friends/search-setting`: 200 `findableByName: false`; cả 9 hồ sơ hiện có đều đang tắt. Khách tìm bạn và xem danh sách chặn: 403.
+- `GET /v1/friends/search-setting`: 200 `findableByName: false`; cả 9 hồ sơ hiện có đều đang tắt. Khách tìm bạn: 403. Khách xem danh sách chặn (`/v1/chat/blocks`): 403, chỉ kiểm riêng sau khi cài.
 - Route quản trị không đăng nhập: 401. CORS app và admin được, nguồn lạ không.
 - admin.becutit.me đã có các mục menu mới ("Cần xử lý", "Việc cần làm", "Tính năng & giới hạn", "Bảo trì & cập nhật").
-- Tài khoản khách dùng để kiểm đã xóa.
+- Tài khoản khách dùng để kiểm đã xóa. Script bộ kiểm: `~/goi/thu-ha-tang-23/smoke.mjs` trên máy chủ (chạy từ máy có Node: `node smoke.mjs`).
 
 ## Có sẵn từ trước
 
