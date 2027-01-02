@@ -169,17 +169,17 @@ jobs:
           EXPECTED=$((BASE_VERSION + 1))
           BODY="$(curl -fsSL --retry 3 --max-time 30 -H 'Cache-Control: no-cache' https://api-thu.becutit.me/v1/content/manifest)"
           SUMMARY_LINE="$(printf '%s' "$BODY" | python3 -I -c '
-import json, sys
-expected = int(sys.argv[1])
-data = json.load(sys.stdin)
-version = data.get("version")
-if not isinstance(version, int) or version != expected:
-    print(f"Manifest công khai trả bản {version!r}, mong đợi {expected}.", file=sys.stderr)
-    sys.exit(1)
-units = data.get("units") or {}
-shared = (data.get("shared") or {}).get("hash", "")
-print(f"OK: https://api-thu.becutit.me/v1/content/manifest đang ở bản {version} ({len(units)} chương, shared {shared[:8]}).")
-' "$EXPECTED")"
+          import json, sys
+          expected = int(sys.argv[1])
+          data = json.load(sys.stdin)
+          version = data.get("version")
+          if not isinstance(version, int) or version != expected:
+              print(f"Manifest công khai trả bản {version!r}, mong đợi {expected}.", file=sys.stderr)
+              sys.exit(1)
+          units = data.get("units") or {}
+          shared = (data.get("shared") or {}).get("hash", "")
+          print(f"OK: https://api-thu.becutit.me/v1/content/manifest đang ở bản {version} ({len(units)} chương, shared {shared[:8]}).")
+          ' "$EXPECTED")"
           echo "$SUMMARY_LINE"
           {
             echo ""
