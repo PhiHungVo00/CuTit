@@ -299,6 +299,7 @@ const ChatImageBytesLimit = z.number().int().min(CHAT_LIMITS.imageBytes);
 const ChatVoiceBytesLimit = z.number().int().min(CHAT_LIMITS.voiceBytes);
 const ChatVoiceMsLimit = z.number().int().min(CHAT_LIMITS.voiceMs);
 const ChatPageMaxLimit = z.number().int().min(CHAT_LIMITS.pageDefault);
+const ChatReportNoteMaxLimit = z.number().int().min(CHAT_LIMITS.reportNoteMax);
 const AdditionalRuntimeLimitsSchema = z.object({
   MAX_VISION_PER_DAY: Count,
   MAX_FRIENDS: PositiveLimit,
@@ -320,7 +321,7 @@ const AdditionalRuntimeLimitsSchema = z.object({
   CHAT_VOICE_MS: ChatVoiceMsLimit,
   CHAT_PAGE_MAX: ChatPageMaxLimit,
   CHAT_GROUP_TITLE_MAX: PositiveLimit,
-  CHAT_REPORT_NOTE_MAX: PositiveLimit,
+  CHAT_REPORT_NOTE_MAX: ChatReportNoteMaxLimit,
   LIVE_MAX_SESSIONS_PER_DAY: Count,
   MAX_CHAT_TURNS_PER_DAY: Count,
   MAX_LLM_TOKENS_PER_DAY: Count,
@@ -352,7 +353,7 @@ export const ADMIN_RUNTIME_LIMIT_FLOORS = {
   CHAT_VOICE_MS: CHAT_LIMITS.voiceMs,
   CHAT_PAGE_MAX: CHAT_LIMITS.pageDefault,
   CHAT_GROUP_TITLE_MAX: 1,
-  CHAT_REPORT_NOTE_MAX: 1,
+  CHAT_REPORT_NOTE_MAX: CHAT_LIMITS.reportNoteMax,
   CALL_MAX_PARTICIPANTS: 2,
   GROUP_SOFT_CAP: 1,
   CHAT_RATE_LIMIT_PER_MINUTE: 1,
@@ -504,7 +505,7 @@ export const AdminSettingsUpdateSchema = z.object({
   CHAT_VOICE_MS: ChatVoiceMsLimit.nullish(),
   CHAT_PAGE_MAX: ChatPageMaxLimit.nullish(),
   CHAT_GROUP_TITLE_MAX: PositiveLimit.nullish(),
-  CHAT_REPORT_NOTE_MAX: PositiveLimit.nullish(),
+  CHAT_REPORT_NOTE_MAX: ChatReportNoteMaxLimit.nullish(),
   LIVE_MAX_SESSIONS_PER_DAY: Count.nullish(),
   MAX_CHAT_TURNS_PER_DAY: Count.nullish(),
   MAX_LLM_TOKENS_PER_DAY: Count.nullish(),

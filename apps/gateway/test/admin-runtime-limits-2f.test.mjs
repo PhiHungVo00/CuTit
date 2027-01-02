@@ -53,10 +53,21 @@ test('2F áp dụng hạn mức nhóm, báo cáo, gửi tin và phân trang tr�
     400,
     'invalid_request'
   );
-  await configure(world, {
+  await expectStatus(
+    world.app.inject({ method: 'PUT', url: '/admin/v1/settings', headers: world.h, payload: { CHAT_REPORT_NOTE_MAX: CHAT_LIMITS.reportNoteMax - 1 } }),
+    400,
+    'invalid_request'
+  );
+  await expectStatus(
+    world.app.inject({ method: 'PUT', url: '/admin/v1/settings', headers: world.h, payload: { CHAT_REPORT_NOTE_MAX: CHAT_LIMITS.reportNoteMax } }),
+    400,
+    'invalid_request'
+  );
+  const configured = await configure(world, {
     CHAT_BODY_MAX: 5, CHAT_GROUP_TITLE_MAX: 5, CHAT_GROUPS_PER_DAY: 1, CHAT_PAGE_MAX: CHAT_LIMITS.pageDefault,
-    CHAT_REPORT_NOTE_MAX: 3, CHAT_REPORTS_PER_DAY: 1, CHAT_PER_CONV_PER_10S: 1
+    CHAT_REPORTS_PER_DAY: 1, CHAT_PER_CONV_PER_10S: 1
   });
+  assert.equal(configured.effective.CHAT_REPORT_NOTE_MAX, CHAT_LIMITS.reportNoteMax);
   await expectStatus(changeTitle('Tên nhóm dài'), 400, 'invalid_request');
   assert.equal((await changeTitle('Bạn')).statusCode, 204);
   await expectStatus(world.api(an, 'POST', '/v1/chat/conversations', { title: 'Bạn', memberIds: [binh.userId] }), 429, 'chat_rate');
@@ -95,8 +106,8 @@ test('2F áp dụng hạn mức nhóm, báo cáo, gửi tin và phân trang tr�
   assert.equal(members.members.length, CHAT_LIMITS.pageDefault);
   assert.ok(members.nextCursor);
   const report = { conversationId: id, messageId: target.id, reportedUserId: binh.userId, reason: 'spam' };
-  await expectStatus(world.report(an, { ...report, note: 'ghi chú dài' }), 400, 'invalid_request');
-  await expectStatus(world.report(an, { ...report, note: 'abc' }), 200);
+  await expectStatus(world.report(an, { ...report, note: 'a'.repeat(CHAT_LIMITS.reportNoteMax + 1) }), 400, 'invalid_request');
+  await expectStatus(world.report(an, { ...report, note: 'a'.repeat(CHAT_LIMITS.reportNoteMax) }), 200);
   await expectStatus(world.report(an, report), 429, 'report_limit');
 
   // Chuyển trần mà không khởi động lại, giữ các lượt đã gửi trong cửa sổ đang áp dụng.

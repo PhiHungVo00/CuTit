@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { AdminRequestError, type AdminClient } from '@vietlearning/api-client/admin';
 import {
+  ADMIN_RUNTIME_LIMIT_FLOORS,
   AdminFeatureKeySchema,
   AdminRuntimeLimitKeySchema,
   AdminSettingsSchema,
@@ -368,13 +369,15 @@ describe('SettingsPage', () => {
     for (const removed of [{ CHAT_WAVEFORM_MAX: 32 }, { CHAT_IMAGE_MAX_EDGE: 640 }]) {
       expect(AdminSettingsUpdateSchema.safeParse(removed).success).toBe(false);
     }
+    expect(ADMIN_RUNTIME_LIMIT_FLOORS.CHAT_REPORT_NOTE_MAX).toBe(CHAT_LIMITS.reportNoteMax);
     for (const belowFloor of [
       { CHAT_PAGE_MAX: 39 },
       { CHAT_BAD_HANDLE_LOOKUPS_PER_HOUR: 0 },
       { CHAT_REPORTS_PER_DAY: 0 },
       { CHAT_IMAGE_BYTES: CHAT_LIMITS.imageBytes - 1 },
       { CHAT_VOICE_BYTES: CHAT_LIMITS.voiceBytes - 1 },
-      { CHAT_VOICE_MS: CHAT_LIMITS.voiceMs - 1 }
+      { CHAT_VOICE_MS: CHAT_LIMITS.voiceMs - 1 },
+      { CHAT_REPORT_NOTE_MAX: CHAT_LIMITS.reportNoteMax - 1 }
     ]) {
       expect(AdminSettingsUpdateSchema.safeParse(belowFloor).success).toBe(false);
       expect(AdminSettingsSchema.shape.overrides.safeParse(belowFloor).success).toBe(false);
@@ -385,7 +388,8 @@ describe('SettingsPage', () => {
       { CHAT_REPORTS_PER_DAY: 1 },
       { CHAT_IMAGE_BYTES: CHAT_LIMITS.imageBytes },
       { CHAT_VOICE_BYTES: CHAT_LIMITS.voiceBytes },
-      { CHAT_VOICE_MS: CHAT_LIMITS.voiceMs }
+      { CHAT_VOICE_MS: CHAT_LIMITS.voiceMs },
+      { CHAT_REPORT_NOTE_MAX: CHAT_LIMITS.reportNoteMax }
     ]) {
       expect(AdminSettingsUpdateSchema.safeParse(atFloor).success).toBe(true);
       expect(AdminSettingsSchema.shape.overrides.safeParse(atFloor).success).toBe(true);
@@ -400,7 +404,8 @@ describe('SettingsPage', () => {
         CHAT_REPORTS_PER_DAY: CHAT_LIMITS.reportsPerDay,
         CHAT_IMAGE_BYTES: CHAT_LIMITS.imageBytes,
         CHAT_VOICE_BYTES: CHAT_LIMITS.voiceBytes,
-        CHAT_VOICE_MS: CHAT_LIMITS.voiceMs
+        CHAT_VOICE_MS: CHAT_LIMITS.voiceMs,
+        CHAT_REPORT_NOTE_MAX: CHAT_LIMITS.reportNoteMax
       }
     });
     renderPage(vi.fn().mockResolvedValue(data));
@@ -425,6 +430,9 @@ describe('SettingsPage', () => {
     expect((screen.getByLabelText('Dung lượng mỗi ảnh chat (byte)') as HTMLInputElement).disabled).toBe(true);
     expect((screen.getByLabelText('Dung lượng mỗi tin thoại (byte)') as HTMLInputElement).disabled).toBe(true);
     expect((screen.getByLabelText('Thời lượng tin thoại (ms)') as HTMLInputElement).disabled).toBe(true);
+    const reportNote = screen.getByLabelText('Ký tự trong ghi chú báo cáo') as HTMLInputElement;
+    expect(reportNote.disabled).toBe(true);
+    expect(within(reportNote.closest('li')!).getByText(`Cố định tối thiểu ${CHAT_LIMITS.reportNoteMax} theo mức mà ứng dụng đã cài có thể gửi.`)).toBeTruthy();
   });
 
   it('gom công tắc máy chủ chưa bật vào mục thu gọn ở cuối từng thẻ và khóa đúng ô hạn mức', async () => {

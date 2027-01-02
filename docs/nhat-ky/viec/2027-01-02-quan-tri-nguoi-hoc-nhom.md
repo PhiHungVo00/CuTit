@@ -31,3 +31,4 @@ Phiên Codex trên nhánh `quan-tri-tao-sua-xoa-du`, ngày 02/01/2027.
 ## Còn thiếu
 
 - Chưa chạy PostgreSQL hay áp dụng migration lên cơ sở dữ liệu thật. Chưa thử thiết bị, typecheck/bundle đầy đủ cho React Native hoặc nghiệm thu giao diện bằng ảnh. Hai tệp React Native đã qua kiểm tra cú pháp TypeScript.
+- Lùi Gateway về bản trước PR này thì trang nhật ký quản trị lỗi nếu đã có mã thao tác mới.

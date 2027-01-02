@@ -189,7 +189,8 @@ test('owner settings affect each learner feature and quota at runtime', { timeou
       { CHAT_WAVEFORM_MAX: 32 }, { CHAT_IMAGE_MAX_EDGE: 640 },
       { CHAT_PAGE_MAX: 39 }, { CHAT_BAD_HANDLE_LOOKUPS_PER_HOUR: 0 }, { CHAT_REPORTS_PER_DAY: 0 },
       { CHAT_IMAGE_BYTES: CHAT_LIMITS.imageBytes - 1 }, { CHAT_VOICE_BYTES: CHAT_LIMITS.voiceBytes - 1 },
-      { CHAT_VOICE_MS: CHAT_LIMITS.voiceMs - 1 }]) {
+      { CHAT_VOICE_MS: CHAT_LIMITS.voiceMs - 1 }, { CHAT_REPORT_NOTE_MAX: CHAT_LIMITS.reportNoteMax - 1 },
+      { CHAT_REPORT_NOTE_MAX: CHAT_LIMITS.reportNoteMax }]) {
       await check(put(patch), 400, 'invalid_request');
     }
     const d = await ctx.db();
@@ -736,6 +737,16 @@ test('runtime cache expires, keeps its last good read on DB failure, and caps st
   assert.equal(settings.invalidKey({ CHAT_IMAGE_BYTES: CHAT_LIMITS.imageBytes - 1 }), 'CHAT_IMAGE_BYTES');
   assert.equal(settings.invalidKey({ CHAT_VOICE_BYTES: CHAT_LIMITS.voiceBytes - 1 }), 'CHAT_VOICE_BYTES');
   assert.equal(settings.invalidKey({ CHAT_VOICE_MS: CHAT_LIMITS.voiceMs - 1 }), 'CHAT_VOICE_MS');
+  assert.equal(settings.invalidKey({ CHAT_REPORT_NOTE_MAX: CHAT_LIMITS.reportNoteMax - 1 }), 'CHAT_REPORT_NOTE_MAX');
+  const higherNoteSettings = new RuntimeSettings(
+    { async get() { return { select: () => ({ from: async () => [{ overrides: { CHAT_REPORT_NOTE_MAX: CHAT_LIMITS.reportNoteMax } }] }) }; } },
+    { ...runtimeCeilings(config, false, false), CHAT_REPORT_NOTE_MAX: CHAT_LIMITS.reportNoteMax + 100 },
+    () => warnings++,
+    () => now
+  );
+  assert.equal(higherNoteSettings.invalidKey({ CHAT_REPORT_NOTE_MAX: CHAT_LIMITS.reportNoteMax - 1 }), 'CHAT_REPORT_NOTE_MAX');
+  assert.equal(higherNoteSettings.invalidKey({ CHAT_REPORT_NOTE_MAX: CHAT_LIMITS.reportNoteMax }), undefined);
+  assert.equal((await higherNoteSettings.read()).effective.CHAT_REPORT_NOTE_MAX, CHAT_LIMITS.reportNoteMax);
 
   // applyAppVersionOverrides + buildAllowed: enforces immediately when raised above file minBuild, clamps both ends
   const file = makeAppVersions({
