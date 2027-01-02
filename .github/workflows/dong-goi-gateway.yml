@@ -1,6 +1,5 @@
 # Đóng gói Gateway trên GitHub Actions thay cho chạy tay trên máy cá nhân.
-# Ghép nhánh đang checkout (mặc định là main) với nhánh PR 119 tại chỗ bằng
-# `git merge-tree --write-tree` + `git archive`, KHÔNG tạo nhánh, KHÔNG commit, KHÔNG đẩy.
+# Đóng gói trực tiếp mã nguồn của nhánh đang checkout (mặc định là main).
 # Chỉ tải gói .tar.gz và tệp .sha256 lên artifact; KHÔNG triển khai và KHÔNG tạo Release.
 # Không dùng secret nào; quyền chỉ đọc (contents: read).
 name: Đóng gói Gateway
@@ -15,6 +14,8 @@ on:
   pull_request:
     paths:
       - .github/workflows/dong-goi-gateway.yml
+      - apps/gateway/scripts/pack-release.mjs
+      - deploy/azure/**
 
 concurrency:
   group: dong-goi-gateway-${{ github.ref }}
@@ -25,9 +26,6 @@ permissions:
 
 env:
   NODE_VERSION: '24'
-  PR_119_BRANCH: claude/project-thread-m69ilg
-  # Gốc chung cũ từ trước khi lịch sử main bị viết lại ngày 31/12/2026; chỉ dùng khi git không tìm thấy merge base.
-  PR_119_BASE: 4da2da24c0f46a1facef0bcebe4e15f6a792acad
 
 jobs:
   pack:
@@ -59,76 +57,7 @@ jobs:
       - name: Tải mã nguồn nhánh hiện tại
         uses: actions/checkout@v4
         with:
-          fetch-depth: 0
           persist-credentials: false
-
-      - name: Ghép nhánh hiện tại với nhánh PR 119 (chỉ tại chỗ, không đẩy)
-        id: merge
-        env:
-          PR_119_BRANCH: ${{ env.PR_119_BRANCH }}
-          PR_119_BASE: ${{ env.PR_119_BASE }}
-          BUILD_DIR: ${{ runner.temp }}/src-dong-goi
-        run: |
-          set -euo pipefail
-          git fetch --no-tags origin "refs/heads/${PR_119_BRANCH}:refs/remotes/origin/${PR_119_BRANCH}"
-          BASE_SHA="$(git rev-parse HEAD)"
-          PR_SHA="$(git rev-parse "refs/remotes/origin/${PR_119_BRANCH}")"
-          echo "Nhánh hiện tại (HEAD): $BASE_SHA"
-          echo "Nhánh PR 119 ($PR_119_BRANCH): $PR_SHA"
-
-          MERGE_OUT="$RUNNER_TEMP/merge-tree.out"
-          MERGE_ERR="$RUNNER_TEMP/merge-tree.err"
-          # Lịch sử main đã bị viết lại nên có thể không còn gốc chung: khi đó dùng gốc cũ PR_119_BASE.
-          MERGE_BASE_ARGS=()
-          if MERGE_BASE_FOUND="$(git merge-base "$BASE_SHA" "$PR_SHA")"; then
-            MERGE_BASE_DESC="gốc chung do git tìm được ($MERGE_BASE_FOUND)"
-          else
-            if ! git merge-base --is-ancestor "$PR_119_BASE" "$PR_SHA"; then
-              echo "::error::Không có gốc chung giữa $BASE_SHA và $PR_SHA, và $PR_119_BASE không phải tổ tiên của nhánh $PR_119_BRANCH" >&2
-              exit 1
-            fi
-            MERGE_BASE_ARGS=(--merge-base="$PR_119_BASE")
-            MERGE_BASE_DESC="gốc cũ PR_119_BASE ($PR_119_BASE), vì git không tìm thấy gốc chung"
-          fi
-          echo "Gốc dùng để ghép: $MERGE_BASE_DESC"
-          # Xung đột chỉ ở docs/ thì vẫn đóng gói (tài liệu không vào gói); xung đột ở mã thì dừng.
-          set +e
-          git -c core.quotePath=false merge-tree --write-tree --name-only --no-messages "${MERGE_BASE_ARGS[@]}" "$BASE_SHA" "$PR_SHA" >"$MERGE_OUT" 2>"$MERGE_ERR"
-          MERGE_CODE=$?
-          set -e
-          if [ "$MERGE_CODE" -gt 1 ] || tail -n +2 "$MERGE_OUT" | grep -v '^docs/' | grep -q .; then
-            echo "::error::Xung đột hoặc lỗi khi ghép $BASE_SHA với $PR_119_BRANCH ($PR_SHA)" >&2
-            cat "$MERGE_OUT" "$MERGE_ERR" >&2 || true
-            exit 1
-          fi
-          TREE_OID="$(head -n 1 "$MERGE_OUT" | tr -d '\r\n')"
-          if [[ ! "$TREE_OID" =~ ^[0-9a-f]{40,64}$ ]]; then
-            echo "::error::Không đọc được mã tree từ git merge-tree: $TREE_OID" >&2
-            exit 1
-          fi
-          echo "Tree sau khi ghép: $TREE_OID"
-
-          {
-            echo "### Ghép PR 119 vào nhánh hiện tại"
-            echo ""
-            echo "- Gốc dùng để ghép: $MERGE_BASE_DESC"
-            echo "- PR 119 thêm gì so với nhánh hiện tại (không tính \`docs/\`):"
-            echo ""
-            echo '```'
-            git diff --stat "$BASE_SHA" "$TREE_OID" -- . ':!docs'
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
-
-          rm -rf "$BUILD_DIR"
-          mkdir -p "$BUILD_DIR"
-          git archive --format=tar "$TREE_OID" | tar -x -C "$BUILD_DIR"
-          test -f "$BUILD_DIR/apps/gateway/scripts/pack-release.mjs"
-          test -f "$BUILD_DIR/package.json"
-          test -f "$BUILD_DIR/pnpm-lock.yaml"
-
-          echo "base_sha=$BASE_SHA" >> "$GITHUB_OUTPUT"
-          echo "pr_sha=$PR_SHA" >> "$GITHUB_OUTPUT"
-          echo "tree_oid=$TREE_OID" >> "$GITHUB_OUTPUT"
 
       # Không dùng pnpm/action-setup hay cache: pnpm vì pack-release.mjs gọi thẳng `corepack pnpm`.
       - name: Cài Node.js 24 (kèm Corepack)
@@ -137,7 +66,6 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
 
       - name: Cài thư viện và đóng gói Gateway
-        working-directory: ${{ runner.temp }}/src-dong-goi
         env:
           TAG: ${{ steps.tag.outputs.tag }}
           COREPACK_ENABLE_DOWNLOAD_PROMPT: '0'
@@ -152,12 +80,10 @@ jobs:
           node apps/gateway/scripts/pack-release.mjs "$TAG"
 
       - name: Kiểm tra gói và mã băm SHA-256
-        working-directory: ${{ runner.temp }}/src-dong-goi/out
+        working-directory: out
         env:
           TAG: ${{ steps.tag.outputs.tag }}
-          BASE_SHA: ${{ steps.merge.outputs.base_sha }}
-          PR_SHA: ${{ steps.merge.outputs.pr_sha }}
-          TREE_OID: ${{ steps.merge.outputs.tree_oid }}
+          COMMIT_SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
           PKG="gateway-${TAG}.tar.gz"
@@ -181,19 +107,24 @@ jobs:
             echo ""
             echo "- Tệp: \`$PKG\` và \`$SUM\`"
             echo "- Checksum: \`$(cat "$SUM")\`"
-            echo "- HEAD đã ghép: \`$BASE_SHA\`"
-            echo "- PR 119 đã ghép: \`$PR_SHA\`"
-            echo "- Tree OID: \`$TREE_OID\`"
+            echo "- Commit: \`$COMMIT_SHA\`"
             echo "- Chưa triển khai. Tải artifact về rồi cài bằng \`update.sh\` với \`BECUTIT_RELEASE_BASE_URL=file://...\`."
           } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Kiểm tra an toàn gói bằng kiem-goi.py
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          set -euo pipefail
+          python3 -I deploy/azure/kiem-goi.py "out/gateway-${TAG}.tar.gz" /nonexistent
 
       - name: Lưu gói Gateway làm artifact
         uses: actions/upload-artifact@v4
         with:
           name: gateway-${{ steps.tag.outputs.tag }}
           path: |
-            ${{ runner.temp }}/src-dong-goi/out/gateway-${{ steps.tag.outputs.tag }}.tar.gz
-            ${{ runner.temp }}/src-dong-goi/out/gateway-${{ steps.tag.outputs.tag }}.tar.gz.sha256
+            out/gateway-${{ steps.tag.outputs.tag }}.tar.gz
+            out/gateway-${{ steps.tag.outputs.tag }}.tar.gz.sha256
           if-no-files-found: error
           retention-days: 14
           compression-level: 0
