@@ -140,7 +140,11 @@ export default function TraceExercise({ item, onDone }: { item: TraceItem; onDon
       };
     }
 
-    const stroke = strokes[demoIndex]!;
+    const stroke = strokes[demoIndex];
+    if (!stroke) {
+      setDemoIndex(-1);
+      return;
+    }
     const el = demoPathRef.current;
     const isDot = stroke.length < DOT_LENGTH_MAX;
     const duration = isDot ? 220 : Math.min(Math.max(stroke.length * 2.2, 320), 950);
@@ -267,7 +271,8 @@ export default function TraceExercise({ item, onDone }: { item: TraceItem; onDon
     setTrail([]);
 
     if (cancelled || allDone) return;
-    const current = strokes[activeIndex]!;
+    const current = strokes[activeIndex];
+    if (!current) return;
     if (checkStroke(current, drawnPoints, view.box).ok) {
       const next = activeIndex + 1;
       setActiveIndex(next);

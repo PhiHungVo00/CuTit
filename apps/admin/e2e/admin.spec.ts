@@ -484,7 +484,7 @@ test('vẽ và lưu nét chữ in, rồi soạn và xem trước mọi dạng b�
   await page.locator('.content-detail').getByRole('button', { name: 'Lưu', exact: true }).click();
   const { current } = await (await unitSaved).json();
   const draft = current.doc.lessons.find(({ title }: { title: string }) => title === 'Bài thử các dạng');
-  expect(draft.exercises).toEqual([{ type: 'trace', glyph: guideEntry.id }]);
+  expect(draft.exercises).toEqual([{ type: 'traceLetter', letter: guideEntry.id }]);
 
   await page.reload();
   await openNav(page, 'Bài học', 'Soạn', 'Kho học liệu');

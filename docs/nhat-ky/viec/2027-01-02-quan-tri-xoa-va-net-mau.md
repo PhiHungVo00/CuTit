@@ -96,10 +96,10 @@ Phiên chỉ đọc và sửa tệp (không chạy lệnh; không đụng `apps/
   - `apps/mobile/src/lesson/TraceExerciseView.tsx` *(trùng PR nháp #561 — sửa tối thiểu 5 chỗ cục bộ)*: đổi từ đọc `strokes.json` sang `resolveTraceTarget(item.glyph, findLetter)` và dùng `label` cho nhãn trợ năng (`answer` vẫn giữ `item.glyph` như web). `buildExercise.ts` và `ExerciseViews.tsx` không cần sửa (kiểu `TraceGlyph` đã alias `TraceTarget`, `parseRefKey` giữ `l<số>`, `SessionRunner` gọi thẳng `TraceExerciseView`).
 - **Số bản tối thiểu và lọc bài cho RN + web:**
   - `packages/contracts/src/course/minAppBuild.ts`: nâng `CUSTOM_TRACE_MIN_APP_BUILD` từ `1_001_000` lên `1_001_001` vì app 1.1.0 (`1001000`) đã phát hành khi chưa vẽ được nét mới.
-  - `apps/mobile/src/lesson/contentData.ts`: nâng `RN_APP_BUILD` từ `1_000_060` lên `1_001_001` (RN lọc bài bằng hằng `RN_APP_BUILD` qua `setRuntimeAppBuild`, không dùng `getNativeAppBuild()` để bản debug `versionCode=1` không ẩn hết bài tô; bản RN 1.1.0 đã phát hành giữ `1_000_060` trong bundle nên tự ẩn bài/kiểm tra vượt có nét mới; bản RN phát hành kế tiếp phải dựng với `rnReleaseVersion >= 1.1.1`).
+  - `apps/mobile/src/lesson/contentData.ts`: nâng `RN_APP_BUILD` từ `1_000_060` lên `1_001_001` (RN lọc bài bằng hằng `RN_APP_BUILD` qua `setRuntimeAppBuild`, không dùng `getNativeAppBuild()` để bản debug `versionCode=1` không ẩn hết bài tô; **đính chính sau rà bảo mật:** bản RN 1.1.0 đã phát hành — tag `rn-v1.1.0` — parse bài `trace` bằng `z.enum(TRACE_GLYPHS)`, nên chỉ an toàn bỏ qua dạng bài có `type` lạ khi bị khóa build; do đó nét chữ mới phải dùng dạng riêng `{ type: 'traceLetter', letter: 'l<số>' }`, KHÔNG nhét `l<số>` vào `trace.glyph`).
   - `apps/host-shell/package.json`: nâng `version` từ `1.0.60` lên `1.1.1` để `VITE_APP_BUILD` lúc build production web (và `release-plan.mjs` trong `phat-hanh.yml` lấy `max(pkg, live+1)`) đạt `>= 1_001_001`, không bị ẩn bài có nét mới (dev web `runtimeBuild = 0` vốn luôn thấy).
 - **Kiểm tra gói nội dung, bài ôn và kiểm tra vượt chương:**
-  - `apps/mobile/src/content/release.ts` dùng `SharedPackSchema`, `UnitPackSchema`, `LessonSchema`, `UnitSchema`, `ExerciseRefSchema` từ `packages/contracts/src/course/*`; `LetterSchema` đã có `traceGuide` và `TraceTargetSchema` đã nhận `l<số>`, nên `assembleRelease` giữ nguyên `traceGuide` và tham chiếu nét mới.
+  - `apps/mobile/src/content/release.ts` dùng `SharedPackSchema`, `UnitPackSchema`, `LessonSchema`, `UnitSchema`, `ExerciseRefSchema` từ `packages/contracts/src/course/*`; `LetterSchema` đã có `traceGuide`, và sau khi tách dạng `traceLetter` thì bản phát hành mới giữ nguyên nét mẫu mới đồng thời bản RN 1.1.0 (tag `rn-v1.1.0`) bỏ qua riêng bài `traceLetter` bị khóa build thay vì từ chối cả bản nội dung.
   - `TestOutScreen.tsx` / `courseData.ts` lọc bằng `testOutSupported(unit.id)` và bỏ qua thẻ `trace` khi đếm số câu chấm điểm; bài ôn (`ReviewScreen`) không lưu thẻ `trace` vào `mistakes`/SRS vì `isCard` trả `true`.
 - **Kiểm thử:**
   - Thêm `apps/mobile/__tests__/customTrace.test.tsx` (kiểm `CUSTOM_TRACE_MIN_APP_BUILD`, `RN_APP_BUILD`, `resolveTraceTarget`, vẽ/chấm nét mới trên `TraceExerciseView`, chữ thiếu `traceGuide`, đồng bộ gói giữ `traceGuide` và lọc bài/`testOut` theo `1_001_000` / `1_001_001` / `0`).
@@ -114,3 +114,20 @@ Phiên chỉ đọc và sửa tệp (không chạy lệnh; không đụng `apps/
 ### Chưa kiểm
 
 - Chưa chạy `pnpm build`, `pnpm lint:boundaries`, `pnpm test`, Jest của `apps/mobile` hay `tsc --noEmit` trong phiên này (chỉ đọc/sửa tệp; chờ người giao việc chạy kiểm).
+
+## Sửa theo rà bảo mật (phiên agy CLI), 02/01/2027
+
+Chỉ đọc/sửa tệp, KHÔNG chạy lệnh, KHÔNG sửa migration, KHÔNG đụng bài “a và o”.
+
+1. **Tách dạng bài `traceLetter` để tương thích ngược RN 1.1.0 (`rn-v1.1.0`):**
+   - `packages/contracts/src/course/schema.ts`: `trace` giữ nguyên chỉ nhận `z.enum(TRACE_GLYPHS)` như `main`; thêm `{ type: 'traceLetter', letter: letterId }`.
+   - `packages/contracts/src/course/minAppBuild.ts`: thêm `traceLetter: CUSTOM_TRACE_MIN_APP_BUILD` vào `MIN_APP_BUILD_BY_TYPE`, bỏ nhánh đặc biệt `isTraceLetter(ref.glyph)`.
+   - `packages/content/src/course/course.ts`, `verifiedXp.ts`, `packages/exercises/src/build.ts`, `apps/mfe-path/src/session/lessonSession.ts`, `startVerifiedXp.ts`, `apps/mfe-path/src/path/visibility.ts`, `apps/mobile/src/lesson/lessonSession.ts`, `TestOutScreen.tsx`, `verifiedProof.ts`, `apps/mobile/src/shell/courseData.ts`, `apps/mobile/src/lesson/buildExercise.ts` (sửa tối thiểu vì trùng PR nháp #561; không sửa `ExerciseViews.tsx`, `TraceExerciseView.tsx`), `apps/gateway/src/services/content/refs.ts`, `publish.ts`, `import/references.ts`, `apps/gateway/src/services/social/verifiedXpQuestions.ts`.
+   - `apps/admin/src/content/labels.ts`, `ExerciseForm.tsx`, `LessonPreview.tsx`: giữ một lựa chọn “Tô chữ” trong dropdown, chọn chữ mới tự sinh `traceLetter`.
+   - Test mô phỏng loader bản đã phát hành `rn-v1.1.0` ở `apps/mobile/__tests__/customTrace.test.tsx` chứng minh `trace` chứa `l<số>` làm RN 1.1.0 bỏ cả bản nội dung, còn `traceLetter` bị khóa build vẫn được nhận.
+2. **Ngừng dùng mục đã phát hành đang có bản nháp:** `workflow.ts` (`deprecateItem` đánh dấu cả bản duyệt lẫn bản đang sửa và trả bản đang sửa; `approveItem` giữ cờ `deprecated` khi duyệt bản nháp) và `ItemEditor.tsx` (không giấu bản nháp, dùng `isDeprecated` từ cả `current` và `approved`).
+3. **Bắt buộc `baseHash` khi gọi `deprecate`:** cập nhật `packages/api-client/src/admin.ts`, `apps/admin/src/content/api.ts`, `ItemEditor.tsx`, `apps/gateway/src/routes/admin/content.ts` (dùng `ContentBaseHashRequestSchema`), `workflow.ts` (`assertFresh` trả `409 stale` khi lệch).
+4. **Nhật ký quản trị khi xóa hẳn mục/bài:** `deleteUnreleasedItem`, `deleteUnreleasedLesson`, `deprecateItem` (nhánh `removed: true`) trả `label` và `doc`, `routes/admin/content.ts` lưu vào `meta`.
+6. **Kiểm “đang được dùng” trong `removeItem`:** bỏ qua bản `rejected` đã có phiên bản mới hơn thay thế (vẫn chặn nếu `rejected` đang là bản mới nhất).
+7. **Phòng vệ trong `TraceExercise.tsx` và `resolveTrace.ts`:** kiểm `if (!current) return;` khi kết thúc nét, kiểm `!stroke` khi phát mẫu và `Object.hasOwn(STROKES, target)` khi tra `strokes.json`.
+- **Chưa kiểm:** chưa chạy build, test, lint:boundaries hay e2e trong phiên này (chỉ đọc/sửa tệp).

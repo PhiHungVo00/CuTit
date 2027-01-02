@@ -9,5 +9,5 @@ export function resolveTraceTarget(
   findLetter: (id: string) => { glyph: string; traceGuide?: TraceGuideData } | undefined,
 ): { label: string; data?: TraceGuideData } {
   const letter = /^l\d+$/.test(target) ? findLetter(target) : undefined;
-  return { label: letter?.glyph ?? target, data: letter ? letter.traceGuide : STROKES[target] };
+  return { label: letter?.glyph ?? target, data: letter ? letter.traceGuide : Object.prototype.hasOwnProperty.call(STROKES, target) ? STROKES[target] : undefined };
 }

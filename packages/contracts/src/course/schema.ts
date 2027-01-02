@@ -40,7 +40,9 @@ export const ExerciseRefSchema = z.discriminatedUnion('type', [
     target: TeachTargetSchema.extend({ kind: z.enum(['syllable', 'letter', 'rime']) }),
   }),
   z.object({ type: z.literal('assemble'), syllable: z.string() }),
-  z.object({ type: z.literal('trace'), glyph: TraceTargetSchema }),
+  z.object({ type: z.literal('trace'), glyph: z.enum(TRACE_GLYPHS) }),
+  /** Dạng riêng cho nét chữ mới do quản trị soạn để app RN 1.1.0 (chỉ hiểu TRACE_GLYPHS ở dạng trace) bỏ qua an toàn. */
+  z.object({ type: z.literal('traceLetter'), letter: z.custom<`l${number}`>(isTraceLetter) }),
 ]);
 
 export const CourseWordSchema = z.object({

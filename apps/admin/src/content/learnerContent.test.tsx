@@ -171,11 +171,11 @@ describe('contentApi và nhãn cho roleplay_scenario / culture_card', () => {
     await api.detail('sc-1');
     await api.update('sc-1', scenarioDoc, 1, HASH);
     await api.transition('sc-1', 'submit', { baseHash: HASH });
-    await api.deprecate('sc-1');
+    await api.deprecate('sc-1', HASH);
     expect(client.learnerContent.detail).toHaveBeenCalledWith('sc-1');
     expect(client.learnerContent.update).toHaveBeenCalledWith('sc-1', { doc: scenarioDoc, baseRev: 1, baseHash: HASH });
     expect(client.learnerContent.transition).toHaveBeenCalledWith('sc-1', 'submit', { baseHash: HASH });
-    expect(client.learnerContent.deprecate).toHaveBeenCalledWith('sc-1');
+    expect(client.learnerContent.deprecate).toHaveBeenCalledWith('sc-1', HASH);
   });
 
   it('nhãn đích trong nhật ký quản trị hỗ trợ cả vi và en', () => {
@@ -492,7 +492,7 @@ describe('ContentListPage với kịch bản nhập vai và thẻ văn hóa', ()
     await waitFor(() => expect(client.learnerContent.transition).toHaveBeenCalledWith('cc-2', 'approve', { baseHash: HASH }));
     fireEvent.click(await screen.findByRole('button', { name: 'Ngừng dùng' }));
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Xác nhận ngừng dùng' }));
-    await waitFor(() => expect(client.learnerContent.deprecate).toHaveBeenCalledWith('cc-2'));
+    await waitFor(() => expect(client.learnerContent.deprecate).toHaveBeenCalledWith('cc-2', HASH));
     expect(await screen.findByText('Đã đánh dấu ngừng dùng. Mục sẽ được bỏ khỏi bản phát hành tiếp theo.')).toBeTruthy();
   });
 });

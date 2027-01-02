@@ -23,14 +23,14 @@ const targetKinds = {
 } as const satisfies Partial<Record<ExerciseType, readonly ContentKind[]>>;
 
 export function linkedContent(ref: ExerciseRef): { kind: AuthoringContentKind; id: string } | undefined {
-  if (ref.type === 'trace' && isTraceLetter(ref.glyph)) return { kind: 'letter', id: ref.glyph };
+  if (ref.type === 'traceLetter') return { kind: 'letter', id: ref.letter };
   if ('target' in ref) return ref.target;
   const link = directRefs[ref.type as keyof typeof directRefs];
   return link ? { kind: link[0], id: (ref as unknown as Record<string, string>)[link[1]] } : undefined;
 }
 
 export function exerciseCaption(ref: ExerciseRef): string {
-  return linkedContent(ref)?.id ?? ('word' in ref ? ref.word : 'pair' in ref ? ref.pair : 'entry' in ref ? ref.entry : 'glyph' in ref ? ref.glyph : '');
+  return linkedContent(ref)?.id ?? ('word' in ref ? ref.word : 'pair' in ref ? ref.pair : 'entry' in ref ? ref.entry : 'glyph' in ref ? ref.glyph : 'letter' in ref ? ref.letter : '');
 }
 
 export function ExerciseForm({ api, onAdd }: { api: ContentApi; onAdd(ref: ExerciseRef): void }) {
@@ -40,10 +40,12 @@ export function ExerciseForm({ api, onAdd }: { api: ContentApi; onAdd(ref: Exerc
     <label>{t('unitsPickType')}
       <select value={type} onChange={(event) => setType(event.target.value as typeof type)}>
         <option value="">—</option>
-        {ExerciseRefSchema.options.map((schema) => {
-          const value = schema.shape.type.value;
-          return <option key={value} value={value}>{t(exerciseLabels[value])}</option>;
-        })}
+        {ExerciseRefSchema.options
+          .filter((schema) => schema.shape.type.value !== 'traceLetter')
+          .map((schema) => {
+            const value = schema.shape.type.value;
+            return <option key={value} value={value}>{t(exerciseLabels[value])}</option>;
+          })}
       </select>
     </label>
     {type && <ExerciseOptions key={type} api={api} type={type} onAdd={(ref) => { onAdd(ref); setType(''); }} />}
@@ -116,7 +118,9 @@ function ExerciseOptions({ api, type, onAdd }: { api: ContentApi; type: Exercise
   const [target, setTarget] = useState<ContentKind | undefined>(targets?.[0]);
   const direct = directRefs[type as keyof typeof directRefs];
   const kind = target ?? direct?.[0];
-  const input = { type, ...values, ...(target ? { target: { kind: target, id } } : direct ? { [direct[1]]: id } : {}) };
+  const input = type === 'trace' && isTraceLetter(values.glyph)
+    ? { type: 'traceLetter', letter: values.glyph }
+    : { type, ...values, ...(target ? { target: { kind: target, id } } : direct ? { [direct[1]]: id } : {}) };
   const parsed = ExerciseRefSchema.safeParse(input);
   const region = values.region === 'south' ? 'south' : 'central';
 

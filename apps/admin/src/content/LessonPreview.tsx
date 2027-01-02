@@ -6,7 +6,7 @@ import { AdminRequestError } from '@vietlearning/api-client/admin';
 import { BUNDLED, DIALECT_DICTIONARY, getContentSource, HONORIFIC_PAIRS_20, setContentSource, type ContentBundle } from '@vietlearning/content';
 import { buildItem, ExerciseView, registerPreviewAudio, registerPreviewMedia, stopPlayback, type ExerciseItem } from '@vietlearning/exercises';
 import { learnerStore } from '@vietlearning/state';
-import { ContentBundleSchema, isTraceLetter, schemaFor, type AuthoringContentKind, type Lesson, type Unit } from '@vietlearning/contracts/course';
+import { ContentBundleSchema, schemaFor, type AuthoringContentKind, type Lesson, type Unit } from '@vietlearning/contracts/course';
 import { useI18n } from '../i18n';
 import { CaseDialog } from '../ops';
 import type { ContentApi } from './api';
@@ -54,7 +54,6 @@ async function assemblePreview(api: ContentApi, unit: Unit, lesson: Lesson): Pro
   }
 
   const links = lesson.exercises.flatMap((ref) => {
-    if (ref.type === 'trace' && isTraceLetter(ref.glyph)) return [{ kind: 'letter' as const, id: ref.glyph }];
     const link = linkedContent(ref);
     return link && link.kind in fields ? [link] : [];
   });

@@ -1,9 +1,9 @@
-import { isTraceLetter, type ContentKind } from '@vietlearning/contracts/course';
+import type { ContentKind } from '@vietlearning/contracts/course';
 import { isRecord } from './json.js';
 
 const exerciseField: Record<string, string> = {
   meaning: 'word', listen: 'word', fill: 'sentence', build: 'sentence', speak: 'sentence',
-  situation: 'situation', story: 'story', assemble: 'syllable',
+  situation: 'situation', story: 'story', assemble: 'syllable', traceLetter: 'letter',
 };
 
 /** Chỉ thay mã tại trường tham chiếu, giữ nguyên chữ bài học có nội dung giống mã tạm. */
@@ -33,7 +33,6 @@ export function replaceReferences(
         const name = exerciseField[item.type];
         field(item, name, `${path}.${name}`);
       }
-      if (item.type === 'trace' && isTraceLetter(item.glyph)) field(item, 'glyph', `${path}.glyph`);
     }
   };
   switch (kind) {

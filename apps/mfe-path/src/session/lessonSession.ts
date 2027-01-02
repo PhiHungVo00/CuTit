@@ -51,8 +51,10 @@ export function current(s: SessionState): QueueEntry | undefined {
   return s.done ? undefined : s.queue[s.pos];
 }
 
+const isTraceRef = (ref: ExerciseRef) => ref.type === 'trace' || ref.type === 'traceLetter';
+
 /** Thẻ dạy và thẻ tô chữ: không chấm điểm, không tính vào số câu. */
-export const isCard = (ref: ExerciseRef) => ref.type === 'teach' || ref.type === 'trace';
+export const isCard = (ref: ExerciseRef) => ref.type === 'teach' || isTraceRef(ref);
 
 export function answer(s: SessionState, r: Pick<ExerciseResult, 'key' | 'correct' | 'skipped' | 'storyScore'> & { hold?: HoldKind }): SessionState {
   const cur = current(s);
@@ -61,7 +63,7 @@ export function answer(s: SessionState, r: Pick<ExerciseResult, 'key' | 'correct
   // Bài vượt unit đếm theo số mục chấm điểm trong đề.
   const testOut = s.maxRetries === 0;
   if (isCard(cur.ref)) {
-    const skipped = !testOut && cur.ref.type === 'trace' && r.skipped ? [...s.skipped, cur.slot] : s.skipped;
+    const skipped = !testOut && isTraceRef(cur.ref) && r.skipped ? [...s.skipped, cur.slot] : s.skipped;
     return { ...s, pos, skipped, done: pos >= s.queue.length };
   }
 

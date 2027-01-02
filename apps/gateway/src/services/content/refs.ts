@@ -1,5 +1,5 @@
 import type { ContentBundle } from '@vietlearning/content';
-import { isTraceLetter, type AuthoringBundle, type AuthoringContentKind, type ContentKind, type ExerciseRef } from '@vietlearning/contracts/course';
+import { type AuthoringBundle, type AuthoringContentKind, type ContentKind, type ExerciseRef } from '@vietlearning/contracts/course';
 
 export interface Ref {
   kind: ContentKind;
@@ -40,7 +40,9 @@ export function exerciseRefs(ref: ExerciseRef): Ref[] {
     case 'assemble':
       return [{ kind: 'syllable', id: ref.syllable }];
     case 'trace':
-      return isTraceLetter(ref.glyph) ? [{ kind: 'letter', id: ref.glyph }] : [];
+      return [];
+    case 'traceLetter':
+      return [{ kind: 'letter', id: ref.letter }];
     default: {
       const unreachable: never = ref;
       throw new Error(`Dạng bài chưa được xử lý ở collectRefs: ${JSON.stringify(unreachable)}`);

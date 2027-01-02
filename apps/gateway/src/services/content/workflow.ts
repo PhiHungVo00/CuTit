@@ -232,11 +232,16 @@ export async function approveItem(tx: Tx, id: string, reviewerId: string, now: D
   const kind = e.kind as ContentKind;
   await assertRefs(tx, kind, id, e.doc);
   await assertMediaFile(kind, e.doc, deps);
+  const [previousApproved] = await tx
+    .select({ deprecated: contentEntries.deprecated })
+    .from(contentEntries)
+    .where(and(eq(contentEntries.id, id), eq(contentEntries.status, 'approved')));
   await tx.update(contentEntries).set({ status: 'superseded' }).where(and(eq(contentEntries.id, id), eq(contentEntries.status, 'approved')));
   const doc = hasReviewedField(kind) ? { ...(e.doc as object), reviewed: true } : e.doc;
+  const deprecated = Boolean(e.deprecated || previousApproved?.deprecated);
   const [row] = await tx
     .update(contentEntries)
-    .set({ status: 'approved', doc, reviewedBy: reviewerId, reviewedAt: now, rejectReason: null })
+    .set({ status: 'approved', doc, reviewedBy: reviewerId, reviewedAt: now, rejectReason: null, deprecated })
     .where(and(eq(contentEntries.id, id), eq(contentEntries.rev, e.rev)))
     .returning();
   return row;
@@ -326,8 +331,14 @@ async function lockDeletion(tx: Tx) {
 async function removeItem(tx: Tx, id: string, kind: ContentKind) {
   const rows = await tx.select().from(contentEntries)
     .where(inArray(contentEntries.status, ['approved', 'draft', 'in_review', 'rejected']));
-  const users = new Set<string>();
+  const latestRev = new Map<string, number>();
   for (const row of rows) {
+    const prev = latestRev.get(row.id) ?? 0;
+    if (row.rev > prev) latestRev.set(row.id, row.rev);
+  }
+  const activeRows = rows.filter((row) => row.status !== 'rejected' || row.rev === latestRev.get(row.id));
+  const users = new Set<string>();
+  for (const row of activeRows) {
     if (row.id === id) continue;
     const refs: { kind: ContentKind; id: string }[] = collectRefs(row.kind as ContentKind, row.doc);
     if (row.kind === 'unit') {
@@ -344,7 +355,9 @@ async function removeItem(tx: Tx, id: string, kind: ContentKind) {
   await tx.delete(contentEntries).where(eq(contentEntries.id, id));
 }
 
-export async function deleteUnreleasedItem(tx: Tx, id: string, baseHash: string): Promise<void> {
+export type DeletedItem = { label: string; doc: unknown };
+
+export async function deleteUnreleasedItem(tx: Tx, id: string, baseHash: string): Promise<DeletedItem> {
   await lockDeletion(tx);
   const row = currentOf(await revisions(tx, id));
   if (!row) throw new WorkflowError(404, 'not_found');
@@ -352,16 +365,18 @@ export async function deleteUnreleasedItem(tx: Tx, id: string, baseHash: string)
   if (fixedKind(kind) || await everPublished(tx, kind, id)) throw new WorkflowError(409, 'bad_state');
   assertFresh(row, undefined, baseHash);
   await removeItem(tx, id, kind);
+  return { label: labelOf(id, row.doc), doc: row.doc };
 }
 
-export async function deleteUnreleasedLesson(tx: Tx, unitId: string, lessonId: string, baseHash: string): Promise<void> {
+export async function deleteUnreleasedLesson(tx: Tx, unitId: string, lessonId: string, baseHash: string): Promise<DeletedItem> {
   await lockDeletion(tx);
   const rows = await revisions(tx, unitId);
   const current = currentOf(rows);
   if (!current || current.kind !== 'unit') throw new WorkflowError(404, 'not_found');
   if ((await releasedLessons(tx, [lessonId])).has(lessonId)) throw new WorkflowError(409, 'bad_state');
   assertFresh(current, undefined, baseHash);
-  if (!(current.doc as Unit).lessons.some(({ id }) => id === lessonId)) throw new WorkflowError(404, 'not_found');
+  const removed = (current.doc as Unit).lessons.find(({ id }) => id === lessonId);
+  if (!removed) throw new WorkflowError(404, 'not_found');
   for (const row of rows) {
     const unit = row.doc as Unit;
     const lessons = unit.lessons.filter(({ id }) => id !== lessonId);
@@ -369,34 +384,46 @@ export async function deleteUnreleasedLesson(tx: Tx, unitId: string, lessonId: s
     await tx.update(contentEntries).set({ doc: { ...unit, lessons } })
       .where(and(eq(contentEntries.id, unitId), eq(contentEntries.rev, row.rev)));
   }
+  return { label: removed.title || lessonId, doc: removed };
 }
 
-export type DeprecateResult = { removed: true } | { removed: false; row: EntryRow };
+export type DeprecateResult = { removed: true; label: string; doc: unknown } | { removed: false; row: EntryRow };
 
 /**
- * Ngừng dùng. Mục đã phát hành: đánh dấu `deprecated` ở bản đã duyệt (bản phát hành sau bỏ nó, người học vẫn giữ thẻ ôn).
- * Mục chưa từng phát hành: xóa hẳn mọi bản, trừ khi mục khác còn trỏ tới nó (409 in_use).
+ * Ngừng dùng. Mục đã phát hành: đánh dấu `deprecated` ở bản đã duyệt và bản đang sửa (nếu có) để bản nháp không bị giấu
+ * và bản phát hành sau bỏ nó (người học vẫn giữ thẻ ôn). Mục chưa từng phát hành: xóa hẳn mọi bản, trừ khi mục khác còn trỏ tới nó (409 in_use).
  */
-export async function deprecateItem(tx: Tx, id: string): Promise<DeprecateResult> {
+export async function deprecateItem(tx: Tx, id: string, baseHash: string): Promise<DeprecateResult> {
   await lockDeletion(tx);
   const rows = await revisions(tx, id);
   if (!rows.length) throw new WorkflowError(404, 'not_found');
-  const kind = rows[0].kind as ContentKind;
+  const current = currentOf(rows);
+  const kind = current.kind as ContentKind;
   if (fixedKind(kind)) {
-    throw new WorkflowError(409, 'bad_state', { status: rows[0].status });
+    throw new WorkflowError(409, 'bad_state', { status: current.status });
   }
+  assertFresh(current, undefined, baseHash);
   if (!(await everPublished(tx, kind, id))) {
     await removeItem(tx, id, kind);
-    return { removed: true };
+    return { removed: true, label: labelOf(id, current.doc), doc: current.doc };
   }
   const approved = rows.find((r) => r.status === 'approved');
-  if (!approved) throw new WorkflowError(409, 'bad_state', { status: rows[0].status });
-  const [row] = await tx
+  if (!approved) throw new WorkflowError(409, 'bad_state', { status: current.status });
+  const editing = editingOf(rows);
+  const [updatedApproved] = await tx
     .update(contentEntries)
     .set({ deprecated: true })
     .where(and(eq(contentEntries.id, id), eq(contentEntries.rev, approved.rev)))
     .returning();
-  return { removed: false, row };
+  if (editing) {
+    const [updatedEditing] = await tx
+      .update(contentEntries)
+      .set({ deprecated: true })
+      .where(and(eq(contentEntries.id, id), eq(contentEntries.rev, editing.rev)))
+      .returning();
+    return { removed: false, row: updatedEditing };
+  }
+  return { removed: false, row: updatedApproved };
 }
 
 export { revisions };

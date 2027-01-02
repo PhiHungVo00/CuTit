@@ -350,7 +350,9 @@ it('ExerciseForm tô chữ nạp được nét mẫu mới (traceGuide) và lưu
     </I18nProvider>,
   );
 
-  fireEvent.change(screen.getByLabelText('Chọn dạng bài'), { target: { value: 'trace' } });
+  const typeSelect = screen.getByLabelText('Chọn dạng bài');
+  expect(within(typeSelect).getAllByRole('option', { name: 'Tô chữ' })).toHaveLength(1);
+  fireEvent.change(typeSelect, { target: { value: 'trace' } });
   const select = screen.getByRole('combobox', { name: 'Chữ hoặc dấu cần tô' }) as HTMLSelectElement;
   expect(await within(select).findByRole('option', { name: 'f · l901' })).toBeTruthy();
   expect(within(select).queryByRole('option', { name: /l902/ })).toBeNull();
@@ -359,5 +361,10 @@ it('ExerciseForm tô chữ nạp được nét mẫu mới (traceGuide) và lưu
 
   fireEvent.change(select, { target: { value: 'l901' } });
   fireEvent.click(screen.getByRole('button', { name: 'Thêm bài tập' }));
-  expect(onAdd).toHaveBeenCalledWith({ type: 'trace', glyph: 'l901' });
+  expect(onAdd).toHaveBeenCalledWith({ type: 'traceLetter', letter: 'l901' });
+
+  fireEvent.change(typeSelect, { target: { value: 'trace' } });
+  fireEvent.change(screen.getByRole('combobox', { name: 'Chữ hoặc dấu cần tô' }), { target: { value: 'a' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Thêm bài tập' }));
+  expect(onAdd).toHaveBeenLastCalledWith({ type: 'trace', glyph: 'a' });
 });

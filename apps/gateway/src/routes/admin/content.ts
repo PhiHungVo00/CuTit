@@ -335,13 +335,16 @@ export const adminContentRoutes: FastifyPluginAsync<RouteDeps & { guard: Guard }
 
   server.post('/items/:id/deprecate', { preHandler: REVIEW }, async (req, reply) => {
     const p = params(req, reply);
-    if (!p) return reply;
+    const body = p && parseOr400(ContentBaseHashRequestSchema, req.body, reply);
+    if (!p || !body) return reply;
     const d = await db.get();
     try {
       const entry = await auditEntry(req, 'content.deprecate', p.id);
       const res = await withAdminAudit(d, entry, async (tx) => {
-        const result = await deprecateItem(tx, p.id);
-        entry.meta = { removed: result.removed };
+        const result = await deprecateItem(tx, p.id, body.baseHash);
+        entry.meta = result.removed
+          ? { removed: true, label: result.label, doc: result.doc }
+          : { removed: false };
         return result;
       });
       return res.removed ? { removed: true } : { removed: false, entry: toEntry(res.row) };
@@ -352,10 +355,13 @@ export const adminContentRoutes: FastifyPluginAsync<RouteDeps & { guard: Guard }
 
   // --- phụ ---
   async function erase(req: FastifyRequest, reply: FastifyReply, id: string, lessonId: string | undefined,
-    remove: (tx: Parameters<Parameters<Awaited<ReturnType<typeof db.get>>['transaction']>[0]>[0]) => Promise<void>) {
+    remove: (tx: Parameters<Parameters<Awaited<ReturnType<typeof db.get>>['transaction']>[0]>[0]) => Promise<{ label: string; doc: unknown }>) {
     try {
       const entry = await auditEntry(req, 'content.deprecate', id, { removed: true, ...(lessonId ? { lessonId } : {}) });
-      await withAdminAudit(await db.get(), entry, remove);
+      await withAdminAudit(await db.get(), entry, async (tx) => {
+        const removed = await remove(tx);
+        entry.meta = { ...entry.meta, label: removed.label, doc: removed.doc };
+      });
       return respond(ContentDeleteResultSchema, { removed: true });
     } catch (err) {
       return fail(reply, err);

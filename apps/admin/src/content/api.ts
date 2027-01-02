@@ -43,7 +43,7 @@ export function contentApi(client: AdminContentClient) {
     deletionStatus: (id: string): Promise<DeletionStatus> => client.learnerContent.deletionStatus(id),
     deleteLesson: (unitId: string, lessonId: string, baseHash: string): Promise<ContentDeleteResult> =>
       client.learnerContent.deleteLesson(unitId, lessonId, baseHash),
-    deprecate: (id: string): Promise<DeprecateResult> => client.learnerContent.deprecate(id),
+    deprecate: (id: string, baseHash: string): Promise<DeprecateResult> => client.learnerContent.deprecate(id, baseHash),
     audio: {
       list: client.contentAudio,
       upload: client.contentAudioUpload,

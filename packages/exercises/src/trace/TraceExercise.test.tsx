@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { learnerStore } from '@vietlearning/state';
 import { BUNDLED, setContentSource } from '@vietlearning/content';
+import { buildItem, parseRefKey, refKey } from '../build';
 import { ExerciseView } from '../ExerciseView';
 import type { ExerciseItem } from '../types';
 import TraceExercise from './TraceExercise';
@@ -45,13 +46,33 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it('tô nét mẫu của chữ cái lưu trong kho theo mã bài tập', () => {
+it('tô nét mẫu của chữ cái lưu trong kho theo dạng traceLetter', () => {
   const letter = { id: 'l9001', glyph: 'f', kind: 'consonant' as const, sound: 'ép', reviewed: true,
     traceGuide: { width: 440, strokes: ['M 150 240 L 150 500', 'M 100 320 L 220 320'] } };
   setContentSource({ ...BUNDLED, letters: [...BUNDLED.letters, letter] });
-  const { container } = render(<TraceExercise item={{ ...itemA, key: 'trace:l9001', glyph: 'l9001' }} onDone={vi.fn()} />);
+  const ref = { type: 'traceLetter' as const, letter: 'l9001' as const };
+  expect(refKey(ref)).toBe('traceLetter:l9001');
+  expect(parseRefKey('traceLetter:l9001')).toEqual(ref);
+  expect(parseRefKey('traceLetter:a')).toBeNull();
+  const item = buildItem(ref, 1);
+  expect(item.kind).toBe('trace');
+  const { container } = render(<TraceExercise item={item as TraceItem} onDone={vi.fn()} />);
   expect(screen.getByLabelText('Khung tô f, nét 1 trên 2')).toBeTruthy();
   expect(container.querySelector('path[d="M 150 240 L 150 500"]')).toBeTruthy();
+});
+
+it('chữ chưa có traceGuide hiện ngay nút Tiếp tục và không ném lỗi khi vẽ hoặc đổi sang chữ thiếu nét', () => {
+  const noGuide = { id: 'l9002', glyph: 'j', kind: 'consonant' as const, sound: 'gi', reviewed: true };
+  setContentSource({ ...BUNDLED, letters: [...BUNDLED.letters, noGuide] });
+  const onDone = vi.fn();
+  const { rerender } = render(<TraceExercise item={itemA} onDone={onDone} />);
+  const board = screen.getByRole('application', { name: 'Khung tô a, nét 1 trên 2' });
+  fireEvent(board, pointerEvent('pointerdown', 70, 400));
+  rerender(<TraceExercise item={{ kind: 'trace', key: 'traceLetter:l9002', prompt: 'Tô theo nét', glyph: 'l9002' }} onDone={onDone} />);
+  expect(screen.getByText(/Chưa có nét mẫu cho “j”/)).toBeTruthy();
+  expect(() => fireEvent(window, pointerEvent('pointerup', 200, 400))).not.toThrow();
+  fireEvent.click(screen.getByRole('button', { name: 'Tiếp tục' }));
+  expect(onDone).toHaveBeenCalledWith({ key: 'traceLetter:l9002', correct: true, skipped: false, quality: 5, answer: 'l9002' });
 });
 
 it('kéo ngắn không sang nét kế; kéo đủ dài sang nét kế và hiện nút Tiếp tục khi xong', async () => {

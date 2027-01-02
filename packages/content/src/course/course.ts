@@ -86,8 +86,10 @@ export type ExerciseRef =
   | { type: 'pickImage'; target: { kind: 'word' | 'syllable'; id: string } }
   | { type: 'listenPick'; target: { kind: 'syllable' | 'letter' | 'rime'; id: string } }
   | { type: 'assemble'; syllable: string }
-  /** Tô nét đóng gói hoặc nét do quản trị soạn, tham chiếu bằng mã chữ cái. */
-  | { type: 'trace'; glyph: TraceTarget };
+  /** Tô nét đóng gói sẵn (`TRACE_GLYPHS`). */
+  | { type: 'trace'; glyph: TraceGlyph }
+  /** Tô nét chữ cái mới do quản trị soạn (`l<số>`); tách dạng riêng để app RN 1.1.0 bỏ qua an toàn. */
+  | { type: 'traceLetter'; letter: `l${number}` };
 
 export interface CourseWord {
   id: string;

@@ -163,6 +163,7 @@ export const KIND_LABELS: Record<string, string> = {
   teach: 'Học trước',
   assemble: 'Ghép tiếng',
   trace: 'Tô chữ',
+  traceLetter: 'Tô chữ',
   pickImage: 'Nhìn tranh',
   listenPick: 'Nghe chọn',
 };
@@ -482,6 +483,8 @@ export function buildItem(
       return buildTeach(ref.target, key, dialect, lang);
     case 'trace':
       return { kind: 'trace', key, prompt: t('tracePrompt'), glyph: ref.glyph };
+    case 'traceLetter':
+      return { kind: 'trace', key, prompt: t('tracePrompt'), glyph: ref.letter };
     case 'pickImage':
     case 'listenPick':
       return buildIntroChoice(ref, key, choices, r, dialect, lang);
@@ -739,7 +742,9 @@ export function parseRefKey(key: string): ExerciseRef | null {
     case 'assemble':
       return b === undefined ? { type, syllable: a } : null;
     case 'trace':
-      return b === undefined ? { type, glyph: a as TraceGlyph } : null;
+      return b === undefined ? { type, glyph: a as Extract<ExerciseRef, { type: 'trace' }>['glyph'] } : null;
+    case 'traceLetter':
+      return b === undefined && /^l\d+$/.test(a) ? { type, letter: a as `l${number}` } : null;
     default:
       return null;
   }

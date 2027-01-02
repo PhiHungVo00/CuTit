@@ -34,9 +34,11 @@ test('exerciseRefs: mọi dạng bài hiện có đều được xử lý, ref �
     { type: 'dialect', entry: 'd1', region: 'south' }, { type: 'speak', sentence: 's2' }, { type: 'situation', situation: 'hs1' },
     { type: 'story', story: 'st1' }, { type: 'teach', target: { kind: 'letter', id: 'l1' } },
     { type: 'pickImage', target: { kind: 'word', id: 'w3' } }, { type: 'listenPick', target: { kind: 'rime', id: 'r1' } },
-    { type: 'assemble', syllable: 'y1' }
+    { type: 'assemble', syllable: 'y1' }, { type: 'trace', glyph: 'a' }, { type: 'traceLetter', letter: 'l1' }
   ];
   for (const s of samples) assert.doesNotThrow(() => exerciseRefs(s));
   assert.equal(exerciseRefs({ type: 'pronoun', pair: 'h1' }).length, 0);
+  assert.deepEqual(exerciseRefs({ type: 'trace', glyph: 'a' }), []);
+  assert.deepEqual(exerciseRefs({ type: 'traceLetter', letter: 'l1' }), [{ kind: 'letter', id: 'l1' }]);
   assert.throws(() => exerciseRefs({ type: 'moiLa' }));
 });

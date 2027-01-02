@@ -62,8 +62,29 @@ test('xóa bài và mục chưa phát hành, chặn tham chiếu và giữ lịc
     assert.equal(deletion.statusCode, released ? 409 : 200, deletion.body);
     const actions = await db.select().from(schema.adminAuditLog).where(eq(schema.adminAuditLog.action, 'content.deprecate'));
     assert.equal(actions.filter(({ meta }) => meta.removed).length, released ? 2 : 3);
-    assert.ok(actions.some(({ meta }) => meta.lessonId === lesson.id));
-    assert.ok(actions.some(({ targetId, meta }) => targetId === word.id && meta.removed));
+    const lessonAudit = actions.find(({ meta }) => meta.lessonId === lesson.id);
+    assert.ok(lessonAudit);
+    assert.equal(lessonAudit.meta.label, lesson.title);
+    assert.deepEqual(lessonAudit.meta.doc, lesson);
+    const wordAudit = actions.find(({ targetId, meta }) => targetId === word.id && meta.removed);
+    assert.ok(wordAudit);
+    assert.equal(wordAudit.meta.label, 'ví dụ');
+    assert.deepEqual(wordAudit.meta.doc, word.doc);
+
+    // Bản rejected đã bị bản mới thay không được chặn xóa mục chưa phát hành.
+    const orphanWord = (await ok(call('POST', '/items', { kind: 'word', doc: { vi: 'từ nháp bỏ', en: 'discarded ref' } }))).current;
+    const uBefore = (await ok(call('GET', path))).current;
+    const withOrphan = { ...lesson, id: `${lesson.id}-rej`, exercises: [{ type: 'listen', word: orphanWord.id }] };
+    const rejDraft = (await save(uBefore, { ...uBefore.doc, lessons: [...uBefore.doc.lessons, withOrphan] })).current;
+    const rejSub = (await ok(call('POST', `${path}/submit`, { baseHash: rejDraft.hash }))).current;
+    const rejected = (await ok(call('POST', `${path}/reject`, { baseHash: rejSub.hash, reason: 'bỏ liên kết' }))).current;
+    // Khi bản rejected còn là bản mới nhất, vẫn phải chặn xóa orphanWord.
+    assert.equal((await call('DELETE', `/items/${orphanWord.id}`, { baseHash: orphanWord.hash })).statusCode, 409);
+    // Khi bản rejected đã bị bản nháp mới thay (không còn trỏ orphanWord), xóa được bình thường.
+    const replacedLesson = { ...withOrphan, exercises: unit.lessons[0].exercises };
+    await save(rejected, { ...rejected.doc, lessons: [...uBefore.doc.lessons, replacedLesson] });
+    await ok(call('DELETE', `/items/${orphanWord.id}`, { baseHash: orphanWord.hash }));
+    assert.equal((await call('GET', `/items/${orphanWord.id}`)).statusCode, 404);
 
     const guide = { width: 440, strokes: ['M 150 240 L 150 500', 'M 100 320 L 220 320'] };
     const letterDoc = { glyph: 'f', kind: 'consonant', sound: 'ép' };
@@ -76,7 +97,11 @@ test('xóa bài và mục chưa phát hành, chặn tham chiếu và giữ lịc
     };
     await approve(letter);
     const unitWithTrace = (await ok(call('GET', path))).current;
-    const traceLesson = { ...lesson, id: `${lesson.id}-trace`, exercises: [{ type: 'trace', glyph: letter.id }] };
+    assert.equal((await call('PUT', path, {
+      doc: { ...unitWithTrace.doc, lessons: [...unitWithTrace.doc.lessons, { ...lesson, id: `${lesson.id}-bad-trace`, exercises: [{ type: 'trace', glyph: letter.id }] }] },
+      baseHash: unitWithTrace.hash, baseRev: unitWithTrace.rev,
+    })).statusCode, 422);
+    const traceLesson = { ...lesson, id: `${lesson.id}-trace`, exercises: [{ type: 'traceLetter', letter: letter.id }] };
     await approve((await save(unitWithTrace, { ...unitWithTrace.doc, lessons: [...unitWithTrace.doc.lessons, traceLesson] })).current);
     const traceRelease = await ok(call('POST', '/release'));
     const traceSnapshot = (await db.select().from(schema.contentReleases).where(eq(schema.contentReleases.version, traceRelease.version)))[0];

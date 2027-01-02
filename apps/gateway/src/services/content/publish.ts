@@ -5,7 +5,7 @@ import {
   setContentSource, setLessonMinBuilds, setTestOutMinBuilds, withPublished
 } from '@vietlearning/content';
 import {
-  AuthoringBundleSchema, EXTRA_APP_PAGE_IDS, isTraceLetter, lessonMinAppBuild, refsMinAppBuild,
+  AuthoringBundleSchema, EXTRA_APP_PAGE_IDS, lessonMinAppBuild, refsMinAppBuild,
   type AuthoringBundle,
   type AuthoringContentKind as ContentKind, type ContentManifest, type SharedPack, type Unit, type UnitPack
 } from '@vietlearning/contracts/course';
@@ -474,8 +474,8 @@ async function prepareRelease(db: Db | Tx, assets: { blob: Pick<BlobStore, 'exis
     const groups = [{ id: unit.id, title: unit.title, exercises: unit.testOut }, ...unit.lessons];
     for (const { id, title, exercises } of groups) {
       for (const ref of exercises) {
-        if (ref.type === 'trace' && isTraceLetter(ref.glyph) && !traceLetters.has(ref.glyph)) {
-          errors.push({ from: id, to: ref.glyph, reason: 'broken_ref', itemId: unit.id, label: title });
+        if (ref.type === 'traceLetter' && !traceLetters.has(ref.letter)) {
+          errors.push({ from: id, to: ref.letter, reason: 'broken_ref', itemId: unit.id, label: title });
         }
       }
     }

@@ -20,7 +20,10 @@ import { createHash } from 'node:crypto';
 import React from 'react';
 import ReactTestRenderer, { act } from 'react-test-renderer';
 import { PanResponder } from 'react-native';
+import { z } from 'zod';
+import { ContentManifestSchema, SharedPackSchema, UnitPackSchema } from '../../../packages/contracts/src/course/bundle';
 import { CUSTOM_TRACE_MIN_APP_BUILD, lessonMinAppBuild, refsMinAppBuild } from '../../../packages/contracts/src/course/minAppBuild';
+import { ExerciseRefSchema, LessonSchema, UnitSchema } from '../../../packages/contracts/src/course/schema';
 import { BUNDLED, setContentSource } from '../../../packages/content/src/source';
 import { resolveTraceTarget } from '../../../packages/exercises/src/trace/resolveTrace';
 import strokesData from '../../../packages/exercises/src/trace/strokes.json';
@@ -34,7 +37,7 @@ import {
   testOutSupported,
 } from '../src/lesson/contentData';
 import { buildItem, isResolvable, nextLessonAfter, parseRefKey, type ExerciseItem } from '../src/lesson/buildExercise';
-import { isCard, refKey } from '../src/lesson/lessonSession';
+import { answerSession, isCard, isComplete, refKey, startSession, summarizeSession } from '../src/lesson/lessonSession';
 import { TraceExerciseView, measureStroke, viewOf } from '../src/lesson/TraceExerciseView';
 import { getCourseUnits } from '../src/shell/courseData';
 
@@ -166,13 +169,16 @@ function response(status: number, body = ''): Response {
 }
 
 describe('custom trace guides in React Native', () => {
-  it('gates custom traces above released 1.1.0 (1_001_000) and RN_APP_BUILD matches', () => {
+  it('gates traceLetter above released 1.1.0 (1_001_000), rejects letter IDs in trace, and RN_APP_BUILD matches', () => {
     expect(CUSTOM_TRACE_MIN_APP_BUILD).toBe(1_001_001);
     expect(CUSTOM_TRACE_MIN_APP_BUILD).toBeGreaterThan(1_001_000);
     expect(RN_APP_BUILD).toBe(CUSTOM_TRACE_MIN_APP_BUILD);
+    expect(ExerciseRefSchema.safeParse({ type: 'trace', glyph: 'l9001' }).success).toBe(false);
+    expect(ExerciseRefSchema.safeParse({ type: 'traceLetter', letter: 'l9001' }).success).toBe(true);
+    expect(ExerciseRefSchema.safeParse({ type: 'traceLetter', letter: 'a' }).success).toBe(false);
     expect(refsMinAppBuild([{ type: 'trace', glyph: 'a' }])).toBe(1_000_060);
-    expect(refsMinAppBuild([{ type: 'trace', glyph: 'l9001' }])).toBe(CUSTOM_TRACE_MIN_APP_BUILD);
-    expect(lessonMinAppBuild({ exercises: [{ type: 'trace', glyph: 'l9001' }] })).toBe(CUSTOM_TRACE_MIN_APP_BUILD);
+    expect(refsMinAppBuild([{ type: 'traceLetter', letter: 'l9001' }])).toBe(CUSTOM_TRACE_MIN_APP_BUILD);
+    expect(lessonMinAppBuild({ exercises: [{ type: 'traceLetter', letter: 'l9001' }] })).toBe(CUSTOM_TRACE_MIN_APP_BUILD);
   });
 
   it('resolveTraceTarget resolves bundled glyphs, custom letters with traceGuide, and missing guides', () => {
@@ -184,13 +190,19 @@ describe('custom trace guides in React Native', () => {
     expect(resolveTraceTarget('l9999', lookup)).toEqual({ label: 'l9999', data: undefined });
   });
 
-  it('renders, checks, and finishes a custom letter trace using letter.glyph as label and id as answer', () => {
+  it('renders, checks, and finishes a traceLetter card using letter.glyph as label and id as answer', () => {
     setContentSource({ ...BUNDLED, letters: [...BUNDLED.letters, customLetter] });
-    const ref = { type: 'trace' as const, glyph: 'l9001' as const };
+    const ref = { type: 'traceLetter' as const, letter: 'l9001' as const };
     expect(isCard(ref)).toBe(true);
-    expect(refKey(ref)).toBe('trace:l9001');
-    expect(parseRefKey('trace:l9001')).toEqual(ref);
+    expect(refKey(ref)).toBe('traceLetter:l9001');
+    expect(parseRefKey('traceLetter:l9001')).toEqual(ref);
+    expect(parseRefKey('traceLetter:a')).toBeNull();
     expect(isResolvable(ref)).toBe(true);
+
+    let session = startSession([ref]);
+    session = answerSession(session, { key: 'traceLetter:l9001', correct: true, skipped: false });
+    expect(isComplete(session)).toBe(true);
+    expect(summarizeSession(session)).toMatchObject({ total: 0, firstTryCorrect: 0, skipped: 0, pending: 0 });
 
     const item = buildItem(ref, 1);
     expect(item.kind).toBe('trace');
@@ -215,7 +227,7 @@ describe('custom trace guides in React Native', () => {
 
     act(() => tree.root.findByProps({ testID: 'trace-continue' }).props.onPress());
     expect(onDone).toHaveBeenCalledWith({
-      key: 'trace:l9001',
+      key: 'traceLetter:l9001',
       correct: true,
       skipped: false,
       quality: 5,
@@ -227,14 +239,14 @@ describe('custom trace guides in React Native', () => {
     setContentSource({ ...BUNDLED, letters: [...BUNDLED.letters, letterNoGuide] });
     const { tree, onDone } = renderTrace({
       kind: 'trace',
-      key: 'trace:l9002',
+      key: 'traceLetter:l9002',
       prompt: 'Tô theo nét',
       glyph: 'l9002',
     });
     expect(tree.root.findAllByProps({ testID: 'trace-board' })).toHaveLength(0);
     act(() => tree.root.findByProps({ testID: 'trace-continue' }).props.onPress());
     expect(onDone).toHaveBeenCalledWith({
-      key: 'trace:l9002',
+      key: 'traceLetter:l9002',
       correct: true,
       skipped: false,
       quality: 5,
@@ -254,7 +266,7 @@ describe('custom trace guides in React Native', () => {
       id: 'u7l1',
       title: 'Tô chữ mới',
       titleEn: 'Trace new letter',
-      exercises: [{ type: 'trace', glyph: 'l9001' }],
+      exercises: [{ type: 'traceLetter', letter: 'l9001' }],
     };
     const plainLesson = {
       id: 'u7l2',
@@ -271,7 +283,7 @@ describe('custom trace guides in React Native', () => {
       reviewed: true,
       lessons: [traceLesson, plainLesson],
       testOut: [
-        { type: 'trace', glyph: 'l9001' },
+        { type: 'traceLetter', letter: 'l9001' },
         { type: 'meaning', word: 'w999', dir: 'vi-en' },
       ],
     };
@@ -343,5 +355,96 @@ describe('custom trace guides in React Native', () => {
     setRuntimeAppBuild(0);
     expect(lessonSupported('u7l1')).toBe(true);
     expect(testOutSupported('u7')).toBe(true);
+  });
+
+  it('matches released RN 1.1.0 loader (legacy enum trace + unknown-type skip): accepts traceLetter, rejects trace with l<n>', () => {
+    // Mô phỏng đúng apps/mobile/src/content/release.ts của bản đã phát hành tag rn-v1.1.0 (build 1_001_000).
+    const legacyBuild = 1_001_000;
+    const legacyOptions = ExerciseRefSchema.options.filter(s => s.shape.type.value !== 'traceLetter');
+    const LegacyExerciseRefSchema = z.discriminatedUnion('type', legacyOptions as [
+      (typeof legacyOptions)[number],
+      ...(typeof legacyOptions)[number][],
+    ]);
+    const legacyTypes = new Set<string>(LegacyExerciseRefSchema.options.map(s => s.shape.type.value));
+    const typedLegacy = z.array(LegacyExerciseRefSchema);
+    const rawExercises = z.array(z.unknown());
+    const rawUnitPack = UnitPackSchema.extend({
+      unit: UnitSchema.extend({
+        lessons: z.array(LessonSchema.extend({ exercises: rawExercises })),
+        testOut: rawExercises,
+      }),
+    });
+    const legacyExercisesForBuild = (refs: unknown[], minimumBuild: number) =>
+      typedLegacy.parse(minimumBuild > legacyBuild ? refs.filter(ref => {
+        const type = (ref as { type?: unknown } | null)?.type;
+        return typeof type !== 'string' || !type || legacyTypes.has(type);
+      }) : refs);
+    const legacyAssemble = (manifestValue: unknown, packs: ReadonlyMap<string, string>) => {
+      const manifest = ContentManifestSchema.parse(manifestValue);
+      SharedPackSchema.parse(JSON.parse(packs.get(manifest.shared.hash) ?? ''));
+      return Object.entries(manifest.units).map(([, entry]) => {
+        const { unit } = rawUnitPack.parse(JSON.parse(packs.get(entry.hash) ?? ''));
+        return {
+          ...unit,
+          lessons: unit.lessons.map(lesson => ({
+            ...lesson,
+            exercises: legacyExercisesForBuild(lesson.exercises, entry.lessons[lesson.id]!),
+          })),
+          testOut: legacyExercisesForBuild(unit.testOut, entry.testOut),
+        };
+      });
+    };
+
+    const makeFixture = (traceRef: unknown, minBuild: number) => {
+      const packs = new Map<string, string>();
+      const put = (value: unknown) => {
+        const body = JSON.stringify(value);
+        const hash = createHash('sha256').update(body).digest('hex');
+        packs.set(hash, body);
+        return hash;
+      };
+      const shared = put({});
+      const unitHash = put({
+        unit: {
+          id: 'u7',
+          level: 'A1',
+          title: 'Chương thử',
+          titleEn: 'Test unit',
+          icon: '',
+          reviewed: true,
+          lessons: [
+            { id: 'u7l1', title: 'Tô mới', titleEn: 'Custom trace', exercises: [traceRef] },
+            { id: 'u7l2', title: 'Thường', titleEn: 'Plain', exercises: [{ type: 'meaning', word: 'w1', dir: 'vi-en' }] },
+          ],
+          testOut: [traceRef, { type: 'meaning', word: 'w1', dir: 'vi-en' }],
+        },
+        items: { letters: [customLetter] },
+      });
+      return {
+        manifest: {
+          version: 2,
+          publishedAt: '2027-01-02T00:00:00.000Z',
+          shared: { hash: shared },
+          units: { u7: { hash: unitHash, order: 0, lessons: { u7l1: minBuild, u7l2: 0 }, testOut: minBuild } },
+        },
+        packs,
+      };
+    };
+
+    // Cách cũ ({ type: 'trace', glyph: 'l9001' }) làm bản RN 1.1.0 ném lỗi và bỏ cả bản phát hành.
+    const broken = makeFixture({ type: 'trace', glyph: 'l9001' }, CUSTOM_TRACE_MIN_APP_BUILD);
+    expect(() => legacyAssemble(broken.manifest, broken.packs)).toThrow();
+
+    // Dạng mới ({ type: 'traceLetter', letter: 'l9001' }) được RN 1.1.0 nhận và chỉ lọc bỏ dạng lạ khi đã khóa build.
+    const safe = makeFixture({ type: 'traceLetter', letter: 'l9001' }, CUSTOM_TRACE_MIN_APP_BUILD);
+    const parsedUnits = legacyAssemble(safe.manifest, safe.packs);
+    expect(parsedUnits).toHaveLength(1);
+    expect(parsedUnits[0]!.lessons[0]!.exercises).toEqual([]);
+    expect(parsedUnits[0]!.lessons[1]!.exercises).toEqual([{ type: 'meaning', word: 'w1', dir: 'vi-en' }]);
+    expect(parsedUnits[0]!.testOut).toEqual([{ type: 'meaning', word: 'w1', dir: 'vi-en' }]);
+
+    // Nếu không khóa build (minBuild = 0), RN 1.1.0 vẫn chặn để không lọt bài không hỗ trợ.
+    const ungated = makeFixture({ type: 'traceLetter', letter: 'l9001' }, 0);
+    expect(() => legacyAssemble(ungated.manifest, ungated.packs)).toThrow();
   });
 });

@@ -85,16 +85,17 @@ export function ItemEditor({ api, roles, kind, detail, onSaved, onRemoved, onOpe
   const ownerOnly = kind === 'app_page';
   const mayEdit = canEditContent(roles) && (!ownerOnly || isOwner(roles));
   const mayReview = canReviewContent(roles);
-  const editable = (form || Boolean(children)) && !cannotCreate && mayEdit && !current?.deprecated &&
+  const isDeprecated = Boolean(current?.deprecated || saved?.approved?.deprecated);
+  const editable = (form || Boolean(children)) && !cannotCreate && mayEdit && !isDeprecated &&
     (isMedia || current?.status !== 'in_review') && current?.status !== 'superseded';
   const errors = validateDoc(kind, doc, creating);
   const fieldErrors = Object.fromEntries(Object.entries(errors).map(([name, key]) => [name, t(key)]));
   const searching = Object.values(pending).some(Boolean);
   const review = current?.status === 'in_review' && mayReview;
-  const canDeprecate = Boolean(current && current.status !== 'superseded' && !current.deprecated && kind !== 'course' && kind !== 'app_page' && kind !== 'pitch_reference' && mayReview);
+  const canDeprecate = Boolean(current && current.status !== 'superseded' && !isDeprecated && kind !== 'course' && kind !== 'app_page' && kind !== 'pitch_reference' && mayReview);
   const draftRemoval = !saved?.approved;
   const removeLabel = draftRemoval ? (lang === 'vi' ? 'Xóa hoặc ngừng dùng' : 'Remove or retire') : t('contentDeprecate');
-  const submitting = current?.status === 'draft' && !current.deprecated && canEditContent(roles);
+  const submitting = current?.status === 'draft' && !isDeprecated && canEditContent(roles);
   const needsApproval = isMedia && current?.status === 'rejected';
   const blockedSave = busy || !editable || (!changed && !creating && !needsApproval) || Object.keys(errors).length > 0 || searching;
   const media = isMedia ? MediaAssetSchema.safeParse(doc).data : undefined;
@@ -211,24 +212,38 @@ export function ItemEditor({ api, roles, kind, detail, onSaved, onRemoved, onOpe
     setError(undefined);
     setNotice(undefined);
     try {
-      const result = await api.deprecate(current.id);
+      const result = await api.deprecate(current.id, current.hash);
       if (result.removed) {
         setRemoved(true);
         onRemoved?.(current.id);
         return;
       }
       const updated = result.entry;
+      const nextCurrent = saved?.current && saved.current.rev !== updated.rev
+        ? { ...saved.current, deprecated: true }
+        : updated;
+      const nextApproved = updated.status === 'approved'
+        ? updated
+        : saved?.approved
+          ? { ...saved.approved, deprecated: true }
+          : null;
       const nextDetail: ItemDetail = {
-        current: updated,
-        approved: updated,
+        current: nextCurrent,
+        approved: nextApproved,
         revisions: saved
           ? saved.revisions.some((revision) => revision.rev === updated.rev)
-            ? saved.revisions.map((revision) => (revision.rev === updated.rev ? updated : revision))
+            ? saved.revisions.map((revision) => {
+                if (revision.rev === updated.rev) return updated;
+                if (revision.rev === nextCurrent.rev || revision.rev === nextApproved?.rev) {
+                  return { ...revision, deprecated: true };
+                }
+                return revision;
+              })
             : [updated, ...saved.revisions]
           : [updated],
       };
       setSaved(nextDetail);
-      setDoc(updated.doc as Doc);
+      setDoc(nextCurrent.doc as Doc);
       setDirtyNew(false);
       setPending({});
       setReason(undefined);
@@ -271,7 +286,7 @@ export function ItemEditor({ api, roles, kind, detail, onSaved, onRemoved, onOpe
       src={mediaSrc} alt={lang === 'en' ? media.altEn : media.altVi}
       onError={(event) => { event.currentTarget.hidden = true; }} />}
     {current?.origin === 'import:ai' && current.status !== 'approved' && <p><span className="badge st-received">{t('contentAi')}</span></p>}
-    {current?.deprecated && <p><span className="badge">{t('contentDeprecated')}</span></p>}
+    {isDeprecated && <p><span className="badge">{t('contentDeprecated')}</span></p>}
     {current?.rejectReason && <p className="body-text"><strong>{t('contentReason')}</strong> {current.rejectReason}</p>}
     {saved?.approved && current?.status !== 'approved' && <p className="small muted">{t('contentApprovedVersion', { rev: saved.approved.rev })}</p>}
     <form onSubmit={(event) => {

@@ -56,7 +56,7 @@ test('xem trước không ghi, phát hành theo quyền; quay lại tạo bản 
     const same = (await call(reviewer, 'GET', '/release/preview')).json();
     assert.deepEqual([same.changedUnits, same.added, same.deprecated, same.errors], [[], [], [], []]);
 
-    assert.equal((await call(reviewer, 'POST', `/items/${id}/deprecate`)).statusCode, 200);
+    assert.equal((await call(reviewer, 'POST', `/items/${id}/deprecate`, { baseHash: await hashOf(call, reviewer, id) })).statusCode, 200);
     assert.ok((await call(reviewer, 'GET', '/release/preview')).json().deprecated.some((item) => item.id === id));
     assert.equal((await call(reviewer, 'POST', '/release')).json().version, 2);
     assert.equal((await call(reviewer, 'POST', '/releases/1/rollback')).statusCode, 403);
@@ -221,20 +221,70 @@ test('ngừng dùng: mục chưa phát hành bị xóa hẳn (trừ khi còn b�
   try {
     const rv = await staff('duyet.1', ['reviewer']);
     const ed = await staff('bien.tap', ['editor']);
-    const id = (await call(ed, 'POST', '/items', { kind: 'word', doc: word() })).json().current.id;
-    const del = await call(rv, 'POST', `/items/${id}/deprecate`);
+    const created = (await call(ed, 'POST', '/items', { kind: 'word', doc: word() })).json().current;
+    const id = created.id;
+    // Thiếu baseHash ⇒ 400; baseHash cũ ⇒ 409 stale.
+    assert.equal((await call(rv, 'POST', `/items/${id}/deprecate`)).statusCode, 400);
+    assert.equal((await call(rv, 'POST', `/items/${id}/deprecate`, { baseHash: '0'.repeat(64) })).statusCode, 409);
+    const del = await call(rv, 'POST', `/items/${id}/deprecate`, { baseHash: created.hash });
     assert.equal(del.statusCode, 200, del.body);
     assert.equal(del.json().removed, true);
     assert.equal((await call(ed, 'GET', `/items/${id}`)).statusCode, 404);
-    // w1 đã nằm trong bản phát hành giả (ghi snapshot) ⇒ chỉ đánh dấu
+    // w1 đã nằm trong bản phát hành giả (ghi snapshot) ⇒ chỉ đánh dấu; baseHash lệch ⇒ 409.
     const d = await ctx.db();
     await d.insert(schema.contentReleases).values({ version: 1, publishedAt: new Date(), manifest: {}, snapshot: { ...BUNDLED, words: [{ id: 'w1', vi: 'xin chào', en: 'hello', reviewed: true }] }, audioMap: {} });
-    const dep = await call(rv, 'POST', '/items/w1/deprecate');
+    assert.equal((await call(rv, 'POST', '/items/w1/deprecate', { baseHash: '0'.repeat(64) })).statusCode, 409);
+    const dep = await call(rv, 'POST', '/items/w1/deprecate', { baseHash: await hashOf(call, rv, 'w1') });
     assert.equal(dep.statusCode, 200, dep.body);
     assert.equal(dep.json().removed, false);
     assert.equal(dep.json().entry.deprecated, true);
-    assert.equal((await audits(ctx, 'content.deprecate')).length, 2);
-    assert.equal((await call(ed, 'POST', '/items/w2/deprecate')).statusCode, 403);
+    const deprecateAudits = await audits(ctx, 'content.deprecate');
+    assert.equal(deprecateAudits.length, 2);
+    const deletedAudit = deprecateAudits.find((a) => a.targetId === id);
+    assert.equal(deletedAudit.meta.removed, true);
+    assert.equal(deletedAudit.meta.label, 'quả táo');
+    assert.deepEqual(deletedAudit.meta.doc, created.doc);
+    assert.equal((await call(ed, 'POST', '/items/w2/deprecate', { baseHash: await hashOf(call, ed, 'w2') })).statusCode, 403);
+  } finally { await ctx.close(); }
+});
+
+test('ngừng dùng mục đã phát hành đang có bản nháp: không giấu bản nháp, duyệt bản nháp vẫn giữ deprecated', async () => {
+  const { ctx, staff, call } = await world();
+  try {
+    const d = await ctx.db();
+    const ed = await staff('bien.tap', ['editor']);
+    const rv = await staff('duyet.1', ['reviewer']);
+    const created = (await call(ed, 'POST', '/items', { kind: 'word', doc: word('quả xoài', 'mango') })).json().current;
+    const id = created.id;
+    const sub1 = (await call(ed, 'POST', `/items/${id}/submit`, { baseHash: created.hash })).json().current;
+    const app1 = (await call(rv, 'POST', `/items/${id}/approve`, { baseHash: sub1.hash })).json().current;
+    await d.insert(schema.contentReleases).values({ version: 1, publishedAt: new Date(), manifest: {}, snapshot: { ...BUNDLED, words: [app1.doc] }, audioMap: {} });
+
+    // Tạo bản nháp mới và gửi duyệt trên mục đã phát hành.
+    const draft = (await call(ed, 'PUT', `/items/${id}`, { doc: word('quả xoài chín', 'ripe mango'), baseRev: app1.rev, baseHash: app1.hash })).json().current;
+    const sub2 = (await call(ed, 'POST', `/items/${id}/submit`, { baseHash: draft.hash })).json().current;
+
+    // Dùng hash bản cũ (approved rev 1) phải trả 409 stale.
+    assert.equal((await call(rv, 'POST', `/items/${id}/deprecate`, { baseHash: app1.hash })).statusCode, 409);
+
+    // Ngừng dùng với hash bản hiện tại (in_review rev 2): đánh dấu cả bản duyệt lẫn bản đang sửa, không giấu bản nháp.
+    const dep = await call(rv, 'POST', `/items/${id}/deprecate`, { baseHash: sub2.hash });
+    assert.equal(dep.statusCode, 200, dep.body);
+    assert.equal(dep.json().removed, false);
+    assert.equal(dep.json().entry.rev, sub2.rev);
+    assert.equal(dep.json().entry.status, 'in_review');
+    assert.equal(dep.json().entry.deprecated, true);
+
+    const detail = (await call(rv, 'GET', `/items/${id}`)).json();
+    assert.equal(detail.current.rev, sub2.rev);
+    assert.equal(detail.approved.rev, app1.rev);
+    assert.equal(detail.approved.deprecated, true);
+
+    // Duyệt bản nháp sau đó không được làm mục âm thầm sống lại.
+    const approvedAfter = await call(rv, 'POST', `/items/${id}/approve`, { baseHash: detail.current.hash });
+    assert.equal(approvedAfter.statusCode, 200, approvedAfter.body);
+    assert.equal(approvedAfter.json().current.status, 'approved');
+    assert.equal(approvedAfter.json().current.deprecated, true);
   } finally { await ctx.close(); }
 });
 
@@ -337,7 +387,7 @@ test('ngừng dùng mục gốc người học: gỡ khỏi app và Gateway sau 
     assert.ok(getDialectEntries().some((x) => x.id === 'd1'));
 
     for (const id of ['sc1', 'c1', 'h1', 'd1']) {
-      const res = await call(rv, 'POST', `/items/${id}/deprecate`);
+      const res = await call(rv, 'POST', `/items/${id}/deprecate`, { baseHash: await hashOf(call, rv, id) });
       assert.equal(res.statusCode, 200, res.body);
       assert.equal(res.json().removed, false);
       assert.equal(res.json().entry.deprecated, true);
@@ -346,7 +396,7 @@ test('ngừng dùng mục gốc người học: gỡ khỏi app và Gateway sau 
     // Mục gốc chưa từng có trong snapshot release (sc2) vẫn chỉ đánh dấu deprecated, không bị xóa hẳn.
     assert.equal((await call(rv, 'POST', '/items/sc2/submit', { baseHash: await hashOf(call, rv, 'sc2') })).statusCode, 200);
     assert.equal((await call(rv2, 'POST', '/items/sc2/approve', { baseHash: await hashOf(call, rv2, 'sc2') })).statusCode, 200);
-    const depUnpublished = await call(rv, 'POST', '/items/sc2/deprecate');
+    const depUnpublished = await call(rv, 'POST', '/items/sc2/deprecate', { baseHash: await hashOf(call, rv, 'sc2') });
     assert.equal(depUnpublished.statusCode, 200, depUnpublished.body);
     assert.equal(depUnpublished.json().removed, false);
 

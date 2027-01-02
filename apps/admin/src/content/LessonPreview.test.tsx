@@ -173,7 +173,7 @@ it('bọc khung xem trước trong lớp .cu và tô đúng nét mẫu mới t�
     previewMedia: vi.fn(),
     audio: { list: vi.fn(async () => ({ items: [] })), upload: vi.fn(), review: vi.fn(), synthesize: vi.fn(), preview: vi.fn() },
   } as unknown as ContentApi;
-  const lesson: Lesson = { id: 'u0al-test', title: 'Tô chữ mới', titleEn: 'Trace custom', exercises: [{ type: 'trace', glyph: 'l901' }] };
+  const lesson: Lesson = { id: 'u0al-test', title: 'Tô chữ mới', titleEn: 'Trace custom', exercises: [{ type: 'traceLetter', letter: 'l901' }] };
   const unit: Unit = { id: 'u0a', title: 'Nguyên âm', titleEn: 'Vowels', level: 'A1', icon: '🔤', reviewed: true, lessons: [lesson], testOut: [] };
   const view = render(<LessonPreview api={api} lesson={lesson} unit={unit} onClose={vi.fn()} />);
   try {

@@ -1,4 +1,4 @@
-import { isTraceLetter, type ExerciseRef, type Lesson } from './schema.js';
+import type { ExerciseRef, Lesson } from './schema.js';
 
 /** Bản app 1.1.0 (1_001_000) đã phát hành trước khi hỗ trợ nét tô mới; bản >= 1.1.1 (1_001_001) mới hiện bài này. */
 export const CUSTOM_TRACE_MIN_APP_BUILD = 1_001_001;
@@ -25,15 +25,14 @@ export const MIN_APP_BUILD_BY_TYPE: Record<ExerciseRef['type'], number> = {
   assemble: 0,
   // Đặt đúng bằng build của bản phát hành đầu tiên có tô chữ (kiểm lại ngay trước khi gộp).
   trace: 1_000_060,
+  traceLetter: CUSTOM_TRACE_MIN_APP_BUILD,
 };
 
 /** Lớn nhất của bảng trên các dạng trong `refs`; dạng lạ thì ném lỗi để phát hành bị chặn. */
 export function refsMinAppBuild(refs: readonly ExerciseRef[]): number {
   let max = 0;
   for (const ref of refs) {
-    const build = ref.type === 'trace' && isTraceLetter(ref.glyph)
-      ? CUSTOM_TRACE_MIN_APP_BUILD
-      : (MIN_APP_BUILD_BY_TYPE as Record<string, number | undefined>)[ref.type];
+    const build = (MIN_APP_BUILD_BY_TYPE as Record<string, number | undefined>)[ref.type];
     if (build === undefined) throw new Error(`Dạng bài chưa có trong bảng bản app tối thiểu: ${ref.type}`);
     if (build > max) max = build;
   }

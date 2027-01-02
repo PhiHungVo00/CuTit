@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { ExerciseRef } from '@vietlearning/content';
 import { progressStore } from '@vietlearning/state/progress';
-import { answer, current, isComplete, MAX_RETRIES, resumePending, startSession, summarize } from './lessonSession';
+import { answer, current, isCard, isComplete, MAX_RETRIES, resumePending, startSession, summarize } from './lessonSession';
+import { questionCount } from '../path/visibility';
 
 const r = (word: string): ExerciseRef => ({ type: 'meaning', word, dir: 'vi-en' });
 const key = (word: string) => `meaning:${word}:vi-en`;
@@ -34,6 +35,17 @@ describe('lessonSession', () => {
     for (const skip of traces) s = answer(s, { key: current(s)!.key, correct: !skip, skipped: skip });
     expect(s.done).toBe(true);
     expect(summarize(s)).toMatchObject({ total: 0, skipped, pending: 0 });
+  });
+
+  it('traceLetter hành xử giống trace trong isCard, questionCount, answer và summarize', () => {
+    const ref: ExerciseRef = { type: 'traceLetter', letter: 'l9001' };
+    expect(isCard(ref)).toBe(true);
+    expect(questionCount([ref, { type: 'trace', glyph: 'a' }, r('w1')])).toBe(1);
+    let s = startSession([ref, { type: 'trace', glyph: 'a' }]);
+    s = answer(s, { key: 'traceLetter:l9001', correct: true, skipped: false });
+    s = answer(s, { key: 'trace:a', correct: false, skipped: true });
+    expect(s.done).toBe(true);
+    expect(summarize(s)).toMatchObject({ total: 0, skipped: 0, pending: 0 });
   });
 
   it('bài vượt vẫn đếm truyện thành một mục và bỏ thẻ tô khỏi số câu', () => {

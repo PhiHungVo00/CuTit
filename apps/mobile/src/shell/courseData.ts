@@ -26,12 +26,12 @@ export function getCourseUnits(): CourseUnit[] {
     title: unit.title,
     titleEn: unit.titleEn,
     hasTestOut: testOutSupported(unit.id) && (unit.group !== 'intro' || unit.reviewed) &&
-      unit.testOut.some(ref => ref.type !== 'teach' && ref.type !== 'trace'),
+      unit.testOut.some(ref => ref.type !== 'teach' && ref.type !== 'trace' && ref.type !== 'traceLetter'),
     lessons: unit.lessons.map(lesson => ({
       id: lesson.id,
       title: lesson.title,
       titleEn: lesson.titleEn,
-      questionCount: lesson.exercises.filter(ref => ref.type !== 'teach' && ref.type !== 'trace').length,
+      questionCount: lesson.exercises.filter(ref => ref.type !== 'teach' && ref.type !== 'trace' && ref.type !== 'traceLetter').length,
       roleplay: lesson.roleplay,
     })),
   }));

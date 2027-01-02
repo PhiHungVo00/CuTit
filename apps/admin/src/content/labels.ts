@@ -69,7 +69,7 @@ export const originLabel = (t: T, origin: ContentEntry['origin']) => {
 export const exerciseLabels = {
   meaning: 'exMeaning', listen: 'exListen', fill: 'exFill', build: 'exBuild', tone: 'exTone',
   pronoun: 'exPronoun', dialect: 'exDialect', speak: 'exSpeak', situation: 'exSituation',
-  story: 'exStory', teach: 'exTeach', pickImage: 'exPickImage', listenPick: 'exListenPick', assemble: 'exAssemble', trace: 'exTrace',
+  story: 'exStory', teach: 'exTeach', pickImage: 'exPickImage', listenPick: 'exListenPick', assemble: 'exAssemble', trace: 'exTrace', traceLetter: 'exTrace',
 } as const satisfies Record<ExerciseRef['type'], Parameters<T>[0]>;
 
 export const toneLabels = {
