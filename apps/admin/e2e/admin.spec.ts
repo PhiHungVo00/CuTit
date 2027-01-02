@@ -387,7 +387,8 @@ test('vẽ và lưu nét chữ in, rồi soạn và xem trước mọi dạng b�
     }
   };
   const checkTraceCss = async (board: Locator) => {
-    await expect(board.locator('.trace-ghost').first()).toBeVisible();
+    // Playwright coi <path> thẳng đứng/ngang hoặc chấm (width hoặc height = 0) là hidden.
+    await expect(board.locator('.trace-ghost').first()).toBeAttached();
     const style = await board.locator('.trace-ghost').first().evaluate((el) => {
       const computed = getComputedStyle(el);
       return { fill: computed.fill, stroke: computed.stroke };

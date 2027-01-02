@@ -1,5 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react';
-import { getContentSource, HONORIFIC_PAIRS_20 } from '@vietlearning/content';
+import { AdminRequestError } from '@vietlearning/api-client/admin';
+import { DIALECT_DICTIONARY, getContentSource, HONORIFIC_PAIRS_20 } from '@vietlearning/content';
 import { mediaUrl } from '@vietlearning/exercises';
 import type { AuthoringContentEntry as ContentEntry } from '@vietlearning/contracts/api';
 import type { Lesson, Unit } from '@vietlearning/contracts/course';
@@ -179,6 +180,97 @@ it('bọc khung xem trước trong lớp .cu và tô đúng nét mẫu mới t�
     const board = await screen.findByRole('application', { name: 'Khung tô f, nét 1 trên 2' });
     expect(board.closest('.content-preview.cu')).toBeTruthy();
     expect(board.querySelector(`path[d="${strokePath}"]`)).toBeTruthy();
+  } finally {
+    view.unmount();
+  }
+});
+
+it.each([
+  [{ type: 'pronoun', pair: 'h10' }, HONORIFIC_PAIRS_20.find((item) => item.id === 'h10')!.speaker],
+  [{ type: 'dialect', entry: 'd3', region: 'south' }, DIALECT_DICTIONARY.find((item) => item.id === 'd3')!.south],
+] as const)('xem trước dùng bản đóng gói khi mục có sẵn trả 404 (%s)', async (ref, answer) => {
+  const api = {
+    detail: vi.fn(async () => { throw new AdminRequestError('not-found', 'Gateway trả 404', 404, 'not_found'); }),
+  } as unknown as ContentApi;
+  const lesson: Lesson = { id: 'u-bundled-404', title: 'Bài gốc 404', titleEn: 'Bundled 404', exercises: [ref] };
+  const unit: Unit = { id: 'u1', title: 'Chương', titleEn: 'Unit', level: 'A1', icon: '👋', reviewed: true, lessons: [lesson], testOut: [] };
+  const view = render(<LessonPreview api={api} lesson={lesson} unit={unit} onClose={vi.fn()} />);
+  try {
+    expect(await screen.findByRole('button', { name: answer })).toBeTruthy();
+  } finally {
+    view.unmount();
+  }
+});
+
+it.each([
+  [{ type: 'pronoun', pair: 'h10' }, 'honorific_pair',
+    { ...HONORIFIC_PAIRS_20.find((item) => item.id === 'h10')!, reviewed: false },
+    HONORIFIC_PAIRS_20.find((item) => item.id === 'h10')!.speaker],
+  [{ type: 'dialect', entry: 'd3', region: 'south' }, 'dialect_entry',
+    { ...DIALECT_DICTIONARY.find((item) => item.id === 'd3')!, reviewed: false },
+    DIALECT_DICTIONARY.find((item) => item.id === 'd3')!.south],
+] as const)('xem trước dùng bản đóng gói khi mục có sẵn mới là nháp (%s)', async (ref, kind, doc, answer) => {
+  const draft: ContentEntry = {
+    id: doc.id, kind, doc, rev: 1, status: 'draft', origin: 'seed', hash: 'b'.repeat(64),
+    editedAt: '2026-12-12T00:00:00.000Z', editedByShort: null, reviewedByShort: null,
+    reviewedAt: null, rejectReason: null, deprecated: false,
+  };
+  const api = {
+    detail: vi.fn(async () => ({ current: draft, approved: null, revisions: [draft] })),
+  } as unknown as ContentApi;
+  const lesson: Lesson = { id: 'u-bundled-draft', title: 'Bài gốc nháp', titleEn: 'Bundled draft', exercises: [ref] };
+  const unit: Unit = { id: 'u1', title: 'Chương', titleEn: 'Unit', level: 'A1', icon: '👋', reviewed: true, lessons: [lesson], testOut: [] };
+  const view = render(<LessonPreview api={api} lesson={lesson} unit={unit} onClose={vi.fn()} />);
+  try {
+    expect(await screen.findByRole('button', { name: answer })).toBeTruthy();
+  } finally {
+    view.unmount();
+  }
+});
+
+it('vẫn báo lỗi khi mục không có trong bản đóng gói trả 404 hoặc chưa duyệt', async () => {
+  const missingApi = {
+    detail: vi.fn(async () => { throw new AdminRequestError('not-found', 'Gateway trả 404', 404, 'not_found'); }),
+  } as unknown as ContentApi;
+  const missingLesson: Lesson = { id: 'u-missing', title: 'Thiếu mục', titleEn: 'Missing', exercises: [{ type: 'pronoun', pair: 'hp-999' }] };
+  const unit: Unit = { id: 'u1', title: 'Chương', titleEn: 'Unit', level: 'A1', icon: '👋', reviewed: true, lessons: [missingLesson], testOut: [] };
+  const missingView = render(<LessonPreview api={missingApi} lesson={missingLesson} unit={unit} onClose={vi.fn()} />);
+  try {
+    expect(await screen.findByRole('alert')).toBeTruthy();
+  } finally {
+    missingView.unmount();
+  }
+
+  const draft: ContentEntry = {
+    id: 'de-999', kind: 'dialect_entry', doc: {}, rev: 1, status: 'draft', origin: 'manual', hash: 'c'.repeat(64),
+    editedAt: '2026-12-12T00:00:00.000Z', editedByShort: null, reviewedByShort: null,
+    reviewedAt: null, rejectReason: null, deprecated: false,
+  };
+  const draftApi = {
+    detail: vi.fn(async () => ({ current: draft, approved: null, revisions: [draft] })),
+  } as unknown as ContentApi;
+  const draftLesson: Lesson = { id: 'u-draft', title: 'Chưa duyệt', titleEn: 'Unapproved', exercises: [{ type: 'dialect', entry: 'de-999', region: 'south' }] };
+  const draftView = render(<LessonPreview api={draftApi} lesson={draftLesson} unit={unit} onClose={vi.fn()} />);
+  try {
+    expect(await screen.findByRole('alert')).toBeTruthy();
+  } finally {
+    draftView.unmount();
+  }
+});
+
+it.each([
+  new AdminRequestError('forbidden', 'Gateway trả 403', 403, 'forbidden'),
+  new AdminRequestError('server', 'Gateway trả 500', 500, 'internal_error'),
+  new AdminRequestError('offline', 'Mất mạng'),
+])('vẫn báo lỗi với lỗi khác 404 (%s) kể cả mục có trong bản đóng gói', async (err) => {
+  const api = {
+    detail: vi.fn(async () => { throw err; }),
+  } as unknown as ContentApi;
+  const lesson: Lesson = { id: 'u-err', title: 'Lỗi khác', titleEn: 'Other error', exercises: [{ type: 'pronoun', pair: 'h10' }] };
+  const unit: Unit = { id: 'u1', title: 'Chương', titleEn: 'Unit', level: 'A1', icon: '👋', reviewed: true, lessons: [lesson], testOut: [] };
+  const view = render(<LessonPreview api={api} lesson={lesson} unit={unit} onClose={vi.fn()} />);
+  try {
+    expect(await screen.findByRole('alert')).toBeTruthy();
   } finally {
     view.unmount();
   }

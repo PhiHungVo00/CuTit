@@ -75,3 +75,11 @@ Phiên chỉ đọc và sửa tệp (không chạy lệnh; người giao việc 
 - Ảnh xem trước bài tô đã hiện đúng nét.
 - 3 ca gateway trượt ở lượt trước: 2 ca `backup-azure` trượt vì Windows không chạy được `pg_dump` giả của test (tệp này không đổi); ca cờ Chăm chỉ đạt khi chạy riêng.
 - Bản cũ `codex-t14`: chỉ đọc; diff và tệp mới đã sao lưu ngoài repo.
+
+## Thử toàn khóa (phiên điều phối, agy viết mã)
+
+- `ma-tran-bai.spec.ts` (`E2E_MA_TRAN=1`): 91 bài × 15 dạng, thêm, đưa lên, xem trước, xóa, qua giao diện trên Gateway PGlite. u0d-u0g đạt ở lượt 1; u0a, u0b, u0c, u1, u2, u3 đạt ở lượt 2 (1017 ô, gồm cả bài tập có sẵn).
+- `tao-am-thanh.spec.ts` (`E2E_TTS_LOCAL=1`): tạo âm thanh bằng VieNeu trên máy đủ 3 miền, duyệt, xem trước: đạt.
+- Lỗi tìm được và đã sửa: xem trước bài có dạng xưng hô hoặc phương ngữ hỏng cả bài khi mục chưa nạp hoặc còn nháp trong kho quản trị (nay dùng bản đóng gói).
+- Sau khi sửa: test admin 230 đạt; Playwright admin 30 đạt, 12 bỏ qua (hai tệp trên tự bỏ qua khi không đặt biến).
+- Chưa làm: app React Native vẽ nét mới; `TraceExerciseView.tsx` đang do PR nháp #561 giữ.

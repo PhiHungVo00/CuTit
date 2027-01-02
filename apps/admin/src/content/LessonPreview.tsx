@@ -2,7 +2,8 @@ import { useEffect, useId, useState } from 'react';
 import { Button } from '@vietlearning/ui';
 import '@vietlearning/ui/cu-base.css';
 import '@vietlearning/ui/cu-learn.css';
-import { BUNDLED, getContentSource, setContentSource, type ContentBundle } from '@vietlearning/content';
+import { AdminRequestError } from '@vietlearning/api-client/admin';
+import { BUNDLED, DIALECT_DICTIONARY, getContentSource, HONORIFIC_PAIRS_20, setContentSource, type ContentBundle } from '@vietlearning/content';
 import { buildItem, ExerciseView, registerPreviewAudio, registerPreviewMedia, stopPlayback, type ExerciseItem } from '@vietlearning/exercises';
 import { learnerStore } from '@vietlearning/state';
 import { ContentBundleSchema, isTraceLetter, schemaFor, type AuthoringContentKind, type Lesson, type Unit } from '@vietlearning/contracts/course';
@@ -21,16 +22,31 @@ const fields = {
 } as const satisfies Partial<Record<AuthoringContentKind, keyof ContentBundle>>;
 type LinkedKind = keyof typeof fields;
 
+type LoadedEntry = { kind: LinkedKind; id: string; doc: { id: string; image?: string; onset?: string | null; rime?: string } };
+
+function hasBundled(kind: LinkedKind, id: string): boolean {
+  if (kind === 'honorific_pair') return HONORIFIC_PAIRS_20.some((item) => item.id === id);
+  if (kind === 'dialect_entry') return DIALECT_DICTIONARY.some((item) => item.id === id);
+  return (BUNDLED[fields[kind]] ?? []).some((item) => item.id === id);
+}
+
 async function assemblePreview(api: ContentApi, unit: Unit, lesson: Lesson): Promise<{ bundle: ContentBundle; media: Map<string, Blob> }> {
-  const docs = new Map<string, Promise<{ kind: LinkedKind; id: string; doc: { id: string; image?: string; onset?: string | null; rime?: string } }>>();
+  const docs = new Map<string, Promise<LoadedEntry | null>>();
   function load(kind: LinkedKind, id: string) {
     let request = docs.get(id);
     if (!request) {
       request = api.detail(id).then(({ current, approved }) => {
         const approvedOnly = kind === 'honorific_pair' || kind === 'dialect_entry';
         const entry = approvedOnly || current.status === 'superseded' ? approved : current;
-        if (entry?.kind !== kind) throw new Error('Mục xem trước không đúng loại');
-        return { kind, id, doc: schemaFor(kind).parse(entry.doc) as { id: string; image?: string; onset?: string | null; rime?: string } };
+        if (!entry) {
+          if (hasBundled(kind, id)) return null;
+          throw new Error('Mục xem trước không đúng loại');
+        }
+        if (entry.kind !== kind) throw new Error('Mục xem trước không đúng loại');
+        return { kind, id, doc: schemaFor(kind).parse(entry.doc) as LoadedEntry['doc'] };
+      }, (error: unknown) => {
+        if (error instanceof AdminRequestError && error.status === 404 && hasBundled(kind, id)) return null;
+        throw error;
       });
       docs.set(id, request);
     }
@@ -42,7 +58,8 @@ async function assemblePreview(api: ContentApi, unit: Unit, lesson: Lesson): Pro
     const link = linkedContent(ref);
     return link && link.kind in fields ? [link] : [];
   });
-  const targets = await Promise.all(links.map(({ kind, id }) => load(kind as LinkedKind, id)));
+  const targets = (await Promise.all(links.map(({ kind, id }) => load(kind as LinkedKind, id))))
+    .filter((entry): entry is LoadedEntry => entry !== null);
   const dependencies = targets.flatMap(({ kind, doc }) => {
     const requests: ReturnType<typeof load>[] = [];
     if (doc.image) requests.push(load('media', doc.image));
@@ -50,7 +67,7 @@ async function assemblePreview(api: ContentApi, unit: Unit, lesson: Lesson): Pro
     if (kind === 'syllable' && doc.rime) requests.push(load(doc.rime.startsWith('l') ? 'letter' : 'rime', doc.rime));
     return requests;
   });
-  const entries = [...targets, ...await Promise.all(dependencies)];
+  const entries = [...targets, ...(await Promise.all(dependencies)).filter((entry): entry is LoadedEntry => entry !== null)];
 
   // Kho đi kèm cung cấp phương án nhiễu. Mục tham chiếu trong bài được lấy từ bản đang soạn ở Gateway.
   const overlays: Partial<Record<(typeof fields)[LinkedKind], Map<string, unknown>>> = {};
