@@ -1,4 +1,4 @@
-import type { ContentKind } from '@vietlearning/contracts/course';
+import { isTraceLetter, type ContentKind } from '@vietlearning/contracts/course';
 import { isRecord } from './json.js';
 
 const exerciseField: Record<string, string> = {
@@ -33,6 +33,7 @@ export function replaceReferences(
         const name = exerciseField[item.type];
         field(item, name, `${path}.${name}`);
       }
+      if (item.type === 'trace' && isTraceLetter(item.glyph)) field(item, 'glyph', `${path}.glyph`);
     }
   };
   switch (kind) {

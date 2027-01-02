@@ -11,7 +11,7 @@ export {
   setRuntimeAppBuild, setTestOutMinBuilds, testOutSupported,
 } from '../../../../packages/content/src/source';
 export { TRACE_GLYPHS, sentenceText } from '../../../../packages/content/src/course/course';
-export type { ExerciseRef, Lesson, Unit, TraceGlyph, Syllable, TeachTarget } from '../../../../packages/content/src/course/course';
+export type { ExerciseRef, Lesson, Unit, TraceTarget as TraceGlyph, Syllable, TeachTarget } from '../../../../packages/content/src/course/course';
 import type { SentenceBank as CourseSentence } from '../../../../packages/content/src/sentences/sentences';
 export type SentenceBank = CourseSentence & { grammar?: string; grammarEn?: string };
 export type { ToneId } from '../../../../packages/content/src/pitch/PitchReferenceFlyweight';

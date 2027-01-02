@@ -5,7 +5,7 @@ import { toneName } from '../build';
 import { useT as useCommonT } from '../i18n';
 import { useT } from './i18n';
 import type { ExerciseItem, ExerciseResult } from '../types';
-import strokesData from './strokes.json';
+import { resolveTraceGlyph } from './traceModel';
 import {
   checkStroke,
   dist,
@@ -18,12 +18,6 @@ import {
 
 type TraceItem = Extract<ExerciseItem, { kind: 'trace' }>;
 
-interface GlyphData {
-  width: number;
-  strokes: string[];
-}
-
-const STROKES = strokesData as Record<string, GlyphData>;
 const TONE_KEYS = new Set<string>(['huyen', 'sac', 'hoi', 'nga', 'nang']);
 
 // Hệ tọa độ vở ô li: y = 0..800, 1 ô li = 100, đường chân y = 500. Khung vuông ôm sát chữ để tô bằng ngón tay được,
@@ -90,7 +84,7 @@ export default function TraceExercise({ item, onDone }: { item: TraceItem; onDon
   const t = useT();
   const tc = useCommonT();
   const language = useUiLanguage();
-  const data = STROKES[item.glyph];
+  const { data, label } = resolveTraceGlyph(item.glyph);
   const strokes = useMemo(() => (data?.strokes ?? []).map(measureStroke), [data]);
   const total = strokes.length;
   const view = useMemo(() => viewOf(strokes), [strokes]);
@@ -113,7 +107,7 @@ export default function TraceExercise({ item, onDone }: { item: TraceItem; onDon
   const demoPlaying = demoIndex >= 0;
   const allDone = total > 0 && activeIndex >= total;
   const activeStroke = !allDone && !demoPlaying ? strokes[activeIndex] : undefined;
-  const glyphLabel = TONE_KEYS.has(item.glyph) ? toneName(item.glyph as ToneId, language) : item.glyph;
+  const glyphLabel = TONE_KEYS.has(item.glyph) ? toneName(item.glyph as ToneId, language) : label;
 
   const clearTimers = () => {
     if (rafRef.current !== null) {

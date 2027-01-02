@@ -32,7 +32,7 @@ import {
   sentenceText,
   type ExerciseRef,
   type Syllable,
-  type TraceGlyph,
+  type TraceTarget,
   type TeachTarget,
   type ToneId,
 } from '@vietlearning/content';
@@ -355,7 +355,7 @@ export function parseRefKey(key: string): ExerciseRef | null {
       return b === undefined ? { type, syllable: a } : null;
     case 'trace':
       // nét lạ đã có TraceExercise lo, khỏi kéo danh sách nét vào bộ chạy bài
-      return b === undefined ? { type, glyph: a as TraceGlyph } : null;
+      return b === undefined ? { type, glyph: a as TraceTarget } : null;
     default:
       return null;
   }

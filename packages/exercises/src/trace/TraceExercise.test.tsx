@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { learnerStore } from '@vietlearning/state';
+import { BUNDLED, setContentSource } from '@vietlearning/content';
 import { ExerciseView } from '../ExerciseView';
 import type { ExerciseItem } from '../types';
 import TraceExercise from './TraceExercise';
@@ -39,8 +40,18 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  setContentSource(BUNDLED);
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
+});
+
+it('tô nét mẫu của chữ cái lưu trong kho theo mã bài tập', () => {
+  const letter = { id: 'l9001', glyph: 'f', kind: 'consonant' as const, sound: 'ép', reviewed: true,
+    traceGuide: { width: 440, strokes: ['M 150 240 L 150 500', 'M 100 320 L 220 320'] } };
+  setContentSource({ ...BUNDLED, letters: [...BUNDLED.letters, letter] });
+  const { container } = render(<TraceExercise item={{ ...itemA, key: 'trace:l9001', glyph: 'l9001' }} onDone={vi.fn()} />);
+  expect(screen.getByLabelText('Khung tô f, nét 1 trên 2')).toBeTruthy();
+  expect(container.querySelector('path[d="M 150 240 L 150 500"]')).toBeTruthy();
 });
 
 it('kéo ngắn không sang nét kế; kéo đủ dài sang nét kế và hiện nút Tiếp tục khi xong', async () => {

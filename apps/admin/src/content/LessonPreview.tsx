@@ -1,9 +1,9 @@
 import { useEffect, useId, useState } from 'react';
 import { Button } from '@vietlearning/ui';
 import { BUNDLED, getContentSource, setContentSource, type ContentBundle } from '@vietlearning/content';
-import { buildItem, ExerciseView, registerPreviewMedia, stopPlayback, type ExerciseItem } from '@vietlearning/exercises';
+import { buildItem, ExerciseView, registerPreviewAudio, registerPreviewMedia, stopPlayback, type ExerciseItem } from '@vietlearning/exercises';
 import { learnerStore } from '@vietlearning/state';
-import { ContentBundleSchema, schemaFor, type AuthoringContentKind, type Lesson, type Unit } from '@vietlearning/contracts/course';
+import { ContentBundleSchema, isTraceLetter, schemaFor, type AuthoringContentKind, type Lesson, type Unit } from '@vietlearning/contracts/course';
 import { useI18n } from '../i18n';
 import { CaseDialog } from '../ops';
 import type { ContentApi } from './api';
@@ -36,6 +36,7 @@ async function assemblePreview(api: ContentApi, unit: Unit, lesson: Lesson): Pro
   }
 
   const links = lesson.exercises.flatMap((ref) => {
+    if (ref.type === 'trace' && isTraceLetter(ref.glyph)) return [{ kind: 'letter' as const, id: ref.glyph }];
     const link = linkedContent(ref);
     return link && link.kind in fields ? [link] : [];
   });
@@ -77,15 +78,16 @@ export function LessonPreview({ api, lesson, unit, onClose }: {
   const [index, setIndex] = useState(0);
   const [items, setItems] = useState<Array<ExerciseItem | null>>();
   const [done, setDone] = useState(false);
+  const [dialect, setDialect] = useState(() => learnerStore.getState().preferences.dialect);
   const request = useContentRequest(() => assemblePreview(api, unit, lesson), [api, unit, lesson]);
   const data = request.data;
 
   useEffect(() => {
     if (!data) return;
     const previous = getContentSource();
-    const { uiLanguage } = learnerStore.getState().preferences;
+    const { uiLanguage, dialect: previousDialect } = learnerStore.getState().preferences;
     setContentSource(data.bundle);
-    learnerStore.getState().setPreferences({ uiLanguage: lang });
+    learnerStore.getState().setPreferences({ uiLanguage: lang, dialect });
     const urls = new Map<string, string>();
     for (const [id, blob] of data.media) urls.set(id, URL.createObjectURL(blob));
     const clearMedia = registerPreviewMedia(titleId, urls);
@@ -98,9 +100,22 @@ export function LessonPreview({ api, lesson, unit, onClose }: {
       clearMedia();
       for (const url of urls.values()) URL.revokeObjectURL(url);
       setContentSource(previous);
-      learnerStore.getState().setPreferences({ uiLanguage });
+      learnerStore.getState().setPreferences({ uiLanguage, dialect: previousDialect });
     };
-  }, [data, lang, lesson.exercises, lesson.id, titleId]);
+  }, [api, data, dialect, lang, lesson.exercises, lesson.id, titleId]);
+
+  useEffect(() => {
+    if (!data || done) return;
+    const clear = registerPreviewAudio(async (text, region, signal) => {
+      const { items } = await api.audio.list({ text, dialect: region });
+      const approved = items.find(({ status }) => status === 'approved');
+      if (approved && !signal?.aborted) return api.audio.preview(approved.key);
+    });
+    return () => {
+      clear();
+      stopPlayback();
+    };
+  }, [api, data, dialect, done, index]);
 
   const item = items?.[index];
   const next = () => {
@@ -113,6 +128,13 @@ export function LessonPreview({ api, lesson, unit, onClose }: {
       <h2 id={titleId}><span className="eyebrow">{t('previewOpen')}</span>{lang === 'en' ? lesson.titleEn : lesson.title}</h2>
       <ContentArtwork scene="preview" />
     </header>
+    <label>{t('audioDialect')}
+      <select value={dialect} onChange={(event) => setDialect(event.target.value as typeof dialect)}>
+        <option value="north">{t('audioNorth')}</option>
+        <option value="central">{t('unitsCentral')}</option>
+        <option value="south">{t('unitsSouth')}</option>
+      </select>
+    </label>
     {request.error !== undefined && <div className="error" role="alert">
       <p>{unitLessonError(t, lang, request.error)}</p>
       <Button type="button" variant="secondary" onClick={request.retry}>{t('retry')}</Button>
@@ -126,7 +148,7 @@ export function LessonPreview({ api, lesson, unit, onClose }: {
         <p className="small muted" id={`${titleId}-progress`}>{t('previewStep', { i: index + 1, n: items.length })}</p>
         <progress aria-labelledby={`${titleId}-progress`} value={index + 1} max={items.length} />
       </div>
-      {item ? <div className="content-preview"><ExerciseView key={index} item={item} seed={index + 1} onDone={next} onSkip={next} /></div> :
+      {item ? <div className="content-preview"><ExerciseView key={`${index}:${dialect}`} item={item} seed={index + 1} onDone={next} onSkip={next} /></div> :
         <p role="alert" className="error">{t('previewUnavailable')}</p>}
       <div className="row between content-actions content-preview-actions">
         <Button type="button" variant="secondary" disabled={index === 0} onClick={() => setIndex(index - 1)}>{t('previewPrevious')}</Button>

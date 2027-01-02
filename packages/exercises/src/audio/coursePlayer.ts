@@ -30,6 +30,13 @@ const packs = new Map<string, Pack>();
 const KEY_RE = /^[a-f0-9]{64}$/;
 const validKey = (key: unknown): key is string => typeof key === 'string' && KEY_RE.test(key);
 const normalizeText = (text: string) => text.normalize('NFC').trim();
+type PreviewAudio = (text: string, dialect: Dialect, signal?: AbortSignal) => Promise<Blob | undefined>;
+let previewAudio: PreviewAudio | undefined;
+
+export function registerPreviewAudio(load: PreviewAudio) {
+  previewAudio = load;
+  return () => { if (previewAudio === load) previewAudio = undefined; };
+}
 
 function audioItems(files: [string, unknown][]): Record<string, string> {
   const items: Record<string, string> = Object.create(null);
@@ -131,7 +138,24 @@ async function playFile(key: string | undefined, rate: number, signal?: AbortSig
     ).join('') !== key)) return false;
     const blob = await cached?.blob();
     if (signal?.aborted) return false;
-    const src = blob ? URL.createObjectURL(blob) : url;
+    return await playSource(blob ?? url, rate, signal);
+  } catch {
+    return false;
+  }
+}
+
+async function playPreview(load: PreviewAudio, text: string, dialect: Dialect, rate: number, signal?: AbortSignal) {
+  try {
+    const blob = await load(normalizeText(text), dialect, signal);
+    return blob && !signal?.aborted && previewAudio === load ? await playSource(blob, rate, signal) : false;
+  } catch {
+    return false;
+  }
+}
+
+async function playSource(source: string | Blob, rate: number, signal?: AbortSignal): Promise<boolean> {
+  const src = typeof source === 'string' ? source : URL.createObjectURL(source);
+  try {
     current?.pause();
     endHold();
     const audio = new Audio(src);
@@ -154,11 +178,12 @@ async function playFile(key: string | undefined, rate: number, signal?: AbortSig
       signal?.removeEventListener('abort', abort);
       mine();
       if (release === mine) release = undefined;
-      if (cached) URL.revokeObjectURL(src);
     }
     return true;
   } catch {
     return false;
+  } finally {
+    if (typeof source !== 'string') URL.revokeObjectURL(src);
   }
 }
 
@@ -168,6 +193,7 @@ export function playIntroPicture(
   signal: AbortSignal,
   dialect: Dialect = learnerStore.getState().preferences.dialect,
 ): Promise<boolean> {
+  if (previewAudio) return playPreview(previewAudio, text, dialect, 1, signal);
   return playFile(findAudioKey(text, dialect), 1, signal, true);
 }
 
@@ -185,6 +211,7 @@ export function requestIntroPicture(text: string, setUnavailable: (failed: boole
 export async function playText(text: string, dialect: Dialect = learnerStore.getState().preferences.dialect, opts: PlayOptions = {}): Promise<boolean> {
   const { signal } = opts;
   const slow = opts.slow ? SLOW_RATE : 1;
+  if (previewAudio && await playPreview(previewAudio, text, dialect, slow, signal)) return true;
   const key = findAudioKey(text, dialect);
   if (await playFile(key, slow, signal)) return true;
   if (signal?.aborted) return false;

@@ -68,7 +68,9 @@ export function ItemEditor({ api, roles, kind, detail, onSaved, onRemoved, onOpe
   const fieldErrors = Object.fromEntries(Object.entries(errors).map(([name, key]) => [name, t(key)]));
   const searching = Object.values(pending).some(Boolean);
   const review = current?.status === 'in_review' && mayReview;
-  const canDeprecate = Boolean(current && current.status === 'approved' && !current.deprecated && kind !== 'course' && kind !== 'app_page' && kind !== 'pitch_reference' && mayReview);
+  const canDeprecate = Boolean(current && current.status !== 'superseded' && !current.deprecated && kind !== 'course' && kind !== 'app_page' && kind !== 'pitch_reference' && mayReview);
+  const draftRemoval = !saved?.approved;
+  const removeLabel = draftRemoval ? (lang === 'vi' ? 'Xóa hoặc ngừng dùng' : 'Remove or retire') : t('contentDeprecate');
   const submitting = current?.status === 'draft' && !current.deprecated && canEditContent(roles);
   const needsApproval = isMedia && current?.status === 'rejected';
   const blockedSave = busy || !editable || (!changed && !creating && !needsApproval) || Object.keys(errors).length > 0 || searching;
@@ -280,7 +282,7 @@ export function ItemEditor({ api, roles, kind, detail, onSaved, onRemoved, onOpe
           <Button type="button" disabled={busy || changed} onClick={() => void run(() => api.transition(current.id, 'approve', { baseHash: current.hash }), 'approved')}>{t('contentApprove')}</Button>
           <Button type="button" variant="secondary" disabled={busy || changed} onClick={() => setReason(reason === undefined ? '' : undefined)}>{t('contentReject')}</Button>
         </>}
-        {canDeprecate && <Button type="button" variant="secondary" disabled={busy} onClick={() => setConfirmDeprecate(true)}>{t('contentDeprecate')}</Button>}
+        {canDeprecate && <Button type="button" variant="secondary" disabled={busy || changed} onClick={() => setConfirmDeprecate(true)}>{removeLabel}</Button>}
       </div>
       {review && reason !== undefined && <div className="content-group">
         <label>{t('contentReason')}<textarea rows={3} maxLength={500} value={reason} onChange={(event) => setReason(event.target.value)} /></label>
@@ -306,11 +308,11 @@ export function ItemEditor({ api, roles, kind, detail, onSaved, onRemoved, onOpe
       }}
     />
     <CaseDialog open={confirmDeprecate} onClose={() => !busy && setConfirmDeprecate(false)} labelledBy={deprecateTitleId} className="release-confirm">
-      <h2 id={deprecateTitleId}>{t('contentDeprecateTitle')}</h2>
+      <h2 id={deprecateTitleId}>{draftRemoval ? `${removeLabel}?` : t('contentDeprecateTitle')}</h2>
       <p>{t('contentDeprecateHint')}</p>
       <div className="row gap content-actions">
         <Button type="button" variant="secondary" disabled={busy} onClick={() => setConfirmDeprecate(false)}>{t('releaseCancel')}</Button>
-        <Button type="button" variant="danger" disabled={busy} onClick={() => void deprecate()}>{t('contentDeprecateConfirm')}</Button>
+        <Button type="button" variant="danger" disabled={busy} onClick={() => void deprecate()}>{draftRemoval ? (lang === 'vi' ? 'Xác nhận xóa hoặc ngừng dùng' : 'Confirm removal or retirement') : t('contentDeprecateConfirm')}</Button>
       </div>
     </CaseDialog>
   </div>;

@@ -1,10 +1,19 @@
 import { and, eq, inArray, like, sql } from 'drizzle-orm';
 import { ID_PREFIX, type AuthoringBundle, type AuthoringContentKind as ContentKind, type CourseOrder } from '@vietlearning/contracts/course';
 import { schema, type Db } from '../../db/client.js';
+import type { Tx } from '../admin/audit.js';
 import { BUNDLE_FIELDS } from './refs.js';
 
 const { contentEntries, contentIdSeq } = schema;
 export type EntryRow = typeof contentEntries.$inferSelect;
+
+export async function lockReleases(tx: Tx): Promise<void> {
+  await tx.execute(sql`lock table ${schema.contentReleases} in share row exclusive mode`);
+}
+
+export async function lockContentWrite(tx: Tx): Promise<void> {
+  await tx.execute(sql`lock table ${contentEntries} in row exclusive mode`);
+}
 
 const EDITING = ['draft', 'in_review'] as const;
 const PRIORITY: Record<EntryRow['status'], number> = { draft: 4, in_review: 4, approved: 3, rejected: 2, superseded: 1 };

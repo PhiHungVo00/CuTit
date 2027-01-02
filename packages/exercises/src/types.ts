@@ -1,4 +1,4 @@
-import type { Dialect, ExerciseRef, SentenceBank, ToneId, TraceGlyph } from '@vietlearning/content';
+import type { Dialect, ExerciseRef, SentenceBank, ToneId, TraceTarget } from '@vietlearning/content';
 
 export type ChoiceVariant = 'meaning' | 'listen' | 'fill' | 'pronoun' | 'dialect' | 'situation' | 'pickImage' | 'listenPick';
 
@@ -30,7 +30,7 @@ export type ExerciseItem =
   /** truyện ngắn nghe (GĐ2b): câu thoại + câu hỏi hiểu đã đổi theo miền (A7), lựa chọn đã trộn theo seed */
   | { kind: 'story'; key: string; prompt: string; title: string; titleEn: string; lines: StoryItemLine[]; questions: StoryItemQuestion[] }
   /** tô theo nét mẫu (không chấm điểm): chữ cái thường hoặc dấu thanh */
-  | { kind: 'trace'; key: string; prompt: string; glyph: TraceGlyph }
+  | { kind: 'trace'; key: string; prompt: string; glyph: TraceTarget }
   | { kind: 'teach'; key: string; text: string; sound?: string; meaning?: string; image?: string; note?: string; voice?: Dialect }
   | {
       kind: 'assemble';
