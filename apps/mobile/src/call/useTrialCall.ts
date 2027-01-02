@@ -41,6 +41,8 @@ type CallView = {
   stats: CallStats | null;
   video: boolean;
   streams: Record<string, NativeStream>;
+  localStream: NativeStream | null;
+  frontCamera: boolean;
 };
 
 type CallFrame = Extract<WsServerFrame, { t: 'call.state' | 'call.signal' | 'call.end' }>;
@@ -51,6 +53,7 @@ type Attempt = {
   cid?: string;
   exit: Exit;
   stream: NativeStream | null;
+  switchingCamera?: boolean;
   mesh: MeshTransport | null;
   peer: PcLike | null;
   video: boolean;
@@ -77,6 +80,8 @@ const initialView: CallView = {
   stats: null,
   video: false,
   streams: {},
+  localStream: null,
+  frontCamera: false,
 };
 const endDetailKeys: Record<Extract<CallFrame, { t: 'call.end' }>['reason'], Parameters<typeof socialCallMessages.t>[0]> = {
   hangup: 'call.endedHangup',
@@ -200,6 +205,8 @@ function createTrialCall(publish: (view: CallView) => void, target?: CallTarget)
         listenOnly: false,
         relayOff: false,
         streams: {},
+        localStream: null,
+        frontCamera: false,
       });
     }
   }
@@ -382,7 +389,7 @@ function createTrialCall(publish: (view: CallView) => void, target?: CallTarget)
     if (listenOnly) {
       call.stream = null;
       void setSpeakerphone(call.video);
-      update({ camAvailable: false, camOn: false, speaker: call.video, listenOnly: true });
+      update({ camAvailable: false, camOn: false, speaker: call.video, listenOnly: true, localStream: null, frontCamera: false });
       return true;
     }
     if (Platform.OS === 'android') {
@@ -415,9 +422,17 @@ function createTrialCall(publish: (view: CallView) => void, target?: CallTarget)
       return false;
     }
     call.stream = stream;
-    const camAvailable = stream.getVideoTracks().length > 0;
+    const camera = stream.getVideoTracks()[0];
+    const camAvailable = Boolean(camera);
     void setSpeakerphone(call.video);
-    update({ camAvailable, camOn: camAvailable, speaker: call.video, listenOnly: false });
+    update({
+      camAvailable,
+      camOn: camAvailable,
+      speaker: call.video,
+      listenOnly: false,
+      localStream: stream,
+      frontCamera: camera?.getSettings().facingMode === 'user',
+    });
     return true;
   }
 
@@ -426,6 +441,7 @@ function createTrialCall(publish: (view: CallView) => void, target?: CallTarget)
       if (active !== call) return;
       active = null;
       clearBackgroundCheck();
+      stopMicrophone(call.stream);
       update({
         status: 'denied',
         detail: socialCallMessages.t('call.deniedBody'),
@@ -435,6 +451,8 @@ function createTrialCall(publish: (view: CallView) => void, target?: CallTarget)
         speaker: false,
         listenOnly: false,
         streams: {},
+        localStream: null,
+        frontCamera: false,
       });
       return;
     }
@@ -447,13 +465,17 @@ function createTrialCall(publish: (view: CallView) => void, target?: CallTarget)
     if (!ws || !selfId) throw new Error(socialCallMessages.t('call.endedError'));
     const ice = await rest.getIceServers(id).catch(() => null);
     if (!isCurrent(call)) return;
-    if (ice && ice.relayAvailable === false) update({ relayOff: true });
+    // Gateway có thể trả STUN khi nhà cung cấp TURN lỗi ở lần cấp tiếp theo.
+    const hasJoinRelay = info.iceServers.some(server => [server.urls].flat().some(url => /^turns?:/i.test(url)));
+    const useFreshIce = ice && ice.iceServers.length > 0 && (ice.relayAvailable || !hasJoinRelay);
+    const iceServers = useFreshIce ? ice.iceServers : info.iceServers;
+    if (ice?.relayAvailable === false && !hasJoinRelay) update({ relayOff: true });
     const descriptions = new Set<string>();
     const pendingIce = new Map<string, Signal['data'][]>();
     const mesh = new MeshTransport({
       selfId,
       createPc: (_config, peerId) => {
-        const pc = createNativePeer({ iceServers: ice?.iceServers.length ? ice.iceServers : info.iceServers });
+        const pc = createNativePeer({ iceServers });
         call.peer = pc;
         descriptions.delete(peerId);
         pendingIce.delete(peerId);
@@ -549,6 +571,8 @@ function createTrialCall(publish: (view: CallView) => void, target?: CallTarget)
       stats: null,
       video,
       streams: {},
+      localStream: null,
+      frontCamera: false,
     });
     try {
       const conversation = conversationId ? await rest.getConversation(conversationId) : await rest.createDm(friend!.id);
@@ -648,10 +672,17 @@ function createTrialCall(publish: (view: CallView) => void, target?: CallTarget)
       toggleCameraTrack(active.stream, next);
       update({ camOn: next });
     },
-    switchCamera() {
-      if (!active?.stream || !view.camAvailable || !view.camOn) return;
-      if (!switchCameraTrack(active.stream)) {
-        update({ detail: socialCallMessages.t('call.flipFail') });
+    async switchCamera() {
+      const call = active;
+      if (!call?.stream || !view.camAvailable || !view.camOn || call.switchingCamera) return;
+      call.switchingCamera = true;
+      try {
+        const frontCamera = await switchCameraTrack(call.stream);
+        if (isCurrent(call)) update({ frontCamera });
+      } catch {
+        if (isCurrent(call)) update({ detail: socialCallMessages.t('call.flipFail') });
+      } finally {
+        call.switchingCamera = false;
       }
     },
     toggleSpeaker() {
@@ -720,7 +751,7 @@ export function useTrialCall(target?: CallTarget): CallView & {
     hangUp: () => controller.current?.hangUp(),
     toggleMute: () => controller.current?.toggleMute(),
     toggleCamera: () => controller.current?.toggleCamera(),
-    switchCamera: () => controller.current?.switchCamera(),
+    switchCamera: () => { void controller.current?.switchCamera(); },
     toggleSpeaker: () => controller.current?.toggleSpeaker(),
   };
 }

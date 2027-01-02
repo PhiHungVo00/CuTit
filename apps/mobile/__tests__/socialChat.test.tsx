@@ -16,6 +16,8 @@ let mockNotice = '';
 const mockRealtimeListeners = new Set<(frame: unknown) => void>();
 const mockSessionListeners = new Set<(event: { reason: string; userId: string | null; deletedOwnerId?:string }) => void>();
 type TokenGetter = (rejected?: string) => Promise<string>;
+type SocketOptions = NonNullable<Parameters<typeof import('@vietlearning/api-client/social').createRealtime>[0]>;
+const mockSocketOptions = jest.fn((_options: SocketOptions) => undefined);
 type MockOwner = { userId: string; kind: 'account' | 'guest' } | null;
 let mockSessionOwner: MockOwner = { userId: 'u1', kind: 'account' };
 const mockSessionInfo = jest.fn<Promise<MockOwner>, []>(async () => mockSessionOwner);
@@ -126,15 +128,18 @@ jest.mock('../src/more/WebControls', () => ({
 }));
 jest.mock('@vietlearning/api-client/social', () => ({
   createSocialRest: (getToken: TokenGetter) => mockCreateSocialRest(getToken),
-  createRealtime: () => ({
-    onState: () => () => undefined,
-    on: (cb: (frame: unknown) => void) => {
-      mockRealtimeListeners.add(cb);
-      return () => mockRealtimeListeners.delete(cb);
-    },
-    connect: () => undefined,
-    close: () => undefined,
-  }),
+  createRealtime: (options: SocketOptions) => {
+    mockSocketOptions(options);
+    return {
+      onState: () => () => undefined,
+      on: (cb: (frame: unknown) => void) => {
+        mockRealtimeListeners.add(cb);
+        return () => mockRealtimeListeners.delete(cb);
+      },
+      connect: () => undefined,
+      close: () => undefined,
+    };
+  },
 }));
 jest.mock('@vietlearning/contracts/api/chat-social', () => ({
   CHAT_LIMITS: { bodyMax: 2000, groupTitleMax: 60, reportNoteMax: 300 },
@@ -510,6 +515,19 @@ test('captured draft or send handler from c1→c2→c1 cannot mutate new incarna
   expect(mockSendMessage).toHaveBeenCalledTimes(1);
   expect(mockSendMessage.mock.calls[0][0]).toBe('route-1');
   expect(mockSendMessage.mock.calls[0][1].body).toBe('original user text');
+});
+
+test('conversation socket renews its own token and stops using it when leaving the route', async () => {
+  await mountRoute('c1');
+  const { getToken, refreshToken } = mockSocketOptions.mock.calls.at(-1)![0];
+  expect(await getToken?.()).toBe('test-token-u1');
+  expect(await refreshToken?.()).toBe('refreshed-test-token-u1');
+  expect(mockGetAccountToken).toHaveBeenLastCalledWith('u1', 'test-token-u1');
+
+  await changeRoute('c2');
+  const before = mockGetAccountToken.mock.calls.length;
+  expect(await refreshToken?.()).toBeNull();
+  expect(mockGetAccountToken).toHaveBeenCalledTimes(before);
 });
 
 test('text provider remains owner-bound on 401 refresh and late response cannot show in another account', async () => {

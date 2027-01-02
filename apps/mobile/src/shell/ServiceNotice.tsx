@@ -8,14 +8,18 @@ import { useUiLanguage } from '../i18n';
 import { shellFullMessages } from '../i18n/shell';
 import { useSyncStatus } from '../sync/syncEngine';
 import { theme } from '../theme';
-import { onNetworkReconnect, setOnlineStatus, useOnlineStatus } from './networkStatus';
+import { isOnlineNow, isOsOffline, onNetworkReconnect, setOnlineStatus, useOnlineStatus } from './networkStatus';
 import { readServiceStatus, serviceMessages, serviceNoticeAt, serviceStatusSchema, type ServiceStatus } from './serviceStatus';
+
+const OFFLINE_RETRY_DELAYS_MS = [5_000, 15_000, 30_000] as const;
 
 function useServiceNotice() {
   const [status, setStatus] = useState<ServiceStatus | null>(null);
   const [now, setNow] = useState(Date.now);
   const notice = serviceNoticeAt(status, now);
   const offline = !useOnlineStatus();
+  const prevOfflineRef = useRef(offline);
+  const selfOfflineRef = useRef(false);
   const check = useRef<() => void>(undefined);
   // Đồng bộ vừa báo mất mạng thì hỏi lại Gateway ngay để hiện hoặc gỡ dải ngoại tuyến.
   const syncOffline = useSyncStatus().error === 'offline';
@@ -27,7 +31,13 @@ function useServiceNotice() {
     let latest = false;
     let pending = false;
     let recheckPending = false;
+    let offlineRetryAttempt = 0;
     let refreshTimer: ReturnType<typeof setTimeout>;
+    const nextOfflineDelay = () => {
+      const idx = Math.min(offlineRetryAttempt, OFFLINE_RETRY_DELAYS_MS.length - 1);
+      offlineRetryAttempt += 1;
+      return OFFLINE_RETRY_DELAYS_MS[idx];
+    };
     const refresh = async () => {
       setNow(Date.now());
       if (pending) return;
@@ -40,6 +50,8 @@ function useServiceNotice() {
         if (signal.aborted) return;
         latest = true;
         recheckPending = false;
+        offlineRetryAttempt = 0;
+        selfOfflineRef.current = false;
         setStatus(next);
         setOnlineStatus(true);
         setNow(Date.now());
@@ -47,9 +59,13 @@ function useServiceNotice() {
         void AsyncStorage.setItem(key, JSON.stringify(next)).catch(() => undefined);
       } catch (error) {
         if (signal.aborted) return;
-        if (error instanceof GatewayRequestError && error.kind === 'offline') {
-          if (!recheckPending) setOnlineStatus(false);
-          delay = 15_000;
+        const gatewayOffline = error instanceof GatewayRequestError && error.kind === 'offline';
+        if (gatewayOffline && !recheckPending) {
+          if (isOnlineNow()) selfOfflineRef.current = true;
+          setOnlineStatus(false);
+        }
+        if (gatewayOffline || !isOnlineNow()) {
+          delay = isOsOffline() ? 60_000 : nextOfflineDelay();
         }
         // Giữ thông báo gần nhất khi mất mạng. Lịch bảo trì vẫn kết thúc theo giờ đã lưu.
       } finally {
@@ -65,9 +81,17 @@ function useServiceNotice() {
       const cached = serviceStatusSchema.safeParse(JSON.parse(raw));
       if (cached.success) setStatus(cached.data);
     }).catch(() => undefined);
-    check.current = () => void refresh();
+    check.current = () => {
+      if (pending) {
+        recheckPending = true;
+        return;
+      }
+      offlineRetryAttempt = 0;
+      void refresh();
+    };
     void refresh();
     const offReconnect = onNetworkReconnect(() => {
+      offlineRetryAttempt = 0;
       if (pending) {
         recheckPending = true;
         return;
@@ -75,7 +99,14 @@ function useServiceNotice() {
       void refresh();
     });
     const app = AppState.addEventListener('change', state => {
-      if (state === 'active') void refresh();
+      if (state === 'active') {
+        offlineRetryAttempt = 0;
+        if (pending) {
+          recheckPending = true;
+          return;
+        }
+        void refresh();
+      }
     });
     return () => {
       controller.abort();
@@ -93,9 +124,29 @@ function useServiceNotice() {
   }, [notice.nextChange, now]);
 
   useEffect(() => {
-    if (syncOffline) {
-      setOnlineStatus(false);
+    const becameOffline = offline && !prevOfflineRef.current;
+    prevOfflineRef.current = offline;
+    if (!offline) {
+      selfOfflineRef.current = false;
+      return;
+    }
+    if (!becameOffline) return;
+    if (selfOfflineRef.current) {
+      selfOfflineRef.current = false;
+      return;
+    }
+    if (!isOsOffline()) {
       check.current?.();
+    }
+  }, [offline]);
+
+  useEffect(() => {
+    if (syncOffline) {
+      const wasOffline = !isOnlineNow();
+      setOnlineStatus(false);
+      if (wasOffline && !isOsOffline()) {
+        check.current?.();
+      }
     }
   }, [syncOffline]);
 

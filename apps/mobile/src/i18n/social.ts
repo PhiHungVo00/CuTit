@@ -294,7 +294,8 @@ export const socialFullMessages = defineMessages(
     'media.seek': 'Vị trí tin thoại',
     'media.loadFail': 'Chưa tải được tệp.',
     'media.storageFull': 'Kho ảnh và tin thoại đang đầy nên chưa gửi được. Tin chữ vẫn gửi bình thường.',
-    'media.badFile': 'Tệp này không gửi được.'
+    'media.badFile': 'Tệp này không gửi được.',
+    'media.close': 'Đóng'
   },
   {
     back: 'Back',
@@ -479,7 +480,8 @@ export const socialFullMessages = defineMessages(
     'media.seek': 'Voice message position',
     'media.loadFail': 'Could not load the file.',
     'media.storageFull': 'Photo and voice storage is full, so this cannot be sent right now. Text messages still work.',
-    'media.badFile': 'This file cannot be sent.'
+    'media.badFile': 'This file cannot be sent.',
+    'media.close': 'Close'
   },
 );
 

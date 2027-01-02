@@ -52,6 +52,10 @@ import { useUiLanguage } from '../i18n';
 import { secureUuid } from '../crypto/secureUuid';
 import { theme } from '../theme';
 import { setTourTargetScroller, tourTarget } from '../shell/tourTargets';
+import {
+  AppKeyboardAvoidingScrollView,
+  useRevealFocusedInput,
+} from '../ui/AppKeyboardAvoidingView';
 import { CuIcon } from '../ui/CuIcon';
 import {
   CAST_IMAGES,
@@ -274,6 +278,7 @@ function RoleplaySession({
   const t = conversationMessages.useT();
   const lang = useUiLanguage();
   const reduceMotion = useReduceMotion();
+  const revealFocusedInput = useRevealFocusedInput();
   const [sessionId] = useState(() => archived?.thread.id ?? secureUuid());
   const [messages, setMessages] = useState<RoleplayMessage[]>(() => archived?.thread.messages ?? []);
   const boundOwner = useRef<RoleplayOwner | undefined>(archived?.owner);
@@ -649,6 +654,7 @@ function RoleplaySession({
             accessibilityLabel={t('messageLabel')}
             value={draft}
             onChangeText={setDraft}
+            onFocus={revealFocusedInput}
             placeholder={t(voice.recording ? 'listening' : 'npcPlaceholder')}
             maxLength={500}
             placeholderTextColor={theme.colors.inkMuted}
@@ -777,7 +783,8 @@ export function RoleplaySubScreen({ open, onBack, route, scenarioId, lessonId }:
   }, [archiveId]);
 
   return (
-    <ScrollView
+    <AppKeyboardAvoidingScrollView
+      iosPadding={false}
       ref={scrollRef}
       onScroll={event => { scrollYRef.current = event.nativeEvent.contentOffset.y; }}
       scrollEventThrottle={32}
@@ -900,7 +907,7 @@ export function RoleplaySubScreen({ open, onBack, route, scenarioId, lessonId }:
           </View>
         </>
       )}
-    </ScrollView>
+    </AppKeyboardAvoidingScrollView>
   );
 }
 

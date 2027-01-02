@@ -12,6 +12,7 @@ import {
 } from 'react-native';
 import { accountMessages } from '../i18n/account';
 import { theme } from '../theme';
+import { useRevealFocusedInput } from '../ui/AppKeyboardAvoidingView';
 
 export const authColors = {
   panelEdge: '#afc2b5',
@@ -155,6 +156,7 @@ export function AuthField({
   ...props
 }: FieldProps) {
   const [focused, setFocused] = useState(false);
+  const revealFocusedInput = useRevealFocusedInput();
   // iOS: viền đổi theo focus/lỗi nằm ở khung ngoài để ô chữ không bị cập nhật lúc đang gõ.
   const ownsText = Platform.OS === 'ios' && props.value !== undefined;
   const frame = [
@@ -171,8 +173,15 @@ export function AuthField({
       spellCheck={false}
       underlineColorAndroid="transparent"
       {...props}
-      onFocus={() => setFocused(true)}
-      onBlur={() => setFocused(false)}
+      onFocus={event => {
+        setFocused(true);
+        props.onFocus?.(event);
+        revealFocusedInput();
+      }}
+      onBlur={event => {
+        setFocused(false);
+        props.onBlur?.(event);
+      }}
       style={ownsText ? styles.steadyInput : frame}
     />
   );

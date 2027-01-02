@@ -13,6 +13,7 @@ import {
 } from '@vietlearning/contracts/api/chat-social';
 import { socialFullMessages } from '../i18n/social';
 import { PrimaryButton, QuietButton } from '../more/WebControls';
+import { useRevealFocusedInput } from '../ui/AppKeyboardAvoidingView';
 import { CuIcon } from '../ui/CuIcon';
 import { theme } from '../theme';
 import { social, useSocialAction } from './SocialRoutes';
@@ -113,6 +114,7 @@ export function ReportForm({
   const [memberPickerOpen, setMemberPickerOpen] = useState(false);
   const [note, setNote] = useState('');
   const [noteFocused, setNoteFocused] = useState(false);
+  const revealFocusedInput = useRevealFocusedInput();
   const action = useSocialAction();
   const dropCard = target.type === 'group';
   const groupMembers = target.type === 'group' ? target.members ?? [] : [];
@@ -241,7 +243,10 @@ export function ReportForm({
           maxLength={CHAT_LIMITS.reportNoteMax}
           value={note}
           onChangeText={setNote}
-          onFocus={() => setNoteFocused(true)}
+          onFocus={() => {
+            setNoteFocused(true);
+            revealFocusedInput();
+          }}
           onBlur={() => setNoteFocused(false)}
           editable={!action.busy}
         />

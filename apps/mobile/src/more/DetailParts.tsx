@@ -1,8 +1,12 @@
 import type { ReactNode } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-native';
+import { Pressable, StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-native';
 import { spotlightMessages } from '../i18n/shell';
 import { pagesMessages } from '../i18n/help';
 import { theme } from '../theme';
+import {
+  AppKeyboardAvoidingScrollView,
+  useRevealFocusedInput,
+} from '../ui/AppKeyboardAvoidingView';
 import { MoreBackButton, MoreZoneHeader, type MoreHeaderZone } from './MoreParts';
 
 export function DetailPage({ title, eyebrow, subtitle, headerRight, back, onBack, children, zone = 'passport', hideBack = false, withArrowIcon = true, backTestID }: {
@@ -10,11 +14,11 @@ export function DetailPage({ title, eyebrow, subtitle, headerRight, back, onBack
 }) {
   const tp = pagesMessages.useT();
   const ts = spotlightMessages.useT();
-  return <ScrollView style={styles.screen} contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled">
+  return <AppKeyboardAvoidingScrollView iosPadding={false} style={styles.screen} contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled">
     <MoreZoneHeader zone={zone} eyebrow={eyebrow ?? tp('eyebrow')} title={title} subtitle={subtitle} right={headerRight} marginBottom={hideBack ? 12 : 2} />
     {!hideBack ? <MoreBackButton testID={backTestID} label={back ?? ts('back')} onPress={onBack} withArrowIcon={withArrowIcon} /> : null}
     {children}
-  </ScrollView>;
+  </AppKeyboardAvoidingScrollView>;
 }
 export function DetailCard({ children }: { children: ReactNode }) {
   return <View style={styles.card}>{children}</View>;
@@ -30,8 +34,13 @@ export function DetailButton({ label, onPress, primary, disabled, selected, test
     <Text style={[styles.buttonText, primary && styles.primaryText]}>{label}</Text>
   </Pressable>;
 }
-export function DetailField(props: TextInputProps) {
+export function DetailField({ onFocus, ...props }: TextInputProps) {
+  const revealFocusedInput = useRevealFocusedInput();
   return <TextInput {...props} placeholderTextColor={theme.colors.inkMuted}
+    onFocus={event => {
+      onFocus?.(event);
+      revealFocusedInput();
+    }}
     style={[styles.field, props.multiline && styles.multiline, props.style]} />;
 }
 

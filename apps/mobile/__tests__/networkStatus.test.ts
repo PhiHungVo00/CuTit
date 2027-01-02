@@ -108,32 +108,43 @@ test('onlineFromNetInfo coi unknown/null là chưa biết (null) và bỏ qua is
 });
 
 test('đổi ngay khi bật/tắt máy bay và gọi onNetworkReconnect khi có mạng lại', () => {
-  const { net } = loadIsolated();
+  const { net, GatewayRequestError } = loadIsolated();
   const reconnect = jest.fn();
   const offReconnect = net.onNetworkReconnect(reconnect);
   const stop = net.startNetworkStatus();
 
   expect(net.isOnlineNow()).toBe(true);
+  expect(net.isOsOffline()).toBe(false);
 
   // Trạng thái chưa biết không được coi là mất mạng
   netListener?.({ type: 'unknown', isConnected: null });
   expect(net.isOnlineNow()).toBe(true);
+  expect(net.isOsOffline()).toBe(false);
   netListener?.({ type: 'unknown', isConnected: false });
   expect(net.isOnlineNow()).toBe(true);
+  expect(net.isOsOffline()).toBe(false);
 
   // Bật chế độ máy bay
   netListener?.({ type: 'none', isConnected: false, isInternetReachable: false });
   expect(net.isOnlineNow()).toBe(false);
+  expect(net.isOsOffline()).toBe(true);
   expect(reconnect).not.toHaveBeenCalled();
 
   // Unknown thoáng qua không làm nháy lại thành có mạng
   netListener?.({ type: 'unknown', isConnected: null });
   expect(net.isOnlineNow()).toBe(false);
+  expect(net.isOsOffline()).toBe(true);
 
   // Tắt chế độ máy bay (trên iOS isInternetReachable=false khi tắt reachability chủ động)
   netListener?.({ type: 'wifi', isConnected: true, isInternetReachable: false });
   expect(net.isOnlineNow()).toBe(true);
+  expect(net.isOsOffline()).toBe(false);
   expect(reconnect).toHaveBeenCalledTimes(1);
+
+  // Lỗi offline từ API không làm isOsOffline() thành true khi OS vẫn báo Wi-Fi
+  net.reportNetworkOutcome(new GatewayRequestError('offline', 'offline', 0));
+  expect(net.isOnlineNow()).toBe(false);
+  expect(net.isOsOffline()).toBe(false);
 
   offReconnect();
   stop();

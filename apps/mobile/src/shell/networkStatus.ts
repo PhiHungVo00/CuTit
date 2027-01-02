@@ -116,6 +116,11 @@ export function isOnlineNow(): boolean {
   return online;
 }
 
+/** Chỉ trả true khi hệ điều hành xác nhận mất kết nối (không coi unknown/null là mất mạng). */
+export function isOsOffline(): boolean {
+  return lastOsOnline === false;
+}
+
 export function reportNetworkOutcome(err?: unknown): void {
   if (err === undefined) {
     setOnlineStatus(true);

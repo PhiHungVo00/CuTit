@@ -17,7 +17,7 @@ import { useReduceMotion } from '../more/deviceSettings';
 import { theme } from '../theme';
 import type { PageTourId } from './pageTourId';
 import { useTour, type Tour } from './tourConfig';
-import { markTourSeen, readTourSeen } from './tourFlags';
+import { markTourSeen } from './tourFlags';
 import {
   measureTourTarget,
   placeTourTip,
@@ -478,9 +478,10 @@ export function HomeTour({ step, topInset = 0, bottomInset = 0, paused = false, 
   );
 }
 
-/** Tour tự mở một lần theo từng màn (hoặc mở lại khi `replay > 0`). */
-export function PageTour({ id, replay = 0, topInset = 0, bottomInset = 0, paused = false, open, onClose }: {
+/** App chỉ gắn tour ở màn khởi động lần đầu hoặc khi người học yêu cầu xem lại. */
+export function PageTour({ id, automatic = false, replay = 0, topInset = 0, bottomInset = 0, paused = false, open, onClose }: {
   id: PageTourId;
+  automatic?: boolean;
   replay?: number;
   topInset?: number;
   bottomInset?: number;
@@ -489,19 +490,11 @@ export function PageTour({ id, replay = 0, topInset = 0, bottomInset = 0, paused
   onClose?(): void;
 }) {
   const tour = useTour(id);
-  const [active, setActive] = useState(false);
+  const [active, setActive] = useState(automatic || replay > 0);
 
   useEffect(() => {
-    let alive = true;
-    if (replay > 0) {
-      setActive(true);
-      return;
-    }
-    void readTourSeen(id).then(seen => {
-      if (alive) setActive(!seen);
-    });
-    return () => { alive = false; };
-  }, [id, replay]);
+    if (replay > 0) setActive(true);
+  }, [replay]);
 
   const close = useCallback(() => {
     setActive(false);

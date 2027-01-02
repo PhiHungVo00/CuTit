@@ -25,6 +25,7 @@ import { speechLabMessages } from '../i18n/tools';
 import { useUiLanguage } from '../i18n';
 import { theme } from '../theme';
 import { tourTarget, useTourScroll } from '../shell/tourTargets';
+import { AppKeyboardAvoidingView } from '../ui/AppKeyboardAvoidingView';
 import { CuIcon } from '../ui/CuIcon';
 import {
   AGE_STEPS,
@@ -588,7 +589,7 @@ export function HonorificSubScreen({ onBack }: SubRouteProps) {
         onRequestClose={closeDrawer}
       >
         <View style={styles.modalBackdrop}>
-          <View style={styles.drawer}>
+          <AppKeyboardAvoidingView iosPadding={false} style={styles.drawer}>
             <View style={styles.drawerHeader}>
               <View style={styles.drawerHeaderCopy}>
                 <Text style={styles.drawerTitle}>{t('drawerTitle')}</Text>
@@ -652,6 +653,7 @@ export function HonorificSubScreen({ onBack }: SubRouteProps) {
             <ScrollView
               contentContainerStyle={styles.drawerList}
               showsVerticalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
             >
               {drawerPairs.length === 0 ? (
                 <Text style={styles.drawerEmpty}>
@@ -713,7 +715,7 @@ export function HonorificSubScreen({ onBack }: SubRouteProps) {
                 </View>
               ))}
             </ScrollView>
-          </View>
+          </AppKeyboardAvoidingView>
         </View>
       </Modal>
     </>

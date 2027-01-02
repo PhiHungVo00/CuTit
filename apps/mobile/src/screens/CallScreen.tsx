@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Linking,
@@ -8,9 +8,10 @@ import {
   Text,
   View,
 } from 'react-native';
-import { RTCView } from 'react-native-webrtc';
-import { avatarLetter, CallCtl, CallIcon, CallStage } from '../call/CallStage';
+import type { EdgeInsets } from 'react-native-safe-area-context';
+import { avatarLetter, CallCtl, CallStage } from '../call/CallStage';
 import { useTrialCall, type CallTarget } from '../call/useTrialCall';
+import { CallSelfPreview, RemoteCallVideo } from '../call/CallVideo';
 import { ReportForm } from '../friends/ReportForm';
 import { socialCallMessages, socialFullMessages } from '../i18n/social';
 import { shellFullMessages, spotlightMessages } from '../i18n/shell';
@@ -19,6 +20,7 @@ import { DetailButton } from '../more/DetailParts';
 import { MoreZoneHeader } from '../more/MoreParts';
 import { PrimaryButton, QuietButton } from '../more/WebControls';
 import { theme } from '../theme';
+import { AppKeyboardAvoidingScrollView } from '../ui/AppKeyboardAvoidingView';
 
 type CallStatus = ReturnType<typeof useTrialCall>['status'];
 
@@ -29,7 +31,21 @@ const ACTIVE_STATUSES: readonly CallStatus[] = [
   'connected',
 ];
 
-export function CallScreen({ target, onBack }: { target?: CallTarget; onBack?(): void } = {}) {
+type CallScreenProps = { target?: CallTarget; onBack?(): void; insets?: EdgeInsets };
+
+export function CallScreen({ target, onBack, insets }: CallScreenProps = {}) {
+  const call = useTrialCall(target);
+  const stage = call.status === 'prepare' || ACTIVE_STATUSES.includes(call.status);
+  return (
+    <View style={[styles.callRoot, !stage && { paddingTop: insets?.top, paddingBottom: insets?.bottom }]}>
+      <CallScreenContent target={target} onBack={onBack} insets={insets} call={call} />
+    </View>
+  );
+}
+
+function CallScreenContent({ target, onBack, insets, call }: CallScreenProps & {
+  call: ReturnType<typeof useTrialCall>;
+}) {
   const tc = socialCallMessages.useT();
   const tf = socialFullMessages.useT();
   const ts = shellFullMessages.useT();
@@ -62,8 +78,9 @@ export function CallScreen({ target, onBack }: { target?: CallTarget; onBack?():
     speaker,
     listenOnly,
     relayOff,
-    stats,
     streams,
+    localStream,
+    frontCamera,
     video,
     refresh,
     startCall,
@@ -76,7 +93,26 @@ export function CallScreen({ target, onBack }: { target?: CallTarget; onBack?():
     toggleCamera,
     switchCamera,
     toggleSpeaker,
-  } = useTrialCall(target);
+  } = call;
+
+  const connected = status === 'connected';
+  const [elapsedSeconds, setElapsedSeconds] = useState(0);
+  useEffect(() => {
+    setElapsedSeconds(0);
+    if (!connected) return;
+    const startedAt = Date.now();
+    const timer = setInterval(() => {
+      setElapsedSeconds(Math.max(0, Math.floor((Date.now() - startedAt) / 1000)));
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [connected, lastCallId]);
+
+  const stageInsets = {
+    topInset: insets?.top,
+    bottomInset: insets?.bottom,
+    leftInset: insets?.left,
+    rightInset: insets?.right,
+  };
 
   if (status === 'prepare') {
     const trimmedPeerName = peerName?.trim();
@@ -85,10 +121,10 @@ export function CallScreen({ target, onBack }: { target?: CallTarget; onBack?():
     const canSwitchToVideo = !video && Boolean(target?.conversationId);
     return (
       <CallStage
+        {...stageInsets}
         title={displayName}
         status={trimmedPeerName ? prepareLabel : undefined}
         statusTestID="call-status"
-        pill
         avatar={displayName}
         avatarId={peerId}
         blue={Boolean(target?.callId)}
@@ -97,20 +133,27 @@ export function CallScreen({ target, onBack }: { target?: CallTarget; onBack?():
         bar={
           <>
             {canSwitchToVideo ? (
-              <QuietButton
+              <CallCtl
                 testID="call-prepare-to-video"
-                label={tc('call.toVideo')}
-                onPress={() => switchToVideo()}
+                icon="video"
+                caption={tc('call.toVideo')}
+                accessibilityLabel={tc('call.toVideo')}
+                onPress={switchToVideo}
               />
             ) : (
-              <QuietButton
-                label={tc('call.back')}
+              <CallCtl
+                icon="back"
+                caption={tc('call.back')}
+                accessibilityLabel={tc('call.back')}
                 onPress={onBack ?? refresh}
               />
             )}
-            <PrimaryButton
+            <CallCtl
               testID="call-prepare-start"
-              label={tc(target?.callId ? 'call.join' : 'call.start')}
+              tone="go"
+              icon={video ? 'video' : 'phone'}
+              caption={tc(target?.callId ? 'call.join' : 'call.start')}
+              accessibilityLabel={tc(target?.callId ? 'call.join' : 'call.start')}
               onPress={() => begin(false)}
             />
           </>
@@ -162,130 +205,85 @@ export function CallScreen({ target, onBack }: { target?: CallTarget; onBack?():
   if (isActiveCall) {
     const displayName = peerName?.trim() || (lang === 'en' ? 'Friends' : 'Bạn bè');
     const isIncoming = status === 'ringing';
-    const isRinging = status === 'calling' || status === 'ringing' || status === 'connecting';
-    const remoteStreams = Object.entries(streams);
-    const hasRemoteVideo = video && remoteStreams.length > 0;
-    const statusLabel = isIncoming
-      ? tc(video ? 'call.incomingKindVideo' : 'call.incomingKindVoice')
-      : STATUS_LABELS[status];
-    const canSwitchToVideo = !isIncoming && !video && !camAvailable && Boolean(target?.conversationId);
+    const showVideo = video && !isIncoming;
+    const remoteVideo = showVideo ? Object.entries(streams).filter(([, stream]) => stream.getVideoTracks().length > 0) : [];
+    const statusLabel = connected
+      ? `${String(Math.floor(elapsedSeconds / 60)).padStart(2, '0')}:${String(elapsedSeconds % 60).padStart(2, '0')}`
+      : isIncoming
+        ? tc(video ? 'call.incomingKindVideo' : 'call.incomingKindVoice')
+        : STATUS_LABELS[status];
+    const canSwitchToVideo = !video && !camAvailable && Boolean(target?.conversationId);
+    const canFlip = showVideo && camAvailable && camOn;
 
-    return (
-      <CallStage
-        title={displayName}
-        status={statusLabel}
-        statusTestID="call-status"
-        detail={detail}
-        pill={!isIncoming}
-        avatar={hasRemoteVideo ? undefined : displayName}
-        avatarId={hasRemoteVideo ? undefined : peerId}
-        blue={isIncoming}
-        ring={!hasRemoteVideo && isRinging}
-        onBack={onBack ? hangUp : undefined}
-        backLabel={tsp('back')}
-        accessibilityRole={isIncoming ? 'alert' : undefined}
-        accessibilityLabel={isIncoming ? tc('call.incoming') : undefined}
-        topRight={
-          !isIncoming && video && camAvailable && camOn ? (
-            <Pressable
-              testID="call-flip-cam"
-              accessibilityRole="button"
-              accessibilityLabel={tc('call.flipCam')}
-              onPress={switchCamera}
-              style={({ pressed }) => [styles.flipBtn, pressed && styles.roundBtnPressed]}
-            >
-              <CallIcon name="flip" size={24} color={theme.colors.ink} />
-            </Pressable>
-          ) : null
-        }
-        bar={
-          isIncoming ? (
-            <>
-              <CallCtl
-                big
-                testID="call-decline"
-                tone="no"
-                icon="phone"
-                hang
-                caption={tc('call.decline')}
-                accessibilityLabel={tc('call.decline')}
-                onPress={decline}
-              />
-              <CallCtl
-                big
-                testID="call-accept"
-                tone="go"
-                icon="phone"
-                caption={tc('call.accept')}
-                accessibilityLabel={tc('call.accept')}
-                onPress={accept}
-              />
-            </>
-          ) : (
-            <>
-              <CallCtl
-                testID="call-mute"
-                tone={muted ? 'on' : 'neutral'}
-                selected={muted}
-                icon={muted ? 'micOff' : 'mic'}
-                caption={tc(muted ? 'call.unmute' : 'call.mute')}
-                accessibilityLabel={tc(muted ? 'call.unmute' : 'call.mute')}
-                onPress={toggleMute}
-              />
-              <CallCtl
-                testID="call-speaker"
-                tone={speaker ? 'on' : 'neutral'}
-                selected={speaker}
-                icon="speaker"
-                caption={tc('call.speaker')}
-                accessibilityLabel={tc('call.speaker')}
-                onPress={toggleSpeaker}
-              />
-              {video && camAvailable ? (
-                <CallCtl
-                  testID="call-camera"
-                  tone={camOn ? 'neutral' : 'on'}
-                  selected={camOn}
-                  icon={camOn ? 'video' : 'videoOff'}
-                  caption={tc(camOn ? 'call.camOff' : 'call.camOn')}
-                  accessibilityLabel={tc(camOn ? 'call.camOff' : 'call.camOn')}
-                  onPress={toggleCamera}
-                />
-              ) : canSwitchToVideo ? (
-                <CallCtl
-                  testID="call-to-video"
-                  tone="neutral"
-                  icon="video"
-                  caption={tc('call.toVideo')}
-                  accessibilityLabel={tc('call.toVideo')}
-                  onPress={switchToVideo}
-                />
-              ) : null}
-              <CallCtl
-                testID="call-hangup"
-                tone="no"
-                icon="phone"
-                hang
-                caption={tc('call.endShort')}
-                accessibilityLabel={tc('call.hangup')}
-                onPress={hangUp}
-              />
-            </>
-          )
-        }
-      >
-        {hasRemoteVideo ? (
-          <View style={styles.videoGrid}>
-            {remoteStreams.map(([id, stream]) => (
-              <RTCView
-                key={id}
-                streamURL={stream.toURL()}
-                objectFit="cover"
-                style={styles.remoteVideo}
-              />
-            ))}
-          </View>
-        ) : null}
+    const controls = isIncoming ? (
+      <>
+        <CallCtl
+          testID="call-decline"
+          tone="no"
+          icon="phone"
+          hang
+          caption={tc('call.decline')}
+          accessibilityLabel={tc('call.decline')}
+          onPress={decline}
+        />
+        <CallCtl
+          testID="call-accept"
+          tone="go"
+          icon="phone"
+          caption={tc('call.accept')}
+          accessibilityLabel={tc('call.accept')}
+          onPress={accept}
+        />
+      </>
+    ) : (
+      <>
+        <CallCtl
+          testID="call-mute"
+          tone={muted ? 'on' : 'neutral'}
+          selected={muted}
+          icon={muted ? 'micOff' : 'mic'}
+          accessibilityLabel={tc(muted ? 'call.unmute' : 'call.mute')}
+          onPress={toggleMute}
+        />
+        <CallCtl
+          testID="call-speaker"
+          tone={speaker ? 'on' : 'neutral'}
+          selected={speaker}
+          icon="speaker"
+          accessibilityLabel={tc('call.speaker')}
+          onPress={toggleSpeaker}
+        />
+        {showVideo ? (
+          <CallCtl
+            testID="call-camera"
+            disabled={!camAvailable}
+            tone={camOn || !camAvailable ? 'neutral' : 'on'}
+            selected={camOn && camAvailable}
+            icon={camOn && camAvailable ? 'video' : 'videoOff'}
+            accessibilityLabel={tc(camOn && camAvailable ? 'call.camOff' : 'call.camOn')}
+            onPress={toggleCamera}
+          />
+        ) : (
+          <CallCtl
+            testID="call-to-video"
+            disabled={!canSwitchToVideo}
+            icon={canSwitchToVideo ? 'video' : 'videoOff'}
+            accessibilityLabel={tc('call.toVideo')}
+            onPress={switchToVideo}
+          />
+        )}
+        <CallCtl
+          testID="call-hangup"
+          tone="no"
+          icon="phone"
+          hang
+          accessibilityLabel={tc('call.hangup')}
+          onPress={hangUp}
+        />
+      </>
+    );
+    const badges = listenOnly || relayOff ? (
+      <>
         {listenOnly ? (
           <Text testID="call-listen-only-badge" accessibilityRole="text" style={styles.badgeLine}>
             {tc('call.listenOnlyBadge')}
@@ -296,22 +294,38 @@ export function CallScreen({ target, onBack }: { target?: CallTarget; onBack?():
             {tc('call.relayOff')}
           </Text>
         ) : null}
-        {stats ? (
-          <Text testID="call-stats" style={styles.statsLine}>
-            {lang === 'en'
-              ? `Sent: ${stats.bytesSent} B · Received: ${stats.bytesReceived} B`
-              : `Gửi: ${stats.bytesSent} B · Nhận: ${stats.bytesReceived} B`}
-          </Text>
-        ) : (
-          <Text testID="call-stats" style={styles.statsLineHidden} />
-        )}
-      </CallStage>
+      </>
+    ) : null;
+
+    return (
+      <CallStage
+        {...stageInsets}
+        title={displayName}
+        status={statusLabel}
+        statusTestID="call-status"
+        detail={connected ? undefined : detail}
+        avatar={remoteVideo.length ? undefined : displayName}
+        avatarId={peerId}
+        blue={isIncoming}
+        ring={!connected}
+        onBack={onBack || showVideo ? hangUp : undefined}
+        backLabel={tsp('back')}
+        onFlip={canFlip ? switchCamera : undefined}
+        flipLabel={tc('call.flipCam')}
+        background={remoteVideo.length ? <RemoteCallVideo streams={remoteVideo} /> : undefined}
+        preview={showVideo && camOn && localStream ? <CallSelfPreview stream={localStream} mirror={frontCamera} /> : undefined}
+        accessibilityRole={isIncoming ? 'alert' : undefined}
+        accessibilityLabel={isIncoming ? tc('call.incoming') : undefined}
+        badges={badges}
+        bar={controls}
+      />
     );
   }
 
   if ((status === 'ended' || status === 'error') && (target || lastCallId)) {
     return (
-      <ScrollView
+      <AppKeyboardAvoidingScrollView
+        iosPadding={false}
         style={styles.scroll}
         contentContainerStyle={styles.endedContent}
         keyboardShouldPersistTaps="handled"
@@ -340,7 +354,7 @@ export function CallScreen({ target, onBack }: { target?: CallTarget; onBack?():
             )}
           </>
         )}
-      </ScrollView>
+      </AppKeyboardAvoidingScrollView>
     );
   }
 
@@ -396,17 +410,6 @@ export function CallScreen({ target, onBack }: { target?: CallTarget; onBack?():
         )}
       </View>
 
-      {stats ? (
-        <View style={styles.statsCard}>
-          <Text style={styles.statsCardLabel}>{lang === 'en' ? 'Last call data usage' : 'Lưu lượng cuộc gọi vừa rồi'}</Text>
-          <Text testID="call-stats" style={styles.statsCardValue}>
-            {lang === 'en'
-              ? `Sent: ${stats.bytesSent} B · Received: ${stats.bytesReceived} B`
-              : `Gửi: ${stats.bytesSent} B · Nhận: ${stats.bytesReceived} B`}
-          </Text>
-        </View>
-      ) : null}
-
       {status === 'signed-out' ? (
         <View style={styles.emptyCard}>
           <Text style={styles.emptyText}>
@@ -458,6 +461,7 @@ export function CallScreen({ target, onBack }: { target?: CallTarget; onBack?():
 }
 
 const styles = StyleSheet.create({
+  callRoot: { flex: 1 },
   endedContent: { paddingTop: 14, paddingHorizontal: 13, paddingBottom: 24, gap: 13 },
   rationale: {
     maxWidth: 320,
@@ -549,23 +553,6 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: theme.colors.accentText,
   },
-  statsCard: {
-    backgroundColor: theme.colors.zoneFriends,
-    borderRadius: theme.radius.md,
-    paddingHorizontal: theme.spacing.lg,
-    paddingVertical: theme.spacing.md,
-    gap: 2,
-  },
-  statsCardLabel: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: theme.colors.inkMuted,
-  },
-  statsCardValue: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: theme.colors.heading,
-  },
   friendsCard: {
     backgroundColor: theme.colors.surface,
     borderWidth: 1,
@@ -645,43 +632,5 @@ const styles = StyleSheet.create({
     lineHeight: 22,
     color: theme.colors.inkMuted,
     textAlign: 'center',
-  },
-  flipBtn: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    borderWidth: 1,
-    borderColor: theme.colors.line,
-    backgroundColor: theme.colors.surface,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  videoGrid: {
-    flex: 1,
-    width: '100%',
-    gap: 8,
-  },
-  remoteVideo: {
-    flex: 1,
-    width: '100%',
-    minHeight: 160,
-    borderRadius: theme.radius.lg,
-    overflow: 'hidden',
-  },
-  roundBtnPressed: {
-    opacity: 0.85,
-    transform: [{ scale: 0.96 }],
-  },
-  statsLine: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: theme.colors.inkMuted,
-    backgroundColor: theme.colors.sunken,
-    borderRadius: theme.radius.pill,
-    paddingHorizontal: theme.spacing.md,
-    paddingVertical: theme.spacing.xs,
-  },
-  statsLineHidden: {
-    height: 0,
   },
 });

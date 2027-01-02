@@ -6,6 +6,7 @@ import type { WsServerFrame } from '@vietlearning/contracts/api/chat-social';
 import { isAudioBusy } from '@vietlearning/shared/audio/focus';
 import { playSfx } from '../audio/appAudio';
 import { session } from '../auth/session';
+import { realtimeTokens } from '../auth/realtimeTokens';
 import { getDeviceSettings } from '../more/deviceSettings';
 import { appRealtimeDefaults } from '../update/realtime';
 import { social } from './SocialRoutes';
@@ -108,7 +109,10 @@ export function useIncomingCall(enabled: boolean) {
         clearRetry();
         socket = createRealtime({
           ...appRealtimeDefaults(),
-          getToken: () => session.getAccountToken(user.userId),
+          ...realtimeTokens(
+            rejected => session.getAccountToken(user.userId, rejected),
+            () => !controller.signal.aborted && !session.blockedReason?.(),
+          ),
           visibility: {
             isVisible: () => AppState.currentState === 'active',
             subscribe: callback => {

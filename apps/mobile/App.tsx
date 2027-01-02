@@ -153,6 +153,7 @@ function AppContent() {
   const learningReady = useLearningReady();
   const [photoStudy, setPhotoStudy] = useState(false);
   const [activeTab, setActiveTab] = useState<TabId>('hoc');
+  const [initialLinkReady, setInitialLinkReady] = useState(false);
   const [chatTarget, setChatTarget] = useState<{ scenarioId?: string; conversationId?: string }>({});
   const [subScreen, setSubScreen] = useState<SubScreen | null>(null);
   const [routeStack, setRouteStack] = useState<string[]>([]);
@@ -175,10 +176,11 @@ function AppContent() {
   const totalXp = getTotalXp(learning.xpByDay);
   const streak = getCurrentStreak(learning.xpByDay, new Date(), learning.frozenDays);
 
-  const { welcome, tour, bubble, setTour, startTour, replayTour, leaveWelcome, finishTour, closeBubble } = useHomeIntro({
-    ready: learningReady,
+  const { welcome, tour, autoPageTour, bubble, setTour, startTour, replayTour, leaveWelcome, finishTour, closeBubble } = useHomeIntro({
+    ready: learningReady && initialLinkReady,
     hasProgress: Boolean(learning.lessonsDone || learning.attempts.length || totalXp),
     onHome: activeTab === 'hoc' && !activeRoute && !subScreen && !homeHash,
+    routeKey: currentRoutePath,
   });
 
   const activePageTourId = onCallRoute || subScreen !== null ? undefined : pageTourId(currentRoutePath);
@@ -265,7 +267,9 @@ function AppContent() {
       }
     };
     const subscription = Linking.addEventListener('url', ({ url }) => follow(url));
-    void Linking.getInitialURL().then(follow).catch(() => undefined);
+    void Linking.getInitialURL().then(follow).catch(() => undefined).finally(() => {
+      if (active) setInitialLinkReady(true);
+    });
     return () => {
       active = false;
       subscription.remove();
@@ -410,9 +414,9 @@ function AppContent() {
       const [path, query = ''] = activeRoute.split('?');
       const video = /(?:^|&)video=1(?:&|$)/.test(query);
       const cid = /(?:^|&)cid=([0-9a-f-]+)(?:&|$)/i.exec(query)?.[1];
-      return <View style={[styles.container, { paddingTop: safeAreaInsets.top, paddingBottom: safeAreaInsets.bottom }]}>
+      return <View style={[styles.container, path === '/goi-thoai' && { paddingTop: safeAreaInsets.top, paddingBottom: safeAreaInsets.bottom }]}>
         {path === '/goi-thoai' ? <TutorCallScreen key={activeRoute} video={video} onBack={popRoute} onHome={() => openRoute('/')} onOpenRoute={openRoute} />
-          : <CallScreen key={activeRoute} onBack={popRoute}
+          : <CallScreen key={activeRoute} onBack={popRoute} insets={safeAreaInsets}
             target={path === '/goi/moi' ? { conversationId: cid, video }
               : { callId: path.slice(5), video, accept: /(?:^|&)accept=1(?:&|$)/.test(query) }} />}
       </View>;
@@ -652,14 +656,16 @@ function AppContent() {
         title={incoming.invite.from.displayName}
         status={incoming.invite.kind === 'video' ? tc('call.incomingKindVideo') : tc('call.incomingKindVoice')}
         avatar={incoming.invite.from.displayName}
+        avatarId={incoming.invite.from.id}
         blue
         ring
         topInset={safeAreaInsets.top}
         bottomInset={safeAreaInsets.bottom}
+        leftInset={safeAreaInsets.left}
+        rightInset={safeAreaInsets.right}
         bar={
           <>
             <CallCtl
-              big
               testID="call-decline"
               tone="no"
               icon="phone"
@@ -673,7 +679,6 @@ function AppContent() {
               }}
             />
             <CallCtl
-              big
               testID="call-accept"
               tone="go"
               icon="phone"
@@ -691,10 +696,11 @@ function AppContent() {
       />
     </Modal>}
     <AppAlertHost open={route => { setPhotoStudy(false); openRoute(route); }} />
-    {activePageTourId && (
+    {activePageTourId && (autoPageTour || tourReplay?.id === activePageTourId) && (
       <PageTour
         key={currentRoutePath.split('?')[0]}
         id={activePageTourId}
+        automatic={autoPageTour}
         replay={tourReplay?.id === activePageTourId ? tourReplay.nonce : 0}
         topInset={safeAreaInsets.top}
         bottomInset={safeAreaInsets.bottom}

@@ -53,6 +53,7 @@ import {
   type LocalChoice,
 } from '../sync/syncEngine';
 import { theme } from '../theme';
+import { AppKeyboardAvoidingScrollView } from '../ui/AppKeyboardAvoidingView';
 
 type Tab = 'login' | 'register';
 type Action = Tab | 'google' | 'merge' | 'discard' | 'check' | 'logout' | 'restore';
@@ -438,7 +439,8 @@ export function LoginScreen({ initialTab = 'login', open, onBack, onDone }: {
   }
 
   return (
-    <ScrollView
+    <AppKeyboardAvoidingScrollView
+      iosPadding={false}
       testID="login-scroll"
       ref={scroll}
       style={styles.screen}
@@ -739,7 +741,7 @@ export function LoginScreen({ initialTab = 'login', open, onBack, onDone }: {
         </>
       )}
       {onBack && !restoreAt && !mergeTicket && !localLogin && <AuthButton label={ts('back')} disabled={isBusy} onPress={onBack} />}
-    </ScrollView>
+    </AppKeyboardAvoidingScrollView>
   );
 }
 

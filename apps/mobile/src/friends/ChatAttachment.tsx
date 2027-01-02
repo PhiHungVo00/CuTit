@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Image,
+  Modal,
   Pressable,
   StyleSheet,
   Text,
   View,
   type AccessibilityActionEvent,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { gatewayBaseUrl } from '@vietlearning/api-client';
 import type { Message } from '@vietlearning/contracts/api/chat-social';
 import {
@@ -407,6 +409,67 @@ function VoiceBubble({
   );
 }
 
+function ImageViewerModal({ uri, onClose }: { uri: string; onClose: () => void }) {
+  const t = socialFullMessages.useT();
+  const insets = useSafeAreaInsets();
+  return (
+    <Modal
+      transparent
+      visible
+      statusBarTranslucent
+      navigationBarTranslucent
+      animationType="fade"
+      onRequestClose={onClose}
+    >
+      <View
+        testID="image-viewer-modal"
+        accessibilityViewIsModal
+        accessibilityLabel={t('media.imageAlt')}
+        style={[
+          styles.viewerOverlay,
+          {
+            paddingTop: insets.top + 64,
+            paddingRight: insets.right + 16,
+            paddingBottom: insets.bottom + 24,
+            paddingLeft: insets.left + 16,
+          },
+        ]}
+      >
+        <Pressable
+          testID="image-viewer-backdrop"
+          accessible={false}
+          importantForAccessibility="no"
+          onPress={onClose}
+          style={styles.viewerBackdrop}
+        />
+        <Image
+          testID="image-viewer-image"
+          accessibilityLabel={t('media.imageAlt')}
+          source={{ uri }}
+          style={styles.viewerImage}
+          resizeMode="contain"
+        />
+        <Pressable
+          testID="image-viewer-close"
+          accessibilityRole="button"
+          accessibilityLabel={t('media.close')}
+          hitSlop={8}
+          onPress={onClose}
+          style={({ pressed }) => [
+            styles.viewerCloseBtn,
+            { top: insets.top + 12, right: insets.right + 12 },
+            pressed && styles.playBtnPressed,
+          ]}
+        >
+          <Text accessible={false} style={styles.viewerCloseGlyph}>
+            ×
+          </Text>
+        </Pressable>
+      </View>
+    </Modal>
+  );
+}
+
 /**
  * Ảnh / tin thoại trong tin nhắn: tự làm mới URL ký trước khi hết hạn 20 giây;
  * ảnh lỗi tải (URL hết hạn) thì xin URL mới đúng một lần trước khi hiện nút thử lại.
@@ -417,6 +480,7 @@ export function ChatAttachment({ attachment }: { attachment: Attachment }) {
   const [signed, setSigned] = useState<Signed | null>(null);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [viewerOpen, setViewerOpen] = useState(false);
   const imgRetried = useRef(false);
   const alive = useRef(true);
   const inflight = useRef<AbortController | null>(null);
@@ -453,6 +517,7 @@ export function ChatAttachment({ attachment }: { attachment: Attachment }) {
     imgRetried.current = false;
     setSigned(null);
     setFailed(false);
+    setViewerOpen(false);
     void load();
   }, [id, media, load]);
 
@@ -492,24 +557,37 @@ export function ChatAttachment({ attachment }: { attachment: Attachment }) {
 
   if (isImage) {
     return (
-      <Image
-        accessibilityLabel={t('media.imageAlt')}
-        source={{ uri: signed.url }}
-        style={{ width: Math.min(220, width), aspectRatio: width / height, borderRadius: 12 }}
-        resizeMode="contain"
-        onLoad={() => {
-          imgRetried.current = false;
-        }}
-        onError={() => {
-          if (imgRetried.current) {
-            setFailed(true);
-            setSigned(null);
-            return;
-          }
-          imgRetried.current = true;
-          void load();
-        }}
-      />
+      <>
+        <Pressable
+          testID="attachment-image-press"
+          accessibilityRole="button"
+          accessibilityLabel={t('media.imageAlt')}
+          onPress={() => setViewerOpen(true)}
+        >
+          <Image
+            accessibilityLabel={t('media.imageAlt')}
+            source={{ uri: signed.url }}
+            style={{ width: Math.min(220, width), aspectRatio: width / height, borderRadius: 12 }}
+            resizeMode="contain"
+            onLoad={() => {
+              imgRetried.current = false;
+            }}
+            onError={() => {
+              if (imgRetried.current) {
+                setFailed(true);
+                setSigned(null);
+                setViewerOpen(false);
+                return;
+              }
+              imgRetried.current = true;
+              void load();
+            }}
+          />
+        </Pressable>
+        {viewerOpen ? (
+          <ImageViewerModal uri={signed.url} onClose={() => setViewerOpen(false)} />
+        ) : null}
+      </>
     );
   }
 
@@ -569,5 +647,40 @@ const styles = StyleSheet.create({
   placeholder: {
     borderRadius: 12,
     backgroundColor: theme.colors.surface2,
+  },
+  viewerOverlay: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(0, 0, 0, 0.92)',
+  },
+  viewerBackdrop: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+  },
+  viewerImage: {
+    width: '100%',
+    height: '100%',
+  },
+  viewerCloseBtn: {
+    position: 'absolute',
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.35)',
+    backgroundColor: 'rgba(0, 0, 0, 0.6)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  viewerCloseGlyph: {
+    color: '#ffffff',
+    fontFamily: theme.fonts.bodyBold,
+    fontSize: 24,
+    lineHeight: 26,
+    includeFontPadding: false,
   },
 });

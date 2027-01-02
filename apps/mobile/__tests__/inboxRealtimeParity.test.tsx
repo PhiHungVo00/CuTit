@@ -16,11 +16,12 @@ const mockEndListeners = new Set<() => Promise<void>>();
 const mockAppListeners = new Set<(state: string) => void>();
 const mockRequest = jest.fn();
 const mockToken = jest.fn(async (owner: Pick<AuthUser, 'kind' | 'userId'>) => owner.userId);
-const mockAccountToken = jest.fn(async (owner: string) => owner);
+const mockAccountToken = jest.fn(async (owner: string, rejected?: string) => rejected ? 'renewed-token' : owner);
 const mockGetSocialMe = jest.fn(async () => ({ chatAvailable: true, ineligible: null }));
 type FakeSocket = ReturnType<typeof makeSocket>;
 const mockSockets: FakeSocket[] = [];
-const mockFactory = jest.fn(() => {
+type SocketOptions = NonNullable<Parameters<typeof import('@vietlearning/api-client/social').createRealtime>[0]>;
+const mockFactory = jest.fn((_options: SocketOptions) => {
   const socket = makeSocket();
   mockSockets.push(socket);
   return socket;
@@ -58,7 +59,7 @@ jest.mock('@vietlearning/api-client', () => ({
 jest.mock('@vietlearning/shared/audio/focus', () => ({ isAudioBusy: () => false }));
 jest.mock('../src/audio/appAudio', () => ({ playSfx: jest.fn() }));
 jest.mock('../src/more/deviceSettings', () => ({ getDeviceSettings: () => ({ sfx: true }) }));
-jest.mock('@vietlearning/api-client/social', () => ({ createRealtime: (...args: unknown[]) => mockFactory(...args as []) }));
+jest.mock('@vietlearning/api-client/social', () => ({ createRealtime: (options: SocketOptions) => mockFactory(options) }));
 jest.mock('../src/friends/SocialRoutes', () => ({ social: { getSocialMe: () => mockGetSocialMe() } }));
 jest.mock('../src/update/realtime', () => ({ appRealtimeDefaults: () => ({}) }));
 jest.mock('../src/auth/session', () => ({
@@ -67,7 +68,7 @@ jest.mock('../src/auth/session', () => ({
     info: async () => mockOwner,
     blockedReason: () => mockBlocked,
     getUserToken: (owner: AuthUser) => mockToken(owner),
-    getAccountToken: (owner: string) => mockAccountToken(owner),
+    getAccountToken: (owner: string, rejected?: string) => mockAccountToken(owner, rejected),
     onUserChange: (fn: () => void) => { mockUserListeners.add(fn); return () => mockUserListeners.delete(fn); },
     onBeforeEnd: (fn: () => Promise<void>) => { mockEndListeners.add(fn); return () => mockEndListeners.delete(fn); },
   },
@@ -178,6 +179,19 @@ test('manual pagination keeps server cursor and deduplicates page IDs; manual re
   page = { conversations: [convo(C3, 2)], nextCursor: null };
   await act(async () => { inbox.load(); });
   expect(inbox.items).toEqual(page.conversations);
+});
+
+test('the inbox socket renews the token it used and cannot refresh after the owner changes', async () => {
+  await act(async () => { tree = create(<App />); });
+  const { getToken, refreshToken } = mockFactory.mock.calls[0][0];
+  expect(await getToken?.()).toBe(A.userId);
+  expect(await refreshToken?.()).toBe('renewed-token');
+  expect(mockAccountToken).toHaveBeenLastCalledWith(A.userId, A.userId);
+
+  await act(async () => { ownerChanged(B); });
+  const before = mockAccountToken.mock.calls.length;
+  expect(await refreshToken?.()).toBeNull();
+  expect(mockAccountToken).toHaveBeenCalledTimes(before);
 });
 
 test('background and hidden route cancel scheduled/inflight reads; return foreground reads real data', async () => {

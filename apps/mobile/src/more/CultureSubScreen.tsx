@@ -24,13 +24,16 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from 'react-native';
 import { knowledgeMessages } from '../i18n/tools';
 import { pathFullMessages } from '../i18n/lesson';
 import { useUiLanguage } from '../i18n';
 import { theme } from '../theme';
+import {
+  AppKeyboardAvoidingScrollView,
+  KeyboardAwareTextInput,
+} from '../ui/AppKeyboardAvoidingView';
 import { CuIcon } from '../ui/CuIcon';
 import { CAST_IMAGES } from './moreData';
 import { MoreBackButton, MoreZoneHeader } from './MoreParts';
@@ -157,7 +160,8 @@ export function CultureSubScreen({ onBack, open }: SubRouteProps) {
     askState.status !== 'loading' && question.trim().length >= 3;
 
   return (
-    <ScrollView
+    <AppKeyboardAvoidingScrollView
+      iosPadding={false}
       ref={scrollRef}
       testID="culture-scroll"
       style={styles.scroll}
@@ -206,7 +210,7 @@ export function CultureSubScreen({ onBack, open }: SubRouteProps) {
           </View>
 
           <View style={styles.mockBody}>
-            <TextInput
+            <KeyboardAwareTextInput
               testID="culture-question"
               accessibilityLabel={t('askLabel')}
               value={question}
@@ -309,7 +313,7 @@ export function CultureSubScreen({ onBack, open }: SubRouteProps) {
           listOffsetY.current = e.nativeEvent.layout.y;
         }}
       >
-        <TextInput
+        <KeyboardAwareTextInput
           testID="culture-search"
           accessibilityLabel={t('searchCards')}
           value={query}
@@ -415,7 +419,7 @@ export function CultureSubScreen({ onBack, open }: SubRouteProps) {
           })}
         </View>
       </View>
-    </ScrollView>
+    </AppKeyboardAvoidingScrollView>
   );
 }
 

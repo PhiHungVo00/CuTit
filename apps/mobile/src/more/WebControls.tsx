@@ -17,6 +17,7 @@ import {
   type ViewStyle,
 } from 'react-native';
 import { theme } from '../theme';
+import { useRevealFocusedInput } from '../ui/AppKeyboardAvoidingView';
 import { CuIcon, type CuIconId } from '../ui/CuIcon';
 import { MoreIcon } from './MoreParts';
 
@@ -420,13 +421,19 @@ export function QuietButton({
 export function WebField({
   invalid,
   tint = false,
+  onFocus,
   style,
   ...props
 }: TextInputProps & { invalid?: boolean; tint?: boolean }) {
+  const revealFocusedInput = useRevealFocusedInput();
   return (
     <TextInput
       {...props}
       placeholderTextColor={theme.colors.inkMuted}
+      onFocus={event => {
+        onFocus?.(event);
+        revealFocusedInput();
+      }}
       style={[
         styles.field,
         tint && styles.fieldTint,

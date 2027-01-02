@@ -1,13 +1,10 @@
-/**
- * Khung cuộc gọi toàn màn hình kiểu iMessage — khớp `apps/mfe-social/src/call/CallStage.tsx`
- * và `packages/ui/src/cu/cu-call.css`.
- */
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   AccessibilityInfo,
   Animated,
   Easing,
   Pressable,
+  StatusBar,
   StyleSheet,
   Text,
   View,
@@ -145,140 +142,168 @@ export function PulseRings({ active }: { active: boolean }) {
   );
 }
 
-/**
- * Khung màn gọi toàn phần theo `cu-call.css`:
- * nút quay lại tròn góc trên trái, tên lớn + pill/trạng thái, avatar tròn lớn có vòng sóng, thanh nút ở đáy.
- */
+export function CallAvatar({ name, id, blue = false, ring = false }: {
+  name: string;
+  id?: string | null;
+  blue?: boolean;
+  ring?: boolean;
+}) {
+  return (
+    <View style={styles.avWrap}>
+      <PulseRings active={ring} />
+      <View style={[styles.av, blue && styles.avBlue, id && styles.avClip]}>
+        {id ? (
+          <FriendAvatar kind="user" id={id} name={name} px={AVATAR_SIZE - 10} />
+        ) : (
+          <Text style={styles.avText}>{avatarLetter(name)}</Text>
+        )}
+      </View>
+    </View>
+  );
+}
+
+/** Khung dùng chung cho gọi thoại, gọi video, chuẩn bị và cuộc gọi đến. */
 export function CallStage({
   title,
   status,
   statusTestID,
   detail,
-  pill = false,
   avatar,
   avatarId,
   blue = false,
   ring = false,
   topInset = 0,
   bottomInset = 0,
+  leftInset = 0,
+  rightInset = 0,
   onBack,
   backLabel,
-  topRight,
+  onFlip,
+  flipLabel,
+  background,
+  preview,
   accessibilityRole,
   accessibilityLabel,
   children,
+  badges,
   bar,
 }: {
   title: string;
   status?: string;
   statusTestID?: string;
   detail?: string | null;
-  pill?: boolean;
   avatar?: string;
   avatarId?: string | null;
   blue?: boolean;
   ring?: boolean;
   topInset?: number;
   bottomInset?: number;
+  leftInset?: number;
+  rightInset?: number;
   onBack?: () => void;
   backLabel?: string;
-  topRight?: ReactNode;
+  onFlip?: () => void;
+  flipLabel?: string;
+  background?: ReactNode;
+  preview?: ReactNode;
   accessibilityRole?: 'alert';
   accessibilityLabel?: string;
   children?: ReactNode;
+  badges?: ReactNode;
   bar?: ReactNode;
 }) {
+  const overVideo = Boolean(background);
   return (
     <View
       testID="call-stage"
       accessibilityRole={accessibilityRole}
       accessibilityLabel={accessibilityLabel}
-      style={[
-        styles.stage,
-        {
-          paddingTop: topInset + 84,
-          paddingBottom: bottomInset + 26,
-        },
-      ]}
+      style={styles.stage}
     >
-      {onBack ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={backLabel}
-          onPress={onBack}
-          style={({ pressed }) => [
-            styles.stageBack,
-            { top: topInset + 14 },
-            pressed && styles.pressed,
-          ]}
-        >
-          <CallIcon name="back" size={24} color={theme.colors.ink} />
-        </Pressable>
-      ) : null}
-      {topRight ? (
-        <View style={[styles.stageRight, { top: topInset + 14 }]}>{topRight}</View>
-      ) : null}
-
-      <View style={styles.header}>
-        <Text accessibilityRole="header" style={styles.title} numberOfLines={2}>
-          {title}
-        </Text>
-        {status ? (
-          pill ? (
-            <View style={styles.chip}>
-              <Text testID={statusTestID} style={styles.chipText}>
-                {status}
-              </Text>
-            </View>
-          ) : (
-            <Text testID={statusTestID} style={styles.statusText}>
+      {background}
+      <StatusBar barStyle={overVideo ? 'light-content' : 'dark-content'} />
+      <View
+        testID="call-header"
+        pointerEvents="box-none"
+        style={[
+          styles.header,
+          overVideo && styles.headerOverVideo,
+          { paddingTop: topInset + 8, paddingLeft: leftInset + 12, paddingRight: rightInset + 12 },
+        ]}
+      >
+        {onBack ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={backLabel}
+            onPress={onBack}
+            style={({ pressed }) => [styles.headerButton, pressed && styles.pressed]}
+          >
+            <CallIcon name="back" size={24} />
+          </Pressable>
+        ) : <View style={styles.headerButtonSpace} />}
+        <View style={styles.identity}>
+          <Text accessibilityRole="header" style={[styles.title, overVideo && styles.textOverVideo]} numberOfLines={2}>
+            {title}
+          </Text>
+          {status ? (
+            <Text testID={statusTestID} style={[styles.statusText, overVideo && styles.textOverVideo]}>
               {status}
             </Text>
-          )
-        ) : null}
-        {detail ? <Text style={styles.detail}>{detail}</Text> : null}
+          ) : null}
+          {detail && detail !== status ? <Text style={[styles.detail, overVideo && styles.textOverVideo]}>{detail}</Text> : null}
+        </View>
+        {onFlip ? (
+          <Pressable
+            testID="call-flip-cam"
+            accessibilityRole="button"
+            accessibilityLabel={flipLabel}
+            onPress={onFlip}
+            style={({ pressed }) => [styles.headerButton, pressed && styles.pressed]}
+          >
+            <CallIcon name="flip" size={24} />
+          </Pressable>
+        ) : <View style={styles.headerButtonSpace} />}
       </View>
 
-      <View style={styles.center}>
-        {children}
+      <View pointerEvents="box-none" style={styles.center}>
         {avatar !== undefined ? (
-          <View style={styles.avWrap}>
-            <PulseRings active={ring} />
-            {avatarId ? (
-              <View style={[styles.av, blue && styles.avBlue, styles.avClip]}>
-                <FriendAvatar kind="user" id={avatarId} name={avatar} px={AVATAR_SIZE - 10} />
-              </View>
-            ) : (
-              <View style={[styles.av, blue && styles.avBlue]}>
-                <Text style={styles.avText}>{avatarLetter(avatar)}</Text>
-              </View>
-            )}
-          </View>
+          <CallAvatar name={avatar} id={avatarId} blue={blue} ring={ring} />
         ) : null}
+        {preview ? (
+          <View pointerEvents="none" style={[styles.previewCorner, { right: rightInset + 12 }]}>{preview}</View>
+        ) : null}
+        {children}
       </View>
 
-      {bar ? <View style={styles.bar}>{bar}</View> : null}
+      <View
+        pointerEvents="box-none"
+        testID="call-footer"
+        style={[styles.footer, { paddingBottom: bottomInset + 16, marginLeft: leftInset + 8, marginRight: rightInset + 8 }]}
+      >
+        {badges ? <View pointerEvents="none" style={styles.badges}>{badges}</View> : null}
+        {bar ? <View testID="call-controls" style={styles.bar}>{bar}</View> : null}
+      </View>
     </View>
   );
 }
 
-/** Nút điều khiển tròn có nhãn bên dưới khớp `.ctl` / `.ctl.big` trong `cu-call.css`. */
+/** Nút tròn, có thể kèm nhãn cho màn chuẩn bị và cuộc gọi đến. */
 export function CallCtl({
   caption,
-  big = false,
   tone = 'neutral',
   selected,
   accessibilityLabel,
+  disabled = false,
   testID,
   onPress,
   icon,
   hang = false,
 }: {
-  caption: string;
-  big?: boolean;
+  caption?: string;
   tone?: 'neutral' | 'on' | 'go' | 'no';
   selected?: boolean;
   accessibilityLabel: string;
+  disabled?: boolean;
   testID?: string;
   onPress: () => void;
   icon: CallIconName;
@@ -286,28 +311,31 @@ export function CallCtl({
 }) {
   const iconColor = tone === 'neutral' ? theme.colors.ink : '#fff';
   return (
-    <View style={styles.ctl}>
+    <View style={caption ? styles.ctl : undefined}>
       <Pressable
         testID={testID}
         accessibilityRole="button"
         accessibilityLabel={accessibilityLabel}
-        accessibilityState={selected === undefined ? undefined : { selected }}
+        accessibilityState={disabled ? { disabled, selected } : selected === undefined ? undefined : { selected }}
+        disabled={disabled}
         onPress={onPress}
         style={({ pressed }) => [
           styles.ctlBtn,
-          big && styles.ctlBtnBig,
           tone === 'neutral' && styles.toneNeutral,
           tone === 'on' && styles.toneOn,
           tone === 'go' && styles.toneGo,
           tone === 'no' && styles.toneNo,
+          disabled && styles.disabled,
           pressed && styles.pressed,
         ]}
       >
-        <CallIcon name={icon} size={big ? 44 : 30} color={iconColor} hang={hang} />
+        <CallIcon name={icon} size={26} color={iconColor} hang={hang} />
       </Pressable>
-      <Text style={[styles.ctlCaption, big && styles.ctlCaptionBig]} accessible={false}>
-        {caption}
-      </Text>
+      {caption !== undefined ? (
+        <Text style={styles.ctlCaption} accessible={false}>
+          {caption}
+        </Text>
+      ) : null}
     </View>
   );
 }
@@ -315,18 +343,16 @@ export function CallCtl({
 const styles = StyleSheet.create({
   stage: {
     flex: 1,
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 18,
-    paddingHorizontal: 18,
-    paddingTop: 84,
-    paddingBottom: 26,
     backgroundColor: theme.colors.canvas,
   },
-  stageBack: {
-    position: 'absolute',
-    top: 14,
-    left: 14,
+  header: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    paddingBottom: 8,
+    gap: 8,
+  },
+  headerOverVideo: { backgroundColor: 'rgba(12, 20, 16, 0.76)' },
+  headerButton: {
     width: 44,
     height: 44,
     borderRadius: 22,
@@ -335,43 +361,21 @@ const styles = StyleSheet.create({
     backgroundColor: theme.colors.surface,
     alignItems: 'center',
     justifyContent: 'center',
-    zIndex: 3,
   },
-  stageRight: {
-    position: 'absolute',
-    top: 14,
-    right: 14,
-    zIndex: 3,
-  },
-  header: {
-    alignItems: 'center',
-    gap: 8,
-    paddingHorizontal: 40,
-  },
+  headerButtonSpace: { width: 44 },
+  identity: { flex: 1, alignItems: 'center', gap: 2 },
   title: {
     fontFamily: theme.fonts.display,
-    fontSize: 34,
-    lineHeight: 38,
+    fontSize: 30,
     color: theme.colors.ink,
     textAlign: 'center',
   },
   statusText: {
     fontFamily: theme.fonts.body,
-    fontSize: 20,
-    lineHeight: 26,
+    fontSize: 15,
     color: theme.colors.inkMuted,
     textAlign: 'center',
-  },
-  chip: {
-    backgroundColor: theme.colors.surface2,
-    borderRadius: theme.radius.pill,
-    paddingHorizontal: 20,
-    paddingVertical: 6,
-  },
-  chipText: {
-    fontFamily: theme.fonts.bodyExtraBold,
-    fontSize: 15,
-    color: theme.colors.accentText,
+    fontVariant: ['tabular-nums'],
   },
   detail: {
     fontFamily: theme.fonts.body,
@@ -379,13 +383,14 @@ const styles = StyleSheet.create({
     color: theme.colors.inkMuted,
     textAlign: 'center',
   },
+  textOverVideo: { color: theme.colors.accentInk },
   center: {
     flex: 1,
-    width: '100%',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 12,
+    gap: 8,
   },
+  previewCorner: { position: 'absolute', top: 8 },
   avWrap: {
     width: RING_SIZE,
     height: RING_SIZE,
@@ -423,31 +428,40 @@ const styles = StyleSheet.create({
     lineHeight: 96,
     color: theme.colors.accentText,
   },
+  footer: { alignItems: 'center', gap: 8 },
+  badges: {
+    alignItems: 'center',
+    gap: 4,
+    maxWidth: '92%',
+  },
   bar: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
+    flexWrap: 'nowrap',
     alignItems: 'flex-start',
     justifyContent: 'center',
-    rowGap: 12,
-    columnGap: 26,
-    width: '100%',
+    gap: 12,
+    maxWidth: '100%',
+    padding: 8,
+    borderRadius: 36,
+    backgroundColor: 'rgba(255, 253, 244, 0.92)',
+    borderWidth: 1,
+    borderColor: theme.colors.line,
   },
   ctl: {
+    flexBasis: 110,
+    flexShrink: 1,
     alignItems: 'center',
-    gap: 8,
-    minWidth: 72,
+    gap: 4,
   },
   ctlBtn: {
-    width: 68,
-    height: 68,
-    borderRadius: 34,
+    width: 56,
+    height: 56,
+    borderRadius: 28,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  ctlBtnBig: {
-    width: 96,
-    height: 96,
-    borderRadius: 48,
+  disabled: {
+    opacity: 0.5,
   },
   toneNeutral: {
     backgroundColor: theme.colors.surface,
@@ -472,8 +486,5 @@ const styles = StyleSheet.create({
     fontSize: 15,
     color: theme.colors.ink,
     textAlign: 'center',
-  },
-  ctlCaptionBig: {
-    fontSize: 19,
   },
 });

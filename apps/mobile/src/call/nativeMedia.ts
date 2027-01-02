@@ -40,15 +40,16 @@ export function toggleCameraTrack(stream: MediaStream | null, on: boolean): bool
   return tracks.length > 0 && on;
 }
 
-export function switchCameraTrack(stream: MediaStream | null): boolean {
-  const track = stream?.getVideoTracks()[0];
-  if (!track || typeof track._switchCamera !== 'function') return false;
-  try {
-    track._switchCamera();
-    return true;
-  } catch {
-    return false;
-  }
+export async function switchCameraTrack(stream: MediaStream): Promise<boolean> {
+  const track = stream.getVideoTracks()[0];
+  if (!track) throw new Error('No camera track');
+  const { deviceId: _deviceId, ...settings } = track.getSettings();
+  // The selected device ID would override facingMode.
+  await track.applyConstraints({
+    ...settings,
+    facingMode: settings.facingMode === 'user' ? 'environment' : 'user',
+  });
+  return track.getSettings().facingMode === 'user';
 }
 
 let registered = false;
