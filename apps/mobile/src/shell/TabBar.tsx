@@ -2,7 +2,8 @@
  * Thanh 5 tab dưới cùng giống `apps/host-shell/src/shell/TabBar.tsx` + `cu-base.css`:
  * Học · Luyện tập · Cu Tít · Bạn bè · Hồ sơ.
  */
-import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { Keyboard, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { shellMessages } from '../i18n/messages';
 import { useUiLanguage } from '../i18n';
 import { useUnreadBadge } from '../push/useUnreadBadge';
@@ -33,10 +34,30 @@ export interface TabBarProps {
   bottomInset?: number;
 }
 
+function useAndroidKeyboardVisible(): boolean {
+  const [visible, setVisible] = useState(false);
+
+  useEffect(() => {
+    if (Platform?.OS !== 'android' || typeof Keyboard?.addListener !== 'function') {
+      return;
+    }
+    const showSub = Keyboard.addListener('keyboardDidShow', () => setVisible(true));
+    const hideSub = Keyboard.addListener('keyboardDidHide', () => setVisible(false));
+    return () => {
+      showSub?.remove?.();
+      hideSub?.remove?.();
+    };
+  }, []);
+
+  return Platform?.OS === 'android' && visible;
+}
+
 export function TabBar({ active, onSelect, bottomInset = 0 }: TabBarProps) {
   const t = shellMessages.useT();
   const lang = useUiLanguage();
   const feedbackUnread = useUnreadBadge('profile', true, active === 'ho-so' ? 'profile' : undefined);
+  const keyboardVisible = useAndroidKeyboardVisible();
+  if (keyboardVisible) return null;
   return (
     <View
       accessibilityRole="tablist"
@@ -53,7 +74,7 @@ export function TabBar({ active, onSelect, bottomInset = 0 }: TabBarProps) {
               ref={tourTarget(`tab:${tab.id}`)}
               testID={tab.testID}
               // Native iOS không ánh xạ role tab sang trait tương tác; giữ selected trên nút.
-              accessibilityRole={Platform.OS === 'ios' ? 'button' : 'tab'}
+              accessibilityRole={Platform?.OS === 'ios' ? 'button' : 'tab'}
               accessibilityLabel={unread ? `${label}, ${lang === 'en' ? 'New message' : 'Có tin mới'}` : label}
               accessibilityState={{ selected: isActive }}
               onPress={() => onSelect(tab.id)}

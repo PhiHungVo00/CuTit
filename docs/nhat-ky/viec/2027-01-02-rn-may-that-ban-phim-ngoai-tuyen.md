@@ -49,3 +49,9 @@
 ## 4. Đã kiểm / Chưa kiểm
 - **Đã kiểm (bằng đọc mã thủ công):** rà lại toàn bộ import, kiểu TypeScript, số lần replace, logic `selfOfflineRef`, trường hợp iOS `iosPadding={false}`, `measureLayout` giữa Modal và nền, và toàn bộ mock/assertion trong các tệp Jest đã sửa/tạo.
 - **Chưa kiểm (do yêu cầu phiên chỉ đọc/sửa tệp, không chạy lệnh):** chưa chạy `jest`, `tsc --noEmit`, `eslint`, build Android/iOS, và chưa kiểm trên máy thật Android edge-to-edge / Wi-Fi thật. Phiên điều phối sẽ tự chạy kiểm tra.
+
+## Bổ sung: thanh tab nổi trên bàn phím
+
+- Thấy trên POCO (Android 17): mở bàn phím thì thanh 5 tab nổi trên bàn phím, mất nhãn.
+- `apps/mobile/src/shell/TabBar.tsx`: Android ẩn thanh tab khi bàn phím mở; iOS giữ nguyên.
+- Test `__tests__/tabBarKeyboard.test.tsx` (3 đạt), tsc, eslint đạt. Chưa thử lại trên máy.
