@@ -126,6 +126,25 @@ pnpm --filter @vietlearning/host-shell e2e
 - **Giao việc bằng phiên con, không bằng subagent chạy ngầm** (người dùng chốt 20/11/2026). Phiên chính mở phiên con từ chính nó (hiện thành các dòng lồng dưới phiên chính, người dùng mở xem và nhắn chỉnh được), chọn model theo bảng trên. Việc nào độc lập thì mở nhiều phiên con chạy đồng thời. Subagent chỉ dùng cho việc rất nhỏ cần kết quả ngay trong lượt.
 - **Làm gì cũng ghi nhật ký** (mỗi việc một tệp `docs/nhat-ky/viec/YYYY-MM-DD-<ten>.md`: làm gì, tệp nào, đã kiểm thế nào / chưa kiểm gì), kể cả việc chỉ đọc, bàn thiết kế, tạo tài nguyên. Không thêm dòng vào tệp nhật ký cũ `docs/NHAT_KY_CHUYEN_DOI_MOBILE.md` (chỉ còn để tra cứu). Mỗi phiên con tự ghi tệp của mình.
 
+### Việc GitHub Actions làm được thì để Actions làm (chủ dự án chốt 02/01/2027)
+
+Repo công khai nên máy Actions tiêu chuẩn không tính phí; lượt model thì có hạn. Không tự làm tay việc đã có workflow:
+
+| Việc | Dùng |
+|---|---|
+| Build, test, ranh giới, dung lượng, e2e | CI của PR (`ci.yml`), không chạy cả bộ trên máy |
+| Phát hành web, trang giới thiệu, quản trị, APK | tự chạy sau CI xanh của `main` (`phat-hanh.yml`) |
+| Kiểm máy chủ thử sau khi cập nhật hoặc phát kho bài | `kiem-may-chu-thu.yml` |
+| Đóng gói Gateway | `dong-goi-gateway.yml` |
+| Chụp màn hình web | `chup-man-hinh.yml` |
+| So màn React Native với web, thử giả lập, iOS | `so-man-hinh-rn.yml`, `thu-emulator.yml`, `mobile-rn-*.yml` |
+| Dựng giọng đọc | `dung-giong.yml` |
+| Theo dõi máy chủ sập, tổng hợp hằng ngày | `canh-sap.yml`, `tong-hop.yml` |
+| CI của PR đỏ vì chập chờn | `chay-lai-job-do.yml` tự chạy lại một lần; đỏ lần hai mới xem log |
+
+- Chờ CI thì **kết thúc lượt** và đợi sự kiện PR, không `sleep`, không hỏi lại liên tục.
+- Khi repo đã bật "Allow auto-merge": mở PR xong và đủ điều kiện gộp thì bật tự gộp (`gh pr merge --auto --merge`, phiên cloud dùng `gh api -X PUT repos/<owner>/<repo>/pulls/<số>/ccr/auto_merge -f merge_method=merge`), không ngồi chờ CI để gộp tay.
+
 ---
 
 ## 🧱 6. Quy trình 10 giai đoạn (người dùng đưa vào 21/11/2026)
