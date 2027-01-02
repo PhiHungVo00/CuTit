@@ -1,6 +1,6 @@
 /**
  * Thành phần dùng chung cho tab Bạn bè — khớp `cu-social.css`, `AvatarCircle`,
- * `EmptyState` và icon `cu-letter-note-prop` trong `packages/ui/src/cu/sprite.ts`.
+ * `EmptyState` và icon `cu-add-friend` trong `packages/ui/src/cu/CuSprite.tsx`.
  */
 import type { ReactNode } from 'react';
 import {
@@ -22,52 +22,6 @@ const CUTIT_MOODS = {
 } as const satisfies Record<string, ImageSourcePropType>;
 
 export type FriendsMood = keyof typeof CUTIT_MOODS;
-
-/** Icon `cu-letter-note-prop` lấy nguyên path từ `packages/ui/src/cu/sprite.ts`. */
-export function LetterNoteIcon({
-  width = 20,
-  height = 20,
-}: {
-  width?: number;
-  height?: number;
-}) {
-  return (
-    <Svg width={width} height={height} viewBox="0 0 100 82">
-      <Path
-        d="M17 25h66v38q0 5-6 5H23q-6 0-6-5z"
-        fill="#f3dfb3"
-        stroke="#68545f"
-        strokeWidth={2.5}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      <Path
-        d="m18 27 32 24 32-24"
-        fill="#fff1d6"
-        stroke="#68545f"
-        strokeWidth={2.5}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      <Path
-        d="M47 44q-5-6-9 0-4 6 12 14 16-8 12-14-4-6-9 0l-3 3z"
-        fill="#e9b2bd"
-        stroke="#68545f"
-        strokeWidth={2}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      <Path
-        d="m67 13 5 4m12-6-1 6m9 7 5 1"
-        fill="none"
-        stroke="#ac9084"
-        strokeWidth={2}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </Svg>
-  );
-}
 
 /** Icon `cu-add-friend` lấy nguyên path từ `packages/ui/src/cu/CuSprite.tsx`. */
 export function AddFriendIcon({ size = 20, color }: { size?: number; color: string }) {
