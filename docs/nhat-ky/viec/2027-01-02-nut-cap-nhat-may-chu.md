@@ -40,3 +40,8 @@
 - Trên máy chủ thử (chỉ đọc, không đổi bản chạy): `loadConfig` của bản đang chạy đạt khi bị cô lập bằng đúng bốn thuộc tính systemd của bước thử cấu hình.
 - Sau rà soát: `/etc/becutit` trên máy đang chạy thuộc `becutit` (700), nên bước thử cấu hình được cô lập; `bootstrap.sh` đổi sang `root:becutit 0750`. Thư mục trên máy đang chạy **chưa đổi**.
 - Chưa kiểm: chạy workflow thật từ GitHub, cài hoặc tự lùi thật qua đường này.
+## Cài lên máy chủ thử (02/01/2027, chủ dự án duyệt trên thẻ "Đồng ý cả hai")
+- Đã chạy `cai-khoa-github.sh` với bản tại commit `aec954c9`: user `becutit-deploy`, `/etc/sudoers.d/91-becutit-deploy`, `cap-nhat-tu-github.sh`, `kiem-goi.py`. Không sửa sshd; `update.sh` trên máy giữ nguyên.
+- Environment `may-chu-thu` (chỉ nhánh `main`), secret `MAY_CHU_THU_SSH_KEY`; khóa riêng trên máy cá nhân đã xóa.
+- Thử bằng khóa đó với đúng tùy chọn SSH của workflow: tiêu đề sai và gói thiếu tệp bị từ chối, lệnh kèm theo bị bỏ qua, chuyển tiếp cổng bị chặn. Bản đang chạy và `gateway.env` không đổi, `healthz` 200.
+- Gỡ: `sudo rm -f /etc/sudoers.d/91-becutit-deploy /opt/becutit/cap-nhat-tu-github.sh /opt/becutit/kiem-goi.py; sudo userdel becutit-deploy; sudo rm -rf /var/lib/becutit-deploy`, rồi xóa secret.
