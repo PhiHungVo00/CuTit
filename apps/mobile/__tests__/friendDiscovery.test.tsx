@@ -202,6 +202,8 @@ describe('Gợi ý kết bạn (app)', () => {
     const message = jest.fn();
     mockSocial.listFriendRequests.mockResolvedValue({ requests: [request('r1', 'Minh'), request('r2', 'Lan')] });
     await show(<FriendDiscovery only="requests" onFriendsChanged={changed} onMessage={message} />);
+    expect(button('Chấp nhận Minh')?.findByType('Text' as never).props.children).toBe('Chấp nhận');
+    expect(button('Xóa Lan')?.findByType('Text' as never).props.children).toBe('Xóa');
     await press('Chấp nhận Minh');
     expect(mockSocial.acceptFriendRequest).toHaveBeenCalledWith('r1', expect.anything());
     expect(changed).toHaveBeenCalledTimes(1);

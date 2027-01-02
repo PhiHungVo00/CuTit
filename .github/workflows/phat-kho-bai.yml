@@ -1,0 +1,188 @@
+# Nút bấm thủ công phát hành kho bài đóng sẵn trong Gateway đang chạy lên máy chủ thử.
+# Chỉ chạy qua workflow_dispatch trên nhánh main, dùng cùng khóa SSH/cloudflared và forced command với cap-nhat-may-chu-thu.yml.
+# Repo công khai: tuyệt đối không in khóa, mật khẩu, IP máy chủ hay nội dung gateway.env.
+name: Phát kho bài đóng sẵn (máy chủ thử)
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'Chế độ: thu (chạy thử, không ghi) hoặc ghi (phát hành thật)'
+        type: choice
+        options: [thu, ghi]
+        default: thu
+        required: true
+      base_version:
+        description: 'Phiên bản gốc (bắt buộc khi mode=ghi, 1-9 chữ số)'
+        type: string
+        default: ''
+        required: false
+      plan_hash:
+        description: 'Mã băm kế hoạch 16 ký tự hex từ lần chạy thu (bắt buộc khi mode=ghi)'
+        type: string
+        default: ''
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  phat-kho-bai:
+    name: Phát kho bài trên máy chủ thử
+    if: github.ref == 'refs/heads/main'
+    environment: may-chu-thu
+    concurrency:
+      group: cap-nhat-may-chu-thu
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Tải riêng tệp known_hosts
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          sparse-checkout: deploy/azure/known_hosts
+          sparse-checkout-cone-mode: false
+
+      - name: Kiểm tra tham số đầu vào
+        env:
+          MODE: ${{ inputs.mode }}
+          BASE_VERSION: ${{ inputs.base_version }}
+          PLAN_HASH: ${{ inputs.plan_hash }}
+        run: |
+          set -euo pipefail
+          case "$MODE" in
+            thu)
+              echo "Chế độ chạy thử (thu): không ghi DB hay kho tệp."
+              ;;
+            ghi)
+              if [[ ! "$BASE_VERSION" =~ ^[1-9][0-9]{0,8}$ ]]; then
+                echo "::error::base_version phải là 1-9 chữ số (không có số 0 ở đầu) khi mode=ghi." >&2
+                exit 1
+              fi
+              if [[ ! "$PLAN_HASH" =~ ^[0-9a-f]{16}$ ]]; then
+                echo "::error::plan_hash phải gồm đúng 16 ký tự hex thường khi mode=ghi." >&2
+                exit 1
+              fi
+              echo "Chế độ ghi thật (ghi): base_version=$BASE_VERSION, plan_hash=$PLAN_HASH."
+              ;;
+            *)
+              echo "::error::mode chỉ nhận thu hoặc ghi." >&2
+              exit 1
+              ;;
+          esac
+
+      - name: Cài cloudflared 2026.12.2 và kiểm SHA-256
+        env:
+          CLOUDFLARED_VERSION: '2026.12.2'
+          CLOUDFLARED_SHA256: '758796d8fdea3c095a6899865e50a7a80b99d12d63a6e0e881ac14dcb1da51c2'
+        run: |
+          set -euo pipefail
+          if [[ ! "$CLOUDFLARED_SHA256" =~ ^[0-9a-f]{64}$ ]]; then
+            echo "::error::Mã SHA-256 của cloudflared phải gồm đúng 64 ký tự hex." >&2
+            exit 1
+          fi
+          BIN="$RUNNER_TEMP/cloudflared"
+          curl -fsSL --retry 3 -o "$BIN" \
+            "https://github.com/cloudflare/cloudflared/releases/download/${CLOUDFLARED_VERSION}/cloudflared-linux-amd64"
+          printf '%s  %s\n' "$CLOUDFLARED_SHA256" "$BIN" | sha256sum -c -
+          chmod 0755 "$BIN"
+          install -d "$RUNNER_TEMP/bin"
+          mv "$BIN" "$RUNNER_TEMP/bin/cloudflared"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/bin/cloudflared" --version
+
+      - name: Gửi lệnh phát kho bài qua SSH
+        env:
+          MAY_CHU_THU_SSH_KEY: ${{ secrets.MAY_CHU_THU_SSH_KEY }}
+          MODE: ${{ inputs.mode }}
+          BASE_VERSION: ${{ inputs.base_version }}
+          PLAN_HASH: ${{ inputs.plan_hash }}
+        run: |
+          set -euo pipefail
+          set +x
+          if [ -z "${MAY_CHU_THU_SSH_KEY:-}" ] || [ -z "${MAY_CHU_THU_SSH_KEY//[[:space:]]/}" ]; then
+            echo "::error::Thiếu secret MAY_CHU_THU_SSH_KEY trong environment may-chu-thu." >&2
+            exit 1
+          fi
+          case "$MODE" in
+            thu)
+              HEADER="kho-bai thu"
+              ;;
+            ghi)
+              if [[ ! "$BASE_VERSION" =~ ^[1-9][0-9]{0,8}$ ]] || [[ ! "$PLAN_HASH" =~ ^[0-9a-f]{16}$ ]]; then
+                echo "::error::base_version hoặc plan_hash không hợp lệ." >&2
+                exit 1
+              fi
+              HEADER="kho-bai ghi ${BASE_VERSION} ${PLAN_HASH}"
+              ;;
+            *)
+              echo "::error::mode không hợp lệ." >&2
+              exit 1
+              ;;
+          esac
+          test -s deploy/azure/known_hosts
+          command -v cloudflared >/dev/null
+
+          KEY_FILE="$RUNNER_TEMP/may-chu-thu.key"
+          OUT_FILE="$RUNNER_TEMP/phat-kho-bai.log"
+          trap 'rm -f "$KEY_FILE"' EXIT
+          (
+            umask 077
+            printf '%s\n' "$MAY_CHU_THU_SSH_KEY" > "$KEY_FILE"
+          )
+          unset MAY_CHU_THU_SSH_KEY
+
+          RC=0
+          printf '%s\n' "$HEADER" | ssh \
+            -i "$KEY_FILE" \
+            -o StrictHostKeyChecking=yes \
+            -o UserKnownHostsFile=deploy/azure/known_hosts \
+            -o GlobalKnownHostsFile=/dev/null \
+            -o HostKeyAlias=becutit-thu \
+            -o IdentitiesOnly=yes \
+            -o BatchMode=yes \
+            -o ProxyCommand="cloudflared access ssh --hostname %h" \
+            -o ServerAliveInterval=15 \
+            becutit-deploy@ssh.becutit.me 2>&1 | tee "$OUT_FILE" || RC=$?
+
+          {
+            echo "### Phát kho bài đóng sẵn (${MODE})"
+            echo ""
+            echo '```text'
+            if [ -f "$OUT_FILE" ]; then cat "$OUT_FILE"; fi
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          exit "$RC"
+
+      - name: Kiểm tra manifest công khai sau khi ghi
+        if: inputs.mode == 'ghi'
+        env:
+          BASE_VERSION: ${{ inputs.base_version }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$BASE_VERSION" =~ ^[1-9][0-9]{0,8}$ ]]; then
+            echo "::error::base_version không hợp lệ." >&2
+            exit 1
+          fi
+          EXPECTED=$((BASE_VERSION + 1))
+          BODY="$(curl -fsSL --retry 3 --max-time 30 -H 'Cache-Control: no-cache' https://api-thu.becutit.me/v1/content/manifest)"
+          SUMMARY_LINE="$(printf '%s' "$BODY" | python3 -I -c '
+import json, sys
+expected = int(sys.argv[1])
+data = json.load(sys.stdin)
+version = data.get("version")
+if not isinstance(version, int) or version != expected:
+    print(f"Manifest công khai trả bản {version!r}, mong đợi {expected}.", file=sys.stderr)
+    sys.exit(1)
+units = data.get("units") or {}
+shared = (data.get("shared") or {}).get("hash", "")
+print(f"OK: https://api-thu.becutit.me/v1/content/manifest đang ở bản {version} ({len(units)} chương, shared {shared[:8]}).")
+' "$EXPECTED")"
+          echo "$SUMMARY_LINE"
+          {
+            echo ""
+            echo "#### Kiểm manifest công khai"
+            echo "$SUMMARY_LINE"
+          } >> "$GITHUB_STEP_SUMMARY"

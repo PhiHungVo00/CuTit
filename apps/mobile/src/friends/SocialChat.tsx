@@ -28,6 +28,7 @@ import { settingsFullMessages } from '../i18n/learner';
 import { liveCallMessages } from '../i18n/messages';
 import { useUiLanguage } from '../i18n';
 import { DetailButton, DetailCard, DetailField, DetailPage, DetailText } from '../more/DetailParts';
+import { QuietButton } from '../more/WebControls';
 import { SocialPushCard } from '../push/PushPromptCard';
 import { theme } from '../theme';
 import { appAlert } from '../ui/appAlert';
@@ -35,6 +36,7 @@ import { AppKeyboardAvoidingView } from '../ui/AppKeyboardAvoidingView';
 import { CuIcon } from '../ui/CuIcon';
 import { FriendAvatar } from './FriendAvatar';
 import { AvatarCircle } from './FriendParts';
+import { GroupSheet } from './GroupSheet';
 import {
   ChatActionIcon,
   formatChatTime,
@@ -66,6 +68,7 @@ import { type DurableOutboxItem, validManagedRef } from './socialOutboxStore';
 const TYPING_MAX_GROUP = 50;
 const NEAR_BOTTOM = 80;
 const CANCEL_VOICE_DRAG = 60;
+const RECORDING_BARS = [10, 18, 26, 15, 29, 22, 12, 24, 30, 19, 14, 27, 21, 13, 25, 28, 16, 23, 18, 11];
 // Bản nháp chỉ ở RAM và thuộc đúng tài khoản + cuộc trò chuyện. Không
 // trộn bản nháp giữa tài khoản, kể cả cùng cid; xóa khi tài khoản bị xóa.
 const chatDrafts = new Map<string, Map<string, string>>();
@@ -272,8 +275,7 @@ export function InboxPage({ onBack, open }: SocialProps) {
       ) : null}
 
       <View style={inboxStyles.footer}>
-        <DetailButton label={t('list.requests')} onPress={() => open('/ban-be/tim')} />
-        <DetailButton label={items ? (lang === 'en' ? 'Refresh' : 'Làm mới') : t('retry')} disabled={busy} onPress={() => load()} />
+        <DetailButton label={items ? t('list.refresh') : t('retry')} disabled={busy} onPress={() => load()} />
       </View>
       <SocialPushCard />
     </DetailPage>
@@ -373,7 +375,6 @@ const inboxStyles = StyleSheet.create({
 export function OpenDirectPage({ onBack, open, replace, friendshipId }: SocialProps & { friendshipId: string }) {
   const t = socialFullMessages.useT();
   const ts = settingsFullMessages.useT();
-  const lang = useUiLanguage();
   const action = useSocialAction();
   const start = () => void action.run(async signal => {
     const conversation = await social.createDm(friendshipId, signal);
@@ -384,7 +385,7 @@ export function OpenDirectPage({ onBack, open, replace, friendshipId }: SocialPr
   useEffect(() => { start(); }, []); // Chỉ mở một lần theo quan hệ đang xem.
   return <DetailPage title={t('list.title')} zone="friends" eyebrow={ts('friendsScreenTitle')} onBack={onBack}>
     {action.notice ? <DetailCard><DetailText title={peer}>{action.notice}</DetailText>{peer ? <DetailText>{t('dm.peerHint')}</DetailText> : null}<DetailButton label={t('retry')} onPress={start} /></DetailCard>
-      : <DetailText>{lang === 'en' ? 'Opening conversation…' : 'Đang mở cuộc trò chuyện…'}</DetailText>}
+      : <DetailText>{t('dm.opening')}</DetailText>}
   </DetailPage>;
 }
 
@@ -543,6 +544,7 @@ function ConversationSession({ cid, onBack, open, owner, ownerError, retryOwner 
   const [revision, setRevision] = useState(0);
   const [info, setInfo] = useState(false);
   const [showSafety, setShowSafety] = useState(false);
+  const [attachOpen, setAttachOpen] = useState(false);
   const [report, setReport] = useState<Target>();
   const [blocked, setBlocked] = useState(false);
   const [newBelow, setNewBelow] = useState(false);
@@ -1134,9 +1136,7 @@ function ConversationSession({ cid, onBack, open, owner, ownerError, retryOwner 
       t('safety.block'),
       targetName
         ? t('safety.blockConfirm', { name: targetName })
-        : lang === 'en'
-          ? 'You will no longer receive messages from this person.'
-          : 'Bạn sẽ không còn nhận được tin nhắn từ người này.',
+        : t('safety.blockConfirmGeneric'),
       [
         { text: t('safety.cancel'), style: 'cancel' },
         {
@@ -1172,6 +1172,7 @@ function ConversationSession({ cid, onBack, open, owner, ownerError, retryOwner 
   const pickImage = async () => {
     const operation = activeScope.current;
     if (!isCurrent(operation)) return;
+    setAttachOpen(false);
     setMediaNotice('');
     try {
       const picked = await pickChatImage();
@@ -1188,6 +1189,7 @@ function ConversationSession({ cid, onBack, open, owner, ownerError, retryOwner 
   const pickVoice = async () => {
     const operation = activeScope.current;
     if (!isCurrent(operation)) return;
+    setAttachOpen(false);
     setMediaNotice('');
     try {
       const picked = await pickChatVoiceFile();
@@ -1223,6 +1225,7 @@ function ConversationSession({ cid, onBack, open, owner, ownerError, retryOwner 
     setMicDenied(false);
     const current = voice.current;
     if (!current) {
+      setAttachOpen(false);
       const capture = { controller: new AbortController(), started: false, sendOnStart: false };
       voice.current = capture;
       setPreparingVoice(true);
@@ -1327,9 +1330,7 @@ function ConversationSession({ cid, onBack, open, owner, ownerError, retryOwner 
 
   const connectionLabel =
     connection === 'reconnecting'
-      ? lang === 'en'
-        ? 'Reconnecting…'
-        : 'Đang kết nối lại…'
+      ? t('chat.reconnectingShort')
       : connection === 'connecting'
         ? t('chat.reconnecting')
         : '';
@@ -1339,6 +1340,10 @@ function ConversationSession({ cid, onBack, open, owner, ownerError, retryOwner 
   const trackTyping = isGroup && (conversation?.memberCount ?? 0) <= TYPING_MAX_GROUP;
   const tooLong = body.length > CHAT_LIMITS.bodyMax;
   const canSend = Boolean(body.trim()) && !tooLong && !mediaBusy;
+  const voiceTime = `${Math.floor(voiceElapsedMs / 60000)}:${String(Math.floor(voiceElapsedMs / 1000) % 60).padStart(2, '0')}`;
+  const isRecordingOrPreparing = recordingVoice || preparingVoice;
+  const attachDisabled = mediaBusy || isRecordingOrPreparing;
+  const activeBarIdx = Math.floor(voiceElapsedMs / 250) % RECORDING_BARS.length;
 
   return (
     <AppKeyboardAvoidingView
@@ -1351,16 +1356,16 @@ function ConversationSession({ cid, onBack, open, owner, ownerError, retryOwner 
           accessibilityRole="button"
           accessibilityLabel={t('back')}
           onPress={onBack}
-          style={({ pressed }) => [chatStyles.headBtn, pressed && chatStyles.pressed]}
+          style={({ pressed }) => [chatStyles.headBackBtn, pressed && chatStyles.pressed]}
         >
-          <CuIcon id="back" size={20} />
+          <CuIcon id="back" size={22} color={theme.colors.accent} />
         </Pressable>
         {isGroup ? (
           <View style={chatStyles.headGroupAvatar} accessible={false}>
-            <CuIcon id="people" size={20} />
+            <CuIcon id="people" size={18} />
           </View>
         ) : conversation?.peer?.id ? (
-          <FriendAvatar kind="user" id={conversation.peer.id} name={title} px={40} />
+          <FriendAvatar kind="user" id={conversation.peer.id} name={title} px={36} />
         ) : (
           <AvatarCircle name={title} />
         )}
@@ -1376,7 +1381,7 @@ function ConversationSession({ cid, onBack, open, owner, ownerError, retryOwner 
               onPress={() => open(`/goi/moi?cid=${cid}&video=0`)}
               style={({ pressed }) => [chatStyles.headBtn, pressed && chatStyles.pressed]}
             >
-              <Text style={chatStyles.headEmoji}>📞</Text>
+              <ChatActionIcon name="phone" size={19} color={theme.colors.accent} />
             </Pressable>
             <Pressable
               testID="chat-call-video"
@@ -1385,7 +1390,7 @@ function ConversationSession({ cid, onBack, open, owner, ownerError, retryOwner 
               onPress={() => open(`/goi/moi?cid=${cid}&video=1`)}
               style={({ pressed }) => [chatStyles.headBtn, pressed && chatStyles.pressed]}
             >
-              <Text style={chatStyles.headEmoji}>🎥</Text>
+              <ChatActionIcon name="video" size={20} color={theme.colors.accent} />
             </Pressable>
           </>
         ) : null}
@@ -1397,7 +1402,7 @@ function ConversationSession({ cid, onBack, open, owner, ownerError, retryOwner 
             onPress={() => setInfo(true)}
             style={({ pressed }) => [chatStyles.headBtn, pressed && chatStyles.pressed]}
           >
-            <ChatActionIcon name="info" size={20} />
+            <ChatActionIcon name="info" size={20} color={theme.colors.accent} />
           </Pressable>
         ) : null}
         {conversation?.kind === 'dm' && conversation.peer ? (
@@ -1409,7 +1414,7 @@ function ConversationSession({ cid, onBack, open, owner, ownerError, retryOwner 
             onPress={() => setShowSafety(value => !value)}
             style={({ pressed }) => [chatStyles.headBtn, pressed && chatStyles.pressed]}
           >
-            <CuIcon id="dots" size={20} />
+            <CuIcon id="dots" size={20} color={theme.colors.accent} />
           </Pressable>
         ) : null}
       </View>
@@ -1433,29 +1438,55 @@ function ConversationSession({ cid, onBack, open, owner, ownerError, retryOwner 
       ) : null}
 
       {showSafety && conversation?.peer ? (
-        <View style={chatStyles.strip}>
-          <View style={chatStyles.safetyCard}>
-            <DetailButton
-              label={t('safety.report')}
+        <GroupSheet
+          testID="chat-safety-sheet"
+          title={t('safety.menu')}
+          subtitle={conversation.peer.displayName}
+          onClose={() => setShowSafety(false)}
+        >
+          <View style={chatStyles.sheetList}>
+            <Pressable
+              testID="chat-safety-report"
+              accessibilityRole="button"
+              accessibilityLabel={t('safety.report')}
               onPress={() => {
                 setShowSafety(false);
                 setReport({ type: 'message', userId: conversation.peer!.id, name: conversation.peer!.displayName });
               }}
-            />
-            <DetailButton
-              label={t('safety.reportProfile')}
+              style={({ pressed }) => [chatStyles.sheetRow, pressed && chatStyles.pressed]}
+            >
+              <View style={chatStyles.sheetTile} accessible={false}>
+                <ChatActionIcon name="flag" size={18} color={theme.colors.accent} />
+              </View>
+              <Text style={chatStyles.sheetRowLabel}>{t('safety.report')}</Text>
+            </Pressable>
+            <Pressable
+              testID="chat-safety-report-profile"
+              accessibilityRole="button"
+              accessibilityLabel={t('safety.reportProfile')}
               onPress={() => {
                 setShowSafety(false);
                 setReport({ type: 'profile', userId: conversation.peer!.id, name: conversation.peer!.displayName });
               }}
-            />
-            <DetailButton
-              label={blocked ? (lang === 'en' ? 'Unblock' : 'Bỏ chặn') : t('safety.block')}
+              style={({ pressed }) => [chatStyles.sheetRow, chatStyles.sheetRowBorder, pressed && chatStyles.pressed]}
+            >
+              <View style={chatStyles.sheetTile} accessible={false}>
+                <ChatActionIcon name="profile" size={18} color={theme.colors.accent} />
+              </View>
+              <Text style={chatStyles.sheetRowLabel}>{t('safety.reportProfile')}</Text>
+            </Pressable>
+            <Pressable
+              testID="chat-safety-block"
+              accessibilityRole="button"
+              accessibilityLabel={blocked ? t('safety.unblock') : t('safety.block')}
+              accessibilityState={{ disabled: safety.busy }}
               disabled={safety.busy}
               onPress={() => {
                 const peer = conversation.peer!;
-                if (!blocked) confirmBlock({ userId: peer.id }, peer.displayName);
-                else {
+                if (!blocked) {
+                  setShowSafety(false);
+                  confirmBlock({ userId: peer.id }, peer.displayName);
+                } else {
                   void safety.run(async operationSignal => {
                     const scope = activeScope.current;
                     if (operationSignal.aborted || !isCurrent(scope)) return;
@@ -1465,13 +1496,39 @@ function ConversationSession({ cid, onBack, open, owner, ownerError, retryOwner 
                     setBlocked(false);
                     setShowSafety(false);
                     setRevision(n => n + 1);
-                    return lang === 'en' ? 'Unblocked.' : 'Đã bỏ chặn.';
+                    return t('safety.unblocked');
                   });
                 }
               }}
-            />
+              style={({ pressed }) => [
+                chatStyles.sheetRow,
+                chatStyles.sheetRowBorder,
+                safety.busy && chatStyles.disabled,
+                pressed && !safety.busy && chatStyles.pressed,
+              ]}
+            >
+              <View
+                style={[chatStyles.sheetTile, !blocked && chatStyles.sheetTileDanger]}
+                accessible={false}
+              >
+                <ChatActionIcon
+                  name="ban"
+                  size={18}
+                  color={blocked ? theme.colors.accent : theme.colors.danger}
+                />
+              </View>
+              <Text style={[chatStyles.sheetRowLabel, !blocked && chatStyles.sheetDangerLabel]}>
+                {blocked ? t('safety.unblock') : t('safety.block')}
+              </Text>
+            </Pressable>
           </View>
-        </View>
+          <QuietButton
+            testID="chat-safety-close"
+            fullWidth
+            label={t('media.close')}
+            onPress={() => setShowSafety(false)}
+          />
+        </GroupSheet>
       ) : null}
 
       {safety.notice ? (
@@ -1570,7 +1627,7 @@ function ConversationSession({ cid, onBack, open, owner, ownerError, retryOwner 
             return (
               <View
                 key={message.id}
-                style={[chatStyles.removedBox, message.mine && chatStyles.ownMessage]}
+                style={[chatStyles.removedBox, message.mine && chatStyles.ownMessage, message.mine && chatStyles.ownRemovedBox]}
               >
                 <Text style={chatStyles.removedText}>
                   {message.mine ? t('chat.recalledMine') : t('chat.recalledTheirs')}
@@ -1606,7 +1663,11 @@ function ConversationSession({ cid, onBack, open, owner, ownerError, retryOwner 
                   <Text style={chatStyles.caption}>{message.sender.displayName}</Text>
                 ) : null}
                 {message.attachment ? (
-                  <ChatAttachment key={message.attachment.id} attachment={message.attachment} />
+                  <ChatAttachment
+                    key={message.attachment.id}
+                    attachment={message.attachment}
+                    mine={Boolean(message.mine)}
+                  />
                 ) : (
                   <View style={[chatStyles.bubble, message.mine && chatStyles.ownBubble]}>
                     <Text style={chatStyles.bubbleText}>
@@ -1696,27 +1757,130 @@ function ConversationSession({ cid, onBack, open, owner, ownerError, retryOwner 
               ) : null}
             </View>
           ) : null}
-          {recordingVoice || preparingVoice ? (
-            <View accessibilityLiveRegion="polite" style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-              <Text testID="chat-recording-timer" style={[chatStyles.composerNote, { flexShrink: 1 }]}>
-                {tSocial('media.recording', {
-                  time: `${Math.floor(voiceElapsedMs / 60000)}:${String(Math.floor(voiceElapsedMs / 1000) % 60).padStart(2, '0')}`,
-                })}
-                {voiceTouch.current ? ' · ' + t(cancellingVoice ? 'media.releaseToCancel' : 'media.releaseToSend') : ''}
-              </Text>
+          {isRecordingOrPreparing ? (
+            <View testID="chat-recorder-card" accessibilityLiveRegion="polite" style={chatStyles.recCard}>
+              <View style={chatStyles.recTop}>
+                <View style={chatStyles.recLabelRow}>
+                  <View style={chatStyles.recDotRing} accessible={false}>
+                    <View style={chatStyles.recDot} />
+                  </View>
+                  <Text style={chatStyles.recLabelText}>
+                    {t(recordingVoice ? 'media.recordingLabel' : 'media.preparingLabel')}
+                  </Text>
+                </View>
+                <Text testID="chat-recording-timer" style={chatStyles.recTimer}>
+                  {voiceTime}
+                </Text>
+              </View>
+              <View style={chatStyles.recWave} accessible={false}>
+                {RECORDING_BARS.map((height, idx) => (
+                  <View
+                    key={idx}
+                    style={[
+                      chatStyles.recWaveBar,
+                      {
+                        height,
+                        opacity: recordingVoice
+                          ? idx <= activeBarIdx
+                            ? 0.92
+                            : 0.35
+                          : 0.25,
+                      },
+                    ]}
+                  />
+                ))}
+              </View>
+              <View style={chatStyles.recActions}>
+                <Pressable
+                  testID="chat-record-cancel"
+                  accessibilityRole="button"
+                  accessibilityLabel={t('media.cancel')}
+                  onPress={cancelVoiceRecord}
+                  style={({ pressed }) => [chatStyles.recCancelBtn, pressed && chatStyles.pressed]}
+                >
+                  <Text style={chatStyles.recCancelText}>{t('media.cancel')}</Text>
+                </Pressable>
+                <Pressable
+                  testID="chat-record-send"
+                  accessibilityRole="button"
+                  accessibilityLabel={t('media.send')}
+                  accessibilityState={{ disabled: !recordingVoice }}
+                  disabled={!recordingVoice}
+                  onPress={toggleVoiceRecord}
+                  style={({ pressed }) => [
+                    chatStyles.recSendBtn,
+                    !recordingVoice && chatStyles.disabled,
+                    pressed && recordingVoice && chatStyles.pressed,
+                  ]}
+                >
+                  <Text style={chatStyles.recSendText}>{t('media.send')}</Text>
+                </Pressable>
+              </View>
+              {voiceTouch.current ? (
+                <Text style={chatStyles.recGesture}>
+                  {t(cancellingVoice ? 'media.releaseToCancel' : 'media.releaseToSend')}
+                </Text>
+              ) : null}
+            </View>
+          ) : null}
+          {attachOpen && !isRecordingOrPreparing ? (
+            <View testID="chat-attach-menu" style={chatStyles.attachMenu}>
               <Pressable
-                testID="chat-record-cancel"
+                testID="chat-send-image"
                 accessibilityRole="button"
-                accessibilityLabel={t('safety.cancel')}
-                onPress={cancelVoiceRecord}
-                style={({ pressed }) => [chatStyles.metaChip, pressed && chatStyles.pressed]}
+                accessibilityLabel={tSocial('media.pickImage')}
+                accessibilityState={{ disabled: attachDisabled }}
+                disabled={attachDisabled}
+                onPress={() => void pickImage()}
+                style={({ pressed }) => [
+                  chatStyles.attachChip,
+                  attachDisabled && chatStyles.disabled,
+                  pressed && !attachDisabled && chatStyles.pressed,
+                ]}
               >
-                <Text style={chatStyles.metaChipText}>{t('safety.cancel')}</Text>
+                <ChatActionIcon name="image" size={18} color={theme.colors.accent} />
+                <Text style={chatStyles.attachChipText}>{t('media.photoShort')}</Text>
+              </Pressable>
+              <Pressable
+                testID="chat-send-file"
+                accessibilityRole="button"
+                accessibilityLabel={tSocial('media.pickFile')}
+                accessibilityState={{ disabled: attachDisabled }}
+                disabled={attachDisabled}
+                onPress={() => void pickVoice()}
+                style={({ pressed }) => [
+                  chatStyles.attachChip,
+                  attachDisabled && chatStyles.disabled,
+                  pressed && !attachDisabled && chatStyles.pressed,
+                ]}
+              >
+                <ChatActionIcon name="clip" size={18} color={theme.colors.accent} />
+                <Text style={chatStyles.attachChipText}>{t('media.fileShort')}</Text>
               </Pressable>
             </View>
           ) : null}
           {mediaBusy ? <Text style={chatStyles.composerNote}>{tSocial('media.uploading')}</Text> : null}
           <View style={chatStyles.composerRow}>
+            <Pressable
+              testID="chat-attach-toggle"
+              accessibilityRole="button"
+              accessibilityLabel={t('media.attach')}
+              accessibilityState={{ expanded: attachOpen && !isRecordingOrPreparing, disabled: attachDisabled }}
+              disabled={attachDisabled}
+              onPress={() => setAttachOpen(openNow => !openNow)}
+              style={({ pressed }) => [
+                chatStyles.composerIconBtn,
+                attachOpen && !isRecordingOrPreparing && chatStyles.composerIconTint,
+                attachDisabled && chatStyles.disabled,
+                pressed && !attachDisabled && chatStyles.pressed,
+              ]}
+            >
+              <ChatActionIcon
+                name="clip"
+                size={20}
+                color={theme.colors.accent}
+              />
+            </Pressable>
             <TextInput
               accessibilityLabel={tSocial('chat.compose')}
               placeholder={tSocial('chat.compose')}
@@ -1729,46 +1893,14 @@ function ConversationSession({ cid, onBack, open, owner, ownerError, retryOwner 
               style={chatStyles.composerInput}
             />
             <Pressable
-              testID="chat-send-image"
-              accessibilityRole="button"
-              accessibilityLabel={tSocial('media.pickImage')}
-              accessibilityState={{ disabled: mediaBusy || recordingVoice || preparingVoice }}
-              disabled={mediaBusy || recordingVoice || preparingVoice}
-              onPress={() => void pickImage()}
-              style={({ pressed }) => [
-                chatStyles.composerIconBtn,
-                (mediaBusy || recordingVoice || preparingVoice) && chatStyles.disabled,
-                pressed && chatStyles.pressed,
-              ]}
-            >
-              <ChatActionIcon name="image" size={20} />
-            </Pressable>
-            <Pressable
-              testID="chat-send-file"
-              accessibilityRole="button"
-              accessibilityLabel={tSocial('media.pickFile')}
-              accessibilityState={{ disabled: mediaBusy || recordingVoice || preparingVoice }}
-              disabled={mediaBusy || recordingVoice || preparingVoice}
-              onPress={() => void pickVoice()}
-              style={({ pressed }) => [
-                chatStyles.composerIconBtn,
-                (mediaBusy || recordingVoice || preparingVoice) && chatStyles.disabled,
-                pressed && chatStyles.pressed,
-              ]}
-            >
-              <ChatActionIcon name="clip" size={20} />
-            </Pressable>
-            <Pressable
               testID="chat-record-voice"
               accessibilityRole="button"
               accessibilityLabel={
-                recordingVoice || preparingVoice
-                  ? tSocial('media.recording', {
-                      time: `${Math.floor(voiceElapsedMs / 60000)}:${String(Math.floor(voiceElapsedMs / 1000) % 60).padStart(2, '0')}`,
-                    })
+                isRecordingOrPreparing
+                  ? tSocial('media.recording', { time: voiceTime })
                   : tSocial('media.hold')
               }
-              accessibilityState={{ selected: recordingVoice || preparingVoice, disabled: mediaBusy }}
+              accessibilityState={{ selected: isRecordingOrPreparing, disabled: mediaBusy }}
               disabled={mediaBusy}
               onTouchStart={startVoiceTouch}
               onTouchMove={moveVoiceTouch}
@@ -1778,7 +1910,7 @@ function ConversationSession({ cid, onBack, open, owner, ownerError, retryOwner 
               onPress={event => { if (!event?.nativeEvent?.changedTouches?.length) toggleVoiceRecord(); }}
               style={({ pressed }) => [
                 chatStyles.composerIconBtn,
-                (recordingVoice || preparingVoice) && chatStyles.composerIconActive,
+                isRecordingOrPreparing && chatStyles.composerIconActive,
                 mediaBusy && chatStyles.disabled,
                 pressed && chatStyles.pressed,
               ]}
@@ -1786,7 +1918,7 @@ function ConversationSession({ cid, onBack, open, owner, ownerError, retryOwner 
               <ChatActionIcon
                 name="mic"
                 size={20}
-                color={recordingVoice || preparingVoice ? theme.colors.accentInk : theme.colors.ink}
+                color={isRecordingOrPreparing ? theme.colors.accentInk : theme.colors.accent}
               />
             </Pressable>
             <Pressable
@@ -1825,50 +1957,45 @@ const chatStyles = StyleSheet.create({
     alignItems: 'center',
     gap: 8,
     paddingHorizontal: 12,
-    paddingVertical: 8,
-    backgroundColor: theme.colors.zoneFriends,
+    paddingVertical: 10,
+    backgroundColor: theme.colors.surface,
     borderBottomWidth: 1,
     borderBottomColor: theme.colors.line,
+  },
+  headBackBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
   },
   headBtn: {
     width: 44,
     height: 44,
     borderRadius: 22,
-    borderWidth: 1,
-    borderColor: theme.colors.line,
-    backgroundColor: theme.colors.surface,
+    backgroundColor: theme.colors.surface2,
     alignItems: 'center',
     justifyContent: 'center',
     flexShrink: 0,
   },
-  headAvatarWrap: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: theme.colors.surface,
-    alignItems: 'center',
-    justifyContent: 'center',
-    flexShrink: 0,
-  },
-  headAvatarImage: { width: 40, height: 40 },
   headGroupAvatar: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: theme.colors.surface,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: theme.colors.zoneFriends,
     alignItems: 'center',
     justifyContent: 'center',
     flexShrink: 0,
   },
-  headEmoji: { fontSize: 14, includeFontPadding: false },
   headTitle: {
     flex: 1,
     minWidth: 0,
     fontFamily: theme.fonts.display,
-    fontSize: 20,
-    lineHeight: 23,
+    fontSize: 22,
+    lineHeight: 26,
     includeFontPadding: false,
-    color: theme.colors.ink,
+    color: theme.colors.heading,
   },
   strip: {
     paddingHorizontal: 12,
@@ -1883,22 +2010,50 @@ const chatStyles = StyleSheet.create({
     fontSize: 14,
     color: theme.colors.ink,
   },
-  safetyCard: {
+  sheetList: {
+    gap: 0,
+  },
+  sheetRow: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-    padding: 10,
-    borderRadius: theme.radius.md,
-    borderWidth: 1,
-    borderColor: theme.colors.line,
-    backgroundColor: theme.colors.surface,
+    alignItems: 'center',
+    gap: 12,
+    minHeight: 58,
+    paddingVertical: 8,
+  },
+  sheetRowBorder: {
+    borderTopWidth: 1,
+    borderTopColor: theme.colors.line,
+  },
+  sheetTile: {
+    width: 36,
+    height: 36,
+    borderRadius: 11,
+    backgroundColor: theme.colors.surface2,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
+  sheetTileDanger: {
+    backgroundColor: theme.colors.dangerSoft,
+  },
+  sheetRowLabel: {
+    flex: 1,
+    fontFamily: theme.fonts.bodyBold,
+    fontSize: 15,
+    lineHeight: 21,
+    color: theme.colors.ink,
+  },
+  sheetDangerLabel: {
+    color: theme.colors.danger,
   },
   scroll: {
     flex: 1,
   },
   scrollContent: {
-    padding: 12,
-    gap: 8,
+    paddingHorizontal: 16,
+    paddingTop: 14,
+    paddingBottom: 12,
+    gap: 12,
     flexGrow: 1,
   },
   reportContent: { paddingTop: 8, gap: 12 },
@@ -1925,7 +2080,7 @@ const chatStyles = StyleSheet.create({
   message: {
     alignSelf: 'flex-start',
     alignItems: 'flex-start',
-    maxWidth: '82%',
+    maxWidth: '86%',
     gap: 3,
   },
   ownMessage: {
@@ -1935,22 +2090,20 @@ const chatStyles = StyleSheet.create({
   caption: {
     color: theme.colors.inkMuted,
     fontFamily: theme.fonts.body,
-    fontSize: 12,
+    fontSize: 11.5,
     paddingHorizontal: 4,
   },
   bubble: {
     backgroundColor: theme.colors.zoneFriends,
-    borderColor: theme.colors.line,
-    borderWidth: 1,
-    paddingHorizontal: 11,
-    paddingVertical: 8,
-    borderRadius: 12,
-    borderBottomLeftRadius: 4,
+    paddingHorizontal: 13,
+    paddingVertical: 9,
+    borderRadius: 16,
+    borderBottomLeftRadius: 5,
   },
   ownBubble: {
-    backgroundColor: theme.colors.surface2,
-    borderBottomLeftRadius: 12,
-    borderBottomRightRadius: 4,
+    backgroundColor: theme.colors.zoneTrail,
+    borderBottomLeftRadius: 16,
+    borderBottomRightRadius: 5,
   },
   bubbleText: {
     color: theme.colors.ink,
@@ -1960,14 +2113,19 @@ const chatStyles = StyleSheet.create({
   },
   removedBox: {
     alignSelf: 'flex-start',
-    maxWidth: '82%',
+    maxWidth: '86%',
     borderWidth: 1,
     borderStyle: 'dashed',
     borderColor: theme.colors.lineStrong,
-    borderRadius: 14,
+    borderRadius: 16,
+    borderBottomLeftRadius: 5,
     paddingHorizontal: 12,
     paddingVertical: 8,
     gap: 4,
+  },
+  ownRemovedBox: {
+    borderBottomLeftRadius: 16,
+    borderBottomRightRadius: 5,
   },
   removedText: {
     fontFamily: theme.fonts.body,
@@ -1979,7 +2137,7 @@ const chatStyles = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     alignItems: 'center',
-    gap: 6,
+    gap: 8,
     paddingHorizontal: 2,
   },
   metaChip: {
@@ -2015,9 +2173,10 @@ const chatStyles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: theme.colors.line,
     backgroundColor: theme.colors.surface,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-    gap: 6,
+    paddingHorizontal: 12,
+    paddingTop: 9,
+    paddingBottom: 10,
+    gap: 8,
   },
   composerError: {
     fontFamily: theme.fonts.bodyBold,
@@ -2031,6 +2190,131 @@ const chatStyles = StyleSheet.create({
     color: theme.colors.inkMuted,
     paddingHorizontal: 4,
   },
+  recCard: {
+    borderRadius: 17,
+    backgroundColor: theme.colors.dangerSoft,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    gap: 6,
+  },
+  recTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  recLabelRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    flexShrink: 1,
+  },
+  recDotRing: {
+    width: 15,
+    height: 15,
+    borderRadius: 8,
+    backgroundColor: 'rgba(184, 58, 40, 0.16)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  recDot: {
+    width: 9,
+    height: 9,
+    borderRadius: 5,
+    backgroundColor: theme.colors.danger,
+  },
+  recLabelText: {
+    fontFamily: theme.fonts.bodyBold,
+    fontSize: 14,
+    color: theme.colors.dangerInk,
+    includeFontPadding: false,
+  },
+  recTimer: {
+    fontFamily: theme.fonts.bodyBold,
+    fontSize: 14,
+    fontVariant: ['tabular-nums'],
+    color: theme.colors.dangerInk,
+    includeFontPadding: false,
+  },
+  recWave: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    height: 32,
+    gap: 2,
+    paddingHorizontal: 2,
+  },
+  recWaveBar: {
+    flex: 1,
+    maxWidth: 4,
+    borderRadius: 8,
+    backgroundColor: theme.colors.danger,
+  },
+  recActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    marginTop: 2,
+  },
+  recCancelBtn: {
+    minHeight: 44,
+    minWidth: 80,
+    borderRadius: 12,
+    paddingHorizontal: 16,
+    backgroundColor: theme.colors.surface,
+    borderWidth: 1,
+    borderColor: theme.colors.danger,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  recCancelText: {
+    fontFamily: theme.fonts.bodyBold,
+    fontSize: 14,
+    color: theme.colors.dangerInk,
+    includeFontPadding: false,
+  },
+  recSendBtn: {
+    minHeight: 44,
+    minWidth: 80,
+    borderRadius: 12,
+    paddingHorizontal: 18,
+    backgroundColor: theme.colors.accent,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  recSendText: {
+    fontFamily: theme.fonts.bodyBold,
+    fontSize: 14,
+    color: theme.colors.accentInk,
+    includeFontPadding: false,
+  },
+  recGesture: {
+    textAlign: 'center',
+    fontFamily: theme.fonts.body,
+    fontSize: 12,
+    color: theme.colors.dangerInk,
+    includeFontPadding: false,
+  },
+  attachMenu: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  attachChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    minHeight: 44,
+    paddingHorizontal: 14,
+    borderRadius: 12,
+    backgroundColor: theme.colors.surface2,
+  },
+  attachChipText: {
+    fontFamily: theme.fonts.bodyBold,
+    fontSize: 13.5,
+    color: theme.colors.ink,
+    includeFontPadding: false,
+  },
   composerRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -2043,10 +2327,10 @@ const chatStyles = StyleSheet.create({
     maxHeight: 112,
     borderWidth: 1,
     borderColor: theme.colors.line,
-    borderRadius: 22,
-    paddingHorizontal: 14,
+    borderRadius: 999,
+    paddingHorizontal: 13,
     paddingVertical: 10,
-    backgroundColor: theme.colors.surface,
+    backgroundColor: theme.colors.canvas,
     color: theme.colors.ink,
     fontFamily: theme.fonts.body,
     fontSize: 15,
@@ -2055,16 +2339,17 @@ const chatStyles = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: 22,
-    borderWidth: 1,
-    borderColor: theme.colors.line,
-    backgroundColor: theme.colors.surface,
+    backgroundColor: theme.colors.surface2,
     alignItems: 'center',
     justifyContent: 'center',
     flexShrink: 0,
   },
-  composerIconActive: {
-    backgroundColor: theme.colors.accent,
+  composerIconTint: {
+    borderWidth: 1,
     borderColor: theme.colors.accent,
+  },
+  composerIconActive: {
+    backgroundColor: theme.colors.danger,
   },
   composerSendBtn: {
     width: 44,

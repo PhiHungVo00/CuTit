@@ -123,14 +123,14 @@ export function FriendRow({
           disabled={busy}
           accessibilityState={{ disabled: busy }}
           onPress={onRemove}
-          style={({ pressed }) => [styles.quietBlock, styles.half, pressed && !busy && styles.pressedSoft]}
+          style={({ pressed }) => [styles.dangerConfirmBtn, styles.half, pressed && !busy && styles.pressedSoft]}
         >
           <BusyLabel
             busy={pending === 'remove'}
             label={t('removeYes')}
             busyLabel={t('working')}
-            color={theme.colors.inkMuted}
-            textStyle={styles.quietBtnText}
+            color={theme.colors.dangerInk}
+            textStyle={styles.dangerBtnText}
           />
         </Pressable>
       </View>
@@ -141,9 +141,9 @@ export function FriendRow({
       disabled={busy}
       accessibilityState={{ disabled: busy }}
       onPress={() => setConfirm(true)}
-      style={({ pressed }) => [styles.quietBlock, pressed && !busy && styles.pressedSoft]}
+      style={({ pressed }) => [styles.dangerOutlineBtn, pressed && !busy && styles.pressedSoft]}
     >
-      <Text style={styles.quietBtnText}>{t('remove')}</Text>
+      <Text style={styles.dangerBtnText}>{t('remove')}</Text>
     </Pressable>
   );
 
@@ -153,7 +153,7 @@ export function FriendRow({
       accessibilityLabel={t('questTitle', { name: friend.displayName })}
     >
       <View style={styles.row}>
-        <FriendAvatar kind="friend" id={friend.id} name={friend.displayName} />
+        <FriendAvatar kind="friend" id={friend.id} name={friend.displayName} px={42} />
         <View style={styles.metaText}>
           <Text style={styles.questHeading}>{friend.displayName}</Text>
           {questActive ? (
@@ -180,7 +180,7 @@ export function FriendRow({
             onPress={() => onMessage?.(friend.id)}
             style={({ pressed }) => [styles.iconBtn, pressed && styles.pressedSoft]}
           >
-            <LetterNoteIcon width={22} height={18} />
+            <LetterNoteIcon width={20} height={18} />
           </Pressable>
         ) : null}
         <Pressable
@@ -191,7 +191,7 @@ export function FriendRow({
           onPress={() => setOpen(value => !value)}
           style={({ pressed }) => [styles.iconBtn, pressed && styles.pressedSoft]}
         >
-          <Text style={styles.dots}>⋯</Text>
+          <CuIcon id="dots" size={18} color={theme.colors.accent} />
         </Pressable>
       </View>
 
@@ -259,29 +259,22 @@ export function FriendRow({
 const styles = StyleSheet.create({
   friend: {
     gap: 10,
-    paddingVertical: 4,
+    paddingVertical: 10,
   },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 7,
+    gap: 8,
+    minHeight: 46,
   },
   iconBtn: {
     width: 44,
     height: 44,
     borderRadius: 22,
-    borderWidth: 1,
-    borderColor: theme.colors.line,
-    backgroundColor: theme.colors.surface,
+    backgroundColor: theme.colors.surface2,
     alignItems: 'center',
     justifyContent: 'center',
     flexShrink: 0,
-  },
-  dots: {
-    fontSize: 20,
-    lineHeight: 24,
-    color: theme.colors.ink,
-    includeFontPadding: false,
   },
   metaText: {
     flex: 1,
@@ -290,8 +283,8 @@ const styles = StyleSheet.create({
   questHeading: {
     fontFamily: theme.fonts.display,
     fontSize: 17,
-    lineHeight: 19.55,
-    color: theme.colors.ink,
+    lineHeight: 20,
+    color: theme.colors.heading,
     includeFontPadding: false,
   },
   rowDesc: {
@@ -302,23 +295,22 @@ const styles = StyleSheet.create({
     includeFontPadding: false,
   },
   qbar: {
-    height: 6,
-    marginTop: 4,
-    borderRadius: 8,
+    height: 5,
+    maxWidth: 165,
+    marginTop: 5,
+    borderRadius: 9,
     backgroundColor: theme.colors.line,
     overflow: 'hidden',
   },
   qbarFill: {
     height: '100%',
-    borderRadius: 8,
+    borderRadius: 9,
     backgroundColor: theme.colors.accent,
   },
   questDetail: {
     gap: 6,
-    borderWidth: 1,
-    borderColor: theme.colors.line,
     borderRadius: 12,
-    backgroundColor: theme.colors.canvas,
+    backgroundColor: theme.colors.sunken,
     paddingHorizontal: 12,
     paddingVertical: 10,
   },
@@ -418,6 +410,37 @@ const styles = StyleSheet.create({
     fontSize: 14,
     lineHeight: 15.4,
     color: theme.colors.ink,
+    includeFontPadding: false,
+  },
+  dangerOutlineBtn: {
+    width: '100%',
+    minHeight: 48,
+    borderRadius: theme.radius.md,
+    borderWidth: 1,
+    borderColor: theme.colors.danger,
+    backgroundColor: theme.colors.surface,
+    paddingHorizontal: 11,
+    paddingVertical: 7,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  dangerConfirmBtn: {
+    width: '100%',
+    minHeight: 48,
+    borderRadius: theme.radius.md,
+    backgroundColor: theme.colors.dangerSoft,
+    borderWidth: 1,
+    borderColor: theme.colors.danger,
+    paddingHorizontal: 11,
+    paddingVertical: 7,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  dangerBtnText: {
+    fontFamily: theme.fonts.display,
+    fontSize: 14,
+    lineHeight: 15.4,
+    color: theme.colors.danger,
     includeFontPadding: false,
   },
   pressedSoft: {

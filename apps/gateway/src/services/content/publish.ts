@@ -33,6 +33,8 @@ type ReleaseOptions = {
   canPublishAppPages?: boolean;
   mediaDir?: string;
   audit?: Omit<AdminAuditEntry, 'targetId'>;
+  /** Bản đồ âm thanh dựng sẵn (nếu truyền thì bỏ qua `buildAudioMap`). */
+  audioMap?: AudioMap;
 };
 export type PublishOutcome =
   | { ok: true; version: number; excluded: Excluded[]; manifest: ContentManifest }
