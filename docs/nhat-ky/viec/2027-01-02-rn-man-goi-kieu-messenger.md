@@ -5,4 +5,5 @@
 - Kèm: sửa chữ "bên dưới" → "bên trên" ở màn Thêm bạn (agy).
 - Tiếng "tút tút" lúc thử là micro giả của Chrome trên PC thử, không phải app.
 - Đã kiểm: `tsc --noEmit` sạch; `jest` 95 bộ, 950 đạt, 5 bỏ qua.
-- Chưa kiểm: máy chủ thật, 4G/TURN, cỡ chữ lớn trên máy.
+- Máy thật (app QA, máy chủ thử trên PC): màn chuẩn bị, gọi thoại, gọi video đúng bố cục; phát hiện và sửa cảnh báo mạng đè lên hàng nút.
+- Chưa kiểm: máy chủ thật, 4G/TURN, cỡ chữ lớn trên máy, màn cuộc gọi đến trên máy.
