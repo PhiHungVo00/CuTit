@@ -424,7 +424,7 @@ export function BlockReport({ client, cid, peer, onClose, onBlocked }: { client:
       : peer.displayName;
 
   return (
-    <ActionSheet label={view === 'menu' ? t('safety.menu') : title} title={title} closeLabel={t('safety.close')} onClose={onClose}>
+    <ActionSheet label={view === 'report' || view === 'profile' ? title : t('safety.menu')} title={title} closeLabel={t('safety.close')} onClose={onClose}>
       {view === 'menu' && (
         <div>
           <button type="button" style={sheetRowStyle(false)} onClick={() => setView('report')}>

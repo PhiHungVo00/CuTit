@@ -52,7 +52,7 @@ test('kết bạn: lời mời đến và người có thể quen', async ({ bro
     const friend = page.getByRole('region', { name: 'Bạn và Mai' });
     await expect(friend).toBeVisible({ timeout: 15_000 });
     const suggestions = page.getByRole('region', { name: 'Những người bạn có thể biết' });
-    const requests = page.getByRole('region', { name: 'Lời mời kết bạn · 1' });
+    const requests = page.getByRole('region', { name: 'Lời mời kết bạn 1' });
     const fromTu = requests.getByRole('listitem').filter({ hasText: 'Tú' });
     await expect(fromTu.getByText('Mai là bạn chung')).toBeVisible();
     await expect(fromTu.locator('img')).toBeVisible();
@@ -127,7 +127,7 @@ test('kết bạn: lời mời đến và người có thể quen', async ({ bro
     await tu.page.setViewportSize({ width: 320, height: 640 });
     await socialRequest('/v1/friends/requests', 'POST', nam.accessToken, { handle: tu.handle });
     await tu.page.goto('/ban-be');
-    const buttons = tu.page.getByRole('region', { name: 'Lời mời kết bạn · 1' }).getByRole('listitem').getByRole('button');
+    const buttons = tu.page.getByRole('region', { name: 'Lời mời kết bạn 1' }).getByRole('listitem').getByRole('button');
     await expect(buttons).toHaveCount(2);
     const [yes, no] = [(await buttons.nth(0).boundingBox())!, (await buttons.nth(1).boundingBox())!];
     expect(Math.abs(yes.y - no.y), 'hai nút vẫn cùng một hàng ở 320 px').toBeLessThan(2);
