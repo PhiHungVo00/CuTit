@@ -1,13 +1,17 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { AdminRequestError, type AdminClient } from '@vietlearning/api-client/admin';
-import { AdminAudioKindSchema, DialectSchema, type AdminAudioCoverage, type AdminAudioQueueItem } from '@vietlearning/contracts/api';
+import { AdminAudioKindSchema, DialectSchema, type AdminAudioCoverage, type AdminAudioQueueItem, type StaffRoleValue } from '@vietlearning/contracts/api';
 import { Button } from '@vietlearning/ui';
 import { useI18n } from '../../i18n';
-import { contentError } from '../api';
+import { CaseDialog } from '../../ops';
+import { contentError, type ContentAudioApi } from '../api';
 import { useContentRequest } from '../useContentRequest';
+import { AudioPanel } from './AudioPanel';
 import './audio-page.css';
 
-type AudioApi = Pick<AdminClient, 'contentAudioCoverage' | 'contentAudioQueue' | 'contentAudioPreview' | 'contentAudioReview'>;
+type Dialect = (typeof DialectSchema.options)[number];
+type AudioApi = Pick<AdminClient, 'contentAudioCoverage' | 'contentAudioQueue' | 'contentAudioPreview' | 'contentAudioReview'> &
+  Partial<Pick<AdminClient, 'contentAudio' | 'contentAudioUpload' | 'contentAudioSynthesize' | 'contentAudioDelete'>>;
 type RequestState = { error?: unknown; retry(): void };
 const dialectLabels = { north: 'audioNorth', central: 'unitsCentral', south: 'unitsSouth' } as const;
 const originLabels = { seed: 'audioOriginSeed', upload: 'audioOriginUpload', record: 'audioOriginRecord', worker: 'audioOriginWorker' } as const;
@@ -20,6 +24,7 @@ const labels = {
     count: 'Số mục có tiếng / số mục cần tiếng', passageHint: 'Độ phủ đoạn đọc tính theo từng dòng.',
     sources: 'Tính cả tiếng trong bản phát hành mới nhất và bản ghi đã duyệt.',
     saved: 'Đã lưu kết quả duyệt.', preview: 'Tải bản nghe', reject: 'Từ chối', rejectReason: 'Lý do từ chối',
+    manageAudio: 'Tạo / tải tiếng', close: 'Đóng',
     kinds: { word: 'Từ', sentence: 'Câu', letter: 'Chữ', rime: 'Vần', syllable: 'Âm tiết',
       storyLine: 'Dòng truyện', passage: 'Đoạn đọc', situation: 'Tình huống', dialogue: 'Nhánh hội thoại' },
   },
@@ -31,10 +36,23 @@ const labels = {
     count: 'Items with audio / items requiring audio', passageHint: 'Reading passage coverage is counted line by line.',
     sources: 'Includes audio from the latest release and approved recordings.',
     saved: 'Review saved.', preview: 'Load recording', reject: 'Reject', rejectReason: 'Reason for rejection',
+    manageAudio: 'Generate / upload', close: 'Close',
     kinds: { word: 'Words', sentence: 'Sentences', letter: 'Letters', rime: 'Rimes', syllable: 'Syllables',
       storyLine: 'Story lines', passage: 'Reading passages', situation: 'Situations', dialogue: 'Dialogue branches' },
   },
 };
+
+function toPanelApi(api: AudioApi): ContentAudioApi | undefined {
+  if (!api.contentAudio || !api.contentAudioUpload || !api.contentAudioSynthesize) return undefined;
+  return {
+    list: api.contentAudio,
+    upload: api.contentAudioUpload,
+    review: api.contentAudioReview,
+    delete: api.contentAudioDelete,
+    synthesize: api.contentAudioSynthesize,
+    preview: api.contentAudioPreview,
+  };
+}
 
 function RequestFeedback({ request }: { request: RequestState }) {
   const { t, lang } = useI18n();
@@ -46,19 +64,37 @@ function RequestFeedback({ request }: { request: RequestState }) {
   </div>;
 }
 
-function Coverage({ api }: { api: AudioApi }) {
+function Coverage({ api, roles }: { api: AudioApi; roles: readonly StaffRoleValue[] }) {
   const request = useContentRequest(() => api.contentAudioCoverage(), [api]);
-  return request.data ? <CoverageTable data={request.data} /> : <RequestFeedback request={request} />;
+  const panelApi = useMemo(() => toPanelApi(api), [api]);
+  return request.data
+    ? <CoverageTable data={request.data} panelApi={panelApi} roles={roles} onRefresh={request.retry} />
+    : <RequestFeedback request={request} />;
 }
 
-function CoverageTable({ data }: { data: AdminAudioCoverage }) {
+function CoverageTable({ data, panelApi, roles, onRefresh }: {
+  data: AdminAudioCoverage;
+  panelApi?: ContentAudioApi;
+  roles: readonly StaffRoleValue[];
+  onRefresh(): void;
+}) {
   const { t, lang } = useI18n();
   const copy = labels[lang];
+  const dialogTitleId = useId();
   const [unitId, setUnitId] = useState('');
+  const [activeMissing, setActiveMissing] = useState<{ text: string; dialect: Dialect; kindLabel: string }>();
+  const changedRef = useRef(false);
   const unit = data.units.find(({ id }) => id === unitId) ?? data.units[0];
   if (!unit) return <p role="status">{copy.noUnits}</p>;
   const kinds = AdminAudioKindSchema.options.filter((kind) => unit.groups.some((group) => group.kind === kind));
   const gaps = unit.groups.filter(({ missing }) => missing.length > 0);
+  const closeDialog = () => {
+    setActiveMissing(undefined);
+    if (changedRef.current) {
+      changedRef.current = false;
+      onRefresh();
+    }
+  };
   return <>
     <label className="audio-overview-unit">{copy.unit}<select value={unit.id} onChange={(event) => setUnitId(event.target.value)}>
       {data.units.map(({ id, title, titleEn }) => <option key={id} value={id}>{lang === 'en' ? titleEn : title}</option>)}
@@ -83,8 +119,27 @@ function CoverageTable({ data }: { data: AdminAudioCoverage }) {
     {gaps.length === 0 ? <p>{copy.complete}</p> : gaps.map(({ dialect, kind, missing }) =>
       <details key={`${unit.id}:${dialect}:${kind}`}>
         <summary>{copy.kinds[kind]} · {t(dialectLabels[dialect])} ({missing.length})</summary>
-        <ul>{missing.map((text) => <li key={text} lang="vi">{text}</li>)}</ul>
+        <ul className="audio-missing-list">{missing.map((text) => <li key={text} className="audio-missing-row">
+          <span lang="vi">{text}</span>
+          {panelApi && <Button type="button" variant="secondary"
+            aria-label={`${copy.manageAudio}: ${text}`}
+            onClick={() => {
+              changedRef.current = false;
+              setActiveMissing({ text, dialect, kindLabel: copy.kinds[kind] });
+            }}>{copy.manageAudio}</Button>}
+        </li>)}</ul>
       </details>)}
+    <CaseDialog open={Boolean(activeMissing && panelApi)} onClose={closeDialog} labelledBy={dialogTitleId} className="release-confirm">
+      {activeMissing && panelApi && <>
+        <h2 id={dialogTitleId}>{activeMissing.kindLabel} · {t(dialectLabels[activeMissing.dialect])}</h2>
+        <p className="body-text" lang="vi">{activeMissing.text}</p>
+        <AudioPanel api={panelApi} roles={roles} text={activeMissing.text} initialDialect={activeMissing.dialect}
+          onChanged={() => { changedRef.current = true; }} />
+        <div className="row gap content-actions">
+          <Button type="button" variant="secondary" onClick={closeDialog}>{copy.close}</Button>
+        </div>
+      </>}
+    </CaseDialog>
   </>;
 }
 
@@ -108,46 +163,81 @@ function Recording({ api, audioKey }: { api: AudioApi; audioKey: string }) {
 function ReviewQueue({ api, mayReview }: { api: AudioApi; mayReview: boolean }) {
   const { t, lang } = useI18n();
   const copy = labels[lang];
+  const deleteTitleId = useId();
   const [pages, setPages] = useState([0]);
   const offset = pages[pages.length - 1];
   const request = useContentRequest(() => api.contentAudioQueue(offset), [api, offset]);
   const [selected, setSelected] = useState<string>();
   const [rejecting, setRejecting] = useState<string>();
+  const [deleting, setDeleting] = useState<AdminAudioQueueItem>();
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
-  const [saved, setSaved] = useState(false);
-  const [error, setError] = useState<unknown>();
+  const [savedMessage, setSavedMessage] = useState<string>();
+  const [error, setError] = useState<{ value: unknown; context?: 'delete' }>();
 
   function goTo(next: number | null) {
     setSelected(undefined);
     setRejecting(undefined);
+    setDeleting(undefined);
     setError(undefined);
-    setSaved(false);
+    setSavedMessage(undefined);
     setPages((current) => next === null ? current.slice(0, -1) : [...current, next]);
   }
 
   async function review(entry: AdminAudioQueueItem, decision: 'approve' | 'reject') {
     setBusy(true);
     setError(undefined);
-    setSaved(false);
+    setSavedMessage(undefined);
     try {
       await api.contentAudioReview(entry.id, decision, decision === 'reject' ? { reason: reason.trim() } : undefined);
-      setSaved(true);
+      setSavedMessage(copy.saved);
       setSelected(undefined);
       setRejecting(undefined);
       if (offset && request.data?.items.length === 1) setPages((current) => current.slice(0, -1));
       request.retry();
     } catch (caught) {
-      setError(caught);
+      setError({ value: caught });
     } finally {
       setBusy(false);
     }
   }
 
+  async function remove() {
+    if (!deleting || !api.contentAudioDelete || busy) return;
+    const target = deleting;
+    setDeleting(undefined);
+    setBusy(true);
+    setError(undefined);
+    setSavedMessage(undefined);
+    try {
+      await api.contentAudioDelete(target.id);
+      setSavedMessage(t('audioDeletedDone'));
+      setSelected(undefined);
+      setRejecting(undefined);
+      if (offset && request.data?.items.length === 1) setPages((current) => current.slice(0, -1));
+      request.retry();
+    } catch (caught) {
+      setError({ value: caught, context: 'delete' });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const queueErrorText = (err: { value: unknown; context?: 'delete' }) => {
+    if (err.context === 'delete' && err.value instanceof AdminRequestError) {
+      if (err.value.code === 'in_use') return t('audioDeleteInUse');
+      if (err.value.code === 'bad_state') return t('audioDeleteBadState');
+    }
+    return contentError(t, err.value);
+  };
+
+  const canDeleteItem = (entry: AdminAudioQueueItem) =>
+    Boolean(mayReview && api.contentAudioDelete && (entry.canDelete ?? true));
+
   const page = request.data;
   return <>
-    {saved && <p className="ok" role="status">{copy.saved}</p>}
-    {error !== undefined && <p className="error" role="alert">{contentError(t, error)}{' '}
+    {savedMessage && <p className="ok" role="status">{savedMessage}</p>}
+    {error !== undefined && <p className="error" role="alert">{queueErrorText(error)}{' '}
       <Button type="button" variant="secondary" onClick={() => { setError(undefined); request.retry(); }}>{t('retry')}</Button>
     </p>}
     {!page ? <RequestFeedback request={request} /> : <>
@@ -163,10 +253,14 @@ function ReviewQueue({ api, mayReview }: { api: AudioApi; mayReview: boolean }) 
           {selected === entry.id ? <Recording api={api} audioKey={entry.key} /> :
             <Button type="button" variant="secondary" onClick={() => setSelected(entry.id)}>{copy.preview}</Button>}
           {mayReview && !entry.canReview && <p className="small muted">{t('contentSelfReview')}</p>}
-          {mayReview && entry.canReview && <div className="row gap audio-overview-actions">
-            <Button type="button" disabled={busy} onClick={() => void review(entry, 'approve')}>{t('contentApprove')}</Button>
-            <Button type="button" variant="secondary" disabled={busy} aria-expanded={rejecting === entry.id}
-              onClick={() => { setRejecting(rejecting === entry.id ? undefined : entry.id); setReason(''); }}>{copy.reject}</Button>
+          {((mayReview && entry.canReview) || canDeleteItem(entry)) && <div className="row gap audio-overview-actions">
+            {mayReview && entry.canReview && <>
+              <Button type="button" disabled={busy} onClick={() => void review(entry, 'approve')}>{t('contentApprove')}</Button>
+              <Button type="button" variant="secondary" disabled={busy} aria-expanded={rejecting === entry.id}
+                onClick={() => { setRejecting(rejecting === entry.id ? undefined : entry.id); setReason(''); }}>{copy.reject}</Button>
+            </>}
+            {canDeleteItem(entry) && <Button type="button" variant="secondary" disabled={busy}
+              onClick={() => { setError(undefined); setSavedMessage(undefined); setDeleting(entry); }}>{t('audioDelete')}</Button>}
           </div>}
           {mayReview && entry.canReview && rejecting === entry.id && <form className="content-group"
             onSubmit={(event) => { event.preventDefault(); if (!busy && reason.trim()) void review(entry, 'reject'); }}>
@@ -181,20 +275,35 @@ function ReviewQueue({ api, mayReview }: { api: AudioApi; mayReview: boolean }) 
         {page.nextOffset !== null && <Button type="button" variant="secondary" disabled={busy} onClick={() => goTo(page.nextOffset)}>{copy.next}</Button>}
       </div>
     </>}
+    <CaseDialog open={Boolean(deleting)} onClose={() => !busy && setDeleting(undefined)} labelledBy={deleteTitleId} className="release-confirm">
+      <h2 id={deleteTitleId}>{t('audioDeleteTitle')}</h2>
+      <p>{t('audioDeleteHint')}</p>
+      {deleting && <p className="small muted"><strong lang="vi">{deleting.text}</strong> · {t(dialectLabels[deleting.dialect])}</p>}
+      <div className="row gap content-actions">
+        <Button type="button" variant="secondary" disabled={busy} onClick={() => setDeleting(undefined)}>{t('releaseCancel')}</Button>
+        <Button type="button" variant="danger" disabled={busy} onClick={() => void remove()}>{t('audioDeleteConfirm')}</Button>
+      </div>
+    </CaseDialog>
   </>;
 }
 
-export function AudioPage({ api, mayReview, mode }: { api: AudioApi; mayReview: boolean; mode?: 'coverage' | 'queue' }) {
+export function AudioPage({ api, mayReview, roles, mode }: {
+  api: AudioApi;
+  mayReview: boolean;
+  roles?: readonly StaffRoleValue[];
+  mode?: 'coverage' | 'queue';
+}) {
   const { lang } = useI18n();
   const [view, setView] = useState<'coverage' | 'queue'>(mode ?? 'coverage');
   const active = mode ?? view;
   const copy = labels[lang];
+  const effectiveRoles: readonly StaffRoleValue[] = roles ?? (mayReview ? ['reviewer'] : ['editor']);
   return <section className="card audio-overview" aria-labelledby="audio-overview-heading">
     {!mode && <div className="row gap audio-overview-actions">
       <Button type="button" variant="secondary" aria-pressed={active === 'coverage'} onClick={() => setView('coverage')}>{copy.coverage}</Button>
       <Button type="button" variant="secondary" aria-pressed={active === 'queue'} onClick={() => setView('queue')}>{copy.queue}</Button>
     </div>}
     <h2 id="audio-overview-heading" className={mode ? 'sr-only' : undefined}>{copy[active]}</h2>
-    {active === 'coverage' ? <Coverage api={api} /> : <ReviewQueue api={api} mayReview={mayReview} />}
+    {active === 'coverage' ? <Coverage api={api} roles={effectiveRoles} /> : <ReviewQueue api={api} mayReview={mayReview} />}
   </section>;
 }

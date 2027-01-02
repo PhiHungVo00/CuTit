@@ -1,8 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
+import { eq } from 'drizzle-orm';
 import { BUNDLED, setContentSource } from '@vietlearning/content';
 import { schema } from '../dist/db/client.js';
 import { seedFromBundled } from '../dist/services/content/seed.js';
@@ -136,6 +137,92 @@ test('thu/tải, quyền duyệt và phát hành âm thanh theo văn bản; quay
     for (const action of ['content.audio_upload', 'content.audio_approve', 'content.audio_reject']) {
       assert.ok(audits.some((row) => row.action === action), action);
     }
+  } finally {
+    await ctx.close();
+    await rm(dir, { recursive: true, force: true });
+    setContentSource(BUNDLED);
+  }
+});
+
+test('DELETE bản tiếng chưa duyệt và ngoài audio_map; chặn approved/superseded/audio_map; che liên hệ trong reject', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'content-audio-del-'));
+  const ctx = await makeAdminApp({ BLOB_DIR: dir });
+  try {
+    const db = await ctx.db();
+    await seedFromBundled(db, { now: new Date() });
+    async function staff(name, role) {
+      await registerUser(ctx, name);
+      await grant(ctx, name, role);
+      return bearer((await enrollFully(ctx, name)).accessToken);
+    }
+    const editor = await staff('soan.del', 'editor');
+    const reviewer = await staff('duyet.del', 'reviewer');
+    const owner = await staff('chu.del', 'owner');
+    const support = await staff('hotro.del', 'support');
+    const call = (headers, method, path, payload) =>
+      ctx.app.inject({ method, url: '/admin/v1/content' + path, headers, payload });
+    const upload = (headers, text, data, origin = 'upload') => {
+      const boundary = 'cutit-audio-del';
+      const field = (key, value) => '--' + boundary + '\r\nContent-Disposition: form-data; name="' + key + '"\r\n\r\n' + value + '\r\n';
+      const payload = Buffer.concat([
+        Buffer.from(field('text', text) + field('dialect', 'north') + field('origin', origin)
+          + '--' + boundary + '\r\nContent-Disposition: form-data; name="file"; filename="test.wav"\r\nContent-Type: audio/wav\r\n\r\n'),
+        data, Buffer.from('\r\n--' + boundary + '--\r\n'),
+      ]);
+      return call({ ...headers, 'content-type': 'multipart/form-data; boundary=' + boundary }, 'POST', '/audio', payload);
+    };
+    const blobExists = async (key) => stat(join(dir, 'content', 'audio', `${key}.wav`)).then(() => true, () => false);
+
+    // 1. Tải bản chờ duyệt duy nhất, kiểm quyền và xóa thành công kèm dọn blob + audit.
+    const unique = (await upload(editor, 'con mèo', wav(1, 11))).json();
+    assert.equal(await blobExists(unique.key), true);
+    const listForEditor = (await call(editor, 'GET', '/audio?text=' + encodeURIComponent('con mèo') + '&dialect=north')).json().items;
+    assert.equal(listForEditor[0].canDelete, false);
+    const listForReviewer = (await call(reviewer, 'GET', '/audio?text=' + encodeURIComponent('con mèo') + '&dialect=north')).json().items;
+    assert.equal(listForReviewer[0].canDelete, true);
+
+    assert.equal((await call(support, 'DELETE', `/audio/${unique.id}`)).statusCode, 403);
+    assert.equal((await call(editor, 'DELETE', `/audio/${unique.id}`)).statusCode, 403);
+    const deleted = await call(reviewer, 'DELETE', `/audio/${unique.id}`);
+    assert.equal(deleted.statusCode, 200, deleted.body);
+    assert.deepEqual(deleted.json(), { removed: true });
+    assert.equal(await blobExists(unique.key), false);
+    const delAudits = await db.select().from(schema.adminAuditLog).where(eq(schema.adminAuditLog.action, 'content.audio_delete'));
+    assert.equal(delAudits.length, 1);
+    assert.equal(delAudits[0].targetId, unique.id);
+
+    // 2. Hai bản cùng sha256: xóa một bản thì vẫn giữ blob.
+    const dup1 = (await upload(editor, 'con chó', wav(1, 22))).json();
+    const dup2 = (await upload(editor, 'con chó', wav(1, 22))).json();
+    assert.equal(dup1.key, dup2.key);
+    assert.equal((await call(reviewer, 'DELETE', `/audio/${dup1.id}`)).statusCode, 200);
+    assert.equal(await blobExists(dup2.key), true);
+
+    // 3. Từ chối có email/SĐT => maskContacts che trước khi ghi audit; bản rejected vẫn xóa được.
+    const rejRes = await call(reviewer, 'POST', `/audio/${dup2.id}/reject`, { reason: 'Liên hệ a@b.com hoặc 0901234567' });
+    assert.equal(rejRes.statusCode, 200, rejRes.body);
+    assert.equal(rejRes.json().rejectReason, 'Liên hệ [email] hoặc [số điện thoại]');
+    const [rejAudit] = (await db.select().from(schema.adminAuditLog).where(eq(schema.adminAuditLog.action, 'content.audio_reject')))
+      .filter((r) => r.targetId === dup2.id);
+    assert.equal(rejAudit.meta.reason, 'Liên hệ [email] hoặc [số điện thoại]');
+    assert.equal((await call(reviewer, 'DELETE', `/audio/${dup2.id}`)).statusCode, 200);
+    assert.equal(await blobExists(dup2.key), false);
+
+    // 4. Bản approved và bản in_review có sha256 nằm trong audio_map đều bị chặn xóa.
+    const pub = (await upload(editor, 'con gà', wav(1, 33))).json();
+    assert.equal((await call(owner, 'POST', `/audio/${pub.id}/approve`)).statusCode, 200);
+    assert.equal((await call(owner, 'DELETE', `/audio/${pub.id}`)).statusCode, 409);
+    await db.insert(schema.contentReleases).values({
+      version: 1, publishedAt: new Date(), manifest: {}, snapshot: BUNDLED,
+      audioMap: { 'u1-north': { 'con gà': pub.key } },
+    });
+    const dupInMap = (await upload(editor, 'con gà', wav(1, 33))).json();
+    const listMap = (await call(reviewer, 'GET', '/audio?text=' + encodeURIComponent('con gà') + '&dialect=north')).json().items;
+    assert.equal(listMap.find((r) => r.id === dupInMap.id).canDelete, false);
+    const blockedInMap = await call(owner, 'DELETE', `/audio/${dupInMap.id}`);
+    assert.equal(blockedInMap.statusCode, 409);
+    assert.equal(blockedInMap.json().error, 'in_use');
+    assert.equal(await blobExists(pub.key), true);
   } finally {
     await ctx.close();
     await rm(dir, { recursive: true, force: true });

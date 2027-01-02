@@ -44,12 +44,14 @@ import {
   ContentDeprecateResponseSchema,
   type ContentDeprecateResponse,
   ContentItemsResponseSchema,
+  ContentAudioDeleteResultSchema,
   ContentAudioEntrySchema,
   ContentAudioListSchema,
   AdminAudioCoverageSchema,
   AdminAudioQueueSchema,
   type AdminAudioCoverage,
   type AdminAudioQueue,
+  type ContentAudioDeleteResult,
   type ContentAudioEntry,
   type ContentAudioQuery,
   type ContentAudioSynthesize,
@@ -154,8 +156,10 @@ export interface AdminLearnerContentClient {
   update(id: string, body: z.infer<typeof ContentUpdateRequestSchema>): Promise<AuthoringDetail>;
   transition(id: string, action: 'submit' | 'approve' | 'reject', body: { baseHash: string; reason?: string }): Promise<AuthoringDetail>;
   deletionStatus(id: string): Promise<z.infer<typeof ContentDeletionStatusSchema>>;
+  deleteItem(id: string, baseHash: string): Promise<z.infer<typeof ContentDeleteResultSchema>>;
   deleteLesson(unitId: string, lessonId: string, baseHash: string): Promise<z.infer<typeof ContentDeleteResultSchema>>;
   deprecate(id: string, baseHash: string): Promise<z.infer<typeof AuthoringContentDeprecateResponseSchema>>;
+  restore(id: string, baseHash: string): Promise<AuthoringDetail>;
 }
 
 export interface AdminClient {
@@ -225,6 +229,7 @@ export interface AdminClient {
   contentAudioQueue(offset?: number): Promise<AdminAudioQueue>;
   contentAudioUpload(input: ContentAudioUpload, wav: Blob): Promise<ContentAudioEntry>;
   contentAudioReview(id: string, decision: 'approve' | 'reject', body?: { reason: string }): Promise<ContentAudioEntry>;
+  contentAudioDelete(id: string): Promise<ContentAudioDeleteResult>;
   /** Tạo âm thanh bằng TTS của Gateway, ra bản `in_review` (503 `tts_unavailable` khi chưa bật TTS). */
   contentAudioSynthesize(body: ContentAudioSynthesize): Promise<ContentAudioEntry>;
   privateEvents(): Promise<z.infer<typeof AdminEventsSchema>>;
@@ -472,9 +477,12 @@ export function createAdminClient(baseUrl: string, opts: AdminClientOptions = {}
       update: (id, body) => authed(`/admin/v1/content/items/${encodeURIComponent(id)}`, 'PUT', body, AuthoringContentItemDetailSchema),
       transition: (id, action, body) => authed(`/admin/v1/content/items/${encodeURIComponent(id)}/${action}`, 'POST', body, AuthoringContentItemDetailSchema),
       deletionStatus: (id) => authed(`/admin/v1/content/items/${encodeURIComponent(id)}/deletion`, 'GET', undefined, ContentDeletionStatusSchema),
+      deleteItem: (id, baseHash) =>
+        authed(`/admin/v1/content/items/${encodeURIComponent(id)}`, 'DELETE', { baseHash }, ContentDeleteResultSchema),
       deleteLesson: (unitId, lessonId, baseHash) =>
         authed(`/admin/v1/content/items/${encodeURIComponent(unitId)}/lessons/${encodeURIComponent(lessonId)}`, 'DELETE', { baseHash }, ContentDeleteResultSchema),
       deprecate: (id, baseHash) => authed(`/admin/v1/content/items/${encodeURIComponent(id)}/deprecate`, 'POST', { baseHash }, AuthoringContentDeprecateResponseSchema),
+      restore: (id, baseHash) => authed(`/admin/v1/content/items/${encodeURIComponent(id)}/restore`, 'POST', { baseHash }, AuthoringContentItemDetailSchema),
     },
     contentAudio: (query) => authed(`/admin/v1/content/audio${qs(query)}`, 'GET', undefined, ContentAudioListSchema),
     contentAudioCoverage: () => authed('/admin/v1/content/audio-coverage', 'GET', undefined, AdminAudioCoverageSchema),
@@ -489,6 +497,8 @@ export function createAdminClient(baseUrl: string, opts: AdminClientOptions = {}
     },
     contentAudioReview: (id, decision, body) =>
       authed(`/admin/v1/content/audio/${encodeURIComponent(id)}/${decision}`, 'POST', body, ContentAudioEntrySchema),
+    contentAudioDelete: (id) =>
+      authed(`/admin/v1/content/audio/${encodeURIComponent(id)}`, 'DELETE', undefined, ContentAudioDeleteResultSchema),
     contentAudioSynthesize: (body) =>
       authed('/admin/v1/content/audio/synthesize', 'POST', body, ContentAudioEntrySchema, Math.max(timeoutMs, SYNTHESIZE_TIMEOUT_MS)),
     privateEvents: () => authed('/admin/v1/private-events', 'GET', undefined, AdminEventsSchema),

@@ -284,10 +284,16 @@ export function assertLessonsRetained(kind: ContentKind, next: unknown, ...previ
 /** Mục đã từng nằm trong một bản phát hành nào chưa (mục gốc nội dung người học luôn coi như đã phát hành). */
 export async function everPublished(tx: Tx | Db, kind: ContentKind, id: string): Promise<boolean> {
   if (BUNDLED_LEARNER_IDS[kind]?.has(id) || bundledEntries.has(`${kind}:${id}`)) return true;
+  if (kind === 'course') return true;
+  if (kind === 'unit') {
+    // Chỉ tính chương thực sự đã phát hành trong manifest.units (bỏ qua chương inactive nằm trong snapshot).
+    const rows = await tx.select({ v: contentReleases.version }).from(contentReleases)
+      .where(sql`jsonb_typeof(${contentReleases.manifest} -> 'units') = 'object' and jsonb_exists(${contentReleases.manifest} -> 'units', ${id})`)
+      .limit(1);
+    return rows.length > 0;
+  }
   const probe = JSON.stringify([{ id }]);
-  const target =
-    kind === 'unit' ? sql`${contentReleases.snapshot} -> 'course' -> 'units'` : kind === 'course' ? null : sql`${contentReleases.snapshot} -> ${BUNDLE_FIELDS[kind]}::text`;
-  if (!target) return true;
+  const target = sql`${contentReleases.snapshot} -> ${BUNDLE_FIELDS[kind]}::text`;
   const rows = await tx.select({ v: contentReleases.version }).from(contentReleases).where(sql`${target} @> ${probe}::jsonb`).limit(1);
   return rows.length > 0;
 }
@@ -296,43 +302,17 @@ async function releasedLessons(db: Db | Tx, lessonIds: string[]): Promise<Set<st
   const published = new Set(lessonIds.filter((id) => bundledLessons.has(id)));
   const candidates = lessonIds.filter((id) => !published.has(id));
   if (!candidates.length) return published;
+  // Chỉ quét manifest.units để bài inactive (chỉ nằm trong snapshot) không bị tính nhầm là đã phát hành.
   const rows = await db.select({ id: sql<string>`distinct lesson.id` }).from(contentReleases)
-    .innerJoin(sql`lateral jsonb_each(${contentReleases.manifest} -> 'units') as unit`, sql`true`)
-    .innerJoin(sql`lateral jsonb_object_keys(unit.value -> 'lessons') as lesson(id)`, sql`true`)
+    .innerJoin(sql`lateral jsonb_each(case when jsonb_typeof(${contentReleases.manifest} -> 'units') = 'object' then ${contentReleases.manifest} -> 'units' else '{}'::jsonb end) as unit`, sql`true`)
+    .innerJoin(sql`lateral jsonb_object_keys(case when jsonb_typeof(unit.value -> 'lessons') = 'object' then unit.value -> 'lessons' else '{}'::jsonb end) as lesson(id)`, sql`true`)
     .where(inArray(sql`lesson.id`, candidates));
   for (const { id } of rows) published.add(id);
-  const remaining = candidates.filter((id) => !published.has(id));
-  if (remaining.length) {
-    const snapshots = await db.select({ id: sql<string>`distinct lesson.value ->> 'id'` }).from(contentReleases)
-      .innerJoin(sql`lateral jsonb_array_elements(${contentReleases.snapshot} #> '{course,units}') as unit`, sql`true`)
-      .innerJoin(sql`lateral jsonb_array_elements(unit.value -> 'lessons') as lesson`, sql`true`)
-      .where(inArray(sql`lesson.value ->> 'id'`, remaining));
-    for (const { id } of snapshots) published.add(id);
-  }
   return published;
 }
 
-export async function deletionStatus(db: Db, id: string) {
-  const row = currentOf(await revisions(db, id));
-  if (!row) throw new WorkflowError(404, 'not_found');
-  const kind = row.kind as ContentKind;
-  const lessons = kind === 'unit' ? (row.doc as Unit).lessons.map((lesson) => lesson.id) : [];
-  const published = await releasedLessons(db, lessons);
-  return {
-    item: !fixedKind(kind) && !(await everPublished(db, kind, id)),
-    lessons: lessons.filter((lessonId) => !published.has(lessonId)),
-  };
-}
-
-async function lockDeletion(tx: Tx) {
-  // Cùng thứ tự với phát hành. Khóa mục trước khi đọc lịch sử và tham chiếu,
-  // bao gồm cả giao dịch đang thêm tham chiếu bằng sửa mục khác hoặc nhập tệp.
-  await lockReleases(tx);
-  await tx.execute(sql`lock table ${contentEntries} in exclusive mode`);
-}
-
-async function removeItem(tx: Tx, id: string, kind: ContentKind) {
-  const rows = await tx.select().from(contentEntries)
+async function referencingItems(db: Db | Tx, id: string, kind: ContentKind): Promise<{ from: string; to: string; label: string }[]> {
+  const rows = await db.select().from(contentEntries)
     .where(inArray(contentEntries.status, ['approved', 'draft', 'in_review', 'rejected']));
   const latestRev = new Map<string, number>();
   for (const row of rows) {
@@ -340,7 +320,7 @@ async function removeItem(tx: Tx, id: string, kind: ContentKind) {
     if (row.rev > prev) latestRev.set(row.id, row.rev);
   }
   const activeRows = rows.filter((row) => row.status !== 'rejected' || row.rev === latestRev.get(row.id));
-  const users = new Set<string>();
+  const users = new Map<string, string>();
   for (const row of activeRows) {
     if (row.id === id) continue;
     const refs: { kind: ContentKind; id: string }[] = collectRefs(row.kind as ContentKind, row.doc);
@@ -352,9 +332,47 @@ async function removeItem(tx: Tx, id: string, kind: ContentKind) {
         if (ref.type === 'dialect') refs.push({ kind: 'dialect_entry', id: ref.entry });
       }
     }
-    if (refs.some((ref) => ref.id === id && ref.kind === kind)) users.add(row.id);
+    if (refs.some((ref) => ref.id === id && ref.kind === kind) && !users.has(row.id)) {
+      users.set(row.id, labelOf(row.id, row.doc));
+    }
   }
-  if (users.size) throw new WorkflowError(409, 'in_use', { refs: [...users].map((from) => ({ from, to: id })) });
+  return [...users.entries()].map(([from, label]) => ({ from, to: id, label }));
+}
+
+export async function deletionStatus(db: Db, id: string) {
+  const row = currentOf(await revisions(db, id));
+  if (!row) throw new WorkflowError(404, 'not_found');
+  const kind = row.kind as ContentKind;
+  const lessons = kind === 'unit' ? (row.doc as Unit).lessons.map((lesson) => lesson.id) : [];
+  const published = await releasedLessons(db, lessons);
+  const isFixed = fixedKind(kind);
+  const isPublished = isFixed ? false : await everPublished(db, kind, id);
+  const canDeleteItem = !isFixed && !isPublished;
+  const blockedBy = canDeleteItem ? await referencingItems(db, id, kind) : [];
+  const reason = isFixed ? 'fixed' as const
+    : isPublished ? 'published' as const
+    : blockedBy.length > 0 ? 'in_use' as const
+    : undefined;
+  return {
+    item: canDeleteItem,
+    lessons: lessons.filter((lessonId) => !published.has(lessonId)),
+    ...(reason ? { reason } : {}),
+    ...(canDeleteItem ? { blockedBy } : {}),
+  };
+}
+
+async function lockDeletion(tx: Tx) {
+  // Cùng thứ tự với phát hành. Khóa mục trước khi đọc lịch sử và tham chiếu,
+  // bao gồm cả giao dịch đang thêm tham chiếu bằng sửa mục khác hoặc nhập tệp.
+  await lockReleases(tx);
+  await tx.execute(sql`lock table ${contentEntries} in exclusive mode`);
+}
+
+async function removeItem(tx: Tx, id: string, kind: ContentKind) {
+  const blockers = await referencingItems(tx, id, kind);
+  if (blockers.length) {
+    throw new WorkflowError(409, 'in_use', { refs: blockers.map(({ from, to }) => ({ from, to })) });
+  }
   await tx.delete(contentEntries).where(eq(contentEntries.id, id));
 }
 
@@ -434,6 +452,51 @@ export async function deprecateItem(tx: Tx, id: string, baseHash: string): Promi
     return { removed: false, row: updatedEditing };
   }
   return { removed: false, row: updatedApproved };
+}
+
+/**
+ * Dùng lại mục đã ngừng dùng (chỉ reviewer/owner). Gỡ cờ `deprecated` trên cả bản đã duyệt lẫn bản đang sửa (nếu có)
+ * để bản phát hành sau đưa mục trở lại; giữ nguyên trạng thái duyệt và lịch sử phiên bản.
+ */
+export async function restoreItem(tx: Tx, id: string, baseHash: string): Promise<EntryRow> {
+  await lockDeletion(tx);
+  const rows = await revisions(tx, id);
+  if (!rows.length) throw new WorkflowError(404, 'not_found');
+  const current = currentOf(rows);
+  const kind = current.kind as ContentKind;
+  if (fixedKind(kind)) {
+    throw new WorkflowError(409, 'bad_state', { status: current.status });
+  }
+  const matchesLatestRejected = isLatestRejected(rows[0], undefined, baseHash);
+  if (!matchesLatestRejected) assertFresh(current, undefined, baseHash);
+  const approved = rows.find((r) => r.status === 'approved');
+  const editing = editingOf(rows);
+  if (!current.deprecated && !approved?.deprecated) {
+    throw new WorkflowError(409, 'bad_state', { status: current.status });
+  }
+  let updatedApproved: EntryRow | undefined;
+  if (approved) {
+    [updatedApproved] = await tx
+      .update(contentEntries)
+      .set({ deprecated: false })
+      .where(and(eq(contentEntries.id, id), eq(contentEntries.rev, approved.rev)))
+      .returning();
+  }
+  if (editing) {
+    const [updatedEditing] = await tx
+      .update(contentEntries)
+      .set({ deprecated: false })
+      .where(and(eq(contentEntries.id, id), eq(contentEntries.rev, editing.rev)))
+      .returning();
+    return updatedEditing;
+  }
+  if (updatedApproved) return updatedApproved;
+  const [updatedCurrent] = await tx
+    .update(contentEntries)
+    .set({ deprecated: false })
+    .where(and(eq(contentEntries.id, id), eq(contentEntries.rev, current.rev)))
+    .returning();
+  return updatedCurrent;
 }
 
 export { revisions };

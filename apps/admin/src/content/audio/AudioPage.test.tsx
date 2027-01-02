@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { AdminRequestError } from '@vietlearning/api-client/admin';
 import type { AdminAudioQueueItem } from '@vietlearning/contracts/api';
 import { afterEach, expect, it, vi } from 'vitest';
@@ -84,4 +84,66 @@ it('tải bản nghe theo yêu cầu, giấu thao tác tự duyệt và gửi đ
   await screen.findByText('Đã lưu kết quả duyệt.');
   expect(api.contentAudioReview).toHaveBeenCalledWith(pending.id, 'reject', { reason: 'Đọc lại câu.' });
   expect(revokeObjectURL).toHaveBeenCalledWith('blob:test');
+});
+
+it('tạo TTS cho cả 4 loại storyLine/passage/situation/dialogue ngay từ mục Tiếng còn thiếu', async () => {
+  const synth = vi.fn().mockResolvedValue({
+    id: '33333333-3333-4333-8333-333333333333', text: 'Bé đi học.', dialect: 'central',
+    key: 'b'.repeat(64), status: 'in_review', origin: 'worker', createdAt: '2026-12-27T00:00:00.000Z',
+    needsHuman: true, canReview: false, canDelete: true, rejectReason: null,
+  });
+  const api = {
+    ...mockApi(),
+    contentAudio: vi.fn().mockResolvedValue({ items: [] }),
+    contentAudioUpload: vi.fn(),
+    contentAudioSynthesize: synth,
+    contentAudioDelete: vi.fn().mockResolvedValue({ removed: true as const }),
+  };
+  api.contentAudioCoverage.mockResolvedValue({ units: [
+    { id: 'u1', title: 'Chương một', titleEn: 'Unit one', groups: [
+      { kind: 'storyLine', dialect: 'central', total: 1, covered: 0, missing: ['Dòng truyện thiếu.'] },
+      { kind: 'passage', dialect: 'north', total: 1, covered: 0, missing: ['Đoạn đọc thiếu.'] },
+      { kind: 'situation', dialect: 'south', total: 1, covered: 0, missing: ['Tình huống thiếu.'] },
+      { kind: 'dialogue', dialect: 'north', total: 1, covered: 0, missing: ['Nhánh hội thoại thiếu.'] },
+    ] },
+  ] });
+  render(<AudioPage api={api} mayReview={false} roles={['editor']} mode="coverage" />);
+  fireEvent.click(await screen.findByText('Dòng truyện · Miền Trung (1)'));
+  fireEvent.click(screen.getByRole('button', { name: 'Tạo / tải tiếng: Dòng truyện thiếu.' }));
+  const dialog = await screen.findByRole('dialog');
+  fireEvent.click(await within(dialog).findByRole('button', { name: 'Tạo âm thanh' }));
+  await waitFor(() => expect(synth).toHaveBeenCalledWith({ text: 'Dòng truyện thiếu.', dialect: 'central' }));
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Đóng' }));
+  await waitFor(() => expect(api.contentAudioCoverage).toHaveBeenCalledTimes(2));
+
+  for (const [summary, text] of [
+    ['Đoạn đọc · Miền Bắc (1)', 'Đoạn đọc thiếu.'],
+    ['Tình huống · Miền Nam (1)', 'Tình huống thiếu.'],
+    ['Nhánh hội thoại · Miền Bắc (1)', 'Nhánh hội thoại thiếu.'],
+  ]) {
+    fireEvent.click(screen.getByText(summary));
+    expect(screen.getByRole('button', { name: `Tạo / tải tiếng: ${text}` })).toBeTruthy();
+  }
+});
+
+it('hàng chờ nghe duyệt: reviewer xóa được bản canDelete=true, không hiện Xóa khi canDelete=false', async () => {
+  const del = vi.fn().mockResolvedValue({ removed: true as const });
+  const deletable: AdminAudioQueueItem = {
+    id: 'del-1', text: 'Bản cần xóa', dialect: 'north', key: 'c'.repeat(64), origin: 'worker',
+    needsHuman: true, canReview: false, canDelete: true, createdAt: '2026-12-27T00:00:00.000Z',
+  };
+  const locked: AdminAudioQueueItem = {
+    ...deletable, id: 'lock-1', text: 'Bản nằm trong gói', canDelete: false,
+  };
+  const api = { ...mockApi(), contentAudioDelete: del };
+  api.contentAudioQueue.mockResolvedValue({ items: [deletable, locked], nextOffset: null });
+  render(<AudioPage api={api} mayReview roles={['reviewer']} mode="queue" />);
+  const rowDel = (await screen.findByText('Bản cần xóa')).closest('li')!;
+  const rowLock = screen.getByText('Bản nằm trong gói').closest('li')!;
+  expect(within(rowLock).queryByRole('button', { name: 'Xóa' })).toBeNull();
+  fireEvent.click(within(rowDel).getByRole('button', { name: 'Xóa' }));
+  const dialog = screen.getByRole('dialog', { name: 'Xóa bản ghi âm thanh này?' });
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Xác nhận xóa' }));
+  await waitFor(() => expect(del).toHaveBeenCalledWith('del-1'));
+  expect(await screen.findByText('Đã xóa bản ghi âm thanh.')).toBeTruthy();
 });

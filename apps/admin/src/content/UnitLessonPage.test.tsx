@@ -368,3 +368,50 @@ it('ExerciseForm tô chữ nạp được nét mẫu mới (traceGuide) và lưu
   fireEvent.click(screen.getByRole('button', { name: 'Thêm bài tập' }));
   expect(onAdd).toHaveBeenLastCalledWith({ type: 'trace', glyph: 'a' });
 });
+
+it('chương chưa phát hành sau khi Đưa chương ra khỏi lộ trình hiện Xóa hẳn chương và báo rõ mục đang chặn', async () => {
+  const course = entry('vi-a1', 'course', { id: 'vi-a1', unitIds: ['u901'] });
+  const lPub = { id: 'u901l1', title: 'Bài đã phát hành', titleEn: 'Published', exercises: [] };
+  const lDraft = { id: 'u901l2', title: 'Bài mới chưa phát hành', titleEn: 'Draft', exercises: [] };
+  const unit = entry('u901', 'unit', {
+    id: 'u901', level: 'A1', title: 'Chương thử', titleEn: 'Test unit', icon: '🌱', reviewed: true,
+    lessons: [lPub, lDraft], testOut: [],
+  });
+  const deletionStatus = vi.fn()
+    .mockResolvedValueOnce({ item: true, lessons: ['u901l2'], reason: 'in_use' as const, blockedBy: [{ from: 'vi-a1', to: 'u901', label: 'Khóa học' }] })
+    .mockResolvedValueOnce({ item: true, lessons: ['u901l2'], reason: 'in_use' as const, blockedBy: [{ from: 'vi-a1', to: 'u901', label: 'Khóa học' }] })
+    .mockResolvedValue({ item: true, lessons: ['u901l2'], blockedBy: [] });
+  const deleteItem = vi.fn(async () => ({ removed: true as const }));
+  const api = makeApi({
+    detail: vi.fn(async (id) => detail(id === 'vi-a1' ? course : unit)),
+    list: vi.fn(async () => ({ items: [summary(unit)], total: 1 })),
+    deletionStatus,
+    deleteItem,
+    deleteLesson: vi.fn(async () => ({ removed: true as const })),
+  });
+
+  render(<UnitLessonPage api={api} roles={['reviewer']} initialUnitId="u901" />);
+  // Bài đã phát hành không còn nút Xóa hẳn bài; bài chưa phát hành vẫn có.
+  await screen.findByRole('button', { name: /^Bài đã phát hành\s/ });
+  await waitFor(() => expect(deletionStatus).toHaveBeenCalled());
+  expect(screen.queryByRole('button', { name: 'Xóa hẳn bài' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: /^Bài mới chưa phát hành\s/ }));
+  expect(screen.getByRole('button', { name: 'Xóa hẳn bài' })).toBeTruthy();
+
+  // Đưa chương ra khỏi lộ trình => xuất hiện nút Xóa hẳn chương (và không trùng ở cuối form).
+  fireEvent.click(screen.getByRole('button', { name: 'Đưa chương ra khỏi lộ trình' }));
+  expect(screen.getByText('Đang ẩn khỏi lộ trình')).toBeTruthy();
+  const deleteUnitButtons = screen.getAllByRole('button', { name: 'Xóa hẳn chương' });
+  expect(deleteUnitButtons).toHaveLength(1);
+  fireEvent.click(deleteUnitButtons[0]);
+
+  const blockedDialog = await screen.findByRole('dialog', { name: 'Xóa hẳn chương “Chương thử”?' });
+  expect(blockedDialog.textContent).toContain('Khóa học (vi-a1)');
+  expect((within(blockedDialog).getByRole('button', { name: 'Xác nhận xóa hẳn chương' }) as HTMLButtonElement).disabled).toBe(true);
+
+  fireEvent.click(within(blockedDialog).getByRole('button', { name: 'Kiểm tra lại' }));
+  await waitFor(() => expect((within(blockedDialog).getByRole('button', { name: 'Xác nhận xóa hẳn chương' }) as HTMLButtonElement).disabled).toBe(false));
+  fireEvent.click(within(blockedDialog).getByRole('button', { name: 'Xác nhận xóa hẳn chương' }));
+  await waitFor(() => expect(deleteItem).toHaveBeenCalledWith('u901', unit.hash));
+  expect(await screen.findByText('Đã xóa mục chưa phát hành khỏi kho.')).toBeTruthy();
+});

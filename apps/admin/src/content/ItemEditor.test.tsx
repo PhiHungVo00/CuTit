@@ -23,7 +23,7 @@ const makeApi = (deprecate: ContentApi['deprecate'] = vi.fn()) => ({
   audio: { list: vi.fn(async () => ({ items: [] })), upload: vi.fn(), review: vi.fn(), synthesize: vi.fn(), preview: vi.fn(async () => new Blob(['wav'], { type: 'audio/wav' })) },
 });
 const api = makeApi();
-const open = (status: ContentEntry['status'] = 'draft', roles: readonly StaffRoleValue[] = ['editor'], over: Partial<ContentEntry> = {}, customApi = api, onSaved = vi.fn(), onRemoved = vi.fn()) => {
+const open = (status: ContentEntry['status'] = 'draft', roles: readonly StaffRoleValue[] = ['editor'], over: Partial<ContentEntry> = {}, customApi: ContentApi = api, onSaved = vi.fn(), onRemoved = vi.fn()) => {
   const current = { ...entry, status, ...over };
   render(
     <ItemEditor api={customApi} roles={roles} kind={current.kind}
@@ -281,4 +281,57 @@ it('tạo từ mới trùng tiếng Việt (NFC, hoa thường, khoảng trắng
   expect(createBtn.disabled).toBe(false);
   fireEvent.click(createBtn);
   await waitFor(() => expect(customApi.create).toHaveBeenCalledTimes(1));
+});
+
+it('dùng GET /items/:id/deletion thay vì đoán !saved?.approved', async () => {
+  const deleteItem = vi.fn(async () => ({ removed: true as const }));
+  const onRemoved = vi.fn();
+  const approvedUnpublishedApi: ContentApi = {
+    ...makeApi(),
+    deletionStatus: vi.fn(async () => ({ item: true, lessons: [], blockedBy: [] })),
+    deleteItem,
+  };
+  open('approved', ['reviewer'], {}, approvedUnpublishedApi, vi.fn(), onRemoved);
+  fireEvent.click(await screen.findByRole('button', { name: 'Xóa hẳn' }));
+  const confirm = within(screen.getByRole('dialog', { name: 'Xóa hẳn mục này?' })).getByRole('button', { name: 'Xác nhận xóa hẳn' }) as HTMLButtonElement;
+  await waitFor(() => expect(confirm.disabled).toBe(false));
+  fireEvent.click(confirm);
+  await waitFor(() => expect(deleteItem).toHaveBeenCalledWith('w800', HASH));
+  expect(onRemoved).toHaveBeenCalledWith('w800');
+  cleanup();
+
+  const draftPublishedApi: ContentApi = {
+    ...makeApi(),
+    deletionStatus: vi.fn(async () => ({ item: false, lessons: [], reason: 'published' as const })),
+  };
+  open('draft', ['reviewer'], {}, draftPublishedApi);
+  expect(await screen.findByRole('button', { name: 'Ngừng dùng' })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Xóa hẳn' })).toBeNull();
+});
+
+it('mục đã ngừng dùng chỉ hiện nút Dùng lại cho reviewer/owner và gọi api.restore', async () => {
+  const deprecatedEntry: ContentEntry = { ...entry, status: 'approved', deprecated: true };
+  const restoredEntry: ContentEntry = { ...deprecatedEntry, deprecated: false };
+  const restore = vi.fn(async () => ({ current: restoredEntry, approved: restoredEntry, revisions: [restoredEntry] }));
+  const onSaved = vi.fn();
+  const restoreApi: ContentApi = { ...makeApi(), restore };
+
+  render(
+    <ItemEditor api={restoreApi} roles={['editor']} kind="word"
+      detail={{ current: deprecatedEntry, approved: deprecatedEntry, revisions: [deprecatedEntry] }} onSaved={onSaved} />,
+  );
+  expect(screen.queryByRole('button', { name: 'Dùng lại' })).toBeNull();
+  cleanup();
+
+  render(
+    <ItemEditor api={restoreApi} roles={['reviewer']} kind="word"
+      detail={{ current: deprecatedEntry, approved: deprecatedEntry, revisions: [deprecatedEntry] }} onSaved={onSaved} />,
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Dùng lại' }));
+  const dialog = screen.getByRole('dialog', { name: 'Dùng lại mục này?' });
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Xác nhận dùng lại' }));
+  await waitFor(() => expect(restore).toHaveBeenCalledWith('w800', HASH));
+  expect(await screen.findByText('Đã đánh dấu dùng lại. Mục sẽ được đưa lại vào bản phát hành tiếp theo.')).toBeTruthy();
+  expect(screen.queryByText('Đã ngừng dùng')).toBeNull();
+  expect(onSaved).toHaveBeenCalledWith(expect.objectContaining({ current: restoredEntry }));
 });

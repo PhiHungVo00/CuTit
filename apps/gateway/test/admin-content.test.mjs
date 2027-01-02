@@ -239,12 +239,53 @@ test('ngừng dùng: mục chưa phát hành bị xóa hẳn (trừ khi còn b�
     assert.equal(dep.json().removed, false);
     assert.equal(dep.json().entry.deprecated, true);
     const deprecateAudits = await audits(ctx, 'content.deprecate');
-    assert.equal(deprecateAudits.length, 2);
-    const deletedAudit = deprecateAudits.find((a) => a.targetId === id);
-    assert.equal(deletedAudit.meta.removed, true);
-    assert.equal(deletedAudit.meta.label, 'quả táo');
-    assert.deepEqual(deletedAudit.meta.doc, created.doc);
+    assert.equal(deprecateAudits.length, 1);
+    assert.equal(deprecateAudits[0].targetId, 'w1');
+    assert.equal(deprecateAudits[0].meta.removed, false);
+    const deleteAudits = await audits(ctx, 'content.delete');
+    assert.equal(deleteAudits.length, 1);
+    assert.equal(deleteAudits[0].targetId, id);
+    assert.equal(deleteAudits[0].meta.removed, true);
+    assert.equal(deleteAudits[0].meta.label, 'quả táo');
+    assert.deepEqual(deleteAudits[0].meta.doc, created.doc);
     assert.equal((await call(ed, 'POST', '/items/w2/deprecate', { baseHash: await hashOf(call, ed, 'w2') })).statusCode, 403);
+  } finally { await ctx.close(); }
+});
+
+test('dùng lại (restore) mục đã ngừng dùng: chỉ reviewer/owner, ghi content.restore, gỡ cờ trên cả bản duyệt và nháp', async () => {
+  const { ctx, staff, call } = await world();
+  try {
+    const d = await ctx.db();
+    const ed = await staff('bien.tap', ['editor']);
+    const rv = await staff('duyet.1', ['reviewer']);
+    const created = (await call(ed, 'POST', '/items', { kind: 'word', doc: word('quả nhãn', 'longan') })).json().current;
+    const id = created.id;
+    const sub1 = (await call(ed, 'POST', `/items/${id}/submit`, { baseHash: created.hash })).json().current;
+    const app1 = (await call(rv, 'POST', `/items/${id}/approve`, { baseHash: sub1.hash })).json().current;
+    await d.insert(schema.contentReleases).values({ version: 1, publishedAt: new Date(), manifest: {}, snapshot: { ...BUNDLED, words: [app1.doc] }, audioMap: {} });
+
+    // Mục chưa bị ngừng dùng ⇒ 409 bad_state.
+    assert.equal((await call(rv, 'POST', `/items/${id}/restore`, { baseHash: app1.hash })).statusCode, 409);
+
+    // Tạo bản nháp sửa dở rồi ngừng dùng cả mục.
+    const draft2 = (await call(ed, 'PUT', `/items/${id}`, { doc: word('quả nhãn lồng', 'longan'), baseRev: app1.rev, baseHash: app1.hash })).json().current;
+    const dep = (await call(rv, 'POST', `/items/${id}/deprecate`, { baseHash: draft2.hash })).json();
+    assert.equal(dep.removed, false);
+    assert.equal(dep.entry.deprecated, true);
+
+    // Editor không được dùng lại; hash cũ báo stale.
+    assert.equal((await call(ed, 'POST', `/items/${id}/restore`, { baseHash: dep.entry.hash })).statusCode, 403);
+    assert.equal((await call(rv, 'POST', `/items/${id}/restore`, { baseHash: '0'.repeat(64) })).statusCode, 409);
+
+    // Reviewer dùng lại thành công, gỡ cờ deprecated trên cả bản approved lẫn bản draft.
+    const restored = await call(rv, 'POST', `/items/${id}/restore`, { baseHash: dep.entry.hash });
+    assert.equal(restored.statusCode, 200, restored.body);
+    assert.equal(restored.json().current.deprecated, false);
+    assert.equal(restored.json().approved.deprecated, false);
+
+    const restoreAudits = await audits(ctx, 'content.restore');
+    assert.equal(restoreAudits.length, 1);
+    assert.equal(restoreAudits[0].targetId, id);
   } finally { await ctx.close(); }
 });
 

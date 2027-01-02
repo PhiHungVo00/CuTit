@@ -154,8 +154,15 @@ function UnitLessons({ api, roles, unit, set, editable, errors, editor }: {
   const lessonIndex = unit.lessons.findIndex((item) => item.id === selected);
   const savedLessonIds = new Set(((editor.current?.doc as Unit | undefined)?.lessons ?? []).map((item) => item.id));
   const lessonSaved = Boolean(lesson && savedLessonIds.has(lesson.id));
+  const deletableLessonIds = editor.deletion ? new Set(editor.deletion.lessons) : undefined;
+  const mayReview = canReviewContent(roles);
   const mayDeleteSaved = Boolean(
-    lessonSaved && canReviewContent(roles) && editor.current && editor.current.status !== 'superseded' && api.deleteLesson,
+    lessonSaved && mayReview && editor.current && editor.current.status !== 'superseded' && api.deleteLesson &&
+      (!deletableLessonIds || deletableLessonIds.has(lesson!.id)),
+  );
+  const canDeleteUnit = Boolean(
+    unit.inactive && mayReview && editor.current && editor.current.status !== 'superseded' && !editor.isDeprecated &&
+      editor.deletion?.item === true,
   );
   const updateLesson = (changes: Partial<Lesson>) => set('lessons', unit.lessons.map((item) => item === lesson ? { ...item, ...changes } : item));
   const nextSelectionAfterRemoving = (removedId: string) => {
@@ -225,7 +232,13 @@ function UnitLessons({ api, roles, unit, set, editable, errors, editor }: {
         {editable && <Button type="button" variant="secondary" onClick={() => set('inactive', unit.inactive ? undefined : true)}>
           {unit.inactive ? copy.unitActive : copy.unitInactive}
         </Button>}
+        {canDeleteUnit && <Button type="button" variant="secondary" disabled={deleting} onClick={editor.openRemoveDialog}>
+          {copy.unitDelete}
+        </Button>}
       </div>
+      {unit.inactive && mayReview && !editor.isDeprecated && editor.deletion?.item === false && (
+        <p className="small muted">{copy.unitDeletePublishedHint}</p>
+      )}
       <div className="row between">
         <h3>{t('unitsLessons')}</h3>
         {editable && <Button type="button" variant="secondary" onClick={() => {

@@ -1,7 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { Button } from '@vietlearning/ui';
+import { AdminRequestError } from '@vietlearning/api-client/admin';
 import { DialectSchema, type ContentAudioEntry, type StaffRoleValue } from '@vietlearning/contracts/api';
 import { useI18n, type T } from '../../i18n';
+import { CaseDialog } from '../../ops';
 import { contentError, type ContentAudioApi } from '../api';
 import { statusLabels } from '../labels';
 import { canEditContent, canReviewContent } from '../permissions';
@@ -19,7 +21,11 @@ function badgeClass(status: ContentAudioEntry['status']): string {
   return status === 'rejected' ? 'st-warn' : '';
 }
 
-function audioErrorText(t: T, error: unknown): string {
+function audioErrorText(t: T, error: unknown, context?: 'delete'): string {
+  if (context === 'delete' && error instanceof AdminRequestError) {
+    if (error.code === 'in_use') return t('audioDeleteInUse');
+    if (error.code === 'bad_state') return t('audioDeleteBadState');
+  }
   if (error instanceof Error && error.message === 'mic') return t('audioMicError');
   if (error instanceof Error && error.message === 'file_too_large') return t('audioFileTooLarge');
   if (error instanceof Error && error.message === 'too_long') return t('audioTooLong');
@@ -50,19 +56,23 @@ function AudioPlayer({ api, audioKey, label }: { api: ContentAudioApi; audioKey:
  * Bản ghi âm thanh cho một văn bản, theo từng miền: nghe, thu âm ngay trong trang (micro trình duyệt),
  * tải tệp lên (giải mã về WAV 24 kHz ở trình duyệt), tạo âm thanh tự động, người duyệt nghe rồi duyệt/trả về.
  */
-export function AudioPanel({ api, roles, text }: {
+export function AudioPanel({ api, roles, text, initialDialect = 'north', onChanged }: {
   api: ContentAudioApi;
   roles: readonly StaffRoleValue[];
   text: string;
+  initialDialect?: Dialect;
+  onChanged?(): void;
 }) {
   const { t } = useI18n();
+  const deleteTitleId = useId();
   const normalized = text.normalize('NFC').trim();
-  const [dialect, setDialect] = useState<Dialect>('north');
+  const [dialect, setDialect] = useState<Dialect>(initialDialect);
   const [working, setWorking] = useState<string>();
   const [notice, setNotice] = useState<string>();
-  const [error, setError] = useState<unknown>();
+  const [error, setError] = useState<{ value: unknown; context?: 'delete' }>();
   const [recording, setRecording] = useState(false);
   const [rejectingId, setRejectingId] = useState<string>();
+  const [deletingEntry, setDeletingEntry] = useState<ContentAudioEntry>();
   const [reason, setReason] = useState('');
   const recorderRef = useRef<{ recorder: MediaRecorder; stream: MediaStream; chunks: Blob[]; timer: ReturnType<typeof setTimeout> }>();
   const editable = canEditContent(roles);
@@ -71,6 +81,10 @@ export function AudioPanel({ api, roles, text }: {
     () => normalized ? api.list({ text: normalized, dialect }) : undefined,
     [api, normalized, dialect], 200,
   );
+
+  useEffect(() => {
+    setDialect(initialDialect);
+  }, [initialDialect, normalized]);
 
   useEffect(() => () => {
     const current = recorderRef.current;
@@ -91,9 +105,10 @@ export function AudioPanel({ api, roles, text }: {
       });
       await api.upload({ text: normalized, dialect, origin }, wav);
       setNotice('audioUploaded');
+      onChanged?.();
       list.retry();
     } catch (caught) {
-      setError(caught);
+      setError({ value: caught });
     } finally {
       setWorking(undefined);
     }
@@ -106,7 +121,7 @@ export function AudioPanel({ api, roles, text }: {
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     } catch {
-      setError(new Error('mic'));
+      setError({ value: new Error('mic') });
       return;
     }
     const recorder = new MediaRecorder(stream);
@@ -137,8 +152,9 @@ export function AudioPanel({ api, roles, text }: {
     try {
       await api.synthesize({ text: normalized, dialect });
       setNotice('audioSynthesized');
+      onChanged?.();
     } catch (caught) {
-      setError(caught);
+      setError({ value: caught });
     } finally {
       setWorking(undefined);
       // Máy đọc có thể chậm hơn thời gian chờ của trình duyệt; tải lại danh sách để thấy bản vừa tạo.
@@ -155,13 +171,36 @@ export function AudioPanel({ api, roles, text }: {
       setNotice('saved');
       setRejectingId(undefined);
       setReason('');
+      onChanged?.();
       list.retry();
     } catch (caught) {
-      setError(caught);
+      setError({ value: caught });
     } finally {
       setWorking(undefined);
     }
   }
+
+  async function remove() {
+    if (!deletingEntry || !api.delete || working !== undefined) return;
+    const target = deletingEntry;
+    setDeletingEntry(undefined);
+    setWorking(target.id + 'delete');
+    setError(undefined);
+    setNotice(undefined);
+    try {
+      await api.delete(target.id);
+      setNotice('audioDeletedDone');
+      onChanged?.();
+      list.retry();
+    } catch (caught) {
+      setError({ value: caught, context: 'delete' });
+    } finally {
+      setWorking(undefined);
+    }
+  }
+
+  const canDeleteEntry = (entry: ContentAudioEntry) =>
+    Boolean(reviewer && api.delete && (entry.canDelete ?? (entry.status !== 'approved' && entry.status !== 'superseded')));
 
   if (!normalized) return null;
   const items = list.data?.items ?? [];
@@ -191,10 +230,14 @@ export function AudioPanel({ api, roles, text }: {
         </div>
         <AudioPlayer api={api} audioKey={entry.key} label={t('audioListen')} />
         {entry.rejectReason && <p className="small"><strong>{t('contentReason')}</strong> {entry.rejectReason}</p>}
-        {reviewer && entry.canReview && <div className="row gap">
-          <Button type="button" disabled={working !== undefined} onClick={() => void review(entry, 'approve')}>{t('contentApprove')}</Button>
-          <Button type="button" variant="secondary" disabled={working !== undefined}
-            onClick={() => { setRejectingId(rejectingId === entry.id ? undefined : entry.id); setReason(''); }}>{t('contentReject')}</Button>
+        {((reviewer && entry.canReview) || canDeleteEntry(entry)) && <div className="row gap">
+          {reviewer && entry.canReview && <>
+            <Button type="button" disabled={working !== undefined} onClick={() => void review(entry, 'approve')}>{t('contentApprove')}</Button>
+            <Button type="button" variant="secondary" disabled={working !== undefined}
+              onClick={() => { setRejectingId(rejectingId === entry.id ? undefined : entry.id); setReason(''); }}>{t('contentReject')}</Button>
+          </>}
+          {canDeleteEntry(entry) && <Button type="button" variant="secondary" disabled={working !== undefined}
+            onClick={() => { setError(undefined); setNotice(undefined); setDeletingEntry(entry); }}>{t('audioDelete')}</Button>}
         </div>}
         {rejectingId === entry.id && <div className="content-group">
           <label>{t('contentReason')}<textarea rows={3} maxLength={500} value={reason}
@@ -205,7 +248,7 @@ export function AudioPanel({ api, roles, text }: {
       </li>)}
     </ul>}
     {recording && <p role="status" className="small">{t('audioRecordingHint')}</p>}
-    {error !== undefined && <p role="alert" className="error">{audioErrorText(t, error)}</p>}
+    {error !== undefined && <p role="alert" className="error">{audioErrorText(t, error.value, error.context)}</p>}
     {notice && <p role="status" className="ok">{t(notice as Parameters<T>[0])}</p>}
     {editable && <div className="audio-actions">
       {recording
@@ -223,5 +266,14 @@ export function AudioPanel({ api, roles, text }: {
         {working === 'synthesize' ? t('audioSynthesizing') : t('audioSynthesize')}
       </Button>
     </div>}
+    <CaseDialog open={Boolean(deletingEntry)} onClose={() => working === undefined && setDeletingEntry(undefined)} labelledBy={deleteTitleId} className="release-confirm">
+      <h2 id={deleteTitleId}>{t('audioDeleteTitle')}</h2>
+      <p>{t('audioDeleteHint')}</p>
+      {deletingEntry && <p className="small muted"><strong lang="vi">{deletingEntry.text}</strong> · {t(dialectLabels[deletingEntry.dialect])} · {t(statusLabels[deletingEntry.status])}</p>}
+      <div className="row gap content-actions">
+        <Button type="button" variant="secondary" disabled={working !== undefined} onClick={() => setDeletingEntry(undefined)}>{t('releaseCancel')}</Button>
+        <Button type="button" variant="danger" disabled={working !== undefined} onClick={() => void remove()}>{t('audioDeleteConfirm')}</Button>
+      </div>
+    </CaseDialog>
   </fieldset>;
 }

@@ -6,6 +6,7 @@ import {
 } from '@vietlearning/content';
 import { DialectSchema, type AdminAudioCoverage, type AdminAudioKind, type AdminAudioQueue } from '@vietlearning/contracts/api';
 import { schema, type Db } from '../../db/client.js';
+import { releasedAudioMapKeys } from './audio.js';
 import { releaseAssetSource, type AudioMap } from './audioPacks.js';
 import { activeCourseBundle } from './publish.js';
 
@@ -119,9 +120,14 @@ export async function audioReviewQueue(db: Db, viewer: string, mayReview: boolea
     createdAt: t.createdAt, needsHuman: t.needsHuman, editedBy: t.editedBy,
   }).from(t).where(eq(t.status, 'in_review'))
     .orderBy(asc(t.createdAt), asc(t.id)).limit(pageSize + 1).offset(offset);
+  const page = rows.slice(0, pageSize);
+  const inMap = mayReview ? await releasedAudioMapKeys(db, page.map((item) => item.key)) : new Set<string>();
   return {
-    items: rows.slice(0, pageSize).map(({ editedBy, createdAt, ...item }) => ({
-      ...item, createdAt: createdAt.toISOString(), canReview: mayReview && (selfReview || editedBy !== viewer),
+    items: page.map(({ editedBy, createdAt, ...item }) => ({
+      ...item,
+      createdAt: createdAt.toISOString(),
+      canReview: mayReview && (selfReview || editedBy !== viewer),
+      canDelete: mayReview && !inMap.has(item.key),
     })),
     nextOffset: rows.length > pageSize ? offset + pageSize : null,
   };

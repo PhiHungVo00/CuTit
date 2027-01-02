@@ -22,10 +22,13 @@ export const ContentAudioEntrySchema = z.object({
   createdAt: IsoDateTimeSchema,
   needsHuman: z.boolean(),
   canReview: z.boolean(),
+  canDelete: z.boolean().optional(),
   rejectReason: z.string().nullable(),
 });
+export const ContentAudioDeleteResultSchema = z.object({ removed: z.literal(true) });
 export const ContentAudioListSchema = z.object({ items: z.array(ContentAudioEntrySchema) });
 export type ContentAudioEntry = z.infer<typeof ContentAudioEntrySchema>;
+export type ContentAudioDeleteResult = z.infer<typeof ContentAudioDeleteResultSchema>;
 export type ContentAudioQuery = z.input<typeof ContentAudioQuerySchema>;
 export type ContentAudioUpload = z.input<typeof ContentAudioUploadSchema>;
 export type ContentAudioSynthesize = z.input<typeof ContentAudioSynthesizeSchema>;

@@ -576,10 +576,10 @@ function AppInner({ handle }: { handle: SessionHandle }) {
                 cur.tab === 'so-lieu' && can.viewMetrics(roles) ? <MetricsPage client={client} /> :
                 cur.tab === 'soan' && cur.sub === 'lo-trinh' ? <UnitLessonPage api={content} roles={roles} exportJson={client.contentExport} initialUnitId={releaseTarget === 'vi-a1' ? undefined : releaseTarget} /> :
                 cur.tab === 'soan' && cur.sub === 'kho-hoc-lieu' ? <ContentListPage api={content} roles={roles} initialItemId={releaseTarget} reviewRequest={0} /> :
-                cur.tab === 'soan' && cur.sub === 'tieng-con-thieu' ? <AudioPage api={client} mayReview={mayReview} mode="coverage" /> :
+                cur.tab === 'soan' && cur.sub === 'tieng-con-thieu' ? <AudioPage api={client} mayReview={mayReview} roles={roles} mode="coverage" /> :
                 cur.tab === 'soan' && cur.sub === 'nhap-xuat' ? <ImportPage api={client} openContent={() => navigate({ section: 'bai-hoc', tab: 'soan', sub: 'kho-hoc-lieu' })} /> :
                 cur.tab === 'duyet' && cur.sub === 'noi-dung' ? <ContentListPage api={content} roles={roles} initialItemId={releaseTarget} reviewRequest={reviewRequest + 1} /> :
-                cur.tab === 'duyet' && cur.sub === 'tieng-cho-nghe' ? <AudioPage api={client} mayReview={mayReview} mode="queue" /> :
+                cur.tab === 'duyet' && cur.sub === 'tieng-cho-nghe' ? <AudioPage api={client} mayReview={mayReview} roles={roles} mode="queue" /> :
                 cur.tab === 'phat-hanh' ? <PublishPage api={releases} canRollback={roles.includes('owner')} openItem={openReleaseItem} /> :
                 cur.tab === 'gop-y' && can.viewQueue(roles) ? <QueuePage client={client} roles={roles} /> :
                 cur.tab === 'bao-cao' && can.viewChatReports(roles) ? <ChatReportPage client={client} roles={roles} /> :

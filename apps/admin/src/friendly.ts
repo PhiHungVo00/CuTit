@@ -10,8 +10,8 @@ const ACTIONS = new Set([
   'account_create', 'account_password', 'account_disable', 'account_enable',
   'user_view', 'user_lock', 'user_unlock', 'user_avatar_view', 'user_avatar_remove', 'user_name_reset', 'user_profile_notice',
   'user_handle_reset',
-  'totp_reset', 'content_create', 'content_update', 'content_submit', 'content_approve', 'content_reject', 'content_deprecate',
-  'content_audio_upload', 'content_audio_approve', 'content_audio_reject', 'content_audio_synthesize',
+  'totp_reset', 'content_create', 'content_update', 'content_submit', 'content_approve', 'content_reject', 'content_deprecate', 'content_delete', 'content_restore',
+  'content_audio_upload', 'content_audio_approve', 'content_audio_reject', 'content_audio_synthesize', 'content_audio_delete',
   // thao tác cũ còn trong nhật ký sau khi bỏ máy tạo âm thanh
   'content_audio_queue', 'content_station_create', 'content_station_revoke',
   'event_create', 'event_submit', 'event_approve', 'event_publish', 'event_cancel',

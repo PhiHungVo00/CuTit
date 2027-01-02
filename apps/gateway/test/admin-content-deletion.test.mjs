@@ -60,7 +60,7 @@ test('xóa bài và mục chưa phát hành, chặn tham chiếu và giữ lịc
     const [published] = await db.select().from(schema.contentReleases);
     const released = Object.hasOwn(published.manifest.units[unit.id].lessons, custom.id);
     assert.equal(deletion.statusCode, released ? 409 : 200, deletion.body);
-    const actions = await db.select().from(schema.adminAuditLog).where(eq(schema.adminAuditLog.action, 'content.deprecate'));
+    const actions = await db.select().from(schema.adminAuditLog).where(eq(schema.adminAuditLog.action, 'content.delete'));
     assert.equal(actions.filter(({ meta }) => meta.removed).length, released ? 2 : 3);
     const lessonAudit = actions.find(({ meta }) => meta.lessonId === lesson.id);
     assert.ok(lessonAudit);
@@ -130,6 +130,79 @@ test('xóa bài và mục chưa phát hành, chặn tham chiếu và giữ lịc
     const unpubRej2 = (await ok(call('POST', `/items/${unpubWord.id}/reject`, { baseHash: unpubSub2.hash, reason: 'bỏ mục' }))).current;
     await ok(call('DELETE', `/items/${unpubWord.id}`, { baseHash: unpubRej2.hash }));
     assert.equal((await call('GET', `/items/${unpubWord.id}`)).statusCode, 404);
+  } finally {
+    setContentSource(BUNDLED);
+    await ctx.close();
+  }
+});
+
+test('chương inactive chưa từng phát hành không bị kẹt bởi snapshot; deletionStatus báo rõ blockedBy', async (t) => {
+  const blobDir = await mkdtemp(join(tmpdir(), 'admin-delete-inactive-unit-'));
+  t.after(() => rm(blobDir, { recursive: true, force: true }));
+  const ctx = await makeAdminApp({ BLOB_DIR: blobDir });
+  try {
+    const db = await ctx.db();
+    await seedFromBundled(db);
+    await grant(ctx, 'chu.inactive.thu', 'owner');
+    const owner = bearer((await enrollFully(ctx, 'chu.inactive.thu')).accessToken);
+    const call = (method, path, payload, headers = owner) => ctx.app.inject({ method, url: `/admin/v1/content${path}`, payload, headers });
+    const ok = async (operation) => {
+      const response = await operation;
+      assert.equal(response.statusCode, 200, response.body);
+      return response.json();
+    };
+    const approve = async (item) => {
+      const sub = (await ok(call('POST', `/items/${item.id}/submit`, { baseHash: item.hash }))).current;
+      return (await ok(call('POST', `/items/${item.id}/approve`, { baseHash: sub.hash }))).current;
+    };
+
+    const refExercises = BUNDLED.course.units[0].lessons[0].exercises.slice(0, 1);
+    const createdUnit = (await ok(call('POST', '/items', {
+      kind: 'unit',
+      doc: {
+        level: 'A1', title: 'Chương ẩn chưa phát hành', titleEn: 'Unpublished hidden unit', icon: '🧪',
+        lessons: [{ id: 'u-inactive-l1', title: 'Bài ẩn 1', titleEn: 'Hidden lesson 1', exercises: refExercises }],
+        testOut: [],
+      },
+    }))).current;
+    // Đánh dấu inactive rồi duyệt, đưa vào vi-a1 và phát hành.
+    const hiddenUnit = await approve((await ok(call('PUT', `/items/${createdUnit.id}`, {
+      doc: { ...createdUnit.doc, inactive: true }, baseRev: createdUnit.rev, baseHash: createdUnit.hash,
+    }))).current);
+    const course0 = (await ok(call('GET', '/items/vi-a1'))).current;
+    const courseWithUnit = await approve((await ok(call('PUT', '/items/vi-a1', {
+      doc: { id: 'vi-a1', unitIds: [...course0.doc.unitIds, hiddenUnit.id] },
+      baseRev: course0.rev, baseHash: course0.hash,
+    }))).current);
+
+    const rel1 = await ok(call('POST', '/release'));
+    const [r1] = await db.select().from(schema.contentReleases).where(eq(schema.contentReleases.version, rel1.version));
+    assert.equal(Object.hasOwn(r1.manifest.units, hiddenUnit.id), false);
+    assert.equal(r1.snapshot.course.units.some((u) => u.id === hiddenUnit.id), true);
+
+    // Còn nằm trong vi-a1 ⇒ deletionStatus báo item: true, reason: 'in_use', blockedBy chứa vi-a1, bài học vẫn xóa được.
+    const blockedStatus = await ok(call('GET', `/items/${hiddenUnit.id}/deletion`));
+    assert.equal(blockedStatus.item, true);
+    assert.equal(blockedStatus.reason, 'in_use');
+    assert.ok(blockedStatus.blockedBy.some((ref) => ref.from === 'vi-a1' && ref.to === hiddenUnit.id));
+    assert.deepEqual(blockedStatus.lessons, ['u-inactive-l1']);
+    assert.equal((await call('DELETE', `/items/${hiddenUnit.id}`, { baseHash: hiddenUnit.hash })).statusCode, 409);
+
+    // Gỡ khỏi vi-a1 và duyệt vi-a1 ⇒ xóa hẳn được chương dù vẫn nằm trong snapshot v1.
+    await approve((await ok(call('PUT', '/items/vi-a1', {
+      doc: { id: 'vi-a1', unitIds: course0.doc.unitIds },
+      baseRev: courseWithUnit.rev, baseHash: courseWithUnit.hash,
+    }))).current);
+    const readyStatus = await ok(call('GET', `/items/${hiddenUnit.id}/deletion`));
+    assert.deepEqual(readyStatus, { item: true, lessons: ['u-inactive-l1'], blockedBy: [] });
+    await ok(call('DELETE', `/items/${hiddenUnit.id}`, { baseHash: hiddenUnit.hash }));
+    assert.equal((await call('GET', `/items/${hiddenUnit.id}`)).statusCode, 404);
+
+    // Chương đã từng phát hành thật (active trong manifest v1) sau đó ẩn đi vẫn không được xóa hẳn.
+    const bundledUnitId = BUNDLED.course.units[0].id;
+    const bundledStatus = await ok(call('GET', `/items/${bundledUnitId}/deletion`));
+    assert.equal(bundledStatus.item, false);
+    assert.equal(bundledStatus.reason, 'published');
   } finally {
     setContentSource(BUNDLED);
     await ctx.close();
