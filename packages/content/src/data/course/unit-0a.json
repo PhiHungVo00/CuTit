@@ -14,14 +14,18 @@
       "exercises": [
         { "type": "teach", "target": { "kind": "letter", "id": "l1" } },
         { "type": "listenPick", "target": { "kind": "letter", "id": "l1" } },
+        { "type": "trace", "glyph": "a" },
         { "type": "teach", "target": { "kind": "syllable", "id": "y4" } },
         { "type": "pickImage", "target": { "kind": "syllable", "id": "y4" } },
         { "type": "tone", "tone": "sac", "word": "cá" },
+        { "type": "assemble", "syllable": "y4" },
         { "type": "teach", "target": { "kind": "letter", "id": "l3" } },
         { "type": "listenPick", "target": { "kind": "letter", "id": "l3" } },
+        { "type": "trace", "glyph": "o" },
         { "type": "teach", "target": { "kind": "syllable", "id": "y1" } },
         { "type": "pickImage", "target": { "kind": "syllable", "id": "y1" } },
-        { "type": "tone", "tone": "huyen", "word": "bò" }
+        { "type": "tone", "tone": "huyen", "word": "bò" },
+        { "type": "assemble", "syllable": "y1" }
       ]
     },
     {
@@ -31,8 +35,10 @@
       "exercises": [
         { "type": "teach", "target": { "kind": "letter", "id": "l4" } },
         { "type": "listenPick", "target": { "kind": "letter", "id": "l4" } },
+        { "type": "trace", "glyph": "ă" },
         { "type": "teach", "target": { "kind": "letter", "id": "l5" } },
-        { "type": "listenPick", "target": { "kind": "letter", "id": "l5" } }
+        { "type": "listenPick", "target": { "kind": "letter", "id": "l5" } },
+        { "type": "trace", "glyph": "â" }
       ]
     },
     {
@@ -42,8 +48,14 @@
       "exercises": [
         { "type": "teach", "target": { "kind": "letter", "id": "l6" } },
         { "type": "listenPick", "target": { "kind": "letter", "id": "l6" } },
+        { "type": "trace", "glyph": "e" },
+        { "type": "teach", "target": { "kind": "syllable", "id": "y12" } },
+        { "type": "assemble", "syllable": "y12" },
         { "type": "teach", "target": { "kind": "letter", "id": "l7" } },
-        { "type": "listenPick", "target": { "kind": "letter", "id": "l7" } }
+        { "type": "listenPick", "target": { "kind": "letter", "id": "l7" } },
+        { "type": "trace", "glyph": "ê" },
+        { "type": "teach", "target": { "kind": "syllable", "id": "y6" } },
+        { "type": "assemble", "syllable": "y6" }
       ]
     },
     {
@@ -53,8 +65,12 @@
       "exercises": [
         { "type": "teach", "target": { "kind": "letter", "id": "l8" } },
         { "type": "listenPick", "target": { "kind": "letter", "id": "l8" } },
+        { "type": "trace", "glyph": "i" },
+        { "type": "teach", "target": { "kind": "syllable", "id": "y23" } },
+        { "type": "assemble", "syllable": "y23" },
         { "type": "teach", "target": { "kind": "letter", "id": "l9" } },
-        { "type": "listenPick", "target": { "kind": "letter", "id": "l9" } }
+        { "type": "listenPick", "target": { "kind": "letter", "id": "l9" } },
+        { "type": "trace", "glyph": "y" }
       ]
     },
     {
@@ -64,8 +80,14 @@
       "exercises": [
         { "type": "teach", "target": { "kind": "letter", "id": "l10" } },
         { "type": "listenPick", "target": { "kind": "letter", "id": "l10" } },
+        { "type": "trace", "glyph": "ô" },
+        { "type": "teach", "target": { "kind": "syllable", "id": "y18" } },
+        { "type": "assemble", "syllable": "y18" },
         { "type": "teach", "target": { "kind": "letter", "id": "l11" } },
-        { "type": "listenPick", "target": { "kind": "letter", "id": "l11" } }
+        { "type": "listenPick", "target": { "kind": "letter", "id": "l11" } },
+        { "type": "trace", "glyph": "ơ" },
+        { "type": "teach", "target": { "kind": "syllable", "id": "y13" } },
+        { "type": "assemble", "syllable": "y13" }
       ]
     },
     {
@@ -75,8 +97,10 @@
       "exercises": [
         { "type": "teach", "target": { "kind": "letter", "id": "l12" } },
         { "type": "listenPick", "target": { "kind": "letter", "id": "l12" } },
+        { "type": "trace", "glyph": "u" },
         { "type": "teach", "target": { "kind": "letter", "id": "l13" } },
-        { "type": "listenPick", "target": { "kind": "letter", "id": "l13" } }
+        { "type": "listenPick", "target": { "kind": "letter", "id": "l13" } },
+        { "type": "trace", "glyph": "ư" }
       ]
     },
     {

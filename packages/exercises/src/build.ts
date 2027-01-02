@@ -224,14 +224,14 @@ function introChoice(ref: Extract<ExerciseRef, { type: 'pickImage' | 'listenPick
   };
 }
 
-function assemblePieces(syllable: Syllable, r: () => number): Extract<ExerciseItem, { kind: 'assemble' }>['pieces'] {
+function assemblePieces(syllable: Syllable, r: () => number, lessonId?: string): Extract<ExerciseItem, { kind: 'assemble' }>['pieces'] {
   const choose = <T,>(answer: T, pool: T[], preferred: T[] = []) => {
     const distractors = shuffle(pool.filter((piece) => piece !== answer), r);
     const first = distractors.findIndex((piece) => preferred.includes(piece));
     if (first >= 2) distractors.unshift(...distractors.splice(first, 1));
     return shuffle([answer, ...distractors.slice(0, 2)], r);
   };
-  const { onsets, rimes } = introPieceIds(syllable);
+  const { onsets, rimes } = introPieceIds(syllable, lessonId);
   const onset = syllable.onset ?? '';
   const tones = PitchReferenceFlyweight.all().map(({ id }) => id);
   // Người học chỉ nghe: bỏ mảnh mà giọng miền này đọc giống đáp án. c/k/q, g/gh, ng/ngh giữ lại vì vần quyết định cách viết.
@@ -372,7 +372,7 @@ export function isResolvable(ref: ExerciseRef): boolean {
   }
 }
 
-export function buildItem(ref: ExerciseRef, seed: number, choices = 4): ExerciseItem {
+export function buildItem(ref: ExerciseRef, seed: number, choices = 4, lessonId?: string): ExerciseItem {
   const r = rng(seed);
   const key = refKey(ref);
   switch (ref.type) {
@@ -388,7 +388,7 @@ export function buildItem(ref: ExerciseRef, seed: number, choices = 4): Exercise
       const { onset, rime, tone, text, image } = syllable;
       return {
         kind: 'assemble', key, prompt: t('assemblePrompt'),
-        target: { onset, rime, tone }, pieces: assemblePieces(syllable, r), text, image, voice: learnerDialect(),
+        target: { onset, rime, tone }, pieces: assemblePieces(syllable, r, lessonId), text, image, voice: learnerDialect(),
       };
     }
     case 'meaning': {

@@ -46,6 +46,7 @@ interface IntroOrder {
   revision: number;
   targets: Map<string, { position: number; lessonId: string }>;
   assemblies: Map<string, number>;
+  lessonAssemblies: Map<string, number>;
 }
 
 let introOrder: IntroOrder | undefined;
@@ -56,13 +57,16 @@ export function getIntroOrder(): IntroOrder {
 
   const targets: IntroOrder['targets'] = new Map();
   const assemblies: IntroOrder['assemblies'] = new Map();
+  const lessonAssemblies: IntroOrder['lessonAssemblies'] = new Map();
   let position = 0;
   for (const unit of getCourse().units) {
     for (const lesson of unit.lessons) {
       for (const ref of lesson.exercises) {
         position += 1;
-        if (ref.type === 'assemble' && !assemblies.has(ref.syllable)) {
-          assemblies.set(ref.syllable, position);
+        if (ref.type === 'assemble') {
+          const key = `${lesson.id}:${ref.syllable}`;
+          if (!lessonAssemblies.has(key)) lessonAssemblies.set(key, position);
+          if (!assemblies.has(ref.syllable)) assemblies.set(ref.syllable, position);
         }
         if ('target' in ref && ref.target.kind !== 'word') {
           const key = `${ref.target.kind}:${ref.target.id}`;
@@ -71,7 +75,7 @@ export function getIntroOrder(): IntroOrder {
       }
     }
   }
-  introOrder = { revision, targets, assemblies };
+  introOrder = { revision, targets, assemblies, lessonAssemblies };
   return introOrder;
 }
 

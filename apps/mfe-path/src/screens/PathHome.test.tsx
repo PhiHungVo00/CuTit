@@ -177,8 +177,8 @@ describe('Trang Học (P1-1)', () => {
   });
 
   it.each([
-    ['vi', 'CHẶNG 01 · 6 CÂU', 'CHẶNG 02 · 2 CÂU', 'CHẶNG 01 · 8 CÂU'],
-    ['en', 'STOP 01 · 6 QUESTIONS', 'STOP 02 · 2 QUESTIONS', 'STOP 01 · 8 QUESTIONS']
+    ['vi', 'CHẶNG 01 · 8 CÂU', 'CHẶNG 02 · 2 CÂU', 'CHẶNG 01 · 8 CÂU'],
+    ['en', 'STOP 01 · 8 QUESTIONS', 'STOP 02 · 2 QUESTIONS', 'STOP 01 · 8 QUESTIONS']
   ] as const)('không tính thẻ dạy vào số câu trên lộ trình (%s)', (uiLanguage, first, second, regular) => {
     learnerStore.getState().setPreferences({ uiLanguage });
     show();

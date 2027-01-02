@@ -13,11 +13,11 @@ export function introToneSiblings(id: string): string[] {
   return [...new Set(siblings)];
 }
 
-/** Mảnh đã học trước lần ghép đầu tiên, kèm mảnh đích. */
-export function introPieceIds({ id, onset, rime }: Syllable): { onsets: string[]; rimes: string[] } {
-  const { targets, assemblies } = getIntroOrder();
+/** Mảnh đã học trước lần ghép trong bài hiện tại, hoặc lần ghép đầu khi ôn ngoài bài. */
+export function introPieceIds({ id, onset, rime }: Syllable, lessonId?: string): { onsets: string[]; rimes: string[] } {
+  const { targets, assemblies, lessonAssemblies } = getIntroOrder();
   const rimeKind = rime.startsWith('l') ? 'letter' : 'rime';
-  const limit = assemblies.get(id) ?? Math.max(
+  const limit = lessonAssemblies.get(`${lessonId}:${id}`) ?? assemblies.get(id) ?? Math.max(
     targets.get(`letter:${onset}`)?.position ?? -Infinity,
     targets.get(`${rimeKind}:${rime}`)?.position ?? -Infinity,
   );

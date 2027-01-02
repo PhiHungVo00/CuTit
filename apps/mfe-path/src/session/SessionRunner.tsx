@@ -114,11 +114,12 @@ export function SessionRunner({
     if (slot < (entry?.slot ?? 0)) questionSlot++;
   }
   const seed = seedOf(seedKey) + questionSlot;
+  const lessonId = ranked?.kind === 'lesson' ? ranked.target : undefined;
   const item: ExerciseItem | null = useMemo(() => {
     if (!entry) return null;
-    const built = buildItem(entry.ref, seed);
+    const built = buildItem(entry.ref, seed, undefined, lessonId);
     return built.kind === 'tone' && toneVoice ? { ...built, voice: toneVoice } : built;
-  }, [entry, seed, toneVoice]);
+  }, [entry, seed, toneVoice, lessonId]);
   const number = Math.min(questionSlot + 1, firstCount);
   const retry = entry && entry.attempt > 1;
 

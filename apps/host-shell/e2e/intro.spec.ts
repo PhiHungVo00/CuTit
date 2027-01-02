@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import { solveFirstIntroLesson, turnOffSpeaking, VI } from './lesson-helpers';
+import { assembleIntroWord, solveFirstIntroLesson, traceIntroLetter, turnOffSpeaking, VI } from './lesson-helpers';
 import { openChapters, openMore } from './path-sheets';
 
 test.use({ storageState: { cookies: [], origins: [] } });
@@ -117,7 +117,7 @@ async function playDraftIntro(page: Page, audioDir?: string) {
   await page.goto('/');
   await (await openMore(page)).getByRole('link', { name: 'Làm quen & xếp lớp', exact: true }).click();
   await expect(page).toHaveURL(/\/bat-dau$/);
-  for (const option of ['Du lịch Việt Nam', 'English', 'Miền Nam']) {
+  for (const option of ['Du lịch Việt Nam', 'English', audioDir ? 'Miền Bắc' : 'Miền Nam']) {
     await page.getByText(option, { exact: true }).click();
     await page.getByRole('button', { name: 'Tiếp →', exact: true }).click();
   }
@@ -126,7 +126,7 @@ async function playDraftIntro(page: Page, audioDir?: string) {
   await expect(page.getByRole('heading', { name: 'Lộ trình A1', exact: true })).toBeVisible();
   const path = page.getByRole('region', { name: 'Lộ trình A1' });
   await expect(path.locator('a[aria-current="step"]')).toHaveAttribute('href', '/bai-hoc/u0al1');
-  await expect(path.getByText('CHẶNG 01 · 6 CÂU')).toBeVisible();
+  await expect(path.getByText('CHẶNG 01 · 8 CÂU')).toBeVisible();
   const chapters = await openChapters(page);
   await expect(chapters.locator('button[aria-current="true"]')).toContainText('Nguyên âm');
   await page.keyboard.press('Escape');
@@ -162,6 +162,7 @@ async function playDraftIntro(page: Page, audioDir?: string) {
         await expect(page.getByRole('status').filter({ hasText: 'Đáp án: “a”' })).toBeVisible();
         await page.getByRole('button', { name: 'Tiếp →', exact: true }).click();
       } else await choose(page, vowel);
+      await traceIntroLetter(page, vowel);
       await checkPicture(page.getByRole('img', { name: picture, exact: true }), id);
       if (firstRun && vowel === 'a') {
         const { violations } = await new AxeBuilder({ page }).include('main').analyze();
@@ -175,6 +176,7 @@ async function playDraftIntro(page: Page, audioDir?: string) {
       await choose(page, word);
       // Bấm “không nói được” một lần: câu nói còn lại tự để dành; vòng sau Bài nói đã tắt nên không hiện.
       if (firstRun && vowel === 'a') await page.getByRole('button', { name: /Không nói được lúc này/ }).click();
+      await assembleIntroWord(page, vowel, word);
     }
   }
 
@@ -186,7 +188,7 @@ async function playDraftIntro(page: Page, audioDir?: string) {
   await expect(page.getByRole('heading', { level: 1, name: VI.pending })).toHaveText('Còn 2 câu nói chưa làm');
   await turnOffSpeaking(page, VI);
   await expect(page.getByRole('heading', { name: /^Xong bài/ })).toBeVisible();
-  await expect(page.getByText('Đúng ngay lần đầu: 75%')).toBeVisible();
+  await expect(page.getByText('Đúng ngay lần đầu: 83%')).toBeVisible();
   await page.getByRole('link', { name: 'Về lộ trình' }).click();
   const completed = page.getByRole('link', { name: /a và o.*Đã xong/ });
   await expect(completed).toBeVisible();

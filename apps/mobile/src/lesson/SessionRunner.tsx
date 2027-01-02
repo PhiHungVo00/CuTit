@@ -139,14 +139,15 @@ export function SessionRunner({
   }
 
   const seed = seedOf(seedKey) + questionSlot;
+  const lessonId = rankedKind === 'lesson' ? rankedTarget : undefined;
   const item = useMemo<ExerciseItem | null>(() => {
     if (!entry || !dialect) return null;
     try {
-      return buildItem(entry.ref, seed, 4, dialect, lang);
+      return buildItem(entry.ref, seed, 4, dialect, lang, lessonId);
     } catch {
       return null;
     }
-  }, [dialect, entry, lang, seed]);
+  }, [dialect, entry, lang, seed, lessonId]);
 
   const number = Math.min(questionSlot + 1, Math.max(1, firstCount));
   const retry = Boolean(entry && entry.attempt > 1);
