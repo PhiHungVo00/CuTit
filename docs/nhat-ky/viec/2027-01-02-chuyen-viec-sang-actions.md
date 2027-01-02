@@ -17,7 +17,8 @@ Phiên Claude cloud, chủ dự án yêu cầu "việc gì github action có th�
 
 - `chay-lai-job-do.yml` chỉ chạy sau khi vào `main`.
 
-## Còn lại (cần chủ dự án)
+## Còn lại
 
-- Bật "Allow auto-merge" ở Settings → General (phiên cloud bị chặn đổi cài đặt repo).
+- "Allow auto-merge": chủ dự án đã bật 02/01.
+- Gộp PR #661 sau khi 1.1.0 đã phát hành (main 96358fd5).
 - Cập nhật máy chủ thử bằng nút bấm: cần đặt khóa triển khai vào GitHub, chưa làm.
