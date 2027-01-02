@@ -14,7 +14,7 @@ Ngày 02/01/2027 · phiên Codex · nhánh `quan-tri-xoa-va-net-mau` · issue #6
 
 - Gateway PGlite đã kiểm quyền, bản cũ, mục đang được dùng, lịch sử phát hành, xóa đồng thời với phát hành và gói chứa nét mẫu kèm build tối thiểu. Hai nhóm kiểm tô và trình phát tiếng web có 33 ca đạt.
 - File kiểm trình duyệt ở `apps/admin/e2e/admin.spec.ts`. Ảnh lưu ngoài repo tại `C:\Users\ADMIN\AppData\Local\Temp\claude\s\185620117096\scratchpad\anh-quan-tri\`.
-- Công cụ dò phát hiện `feat/soan-bai-t14` đang thay đổi form bài tập và client quản trị. PR nháp #561, #565 chạm phần dựng bài React Native. Đã hỏi trước khi sửa các tệp trùng theo AGENTS.md. Nút xóa bài và bộ chọn nét mới trong form bài tập, cùng phần vẽ nét mới trên React Native, phụ thuộc các tệp này. Đồng bộ kiểu dữ liệu chưa bật tính năng cho bản app đang cài.
+- Công cụ dò phát hiện `feat/soan-bai-t14` đang thay đổi form bài tập và client quản trị. PR nháp #561, #565 chạm phần dựng bài React Native. Cần hỏi chủ dự án trước khi sửa các tệp trùng (AGENTS.md); chưa có câu hỏi nào được đăng lên issue hay PR. Nút xóa bài và bộ chọn nét mới trong form bài tập, cùng phần vẽ nét mới trên React Native, phụ thuộc các tệp này. Đồng bộ kiểu dữ liệu chưa bật tính năng cho bản app đang cài.
 - Mọi kiểm thử dùng dữ liệu thử. Chưa chạy trên PostgreSQL thật, trên máy thật hay kho bài thật. Không có migration.
 
 Tham chiếu kỹ thuật [khóa giao dịch PostgreSQL](https://www.postgresql.org/docs/current/explicit-locking.html), [đường nét SVG](https://developer.mozilla.org/en-US/docs/Web/SVG/Reference/Attribute/d), [máy chủ thử của Playwright](https://playwright.dev/docs/test-webserver).
@@ -26,9 +26,10 @@ Codex hết credit trước khi báo cáo và commit. Phiên điều phối ch�
 - Đạt: build, lint:boundaries, size-limit; test khi chạy riêng của exercises, mfe-conversation, mfe-social, mfe-learner, admin, contracts, content, mfe-path; ca xóa nội dung ở gateway.
 - Gateway cả bộ: 1553 đạt, 3 trượt. Ca "runner E2E giữ cờ test" đạt khi chạy tệp chứa nó riêng. Hai ca sao lưu (Azure) không thuộc phần đổi, chưa tìm nguyên nhân trên máy này.
 - Test trình duyệt `admin.spec.ts` (ca vẽ nét và soạn mọi dạng bài) đạt theo nhật ký lượt Codex.
+- Ca e2e `intro.spec.ts` (học hết bài "a và o", pixel-7) đạt theo nhật ký lượt Codex.
 
 Còn thiếu:
-- Xem trước bài tô với nét vừa vẽ hiện thành mảng đen (lỗi, chưa sửa).
+- Xem trước mọi bài tô trên quản trị hiện mảng đen: CSS bài tô cần lớp cha `.cu`, khung xem trước quản trị không có (main cũng vậy). Chưa sửa.
 - Chưa có nút xóa bài học trên màn quản trị (máy chủ đã có đường xóa).
 - Form bài tô chưa chọn được nét mới; test phải gắn qua API.
 - App React Native chưa vẽ nét mới.
