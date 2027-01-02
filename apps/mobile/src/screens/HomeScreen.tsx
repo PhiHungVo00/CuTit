@@ -76,7 +76,7 @@ export function homeResume(learning: Pick<LearningState, 'drafts'>, lessonId: st
       draft.pending.some(slot => !Number.isInteger(slot) || slot < 0 || !draft.queue[slot]) ||
       !withTeachCards(lesson).every((ref, slot) => refKey(ref) === draft.queue[slot]?.key) ||
       (draft.done ? draft.pending.length === 0 : !draft.queue[draft.pos])) return undefined;
-  const tracing = lesson.exercises.length > 0 && lesson.exercises.every(ref => ref.type === 'trace');
+  const tracing = lesson.exercises.length > 0 && lesson.exercises.every(ref => ref.type === 'trace' || ref.type === 'traceLetter');
   const total = tracing ? lesson.exercises.length : lesson.exercises.filter(ref => !isCard(ref)).length;
   const answered = new Set([...Object.keys(draft.firstTry).map(Number), ...draft.skipped]);
   const done = tracing ? Math.min(draft.pos, total)
@@ -374,7 +374,7 @@ export function HomeScreen({ onAskCuTit, onOpenRoute, bubble = null, onDismissBu
   const activeLesson = stops[activeIdx];
   const activeStatus = activeLesson ? statusOf(activeLesson) : undefined;
   const activeSource = activeLesson ? findLesson(activeLesson.id)?.lesson : undefined;
-  const tracing = Boolean(activeSource?.exercises.length && activeSource.exercises.every(ref => ref.type === 'trace'));
+  const tracing = Boolean(activeSource?.exercises.length && activeSource.exercises.every(ref => ref.type === 'trace' || ref.type === 'traceLetter'));
   const questionCount = tracing ? activeSource!.exercises.length : activeLesson?.questionCount ?? 0;
   const resume = activeLesson ? homeResume(learning, activeLesson.id) : undefined;
   const isNew = !Object.keys(learning.lessons).length && !Object.keys(learning.testedOut).length;

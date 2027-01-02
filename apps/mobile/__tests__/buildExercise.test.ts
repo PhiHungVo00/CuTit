@@ -66,7 +66,7 @@ describe('contentData vs shell/courseData consistency', () => {
         expect(sl.title).toBe(fl.title);
         expect(sl.roleplay).toBe(fl.roleplay);
         expect(sl.questionCount).toBe(
-          fl.exercises.filter(r => r.type !== 'teach' && r.type !== 'trace').length,
+          fl.exercises.filter(r => r.type !== 'teach' && r.type !== 'trace' && r.type !== 'traceLetter').length,
         );
       }
     }

@@ -146,6 +146,26 @@ test('listening item actually deferred is reported pending; traced letters are c
   expect(homeResume(mockLearning, tracing.id)).toEqual({ done: 1, total: tracing.exercises.length, pending: 0, tracing: true });
 });
 
+test('traceLetter-only lesson counts letters/marks and reports tracing resume', () => {
+  const first = starters[0]!;
+  const origExercises = first.exercises;
+  first.exercises = [
+    { type: 'traceLetter', letter: 'l9001' },
+    { type: 'traceLetter', letter: 'l9002' },
+  ];
+  try {
+    let trace = startSession(withTeachCards(first));
+    trace = answerSession(trace, { key: currentEntry(trace)!.key, correct: true, skipped: false });
+    mockLearning.drafts[first.id] = { ...trace, contentVersion: getContentVersion() };
+    expect(homeResume(mockLearning, first.id)).toEqual({ done: 1, total: 2, pending: 0, tracing: true });
+    const { texts } = render();
+    expect(texts()).toContain('CHẶNG 01 · 2 CHỮ/DẤU');
+    expect(texts()).toContain('Đang làm dở: xong 1/2 chữ/dấu');
+  } finally {
+    first.exercises = origExercises;
+  }
+});
+
 test('chapter sheet lists every chapter like Web and closes after a pick; a later lesson asks first', () => {
   const { tree, press, open } = render();
   expect(tree.root.findAllByProps({ testID: 'home-chapters-sheet' })).toHaveLength(0);

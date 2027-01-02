@@ -288,6 +288,35 @@ test('ngừng dùng mục đã phát hành đang có bản nháp: không giấu 
   } finally { await ctx.close(); }
 });
 
+test('ngừng dùng mục đã phát hành ngay sau khi từ chối bản sửa: chấp nhận baseHash của bản rejected', async () => {
+  const { ctx, staff, call } = await world();
+  try {
+    const d = await ctx.db();
+    const ed = await staff('bien.tap', ['editor']);
+    const rv = await staff('duyet.1', ['reviewer']);
+    const created = (await call(ed, 'POST', '/items', { kind: 'word', doc: word('quả ổi', 'guava') })).json().current;
+    const id = created.id;
+    const sub1 = (await call(ed, 'POST', `/items/${id}/submit`, { baseHash: created.hash })).json().current;
+    const app1 = (await call(rv, 'POST', `/items/${id}/approve`, { baseHash: sub1.hash })).json().current;
+    await d.insert(schema.contentReleases).values({ version: 1, publishedAt: new Date(), manifest: {}, snapshot: { ...BUNDLED, words: [app1.doc] }, audioMap: {} });
+
+    const draft2 = (await call(ed, 'PUT', `/items/${id}`, { doc: word('quả ổi hồng', 'pink guava'), baseRev: app1.rev, baseHash: app1.hash })).json().current;
+    const sub2 = (await call(ed, 'POST', `/items/${id}/submit`, { baseHash: draft2.hash })).json().current;
+    const rej2 = (await call(rv, 'POST', `/items/${id}/reject`, { reason: 'chưa đúng', baseHash: sub2.hash })).json().current;
+
+    // Hash rác vẫn bị 409; hash bản rejected mà POST /reject vừa trả về phải ngừng dùng được.
+    assert.equal((await call(rv, 'POST', `/items/${id}/deprecate`, { baseHash: '0'.repeat(64) })).statusCode, 409);
+    const dep = await call(rv, 'POST', `/items/${id}/deprecate`, { baseHash: rej2.hash });
+    assert.equal(dep.statusCode, 200, dep.body);
+    assert.equal(dep.json().removed, false);
+    assert.equal(dep.json().entry.rev, app1.rev);
+    assert.equal(dep.json().entry.deprecated, true);
+
+    const detail = (await call(rv, 'GET', `/items/${id}`)).json();
+    assert.equal(detail.approved.deprecated, true);
+  } finally { await ctx.close(); }
+});
+
 test('dialogue mới qua API vượt qua d1..d30 của phương ngữ gốc', async () => {
   const { ctx, staff, call } = await world();
   try {

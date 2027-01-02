@@ -120,7 +120,7 @@ export function PathHome() {
   const chaptersOpen = sheet === 'chapters' && !infoHash;
   const activeStatus = statuses[next.id];
   const activeIdx = stopsOf(nextUnit).findIndex((l) => l.id === next.id);
-  const tracing = next.exercises.length > 0 && next.exercises.every((ref) => ref.type === 'trace');
+  const tracing = next.exercises.length > 0 && next.exercises.every((ref) => ref.type === 'trace' || ref.type === 'traceLetter');
   const count = tracing ? next.exercises.length : questionCount(next.exercises);
   // Bài đang làm dở trên máy này: nút chính thành “Làm tiếp”, kèm số câu đã làm hoặc còn để dành.
   const resume = peekSaved(`bai:${next.id}`, dialect);

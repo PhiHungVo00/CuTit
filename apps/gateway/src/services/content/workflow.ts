@@ -129,6 +129,11 @@ function assertFresh(row: EntryRow, baseRev: number | undefined, baseHash: strin
   }
 }
 
+/** Chấp nhận thêm bản mới nhất khi bị từ chối vì phản hồi reject trả bản `rejected` làm `current`, còn GET trả theo `listCurrent`. */
+function isLatestRejected(latest: EntryRow, baseRev: number | undefined, baseHash: string): boolean {
+  return latest.status === 'rejected' && (baseRev === undefined || latest.rev === baseRev) && entryHash(latest) === baseHash;
+}
+
 async function assertMediaFile(kind: ContentKind, doc: unknown, deps: MediaDeps) {
   if (kind !== 'media') return;
   const file = (doc as { file?: unknown }).file;
@@ -169,9 +174,7 @@ export async function updateItem(tx: Tx, id: string, input: { doc: unknown; base
   const existingApproved = rows.find((row) => row.status === 'approved');
   // Khớp đúng thứ tự ưu tiên của `listCurrent`: draft/in_review > approved > rejected > superseded (mới nhất).
   const current = currentOf(rows);
-  // Chấp nhận thêm bản mới nhất khi bị từ chối vì phản hồi reject trả bản `rejected` làm `current`, còn GET trả theo `listCurrent`.
-  const matchesLatestRejected = latest.status === 'rejected' && latest.rev === input.baseRev && entryHash(latest) === input.baseHash;
-  if (!matchesLatestRejected) assertFresh(current, input.baseRev, input.baseHash);
+  if (!isLatestRejected(latest, input.baseRev, input.baseHash)) assertFresh(current, input.baseRev, input.baseHash);
   const kind = latest.kind as ContentKind;
   const doc = checkedDoc(kind, id, input.doc);
   assertLessonsRetained(kind, doc, current.doc, existingApproved?.doc);
@@ -359,13 +362,16 @@ export type DeletedItem = { label: string; doc: unknown };
 
 export async function deleteUnreleasedItem(tx: Tx, id: string, baseHash: string): Promise<DeletedItem> {
   await lockDeletion(tx);
-  const row = currentOf(await revisions(tx, id));
-  if (!row) throw new WorkflowError(404, 'not_found');
-  const kind = row.kind as ContentKind;
+  const rows = await revisions(tx, id);
+  const current = currentOf(rows);
+  if (!current) throw new WorkflowError(404, 'not_found');
+  const kind = current.kind as ContentKind;
   if (fixedKind(kind) || await everPublished(tx, kind, id)) throw new WorkflowError(409, 'bad_state');
-  assertFresh(row, undefined, baseHash);
+  const matchesLatestRejected = isLatestRejected(rows[0], undefined, baseHash);
+  if (!matchesLatestRejected) assertFresh(current, undefined, baseHash);
+  const target = matchesLatestRejected ? rows[0] : current;
   await removeItem(tx, id, kind);
-  return { label: labelOf(id, row.doc), doc: row.doc };
+  return { label: labelOf(id, target.doc), doc: target.doc };
 }
 
 export async function deleteUnreleasedLesson(tx: Tx, unitId: string, lessonId: string, baseHash: string): Promise<DeletedItem> {
@@ -374,8 +380,10 @@ export async function deleteUnreleasedLesson(tx: Tx, unitId: string, lessonId: s
   const current = currentOf(rows);
   if (!current || current.kind !== 'unit') throw new WorkflowError(404, 'not_found');
   if ((await releasedLessons(tx, [lessonId])).has(lessonId)) throw new WorkflowError(409, 'bad_state');
-  assertFresh(current, undefined, baseHash);
-  const removed = (current.doc as Unit).lessons.find(({ id }) => id === lessonId);
+  const matchesLatestRejected = isLatestRejected(rows[0], undefined, baseHash);
+  if (!matchesLatestRejected) assertFresh(current, undefined, baseHash);
+  const target = matchesLatestRejected ? rows[0] : current;
+  const removed = (target.doc as Unit).lessons.find(({ id }) => id === lessonId);
   if (!removed) throw new WorkflowError(404, 'not_found');
   for (const row of rows) {
     const unit = row.doc as Unit;
@@ -402,10 +410,12 @@ export async function deprecateItem(tx: Tx, id: string, baseHash: string): Promi
   if (fixedKind(kind)) {
     throw new WorkflowError(409, 'bad_state', { status: current.status });
   }
-  assertFresh(current, undefined, baseHash);
+  const matchesLatestRejected = isLatestRejected(rows[0], undefined, baseHash);
+  if (!matchesLatestRejected) assertFresh(current, undefined, baseHash);
   if (!(await everPublished(tx, kind, id))) {
+    const target = matchesLatestRejected ? rows[0] : current;
     await removeItem(tx, id, kind);
-    return { removed: true, label: labelOf(id, current.doc), doc: current.doc };
+    return { removed: true, label: labelOf(id, target.doc), doc: target.doc };
   }
   const approved = rows.find((r) => r.status === 'approved');
   if (!approved) throw new WorkflowError(409, 'bad_state', { status: current.status });

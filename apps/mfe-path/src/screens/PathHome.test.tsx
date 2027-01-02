@@ -1,7 +1,7 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router-dom';
-import { getCourse } from '@vietlearning/content';
+import { BUNDLED, getCourse, setContentSource } from '@vietlearning/content';
 import { defaultVisible } from '../path/visibility';
 import { learnerStore } from '@vietlearning/state';
 import { progressStore } from '@vietlearning/state/progress';
@@ -225,6 +225,36 @@ describe('Trang Học (P1-1)', () => {
       expect(screen.getByText(resume)).toBeTruthy();
     } finally {
       localStorage.removeItem(key);
+    }
+  });
+
+  it.each([
+    ['vi', 'CHẶNG 01 · 2 CHỮ/DẤU', 'Đang làm dở: xong 1/2 chữ/dấu'],
+    ['en', 'STOP 01 · 2 LETTERS/MARKS', 'In progress: 1/2 letters/marks']
+  ] as const)('đếm thẻ tô traceLetter và làm tiếp từ vị trí đã lưu (%s)', (uiLanguage, total, resume) => {
+    const fixture = structuredClone(BUNDLED);
+    fixture.letters.push(
+      { id: 'l9001', glyph: 'f', kind: 'consonant', sound: 'ép', reviewed: true, traceGuide: { width: 440, strokes: ['M 150 240 L 150 500'] } },
+      { id: 'l9002', glyph: 'j', kind: 'consonant', sound: 'gi', reviewed: true, traceGuide: { width: 440, strokes: ['M 150 240 L 150 500'] } }
+    );
+    fixture.course.units[0]!.lessons[0]!.exercises = [
+      { type: 'traceLetter', letter: 'l9001' },
+      { type: 'traceLetter', letter: 'l9002' }
+    ];
+    setContentSource(fixture);
+    learnerStore.getState().setPreferences({ uiLanguage, dialect: 'north' });
+    const key = 'cutit:phien-do:v1:bai:u0al1';
+    localStorage.setItem(key, JSON.stringify({
+      at: Date.now(), fp: 'traceLetter:l9001#mien:north', state: { pos: 1, firstTry: {}, skipped: [], pending: [] }
+    }));
+    try {
+      show();
+      expect(screen.getByRole('link', { current: 'step' }).getAttribute('href')).toBe('/bai-hoc/u0al1');
+      expect(screen.getByText(total)).toBeTruthy();
+      expect(screen.getByText(resume)).toBeTruthy();
+    } finally {
+      localStorage.removeItem(key);
+      setContentSource(BUNDLED);
     }
   });
 
