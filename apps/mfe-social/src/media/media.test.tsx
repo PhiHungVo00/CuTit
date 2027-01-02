@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import axe from 'axe-core';
 import { learnerStore } from '@vietlearning/state';
 import { HoldToTalk } from './HoldToTalk';
@@ -220,5 +220,103 @@ describe('AttachmentView', () => {
     await io.see();
     expect(await screen.findByRole('button', { name: 'Play voice message' })).toBeTruthy();
     vi.unstubAllGlobals();
+  });
+
+  it('chạm ảnh mở hộp xem toàn màn hình; nút Đóng ≥ 44px, Escape và bấm nền đều đóng', async () => {
+    const io = stubObserver();
+    try {
+      const getUrl = vi.fn(async () => ({ url: 'https://gw/blob?sig=1', expiresAt: new Date(Date.now() + 300000).toISOString() }));
+      render(<AttachmentView getAttachmentUrl={getUrl} attachment={IMG} />);
+      await io.see();
+      const thumbBtn = await screen.findByRole('button', { name: 'Ảnh đã gửi' });
+      expect(screen.queryByRole('dialog')).toBeNull();
+
+      // Mở hộp xem
+      thumbBtn.focus();
+      fireEvent.click(thumbBtn);
+      const dialog = screen.getByRole('dialog', { name: 'Ảnh đã gửi' });
+      expect(dialog.getAttribute('aria-modal')).toBe('true');
+      expect(dialog.style.backgroundColor).toBe('rgba(0, 0, 0, 0.92)');
+
+      const closeBtn = within(dialog).getByRole('button', { name: 'Đóng' });
+      expect(parseInt(closeBtn.style.minWidth, 10)).toBeGreaterThanOrEqual(44);
+      expect(parseInt(closeBtn.style.minHeight, 10)).toBeGreaterThanOrEqual(44);
+      expect(document.activeElement).toBe(closeBtn);
+      expect(document.body.style.overflow).toBe('hidden');
+
+      const fullImg = within(dialog).getByRole('img', { name: 'Ảnh đã gửi' }) as HTMLImageElement;
+      expect(fullImg.src).toBe('https://gw/blob?sig=1');
+      expect(fullImg.style.objectFit).toBe('contain');
+
+      const violations = (
+        await axe.run(dialog, {
+          runOnly: ['wcag2a', 'wcag2aa', 'wcag21aa'],
+          rules: { 'color-contrast': { enabled: false } }
+        })
+      ).violations.filter((v) => v.impact === 'serious' || v.impact === 'critical');
+      expect(violations.map((v) => v.id)).toEqual([]);
+
+      // Bấm vào chính ảnh không đóng
+      fireEvent.click(fullImg);
+      expect(screen.getByRole('dialog')).toBeTruthy();
+
+      // Nhấn Escape đóng và trả focus về nút ảnh
+      fireEvent.keyDown(document, { key: 'Escape' });
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(document.activeElement).toBe(thumbBtn);
+      expect(document.body.style.overflow).toBe('');
+
+      // Bấm nền tối đóng
+      fireEvent.click(thumbBtn);
+      fireEvent.click(screen.getByRole('dialog'));
+      expect(screen.queryByRole('dialog')).toBeNull();
+
+      // Bấm nút Đóng đóng
+      fireEvent.click(thumbBtn);
+      fireEvent.click(screen.getByRole('button', { name: 'Đóng' }));
+      expect(screen.queryByRole('dialog')).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('hộp xem ảnh cập nhật URL ký khi làm mới và tự đóng khi ảnh lỗi hết lượt thử lại', async () => {
+    const io = stubObserver();
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      let n = 0;
+      const getUrl = vi.fn(async () => ({ url: `https://gw/blob?sig=${++n}`, expiresAt: new Date(Date.now() + 300000).toISOString() }));
+      render(<AttachmentView getAttachmentUrl={getUrl} attachment={IMG} />);
+      await io.see();
+      const thumbImg = await screen.findByRole('img', { name: 'Ảnh đã gửi' });
+      fireEvent.click(screen.getByRole('button', { name: 'Ảnh đã gửi' }));
+
+      await act(async () => void (await vi.advanceTimersByTimeAsync(280_000)));
+      await waitFor(() => expect(getUrl).toHaveBeenCalledTimes(2));
+      const dialog = screen.getByRole('dialog', { name: 'Ảnh đã gửi' });
+      expect((within(dialog).getByRole('img') as HTMLImageElement).src).toBe('https://gw/blob?sig=2');
+
+      fireEvent.error(thumbImg);
+      await waitFor(() => expect(getUrl).toHaveBeenCalledTimes(3));
+      fireEvent.error(thumbImg);
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(await screen.findByRole('button', { name: 'Thử lại' })).toBeTruthy();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('hộp xem ảnh tiếng Anh hiển thị nhãn Close', async () => {
+    const io = stubObserver();
+    try {
+      learnerStore.getState().setPreferences({ uiLanguage: 'en' });
+      render(<AttachmentView getAttachmentUrl={async () => ({ url: 'https://gw/blob?sig=1', expiresAt: new Date(Date.now() + 300000).toISOString() })} attachment={IMG} />);
+      await io.see();
+      fireEvent.click(await screen.findByRole('button', { name: 'Sent photo' }));
+      const dialog = screen.getByRole('dialog', { name: 'Sent photo' });
+      expect(within(dialog).getByRole('button', { name: 'Close' })).toBeTruthy();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

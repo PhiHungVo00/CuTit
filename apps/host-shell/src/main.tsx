@@ -15,6 +15,9 @@ import { configureGateway } from '@vietlearning/api-client/config';
 import { startAudioOnFirstGesture, startAudioWhenIdle } from './audio/lazyAudio';
 import { detectChannel } from './update/channel';
 import { reportError } from './monitoring/reportError';
+import { claimFirstGuidance } from './shell/welcomeFlag';
+
+const firstGuidanceReady = claimFirstGuidance();
 
 // Tài khoản khách + đồng bộ: chunk lười, chỉ tải khi cần token hoặc sau lần vẽ đầu
 const account = () => import('./account/bootstrap');
@@ -76,14 +79,14 @@ const contentReady = atMost(import('./content/cacheKeys').then((m) => m.bootIfSt
 // Từ trang giới thiệu (?lang=vi|en): đặt ngôn ngữ trước lần vẽ đầu để không nháy chữ.
 const landingLanguage = location.search.includes('lang=') && atMost(import('./landingLanguage'), 1000);
 
-const readyToRender = Promise.all([firstScreen, contentReady, nativeFontsReady, landingLanguage]);
-void readyToRender.then(() => {
+const readyToRender = Promise.all([firstGuidanceReady, firstScreen, contentReady, nativeFontsReady, landingLanguage]);
+void readyToRender.then(([firstGuidance]) => {
   createRoot(document.getElementById('root')!).render(
     <StrictMode>
       <ThemeProvider>
         {/* Giữ hành vi v6: tắt startTransition để fallback Suspense hiện ngay khi tải chunk lười */}
         <BrowserRouter useTransitions={false}>
-          <App />
+          <App firstGuidance={firstGuidance} />
         </BrowserRouter>
       </ThemeProvider>
     </StrictMode>
