@@ -135,6 +135,7 @@ Repo công khai nên máy Actions tiêu chuẩn không tính phí; lượt model
 | Build, test, ranh giới, dung lượng, e2e | CI của PR (`ci.yml`), không chạy cả bộ trên máy |
 | Phát hành web, trang giới thiệu, quản trị, APK | tự chạy sau CI xanh của `main` (`phat-hanh.yml`) |
 | Kiểm máy chủ thử sau khi cập nhật hoặc phát kho bài | `kiem-may-chu-thu.yml` |
+| Cập nhật máy chủ thử (vẫn phải được chủ dự án đồng ý) | `cap-nhat-may-chu-thu.yml`, không làm tay; migration hỏng thì không tự lùi |
 | Đóng gói Gateway | `dong-goi-gateway.yml` |
 | Chụp màn hình web | `chup-man-hinh.yml` |
 | So màn React Native với web, thử giả lập, iOS | `so-man-hinh-rn.yml`, `thu-emulator.yml`, `mobile-rn-*.yml` |
