@@ -1,0 +1,27 @@
+# Bộ kiểm máy chủ thử sau khi cập nhật Gateway hoặc phát hành kho bài, thay cho việc phiên agent tự gõ lệnh kiểm.
+# Chỉ HTTP công khai, KHÔNG secret, không gọi AI; tạo một tài khoản khách rồi xóa ngay. Không triển khai gì.
+name: Kiểm máy chủ thử
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/kiem-may-chu-thu.yml
+      - tools/van-hanh/kiem-may-chu.mjs
+permissions:
+  contents: read
+concurrency:
+  group: kiem-may-chu-thu
+  cancel-in-progress: false
+jobs:
+  kiem:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Kiểm api-thu
+        run: node tools/van-hanh/kiem-may-chu.mjs

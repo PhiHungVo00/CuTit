@@ -1,0 +1,256 @@
+# Tự động cập nhật máy chủ thử Azure sau khi CI xanh trên main khi mã máy chủ thay đổi,
+# và vẫn bấm tay được (workflow_dispatch) trên nhánh main.
+# Gồm 4 job:
+#   - xet: xét xem có cần cập nhật không (KHÔNG dùng secret hay environment; quyền đọc contents và deployments).
+#   - dong-goi: đóng gói Gateway khi xet trả chay=true (KHÔNG dùng secret).
+#   - trien-khai: gửi gói qua SSH + cloudflared tới forced command trên máy chủ thử (environment: may-chu-thu, concurrency đặt ở đây).
+#   - kiem: chạy script kiểm tra máy chủ (KHÔNG dùng secret hay environment).
+# Repo công khai: tuyệt đối không in khóa, mật khẩu, IP máy chủ hay nội dung gateway.env.
+name: Cập nhật máy chủ thử
+
+on:
+  workflow_dispatch:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  xet:
+    name: Xét có cần cập nhật
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.head_repository.full_name == github.repository))
+    permissions:
+      contents: read
+      deployments: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      chay: ${{ steps.xet.outputs.chay }}
+    steps:
+      - name: Tải mã nguồn (đủ lịch sử để so diff)
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Xét thay đổi mã máy chủ
+        id: xet
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          GH_TOKEN: ${{ github.token }}
+        run: bash deploy/azure/xet-trien-khai.sh
+
+  dong-goi:
+    name: Đóng gói Gateway
+    needs: xet
+    if: github.ref == 'refs/heads/main' && needs.xet.outputs.chay == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+    steps:
+      - name: Tải mã nguồn
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Kiểm tra công cụ kiểm máy chủ tồn tại
+        run: |
+          set -euo pipefail
+          if [ ! -f tools/van-hanh/kiem-may-chu.mjs ]; then
+            echo "::error::Thiếu tools/van-hanh/kiem-may-chu.mjs; dừng sớm trước khi đóng gói." >&2
+            exit 1
+          fi
+
+      - name: Xác định tag đóng gói
+        id: tag
+        run: |
+          set -euo pipefail
+          SHORT_SHA="$(printf '%s' "$GITHUB_SHA" | cut -c1-8)"
+          TAG="thu-gh-${GITHUB_RUN_NUMBER}.${GITHUB_RUN_ATTEMPT}-${SHORT_SHA}"
+          if [[ ! "$TAG" =~ ^thu-gh-[0-9]+\.[0-9]+-[0-9a-f]{8}$ ]]; then
+            echo "::error::Tag sinh ra không hợp lệ: $TAG" >&2
+            exit 1
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "Tag triển khai: $TAG"
+
+      # Không dùng pnpm/action-setup hay cache: pnpm vì pack-release.mjs gọi thẳng `corepack pnpm`.
+      - name: Cài Node.js 24 (kèm Corepack)
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '24'
+
+      - name: Cài thư viện và đóng gói Gateway
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+          COREPACK_ENABLE_DOWNLOAD_PROMPT: '0'
+        run: |
+          set -euo pipefail
+          corepack enable pnpm
+          corepack pnpm install --frozen-lockfile
+          node apps/gateway/scripts/pack-release.mjs "$TAG"
+
+      - name: Kiểm tra nhanh gói và mã băm SHA-256
+        working-directory: out
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          set -euo pipefail
+          PKG="gateway-${TAG}.tar.gz"
+          SUM="${PKG}.sha256"
+          test -f "$PKG"
+          test -f "$SUM"
+          sha256sum -c "$SUM"
+
+          LIST="$RUNNER_TEMP/tar-list.txt"
+          tar -tzf "$PKG" > "$LIST"
+          grep -q '^\./apps/gateway/dist/index\.js$' "$LIST"
+          grep -q '^\./apps/gateway/dist/config\.js$' "$LIST"
+          grep -q '^\./apps/gateway/drizzle/' "$LIST"
+          if awk '/^\.\/apps\/gateway\/(\.data\/|\.env$|\.env\.)/ && !/^\.\/apps\/gateway\/\.env\.example$/ { found=1 } END { exit !found }' "$LIST"; then
+            echo "::error::Gói chứa tệp không được phép (.env* hoặc .data/)" >&2
+            exit 1
+          fi
+
+      - name: Lưu gói Gateway làm artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: gateway-${{ steps.tag.outputs.tag }}
+          path: |
+            out/gateway-${{ steps.tag.outputs.tag }}.tar.gz
+            out/gateway-${{ steps.tag.outputs.tag }}.tar.gz.sha256
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
+
+  trien-khai:
+    name: Triển khai lên máy chủ thử
+    needs: dong-goi
+    if: github.ref == 'refs/heads/main' && needs.dong-goi.result == 'success'
+    environment: may-chu-thu
+    concurrency:
+      group: cap-nhat-may-chu-thu
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Tải riêng tệp known_hosts
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          sparse-checkout: deploy/azure/known_hosts
+          sparse-checkout-cone-mode: false
+
+      - name: Tải gói Gateway từ artifact
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: gateway-${{ needs.dong-goi.outputs.tag }}
+          path: ${{ runner.temp }}/goi
+
+      - name: Cài cloudflared 2026.12.2 và kiểm SHA-256
+        env:
+          CLOUDFLARED_VERSION: '2026.12.2'
+          CLOUDFLARED_SHA256: '758796d8fdea3c095a6899865e50a7a80b99d12d63a6e0e881ac14dcb1da51c2'
+        run: |
+          set -euo pipefail
+          if [[ ! "$CLOUDFLARED_SHA256" =~ ^[0-9a-f]{64}$ ]]; then
+            echo "::error::Mã SHA-256 của cloudflared phải gồm đúng 64 ký tự hex." >&2
+            exit 1
+          fi
+          BIN="$RUNNER_TEMP/cloudflared"
+          curl -fsSL --retry 3 -o "$BIN" \
+            "https://github.com/cloudflare/cloudflared/releases/download/${CLOUDFLARED_VERSION}/cloudflared-linux-amd64"
+          printf '%s  %s\n' "$CLOUDFLARED_SHA256" "$BIN" | sha256sum -c -
+          chmod 0755 "$BIN"
+          install -d "$RUNNER_TEMP/bin"
+          mv "$BIN" "$RUNNER_TEMP/bin/cloudflared"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/bin/cloudflared" --version
+
+      - name: Gửi gói lên máy chủ thử qua SSH
+        env:
+          MAY_CHU_THU_SSH_KEY: ${{ secrets.MAY_CHU_THU_SSH_KEY }}
+          TAG: ${{ needs.dong-goi.outputs.tag }}
+        run: |
+          set -euo pipefail
+          set +x
+          if [ -z "${MAY_CHU_THU_SSH_KEY:-}" ] || [ -z "${MAY_CHU_THU_SSH_KEY//[[:space:]]/}" ]; then
+            echo "::error::Thiếu secret MAY_CHU_THU_SSH_KEY trong environment may-chu-thu." >&2
+            exit 1
+          fi
+          if [[ ! "$TAG" =~ ^thu-gh-[0-9]+\.[0-9]+-[0-9a-f]{8}$ ]]; then
+            echo "::error::Tên tag không hợp lệ: $TAG" >&2
+            exit 1
+          fi
+          test -s deploy/azure/known_hosts
+          command -v cloudflared >/dev/null
+
+          PKG="$RUNNER_TEMP/goi/gateway-${TAG}.tar.gz"
+          SUM_FILE="${PKG}.sha256"
+          test -f "$PKG"
+          test -f "$SUM_FILE"
+          (cd "$RUNNER_TEMP/goi" && sha256sum -c "gateway-${TAG}.tar.gz.sha256")
+          SHA="$(awk '{print $1}' "$SUM_FILE")"
+          if [[ ! "$SHA" =~ ^[0-9a-f]{64}$ ]]; then
+            echo "::error::Mã SHA-256 của gói không hợp lệ." >&2
+            exit 1
+          fi
+          SIZE="$(wc -c < "$PKG" | tr -d '[:space:]')"
+          if [[ ! "$SIZE" =~ ^[0-9]+$ ]] || [ "$SIZE" -lt 1 ] || [ "$SIZE" -gt 500000000 ]; then
+            echo "::error::Kích thước gói không hợp lệ: $SIZE" >&2
+            exit 1
+          fi
+
+          KEY_FILE="$RUNNER_TEMP/may-chu-thu.key"
+          trap 'rm -f "$KEY_FILE"' EXIT
+          (
+            umask 077
+            printf '%s\n' "$MAY_CHU_THU_SSH_KEY" > "$KEY_FILE"
+          )
+          unset MAY_CHU_THU_SSH_KEY
+
+          {
+            printf '%s %s %s\n' "$TAG" "$SHA" "$SIZE"
+            cat "$PKG"
+          } | ssh \
+            -i "$KEY_FILE" \
+            -o StrictHostKeyChecking=yes \
+            -o UserKnownHostsFile=deploy/azure/known_hosts \
+            -o GlobalKnownHostsFile=/dev/null \
+            -o HostKeyAlias=becutit-thu \
+            -o IdentitiesOnly=yes \
+            -o BatchMode=yes \
+            -o ProxyCommand="cloudflared access ssh --hostname %h" \
+            -o ServerAliveInterval=15 \
+            becutit-deploy@ssh.becutit.me
+
+  kiem:
+    name: Kiểm tra máy chủ sau triển khai
+    needs: trien-khai
+    if: github.ref == 'refs/heads/main' && needs.trien-khai.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Tải mã nguồn
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Cài Node.js 24
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '24'
+
+      - name: Chạy kiểm tra máy chủ
+        run: node tools/van-hanh/kiem-may-chu.mjs

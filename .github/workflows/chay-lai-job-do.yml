@@ -1,0 +1,34 @@
+# CI của PR đỏ lần đầu thì tự chạy lại các job hỏng MỘT lần, để phiên agent không phải thức dậy vì lỗi chập chờn.
+# Lỗi thật vẫn đỏ ở lần hai. Không chạy lại CI của main (lượt chạy lại sẽ hủy lượt mới hơn đang chạy cùng nhánh).
+name: Chạy lại job đỏ
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+permissions:
+  actions: write
+  contents: read
+jobs:
+  chay-lai:
+    if: >-
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.conclusion == 'failure' &&
+      github.event.workflow_run.run_attempt == 1 &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Chạy lại nếu commit này còn là đầu nhánh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          NHANH: ${{ github.event.workflow_run.head_branch }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        run: |
+          dau="$(gh api "repos/$REPO/git/ref/heads/$NHANH" --jq .object.sha)"
+          if [ "$dau" != "$SHA" ]; then
+            echo "Nhánh đã có commit mới hơn, không chạy lại."
+            exit 0
+          fi
+          gh run rerun "$RUN_ID" --failed --repo "$REPO"

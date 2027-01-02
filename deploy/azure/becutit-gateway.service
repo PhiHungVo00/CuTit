@@ -1,0 +1,22 @@
+[Unit]
+Description=Gateway Be Cu Tit
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=becutit
+Group=becutit
+EnvironmentFile=/etc/becutit/gateway.env
+WorkingDirectory=/opt/becutit/current
+ExecStart=/usr/bin/node apps/gateway/dist/index.js
+Restart=always
+RestartSec=3
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/becutit
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
