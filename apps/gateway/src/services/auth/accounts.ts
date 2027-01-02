@@ -4,7 +4,28 @@ import { EmailSchema, UsernameSchema, type AuthProvider, type AuthSignedIn } fro
 import type { DeletedReason } from '@vietlearning/contracts/db';
 import { schema, type Db } from '../../db/client.js';
 import type { AppClient } from '../appVersion/updateGate.js';
-import { issueTokens, lockUserSessions } from './tokens.js';
+import { issueTokens, lockUserSessions, sha256 } from './tokens.js';
+
+type AccountTx = Parameters<Parameters<Db['transaction']>[0]>[0];
+
+export async function addPasswordIdentity(
+  tx: AccountTx, userId: string, username: string, passwordHash: string, backupCode: string, now: Date
+): Promise<boolean> {
+  if (await isUsernameReserved(tx, username, now)) return false;
+  await tx.insert(schema.identities).values({ userId, provider: 'password', subject: username, display: username, lastUsedAt: now });
+  // INSERT có thể vừa chờ một giao dịch xóa cũ nhả tên trong unique index.
+  // Kiểm lại giữ chỗ mới sau khi đã giữ tên. Bên gọi rollback toàn bộ nếu false.
+  if (await isUsernameReserved(tx, username, now)) return false;
+  await tx.insert(schema.passwordCredentials).values({ userId, passwordHash, backupCodeHash: sha256(backupCode), updatedAt: now });
+  return true;
+}
+
+export async function createPasswordUser(
+  tx: AccountTx, username: string, passwordHash: string, backupCode: string, now: Date
+): Promise<string | null> {
+  const [user] = await tx.insert(schema.users).values({ isGuest: false }).returning({ id: schema.users.id });
+  return await addPasswordIdentity(tx, user.id, username, passwordHash, backupCode, now) ? user.id : null;
+}
 
 /**
  * Truy vấn dùng chung của luồng mật khẩu/OTP (Task 2 dự án 3). Không sửa tokens.ts / repo.ts (Task 4 sở hữu).
@@ -98,7 +119,7 @@ export async function passwordAccountOf(db: Db, userId: string): Promise<Passwor
 }
 
 /** Tên đăng nhập đang giữ chỗ (tài khoản cũ bị xóa hẳn < 30 ngày) — DB không đối chiếu với identities (lưu ý 2 kien-truc) */
-export async function isUsernameReserved(db: Db, username: string, now: Date): Promise<boolean> {
+export async function isUsernameReserved(db: Pick<Db, 'select'>, username: string, now: Date): Promise<boolean> {
   const t = schema.reservedUsernames;
   const [row] = await db
     .select({ u: t.username })

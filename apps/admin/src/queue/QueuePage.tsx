@@ -20,6 +20,7 @@ export function QueuePage({ client, roles }: { client: AdminClient; roles: reado
   const [pending, setPending] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   // Bỏ kết quả của lần tải cũ khi bộ lọc đổi nhanh
   const seq = useRef(0);
@@ -60,6 +61,16 @@ export function QueuePage({ client, roles }: { client: AdminClient; roles: reado
   const onUpdated = (d: AdminFeedbackDetail) => {
     setItems((prev) => prev.map((i) => (i.id === d.id ? { ...i, status: d.status } : i)));
     // làm mới số "chưa xong" từ server (đúng hơn là tự cộng trừ)
+    client
+      .queue({ limit: 1 })
+      .then((r) => setPending(r.pendingCount))
+      .catch(() => undefined);
+  };
+
+  const onDeleted = (id: string) => {
+    setItems((prev) => prev.filter((i) => i.id !== id));
+    setSelected(null);
+    setNotice(t('feedbackDeletedDone'));
     client
       .queue({ limit: 1 })
       .then((r) => setPending(r.pendingCount))
@@ -111,6 +122,7 @@ export function QueuePage({ client, roles }: { client: AdminClient; roles: reado
             </select>
           </label>
         </div>
+        {notice ? <p role="status">{notice}</p> : null}
         {error ? (
           <div role="alert" className="error">
             {error} <button type="button" className="linklike" onClick={() => void load(null)}>{t('retry')}</button>
@@ -142,7 +154,7 @@ export function QueuePage({ client, roles }: { client: AdminClient; roles: reado
         ) : null}
       </section>
       <CaseDialog open={selected !== null} onClose={() => setSelected(null)}>
-        {selected ? <DetailPanel key={selected} client={client} id={selected} roles={roles} onUpdated={onUpdated} /> : null}
+        {selected ? <DetailPanel key={selected} client={client} id={selected} roles={roles} onUpdated={onUpdated} onDeleted={onDeleted} /> : null}
       </CaseDialog>
     </div>
     </>

@@ -74,7 +74,7 @@ export function useConversationList(client: SocialClient) {
         ).sort(byRecent);
         list.current = next; // nhiều khung có thể tới trước lần kết xuất tiếp theo
         set(next);
-      } else if (f.t === 'conv' || (f.t === 'friend' && f.change === 'accepted')) reload();
+      } else if (f.t === 'conv' || f.t === 'member' || (f.t === 'restore' && f.message.moderated) || (f.t === 'friend' && f.change === 'accepted')) reload();
     });
     rt.connect();
     return () => { off(); offState(); };

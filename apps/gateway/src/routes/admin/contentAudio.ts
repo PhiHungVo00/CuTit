@@ -1,17 +1,18 @@
 import { hasRole } from '../../services/admin/roles.js';
 import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
 import {
-  ContentAudioEntrySchema, ContentAudioIdSchema, ContentAudioListSchema, ContentAudioQuerySchema,
-  ContentAudioSynthesizeSchema, ContentAudioUploadSchema, ContentRejectRequestSchema
+  ContentAudioDeleteResultSchema, ContentAudioEntrySchema, ContentAudioIdSchema, ContentAudioListSchema,
+  ContentAudioQuerySchema, ContentAudioSynthesizeSchema, ContentAudioUploadSchema, ContentRejectRequestSchema
 } from '@vietlearning/contracts/api';
 import type { RouteDeps } from '../../app.js';
 import { parseOr400, respond } from '../../lib/validate.js';
 import { multipartParts, MULTIPART_OVERHEAD_BYTES } from '../../lib/multipartBody.js';
 import { AuditLog } from '../../services/audit/audit.js';
 import { BlobTooLargeError } from '../../services/blob/BlobStore.js';
-import { listAudio, reviewAudio, synthesizeAudio, uploadAudio } from '../../services/content/audio.js';
+import { deleteAudio, listAudio, reviewAudio, synthesizeAudio, uploadAudio } from '../../services/content/audio.js';
 import { CONTENT_LIMITS } from '../../services/content/limits.js';
 import { readMediaFile } from '../../services/content/mediaFiles.js';
+import { WorkflowError } from '../../services/content/workflow.js';
 import type { Guard } from './feedback.js';
 
 const maxBytes = CONTENT_LIMITS.audioBytes;
@@ -32,7 +33,8 @@ export const adminContentAudioRoutes: FastifyPluginAsync<RouteDeps & { guard: Gu
   server.get('/audio', { preHandler: edit }, async (req, reply) => {
     const query = parseOr400(ContentAudioQuerySchema, req.query, reply);
     if (!query) return reply;
-    return respond(ContentAudioListSchema, { items: (await listAudio(await db.get(), query, req.admin!.userId)).map((e) => forViewer(req, e)) });
+    const mayReview = hasRole(req.admin!.roles, 'reviewer');
+    return respond(ContentAudioListSchema, { items: (await listAudio(await db.get(), query, req.admin!.userId, mayReview)).map((e) => forViewer(req, e)) });
   });
 
   server.post('/audio', { preHandler: edit }, async (req, reply) => {
@@ -92,6 +94,17 @@ export const adminContentAudioRoutes: FastifyPluginAsync<RouteDeps & { guard: Gu
       return respond(ContentAudioEntrySchema, await reviewAudio(await db.get(), params.id, decision, staff(req), body?.reason, isOwner(req)));
     });
   }
+
+  server.delete('/audio/:id', { preHandler: review }, async (req, reply) => {
+    const params = parseOr400(ContentAudioIdSchema, req.params, reply);
+    if (!params) return reply;
+    try {
+      return respond(ContentAudioDeleteResultSchema, await deleteAudio(await db.get(), blob, params.id, staff(req)));
+    } catch (err) {
+      if (err instanceof WorkflowError) return reply.status(err.statusCode).send({ error: err.code, ...err.extra });
+      throw err;
+    }
+  });
 
   // Trần theo tài khoản chạy sau guard. Trần IP của cụm chạy ở onRequest.
   server.post('/audio/synthesize', {

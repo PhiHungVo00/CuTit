@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { eq } from 'drizzle-orm';
-import { CONTENT_JOB_ERROR_MAX } from '@vietlearning/contracts/api';
+import { CONTENT_JOB_CANCELLED_ERROR, CONTENT_JOB_ERROR_MAX } from '@vietlearning/contracts/api';
 import { schema } from '../dist/db/client.js';
 import { bearer, createAdmin, enrollFully, makeAdminApp, makeStaff, registerUser } from './admin-helpers.mjs';
 
@@ -156,6 +156,61 @@ test('việc nền content_jobs: lọc loại/trạng thái, rút gọn lỗi, �
     assert.equal((await get(ctx, '/admin/v1/jobs?kind=other', owner)).statusCode, 400);
     assert.equal((await get(ctx, '/admin/v1/jobs?status=done', owner)).statusCode, 400);
     assert.equal((await get(ctx, '/admin/v1/jobs?cursor=bad', owner)).statusCode, 400);
+  } finally {
+    await ctx.close();
+  }
+});
+
+test('hủy việc nền đang chờ: chỉ owner, chỉ queued, giữ lịch sử, chặn chạy lại và ghi audit', async () => {
+  const { ctx, owner, ownerId } = await setup();
+  try {
+    const d = await ctx.db();
+    const [queued, running, ready] = await d.insert(s.contentJobs).values([
+      { kind: 'import', status: 'queued', payload: { format: 'csv' }, createdBy: ownerId },
+      { kind: 'import', status: 'running', payload: { format: 'json' }, createdBy: ownerId },
+      { kind: 'tts', status: 'ready', payload: {}, createdBy: ownerId }
+    ]).returning();
+    await createAdmin(ctx, 'nv.editor', 'editor');
+    const { accessToken: editor } = await enrollFully(ctx, 'nv.editor');
+    const cancel = (id, token) => ctx.app.inject({
+      method: 'POST', url: `/admin/v1/jobs/${id}/cancel`,
+      headers: token ? bearer(token) : {}
+    });
+
+    assert.equal((await cancel(queued.id)).statusCode, 401);
+    assert.equal((await cancel(queued.id, editor)).statusCode, 403);
+    assert.equal((await cancel(running.id, owner)).statusCode, 409);
+    assert.equal((await cancel(ready.id, owner)).statusCode, 409);
+    assert.equal((await cancel('00000000-0000-4000-8000-000000000000', owner)).statusCode, 404);
+
+    const res = await cancel(queued.id, owner);
+    assert.equal(res.statusCode, 200, res.body);
+    assert.equal(res.json().status, 'failed');
+    assert.equal(res.json().error, CONTENT_JOB_CANCELLED_ERROR);
+
+    // Hủy lần 2 bị chặn
+    assert.equal((await cancel(queued.id, owner)).statusCode, 409);
+
+    // Giữ lịch sử trong DB
+    const [row] = await d.select().from(s.contentJobs).where(eq(s.contentJobs.id, queued.id));
+    assert.equal(row.status, 'failed');
+    assert.equal(row.error, CONTENT_JOB_CANCELLED_ERROR);
+
+    // Chặn chạy lại việc đã hủy
+    const boundary = 'retry-cancelled-job';
+    const retryRes = await ctx.app.inject({
+      method: 'POST', url: `/admin/v1/jobs/${queued.id}/retry`,
+      headers: { ...bearer(owner), 'content-type': `multipart/form-data; boundary=${boundary}` },
+      payload: `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="words.csv"\r\n\r\nvi,en\r\n--${boundary}--\r\n`
+    });
+    assert.equal(retryRes.statusCode, 409);
+    assert.equal(retryRes.json().error, 'job_not_retryable');
+
+    const [auditRow] = await d.select().from(s.adminAuditLog).where(eq(s.adminAuditLog.action, 'content.job_cancel'));
+    assert.equal(auditRow.actorUserId, ownerId);
+    assert.equal(auditRow.targetType, 'content_job');
+    assert.equal(auditRow.targetId, queued.id);
+    assert.deepEqual(auditRow.meta, { kind: 'import', format: 'csv' });
   } finally {
     await ctx.close();
   }

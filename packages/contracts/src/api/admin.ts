@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { IsoDateTimeSchema, UuidSchema } from './wire-formats.js';
-import { PASSWORD_MAX, USERNAME_MAX } from './account.js';
+import { AuthRegisterRequestSchema, PASSWORD_MAX, USERNAME_MAX } from './account.js';
 import {
   FEEDBACK_LIMITS,
   FeedbackContextSchema,
@@ -234,6 +234,7 @@ export const AdminChatReportDetailSchema = z.object({
   reportedUserIdShort: z.string().max(16).nullable(),
   reportedRestricted: z.boolean(),
   conversationKind: z.enum(['dm', 'group']).nullable(),
+  canDeleteMessage: z.boolean().optional(),
   /** chỉ ≤ 30 tin trong snapshot — KHÔNG có đường xem cuộc trò chuyện ngoài snapshot */
   snapshot: z.array(ChatReportSnapshotItemSchema).max(CHAT_LIMITS.snapshotMax)
 });
@@ -252,6 +253,23 @@ export type ChatReportResolveRequest = z.infer<typeof ChatReportResolveRequestSc
 
 /** `POST /admin/v1/chat/users/:userId/lift` (không thân): số khóa đã gỡ */
 export const ChatLiftResponseSchema = z.object({ lifted: z.number().int().min(0) });
+
+export const AdminUserCreateSchema = AuthRegisterRequestSchema.strict();
+export const AdminUserCreateResultSchema = z.object({ id: UuidSchema, backupCode: z.string() }).strict();
+export const AdminUserDeleteSchema = z.object({ code: TotpCodeSchema }).strict();
+
+export const AdminChatGroupsQuerySchema = z.object({
+  cursor: z.string().max(512).optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(30)
+}).strict();
+export const AdminChatGroupsSchema = z.object({
+  items: z.array(z.object({ id: UuidSchema, title: z.string().nullable(), memberCount: z.number().int().min(0) }).strict()),
+  nextCursor: z.string().nullable()
+}).strict();
+export const AdminChatGroupRenameSchema = z.object({
+  title: z.string().trim().min(1).max(CHAT_LIMITS.groupTitleMax)
+}).strict();
+export const AdminChatReportDeleteMessageResultSchema = z.object({ deleted: z.boolean() }).strict();
 
 // ---------- Số liệu vận hành ----------
 
@@ -275,7 +293,35 @@ const RuntimeLimitsSchema = z.object({
   LIVE_MAX_CALL_SECONDS: Count,
   LIVE_MAX_SECONDS_PER_DAY: Count
 }).strict();
+const PositiveLimit = z.number().int().min(1);
+// Sàn cố định theo hằng số client đã cài (mfe-social + mobile Android/iOS).
+const ChatImageBytesLimit = z.number().int().min(CHAT_LIMITS.imageBytes);
+const ChatVoiceBytesLimit = z.number().int().min(CHAT_LIMITS.voiceBytes);
+const ChatVoiceMsLimit = z.number().int().min(CHAT_LIMITS.voiceMs);
+const ChatPageMaxLimit = z.number().int().min(CHAT_LIMITS.pageDefault);
+const ChatReportNoteMaxLimit = z.number().int().min(CHAT_LIMITS.reportNoteMax);
 const AdditionalRuntimeLimitsSchema = z.object({
+  MAX_VISION_PER_DAY: Count,
+  MAX_FRIENDS: PositiveLimit,
+  INVITE_TTL_HOURS: PositiveLimit,
+  FEEDBACK_PER_DAY: Count,
+  FRIEND_SEARCHES_PER_DAY: Count,
+  CHAT_BODY_MAX: PositiveLimit,
+  CHAT_PER_CONV_PER_10S: Count,
+  CHAT_PER_USER_PER_MIN: Count,
+  CHAT_PER_USER_PER_DAY: Count,
+  CHAT_IMAGES_PER_DAY: Count,
+  CHAT_VOICE_PER_DAY: Count,
+  CHAT_GROUPS_PER_DAY: Count,
+  CHAT_FRIEND_REQUESTS_PER_DAY: Count,
+  CHAT_BAD_HANDLE_LOOKUPS_PER_HOUR: PositiveLimit,
+  CHAT_REPORTS_PER_DAY: PositiveLimit,
+  CHAT_IMAGE_BYTES: ChatImageBytesLimit,
+  CHAT_VOICE_BYTES: ChatVoiceBytesLimit,
+  CHAT_VOICE_MS: ChatVoiceMsLimit,
+  CHAT_PAGE_MAX: ChatPageMaxLimit,
+  CHAT_GROUP_TITLE_MAX: PositiveLimit,
+  CHAT_REPORT_NOTE_MAX: ChatReportNoteMaxLimit,
   LIVE_MAX_SESSIONS_PER_DAY: Count,
   MAX_CHAT_TURNS_PER_DAY: Count,
   MAX_LLM_TOKENS_PER_DAY: Count,
@@ -296,6 +342,25 @@ const AdditionalRuntimeLimitsSchema = z.object({
 const AllRuntimeLimitsSchema = RuntimeLimitsSchema.merge(AdditionalRuntimeLimitsSchema);
 export const AdminRuntimeLimitKeySchema = AllRuntimeLimitsSchema.keyof();
 export type AdminRuntimeLimitKey = z.infer<typeof AdminRuntimeLimitKeySchema>;
+export const ADMIN_RUNTIME_LIMIT_FLOORS = {
+  MAX_FRIENDS: 1,
+  INVITE_TTL_HOURS: 1,
+  CHAT_BODY_MAX: 1,
+  CHAT_BAD_HANDLE_LOOKUPS_PER_HOUR: 1,
+  CHAT_REPORTS_PER_DAY: 1,
+  CHAT_IMAGE_BYTES: CHAT_LIMITS.imageBytes,
+  CHAT_VOICE_BYTES: CHAT_LIMITS.voiceBytes,
+  CHAT_VOICE_MS: CHAT_LIMITS.voiceMs,
+  CHAT_PAGE_MAX: CHAT_LIMITS.pageDefault,
+  CHAT_GROUP_TITLE_MAX: 1,
+  CHAT_REPORT_NOTE_MAX: CHAT_LIMITS.reportNoteMax,
+  CALL_MAX_PARTICIPANTS: 2,
+  GROUP_SOFT_CAP: 1,
+  CHAT_RATE_LIMIT_PER_MINUTE: 1,
+  FRIEND_INVITE_RATE_LIMIT_PER_MINUTE: 1,
+  FEEDBACK_IP_PER_HOUR: 1,
+  AUTH_RATE_LIMIT_PER_MINUTE: 10
+} as const satisfies Partial<Record<AdminRuntimeLimitKey, number>>;
 
 const FeaturesSchema = z.object({
   chat: z.boolean(), liveCall: z.boolean(), privateEvents: z.boolean(),
@@ -420,6 +485,27 @@ export const AdminSettingsUpdateSchema = z.object({
   liveVideo: Off.nullish(), friendVoiceCalls: Off.nullish(), friendVideoCalls: Off.nullish(),
   visionCamera: Off.nullish(), visionChatImage: Off.nullish(), friendSuggestions: Off.nullish(), friendSearch: Off.nullish(),
   passwordRegistration: Off.nullish(),
+  MAX_VISION_PER_DAY: Count.nullish(),
+  MAX_FRIENDS: PositiveLimit.nullish(),
+  INVITE_TTL_HOURS: PositiveLimit.nullish(),
+  FEEDBACK_PER_DAY: Count.nullish(),
+  FRIEND_SEARCHES_PER_DAY: Count.nullish(),
+  CHAT_BODY_MAX: PositiveLimit.nullish(),
+  CHAT_PER_CONV_PER_10S: Count.nullish(),
+  CHAT_PER_USER_PER_MIN: Count.nullish(),
+  CHAT_PER_USER_PER_DAY: Count.nullish(),
+  CHAT_IMAGES_PER_DAY: Count.nullish(),
+  CHAT_VOICE_PER_DAY: Count.nullish(),
+  CHAT_GROUPS_PER_DAY: Count.nullish(),
+  CHAT_FRIEND_REQUESTS_PER_DAY: Count.nullish(),
+  CHAT_BAD_HANDLE_LOOKUPS_PER_HOUR: PositiveLimit.nullish(),
+  CHAT_REPORTS_PER_DAY: PositiveLimit.nullish(),
+  CHAT_IMAGE_BYTES: ChatImageBytesLimit.nullish(),
+  CHAT_VOICE_BYTES: ChatVoiceBytesLimit.nullish(),
+  CHAT_VOICE_MS: ChatVoiceMsLimit.nullish(),
+  CHAT_PAGE_MAX: ChatPageMaxLimit.nullish(),
+  CHAT_GROUP_TITLE_MAX: PositiveLimit.nullish(),
+  CHAT_REPORT_NOTE_MAX: ChatReportNoteMaxLimit.nullish(),
   LIVE_MAX_SESSIONS_PER_DAY: Count.nullish(),
   MAX_CHAT_TURNS_PER_DAY: Count.nullish(),
   MAX_LLM_TOKENS_PER_DAY: Count.nullish(),
@@ -564,6 +650,14 @@ export const SignedUrlSchema = z.object({ url: z.string().min(1), expiresAt: Iso
 export type SignedUrl = z.infer<typeof SignedUrlSchema>;
 export const SIGNED_URL_TTL_SECONDS = 300;
 
+/** `DELETE /admin/v1/feedback/:id` (chỉ owner) — xóa góp ý kèm lịch sử và đưa tệp đính kèm vào hàng dọn */
+export const AdminFeedbackDeleteResultSchema = z.object({
+  id: UuidSchema,
+  deleted: z.literal(true),
+  filesQueued: z.number().int().min(0)
+}).strict();
+export type AdminFeedbackDeleteResult = z.infer<typeof AdminFeedbackDeleteResultSchema>;
+
 // ---------- Tài khoản người học (S4.2) ----------
 
 export const USER_LOCK_REASON = { min: 3, max: 500 } as const;
@@ -637,11 +731,13 @@ export type AdminUserLockRequest = z.infer<typeof AdminUserLockRequestSchema>;
 // ---------- Nhật ký quản trị ----------
 
 export const AUDIT_ACTIONS = [
+  'user.create', 'user.delete', 'chat.group_view', 'chat.group_rename', 'chat.group_delete', 'chat.message_delete',
   'auth.login',
   'auth.totp_enrolled',
   'auth.failed',
   'feedback.status',
   'feedback.view_file',
+  'feedback.delete',
   'chat.report_view',
   'chat.report_resolve',
   'chat.restrict',
@@ -654,6 +750,7 @@ export const AUDIT_ACTIONS = [
   'account.password',
   'account.disable',
   'account.enable',
+  'account.delete',
   // Tài khoản người học (S4.2)
   'user.view',
   'user.lock',
@@ -669,18 +766,22 @@ export const AUDIT_ACTIONS = [
   'content.approve',
   'content.reject',
   'content.deprecate',
+  'content.delete',
+  'content.restore',
   'settings.update',
   'content.import.queue',
   'content.import.retry',
   'content.import.accept',
-  'event.create', 'event.submit', 'event.approve', 'event.publish', 'event.cancel',
-  'broadcast.create', 'broadcast.update', 'broadcast.preview', 'broadcast.send_now', 'broadcast.schedule', 'broadcast.cancel', 'broadcast.hide', 'broadcast.unhide',
+  'content.job_cancel',
+  'event.create', 'event.update', 'event.submit', 'event.approve', 'event.reject', 'event.publish', 'event.cancel', 'event.delete',
+  'broadcast.create', 'broadcast.update', 'broadcast.preview', 'broadcast.send_now', 'broadcast.schedule', 'broadcast.cancel', 'broadcast.hide', 'broadcast.unhide', 'broadcast.delete',
   'content.publish',
   'content.rollback',
   'content.audio_upload',
   'content.audio_approve',
   'content.audio_reject',
-  'content.audio_synthesize'
+  'content.audio_synthesize',
+  'content.audio_delete'
 ] as const;
 export const AuditActionSchema = z.enum(AUDIT_ACTIONS);
 export type AuditAction = z.infer<typeof AuditActionSchema>;
@@ -720,7 +821,7 @@ export const AuditEntrySchema = z.object({
   actorUserIdShort: z.string().min(1).max(16).nullable(),
   /** Tên đăng nhập quản trị thực hiện; null/vắng khi là CLI, tài khoản đã xóa hoặc Gateway cũ */
   actorUsername: z.string().min(1).max(64).nullable().optional(),
-  action: AuditFilterActionSchema,
+  action: z.union([AuditFilterActionSchema, z.string().min(1).max(64)]),
   targetType: z.string().min(1).max(40),
   targetId: z.string().max(200).nullable(),
   /** Nhãn ngắn của đối tượng (khi có và không lộ dữ liệu riêng của người học); null/vắng khi không có hoặc Gateway cũ */
@@ -737,6 +838,16 @@ export const ContentJobKindSchema = z.enum(['import', 'tts']);
 export const ContentJobStatusSchema = z.enum(['queued', 'running', 'ready', 'failed', 'accepted']);
 export const ContentJobFormatSchema = z.enum(['json', 'csv', 'xlsx', 'zip', 'docx', 'pdf', 'txt']);
 export const CONTENT_JOB_ERROR_MAX = 160;
+/** Đánh dấu việc nền đã bị chủ app hủy khi còn `queued` (giữ lịch sử mà không cần migration CHECK status mới). */
+export const CONTENT_JOB_CANCELLED_ERROR = 'cancelled_by_admin';
+
+export const AdminContentJobCancelResultSchema = z.object({
+  id: UuidSchema,
+  status: z.literal('failed'),
+  error: z.literal(CONTENT_JOB_CANCELLED_ERROR),
+  updatedAt: IsoDate
+}).strict();
+export type AdminContentJobCancelResult = z.infer<typeof AdminContentJobCancelResultSchema>;
 
 export const AdminContentJobsQuerySchema = z
   .object({

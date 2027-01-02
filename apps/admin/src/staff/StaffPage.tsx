@@ -3,10 +3,11 @@ import { Button } from '@vietlearning/ui';
 import type { AdminStaffClient } from '@vietlearning/api-client/admin-staff';
 import { PASSWORD_MAX, StaffRoleSchema, USERNAME_MAX } from '@vietlearning/contracts/api';
 import {
-  ADMIN_STAFF_PASSWORD_MIN, AdminStaffCreateSchema, AdminStaffUpdateSchema,
+  ADMIN_STAFF_PASSWORD_MIN, AdminStaffCreateSchema, AdminStaffDeleteSchema, AdminStaffUpdateSchema,
   type AdminStaffAccount, type AdminStaffUpdate
 } from '@vietlearning/contracts/api/admin-staff';
 import { useI18n } from '../i18n.js';
+import { CaseDialog } from '../ops.js';
 import { staffCopy, staffError } from './copy.js';
 import './staff.css';
 
@@ -32,6 +33,8 @@ export function StaffPage({ client }: { client: AdminStaffClient }) {
   const copy = staffCopy(lang);
   const formTitleId = useId();
   const codeHintId = useId();
+  const deleteTitleId = useId();
+  const deleteCodeHintId = useId();
   const heading = useRef<HTMLHeadingElement>(null);
   const sequence = useRef(0);
   const writing = useRef(false);
@@ -41,7 +44,9 @@ export function StaffPage({ client }: { client: AdminStaffClient }) {
   const [action, setAction] = useState<Action | ''>('');
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<{ error: unknown }>();
-  const [notice, setNotice] = useState<'success' | 'noChange'>();
+  const [deleteTarget, setDeleteTarget] = useState<AdminStaffAccount>();
+  const [deleteFailure, setDeleteFailure] = useState<{ error: unknown }>();
+  const [notice, setNotice] = useState<'success' | 'noChange' | 'deleted'>();
   const [credentials, setCredentials] = useState<Credentials>();
 
   const load = useCallback(async () => {
@@ -105,6 +110,32 @@ export function StaffPage({ client }: { client: AdminStaffClient }) {
     } catch (error) {
       // Chỉ giữ mã lỗi để render. Không giữ đối tượng lỗi có thể kèm dữ liệu request.
       setFailure({ error: typeof error === 'object' && error && 'code' in error ? { code: error.code } : null });
+    } finally {
+      writing.current = false;
+      setBusy(false);
+    }
+  }
+
+  async function submitDelete(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!deleteTarget || !client.remove || writing.current) return;
+    const form = event.currentTarget;
+    const data = new FormData(form);
+    const code = data.get('deleteCode');
+    const field = form.elements.namedItem('deleteCode');
+    if (field instanceof HTMLInputElement) field.value = '';
+    setDeleteFailure(undefined);
+    writing.current = true;
+    setBusy(true);
+    try {
+      const request = AdminStaffDeleteSchema.safeParse({ code });
+      if (!request.success) throw { code: 'invalid_request' };
+      await client.remove(deleteTarget.id, request.data);
+      setDeleteTarget(undefined);
+      setNotice('deleted');
+      void load();
+    } catch (error) {
+      setDeleteFailure({ error: typeof error === 'object' && error && 'code' in error ? { code: error.code } : null });
     } finally {
       writing.current = false;
       setBusy(false);
@@ -201,21 +232,66 @@ export function StaffPage({ client }: { client: AdminStaffClient }) {
       ) : !items ? <p role="status">{copy.loading}</p> : items.length === 0 ? <p>{copy.noStaff}</p> : null}
       {items && items.length > 0 && (
         <ul className="staff-list">
-          {items.map((account) => (
-            <li className="row between staff-member" key={account.id}>
-              <div>
-                <strong>{account.username}</strong>{account.isSelf && <span className="muted"> · {copy.self}</span>}
-                {account.email && <div>{account.email}</div>}
-                <div>{account.roles.map((role) => copy[role]).join(', ') || copy.noRoles}</div>
-                <div className="muted small">{copy[account.disabled ? 'disabled' : 'active']} · {copy[account.totpConfirmed ? 'totpOn' : 'totpOff']}</div>
-              </div>
-              <Button type="button" variant="secondary" aria-label={`${copy.manage} ${account.username}`} onClick={() => open({ kind: 'manage', account })}>
-                {copy.manage}
-              </Button>
-            </li>
-          ))}
+          {items.map((account) => {
+            const canDelete = Boolean(client.remove) && !account.isSelf && !account.roles.includes('owner');
+            return (
+              <li className="row between staff-member" key={account.id}>
+                <div>
+                  <strong>{account.username}</strong>{account.isSelf && <span className="muted"> · {copy.self}</span>}
+                  {account.email && <div>{account.email}</div>}
+                  <div>{account.roles.map((role) => copy[role]).join(', ') || copy.noRoles}</div>
+                  <div className="muted small">{copy[account.disabled ? 'disabled' : 'active']} · {copy[account.totpConfirmed ? 'totpOn' : 'totpOff']}</div>
+                </div>
+                <div className="row gap">
+                  <Button type="button" variant="secondary" aria-label={`${copy.manage} ${account.username}`} onClick={() => open({ kind: 'manage', account })}>
+                    {copy.manage}
+                  </Button>
+                  {canDelete && (
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      aria-label={`${copy.delete} ${account.username}`}
+                      onClick={() => { setDeleteFailure(undefined); setDeleteTarget(account); }}
+                    >
+                      {copy.delete}
+                    </Button>
+                  )}
+                </div>
+              </li>
+            );
+          })}
         </ul>
       )}
+      <CaseDialog open={Boolean(deleteTarget)} labelledBy={deleteTitleId} closeLabel={copy.cancel} closeDisabled={busy} onClose={() => setDeleteTarget(undefined)} className="release-confirm">
+        {deleteTarget && (
+          <form onSubmit={(event) => void submitDelete(event)} autoComplete="off">
+            <fieldset disabled={busy} className="staff-fields">
+              <h3 id={deleteTitleId}>{copy.deleteTitle}</h3>
+              <p><strong>{deleteTarget.username}</strong></p>
+              <p className="muted">{copy.deleteHint}</p>
+              <label>{copy.code}
+                <input
+                  name="deleteCode"
+                  type="text"
+                  autoComplete="one-time-code"
+                  className="staff-one-time-code"
+                  inputMode="numeric"
+                  pattern="[0-9]{6}"
+                  maxLength={6}
+                  aria-describedby={deleteCodeHintId}
+                  required
+                />
+                <span className="muted small" id={deleteCodeHintId}>{copy.codeHint}</span>
+              </label>
+              {deleteFailure && <p role="alert" className="error">{staffError(copy, deleteFailure.error, 'saveError')}</p>}
+              <div className="row gap">
+                <Button type="button" variant="secondary" onClick={() => setDeleteTarget(undefined)}>{copy.cancel}</Button>
+                <Button type="submit" variant="danger" busy={busy}>{copy.deleteConfirm}</Button>
+              </div>
+            </fieldset>
+          </form>
+        )}
+      </CaseDialog>
     </section>
   );
 }

@@ -219,6 +219,26 @@ test('nhật ký: trả actorUsername và targetName (không lộ email/nội du
 
     const combined = (await get(ctx, '/admin/v1/audit?from=2026-12-10&to=2026-12-10&actor=chu.app&action=user.view', owner)).json().items;
     assert.equal(combined.length, 2);
+
+    // Chấp nhận action lạ ở đầu ra (lùi phiên bản) và lấy tên người làm đã xóa từ meta.username của account.delete
+    const deletedAdminId = '55555555-5555-4555-8555-555555555555';
+    const deletedBadMetaId = '66666666-6666-4666-8666-666666666666';
+    const fallbackAt = new Date('2026-12-11T10:00:00.000Z');
+    await d.insert(s.adminAuditLog).values([
+      { actorKind: 'user', actorUserId: deletedAdminId, action: 'future.rollback_action', targetType: 'runtime_settings', targetId: null, meta: {}, createdAt: fallbackAt },
+      { actorKind: 'user', actorUserId: ownerRow.id, action: 'account.delete', targetType: 'admin_account', targetId: deletedAdminId, meta: { username: 'ten_cu' }, createdAt: fallbackAt },
+      { actorKind: 'user', actorUserId: ownerRow.id, action: 'account.delete', targetType: 'admin_account', targetId: deletedAdminId, meta: { username: 'nv_da_xoa' }, createdAt: fallbackAt },
+      { actorKind: 'user', actorUserId: deletedBadMetaId, action: 'user.view', targetType: 'user', targetId: learner.userId, meta: {}, createdAt: fallbackAt },
+      { actorKind: 'user', actorUserId: ownerRow.id, action: 'account.delete', targetType: 'admin_account', targetId: deletedBadMetaId, meta: { username: 123 }, createdAt: fallbackAt }
+    ]);
+    const fallbackRes = await get(ctx, '/admin/v1/audit?from=2026-12-11&to=2026-12-11&limit=50', owner);
+    assert.equal(fallbackRes.statusCode, 200, fallbackRes.body);
+    const fallbackItems = fallbackRes.json().items;
+    const unknownRow = fallbackItems.find((r) => r.action === 'future.rollback_action');
+    assert.ok(unknownRow);
+    assert.equal(unknownRow.actorUsername, 'nv_da_xoa');
+    const badMetaRow = fallbackItems.find((r) => r.action === 'user.view');
+    assert.equal(badMetaRow.actorUsername, null);
   } finally {
     await ctx.close();
   }

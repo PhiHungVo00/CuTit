@@ -1,16 +1,18 @@
-import { useState, type FormEvent } from 'react';
+import { useId, useState, type FormEvent } from 'react';
 import {
-  EventCancelSchema, EventDraftUpdateSchema, EventRejectSchema, type AdminEvent, type AdminEventCancelResult, type AdminManagedEvent,
+  EventCancelSchema, EventDraftUpdateSchema, EventRejectSchema, type AdminEvent, type AdminEventCancelResult, type AdminEventDeleteResult, type AdminManagedEvent,
   type EventCancel, type EventDraftUpdate, type EventReject
 } from '@vietlearning/contracts/api/private-event';
 import { Button } from '@vietlearning/ui';
 import { useI18n } from '../i18n';
+import { CaseDialog } from '../ops';
 import { privateEventControlsMessages } from './privateEventControlsMessages';
 
 export interface PrivateEventControlsClient {
   updatePrivateEventDraft(id: string, body: EventDraftUpdate): Promise<AdminEvent>;
   rejectPrivateEvent(id: string, body: EventReject): Promise<AdminEvent>;
   cancelPrivateEvent(id: string, body: EventCancel): Promise<AdminEventCancelResult>;
+  deletePrivateEvent?(id: string): Promise<AdminEventDeleteResult>;
 }
 
 const DAY = 86_400_000;
@@ -25,18 +27,22 @@ function readLocalDate(data: FormData, name: string, original: string) {
   return new Date(value === localInput(original) ? original : value);
 }
 
-export function PrivateEventControls({ event, canReview, client, working, run }: {
+export function PrivateEventControls({ event, canReview, isOwner = false, client, working, run }: {
   event: AdminManagedEvent;
   canReview: boolean;
+  isOwner?: boolean;
   client: PrivateEventControlsClient;
   working: boolean;
   run: (change: () => Promise<unknown>) => Promise<void>;
 }) {
   const { lang } = useI18n();
   const c = privateEventControlsMessages[lang];
+  const deleteTitleId = useId();
   const [open, setOpen] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const [error, setError] = useState('');
   const canEdit = event.mine && event.state === 'draft';
+  const canDelete = Boolean(client.deletePrivateEvent) && event.state === 'draft' && (event.mine || isOwner);
   const canReject = !event.mine && canReview && event.state === 'pending';
   const canCancel = canReview && (event.state === 'scheduled' || event.state === 'live');
 
@@ -87,6 +93,14 @@ export function PrivateEventControls({ event, canReview, client, working, run }:
     }
   }
 
+  function handleDelete() {
+    if (!client.deletePrivateEvent || working) return;
+    void run(async () => {
+      await client.deletePrivateEvent!(event.id);
+      setConfirmDelete(false);
+    });
+  }
+
   const { registered, completed } = event.participation;
   return <>
     {['scheduled', 'live', 'finalized', 'cancelled'].includes(event.state) &&
@@ -98,7 +112,7 @@ export function PrivateEventControls({ event, canReview, client, working, run }:
       </p>
     )}
     {event.rejectionReason && <p className="muted"><strong>{c.rejectionReason}</strong> · {event.rejectionReason}</p>}
-    {(canEdit || canReject || canCancel) && (open ? <form onSubmit={submit}>
+    {(canEdit || canDelete || canReject || canCancel) && (open ? <form onSubmit={submit}>
       <fieldset disabled={working} className="content-fieldset">
         <div className="content-fields">
           {canEdit ? <>
@@ -115,9 +129,27 @@ export function PrivateEventControls({ event, canReview, client, working, run }:
         </div>
       </fieldset>
     </form> : <div className="row gap content-actions">
-      <Button type="button" variant="secondary" disabled={working} onClick={() => setOpen(true)}>
-        {canEdit ? c.edit : canCancel ? c.cancelEvent : c.reject}
-      </Button>
+      {(canEdit || canReject || canCancel) && (
+        <Button type="button" variant="secondary" disabled={working} onClick={() => setOpen(true)}>
+          {canEdit ? c.edit : canCancel ? c.cancelEvent : c.reject}
+        </Button>
+      )}
+      {canDelete && (
+        <Button type="button" variant="secondary" disabled={working} onClick={() => setConfirmDelete(true)}>
+          {c.deleteDraft}
+        </Button>
+      )}
     </div>)}
+    {canDelete && (
+      <CaseDialog open={confirmDelete} labelledBy={deleteTitleId} closeLabel={c.cancelDeleteDraft} closeDisabled={working} onClose={() => setConfirmDelete(false)} className="release-confirm">
+        <h3 id={deleteTitleId}>{c.deleteDraftTitle}</h3>
+        <p><strong>{event.title}</strong></p>
+        <p className="muted">{c.deleteDraftHint}</p>
+        <div className="row gap content-actions">
+          <Button type="button" variant="secondary" disabled={working} onClick={() => setConfirmDelete(false)}>{c.cancelDeleteDraft}</Button>
+          <Button type="button" variant="danger" busy={working} onClick={handleDelete}>{c.confirmDeleteDraft}</Button>
+        </div>
+      </CaseDialog>
+    )}
   </>;
 }

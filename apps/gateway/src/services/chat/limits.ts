@@ -18,6 +18,11 @@ const DUP_MAX_PER_MIN = 5;
 const SWEEP_EVERY = 500;
 
 export type Release = () => void;
+export type SendRateLimits = {
+  CHAT_PER_CONV_PER_10S: number;
+  CHAT_PER_USER_PER_MIN: number;
+  CHAT_PER_USER_PER_DAY: number;
+};
 
 const normalize = (body: string): string => body.trim().replace(/\s+/g, ' ').toLowerCase();
 const hashOf = (body: string): string => createHash('sha256').update(normalize(body)).digest('base64url').slice(0, 22);
@@ -32,7 +37,7 @@ export class ChatLimiter {
    * Kiểm VÀ ghi nhận một lần gửi. Vượt giới hạn → ném `chat_rate`/`chat_duplicate` (429) và KHÔNG ghi nhận gì.
    * Trả hàm hoàn lại (gọi khi việc ghi DB sau đó thất bại để không mất lượt oan).
    */
-  enforceChatLimits(userId: string, conversationId: string, now: Date, body?: string): Release {
+  enforceChatLimits(userId: string, conversationId: string, now: Date, body?: string, limits?: SendRateLimits): Release {
     const t = now.getTime();
     this.maybeSweep(t);
 
@@ -43,9 +48,9 @@ export class ChatLimiter {
     const dupKey = body === undefined ? null : `${userId}:${hashOf(body)}`;
     const dup = dupKey ? recent(this.dup.get(dupKey), t - MINUTE) : [];
 
-    if (conv.length >= CHAT_LIMITS.perConvPer10s) throw rate('Gửi quá nhanh trong cuộc trò chuyện này, thử lại sau ít giây', 10);
-    if (inMinute >= CHAT_LIMITS.perUserPerMin) throw rate('Gửi quá nhiều tin trong một phút, thử lại sau', 60);
-    if (user.length >= CHAT_LIMITS.perUserPerDay) throw rate('Hôm nay bạn đã gửi quá nhiều tin', 3600);
+    if (conv.length >= (limits?.CHAT_PER_CONV_PER_10S ?? CHAT_LIMITS.perConvPer10s)) throw rate('Gửi quá nhanh trong cuộc trò chuyện này, thử lại sau ít giây', 10);
+    if (inMinute >= (limits?.CHAT_PER_USER_PER_MIN ?? CHAT_LIMITS.perUserPerMin)) throw rate('Gửi quá nhiều tin trong một phút, thử lại sau', 60);
+    if (user.length >= (limits?.CHAT_PER_USER_PER_DAY ?? CHAT_LIMITS.perUserPerDay)) throw rate('Hôm nay bạn đã gửi quá nhiều tin', 3600);
     if (dup.length >= DUP_MAX_PER_MIN) {
       throw new GatewayError(429, ChatErrorCode.chatDuplicate, 'Bạn đang gửi lặp lại cùng một nội dung', { retryAfterSec: 60 });
     }

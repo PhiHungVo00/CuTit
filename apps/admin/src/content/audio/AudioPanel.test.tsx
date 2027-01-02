@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import type { ContentAudioEntry } from '@vietlearning/contracts/api';
 import { AudioPanel } from './AudioPanel';
@@ -17,6 +17,7 @@ function setup(items: ContentAudioEntry[], roles: Array<'editor' | 'reviewer' | 
     upload: vi.fn(async (_input: { text: string; dialect: 'north' | 'central' | 'south'; origin: 'upload' | 'record' }, _wav: Blob) => entry({ id: '22222222-2222-4222-8222-222222222222' })),
     review: vi.fn(async (id: string, decision: 'approve' | 'reject') =>
       entry({ id, status: decision === 'approve' ? 'approved' : 'rejected', canReview: false })),
+    delete: vi.fn(async () => ({ removed: true as const })),
     synthesize: vi.fn(async (input: { text: string; dialect: 'north' | 'central' | 'south' }) => entry({ id: '33333333-3333-4333-8333-333333333333', ...input, origin: 'worker', canReview: false })),
     preview: vi.fn(async () => new Blob(['wav'], { type: 'audio/wav' })),
   };
@@ -101,4 +102,22 @@ it('máy chủ chưa bật tạo âm thanh thì báo rõ, vẫn còn đường t
   fireEvent.click(screen.getByRole('button', { name: 'Tạo âm thanh' }));
   expect(await screen.findByText('Máy chủ chưa bật tính năng tạo âm thanh. Bạn vẫn có thể thu âm hoặc tải tệp lên.')).toBeTruthy();
   expect(screen.getByLabelText('Tải tệp âm thanh lên')).toBeTruthy();
+});
+
+it('reviewer xóa bản tiếng chưa duyệt ngoài audio_map qua hộp xác nhận; xử lý lỗi in_use', async () => {
+  const deletable = entry({ id: '55555555-5555-4555-8555-555555555555', status: 'rejected', canReview: false, canDelete: true });
+  const inMap = entry({ id: '66666666-6666-4666-8666-666666666666', status: 'in_review', canReview: false, canDelete: false });
+  const api = setup([deletable, inMap], ['reviewer']);
+  await screen.findByText('Đã trả về');
+  const buttons = screen.getAllByRole('button', { name: 'Xóa' });
+  expect(buttons).toHaveLength(1);
+  fireEvent.click(buttons[0]);
+  const dialog = screen.getByRole('dialog', { name: 'Xóa bản ghi âm thanh này?' });
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Hủy' }));
+  expect(api.delete).not.toHaveBeenCalled();
+
+  fireEvent.click(buttons[0]);
+  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Xóa bản ghi âm thanh' }));
+  await waitFor(() => expect(api.delete).toHaveBeenCalledWith(deletable.id));
+  expect(await screen.findByText('Đã xóa bản ghi âm thanh.')).toBeTruthy();
 });

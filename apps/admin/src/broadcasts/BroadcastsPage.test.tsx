@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import type { BroadcastItem, BroadcastPreviewResponse } from '@vietlearning/contracts/api/broadcasts';
 import { I18nProvider } from '../i18n';
@@ -60,6 +60,7 @@ it('hiện số liệu gộp, tạo nháp → xem trước → xác nhận kèm 
     previewBroadcast: vi.fn().mockResolvedValue(previewRes),
     confirmBroadcast: vi.fn().mockResolvedValue(scheduled),
     cancelBroadcast: vi.fn().mockResolvedValue({ ...scheduled, status: 'cancelled' }),
+    deleteBroadcast: vi.fn().mockResolvedValue({ id: draft.id, deleted: true }),
     setBroadcastVisibility: vi.fn().mockResolvedValue(scheduled)
   };
 
@@ -71,8 +72,11 @@ it('hiện số liệu gộp, tạo nháp → xem trước → xác nhận kèm 
 
   await waitFor(() => expect(screen.getByText(/5 \(3 \/ 2\)/)).toBeTruthy());
 
-  // Hủy chiến dịch đã lên lịch
+  // Hủy chiến dịch đã lên lịch (qua hộp xác nhận)
   fireEvent.click(screen.getByRole('button', { name: 'Hủy chiến dịch' }));
+  expect(client.cancelBroadcast).not.toHaveBeenCalled();
+  expect(screen.getByText('Hủy chiến dịch này?')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Xác nhận hủy' }));
   await waitFor(() => expect(client.cancelBroadcast).toHaveBeenCalledWith(scheduled.id));
 
   // Soạn nháp mới
@@ -154,4 +158,43 @@ it('bản tin đã gửi: bấm Ẩn khỏi hộp thư và Hiện lại', async 
   fireEvent.click(screen.getByRole('button', { name: 'Hiện lại' }));
   await waitFor(() => expect(client.setBroadcastVisibility).toHaveBeenCalledWith(sent.id, { hidden: false }));
   expect(await screen.findByRole('button', { name: 'Ẩn khỏi hộp thư' })).toBeTruthy();
+});
+
+it('xóa bản nháp thông báo đẩy qua hộp xác nhận', async () => {
+  const stats = {
+    providerReady: true,
+    pushEnabled: true,
+    broadcastEnabled: true,
+    minAppBuild: 0,
+    optedInDevices: { total: 5, vi: 3, en: 2 },
+    sentLast24h: 0,
+    maxPerDay: 1,
+    lastSentAt: null
+  };
+  const client = {
+    broadcasts: vi.fn()
+      .mockResolvedValueOnce({ items: [draft], stats })
+      .mockResolvedValueOnce({ items: [], stats }),
+    createBroadcast: vi.fn(),
+    updateBroadcast: vi.fn(),
+    previewBroadcast: vi.fn(),
+    confirmBroadcast: vi.fn(),
+    cancelBroadcast: vi.fn(),
+    deleteBroadcast: vi.fn().mockResolvedValue({ id: draft.id, deleted: true }),
+    setBroadcastVisibility: vi.fn()
+  };
+
+  render(
+    <I18nProvider initial="vi">
+      <BroadcastsPage client={client} />
+    </I18nProvider>
+  );
+
+  fireEvent.click(await screen.findByRole('button', { name: 'Xóa bản nháp' }));
+  expect(client.deleteBroadcast).not.toHaveBeenCalled();
+  const dialog = screen.getByRole('dialog', { name: 'Xóa bản nháp thông báo?' });
+  expect(within(dialog).getByText('Xóa bản nháp thông báo?')).toBeTruthy();
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Xóa bản nháp' }));
+  await waitFor(() => expect(client.deleteBroadcast).toHaveBeenCalledWith(draft.id));
+  expect(await screen.findByText('Đã xóa bản nháp thông báo.')).toBeTruthy();
 });

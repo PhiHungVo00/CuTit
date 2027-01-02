@@ -9,7 +9,7 @@ import { schema } from '../dist/db/client.js';
 import { loadConfig } from '../dist/config.js';
 import { createBlobStore } from '../dist/services/blob/index.js';
 import { createBlobUrlSigner } from '../dist/services/admin/signedUrl.js';
-import { ADMIN_ENV, bearer, enrollFully, makeAdminApp, makeStaff, registerUser } from './admin-helpers.mjs';
+import { ADMIN_ENV, bearer, createAdmin, enrollFully, makeAdminApp, makeStaff, registerUser } from './admin-helpers.mjs';
 
 /**
  * Dự án 5a Task 5: API hàng chờ góp ý cho quản trị (/admin/v1/queue, /feedback/:id, /status, /files/:fileId/url, /blob, /audit).
@@ -522,4 +522,48 @@ test('redactSignedUrl: che sig trong URL ghi log, giữ phần còn lại', asyn
   assert.equal(redactSignedUrl('/admin/v1/blob?k=a&exp=1&sig=abcDEF-_123'), '/admin/v1/blob?k=a&exp=1&sig=[redacted]');
   assert.equal(redactSignedUrl('/admin/v1/blob?sig=x&k=a'), '/admin/v1/blob?sig=[redacted]&k=a');
   assert.equal(redactSignedUrl('/v1/chat'), '/v1/chat');
+});
+
+test('DELETE /admin/v1/feedback/:id: chỉ owner, xóa góp ý + sự kiện + tệp đính kèm, dọn blob và ghi audit', async () => {
+  const t = await setup();
+  const r = await t.seed({ body: 'Nội dung góp ý riêng tư cần xóa sạch' });
+  const liveFile = await t.seedFile(r.id);
+  const purgedFile = await t.seedFile(r.id, { purged: true });
+  await t.db.insert(schema.feedbackEvents).values({ feedbackId: r.id, status: 'in_progress', message: 'Đang kiểm tra' });
+
+  await createAdmin(t.ctx, 'nv.support', 'support');
+  const supportSession = await enrollFully(t.ctx, 'nv.support');
+
+  // support không được xóa góp ý
+  assert.equal((await t.ctx.app.inject({ method: 'DELETE', url: `/admin/v1/feedback/${r.id}`, headers: bearer(supportSession.accessToken) })).statusCode, 403);
+  assert.equal((await t.ctx.app.inject({ method: 'DELETE', url: `/admin/v1/feedback/${r.id}` })).statusCode, 401);
+
+  // id không tồn tại => 404 và không ghi audit
+  const beforeMissing = (await t.audits()).filter((a) => a.action === 'feedback.delete').length;
+  assert.equal((await t.ctx.app.inject({ method: 'DELETE', url: `/admin/v1/feedback/${UUID}`, headers: t.h })).statusCode, 404);
+  assert.equal((await t.audits()).filter((a) => a.action === 'feedback.delete').length, beforeMissing);
+
+  // owner xóa thành công
+  const delRes = await t.ctx.app.inject({ method: 'DELETE', url: `/admin/v1/feedback/${r.id}`, headers: t.h });
+  assert.equal(delRes.statusCode, 200, delRes.body);
+  assert.deepEqual(delRes.json(), { id: r.id, deleted: true, filesQueued: 1 });
+
+  assert.equal((await t.db.select().from(schema.feedbackReports).where(eq(schema.feedbackReports.id, r.id))).length, 0);
+  assert.equal((await t.db.select().from(schema.feedbackFiles).where(eq(schema.feedbackFiles.feedbackId, r.id))).length, 0);
+  assert.equal((await t.db.select().from(schema.feedbackEvents).where(eq(schema.feedbackEvents.feedbackId, r.id))).length, 0);
+  assert.equal((await t.db.select().from(schema.blobDeletions).where(eq(schema.blobDeletions.blobKey, liveFile.blobKey))).length, 0);
+  assert.equal(await t.blob.exists(liveFile.blobKey), false);
+
+  const logs = (await t.audits()).filter((a) => a.action === 'feedback.delete');
+  assert.equal(logs.length, 1);
+  assert.equal(logs[0].actorUserId, t.staff.userId);
+  assert.equal(logs[0].targetType, 'feedback');
+  assert.equal(logs[0].targetId, r.id);
+  assert.deepEqual(logs[0].meta, { kind: 'bug', status: 'received', fileCount: 2, filesQueued: 1 });
+  const serialized = JSON.stringify(logs[0].meta);
+  assert.ok(!serialized.includes('riêng tư'));
+  assert.ok(!serialized.includes(liveFile.blobKey));
+  assert.ok(!serialized.includes(purgedFile.blobKey));
+  assert.ok(!serialized.includes(t.owner.userId));
+  await t.close();
 });

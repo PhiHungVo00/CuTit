@@ -37,6 +37,8 @@ export const AdminStaffUpdateSchema = z.discriminatedUnion('action', [
   }).strict()
 ]);
 
+export const AdminStaffDeleteSchema = z.object({ code: TotpCodeSchema }).strict();
+
 export const AdminStaffCreateResultSchema = z.object({
   id: AdminStaffIdSchema,
   temporaryPassword: z.string().min(ADMIN_STAFF_PASSWORD_MIN).max(PASSWORD_MAX),
@@ -46,9 +48,15 @@ export const AdminStaffUpdateResultSchema = z.object({
   changed: z.boolean(),
   inviteCode: AdminInviteCodeSchema.optional()
 }).strict();
+export const AdminStaffDeleteResultSchema = z.object({
+  id: AdminStaffIdSchema,
+  deleted: z.literal(true)
+}).strict();
 
 export type AdminStaffAccount = z.infer<typeof AdminStaffAccountSchema>;
 export type AdminStaffCreate = z.infer<typeof AdminStaffCreateSchema>;
 export type AdminStaffUpdate = z.infer<typeof AdminStaffUpdateSchema>;
+export type AdminStaffDelete = z.infer<typeof AdminStaffDeleteSchema>;
 export type AdminStaffCreateResult = z.infer<typeof AdminStaffCreateResultSchema>;
 export type AdminStaffUpdateResult = z.infer<typeof AdminStaffUpdateResultSchema>;
+export type AdminStaffDeleteResult = z.infer<typeof AdminStaffDeleteResultSchema>;

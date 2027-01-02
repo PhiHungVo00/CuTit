@@ -100,6 +100,7 @@ const EnvSchema = z
     GLOBAL_MAX_LLM_TOKENS_PER_DAY: z.coerce.number().int().min(0).default(4_000_000),
     GLOBAL_MAX_STT_SECONDS_PER_DAY: z.coerce.number().int().min(0).default(28_800),
     GLOBAL_MAX_VISION_PER_DAY: z.coerce.number().int().min(0).default(500),
+    MAX_VISION_PER_DAY: z.coerce.number().int().min(0).default(200),
     // Dùng prefault để giá trị mặc định vẫn đi qua transform boolFromEnv.
     LIVE_CALL_ENABLED: boolFromEnv.prefault('false'),
     LIVE_MODEL: z.string().trim().min(1).default('gemini-4-live'),

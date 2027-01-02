@@ -37,6 +37,7 @@ export interface GroupOpts {
   /** trần mềm số thành viên đang ở trong nhóm (cấu hình `GROUP_SOFT_CAP`, mặc định 1000) */
   softCap?: number;
   now?: Date;
+  limits?: { CHAT_GROUP_TITLE_MAX: number; CHAT_GROUPS_PER_DAY: number };
 }
 
 /**
@@ -124,9 +125,10 @@ export async function dissolveConversation(tx: Tx, cid: string, now: Date): Prom
 export async function createGroup(db: Db, bus: RealtimeBus, userId: string, input: { title: string; memberIds: readonly string[] }, opts: GroupOpts = {}): Promise<Conversation> {
   const now = opts.now ?? new Date();
   const softCap = opts.softCap ?? DEFAULT_SOFT_CAP;
+  const titleMax = opts.limits?.CHAT_GROUP_TITLE_MAX ?? CHAT_LIMITS.groupTitleMax;
   const title = input.title.trim();
   const ids = [...new Set(input.memberIds)];
-  if (!title || title.length > CHAT_LIMITS.groupTitleMax || title.includes('\u0000')) throw badRequest(`Tên nhóm phải từ 1 đến ${CHAT_LIMITS.groupTitleMax} ký tự`);
+  if (!title || title.length > titleMax || title.includes('\u0000')) throw badRequest(`Tên nhóm phải từ 1 đến ${titleMax} ký tự`);
   if (!ids.length || ids.includes(userId)) throw badRequest('Danh sách thành viên không hợp lệ');
   if (ids.length + 1 > softCap) throw new GatewayError(409, ChatErrorCode.groupFull, `Nhóm tối đa ${softCap} thành viên`, { softCap });
 
@@ -139,7 +141,7 @@ export async function createGroup(db: Db, bus: RealtimeBus, userId: string, inpu
       .select({ n: sql<number>`count(*)::int` })
       .from(conversations)
       .where(and(eq(conversations.kind, 'group'), eq(conversations.createdBy, userId), gt(conversations.createdAt, new Date(now.getTime() - DAY))));
-    if ((recent?.n ?? 0) >= CHAT_LIMITS.groupsPerDay) {
+    if ((recent?.n ?? 0) >= (opts.limits?.CHAT_GROUPS_PER_DAY ?? CHAT_LIMITS.groupsPerDay)) {
       throw new GatewayError(429, ChatErrorCode.chatRate, 'Hôm nay bạn đã tạo quá nhiều nhóm', { retryAfterSec: 3600 });
     }
     await assertFriendsUnblocked(tx, userId, ids);
@@ -305,9 +307,9 @@ export async function leaveGroup(db: Db, bus: RealtimeBus, userId: string, cid: 
 // ───────────────────────────── tên, vai trò, giải tán ─────────────────────────────
 
 /** Đổi tên nhóm (chủ/quản trị). Tin hệ thống `title_changed` mang tên mới (dữ liệu, không phải câu chữ). */
-export async function setTitle(db: Db, bus: RealtimeBus, userId: string, cid: string, rawTitle: string, now = new Date()): Promise<void> {
+export async function setTitle(db: Db, bus: RealtimeBus, userId: string, cid: string, rawTitle: string, now = new Date(), titleMax: number = CHAT_LIMITS.groupTitleMax): Promise<void> {
   const title = rawTitle.trim();
-  if (!title || title.length > CHAT_LIMITS.groupTitleMax || title.includes('\u0000')) throw badRequest(`Tên nhóm phải từ 1 đến ${CHAT_LIMITS.groupTitleMax} ký tự`);
+  if (!title || title.length > titleMax || title.includes('\u0000')) throw badRequest(`Tên nhóm phải từ 1 đến ${titleMax} ký tự`);
   const rows = await db.transaction(async (tx) => {
     const { me } = await lockGroup(tx, userId, cid);
     if (!canManage(me.role)) throw forbidden('Chỉ chủ hoặc quản trị nhóm được đổi tên');

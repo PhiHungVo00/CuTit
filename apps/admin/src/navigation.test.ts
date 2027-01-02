@@ -17,7 +17,7 @@ describe('navigation', () => {
       'noi-dung', 'tieng-cho-nghe',
     ]);
     expect(tree.find((s) => s.id === 'can-xu-ly')?.tabs.map((tab) => tab.id)).toEqual(['gop-y', 'bao-cao']);
-    expect(tree.find((s) => s.id === 'nguoi-hoc')?.tabs.map((tab) => tab.id)).toEqual(['tai-khoan', 'thong-bao', 'su-kien']);
+    expect(tree.find((s) => s.id === 'nguoi-hoc')?.tabs.map((tab) => tab.id)).toEqual(['tai-khoan', 'nhom-chat', 'thong-bao', 'su-kien']);
     expect(tree.find((s) => s.id === 'he-thong')?.tabs.map((tab) => tab.id)).toEqual(['tinh-nang', 'bao-tri', 'nhan-vien', 'lich-su']);
     expect(tree.find((s) => s.id === 'he-thong')?.tabs.find((tab) => tab.id === 'lich-su')?.subs.map((sub) => sub.id)).toEqual([
       'nhat-ky', 'viec-nen',

@@ -100,8 +100,9 @@ export const feedbackRoutes: FastifyPluginAsync<RouteDeps> = async (server, { db
       }, () => tooLarge('Yêu cầu'));
       const d = await db.get();
       const now = pipeline.now();
+      const { FEEDBACK_PER_DAY: perDay } = (await settings.read()).effective;
       // Chặn sớm (rẻ) trước khi nhận tệp; kiểm lại trong transaction ghi DB để chặn các yêu cầu song song
-      if ((await countRecent(d, userId, now)) >= FEEDBACK_LIMITS.perDay) {
+      if ((await countRecent(d, userId, now)) >= perDay) {
         discardRest(req);
         throw new FeedbackHttpError(429, FeedbackErrorCode.feedbackLimit, 'Bạn đã gửi đủ số góp ý cho hôm nay, mai gửi tiếp nhé');
       }
@@ -196,7 +197,7 @@ export const feedbackRoutes: FastifyPluginAsync<RouteDeps> = async (server, { db
         }
         if (written.some((w) => w.bytes <= 0)) throw badType(); // tệp rỗng
 
-        await createFeedback(d, { id, userId, meta: meta.data, files: written, now, perDay: FEEDBACK_LIMITS.perDay, client: appClientOf(req) });
+        await createFeedback(d, { id, userId, meta: meta.data, files: written, now, perDay, client: appClientOf(req) });
         return respond(FeedbackCreateResponseSchema, { id });
       } catch (err) {
         if (reply.getHeader('connection') !== 'close') discardRest(req);

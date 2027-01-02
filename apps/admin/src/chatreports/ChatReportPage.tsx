@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { Button } from '@vietlearning/ui';
 import type { AdminClient } from '@vietlearning/api-client/admin';
 import type { AdminChatReportDetail, ChatReportQueueItem, ChatReportSnapshotItem, StaffRoleValue } from '@vietlearning/contracts/api';
@@ -185,6 +185,7 @@ function ReportDetail({ client, id, canAct, onChanged }: { client: AdminClient; 
       ) : (
         <p className="muted small">{t('chatNoSnapshot')}</p>
       )}
+      {canAct ? <DeleteReportedMessage client={client} detail={detail} /> : null}
       <ResolveForm
         client={client}
         detail={detail}
@@ -195,6 +196,48 @@ function ReportDetail({ client, id, canAct, onChanged }: { client: AdminClient; 
         }}
       />
     </article>
+  );
+}
+
+function DeleteReportedMessage({ client, detail }: { client: AdminClient; detail: AdminChatReportDetail }) {
+  const { t } = useI18n();
+  const [confirming, setConfirming] = useState(false);
+  const titleId = useId();
+  const [deleted, setDeleted] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<unknown>();
+
+  async function remove() {
+    if (busy) return;
+    setBusy(true);
+    setError(undefined);
+    try {
+      await client.chatDeleteReportedMessage(detail.id);
+      setDeleted(true);
+      setConfirming(false);
+    } catch (e) {
+      setError(e);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (deleted) return <p role="status">{t('chatMessageDeleted')}</p>;
+  if (!detail.canDeleteMessage) return null;
+  return (
+    <div className="status-form">
+      <Button variant="secondary" onClick={() => setConfirming(true)}>{t('chatDeleteMessage')}</Button>
+      <CaseDialog open={confirming} labelledBy={titleId} onClose={() => setConfirming(false)} closeDisabled={busy} className="release-confirm">
+          <h2 id={titleId}>{t('chatDeleteMessageTitle')}</h2>
+          <p><strong>{t('chatDeleteMessageTarget', { id: detail.id.slice(0, 8) })}</strong></p>
+          <p>{t('chatDeleteMessageBody')}</p>
+          {error ? <p className="error" role="alert">{errorText(t, error)}</p> : null}
+          <div className="row gap">
+            <Button variant="secondary" disabled={busy} onClick={() => setConfirming(false)}>{t('chatModerationCancel')}</Button>
+            <Button variant="danger" busy={busy} onClick={() => void remove()}>{t('chatDeleteMessage')}</Button>
+          </div>
+      </CaseDialog>
+    </div>
   );
 }
 

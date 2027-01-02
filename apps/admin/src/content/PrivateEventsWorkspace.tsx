@@ -7,7 +7,7 @@ import { PrivateEventControls } from './PrivateEventControls.js';
 import { privateEventControlsMessages } from './privateEventControlsMessages.js';
 import { useContentRequest } from './useContentRequest.js';
 
-export function PrivateEventsWorkspace({ client, canReview }: { client: AdminClient; canReview: boolean }) {
+export function PrivateEventsWorkspace({ client, canReview, isOwner = false }: { client: AdminClient; canReview: boolean; isOwner?: boolean }) {
   const { lang, t } = useI18n();
   const [scheduleVersion, setScheduleVersion] = useState(0);
   const [managementVersion, setManagementVersion] = useState(0);
@@ -49,7 +49,7 @@ export function PrivateEventsWorkspace({ client, canReview }: { client: AdminCli
 
   const copy = privateEventControlsMessages[lang];
   const managed = feed.data?.events.filter((event) =>
-    (event.mine && event.state === 'draft') || (canReview && !event.mine && event.state === 'pending') ||
+    ((event.mine || isOwner) && event.state === 'draft') || (canReview && !event.mine && event.state === 'pending') ||
     ['scheduled', 'live', 'finalized', 'cancelled'].includes(event.state)
   );
   const unavailable = feed.error instanceof AdminRequestError && feed.error.status === 404;
@@ -66,7 +66,7 @@ export function PrivateEventsWorkspace({ client, canReview }: { client: AdminCli
         {managed?.map((event) => (
           <article key={event.id} className="private-event-managed-item">
             <h3>{event.title}</h3>
-            <PrivateEventControls event={event} canReview={canReview} client={client} working={working} run={run} />
+            <PrivateEventControls event={event} canReview={canReview} isOwner={isOwner} client={client} working={working} run={run} />
           </article>
         ))}
       </section>

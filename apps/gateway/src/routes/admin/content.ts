@@ -42,7 +42,7 @@ import { and, desc, eq, inArray } from 'drizzle-orm';
 import { schema } from '../../db/client.js';
 import {
   WorkflowError, approveItem, createItem, deleteUnreleasedItem, deleteUnreleasedLesson, deletionStatus,
-  deprecateItem, entryHash, labelOf, matches, rejectItem, revisions, submitItem, updateItem
+  deprecateItem, entryHash, labelOf, matches, rejectItem, restoreItem, revisions, submitItem, updateItem
 } from '../../services/content/workflow.js';
 import type { Guard } from './feedback.js';
 import { adminContentAudioRoutes } from './contentAudio.js';
@@ -342,6 +342,7 @@ export const adminContentRoutes: FastifyPluginAsync<RouteDeps & { guard: Guard }
       const entry = await auditEntry(req, 'content.deprecate', p.id);
       const res = await withAdminAudit(d, entry, async (tx) => {
         const result = await deprecateItem(tx, p.id, body.baseHash);
+        entry.action = result.removed ? 'content.delete' : 'content.deprecate';
         entry.meta = result.removed
           ? { removed: true, label: result.label, doc: result.doc }
           : { removed: false };
@@ -353,11 +354,18 @@ export const adminContentRoutes: FastifyPluginAsync<RouteDeps & { guard: Guard }
     }
   });
 
+  server.post('/items/:id/restore', { preHandler: REVIEW }, async (req, reply) => {
+    const p = params(req, reply);
+    const body = p && parseOr400(ContentBaseHashRequestSchema, req.body, reply);
+    if (!p || !body) return reply;
+    return write(req, reply, 'content.restore', p.id, (tx) => restoreItem(tx, p.id, body.baseHash));
+  });
+
   // --- phụ ---
   async function erase(req: FastifyRequest, reply: FastifyReply, id: string, lessonId: string | undefined,
     remove: (tx: Parameters<Parameters<Awaited<ReturnType<typeof db.get>>['transaction']>[0]>[0]) => Promise<{ label: string; doc: unknown }>) {
     try {
-      const entry = await auditEntry(req, 'content.deprecate', id, { removed: true, ...(lessonId ? { lessonId } : {}) });
+      const entry = await auditEntry(req, 'content.delete', id, { removed: true, ...(lessonId ? { lessonId } : {}) });
       await withAdminAudit(await db.get(), entry, async (tx) => {
         const removed = await remove(tx);
         entry.meta = { ...entry.meta, label: removed.label, doc: removed.doc };

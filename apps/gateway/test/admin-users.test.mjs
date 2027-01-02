@@ -3,12 +3,94 @@ import assert from 'node:assert/strict';
 import { desc, eq } from 'drizzle-orm';
 import { schema } from '../dist/db/client.js';
 import { chatEligibility, freshChatEligibility } from '../dist/services/social/eligibility.js';
-import { bearer, createAdmin, enrollFully, makeAdminApp, makeStaff, post, registerUser } from './admin-helpers.mjs';
+import { bearer, codeFor, createAdmin, enrollFully, makeAdminApp, makeStaff, post, registerUser } from './admin-helpers.mjs';
 
 const s = schema;
 const get = (ctx, url, token) => ctx.app.inject({ url, headers: token ? bearer(token) : {} });
 const send = (ctx, url, token, payload) => ctx.app.inject({ method: 'POST', url, headers: bearer(token), payload });
 const guestOf = async (ctx) => (await post(ctx, '/v1/auth/guest', {})).json();
+
+test('chủ app tạo tài khoản và xóa qua luồng xóa cứng chung với mã TOTP mới', async () => {
+  const ctx = await makeAdminApp({ RATE_LIMIT_PER_MINUTE: '1000' });
+  try {
+    await makeStaff(ctx, 'chu.app');
+    const owner = await enrollFully(ctx, 'chu.app');
+    await createAdmin(ctx, 'nv.hotro', 'support');
+    const support = await enrollFully(ctx, 'nv.hotro');
+    const login = { username: 'nguoi.hoc', password: 'mat-khau-thu-42' };
+    const users = '/admin/v1/users';
+    assert.equal((await send(ctx, users, support.accessToken, login)).statusCode, 403);
+    assert.equal((await send(ctx, users, owner.accessToken, { ...login, password: '12345678' })).statusCode, 400);
+    const created = await send(ctx, users, owner.accessToken, login);
+    assert.equal(created.statusCode, 201, created.body);
+    assert.equal(created.headers['cache-control'], 'no-store');
+    const { id, backupCode } = created.json();
+    assert.deepEqual(Object.keys(created.json()).sort(), ['backupCode', 'id']);
+    assert.equal((await send(ctx, users, owner.accessToken, login)).statusCode, 409);
+
+    const signed = await post(ctx, '/v1/auth/login', login);
+    assert.equal(signed.statusCode, 200, signed.body);
+    const token = signed.json().accessToken;
+    const d = await ctx.db();
+    await d.insert(s.socialProfiles).values({ userId: id, displayName: 'Tên riêng', handle: 'ten.rieng' });
+    await get(ctx, `${users}/${id}`, owner.accessToken);
+    const createdAudit = (await get(ctx, '/admin/v1/audit', owner.accessToken)).json().items.find((row) => row.action === 'user.create');
+    assert.equal(createdAudit.targetId, id.slice(0, 8));
+    assert.equal(createdAudit.targetName, null);
+    const del = (token, payload) => ctx.app.inject({ method: 'DELETE', url: `${users}/${id}`, headers: bearer(token), payload });
+    assert.equal((await del(support.accessToken, { code: '123456' })).statusCode, 403);
+    assert.equal((await del(owner.accessToken, {})).statusCode, 400);
+    const used = codeFor(owner.secret, ctx.state.now);
+    assert.equal((await del(owner.accessToken, { code: used })).json().error, 'totp_invalid');
+    assert.equal((await get(ctx, '/v1/preferences', token)).statusCode, 200);
+
+    ctx.advance(31_000);
+    const fresh = codeFor(owner.secret, ctx.state.now);
+    const removed = await del(owner.accessToken, { code: fresh });
+    assert.equal(removed.statusCode, 204, removed.body);
+    assert.equal((await del(owner.accessToken, { code: fresh })).json().error, 'totp_invalid');
+    assert.notEqual((await get(ctx, '/v1/preferences', token)).statusCode, 200);
+    assert.equal((await post(ctx, '/v1/auth/login', login)).statusCode, 401);
+    assert.equal((await send(ctx, users, owner.accessToken, login)).statusCode, 409, 'tên đã xóa vẫn được giữ chỗ');
+    assert.equal((await d.select().from(s.users).where(eq(s.users.id, id))).length, 0);
+    assert.equal((await d.select().from(s.socialProfiles).where(eq(s.socialProfiles.userId, id))).length, 0);
+    for (const action of ['user.create', 'user.delete']) {
+      const entries = await d.select().from(s.adminAuditLog).where(eq(s.adminAuditLog.action, action));
+      assert.equal(entries.length, 1);
+      assert.equal(entries[0].targetId, id);
+      assert.deepEqual(entries[0].meta, {});
+      for (const value of [login.username, login.password, backupCode, fresh, 'Tên riêng']) {
+        assert.ok(!JSON.stringify(entries).includes(value));
+      }
+    }
+  } finally {
+    await ctx.close();
+  }
+});
+
+test('xóa người học rollback khi phiên owner bị thu hồi sau bước xác nhận TOTP', async () => {
+  const ctx = await makeAdminApp();
+  try {
+    await makeStaff(ctx, 'chu.app');
+    const owner = await enrollFully(ctx, 'chu.app');
+    const guest = await guestOf(ctx);
+    const d = await ctx.db();
+    ctx.app.calls.leaveAll = async () => {
+      await d.update(s.adminSessions).set({ revokedAt: ctx.clock() });
+    };
+    ctx.advance(31_000);
+    const result = await ctx.app.inject({
+      method: 'DELETE', url: `/admin/v1/users/${guest.userId}`,
+      headers: bearer(owner.accessToken), payload: { code: codeFor(owner.secret, ctx.state.now) }
+    });
+    assert.equal(result.statusCode, 401, result.body);
+    assert.equal(result.json().error, 'session_expired');
+    assert.equal((await d.select().from(s.users).where(eq(s.users.id, guest.userId))).length, 1);
+    assert.equal((await d.select().from(s.adminAuditLog).where(eq(s.adminAuditLog.action, 'user.delete'))).length, 0);
+  } finally {
+    await ctx.close();
+  }
+});
 
 async function setup(env = {}) {
   const ctx = await makeAdminApp({ RATE_LIMIT_PER_MINUTE: '1000', ...env });

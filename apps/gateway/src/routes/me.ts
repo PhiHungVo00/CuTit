@@ -15,8 +15,8 @@ import type { RouteDeps } from '../app.js';
 import { parseOr400, respond } from '../lib/validate.js';
 import { AuditLog } from '../services/audit/audit.js';
 import { requireUserId } from '../pipeline/RequestPipeline.js';
-import { eraseAccount, restoreAccount, scheduleDeletion } from '../services/auth/lifecycle.js';
-import { announceErased } from '../services/chat/accountPurge.js';
+import { restoreAccount, scheduleDeletion } from '../services/auth/lifecycle.js';
+import { deleteAccountNow, leaveCallsForDeletion } from '../services/auth/deleteAccountNow.js';
 import { applyEvents, dueCards, getPreferences, putPreferences, snapshot, summary } from '../services/learner/repo.js';
 
 /** Mặc định khi người học chưa từng lưu tùy chỉnh (khớp giá trị mặc định của client) */
@@ -36,9 +36,6 @@ const SummaryQuery = z.object({ today: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).o
  * => không có đường nào đọc/ghi dữ liệu người khác.
  */
 export const meRoutes: FastifyPluginAsync<RouteDeps> = async (server, { db, pipeline, audit, blob, bus }) => {
-  /** Dự án 4: tài khoản bị xóa/chờ xóa rời mọi cuộc gọi (người kia nhận `call.end`). Lỗi ở đây không chặn việc xóa. */
-  const leaveCalls = (userId: string) => server.calls.leaveAll(userId).catch((err: unknown) => server.log.warn({ err }, 'leave calls on account deletion failed'));
-
   // GET /v1/srs/due
   server.get('/srs/due', async (req) => {
     const userId = requireUserId(req);
@@ -100,7 +97,6 @@ export const meRoutes: FastifyPluginAsync<RouteDeps> = async (server, { db, pipe
   //  - KHÔNG gửi thân (client cũ trước dự án 3): giữ hành vi cũ = 'now', và vẫn trả { deleted: true } cho client cũ.
   server.delete('/me', async (req, reply) => {
     const userId = requireUserId(req);
-    const d = await db.get();
     const now = pipeline.now();
     let mode: 'grace' | 'now' = 'now';
     if (req.body !== undefined && req.body !== null) {
@@ -109,23 +105,18 @@ export const meRoutes: FastifyPluginAsync<RouteDeps> = async (server, { db, pipe
       mode = body.mode;
     }
     if (mode === 'grace') {
-      const deleteAt = await scheduleDeletion(d, userId, now);
+      const deleteAt = await scheduleDeletion(await db.get(), userId, now);
       pipeline.forgetUser(userId);
       if (!deleteAt) return reply.status(401).send({ error: 'account_deleted' });
       // SAU khi đánh dấu: thiết bị khác không mở thêm cuộc gọi chen vào được nữa
-      await leaveCalls(userId);
+      await leaveCallsForDeletion(server, userId);
       await server.sessions.dropPushTokens(userId); // mọi phiên đã bị thu hồi; khôi phục thì đăng nhập lại sẽ đăng ký lại
       server.realtime.closeUser(userId, WsCloseCode.forbidden); // đóng mọi WebSocket NGAY
       audit.record('account.deletion_scheduled', { outcome: 'success', userId, ctx: AuditLog.context(req) });
       req.log.info('account deletion scheduled');
       return respond(DeleteMeResultSchema, { deleteAt: deleteAt.toISOString() });
     }
-    await leaveCalls(userId);
-    // Góp ý + chat: nội dung bị xóa trong cùng giao dịch với tài khoản, tệp xóa SAU commit; lỗi => blob_deletions
-    const { groups } = await eraseAccount(d, blob, userId, now);
-    pipeline.forgetUser(userId);
-    server.realtime.closeUser(userId, WsCloseCode.forbidden);
-    announceErased(bus, userId, groups);
+    await deleteAccountNow(server, { db, blob, pipeline, bus }, userId, now);
     // Các dòng audit cũ của user đã tự ẩn danh (FK ON DELETE SET NULL); dòng này cũng KHÔNG gắn user_id
     audit.record('account.deleted', { outcome: 'success', userId: null, ctx: AuditLog.context(req) });
     req.log.info('account deleted');

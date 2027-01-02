@@ -19,7 +19,7 @@ const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a
  * `closed` ghi lại mọi lần `realtime.closeUser` (mã đóng WS) để kiểm khóa chat đóng kết nối ngay.
  * TEST_DATABASE_URL => chạy trên Postgres thật (cần `--test-concurrency=1`); mặc định PGlite trong bộ nhớ.
  */
-export async function setup(env = {}) {
+export async function setup(env = {}, appOptions = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'chatadm-'));
   const PG = process.env.TEST_DATABASE_URL;
   // Postgres thật: MỖI test một database mới (các test đếm dòng toàn bảng nên không dùng chung được)
@@ -39,7 +39,7 @@ export async function setup(env = {}) {
     };
   }
   const dbp = createDbProvider(url ? { DATABASE_URL: url, PGLITE_DIR: 'memory://' } : { PGLITE_DIR: 'memory://' });
-  const ctx = await makeAdminApp({ BLOB_DIR: dir, ADMIN_BLOB_URL_SECRET: BLOB_SECRET, CHAT_ENABLED: 'true', RATE_LIMIT_PER_MINUTE: '5000', ...env }, { dbp });
+  const ctx = await makeAdminApp({ BLOB_DIR: dir, ADMIN_BLOB_URL_SECRET: BLOB_SECRET, CHAT_ENABLED: 'true', RATE_LIMIT_PER_MINUTE: '5000', ...env }, { dbp, ...appOptions });
   // Tên nhân sự duy nhất (Postgres dùng chung giữa các test)
   const staff = await makeStaff(ctx, `chu.app.${randomUUID().slice(0, 8)}`);
   const session = await enrollFully(ctx, staff.username);

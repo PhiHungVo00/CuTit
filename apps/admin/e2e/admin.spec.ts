@@ -449,12 +449,17 @@ test('vẽ và lưu nét chữ in, rồi soạn và xem trước mọi dạng b�
   // Chương Nguyên âm (bài 2 “ă và â”, KHÔNG đụng bài 1 “a và o”).
   await addAndPreviewAll(/Nguyên âm.*u0a$/, /^ă và â\s/, '663-02-xem-truoc-bai', false, true);
 
-  // Thử bấm Xóa hẳn bài trên bài đã phát hành (u0al2): máy chủ chặn 409, hiện lỗi dễ hiểu.
-  await lesson.getByRole('button', { name: 'Xóa hẳn bài', exact: true }).click();
-  const deleteBlocked = page.waitForResponse((response) => /\/content\/items\/u0a\/lessons\/u0al2$/.test(response.url()) && response.request().method() === 'DELETE');
-  await page.getByRole('dialog').getByRole('button', { name: 'Xác nhận xóa hẳn', exact: true }).click();
-  expect((await deleteBlocked).status()).toBe(409);
-  await expect(lesson.getByRole('alert')).toContainText('đã từng phát hành');
+  // Bài đã phát hành (u0al2): ẩn nút Xóa hẳn bài theo deletionStatus, giữ Ngừng dùng bài; máy chủ vẫn chặn 409 nếu gọi thẳng.
+  await expect(lesson.getByRole('button', { name: 'Ngừng dùng bài', exact: true })).toBeVisible();
+  await expect(lesson.getByRole('button', { name: 'Xóa hẳn bài', exact: true })).toHaveCount(0);
+  const u0aDeletion = await fixture<{ item: boolean; lessons: string[]; reason?: string }>('/admin/v1/content/items/u0a/deletion', 'GET', undefined, token);
+  expect(u0aDeletion.item).toBe(false);
+  expect(u0aDeletion.reason).toBe('published');
+  expect(u0aDeletion.lessons).not.toContain('u0al2');
+  const u0aDetail = await fixture<{ current: { hash: string } }>('/admin/v1/content/items/u0a', 'GET', undefined, token);
+  const deleteBlocked = await api('/admin/v1/content/items/u0a/lessons/u0al2', 'DELETE', { baseHash: u0aDetail.current.hash }, token);
+  expect(deleteBlocked.status).toBe(409);
+  expect((await deleteBlocked.json()).error).toBe('bad_state');
   await shot(page, '663-09-loi-xoa-bai-da-phat-hanh');
 
   // Chương Dấu thanh và chương Vần dễ: thêm đủ mọi dạng bài, xem trước và không lưu đè dữ liệu gốc.
@@ -513,11 +518,12 @@ test('vẽ và lưu nét chữ in, rồi soạn và xem trước mọi dạng b�
   await page.getByLabel('Tiếng Việt', { exact: true }).fill('từ tạm để xóa');
   await page.getByLabel('Tiếng Anh', { exact: true }).fill('temporary word');
   await page.getByRole('button', { name: 'Tạo bản nháp' }).click();
-  await page.getByRole('button', { name: 'Xóa hoặc ngừng dùng', exact: true }).click();
+  await page.getByRole('button', { name: 'Xóa hẳn', exact: true }).click();
   await shot(page, '663-05-xac-nhan-xoa-muc');
-  const removed = page.waitForResponse((response) => /\/items\/w\d+\/deprecate$/.test(response.url()));
-  await page.getByRole('button', { name: 'Xác nhận xóa hoặc ngừng dùng' }).click();
+  const removed = page.waitForResponse((response) => /\/items\/w\d+$/.test(response.url()) && response.request().method() === 'DELETE');
+  await page.getByRole('dialog').getByRole('button', { name: 'Xác nhận xóa hẳn', exact: true }).click();
   expect(await (await removed).json()).toEqual({ removed: true });
+  await expect(page.getByText('Đã xóa mục chưa phát hành khỏi kho.')).toBeVisible();
 });
 
 test('soạn, duyệt, phát hành: app đang làm bài chỉ dùng bản mới khi mở lại bài', async ({ page, context }) => {

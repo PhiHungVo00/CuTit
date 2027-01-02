@@ -104,7 +104,7 @@ export type StaffChange =
 type Actor = Pick<AdminAuditEntry, 'actorKind' | 'actorUserId' | 'ipHash' | 'userAgent'>;
 type StaffWrite = { actor: Actor; now: Date };
 
-export type StaffConflict = 'staff_self_lock' | 'staff_last_owner' | 'staff_not_found' | 'staff_owner_cli_only';
+export type StaffConflict = 'staff_self_lock' | 'staff_self_delete' | 'staff_last_owner' | 'staff_not_found' | 'staff_owner_cli_only';
 export class StaffChangeError extends Error {
   constructor(readonly code: StaffConflict) {
     super(code);
@@ -220,4 +220,28 @@ export async function changeStaffAccount(
     }
   }
   return { changed: true, targetIsOwner };
+}
+
+/** Xóa tài khoản nhân viên (không cho tự xóa chính mình hoặc xóa owner khác qua web). Gọi trong transaction đã lấy lockStaffWrites. */
+export async function deleteStaffAccount(
+  tx: Tx,
+  context: StaffWrite,
+  id: string
+): Promise<{ id: string; deleted: true }> {
+  const a = schema.adminAccounts;
+  const r = schema.staffRoles;
+  const t = schema.staffTotp;
+  const [account] = await tx.select({ username: a.username }).from(a).where(eq(a.id, id));
+  if (!account) throw new StaffChangeError('staff_not_found');
+  if (context.actor.actorUserId === id) throw new StaffChangeError('staff_self_delete');
+  const [ownerRole] = await tx.select({ id: r.adminId }).from(r).where(and(eq(r.adminId, id), eq(r.role, 'owner')));
+  if (ownerRole) throw new StaffChangeError('staff_owner_cli_only');
+  const [totp] = await tx.select({ confirmedAt: t.confirmedAt }).from(t).where(eq(t.adminId, id));
+  // Nhật ký quản trị không có khóa ngoại tới admin_accounts: ghi trước khi xóa để giữ nguyên truy vết.
+  await insertAdminAudit(tx, accountAudit(context, id, 'account.delete', {
+    username: account.username,
+    hadTotp: Boolean(totp?.confirmedAt)
+  }));
+  await tx.delete(a).where(eq(a.id, id));
+  return { id, deleted: true };
 }

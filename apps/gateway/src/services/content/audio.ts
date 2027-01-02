@@ -5,14 +5,16 @@ import type {
   ContentAudioEntry, ContentAudioQuery, ContentAudioSynthesize, ContentAudioUpload
 } from '@vietlearning/contracts/api';
 import type { TtsProvider } from '../../providers/tts.js';
+import { maskContacts } from '../../lib/logRedact.js';
 import { syllables } from '../assessment/text.js';
 import { schema, type Db } from '../../db/client.js';
 import { insertAdminAudit, withAdminAudit, type AdminAuditEntry, type Tx } from '../admin/audit.js';
 import { BlobError, type BlobStore } from '../blob/BlobStore.js';
 import { CONTENT_LIMITS, contentBytesRemaining, lockContentStorage } from './limits.js';
+import { lockReleases } from './repo.js';
 import { WorkflowError } from './workflow.js';
 
-const { contentAudio, adminAuditLog } = schema;
+const { contentAudio, adminAuditLog, contentReleases } = schema;
 type AudioRow = typeof contentAudio.$inferSelect;
 type Staff = Pick<AdminAuditEntry, 'actorKind' | 'ipHash' | 'userAgent'> & { actorUserId: string };
 
@@ -51,23 +53,64 @@ export function validateAudioWav(data: Buffer): void {
   }
 }
 
-function toEntry(row: AudioRow, viewer: string, rejectReason: string | null = null): ContentAudioEntry {
+function collectAudioMapKeys(audioMap: unknown, target: Set<string>): void {
+  if (!audioMap || typeof audioMap !== 'object') return;
+  for (const pack of Object.values(audioMap)) {
+    if (!pack || typeof pack !== 'object') continue;
+    for (const value of Object.values(pack)) {
+      if (typeof value === 'string') target.add(value);
+    }
+  }
+}
+
+/** Tập sha256 đang nằm trong `audio_map` của bất kỳ bản phát hành nào (đọc trực tiếp DB, không dùng cache). */
+export async function releasedAudioMapKeys(db: Db | Tx, keys?: readonly string[]): Promise<Set<string>> {
+  if (keys && keys.length === 0) return new Set();
+  const wanted = keys ? new Set(keys) : undefined;
+  const rows = await db.select({ audioMap: contentReleases.audioMap }).from(contentReleases);
+  const found = new Set<string>();
+  for (const row of rows) {
+    if (!wanted) {
+      collectAudioMapKeys(row.audioMap, found);
+    } else {
+      const temp = new Set<string>();
+      collectAudioMapKeys(row.audioMap, temp);
+      for (const k of wanted) if (temp.has(k)) found.add(k);
+    }
+  }
+  return found;
+}
+
+const isDeletableStatus = (status: AudioRow['status']) => status !== 'approved' && status !== 'superseded';
+
+function toEntry(
+  row: AudioRow,
+  viewer: string,
+  rejectReason: string | null = null,
+  opts: { mayReview?: boolean; releasedKeys?: ReadonlySet<string> } = {},
+): ContentAudioEntry {
+  const canDelete = opts.mayReview === true && isDeletableStatus(row.status) && !opts.releasedKeys?.has(row.sha256);
   return {
     id: row.id, text: row.text, dialect: row.dialect, key: row.sha256, status: row.status, origin: row.origin,
     createdAt: row.createdAt.toISOString(), needsHuman: row.needsHuman,
-    canReview: row.status === 'in_review' && row.editedBy !== viewer, rejectReason
+    canReview: row.status === 'in_review' && row.editedBy !== viewer,
+    canDelete,
+    rejectReason
   };
 }
 
-export async function listAudio(db: Db, query: ContentAudioQuery, viewer: string) {
+export async function listAudio(db: Db, query: ContentAudioQuery, viewer: string, mayReview = false) {
   const rows = await db.select().from(contentAudio)
     .where(and(eq(contentAudio.text, query.text), eq(contentAudio.dialect, query.dialect)))
     .orderBy(desc(contentAudio.createdAt), desc(contentAudio.id));
   const rejected = rows.filter((row) => row.status === 'rejected').map((row) => row.id);
-  const audits = rejected.length ? await db.select({ id: adminAuditLog.targetId, meta: adminAuditLog.meta }).from(adminAuditLog)
-    .where(and(eq(adminAuditLog.action, 'content.audio_reject'), inArray(adminAuditLog.targetId, rejected))) : [];
+  const [audits, releasedKeys] = await Promise.all([
+    rejected.length ? db.select({ id: adminAuditLog.targetId, meta: adminAuditLog.meta }).from(adminAuditLog)
+      .where(and(eq(adminAuditLog.action, 'content.audio_reject'), inArray(adminAuditLog.targetId, rejected))) : [],
+    mayReview ? releasedAudioMapKeys(db, rows.map((row) => row.sha256)) : new Set<string>(),
+  ]);
   const reasons = new Map(audits.map(({ id, meta }) => [id, (meta as { reason?: string }).reason ?? null]));
-  return rows.map((row) => toEntry(row, viewer, reasons.get(row.id)));
+  return rows.map((row) => toEntry(row, viewer, reasons.get(row.id) ?? null, { mayReview, releasedKeys }));
 }
 
 export async function uploadAudio(
@@ -129,9 +172,10 @@ export async function saveAudioUpload(
 }
 
 export async function reviewAudio(db: Db, id: string, decision: 'approve' | 'reject', staff: Staff, reason?: string, selfReview = false) {
+  const auditReason = reason ? maskContacts(reason) : undefined;
   const row = await withAdminAudit(db, {
     ...staff, action: decision === 'approve' ? 'content.audio_approve' : 'content.audio_reject',
-    targetType: 'content_audio', targetId: id, meta: reason ? { reason } : undefined
+    targetType: 'content_audio', targetId: id, meta: auditReason ? { reason: auditReason } : undefined
   }, async (tx) => {
     // Two approvals for the same text must supersede in order, including the first approval.
     await tx.execute(sql`lock table ${contentAudio} in share row exclusive mode`);
@@ -149,5 +193,50 @@ export async function reviewAudio(db: Db, id: string, decision: 'approve' | 'rej
     }).where(eq(contentAudio.id, id)).returning();
     return updated;
   });
-  return toEntry(row, staff.actorUserId, reason);
+  return toEntry(row, staff.actorUserId, auditReason ?? null);
+}
+
+/**
+ * Xóa cứng bản tiếng chưa duyệt (`draft`, `in_review`, `rejected`) và KHÔNG nằm trong `audio_map` của bất kỳ bản phát hành nào.
+ * Ghi nhật ký `content.audio_delete` cùng transaction; chỉ xóa tệp trong BlobStore sau commit khi không còn bản nào dùng chung khóa.
+ */
+export async function deleteAudio(db: Db, blob: BlobStore, id: string, staff: Staff) {
+  const removed = await db.transaction(async (tx) => {
+    // Cùng thứ tự khóa với workflow/publish: khóa releases trước rồi mới khóa content_audio.
+    await lockReleases(tx);
+    await tx.execute(sql`lock table ${contentAudio} in share row exclusive mode`);
+    const [current] = await tx.select().from(contentAudio).where(eq(contentAudio.id, id));
+    if (!current) throw new WorkflowError(404, 'not_found');
+    if (!isDeletableStatus(current.status)) throw new WorkflowError(409, 'bad_state');
+    const inMap = await releasedAudioMapKeys(tx, [current.sha256]);
+    if (inMap.has(current.sha256)) throw new WorkflowError(409, 'in_use');
+    await tx.delete(contentAudio).where(eq(contentAudio.id, id));
+    await insertAdminAudit(tx, {
+      ...staff,
+      action: 'content.audio_delete',
+      targetType: 'content_audio',
+      targetId: id,
+      meta: {
+        text: maskContacts(current.text),
+        dialect: current.dialect,
+        status: current.status,
+        origin: current.origin,
+        key: current.sha256,
+      },
+    });
+    const [otherRef] = await tx
+      .select({ id: contentAudio.id })
+      .from(contentAudio)
+      .where(eq(contentAudio.blobKey, current.blobKey))
+      .limit(1);
+    return { blobKey: otherRef ? null : current.blobKey };
+  });
+  if (removed.blobKey) {
+    try {
+      await blob.delete(removed.blobKey);
+    } catch (err) {
+      console.warn('Failed to delete unused content audio blob:', err instanceof Error ? err.name : 'unknown');
+    }
+  }
+  return { removed: true as const };
 }

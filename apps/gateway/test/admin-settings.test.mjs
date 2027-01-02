@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { sql } from 'drizzle-orm';
 import WebSocket from 'ws';
-import { AdminFeatureKeySchema, AdminRuntimeLimitKeySchema } from '@vietlearning/contracts/api';
+import { AdminFeatureKeySchema, AdminRuntimeLimitKeySchema, CHAT_LIMITS } from '@vietlearning/contracts/api';
 import { schema } from '../dist/db/client.js';
 import { loadConfig } from '../dist/config.js';
 import { RuntimeSettings, runtimeCeilings } from '../dist/services/admin/runtimeSettings.js';
@@ -185,10 +185,14 @@ test('owner settings affect each learner feature and quota at runtime', { timeou
     assert.equal('otp' in ceilings, false);
     for (const patch of [{ unknown: false }, { mail: false }, { otp: false }, { chat: true }, { tutor: true },
       { LIVE_MAX_CALL_SECONDS: -1 }, { LIVE_MAX_CALL_SECONDS: ceilings.LIVE_MAX_CALL_SECONDS + 1 },
-      { GLOBAL_MAX_TURNS_PER_DAY: '1' }]) {
+      { GLOBAL_MAX_TURNS_PER_DAY: '1' },
+      { CHAT_WAVEFORM_MAX: 32 }, { CHAT_IMAGE_MAX_EDGE: 640 },
+      { CHAT_PAGE_MAX: 39 }, { CHAT_BAD_HANDLE_LOOKUPS_PER_HOUR: 0 }, { CHAT_REPORTS_PER_DAY: 0 },
+      { CHAT_IMAGE_BYTES: CHAT_LIMITS.imageBytes - 1 }, { CHAT_VOICE_BYTES: CHAT_LIMITS.voiceBytes - 1 },
+      { CHAT_VOICE_MS: CHAT_LIMITS.voiceMs - 1 }, { CHAT_REPORT_NOTE_MAX: CHAT_LIMITS.reportNoteMax - 1 },
+      { CHAT_REPORT_NOTE_MAX: CHAT_LIMITS.reportNoteMax }]) {
       await check(put(patch), 400, 'invalid_request');
     }
-
     const d = await ctx.db();
     await d.execute(sql`alter table admin_audit_log add constraint reject_test_settings check (action <> 'settings.update')`);
     try {
@@ -201,6 +205,8 @@ test('owner settings affect each learner feature and quota at runtime', { timeou
     const audit = (await check(req('GET', '/admin/v1/audit', owner), 200)).json().items;
     assert.deepEqual(audit.filter(({ action }) => action === 'settings.update').map(({ meta }) => meta), [{ chat: false }]);
     assert.equal((await update({ chat: null })).effective.chat, true);
+    assert.equal((await update({ CHAT_PAGE_MAX: 40 })).effective.CHAT_PAGE_MAX, 40);
+    assert.equal((await update({ CHAT_PAGE_MAX: null })).effective.CHAT_PAGE_MAX, CHAT_LIMITS.pageMax);
     await check(req('GET', '/v1/auth/nonce'), 200);
     await update({ googleSignIn: false });
     await check(req('GET', '/v1/auth/nonce'), 503, 'provider_unavailable');
@@ -718,6 +724,29 @@ test('runtime cache expires, keeps its last good read on DB failure, and caps st
   now += 30_001;
   assert.equal(await settings.enabled('chat'), true);
   assert.equal(reads, 3);
+
+  // Sàn hạn mức cho app đã cài & bỏ khóa CHAT_WAVEFORM_MAX / CHAT_IMAGE_MAX_EDGE (giữ hằng số cũ)
+  assert.equal(CHAT_LIMITS.waveformMax, 64);
+  assert.equal(CHAT_LIMITS.imageMaxEdge, 1280);
+  assert.equal(AdminRuntimeLimitKeySchema.options.includes('CHAT_WAVEFORM_MAX'), false);
+  assert.equal(AdminRuntimeLimitKeySchema.options.includes('CHAT_IMAGE_MAX_EDGE'), false);
+  assert.equal(settings.invalidKey({ CHAT_PAGE_MAX: 39 }), 'CHAT_PAGE_MAX');
+  assert.equal(settings.invalidKey({ CHAT_PAGE_MAX: 40 }), undefined);
+  assert.equal(settings.invalidKey({ CHAT_BAD_HANDLE_LOOKUPS_PER_HOUR: 0 }), 'CHAT_BAD_HANDLE_LOOKUPS_PER_HOUR');
+  assert.equal(settings.invalidKey({ CHAT_REPORTS_PER_DAY: 0 }), 'CHAT_REPORTS_PER_DAY');
+  assert.equal(settings.invalidKey({ CHAT_IMAGE_BYTES: CHAT_LIMITS.imageBytes - 1 }), 'CHAT_IMAGE_BYTES');
+  assert.equal(settings.invalidKey({ CHAT_VOICE_BYTES: CHAT_LIMITS.voiceBytes - 1 }), 'CHAT_VOICE_BYTES');
+  assert.equal(settings.invalidKey({ CHAT_VOICE_MS: CHAT_LIMITS.voiceMs - 1 }), 'CHAT_VOICE_MS');
+  assert.equal(settings.invalidKey({ CHAT_REPORT_NOTE_MAX: CHAT_LIMITS.reportNoteMax - 1 }), 'CHAT_REPORT_NOTE_MAX');
+  const higherNoteSettings = new RuntimeSettings(
+    { async get() { return { select: () => ({ from: async () => [{ overrides: { CHAT_REPORT_NOTE_MAX: CHAT_LIMITS.reportNoteMax } }] }) }; } },
+    { ...runtimeCeilings(config, false, false), CHAT_REPORT_NOTE_MAX: CHAT_LIMITS.reportNoteMax + 100 },
+    () => warnings++,
+    () => now
+  );
+  assert.equal(higherNoteSettings.invalidKey({ CHAT_REPORT_NOTE_MAX: CHAT_LIMITS.reportNoteMax - 1 }), 'CHAT_REPORT_NOTE_MAX');
+  assert.equal(higherNoteSettings.invalidKey({ CHAT_REPORT_NOTE_MAX: CHAT_LIMITS.reportNoteMax }), undefined);
+  assert.equal((await higherNoteSettings.read()).effective.CHAT_REPORT_NOTE_MAX, CHAT_LIMITS.reportNoteMax);
 
   // applyAppVersionOverrides + buildAllowed: enforces immediately when raised above file minBuild, clamps both ends
   const file = makeAppVersions({

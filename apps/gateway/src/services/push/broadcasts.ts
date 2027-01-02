@@ -3,6 +3,7 @@ import { and, count, desc, eq, gte, inArray, isNotNull, isNull, lt, lte, or, sql
 import {
   AnnouncementTargetPathSchema,
   BROADCAST_LIMITS,
+  type BroadcastDeleteResult,
   type BroadcastDraftCreate,
   type BroadcastDraftUpdate,
   type BroadcastItem,
@@ -314,6 +315,28 @@ export async function cancelBroadcast(db: Db, id: string, now: Date): Promise<Br
     .where(eq(broadcasts.id, id))
     .returning();
   return toItem(updated!);
+}
+
+/** Xóa cứng chiến dịch đang ở trạng thái nháp và chưa từng xác nhận gửi. */
+export async function deleteBroadcastDraft(
+  db: Db,
+  id: string
+): Promise<{ result: BroadcastDeleteResult; meta: { localeFilter: BroadcastLocaleFilter; targetPath: string } }> {
+  const [existing] = await db.select().from(broadcasts).where(eq(broadcasts.id, id)).for('update');
+  if (!existing) throw new GatewayError(404, 'broadcast_not_found');
+  if (
+    existing.status !== 'draft' ||
+    existing.confirmedAt !== null ||
+    existing.startedAt !== null ||
+    existing.sentAt !== null
+  ) {
+    throw new GatewayError(409, 'broadcast_invalid_state');
+  }
+  await db.delete(broadcasts).where(eq(broadcasts.id, id));
+  return {
+    result: { id, deleted: true },
+    meta: { localeFilter: existing.localeFilter, targetPath: existing.targetPath }
+  };
 }
 
 export async function setBroadcastHidden(db: Db, id: string, hidden: boolean, now: Date): Promise<BroadcastItem> {

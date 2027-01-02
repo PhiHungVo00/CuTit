@@ -12,12 +12,12 @@
  */
 import type { ZodType, z } from 'zod';
 import {
-  AdminEventCancelResultSchema, AdminEventSchema, AdminEventsSchema, AdminManagedEventsSchema, type AdminEvent,
-  type AdminEventCancelResult, type AdminManagedEvents, type EventCancel, type EventDraft, type EventDraftUpdate, type EventReject, type EventTransition
+  AdminEventCancelResultSchema, AdminEventDeleteResultSchema, AdminEventSchema, AdminEventsSchema, AdminManagedEventsSchema, type AdminEvent,
+  type AdminEventCancelResult, type AdminEventDeleteResult, type AdminManagedEvents, type EventCancel, type EventDraft, type EventDraftUpdate, type EventReject, type EventTransition
 } from '@vietlearning/contracts/api/private-event';
 import {
-  BroadcastItemSchema, BroadcastListResponseSchema, BroadcastPreviewResponseSchema, BroadcastStatsSchema,
-  type BroadcastConfirm, type BroadcastDraftCreate, type BroadcastDraftUpdate, type BroadcastItem,
+  BroadcastDeleteResultSchema, BroadcastItemSchema, BroadcastListResponseSchema, BroadcastPreviewResponseSchema, BroadcastStatsSchema,
+  type BroadcastConfirm, type BroadcastDeleteResult, type BroadcastDraftCreate, type BroadcastDraftUpdate, type BroadcastItem,
   type BroadcastListResponse, type BroadcastPreviewResponse, type BroadcastStats, type BroadcastVisibility
 } from '@vietlearning/contracts/api/broadcasts';
 import { AdminStatsSchema, type AdminStats } from '@vietlearning/contracts/api/adminStats';
@@ -32,6 +32,10 @@ import {
 } from '@vietlearning/contracts/course';
 import {
   AdminChatReportDetailSchema,
+  AdminChatGroupsQuerySchema,
+  AdminChatGroupsSchema,
+  AdminChatGroupRenameSchema,
+  AdminChatReportDeleteMessageResultSchema,
   AdminEnrollResponseSchema,
   ChatReportQueueResponseSchema,
   CONTENT_TTS_MAX_PROVIDER_MS,
@@ -44,12 +48,14 @@ import {
   ContentDeprecateResponseSchema,
   type ContentDeprecateResponse,
   ContentItemsResponseSchema,
+  ContentAudioDeleteResultSchema,
   ContentAudioEntrySchema,
   ContentAudioListSchema,
   AdminAudioCoverageSchema,
   AdminAudioQueueSchema,
   type AdminAudioCoverage,
   type AdminAudioQueue,
+  type ContentAudioDeleteResult,
   type ContentAudioEntry,
   type ContentAudioQuery,
   type ContentAudioSynthesize,
@@ -69,6 +75,7 @@ import {
   type ContentItemsQuerySchema,
   type ContentUpdateRequestSchema,
   AdminLoginResponseSchema,
+  AdminFeedbackDeleteResultSchema,
   AdminFeedbackDetailSchema,
   AdminSessionInfoSchema,
   AdminSessionSchema,
@@ -77,16 +84,20 @@ import {
   AdminSettingsSchema,
   ChatLiftResponseSchema,
   AdminUserDetailSchema,
+  AdminUserCreateResultSchema,
   AdminUsersResponseSchema,
+  AdminContentJobCancelResultSchema,
   AdminContentJobsResponseSchema,
   AdminHealthProbeSchema,
   AuditListResponseSchema,
   QueueResponseSchema,
   SignedUrlSchema,
   type AdminAuditQuery,
+  type AdminContentJobCancelResult,
   type AdminContentJobsQuery,
   type AdminContentJobsResponse,
   type AdminChatReportDetail,
+  type AdminFeedbackDeleteResult,
   type AdminFeedbackDetail,
   type ChatReportQueueResponse,
   type ChatReportResolveRequest,
@@ -154,8 +165,10 @@ export interface AdminLearnerContentClient {
   update(id: string, body: z.infer<typeof ContentUpdateRequestSchema>): Promise<AuthoringDetail>;
   transition(id: string, action: 'submit' | 'approve' | 'reject', body: { baseHash: string; reason?: string }): Promise<AuthoringDetail>;
   deletionStatus(id: string): Promise<z.infer<typeof ContentDeletionStatusSchema>>;
+  deleteItem(id: string, baseHash: string): Promise<z.infer<typeof ContentDeleteResultSchema>>;
   deleteLesson(unitId: string, lessonId: string, baseHash: string): Promise<z.infer<typeof ContentDeleteResultSchema>>;
   deprecate(id: string, baseHash: string): Promise<z.infer<typeof AuthoringContentDeprecateResponseSchema>>;
+  restore(id: string, baseHash: string): Promise<AuthoringDetail>;
 }
 
 export interface AdminClient {
@@ -179,11 +192,16 @@ export interface AdminClient {
   queue(q?: Partial<Omit<QueueQuery, 'type'>>): Promise<QueueResponse>;
   detail(id: string): Promise<AdminFeedbackDetail>;
   setStatus(id: string, body: AdminStatusRequest): Promise<AdminFeedbackDetail>;
+  deleteFeedback(id: string): Promise<AdminFeedbackDeleteResult>;
   /** URL ký 5 phút cho một tệp; chỉ nhận http(s) (không bao giờ trả `javascript:`/`data:`) */
   fileUrl(id: string, fileId: string): Promise<SignedUrl>;
   /** Báo cáo chat (dự án 4, Task 17): chỉ snapshot, không duyệt hội thoại */
   chatQueue(q?: { status?: 'open' | 'reviewing' | 'actioned' | 'dismissed'; targetType?: 'message' | 'profile' | 'group' | 'call'; cursor?: string; limit?: number }): Promise<ChatReportQueueResponse>;
   chatReport(id: string): Promise<AdminChatReportDetail>;
+  chatGroups(q?: z.input<typeof AdminChatGroupsQuerySchema>): Promise<z.infer<typeof AdminChatGroupsSchema>>;
+  chatRenameGroup(id: string, body: z.input<typeof AdminChatGroupRenameSchema>): Promise<void>;
+  chatDeleteGroup(id: string): Promise<void>;
+  chatDeleteReportedMessage(id: string): Promise<z.infer<typeof AdminChatReportDeleteMessageResultSchema>>;
   chatResolve(id: string, body: ChatReportResolveRequest): Promise<AdminChatReportDetail>;
   chatFileUrl(id: string, fileId: string): Promise<SignedUrl>;
   metrics(): Promise<AdminMetrics>;
@@ -196,6 +214,8 @@ export interface AdminClient {
   chatLift(userId: string): Promise<{ lifted: number }>;
   users(query?: AdminUsersQuery): Promise<AdminUsersResponse>;
   user(id: string): Promise<AdminUserDetail>;
+  createUser(username: string, password: string): Promise<{ id: string; backupCode: string }>;
+  deleteUser(id: string, code: string): Promise<void>;
   lockUser(id: string, reason: string): Promise<AdminUserDetail>;
   unlockUser(id: string): Promise<AdminUserDetail>;
   userAvatarUrl(id: string): Promise<SignedUrl>;
@@ -207,6 +227,7 @@ export interface AdminClient {
   audit(q?: AdminAuditQuery): Promise<AuditListResponse>;
   contentJobs(q?: AdminContentJobsQuery): Promise<AdminContentJobsResponse>;
   retryContentJob(jobId: string, file: File): Promise<{ jobId: string }>;
+  cancelContentJob(jobId: string): Promise<AdminContentJobCancelResult>;
   contentItems(q?: Partial<z.input<typeof ContentItemsQuerySchema>>): Promise<z.infer<typeof ContentItemsResponseSchema>>;
   contentDetail(id: string): Promise<z.infer<typeof ContentItemDetailSchema>>;
   contentCreate(body: z.infer<typeof ContentCreateRequestSchema>): Promise<z.infer<typeof ContentItemDetailSchema>>;
@@ -225,6 +246,7 @@ export interface AdminClient {
   contentAudioQueue(offset?: number): Promise<AdminAudioQueue>;
   contentAudioUpload(input: ContentAudioUpload, wav: Blob): Promise<ContentAudioEntry>;
   contentAudioReview(id: string, decision: 'approve' | 'reject', body?: { reason: string }): Promise<ContentAudioEntry>;
+  contentAudioDelete(id: string): Promise<ContentAudioDeleteResult>;
   /** Tạo âm thanh bằng TTS của Gateway, ra bản `in_review` (503 `tts_unavailable` khi chưa bật TTS). */
   contentAudioSynthesize(body: ContentAudioSynthesize): Promise<ContentAudioEntry>;
   privateEvents(): Promise<z.infer<typeof AdminEventsSchema>>;
@@ -234,6 +256,7 @@ export interface AdminClient {
   updatePrivateEventDraft(id: string, body: EventDraftUpdate): Promise<AdminEvent>;
   rejectPrivateEvent(id: string, body: EventReject): Promise<AdminEvent>;
   cancelPrivateEvent(id: string, body: EventCancel): Promise<AdminEventCancelResult>;
+  deletePrivateEvent(id: string): Promise<AdminEventDeleteResult>;
   broadcasts(): Promise<BroadcastListResponse>;
   broadcastStats(): Promise<BroadcastStats>;
   createBroadcast(body: BroadcastDraftCreate): Promise<BroadcastItem>;
@@ -241,6 +264,7 @@ export interface AdminClient {
   previewBroadcast(id: string): Promise<BroadcastPreviewResponse>;
   confirmBroadcast(id: string, body: BroadcastConfirm): Promise<BroadcastItem>;
   cancelBroadcast(id: string): Promise<BroadcastItem>;
+  deleteBroadcast(id: string): Promise<BroadcastDeleteResult>;
   setBroadcastVisibility(id: string, body: BroadcastVisibility): Promise<BroadcastItem>;
   contentReleasePreview(): Promise<ReleasePreview>;
   contentReleaseHistory(): Promise<ReleaseHistory>;
@@ -418,9 +442,14 @@ export function createAdminClient(baseUrl: string, opts: AdminClientOptions = {}
     queue: (q = {}) => authed(`/admin/v1/queue${qs({ type: 'feedback', status: q.status, kind: q.kind, cursor: q.cursor, limit: q.limit })}`, 'GET', undefined, QueueResponseSchema),
     detail: (id) => authed(`/admin/v1/feedback/${encodeURIComponent(id)}`, 'GET', undefined, AdminFeedbackDetailSchema),
     setStatus: (id, body) => authed(`/admin/v1/feedback/${encodeURIComponent(id)}/status`, 'POST', body, AdminFeedbackDetailSchema),
+    deleteFeedback: (id) => authed(`/admin/v1/feedback/${encodeURIComponent(id)}`, 'DELETE', undefined, AdminFeedbackDeleteResultSchema),
     fileUrl: async (id, fileId) => checkedUrl(await authed(`/admin/v1/feedback/${encodeURIComponent(id)}/files/${encodeURIComponent(fileId)}/url`, 'GET', undefined, SignedUrlSchema)),
     chatQueue: (q = {}) => authed(`/admin/v1/queue${qs({ type: 'chat_report', status: q.status, targetType: q.targetType, cursor: q.cursor, limit: q.limit })}`, 'GET', undefined, ChatReportQueueResponseSchema),
     chatReport: (id) => authed(`/admin/v1/chat/reports/${encodeURIComponent(id)}`, 'GET', undefined, AdminChatReportDetailSchema),
+    chatGroups: (q = {}) => authed(`/admin/v1/chat/groups${qs(AdminChatGroupsQuerySchema.parse(q))}`, 'GET', undefined, AdminChatGroupsSchema),
+    chatRenameGroup: async (id, body) => { await authedResponse(`/admin/v1/chat/groups/${encodeURIComponent(id)}`, 'PATCH', AdminChatGroupRenameSchema.parse(body)); },
+    chatDeleteGroup: async (id) => { await authedResponse(`/admin/v1/chat/groups/${encodeURIComponent(id)}`, 'DELETE'); },
+    chatDeleteReportedMessage: (id) => authed(`/admin/v1/chat/reports/${encodeURIComponent(id)}/message`, 'DELETE', undefined, AdminChatReportDeleteMessageResultSchema),
     chatResolve: (id, body) => authed(`/admin/v1/chat/reports/${encodeURIComponent(id)}/resolve`, 'POST', body, AdminChatReportDetailSchema),
     chatFileUrl: async (id, fileId) => checkedUrl(await authed(`/admin/v1/chat/reports/${encodeURIComponent(id)}/files/${encodeURIComponent(fileId)}/url`, 'GET', undefined, SignedUrlSchema)),
     metrics: () => authed('/admin/v1/metrics', 'GET', undefined, AdminMetricsSchema),
@@ -432,6 +461,10 @@ export function createAdminClient(baseUrl: string, opts: AdminClientOptions = {}
     chatLift: (userId) => authed(`/admin/v1/chat/users/${encodeURIComponent(userId)}/lift`, 'POST', undefined, ChatLiftResponseSchema),
     users: (query = {}) => authed(`/admin/v1/users${qs(query)}`, 'GET', undefined, AdminUsersResponseSchema),
     user: (id) => authed(`/admin/v1/users/${encodeURIComponent(id)}`, 'GET', undefined, AdminUserDetailSchema),
+    createUser: (username, password) => authed('/admin/v1/users', 'POST', { username, password }, AdminUserCreateResultSchema),
+    async deleteUser(id, code) {
+      await authedResponse(`/admin/v1/users/${encodeURIComponent(id)}`, 'DELETE', { code });
+    },
     lockUser: (id, reason) => authed(`/admin/v1/users/${encodeURIComponent(id)}/lock`, 'POST', { reason }, AdminUserDetailSchema),
     unlockUser: (id) => authed(`/admin/v1/users/${encodeURIComponent(id)}/unlock`, 'POST', undefined, AdminUserDetailSchema),
     userAvatarUrl: async (id) => checkedUrl(await authed(`/admin/v1/users/${encodeURIComponent(id)}/avatar/url`, 'GET', undefined, SignedUrlSchema)),
@@ -446,6 +479,7 @@ export function createAdminClient(baseUrl: string, opts: AdminClientOptions = {}
       body.set('file', file);
       return authed(`/admin/v1/jobs/${encodeURIComponent(jobId)}/retry`, 'POST', body, ContentImportJobIdSchema);
     },
+    cancelContentJob: (jobId) => authed(`/admin/v1/jobs/${encodeURIComponent(jobId)}/cancel`, 'POST', undefined, AdminContentJobCancelResultSchema),
     contentItems: (q = {}) => authed(`/admin/v1/content/items${qs(q)}`, 'GET', undefined, ContentItemsResponseSchema),
     contentDetail: (id) => authed(`/admin/v1/content/items/${encodeURIComponent(id)}`, 'GET', undefined, ContentItemDetailSchema),
     contentCreate: (body) => authed('/admin/v1/content/items', 'POST', body, ContentItemDetailSchema),
@@ -472,9 +506,12 @@ export function createAdminClient(baseUrl: string, opts: AdminClientOptions = {}
       update: (id, body) => authed(`/admin/v1/content/items/${encodeURIComponent(id)}`, 'PUT', body, AuthoringContentItemDetailSchema),
       transition: (id, action, body) => authed(`/admin/v1/content/items/${encodeURIComponent(id)}/${action}`, 'POST', body, AuthoringContentItemDetailSchema),
       deletionStatus: (id) => authed(`/admin/v1/content/items/${encodeURIComponent(id)}/deletion`, 'GET', undefined, ContentDeletionStatusSchema),
+      deleteItem: (id, baseHash) =>
+        authed(`/admin/v1/content/items/${encodeURIComponent(id)}`, 'DELETE', { baseHash }, ContentDeleteResultSchema),
       deleteLesson: (unitId, lessonId, baseHash) =>
         authed(`/admin/v1/content/items/${encodeURIComponent(unitId)}/lessons/${encodeURIComponent(lessonId)}`, 'DELETE', { baseHash }, ContentDeleteResultSchema),
       deprecate: (id, baseHash) => authed(`/admin/v1/content/items/${encodeURIComponent(id)}/deprecate`, 'POST', { baseHash }, AuthoringContentDeprecateResponseSchema),
+      restore: (id, baseHash) => authed(`/admin/v1/content/items/${encodeURIComponent(id)}/restore`, 'POST', { baseHash }, AuthoringContentItemDetailSchema),
     },
     contentAudio: (query) => authed(`/admin/v1/content/audio${qs(query)}`, 'GET', undefined, ContentAudioListSchema),
     contentAudioCoverage: () => authed('/admin/v1/content/audio-coverage', 'GET', undefined, AdminAudioCoverageSchema),
@@ -489,6 +526,8 @@ export function createAdminClient(baseUrl: string, opts: AdminClientOptions = {}
     },
     contentAudioReview: (id, decision, body) =>
       authed(`/admin/v1/content/audio/${encodeURIComponent(id)}/${decision}`, 'POST', body, ContentAudioEntrySchema),
+    contentAudioDelete: (id) =>
+      authed(`/admin/v1/content/audio/${encodeURIComponent(id)}`, 'DELETE', undefined, ContentAudioDeleteResultSchema),
     contentAudioSynthesize: (body) =>
       authed('/admin/v1/content/audio/synthesize', 'POST', body, ContentAudioEntrySchema, Math.max(timeoutMs, SYNTHESIZE_TIMEOUT_MS)),
     privateEvents: () => authed('/admin/v1/private-events', 'GET', undefined, AdminEventsSchema),
@@ -502,6 +541,8 @@ export function createAdminClient(baseUrl: string, opts: AdminClientOptions = {}
       authed(`/admin/v1/private-events/${encodeURIComponent(id)}/reject`, 'POST', body, AdminEventSchema),
     cancelPrivateEvent: (id, body) =>
       authed(`/admin/v1/private-events/${encodeURIComponent(id)}/cancel`, 'POST', body, AdminEventCancelResultSchema),
+    deletePrivateEvent: (id) =>
+      authed(`/admin/v1/private-events/${encodeURIComponent(id)}`, 'DELETE', undefined, AdminEventDeleteResultSchema),
     broadcasts: () => authed('/admin/v1/broadcasts', 'GET', undefined, BroadcastListResponseSchema),
     broadcastStats: () => authed('/admin/v1/broadcasts/stats', 'GET', undefined, BroadcastStatsSchema),
     createBroadcast: (body) => authed('/admin/v1/broadcasts', 'POST', body, BroadcastItemSchema),
@@ -509,6 +550,7 @@ export function createAdminClient(baseUrl: string, opts: AdminClientOptions = {}
     previewBroadcast: (id) => authed(`/admin/v1/broadcasts/${encodeURIComponent(id)}/preview`, 'POST', undefined, BroadcastPreviewResponseSchema),
     confirmBroadcast: (id, body) => authed(`/admin/v1/broadcasts/${encodeURIComponent(id)}/confirm`, 'POST', body, BroadcastItemSchema),
     cancelBroadcast: (id) => authed(`/admin/v1/broadcasts/${encodeURIComponent(id)}/cancel`, 'POST', undefined, BroadcastItemSchema),
+    deleteBroadcast: (id) => authed(`/admin/v1/broadcasts/${encodeURIComponent(id)}`, 'DELETE', undefined, BroadcastDeleteResultSchema),
     setBroadcastVisibility: (id, body) =>
       authed(`/admin/v1/broadcasts/${encodeURIComponent(id)}/visibility`, 'POST', body, BroadcastItemSchema),
     contentReleasePreview: () => authed('/admin/v1/content/release/preview', 'GET', undefined, ReleasePreviewSchema),

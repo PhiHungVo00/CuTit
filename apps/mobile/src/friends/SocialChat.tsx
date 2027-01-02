@@ -451,7 +451,9 @@ type ChatProps = SocialProps & { cid: string };
 
 function mergeMessages(current: Message[], incoming: Message[]) {
   const index = new Map(current.map(item => [item.id, item]));
-  for (const message of incoming) index.set(message.id, message);
+  for (const message of incoming) {
+    if (!index.get(message.id)?.moderated || message.moderated) index.set(message.id, message);
+  }
   return [...index.values()].sort((a, b) => a.seq - b.seq);
 }
 
@@ -523,6 +525,8 @@ function ConversationSession({ cid, onBack, open, owner, ownerError, retryOwner 
 
   const [conversation, setConversation] = useState<Conversation>();
   const [messages, setMessages] = useState<Message[]>([]);
+  const historyRevision = useRef(0);
+  const moderatedMessages = useRef(new Map<string, Message>());
   const syncCursor = useRef(0);
   const [confirmedSeq, setConfirmedSeq] = useState(0);
   const [readRevision, setReadRevision] = useState(0);
@@ -604,7 +608,7 @@ function ConversationSession({ cid, onBack, open, owner, ownerError, retryOwner 
       .map(([key, value]) => key + '=' + value).join('&');
     return request('/v1/chat/conversations/' + encodeURIComponent(cid) + '/messages' + (q ? '?' + q : ''), {
       schema: MessagePageSchema, signal, getToken: ownerToken(operation),
-    });
+    }).then(page => ({ ...page, messages: page.messages.map(message => moderatedMessages.current.get(message.id) ?? message) }));
   }
   const updateBody = (next: string) => {
     if (!owner || !isCurrent()) return;
@@ -716,6 +720,7 @@ function ConversationSession({ cid, onBack, open, owner, ownerError, retryOwner 
     const stop = () => controller.abort();
     scope.signal.addEventListener('abort', stop, { once: true });
     let requestNumber = 0;
+    let refreshHistory = false;
     let filling: Promise<void> | null = null;
     let wantedSeq = 0;
     const buffered = new Map<number, Message>();
@@ -733,13 +738,14 @@ function ConversationSession({ cid, onBack, open, owner, ownerError, retryOwner 
     };
     const fill = () => {
       if (filling) return filling;
+      const version = historyRevision.current;
       const task = (async () => {
         // The latest page is not a gap repair: fetch every intervening page by
         // afterSeq, and refuse to mark/read past any unresolved gap.
         for (let i = 0; i < 20 && live(); i++) {
           const before = syncCursor.current;
           const page = await readOwnedMessages(scope, { afterSeq: before, limit: CHAT_LIMITS.pageMax || 100 }, signal);
-          if (!live()) return;
+          if (!live() || version !== historyRevision.current) return;
           if (page.messages.length) {
             setMessages(current => mergeMessages(current, page.messages));
             advanceCursor(Math.max(before, ...page.messages.map(message => message.seq)));
@@ -759,24 +765,35 @@ function ConversationSession({ cid, onBack, open, owner, ownerError, retryOwner 
       void fill().catch(() => { if (live()) setError(t('chat.syncGap')); });
     };
     catchUpRef.current = catchUp;
-    const load = async () => {
+    const load = async (refresh = false) => {
       const number = ++requestNumber;
       if (!live()) return;
+      if (refresh && loadedConversation.current === cid) {
+        refreshHistory = true;
+        historyRevision.current++;
+        buffered.clear();
+        filling = null;
+        setMessages([]);
+        setHasMore(false);
+      }
       try {
         const firstLoad = loadedConversation.current !== cid;
         const [infoRes, page] = await Promise.all([
           request('/v1/chat/conversations/' + encodeURIComponent(cid), { schema: ConversationSchema, signal, getToken }),
-          firstLoad ? readOwnedMessages(scope, {}, signal) : Promise.resolve(undefined),
+          firstLoad || refreshHistory ? readOwnedMessages(scope, {}, signal) : Promise.resolve(undefined),
         ]);
         if (!live() || number !== requestNumber) return;
         setConversation(infoRes);
         if (page) {
           setMessages(current => mergeMessages(current, page.messages));
-          advanceCursor(Math.max(0, ...page.messages.map(message => message.seq)));
+          if (firstLoad) advanceCursor(Math.max(0, ...page.messages.map(message => message.seq)));
           loadedConversation.current = cid;
           setHasMore(page.hasMore);
           flushFrames();
-          if (wantedSeq > syncCursor.current) await fill();
+          if (refreshHistory || wantedSeq > syncCursor.current) {
+            refreshHistory = false;
+            await fill();
+          }
         } else {
           await fill();
         }
@@ -801,12 +818,12 @@ function ConversationSession({ cid, onBack, open, owner, ownerError, retryOwner 
     const offState = realtime.onState(state => {
       if (signal.aborted || !isCurrent(scope)) return;
       setConnection(state === 'online' ? '' : state === 'reconnecting' ? 'reconnecting' : 'connecting');
-      if (state === 'online') { void load(); void queueRef.current?.flush(); }
+      if (state === 'online') { void load(true); void queueRef.current?.flush(); }
     });
     const offFrame = realtime.on(frame => {
       if (signal.aborted || !isCurrent(scope)) return;
       if (frame.t === 'msg' && frame.message.cid === cid) {
-        const message = frame.message;
+        const message = moderatedMessages.current.get(frame.message.id) ?? frame.message;
         if (!loadedConversation.current || message.seq > syncCursor.current + 1) {
           buffered.set(message.seq, message);
           catchUp(message.seq);
@@ -817,7 +834,10 @@ function ConversationSession({ cid, onBack, open, owner, ownerError, retryOwner 
         }
       }
       if (frame.t === 'restore' && frame.message.cid === cid) {
-        setMessages(current => mergeMessages(current, [frame.message]));
+        if (frame.message.moderated) moderatedMessages.current.set(frame.message.id, frame.message);
+        if (buffered.has(frame.message.seq)) buffered.set(frame.message.seq, frame.message);
+        setMessages(current => !frame.message.moderated || current.some(message => message.id === frame.message.id)
+          ? mergeMessages(current, [frame.message]) : current);
       }
       if (frame.t === 'recall' && frame.cid === cid) {
         setMessages(current =>
@@ -831,7 +851,9 @@ function ConversationSession({ cid, onBack, open, owner, ownerError, retryOwner 
       if (frame.t === 'typing' && frame.cid === cid) {
         setTypingUntil(current => nextTypingState(current, frame, cid) ?? current);
       }
-      if ((frame.t === 'member' || frame.t === 'conv') && frame.cid === cid) void load();
+      if ((frame.t === 'member' || frame.t === 'conv') && frame.cid === cid) {
+        void load(frame.t === 'member' && frame.change === 'removed' && frame.userId === owner?.id);
+      }
     });
     void load();
     realtime.connect();
@@ -1599,10 +1621,11 @@ function ConversationSession({ cid, onBack, open, owner, ownerError, retryOwner 
                   const scope = activeScope.current;
                   if (operationSignal.aborted || !isCurrent(scope)) return;
                   const signal = scope.signal;
+                  const version = historyRevision.current;
                   const beforeSeq = messages[0]?.seq;
                   if (!beforeSeq) return;
                   const page = await readOwnedMessages(scope, { beforeSeq }, signal);
-                  if (operationSignal.aborted || !isCurrent(scope)) return;
+                  if (operationSignal.aborted || !isCurrent(scope) || historyRevision.current !== version) return;
                   setHasMore(page.hasMore);
                   setMessages(current => mergeMessages(current, page.messages));
                 })
@@ -1638,9 +1661,9 @@ function ConversationSession({ cid, onBack, open, owner, ownerError, retryOwner 
                 style={[chatStyles.removedBox, message.mine && chatStyles.ownMessage, message.mine && chatStyles.ownRemovedBox]}
               >
                 <Text style={chatStyles.removedText}>
-                  {message.mine ? t('chat.recalledMine') : t('chat.recalledTheirs')}
+                  {t(message.moderated ? 'chat.moderated' : message.mine ? 'chat.recalledMine' : 'chat.recalledTheirs')}
                 </Text>
-                {message.mine ? (
+                {message.mine && !message.moderated ? (
                   <Pressable
                     accessibilityRole="button"
                     disabled={safety.busy}

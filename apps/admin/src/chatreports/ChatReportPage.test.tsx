@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { AdminClient } from '@vietlearning/api-client/admin';
 import { ChatReportPage } from './ChatReportPage.js';
 import { I18nProvider } from '../i18n.js';
@@ -38,6 +38,24 @@ const open = async (client: AdminClient) => {
 };
 
 describe('ChatReportPage', () => {
+  it('chỉ xóa tin đích sau khi xác nhận và tiếp tục hiển thị bản chụp', async () => {
+    const { client } = fakeClient();
+    client.chatReport = async () => detail({ canDeleteMessage: true }) as Awaited<ReturnType<AdminClient['chatReport']>>;
+    client.chatDeleteReportedMessage = vi.fn(async () => ({ deleted: true }));
+    await open(client);
+    fireEvent.click(screen.getByRole('button', { name: 'Xóa tin bị báo cáo' }));
+    const confirmDialog = screen.getByRole('dialog', { name: 'Xóa tin nhắn bị báo cáo?' });
+    expect(confirmDialog.textContent).toContain('Bản chụp trong báo cáo');
+    expect(client.chatDeleteReportedMessage).not.toHaveBeenCalled();
+    fireEvent.click(within(confirmDialog).getByRole('button', { name: 'Hủy' }));
+    expect(screen.queryByRole('dialog', { name: 'Xóa tin nhắn bị báo cáo?' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Xóa tin bị báo cáo' }));
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Xóa tin nhắn bị báo cáo?' })).getByRole('button', { name: 'Xóa tin bị báo cáo' }));
+    await screen.findByText('Tin đã được xóa khỏi cuộc trò chuyện.');
+    expect(client.chatDeleteReportedMessage).toHaveBeenCalledWith(ID);
+    expect(screen.getByText('<b>xấu</b>')).toBeTruthy();
+  });
+
   it('hiện snapshot dạng văn bản thuần (không dựng HTML), tệp chỉ xin URL khi bấm Xem', async () => {
     const { client, chatFileUrl } = fakeClient();
     await open(client);

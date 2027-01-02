@@ -1,0 +1,2 @@
+ALTER TABLE "chat_messages" DROP CONSTRAINT "chat_messages_deleted_kind_ck";--> statement-breakpoint
+ALTER TABLE "chat_messages" ADD CONSTRAINT "chat_messages_deleted_kind_ck" CHECK ("chat_messages"."deleted_kind" is null or "chat_messages"."deleted_kind" in ('recalled', 'account_deleted', 'moderated'));

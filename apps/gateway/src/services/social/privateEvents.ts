@@ -1,6 +1,6 @@
 import { and, asc, count, desc, eq, gt, inArray, isNull, lte, ne, type SQLWrapper } from 'drizzle-orm';
 import {
-  EventRejectionReasonSchema, type AdminEvent, type AdminEventCancelResult, type AdminManagedEvents, type EventAction,
+  EventRejectionReasonSchema, type AdminEvent, type AdminEventCancelResult, type AdminEventDeleteResult, type AdminManagedEvents, type EventAction,
   type EventDraft, type EventDraftUpdate, type EventTransition, type LearnerEvent
 } from '@vietlearning/contracts/api/private-event';
 import type { GatewayConfig } from '../../config.js';
@@ -18,7 +18,8 @@ const DAY = 86_400_000;
 const unavailable = () => new GatewayError(404, 'event_unavailable');
 const stale = () => new GatewayError(409, 'event_changed');
 const forbidden = () => new GatewayError(403, 'event_forbidden');
-export const EVENT_REJECTION_AUDIT = 'content.reject';
+export const EVENT_REJECTION_AUDIT = 'event.reject';
+const LEGACY_EVENT_REJECTION_AUDIT = 'content.reject';
 
 /** Bật sự kiện khi đủ các cờ và khóa quản trị; người dùng tự xét nhóm hợp lệ khi đọc/thi. */
 export function eventsEnabled(config: GatewayConfig): boolean {
@@ -89,7 +90,11 @@ export async function managedStaffEvents(db: Db, actor: string, now: Date): Prom
     const rejections = ownDrafts.length ? await tx.selectDistinctOn([log.targetId], {
       id: log.targetId, meta: log.meta
     }).from(log)
-      .where(and(eq(log.targetType, 'private_event'), eq(log.action, EVENT_REJECTION_AUDIT), inArray(log.targetId, ownDrafts)))
+      .where(and(
+        eq(log.targetType, 'private_event'),
+        inArray(log.action, [EVENT_REJECTION_AUDIT, LEGACY_EVENT_REJECTION_AUDIT]),
+        inArray(log.targetId, ownDrafts)
+      ))
       .orderBy(asc(log.targetId), desc(log.id)) : [];
     const reasons = new Map(rejections.map(({ id, meta }) => [id, EventRejectionReasonSchema.safeParse(meta.reason).data]));
 
@@ -130,6 +135,22 @@ export async function updateEventDraft(db: Db, id: string, actor: string, body: 
     title: body.title, ...draftSchedule(body, now)
   }).where(eq(events.id, id)).returning();
   return forStaff(row!, actor, now);
+}
+
+export async function deleteEventDraft(
+  db: Db,
+  id: string,
+  actor: string,
+  isOwner: boolean,
+  clock: () => Date
+): Promise<AdminEventDeleteResult> {
+  const [event] = await db.select().from(events).where(eq(events.id, id)).for('update');
+  const now = clock();
+  if (!event || event.expiresAt <= now) throw unavailable();
+  if (event.createdBy !== actor && !isOwner) throw forbidden();
+  if (event.state !== 'draft') throw stale();
+  await db.delete(events).where(eq(events.id, id));
+  return { id, deleted: true };
 }
 
 export async function rejectEvent(db: Db, id: string, actor: string, clock: () => Date) {

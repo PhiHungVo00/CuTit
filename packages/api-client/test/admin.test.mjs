@@ -7,6 +7,38 @@ const UUID = '11111111-1111-4111-8111-111111111111';
 const SESSION = { accessToken: 'acc-1', expiresIn: 600 };
 const QUEUE = { items: [], nextCursor: null, pendingCount: 0 };
 
+test('quản trị nhóm và xóa tin chỉ dùng đường dẫn của báo cáo', async () => {
+  const page = { items: [{ id: UUID, title: 'Nhóm nói tiếng Việt', memberCount: 4 }], nextCursor: null };
+  const m = mock(json(200, SESSION), json(200, page), new Response(null, { status: 204 }), new Response(null, { status: 204 }), json(200, { deleted: true }));
+  const client = createAdminClient('http://gw.test', { fetch: m.fn });
+  assert.deepEqual(await client.chatGroups({ cursor: UUID, limit: 2 }), page);
+  await client.chatRenameGroup(UUID, { title: ' Tên mới ' });
+  await client.chatDeleteGroup(UUID);
+  assert.deepEqual(await client.chatDeleteReportedMessage(UUID), { deleted: true });
+  assert.equal(m.calls[1].url, `http://gw.test/admin/v1/chat/groups?cursor=${UUID}&limit=2`);
+  assert.equal(m.calls[2].init.method, 'PATCH');
+  assert.deepEqual(JSON.parse(m.calls[2].init.body), { title: 'Tên mới' });
+  assert.equal(m.calls[3].init.method, 'DELETE');
+  assert.equal(m.calls[4].url, `http://gw.test/admin/v1/chat/reports/${UUID}/message`);
+  assert.equal(m.calls[4].init.method, 'DELETE');
+  assert.equal(m.calls[4].init.body, undefined);
+});
+
+test('tạo người học và xóa có TOTP qua phiên quản trị', async () => {
+  const created = { id: UUID, backupCode: 'AAAA-BBBB-CCCC-DDDD' };
+  const m = mock(json(200, SESSION), json(201, created), new Response(null, { status: 204 }));
+  const client = createAdminClient('http://gw.test', { fetch: m.fn });
+  assert.deepEqual(await client.createUser('nguoi.hoc', 'test-password'), created);
+  assert.equal(await client.deleteUser(UUID, '012345'), undefined);
+  assert.equal(m.calls[1].url, 'http://gw.test/admin/v1/users');
+  assert.equal(m.calls[1].init.method, 'POST');
+  assert.deepEqual(JSON.parse(m.calls[1].init.body), { username: 'nguoi.hoc', password: 'test-password' });
+  assert.equal(m.calls[2].url, `http://gw.test/admin/v1/users/${UUID}`);
+  assert.equal(m.calls[2].init.method, 'DELETE');
+  assert.equal(m.calls[2].init.headers.Authorization, 'Bearer acc-1');
+  assert.deepEqual(JSON.parse(m.calls[2].init.body), { code: '012345' });
+});
+
 /** fetch giả: nhận danh sách phản hồi theo thứ tự, ghi lại mọi lời gọi */
 function mock(...responses) {
   const calls = [];

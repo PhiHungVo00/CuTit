@@ -6,14 +6,16 @@ import { MediaAssetSchema, type AuthoringContentKind } from '@vietlearning/contr
 import { useI18n, type T } from '../i18n';
 import { CaseDialog, OpsGlyph } from '../ops';
 import { UnsavedConfirmDialog, useUnsavedFlag, type UnsavedScope } from '../unsaved';
-import { contentError, type ContentApi, type ItemDetail, type ItemSummary } from './api';
+import { contentError, type ContentApi, type DeletionStatus, type ItemDetail, type ItemSummary } from './api';
 import { isEditableKind, initialDoc, ItemFields, validateDoc, type Doc } from './ItemFields';
 import { appPageLabels, kindLabels, statusLabels } from './labels';
 import { canEditContent, canReviewContent, isOwner } from './permissions';
+import { unitLessonCopy } from './unitLessonCopy';
+import { useContentRequest } from './useContentRequest';
 import { normalizeWordVi, vietnameseLabelOf } from './vietnameseLabel';
 import { AudioPanel } from './audio/AudioPanel';
 
-type NoticeKind = 'saved' | 'reloaded' | 'submitted' | 'approved' | 'rejected' | 'deprecated';
+type NoticeKind = 'saved' | 'reloaded' | 'submitted' | 'approved' | 'rejected' | 'deprecated' | 'restored';
 
 const NOTICE_KEYS: Record<NoticeKind, Parameters<T>[0]> = {
   saved: 'contentSaved',
@@ -22,6 +24,7 @@ const NOTICE_KEYS: Record<NoticeKind, Parameters<T>[0]> = {
   approved: 'contentApproved',
   rejected: 'contentRejected',
   deprecated: 'contentDeprecatedDone',
+  restored: 'contentRestoredDone',
 };
 
 const isConflictError = (error: unknown): boolean =>
@@ -45,6 +48,11 @@ const sameDoc = (a: unknown, b: unknown): boolean =>
 
 export interface ItemEditorContext {
   current?: ItemDetail['current'];
+  isDeprecated: boolean;
+  deletion?: DeletionStatus;
+  deletionLoading: boolean;
+  refreshDeletion(): void;
+  openRemoveDialog(): void;
   /** Đồng bộ bản gốc từ máy chủ sau thao tác ngoài form (vd. xóa hẳn bài) mà không mất thay đổi chưa lưu khác. */
   applyServerChange(next: ItemDetail, transformDoc: (doc: Doc) => Doc): void;
 }
@@ -63,7 +71,9 @@ export function ItemEditor({ api, roles, kind, detail, onSaved, onRemoved, onOpe
   title?: string;
 }) {
   const { t, lang } = useI18n();
+  const copy = unitLessonCopy[lang];
   const deprecateTitleId = useId();
+  const restoreTitleId = useId();
   const [saved, setSaved] = useState(detail);
   const current = saved?.current;
   const [doc, setDoc] = useState<Doc>(() => current?.doc as Doc ?? initialDoc(kind));
@@ -75,6 +85,7 @@ export function ItemEditor({ api, roles, kind, detail, onSaved, onRemoved, onOpe
   const [notice, setNotice] = useState<NoticeKind>();
   const [reason, setReason] = useState<string>();
   const [confirmDeprecate, setConfirmDeprecate] = useState(false);
+  const [confirmRestore, setConfirmRestore] = useState(false);
   const [confirmReload, setConfirmReload] = useState(false);
   const [removed, setRemoved] = useState(false);
   const creating = !current;
@@ -93,8 +104,40 @@ export function ItemEditor({ api, roles, kind, detail, onSaved, onRemoved, onOpe
   const searching = Object.values(pending).some(Boolean);
   const review = current?.status === 'in_review' && mayReview;
   const canDeprecate = Boolean(current && current.status !== 'superseded' && !isDeprecated && kind !== 'course' && kind !== 'app_page' && kind !== 'pitch_reference' && mayReview);
-  const draftRemoval = !saved?.approved;
-  const removeLabel = draftRemoval ? (lang === 'vi' ? 'Xóa hoặc ngừng dùng' : 'Remove or retire') : t('contentDeprecate');
+  const canRestore = Boolean(current && current.status !== 'superseded' && isDeprecated && kind !== 'course' && kind !== 'app_page' && kind !== 'pitch_reference' && mayReview && api.restore);
+  const canQueryDeletion = Boolean(canDeprecate && current && api.deletionStatus);
+  const deletionRequest = useContentRequest(
+    () => canQueryDeletion && current ? api.deletionStatus!(current.id) : undefined,
+    [api, canQueryDeletion, current?.id, current?.rev, current?.hash],
+  );
+  const [cachedDeletion, setCachedDeletion] = useState<{ id: string; data: DeletionStatus }>();
+  useEffect(() => {
+    if (current && deletionRequest.data) {
+      setCachedDeletion({ id: current.id, data: deletionRequest.data });
+    }
+  }, [current?.id, deletionRequest.data]);
+  const deletion = canQueryDeletion
+    ? (deletionRequest.data ?? (current && cachedDeletion?.id === current.id ? cachedDeletion.data : undefined))
+    : undefined;
+  const deletionLoading = canQueryDeletion && deletionRequest.data === undefined && deletionRequest.error === undefined;
+  const deletionError = canQueryDeletion ? deletionRequest.error : undefined;
+  const blockers = deletion?.item ? (deletion.blockedBy ?? []) : [];
+  // Khi máy chủ có GET /items/:id/deletion thì tin kết quả server; không đoán bằng !saved?.approved.
+  const canHardDelete: boolean | undefined = deletion !== undefined
+    ? deletion.item
+    : deletionError !== undefined
+      ? undefined
+      : api.deletionStatus
+        ? undefined
+        : !saved?.approved;
+  const removeLabel = deletionLoading
+    ? (lang === 'vi' ? 'Đang kiểm tra…' : 'Checking…')
+    : canHardDelete === true
+      ? (kind === 'unit' ? copy.unitDelete : (lang === 'vi' ? 'Xóa hẳn' : 'Delete permanently'))
+      : canHardDelete === false
+        ? t('contentDeprecate')
+        : (lang === 'vi' ? 'Xóa hoặc ngừng dùng' : 'Remove or retire');
+  const unitDeleteShownInChild = kind === 'unit' && Boolean(doc.inactive) && canHardDelete === true && canDeprecate;
   const submitting = current?.status === 'draft' && !isDeprecated && canEditContent(roles);
   const needsApproval = isMedia && current?.status === 'rejected';
   const blockedSave = busy || !editable || (!changed && !creating && !needsApproval) || Object.keys(errors).length > 0 || searching;
@@ -207,11 +250,18 @@ export function ItemEditor({ api, roles, kind, detail, onSaved, onRemoved, onOpe
 
   async function deprecate() {
     if (!current || !canDeprecate || busy) return;
+    if (canHardDelete === true && blockers.length > 0) return;
     setConfirmDeprecate(false);
     setBusy(true);
     setError(undefined);
     setNotice(undefined);
     try {
+      if (canHardDelete === true && api.deleteItem) {
+        await api.deleteItem(current.id, current.hash);
+        setRemoved(true);
+        onRemoved?.(current.id);
+        return;
+      }
       const result = await api.deprecate(current.id, current.hash);
       if (result.removed) {
         setRemoved(true);
@@ -251,9 +301,16 @@ export function ItemEditor({ api, roles, kind, detail, onSaved, onRemoved, onOpe
       onSaved(nextDetail);
     } catch (caught) {
       setError(caught);
+      if (caught instanceof AdminRequestError && caught.code === 'in_use') deletionRequest.retry();
     } finally {
       setBusy(false);
     }
+  }
+
+  async function restore() {
+    if (!current || !canRestore || !api.restore || busy) return;
+    setConfirmRestore(false);
+    await run(() => api.restore!(current.id, current.hash), 'restored');
   }
 
   if (removed) {
@@ -311,7 +368,18 @@ export function ItemEditor({ api, roles, kind, detail, onSaved, onRemoved, onOpe
         <p className="muted">{t('contentReadOnly')}</p>
         <pre className="content-json">{JSON.stringify(doc, null, 2)}</pre>
       </>}
-      {children?.(doc, set, editable && !busy, fieldErrors, { current, applyServerChange })}
+      {children?.(doc, set, editable && !busy, fieldErrors, {
+        current,
+        isDeprecated,
+        deletion,
+        deletionLoading,
+        refreshDeletion: deletionRequest.retry,
+        openRemoveDialog: () => {
+          if (canQueryDeletion) deletionRequest.retry();
+          setConfirmDeprecate(true);
+        },
+        applyServerChange,
+      })}
       {searching && <p className="small muted">{t('contentPickRequired')}</p>}
       {error !== undefined && <div role="alert" className="error">
         <p>{contentError(t, error)}</p>
@@ -326,7 +394,11 @@ export function ItemEditor({ api, roles, kind, detail, onSaved, onRemoved, onOpe
           <Button type="button" disabled={busy || changed} onClick={() => void run(() => api.transition(current.id, 'approve', { baseHash: current.hash }), 'approved')}>{t('contentApprove')}</Button>
           <Button type="button" variant="secondary" disabled={busy || changed} onClick={() => setReason(reason === undefined ? '' : undefined)}>{t('contentReject')}</Button>
         </>}
-        {canDeprecate && <Button type="button" variant="secondary" disabled={busy || changed} onClick={() => setConfirmDeprecate(true)}>{removeLabel}</Button>}
+        {canRestore && <Button type="button" variant="secondary" disabled={busy} onClick={() => setConfirmRestore(true)}>{t('contentRestore')}</Button>}
+        {canDeprecate && !unitDeleteShownInChild && <Button type="button" variant="secondary" disabled={busy || changed || deletionLoading} onClick={() => {
+          if (canQueryDeletion) deletionRequest.retry();
+          setConfirmDeprecate(true);
+        }}>{removeLabel}</Button>}
       </div>
       {review && reason !== undefined && <div className="content-group">
         <label>{t('contentReason')}<textarea rows={3} maxLength={500} value={reason} onChange={(event) => setReason(event.target.value)} /></label>
@@ -352,11 +424,57 @@ export function ItemEditor({ api, roles, kind, detail, onSaved, onRemoved, onOpe
       }}
     />
     <CaseDialog open={confirmDeprecate} onClose={() => !busy && setConfirmDeprecate(false)} labelledBy={deprecateTitleId} className="release-confirm">
-      <h2 id={deprecateTitleId}>{draftRemoval ? `${removeLabel}?` : t('contentDeprecateTitle')}</h2>
-      <p>{t('contentDeprecateHint')}</p>
+      <h2 id={deprecateTitleId}>{
+        canHardDelete === true
+          ? (kind === 'unit'
+            ? copy.unitDeleteTitle(heading || current?.id || kindLabel)
+            : (lang === 'vi' ? 'Xóa hẳn mục này?' : 'Permanently delete this item?'))
+          : canHardDelete === false
+            ? t('contentDeprecateTitle')
+            : `${removeLabel}?`
+      }</h2>
+      {canHardDelete === true && blockers.length > 0 ? <>
+        <p>{kind === 'unit'
+          ? copy.unitDeleteBlockedHint
+          : (lang === 'vi'
+            ? 'Chưa xóa hẳn được vì vẫn còn mục đang tham chiếu tới mục này. Hãy gỡ liên kết rồi kiểm tra lại:'
+            : 'Cannot delete yet because other items still reference this item. Unlink them, then recheck:')}</p>
+        <ul className="content-order">
+          {blockers.map((blocker) => <li key={blocker.from} className="content-order-row">
+            <span>{blocker.label && blocker.label !== blocker.from ? `${blocker.label} (${blocker.from})` : blocker.from}</span>
+          </li>)}
+        </ul>
+      </> : canHardDelete === true ? (
+        <p>{kind === 'unit'
+          ? copy.unitDeleteHint
+          : (lang === 'vi'
+            ? 'Mục này chưa từng phát hành nên sẽ bị xóa hẳn khỏi kho cùng mọi phiên bản. Thao tác không thể hoàn tác.'
+            : 'This item has never been published and will be permanently deleted with all revisions. This cannot be undone.')}</p>
+      ) : canHardDelete === false ? (
+        <p>{kind === 'unit' ? copy.unitDeletePublishedHint : t('contentDeprecateHint')}</p>
+      ) : (
+        <p>{t('contentDeprecateHint')}</p>
+      )}
       <div className="row gap content-actions">
         <Button type="button" variant="secondary" disabled={busy} onClick={() => setConfirmDeprecate(false)}>{t('releaseCancel')}</Button>
-        <Button type="button" variant="danger" disabled={busy} onClick={() => void deprecate()}>{draftRemoval ? (lang === 'vi' ? 'Xác nhận xóa hoặc ngừng dùng' : 'Confirm removal or retirement') : t('contentDeprecateConfirm')}</Button>
+        {canHardDelete === true && blockers.length > 0 && canQueryDeletion && (
+          <Button type="button" variant="secondary" disabled={busy || deletionLoading} onClick={deletionRequest.retry}>{copy.unitDeleteRecheck}</Button>
+        )}
+        <Button type="button" variant="danger" disabled={busy || deletionLoading || (canHardDelete === true && blockers.length > 0)} onClick={() => void deprecate()}>{
+          canHardDelete === true
+            ? (kind === 'unit' ? copy.unitDeleteConfirm : (lang === 'vi' ? 'Xác nhận xóa hẳn' : 'Confirm delete'))
+            : canHardDelete === false
+              ? t('contentDeprecateConfirm')
+              : (lang === 'vi' ? 'Xác nhận xóa hoặc ngừng dùng' : 'Confirm removal or retirement')
+        }</Button>
+      </div>
+    </CaseDialog>
+    <CaseDialog open={confirmRestore} onClose={() => !busy && setConfirmRestore(false)} labelledBy={restoreTitleId} className="release-confirm">
+      <h2 id={restoreTitleId}>{t('contentRestoreTitle')}</h2>
+      <p>{t('contentRestoreHint')}</p>
+      <div className="row gap content-actions">
+        <Button type="button" variant="secondary" disabled={busy} onClick={() => setConfirmRestore(false)}>{t('releaseCancel')}</Button>
+        <Button type="button" disabled={busy} onClick={() => void restore()}>{t('contentRestoreConfirm')}</Button>
       </div>
     </CaseDialog>
   </div>;
@@ -375,6 +493,7 @@ function audioTextFor(kind: AuthoringContentKind, doc: Doc): string | undefined 
     case 'letter': return str(doc.sound) ?? str(doc.glyph);
     case 'rime': return str(doc.text);
     case 'syllable': return str(doc.text);
+    case 'situation': return str(doc.scene);
     default: return undefined;
   }
 }

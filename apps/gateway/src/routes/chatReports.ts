@@ -28,7 +28,7 @@ export const chatReportRoutes: FastifyPluginAsync<ChatReportDeps> = async (serve
     const userId = requireUserId(req);
     const body = parseOr400(ReportCreateSchema, req.body, reply);
     if (!body) return reply;
-    return respond(ReportCreateResponseSchema, await createReport(await db.get(), userId, body, clock(), { blob }));
+    return respond(ReportCreateResponseSchema, await createReport(await db.get(), userId, body, clock(), { blob, limits: (await settings.read()).effective }));
   });
 
   server.get('/chat/warnings', perRoute, async (req) => {

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { AdminClient } from '@vietlearning/api-client/admin';
 import type { StaffRoleValue } from '@vietlearning/contracts/api';
 import { I18nProvider, useI18n } from '../i18n.js';
@@ -15,6 +15,8 @@ function fake() {
   return {
     users: vi.fn(async () => ({ items: [item], nextCursor: null as string | null })),
     user: vi.fn(async () => detail),
+    createUser: vi.fn(async () => ({ id: ID, backupCode: 'AAAA-BBBB-CCCC-DDDD' })),
+    deleteUser: vi.fn(async () => {}),
     lockUser: vi.fn(async () => locked),
     unlockUser: vi.fn(async () => detail),
     chatLift: vi.fn(async () => ({ lifted: 1 })),
@@ -41,6 +43,33 @@ const search = (value: string) => {
 };
 
 describe('UsersPage', () => {
+  it('chủ app tạo tài khoản và nhận mã dự phòng một lần', async () => {
+    const api = view();
+    await click('Tạo tài khoản người học');
+    const form = (await screen.findByLabelText('Mật khẩu ban đầu')).closest('form')!;
+    fireEvent.change(screen.getByLabelText('Tên đăng nhập'), { target: { value: 'nguoi.hoc' } });
+    fireEvent.change(screen.getByLabelText('Mật khẩu ban đầu'), { target: { value: 'test-password' } });
+    fireEvent.submit(form);
+    expect(await screen.findByText('AAAA-BBBB-CCCC-DDDD')).toBeTruthy();
+    expect(api.createUser).toHaveBeenCalledWith('nguoi.hoc', 'test-password');
+    expect(screen.queryByLabelText('Mật khẩu ban đầu')).toBeNull();
+  });
+
+  it('chủ app xác nhận xóa người học với đủ 6 chữ số', async () => {
+    const api = view();
+    await open();
+    await click('Xóa tài khoản người học');
+    const dialog = screen.getByRole('dialog', { name: 'Xóa tài khoản người học?' });
+    expect(within(dialog).getByText(/Tài khoản Mai và dữ liệu liên quan/)).toBeTruthy();
+    expect((within(dialog).getByRole('button', { name: 'Xóa tài khoản vĩnh viễn' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(api.deleteUser).not.toHaveBeenCalled();
+    api.users.mockResolvedValue({ items: [], nextCursor: null });
+    fireEvent.change(within(dialog).getByLabelText('Mã 6 số từ ứng dụng xác thực'), { target: { value: '012345' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Xóa tài khoản vĩnh viễn' }));
+    expect(await screen.findByText('Đã xóa tài khoản người học.')).toBeTruthy();
+    expect(api.deleteUser).toHaveBeenCalledWith(ID, '012345');
+    expect(screen.queryByRole('heading', { name: 'Mai' })).toBeNull();
+  });
   it.each(['owner', 'support'] as const)('đặt lại tên bạn bè chỉ dành cho chủ app (%s)', async (role) => {
     const api = fake();
     api.user.mockResolvedValueOnce({ ...detail, handle: 'tenvicu' });
@@ -118,6 +147,8 @@ describe('UsersPage', () => {
     await open();
     expect(await screen.findByText('Chỉ chủ app khóa hoặc mở khóa được.')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Khóa tài khoản' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Tạo tài khoản người học' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Xóa tài khoản người học' })).toBeNull();
   });
 
   it('đổi ngôn ngữ không gọi lại API (mỗi lần xem chi tiết ghi một dòng nhật ký)', async () => {

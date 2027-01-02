@@ -55,6 +55,18 @@ test('thi hành trần lượt và trần phiên live bằng 0 ngay tại pipeli
   await assert.rejects(pipeline.consume(request, 'live_session', 1), { code: 'quota_exceeded' });
 });
 
+test('2F mặc định 200 lượt vision/người và chỉ cho giảm dưới trần', async () => {
+  assert.equal((await setup({}).settings.read()).effective.MAX_VISION_PER_DAY, 200);
+  const { settings, config, db } = setup({ MAX_VISION_PER_DAY: 1 }, { MAX_VISION_PER_DAY: '12' });
+  assert.equal(settings.invalidKey({ MAX_VISION_PER_DAY: 12 }), 'MAX_VISION_PER_DAY');
+  assert.equal(settings.invalidKey({ MAX_VISION_PER_DAY: 1 }), undefined);
+  assert.equal((await settings.read()).ceilings.MAX_VISION_PER_DAY, 12);
+  const pipeline = new RequestPipeline(config, new InMemoryQuotaStore(), db, undefined, undefined, undefined, settings);
+  const req = { principal: { id: 'anon:2f', anonymous: true } };
+  assert.equal(await pipeline.consume(req, 'vision', 1), 1);
+  await assert.rejects(pipeline.consume(req, 'vision', 1), { code: 'quota_exceeded' });
+});
+
 test('addUsage và refundFor tôn trọng ghi đè trần chung lúc chạy; live_session tôn trọng ghi đè 0', async () => {
   const config = loadConfig({
     NODE_ENV: 'test',

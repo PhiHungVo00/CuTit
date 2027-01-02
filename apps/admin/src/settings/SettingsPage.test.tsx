@@ -2,10 +2,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { AdminRequestError, type AdminClient } from '@vietlearning/api-client/admin';
 import {
+  ADMIN_RUNTIME_LIMIT_FLOORS,
   AdminFeatureKeySchema,
   AdminRuntimeLimitKeySchema,
   AdminSettingsSchema,
   AdminSettingsUpdateSchema,
+  CHAT_LIMITS,
   type AdminSettings
 } from '@vietlearning/contracts/api';
 import { I18nProvider, useI18n } from '../i18n.js';
@@ -100,7 +102,7 @@ function renderPage(settings: ReturnType<typeof vi.fn>, updateSettings = vi.fn()
 const openTab = (name: string) => fireEvent.click(screen.getByRole('tab', { name }));
 
 describe('SettingsPage', () => {
-  it('4 thẻ lọc chứa đủ mọi khóa công tắc (30) và hạn mức (23), không trùng lặp hay bỏ sót', () => {
+  it('4 thẻ lọc chứa đủ mọi khóa công tắc và hạn mức, không trùng lặp hay bỏ sót', () => {
     const features: string[] = [];
     const limits: string[] = [];
     for (const tab of FEATURE_TABS) {
@@ -114,6 +116,29 @@ describe('SettingsPage', () => {
     expect(new Set(limits).size).toBe(limits.length);
     expect([...features].sort()).toEqual([...AdminFeatureKeySchema.options].sort());
     expect([...limits].sort()).toEqual([...AdminRuntimeLimitKeySchema.options].sort());
+  });
+
+  it('hiện nhãn vi/en và lưu hạn mức 2F cho mỗi người học', async () => {
+    const original = base();
+    const settings = {
+      ...original,
+      ceilings: { ...original.ceilings, MAX_VISION_PER_DAY: 200 },
+      effective: { ...original.effective, MAX_VISION_PER_DAY: 200 }
+    };
+    const update = vi.fn(async () => ({
+      ...settings,
+      effective: { ...settings.effective, MAX_VISION_PER_DAY: 100 },
+      overrides: { MAX_VISION_PER_DAY: 100 }
+    }));
+    renderPage(vi.fn(async () => settings), update);
+    const vision = await screen.findByLabelText('Lượt nhận diện ảnh mỗi người/ngày');
+    fireEvent.change(vision, { target: { value: '100' } });
+    fireEvent.click(screen.getByText('đổi'));
+    expect((screen.getByLabelText('Vision requests per learner/day') as HTMLInputElement).value).toBe('100');
+    fireEvent.click(screen.getByText('đổi'));
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu 1 thay đổi' }));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Xác nhận lưu' }));
+    await waitFor(() => expect(update).toHaveBeenCalledWith({ MAX_VISION_PER_DAY: 100 }));
   });
 
   it('đọc phản hồi Gateway cũ và ẩn các mục Gateway chưa hỗ trợ (kể cả passwordRegistration)', async () => {
@@ -336,6 +361,78 @@ describe('SettingsPage', () => {
     for (const body of [{ liveCall: false, future: false }, { googleSignIn: true }, { CALL_MAX_PARTICIPANTS: 1 }]) {
       expect(AdminSettingsUpdateSchema.safeParse(body).success).toBe(false);
     }
+  });
+
+  it('bỏ CHAT_WAVEFORM_MAX/CHAT_IMAGE_MAX_EDGE và áp sàn hạn mức chat trong schema lẫn màn Cài đặt', async () => {
+    expect(AdminRuntimeLimitKeySchema.options).not.toContain('CHAT_WAVEFORM_MAX');
+    expect(AdminRuntimeLimitKeySchema.options).not.toContain('CHAT_IMAGE_MAX_EDGE');
+    for (const removed of [{ CHAT_WAVEFORM_MAX: 32 }, { CHAT_IMAGE_MAX_EDGE: 640 }]) {
+      expect(AdminSettingsUpdateSchema.safeParse(removed).success).toBe(false);
+    }
+    expect(ADMIN_RUNTIME_LIMIT_FLOORS.CHAT_REPORT_NOTE_MAX).toBe(CHAT_LIMITS.reportNoteMax);
+    for (const belowFloor of [
+      { CHAT_PAGE_MAX: 39 },
+      { CHAT_BAD_HANDLE_LOOKUPS_PER_HOUR: 0 },
+      { CHAT_REPORTS_PER_DAY: 0 },
+      { CHAT_IMAGE_BYTES: CHAT_LIMITS.imageBytes - 1 },
+      { CHAT_VOICE_BYTES: CHAT_LIMITS.voiceBytes - 1 },
+      { CHAT_VOICE_MS: CHAT_LIMITS.voiceMs - 1 },
+      { CHAT_REPORT_NOTE_MAX: CHAT_LIMITS.reportNoteMax - 1 }
+    ]) {
+      expect(AdminSettingsUpdateSchema.safeParse(belowFloor).success).toBe(false);
+      expect(AdminSettingsSchema.shape.overrides.safeParse(belowFloor).success).toBe(false);
+    }
+    for (const atFloor of [
+      { CHAT_PAGE_MAX: 40 },
+      { CHAT_BAD_HANDLE_LOOKUPS_PER_HOUR: 1 },
+      { CHAT_REPORTS_PER_DAY: 1 },
+      { CHAT_IMAGE_BYTES: CHAT_LIMITS.imageBytes },
+      { CHAT_VOICE_BYTES: CHAT_LIMITS.voiceBytes },
+      { CHAT_VOICE_MS: CHAT_LIMITS.voiceMs },
+      { CHAT_REPORT_NOTE_MAX: CHAT_LIMITS.reportNoteMax }
+    ]) {
+      expect(AdminSettingsUpdateSchema.safeParse(atFloor).success).toBe(true);
+      expect(AdminSettingsSchema.shape.overrides.safeParse(atFloor).success).toBe(true);
+    }
+
+    const old = base();
+    const data = base({
+      ceilings: {
+        ...old.ceilings,
+        CHAT_PAGE_MAX: CHAT_LIMITS.pageMax,
+        CHAT_BAD_HANDLE_LOOKUPS_PER_HOUR: CHAT_LIMITS.badHandleLookupsPerHour,
+        CHAT_REPORTS_PER_DAY: CHAT_LIMITS.reportsPerDay,
+        CHAT_IMAGE_BYTES: CHAT_LIMITS.imageBytes,
+        CHAT_VOICE_BYTES: CHAT_LIMITS.voiceBytes,
+        CHAT_VOICE_MS: CHAT_LIMITS.voiceMs,
+        CHAT_REPORT_NOTE_MAX: CHAT_LIMITS.reportNoteMax
+      }
+    });
+    renderPage(vi.fn().mockResolvedValue(data));
+    await screen.findByRole('tab', { name: 'Bạn bè & chat' });
+    openTab('Bạn bè & chat');
+
+    expect(screen.queryByLabelText(/sóng âm/i)).toBeNull();
+    expect(screen.queryByLabelText(/Cạnh ảnh chat/i)).toBeNull();
+
+    const pageMax = screen.getByLabelText('Số mục mỗi trang trong chat');
+    fireEvent.change(pageMax, { target: { value: '39' } });
+    expect(screen.getByText(/từ 40 trở lên/)).toBeTruthy();
+    fireEvent.change(pageMax, { target: { value: '40' } });
+    expect(screen.queryByText(/từ 40 trở lên/)).toBeNull();
+
+    const badLookups = screen.getByLabelText('Lượt tra tên bạn bè sai mỗi người/giờ');
+    fireEvent.change(badLookups, { target: { value: '0' } });
+    const reports = screen.getByLabelText('Báo cáo chat mỗi người/ngày');
+    fireEvent.change(reports, { target: { value: '0' } });
+    expect(screen.getAllByText(/số nguyên dương \(tối thiểu 1\)/)).toHaveLength(2);
+
+    expect((screen.getByLabelText('Dung lượng mỗi ảnh chat (byte)') as HTMLInputElement).disabled).toBe(true);
+    expect((screen.getByLabelText('Dung lượng mỗi tin thoại (byte)') as HTMLInputElement).disabled).toBe(true);
+    expect((screen.getByLabelText('Thời lượng tin thoại (ms)') as HTMLInputElement).disabled).toBe(true);
+    const reportNote = screen.getByLabelText('Ký tự trong ghi chú báo cáo') as HTMLInputElement;
+    expect(reportNote.disabled).toBe(true);
+    expect(within(reportNote.closest('li')!).getByText(`Cố định tối thiểu ${CHAT_LIMITS.reportNoteMax} theo mức mà ứng dụng đã cài có thể gửi.`)).toBeTruthy();
   });
 
   it('gom công tắc máy chủ chưa bật vào mục thu gọn ở cuối từng thẻ và khóa đúng ô hạn mức', async () => {

@@ -228,6 +228,32 @@ test('broadcast push: RBAC, opt-in isolation, guest block, TOTP confirm, rate li
 
   const purged = await purgeOldBroadcastDeliveries(db, new Date(ctx.state.now + 15 * 86_400_000));
   assert.equal(purged, 2);
+
+  // 8. Xóa cứng bản nháp: chỉ owner, chỉ trạng thái draft chưa xác nhận gửi; chặn xóa sent/cancelled/missing
+  assert.equal((await app.inject({
+    method: 'DELETE', url: `/admin/v1/broadcasts/${draft.id}`, headers: bearer(ownerSession.accessToken)
+  })).statusCode, 409);
+  assert.equal((await app.inject({
+    method: 'DELETE', url: `/admin/v1/broadcasts/${draft2.id}`, headers: bearer(ownerSession.accessToken)
+  })).statusCode, 409);
+  assert.equal((await app.inject({
+    method: 'DELETE', url: `/admin/v1/broadcasts/${randomUUID()}`, headers: bearer(ownerSession.accessToken)
+  })).statusCode, 404);
+
+  const draftToDelete = (await app.inject({
+    method: 'POST', url: '/admin/v1/broadcasts', headers: bearer(ownerSession.accessToken), payload: sampleDraft
+  })).json();
+  assert.equal((await app.inject({
+    method: 'DELETE', url: `/admin/v1/broadcasts/${draftToDelete.id}`, headers: bearer(editorSession.accessToken)
+  })).statusCode, 403);
+  const delRes = await app.inject({
+    method: 'DELETE', url: `/admin/v1/broadcasts/${draftToDelete.id}`, headers: bearer(ownerSession.accessToken)
+  });
+  assert.equal(delRes.statusCode, 200, delRes.body);
+  assert.deepEqual(delRes.json(), { id: draftToDelete.id, deleted: true });
+  assert.equal((await db.select().from(schema.pushBroadcasts).where(eq(schema.pushBroadcasts.id, draftToDelete.id))).length, 0);
+  const delAudits = await db.select().from(schema.adminAuditLog).where(eq(schema.adminAuditLog.targetId, draftToDelete.id));
+  assert.ok(delAudits.some((a) => a.action === 'broadcast.delete'));
 });
 
 test('broadcast push (review2): family_id revoke, lease/snapshot recovery, localeFilter, skipped vs invalid, quota/minInterval, TOTP rate limit', { timeout: 60_000 }, async (t) => {

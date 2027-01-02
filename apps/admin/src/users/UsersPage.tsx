@@ -1,12 +1,13 @@
 import { Fragment, useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Button } from '@vietlearning/ui';
-import type { AdminClient } from '@vietlearning/api-client/admin';
+import { AdminRequestError, type AdminClient } from '@vietlearning/api-client/admin';
 import { ProfileNoticeReasonSchema, USER_LOCK_REASON, type AdminUserDetail, type AdminUserItem, type ProfileNoticeReason, type StaffRoleValue, type UserStatus } from '@vietlearning/contracts/api';
 import { appChannelLabel, versionOfBuild } from '../appClients.js';
 import { useI18n } from '../i18n.js';
 import { CaseDialog } from '../ops.js';
 import { can, errorText } from '../session.js';
 import { UserAvatar } from './UserAvatar.js';
+import { CreateLearnerDialog } from './CreateLearnerDialog.js';
 
 const STATUSES: UserStatus[] = ['active', 'locked', 'pending_deletion'];
 type Kind = AdminUserItem['kind'];
@@ -47,6 +48,9 @@ export function UsersPage({ client, roles }: { client: AdminClient; roles: reado
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState<{ text: string; after: string | null } | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const [deleted, setDeleted] = useState(false);
   // Bỏ kết quả của lần tải cũ khi bộ lọc đổi nhanh
   const seq = useRef(0);
   // Đổi ngôn ngữ KHÔNG được tải lại danh sách
@@ -88,6 +92,16 @@ export function UsersPage({ client, roles }: { client: AdminClient; roles: reado
     void load(null);
   }, [load]);
 
+  const filtered = Boolean(q || status || kind || chatRestricted);
+  const resetFilters = () => {
+    setInput('');
+    setQ('');
+    setStatus('');
+    setKind('');
+    setChatRestricted('');
+    setTooShort(false);
+  };
+
   const search = (e: FormEvent) => {
     e.preventDefault();
     const next = input.trim();
@@ -108,6 +122,12 @@ export function UsersPage({ client, roles }: { client: AdminClient; roles: reado
     <div className="split">
       <section aria-labelledby="users-h" className="ops-panel list">
         <h2 id="users-h" className="sr-only">{t('usersTitle')}</h2>
+        {can.lockUsers(roles) && (loading || failed || items.length > 0 || filtered) ? (
+          <header className="ops-panel-actions">
+            <Button onClick={() => setCreating(true)}>{t('userCreate')}</Button>
+          </header>
+        ) : null}
+        {deleted ? <p role="status">{t('userDeleted')}</p> : null}
         <form className="users-search" role="search" onSubmit={search} noValidate>
           <label htmlFor="users-q">{t('userSearchLabel')}</label>
           <div className="users-search-row">
@@ -166,26 +186,53 @@ export function UsersPage({ client, roles }: { client: AdminClient; roles: reado
             {failed.text} <button type="button" className="linklike" onClick={() => void load(failed.after)}>{t('retry')}</button>
           </div>
         ) : null}
-        {!loading && !failed && items.length === 0 ? <p className="muted">{t('usersEmpty')}</p> : null}
+        {!loading && !failed && items.length === 0 ? (
+          <div className="content-empty">
+            <p><strong>{t(filtered ? 'usersEmpty' : 'usersNoAccounts')}</strong></p>
+            {filtered
+              ? <Button variant="secondary" onClick={resetFilters}>{t('usersResetFilters')}</Button>
+              : can.lockUsers(roles)
+                ? <Button onClick={() => setCreating(true)}>{t('userCreate')}</Button>
+                : <Button variant="secondary" onClick={() => void load(null)}>{t('refreshList')}</Button>}
+          </div>
+        ) : null}
         {loading ? <p role="status" className="muted">{t('loading')}</p> : null}
         {cursor && !loading && !failed ? <Button variant="secondary" onClick={() => void load(cursor)}>{t('loadMore')}</Button> : null}
       </section>
-      <CaseDialog open={selected !== null} onClose={() => setSelected(null)}>
-        {selected ? <UserDetail key={selected} client={client} id={selected} roles={roles} onUpdated={onUpdated} /> : null}
+      <CaseDialog open={selected !== null} closeDisabled={deleting} onClose={() => setSelected(null)}>
+        {selected ? (
+          <UserDetail key={selected} client={client} id={selected} roles={roles} onUpdated={onUpdated}
+            onDeleting={setDeleting}
+            onDeleted={(id) => {
+              setSelected((current) => current === id ? null : current);
+              setItems((prev) => prev.filter((item) => item.id !== id));
+              setDeleted(true);
+              void load(null);
+            }} />
+        ) : null}
       </CaseDialog>
+      {creating ? <CreateLearnerDialog client={client} onClose={() => setCreating(false)} onCreated={() => void load(null)} /> : null}
     </div>
   );
 }
 
-type Step = 'view' | 'reason' | 'confirmLock' | 'confirmUnlock' | 'confirmLiftChat' | 'remindAvatar' | 'remindName' | 'confirmAvatar' | 'confirmName' | 'confirmHandle';
+type Step = 'view' | 'reason' | 'confirmLock' | 'confirmUnlock' | 'confirmLiftChat' | 'remindAvatar' | 'remindName' | 'confirmAvatar' | 'confirmName' | 'confirmHandle' | 'confirmDelete';
 type Done = 'userLockedDone' | 'userUnlockedDone' | 'userChatLiftedDone' | 'userChatLiftNone' | 'userAvatarRemovedDone' | 'userNameResetDone' | 'userHandleResetDone' | 'userNoticeSentDone';
 
 /** Chi tiết một tài khoản. Mỗi lần GET ghi một dòng nhật ký `user.view`: chỉ tải khi mở, đổi ngôn ngữ không tải lại. */
-function UserDetail({ client, id, roles, onUpdated }: { client: AdminClient; id: string; roles: readonly StaffRoleValue[]; onUpdated: (d: AdminUserDetail) => void }) {
+function UserDetail({ client, id, roles, onUpdated, onDeleting, onDeleted }: {
+  client: AdminClient;
+  id: string;
+  roles: readonly StaffRoleValue[];
+  onUpdated: (d: AdminUserDetail) => void;
+  onDeleting: (value: boolean) => void;
+  onDeleted: (id: string) => void;
+}) {
   const { t } = useI18n();
   const [d, setDetail] = useState<AdminUserDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [step, setStep] = useState<Step>('view');
+  const [code, setCode] = useState('');
   const [reason, setReason] = useState('');
   /** Lý do gửi người học, chọn từ danh sách có sẵn: không gõ tự do nên không lỡ viết lời nặng */
   const [why, setWhy] = useState<ProfileNoticeReason>('offensive');
@@ -199,7 +246,7 @@ function UserDetail({ client, id, roles, onUpdated }: { client: AdminClient; id:
   // Đổi bước thì đưa tiêu điểm bàn phím vào bước mới
   const stepRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (step !== 'view') stepRef.current?.querySelector<HTMLElement>('textarea, select, button')?.focus();
+    if (step !== 'view') stepRef.current?.querySelector<HTMLElement>('input, textarea, select, button')?.focus();
   }, [step]);
 
   const load = useCallback(() => {
@@ -224,9 +271,32 @@ function UserDetail({ client, id, roles, onUpdated }: { client: AdminClient; id:
   if (!d) return <p role="status" className="muted">{t('loading')}</p>;
 
   const go = (next: Step) => {
+    setCode('');
     setActionError(null);
     setDone(null);
     setStep(next);
+  };
+  const deleteAccount = async (event: FormEvent) => {
+    event.preventDefault();
+    if (sending.current || !/^\d{6}$/.test(code)) return;
+    sending.current = true;
+    setBusy(true);
+    onDeleting(true);
+    setActionError(null);
+    try {
+      await client.deleteUser(id, code);
+      onDeleted(id);
+    } catch (err) {
+      setCode('');
+      setActionError(err instanceof AdminRequestError && err.code === 'totp_invalid'
+        ? tRef.current('errTotp')
+        : errorText(tRef.current, err));
+      stepRef.current?.querySelector('input')?.focus();
+    } finally {
+      sending.current = false;
+      setBusy(false);
+      onDeleting(false);
+    }
   };
   const send = async (call: () => Promise<AdminUserDetail>, ok: Done) => {
     if (sending.current) return;
@@ -350,7 +420,25 @@ function UserDetail({ client, id, roles, onUpdated }: { client: AdminClient; id:
                 ? <Button variant="secondary" onClick={() => go('remindName')}>{t('userRemindNameBtn')}</Button>
                 : null}
               {d.handle ? <Button variant="secondary" onClick={() => go('confirmHandle')}>{t('userHandleResetBtn')}</Button> : null}
+              <Button variant="secondary" onClick={() => go('confirmDelete')}>{t('userDelete')}</Button>
             </div>
+          ) : step === 'confirmDelete' ? (
+            <CaseDialog open labelledBy="user-delete-h" onClose={() => go('view')} closeDisabled={busy} className="release-confirm">
+            <form className="users-confirm" onSubmit={(event) => void deleteAccount(event)}>
+              <h2 id="user-delete-h">{t('userDeleteTitle')}</h2>
+              <p>{t('userDeleteBody', { name })}</p>
+              <label>
+                {t('userDeleteTotp')}
+                <input inputMode="numeric" autoComplete="one-time-code" required maxLength={6} pattern="[0-9]{6}" readOnly={busy}
+                  value={code} onChange={(event) => setCode(event.target.value.replace(/[^0-9]/g, ''))} />
+              </label>
+              {actionError ? <p role="alert" className="error">{actionError}</p> : null}
+              <p className="row gap">
+                <Button type="button" variant="secondary" disabled={busy} onClick={() => go('view')}>{t('userCancelBtn')}</Button>
+                <Button type="submit" variant="danger" busy={busy} disabled={code.length !== 6}>{t('userDeleteConfirm')}</Button>
+              </p>
+            </form>
+            </CaseDialog>
           ) : step === 'reason' ? (
             <form className="users-confirm" onSubmit={toConfirm} noValidate>
               <label htmlFor="user-reason">{t('userLockReasonLabel')}</label>

@@ -67,7 +67,8 @@ export const chatSocialRoutes: FastifyPluginAsync<ChatSocialDeps> = async (serve
     const { userId, d } = await ctx(req);
     const q = parseOr400(ConversationsQuerySchema, req.query, reply);
     if (!q) return reply;
-    return respond(ConversationListSchema, await listConversations(d, userId, { cursor: q.cursor, limit: q.limit, now: clock() }));
+    const { CHAT_PAGE_MAX } = (await settings.read()).effective;
+    return respond(ConversationListSchema, await listConversations(d, userId, { cursor: q.cursor, limit: Math.min(q.limit, CHAT_PAGE_MAX), now: clock() }));
   });
 
   // số chưa đọc cho chấm đỏ (spec 9). Khai báo tĩnh nên không đụng `:id`
@@ -82,7 +83,7 @@ export const chatSocialRoutes: FastifyPluginAsync<ChatSocialDeps> = async (serve
     if (!body) return reply;
     if (!('peerFriendshipId' in body)) {
       const { effective } = await settings.read();
-      return respond(ConversationSchema, await createGroup(d, bus, userId, body, { gate: eligibility, softCap: effective.GROUP_SOFT_CAP, now: clock() }));
+      return respond(ConversationSchema, await createGroup(d, bus, userId, body, { gate: eligibility, softCap: effective.GROUP_SOFT_CAP, now: clock(), limits: effective }));
     }
     return respond(ConversationSchema, await getOrCreateDm(d, userId, body.peerFriendshipId, { gate: eligibility, now: clock() }));
   });
@@ -99,7 +100,8 @@ export const chatSocialRoutes: FastifyPluginAsync<ChatSocialDeps> = async (serve
     const p = parseOr400(ConversationIdParamsSchema, req.params, reply);
     const q = parseOr400(MessagesQuery, req.query, reply);
     if (!p || !q) return reply;
-    return respond(MessagePageSchema, await listMessages(d, userId, p.id, q));
+    const { CHAT_PAGE_MAX } = (await settings.read()).effective;
+    return respond(MessagePageSchema, await listMessages(d, userId, p.id, { ...q, limit: Math.min(q.limit, CHAT_PAGE_MAX) }));
   });
 
   server.post('/chat/conversations/:id/messages', perRoute, async (req, reply) => {
@@ -117,6 +119,7 @@ export const chatSocialRoutes: FastifyPluginAsync<ChatSocialDeps> = async (serve
       attachmentEnabled: body.kind === 'text' || await settings.enabled(body.kind === 'image' ? 'chatImages' : 'chatVoice'),
       peerGate: eligibility,
       limiter,
+      limits: (await settings.read()).effective,
       now: clock()
     });
     return respond(SendMessageResponseSchema, { id: message.id, seq: message.seq, createdAt: message.createdAt, ...(duplicate ? { duplicate: true } : {}) });

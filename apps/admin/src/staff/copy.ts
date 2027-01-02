@@ -30,6 +30,11 @@ const vi = {
   unlock: 'Gỡ giới hạn đăng nhập',
   'reset-totp': 'Đặt lại TOTP',
   'set-password': 'Đổi mật khẩu',
+  delete: 'Xóa',
+  deleteTitle: 'Xóa tài khoản nhân viên?',
+  deleteHint: 'Tài khoản này sẽ bị xóa vĩnh viễn cùng mọi phiên đăng nhập và quyền truy cập. Nhật ký quản trị cũ vẫn được giữ nguyên. Thao tác không thể hoàn tác.',
+  deleteConfirm: 'Xóa tài khoản nhân viên',
+  deleted: 'Đã xóa tài khoản nhân viên.',
   password: 'Mật khẩu mới',
   passwordHint: 'Ít nhất 12 ký tự và không chứa tên đăng nhập.',
   code: 'Mã TOTP 6 số của bạn',
@@ -50,6 +55,7 @@ const vi = {
   staff_username_exists: 'Tên đăng nhập này đã có tài khoản.',
   staff_last_owner: 'Cần giữ ít nhất một chủ quản trị đang hoạt động.',
   staff_self_lock: 'Bạn không thể tự tắt tài khoản, thu quyền chủ quản trị hoặc đặt lại TOTP của mình.',
+  staff_self_delete: 'Bạn không thể tự xóa tài khoản của chính mình.',
   staff_owner_cli_only: 'Đặt lại TOTP hoặc đổi mật khẩu của chủ quản trị khác chỉ thực hiện được bằng CLI trên máy chủ.',
   staff_not_found: 'Tài khoản này không còn trong danh sách.',
   staff_weak_password: 'Mật khẩu chưa đủ mạnh.',
@@ -88,6 +94,11 @@ const en: typeof vi = {
   unlock: 'Clear sign-in lock',
   'reset-totp': 'Reset TOTP',
   'set-password': 'Change password',
+  delete: 'Delete',
+  deleteTitle: 'Delete staff account?',
+  deleteHint: 'This account, its roles, and all active sessions will be permanently deleted. Existing audit log entries are preserved. This cannot be undone.',
+  deleteConfirm: 'Delete staff account',
+  deleted: 'Staff account deleted.',
   password: 'New password',
   passwordHint: 'Use at least 12 characters and leave out the username.',
   code: 'Your six-digit TOTP code',
@@ -108,6 +119,7 @@ const en: typeof vi = {
   staff_username_exists: 'An account already uses this username.',
   staff_last_owner: 'Keep at least one enabled owner.',
   staff_self_lock: 'You cannot disable your account, revoke your owner role, or reset your own TOTP.',
+  staff_self_delete: 'You cannot delete your own account.',
   staff_owner_cli_only: 'Resetting TOTP or changing the password of another owner can only be done with the server CLI.',
   staff_not_found: 'This staff account is no longer listed.',
   staff_weak_password: 'The password is too weak.',
@@ -124,6 +136,7 @@ export function staffError(copy: typeof vi, error: unknown, fallback: 'loadError
     case 'staff_username_exists':
     case 'staff_last_owner':
     case 'staff_self_lock':
+    case 'staff_self_delete':
     case 'staff_owner_cli_only':
     case 'staff_not_found':
     case 'staff_weak_password':

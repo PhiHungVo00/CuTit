@@ -9,8 +9,8 @@ import { AuditLog } from '../dist/services/audit/audit.js';
 import { GatewayError } from '../dist/pipeline/RequestPipeline.js';
 
 const base = '/private-events';
-const staff = { author: randomUUID(), reviewer: randomUUID(), otherEditor: randomUUID(), selfReviewer: randomUUID() };
-const roles = { author: 'editor', reviewer: 'reviewer', otherEditor: 'editor', selfReviewer: 'reviewer' };
+const staff = { author: randomUUID(), reviewer: randomUUID(), otherEditor: randomUUID(), selfReviewer: randomUUID(), owner: randomUUID() };
+const roles = { author: 'editor', reviewer: 'reviewer', otherEditor: 'editor', selfReviewer: 'reviewer', owner: 'owner' };
 const config = {
   CHAT_ENABLED: true, PRIVATE_EVENTS_ENABLED: true, ADMIN_API_ENABLED: true,
   ADMIN_MFA_KEY: 'test', ADMIN_JWT_SECRET: 'test'
@@ -48,7 +48,7 @@ before(async () => {
     guard: (allowed) => async (req, reply) => {
       const who = req.headers.staff;
       if (!Object.hasOwn(staff, who)) return reply.code(401).send();
-      if (![allowed].flat().includes(roles[who])) return reply.code(403).send();
+      if (roles[who] !== 'owner' && ![allowed].flat().includes(roles[who])) return reply.code(403).send();
       req.admin = { userId: staff[who], roles: [roles[who]] };
     }
   });
@@ -83,7 +83,7 @@ test('chủ bản nháp sửa lịch và tên, giữ đề, kiểm trạng thái
   await ok(move('author', original.id, 'submit'));
   assert.equal((await send('author', 'PUT', path, update)).statusCode, 409);
   const audit = await db.select().from(schema.adminAuditLog).where(eq(schema.adminAuditLog.targetId, original.id));
-  const updates = audit.filter((entry) => entry.action === 'content.update');
+  const updates = audit.filter((entry) => entry.action === 'event.update');
   assert.deepEqual(updates.map((entry) => [entry.actorUserId, entry.targetType, entry.meta]), [[staff.author, 'private_event', {}]]);
 });
 
@@ -105,7 +105,7 @@ test('reviewer khác tác giả trả về bản nháp cùng lý do; tác giả 
   await ok(reject('reviewer', 'Sửa tên'));
   assert.equal((await manage('selfReviewer', id)).rejectionReason, 'Sửa tên');
   const audit = await db.select().from(schema.adminAuditLog).where(eq(schema.adminAuditLog.targetId, id));
-  assert.deepEqual(audit.filter((entry) => entry.action === 'content.reject').map((entry) => entry.meta),
+  assert.deepEqual(audit.filter((entry) => entry.action === 'event.reject').map((entry) => entry.meta),
     [{ reason: 'Sửa lịch' }, { reason: 'Sửa tên' }]);
 });
 
@@ -156,5 +156,31 @@ test('hủy sự kiện đã lên lịch hoặc đang diễn ra, chặn hủy nh
   assert.deepEqual(
     audit.filter((entry) => entry.action === 'event.cancel').map((entry) => [entry.actorUserId, entry.meta]),
     [[staff.reviewer, { reason: 'Sự cố kỹ thuật' }]]
+  );
+});
+
+test('xóa bản nháp sự kiện: tác giả hoặc owner xóa được, chặn người khác và trạng thái khác draft', async () => {
+  const own = await create('author');
+  const other = await create('otherEditor');
+  const submitted = await create('author');
+  await ok(move('author', submitted.id, 'submit'));
+
+  assert.equal((await send(undefined, 'DELETE', '/' + own.id)).statusCode, 401);
+  assert.equal((await send('otherEditor', 'DELETE', '/' + own.id)).statusCode, 403);
+  assert.equal((await send('owner', 'DELETE', '/' + submitted.id)).statusCode, 409);
+  assert.equal((await send('author', 'DELETE', '/' + randomUUID())).statusCode, 404);
+
+  const deletedOwn = await ok(send('author', 'DELETE', '/' + own.id));
+  assert.deepEqual(deletedOwn, { id: own.id, deleted: true });
+  assert.equal((await db.select().from(schema.privateEvents).where(eq(schema.privateEvents.id, own.id))).length, 0);
+
+  const deletedByOwner = await ok(send('owner', 'DELETE', '/' + other.id));
+  assert.deepEqual(deletedByOwner, { id: other.id, deleted: true });
+  assert.equal((await db.select().from(schema.privateEvents).where(eq(schema.privateEvents.id, other.id))).length, 0);
+
+  const deleteAudits = await db.select().from(schema.adminAuditLog).where(eq(schema.adminAuditLog.action, 'event.delete'));
+  assert.deepEqual(
+    deleteAudits.filter((e) => e.targetId === own.id || e.targetId === other.id).map((e) => [e.targetId, e.actorUserId]).sort(),
+    [[other.id, staff.owner], [own.id, staff.author]].sort()
   );
 });

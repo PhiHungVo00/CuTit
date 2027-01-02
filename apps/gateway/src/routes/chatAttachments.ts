@@ -1,6 +1,6 @@
 import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
 import rateLimit from '@fastify/rate-limit';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { AttachmentUploadResponseSchema, AttachmentUrlResponseSchema, CHAT_LIMITS, ChatErrorCode, WaveformSchema } from '@vietlearning/contracts/api';
 import type { RouteDeps } from '../app.js';
@@ -124,6 +124,7 @@ export const chatAttachmentRoutes: FastifyPluginAsync<ChatAttachmentDeps> = asyn
   server.post('/chat/attachments', { bodyLimit: BODY_LIMIT, ...perRoute }, async (req, reply) => {
     const userId = requireUserId(req);
     if (!req.isMultipart()) throw err(415, 'unsupported_media_type', 'Cần multipart/form-data');
+    const { effective } = await settings.read();
     const parts = multipartParts(req, reply, BODY_LIMIT, {
       throwFileSizeLimit: false,
       limits: { files: 1, fileSize: CHAT_LIMITS.voiceBytes + 1, fields: 1, fieldSize: 16 * 1024, parts: 2 }
@@ -179,7 +180,7 @@ export const chatAttachmentRoutes: FastifyPluginAsync<ChatAttachmentDeps> = asyn
             throw attachmentInvalid('Tính năng gửi ảnh hoặc tin thoại đang tạm ngưng');
           }
           result = await saveAttachment(
-            { db: d, blob, meter, capBytes, onWarning: (u) => req.log.warn({ usedBytes: u.usedBytes, capBytes: u.capBytes, ratio: u.ratio }, 'chat_blob_storage_80pct') },
+            { db: d, blob, meter, capBytes, limits: effective, onWarning: (u) => req.log.warn({ usedBytes: u.usedBytes, capBytes: u.capBytes, ratio: u.ratio }, 'chat_blob_storage_80pct') },
             {
               userId,
               conversationId: meta.cid,
@@ -243,8 +244,12 @@ export const chatBlobRoutes: FastifyPluginAsync<RouteDeps> = async (server, { se
     if (!q.success || !signer.verify(q.data.k, q.data.exp, q.data.sig)) return reply.status(403).send({ error: ChatErrorCode.forbidden });
     const key = q.data.k;
     if (!KEY_RE.test(key)) return reply.status(404).send({ error: 'not_found' });
-    const [a] = await (await db.get()).select().from(schema.chatAttachments).where(eq(schema.chatAttachments.blobKey, key));
-    if (!a || a.purgedAt) return reply.status(404).send({ error: 'not_found' });
+    const { chatAttachments, chatMessages } = schema;
+    const [row] = await (await db.get()).select({ attachment: chatAttachments, moderatedId: chatMessages.id }).from(chatAttachments)
+      .leftJoin(chatMessages, and(eq(chatMessages.attachmentId, chatAttachments.id), eq(chatMessages.deletedKind, 'moderated')))
+      .where(eq(chatAttachments.blobKey, key));
+    if (!row || row.attachment.purgedAt || row.moderatedId) return reply.status(404).send({ error: 'not_found' });
+    const a = row.attachment;
 
     const range = parseRange(req.headers.range, a.bytes);
     if (range === 'unsatisfiable') return reply.status(416).header('content-range', `bytes */${a.bytes}`).send({ error: 'range_not_satisfiable' });

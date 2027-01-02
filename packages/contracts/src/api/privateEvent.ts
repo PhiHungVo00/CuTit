@@ -32,6 +32,10 @@ export const AdminEventCancelResultSchema = z.object({
   cancelledAt: IsoDateTimeSchema,
   cancelledReason: EventRejectionReasonSchema
 }).strict();
+export const AdminEventDeleteResultSchema = z.object({
+  id,
+  deleted: z.literal(true)
+}).strict();
 export const AdminEventsSchema = z.object({
   version: z.number().int().positive().nullable(), events: z.array(AdminEventSchema)
 }).strict();
@@ -69,6 +73,7 @@ export type EventCancel = z.infer<typeof EventCancelSchema>;
 export type EventTransition = z.infer<typeof EventReviewSchema>['action'];
 export type AdminEvent = z.infer<typeof AdminEventSchema>;
 export type AdminEventCancelResult = z.infer<typeof AdminEventCancelResultSchema>;
+export type AdminEventDeleteResult = z.infer<typeof AdminEventDeleteResultSchema>;
 export type AdminManagedEvents = z.infer<typeof AdminManagedEventsSchema>;
 export type AdminManagedEvent = AdminManagedEvents['events'][number];
 export type EventAction = z.infer<typeof EventActionSchema>;

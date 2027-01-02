@@ -179,6 +179,7 @@ export const MessageSchema = z.object({
   createdAt: Iso,
   /** thu hồi hoặc người gửi đã xóa tài khoản (không có nội dung cho người khác) */
   deleted: z.boolean().optional(),
+  moderated: z.literal(true).optional(),
   /** "Tin của người bạn đã chặn": không có nội dung */
   blocked: z.boolean().optional(),
   mine: z.boolean()

@@ -40,14 +40,25 @@ export function contentApi(client: AdminContentClient) {
     transition: (id: string, action: 'submit' | 'approve' | 'reject', body: { baseHash: string; reason?: string }): Promise<ItemDetail> =>
       client.learnerContent.transition(id, action, body),
     previewMedia: client.contentMediaPreview,
-    deletionStatus: (id: string): Promise<DeletionStatus> => client.learnerContent.deletionStatus(id),
-    deleteLesson: (unitId: string, lessonId: string, baseHash: string): Promise<ContentDeleteResult> =>
-      client.learnerContent.deleteLesson(unitId, lessonId, baseHash),
+    deletionStatus: typeof client.learnerContent.deletionStatus === 'function'
+      ? (id: string): Promise<DeletionStatus> => client.learnerContent.deletionStatus(id)
+      : undefined,
+    deleteItem: typeof client.learnerContent.deleteItem === 'function'
+      ? (id: string, baseHash: string): Promise<ContentDeleteResult> => client.learnerContent.deleteItem(id, baseHash)
+      : undefined,
+    deleteLesson: typeof client.learnerContent.deleteLesson === 'function'
+      ? (unitId: string, lessonId: string, baseHash: string): Promise<ContentDeleteResult> =>
+          client.learnerContent.deleteLesson(unitId, lessonId, baseHash)
+      : undefined,
     deprecate: (id: string, baseHash: string): Promise<DeprecateResult> => client.learnerContent.deprecate(id, baseHash),
+    restore: typeof client.learnerContent.restore === 'function'
+      ? (id: string, baseHash: string): Promise<ItemDetail> => client.learnerContent.restore(id, baseHash)
+      : undefined,
     audio: {
       list: client.contentAudio,
       upload: client.contentAudioUpload,
       review: client.contentAudioReview,
+      delete: typeof client.contentAudioDelete === 'function' ? client.contentAudioDelete : undefined,
       synthesize: client.contentAudioSynthesize,
       preview: client.contentAudioPreview,
     },
@@ -55,8 +66,15 @@ export function contentApi(client: AdminContentClient) {
 }
 
 type RawContentApi = ReturnType<typeof contentApi>;
-export type ContentApi = Omit<RawContentApi, 'deletionStatus' | 'deleteLesson'> &
-  Partial<Pick<RawContentApi, 'deletionStatus' | 'deleteLesson'>>;
+export type ContentApi = Omit<RawContentApi, 'deletionStatus' | 'deleteItem' | 'deleteLesson' | 'restore' | 'audio'> & {
+  deletionStatus?: (id: string) => Promise<DeletionStatus>;
+  deleteItem?: (id: string, baseHash: string) => Promise<ContentDeleteResult>;
+  deleteLesson?: (unitId: string, lessonId: string, baseHash: string) => Promise<ContentDeleteResult>;
+  restore?: (id: string, baseHash: string) => Promise<ItemDetail>;
+  audio: Omit<RawContentApi['audio'], 'delete'> & {
+    delete?: AdminClient['contentAudioDelete'];
+  };
+};
 export type ContentAudioApi = ContentApi['audio'];
 
 export function releaseApi(client: AdminClient) {

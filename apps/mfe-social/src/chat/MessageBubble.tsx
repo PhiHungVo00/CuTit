@@ -55,8 +55,8 @@ export function MessageBubble({ m, names, onRecall, onRestore, getAttachmentUrl 
   if (m.deleted)
     return (
       <li className={['flex flex-col gap-1 rounded-2xl border border-dashed border-line-strong px-3 py-2 text-sm text-ink-muted', m.mine ? 'self-end' : 'self-start'].join(' ')}>
-        <span className="italic">{m.mine ? t('chat.recalledMine') : t('chat.recalledTheirs')}</span>
-        {m.mine && onRestore && (
+        <span className="italic">{t(m.moderated ? 'chat.moderated' : m.mine ? 'chat.recalledMine' : 'chat.recalledTheirs')}</span>
+        {m.mine && !m.moderated && onRestore && (
           <button type="button" className={chip + ' self-start'} onClick={() => onRestore(m.id)}>
             {t('chat.restore')}
           </button>

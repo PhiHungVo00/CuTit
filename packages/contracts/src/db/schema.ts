@@ -1046,7 +1046,7 @@ export const chatMessages = pgTable(
     systemEvent: jsonb('system_event').$type<Record<string, unknown>>(),
     createdAt: ts('created_at').notNull().defaultNow(),
     deletedAt: ts('deleted_at'),
-    deletedKind: text('deleted_kind').$type<'recalled' | 'account_deleted'>()
+    deletedKind: text('deleted_kind').$type<'recalled' | 'account_deleted' | 'moderated'>()
   },
   (t) => [
     uniqueIndex('chat_messages_conv_seq_uq').on(t.conversationId, t.seq),
@@ -1060,7 +1060,7 @@ export const chatMessages = pgTable(
     check('chat_messages_kind_ck', sql`${t.kind} in ('text', 'image', 'voice', 'system')`),
     check('chat_messages_seq_ck', sql`${t.seq} >= 1`),
     check('chat_messages_body_len_ck', sql`${t.body} is null or char_length(${t.body}) <= 4000`),
-    check('chat_messages_deleted_kind_ck', sql`${t.deletedKind} is null or ${t.deletedKind} in ('recalled', 'account_deleted')`),
+    check('chat_messages_deleted_kind_ck', sql`${t.deletedKind} is null or ${t.deletedKind} in ('recalled', 'account_deleted', 'moderated')`),
     check('chat_messages_deleted_pair_ck', sql`(${t.deletedAt} is null) = (${t.deletedKind} is null)`),
     // nội dung khớp loại tin (tin đã xóa tài khoản được phép rỗng)
     check(

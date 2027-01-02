@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import type { AdminManagedEvent } from '@vietlearning/contracts/api/private-event';
 import { I18nProvider } from '../i18n';
@@ -20,10 +20,11 @@ function view(changes: Partial<AdminManagedEvent>, canReview = false, lang: 'vi'
       state: 'cancelled' as const,
       cancelledAt: new Date().toISOString(),
       cancelledReason: 'Lỗi'
-    })
+    }),
+    deletePrivateEvent: vi.fn().mockResolvedValue({ id: event.id, deleted: true as const })
   };
   render(<I18nProvider initial={lang}>
-    <PrivateEventControls event={event} canReview={canReview} client={client} working={false} run={async (change) => { await change(); }} />
+    <PrivateEventControls event={event} canReview={canReview} isOwner={false} client={client} working={false} run={async (change) => { await change(); }} />
   </I18nProvider>);
   return { client, event };
 }
@@ -81,4 +82,38 @@ it('hiển thị trạng thái đã hủy kèm lý do', () => {
   expect(screen.getByText(/Đã hủy sự kiện/)).toBeTruthy();
   expect(screen.getByText(/Bảo trì hệ thống/)).toBeTruthy();
   expect(screen.queryByRole('button')).toBeNull();
+});
+
+it('xóa bản nháp sự kiện có hộp xác nhận; ẩn nút xóa ở trạng thái không phải nháp', async () => {
+  const { client, event } = view({ state: 'draft', mine: true });
+  fireEvent.click(screen.getByRole('button', { name: 'Xóa bản nháp' }));
+  expect(client.deletePrivateEvent).not.toHaveBeenCalled();
+  const dialog = screen.getByRole('dialog', { name: 'Xóa bản nháp sự kiện?' });
+  expect(within(dialog).getByText('Xóa bản nháp sự kiện?')).toBeTruthy();
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Xóa bản nháp sự kiện' }));
+  await waitFor(() => expect(client.deletePrivateEvent).toHaveBeenCalledWith(event.id));
+});
+
+it('owner xóa được bản nháp của người khác; non-owner không thấy nút xóa', () => {
+  const event: AdminManagedEvent = {
+    id: 'other-draft', title: 'Nháp khác', state: 'draft', mine: false, version: 1,
+    startsAt: new Date(Date.now() + 3_600_000).toISOString(),
+    endsAt: new Date(Date.now() + 7_200_000).toISOString(),
+    questions: [], participation: { registered: 0, completed: 0 }, rejectionReason: null
+  };
+  const client = {
+    updatePrivateEventDraft: vi.fn(),
+    rejectPrivateEvent: vi.fn(),
+    cancelPrivateEvent: vi.fn(),
+    deletePrivateEvent: vi.fn().mockResolvedValue({ id: event.id, deleted: true as const })
+  };
+  const { unmount } = render(<I18nProvider initial="vi">
+    <PrivateEventControls event={event} canReview={true} isOwner={false} client={client} working={false} run={async (change) => { await change(); }} />
+  </I18nProvider>);
+  expect(screen.queryByRole('button', { name: 'Xóa bản nháp' })).toBeNull();
+  unmount();
+  render(<I18nProvider initial="vi">
+    <PrivateEventControls event={event} canReview={true} isOwner={true} client={client} working={false} run={async (change) => { await change(); }} />
+  </I18nProvider>);
+  expect(screen.getByRole('button', { name: 'Xóa bản nháp' })).toBeTruthy();
 });

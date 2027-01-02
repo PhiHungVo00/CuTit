@@ -266,3 +266,84 @@ test('staff: bảo vệ owner khác (chỉ CLI reset-totp/set-password, gửi c�
     await db.close();
   }
 });
+
+test('staff: xóa nhân viên kèm TOTP, chặn tự xóa hoặc xóa owner khác, giữ nguyên nhật ký quản trị', async () => {
+  const app = Fastify();
+  const db = createDbProvider({ PGLITE_DIR: 'memory://' });
+  try {
+    const d = await db.get();
+    const crypto = new AdminCrypto(MFA);
+    const key = adminKeyOf('test-jwt-key-0123456789abcdef');
+    let now = new Date('2026-12-26T12:00:00Z');
+    const clock = () => now;
+    const guard = createAdminGuard({ db, clock, key }).requireAdmin;
+    const cli = (...args) => runAdminCli(args, { db: d, now: clock, mfaKey: MFA, pepper: PEPPER, readPassword: async () => PASSWORD });
+    await app.register(adminStaffRoutes, {
+      prefix: '/admin/v1', db, config: { AUTH_OTP_PEPPER: PEPPER }, clock, guard, adminCrypto: crypto,
+      audit: { hashIp: () => 'test-ip-hash', noteRateLimited: () => undefined },
+      adminAlerts: { notify: () => undefined }
+    });
+    await app.ready();
+    const codeFor = (secret) => new OTPAuth.TOTP({ secret: OTPAuth.Secret.fromBase32(secret) }).generate({ timestamp: now.getTime() });
+    const prepareSession = async (id) => {
+      const { secret } = await enrollTotp(d, crypto, id, id);
+      assert.ok(await confirmTotp(d, crypto, id, codeFor(secret), now));
+      const { sessionId } = await createSession(d, id, now, {});
+      return { secret, sessionId, token: await signAccess(key, id, sessionId, now) };
+    };
+    const remove = (token, id, code) => app.inject({
+      method: 'DELETE', url: `/admin/v1/staff/${id}`,
+      headers: token ? { authorization: `Bearer ${token}` } : {},
+      payload: { code }
+    });
+
+    assert.equal((await cli('create', '--username', 'owner.one', '--role', 'owner')).code, 0);
+    assert.equal((await cli('create', '--username', 'owner.two', '--role', 'owner')).code, 0);
+    assert.equal((await cli('create', '--username', 'staff.del', '--role', 'support')).code, 0);
+    const list = await d.query.adminAccounts.findMany();
+    const idOf = (u) => list.find((a) => a.username === u).id;
+    const ownerOneId = idOf('owner.one');
+    const ownerTwoId = idOf('owner.two');
+    const staffDelId = idOf('staff.del');
+    const ownerOne = await prepareSession(ownerOneId);
+    const staffDel = await prepareSession(staffDelId);
+    const nextCode = () => {
+      now = new Date(now.getTime() + 31_000);
+      return codeFor(ownerOne.secret);
+    };
+
+    assert.equal((await remove(null, staffDelId, '123456')).statusCode, 401);
+    assert.equal((await remove(staffDel.token, ownerOneId, '123456')).statusCode, 403);
+
+    const valid = nextCode();
+    const wrong = valid === '111111' ? '222222' : '111111';
+    assert.equal((await remove(ownerOne.token, staffDelId, wrong)).json().error, 'totp_invalid');
+
+    const selfDel = await remove(ownerOne.token, ownerOneId, nextCode());
+    assert.equal(selfDel.statusCode, 409);
+    assert.equal(selfDel.json().error, 'staff_self_delete');
+
+    const otherOwnerDel = await remove(ownerOne.token, ownerTwoId, nextCode());
+    assert.equal(otherOwnerDel.statusCode, 403);
+    assert.equal(otherOwnerDel.json().error, 'staff_owner_cli_only');
+
+    const missing = await remove(ownerOne.token, '00000000-0000-4000-8000-000000000000', nextCode());
+    assert.equal(missing.statusCode, 404);
+    assert.equal(missing.json().error, 'staff_not_found');
+
+    const okDel = await remove(ownerOne.token, staffDelId, nextCode());
+    assert.equal(okDel.statusCode, 200, okDel.body);
+    assert.deepEqual(okDel.json(), { id: staffDelId, deleted: true });
+    assert.equal(await adminAccountById(d, staffDelId), null);
+    assert.equal(await isSessionActive(d, staffDel.sessionId, staffDelId, now), false);
+
+    const delLogs = (await listAdminAudit(d)).filter((row) => row.action === 'account.delete');
+    assert.equal(delLogs.length, 1);
+    assert.equal(delLogs[0].actorUserId, ownerOneId);
+    assert.equal(delLogs[0].targetId, staffDelId);
+    assert.deepEqual(delLogs[0].meta, { username: 'staff.del', hadTotp: true });
+  } finally {
+    await app.close();
+    await db.close();
+  }
+});

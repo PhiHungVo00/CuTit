@@ -252,6 +252,9 @@ test('Thông báo hàng loạt: soạn nháp, sửa, xem trước, công tắc g
   await expect(page.getByRole('button', { name: 'Xác nhận gửi / hẹn giờ…' })).toBeDisabled();
 
   await edited.getByRole('button', { name: 'Hủy chiến dịch', exact: true }).click();
+  const cancelDialog = page.getByRole('dialog', { name: 'Hủy chiến dịch này?' });
+  await expect(cancelDialog).toBeVisible();
+  await cancelDialog.getByRole('button', { name: 'Xác nhận hủy', exact: true }).click();
   await expect(page.getByText('Đã hủy chiến dịch.')).toBeVisible();
   await expect(edited).toContainText('Đã hủy');
   await expect(edited.getByRole('button', { name: 'Hủy chiến dịch' })).toHaveCount(0);

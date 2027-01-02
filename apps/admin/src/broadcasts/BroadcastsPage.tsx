@@ -19,7 +19,7 @@ import './broadcasts.css';
 type Client = Pick<
   AdminClient,
   'broadcasts' | 'createBroadcast' | 'updateBroadcast' | 'previewBroadcast' | 'confirmBroadcast' | 'cancelBroadcast' | 'setBroadcastVisibility'
->;
+> & Partial<Pick<AdminClient, 'deleteBroadcast'>>;
 
 const COPY = {
   vi: {
@@ -65,6 +65,14 @@ const COPY = {
     confirmSchedule: 'Xác nhận hẹn giờ',
     cancel: 'Đóng',
     cancelCampaign: 'Hủy chiến dịch',
+    cancelTitle: 'Hủy chiến dịch này?',
+    cancelWarn: 'Chiến dịch sẽ dừng và không thể gửi lại sau khi hủy.',
+    confirmCancelBtn: 'Xác nhận hủy',
+    deleteDraft: 'Xóa bản nháp',
+    deleteTitle: 'Xóa bản nháp thông báo?',
+    deleteWarn: 'Bản nháp thông báo này sẽ bị xóa vĩnh viễn và không thể hoàn tác.',
+    confirmDelete: 'Xóa bản nháp',
+    deletedDone: 'Đã xóa bản nháp thông báo.',
     hideInbox: 'Ẩn khỏi hộp thư',
     showInbox: 'Hiện lại',
     hiddenTag: 'Đã ẩn khỏi hộp thư',
@@ -139,6 +147,14 @@ const COPY = {
     confirmSchedule: 'Confirm schedule',
     cancel: 'Close',
     cancelCampaign: 'Cancel broadcast',
+    cancelTitle: 'Cancel this broadcast?',
+    cancelWarn: 'This broadcast will stop and cannot be resumed once cancelled.',
+    confirmCancelBtn: 'Confirm cancel',
+    deleteDraft: 'Delete draft',
+    deleteTitle: 'Delete broadcast draft?',
+    deleteWarn: 'This broadcast draft will be permanently deleted and cannot be undone.',
+    confirmDelete: 'Delete draft',
+    deletedDone: 'Broadcast draft deleted.',
     hideInbox: 'Hide from inbox',
     showInbox: 'Show again',
     hiddenTag: 'Hidden from inbox',
@@ -202,12 +218,15 @@ export function BroadcastsPage({ client }: { client: Client }) {
   const { lang, t } = useI18n();
   const c = COPY[lang];
   const dialogTitleId = useId();
+  const deleteDialogTitleId = useId();
+  const cancelDialogTitleId = useId();
   const [items, setItems] = useState<BroadcastItem[]>([]);
   const [stats, setStats] = useState<BroadcastStats | null>(null);
   const [loading, setLoading] = useState(true);
   const [working, setWorking] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const titleInput = useRef<HTMLInputElement>(null);
   const [form, setForm] = useState<DraftForm>(emptyForm);
   const [savedForm, setSavedForm] = useState<DraftForm>(emptyForm);
   const content = (value: DraftForm) => JSON.stringify([value.titleVi, value.bodyVi, value.titleEn, value.bodyEn, value.targetPath, value.localeFilter]);
@@ -218,6 +237,8 @@ export function BroadcastsPage({ client }: { client: Client }) {
   };
   const [preview, setPreview] = useState<BroadcastPreviewResponse | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const [deletingItem, setDeletingItem] = useState<BroadcastItem | null>(null);
+  const [cancellingItem, setCancellingItem] = useState<BroadcastItem | null>(null);
   const [mode, setMode] = useState<'now' | 'schedule'>('now');
   const [scheduledAt, setScheduledAt] = useState(defaultScheduleInput);
   const [totpCode, setTotpCode] = useState('');
@@ -336,9 +357,31 @@ export function BroadcastsPage({ client }: { client: Client }) {
     try {
       await client.cancelBroadcast(id);
       if (preview?.broadcast.id === id) setPreview(null);
+      setCancellingItem(null);
       setNotice(c.cancelledDone);
       await load();
     } catch (err) {
+      setCancellingItem(null);
+      setError(errorText(t, err));
+    } finally {
+      setWorking(false);
+    }
+  }
+
+  async function deleteItem(id: string) {
+    if (!client.deleteBroadcast || working) return;
+    setWorking(true);
+    setError('');
+    setNotice('');
+    try {
+      await client.deleteBroadcast(id);
+      if (preview?.broadcast.id === id) setPreview(null);
+      if (form.id === id) openForm(emptyForm());
+      setDeletingItem(null);
+      setNotice(c.deletedDone);
+      await load();
+    } catch (err) {
+      setDeletingItem(null);
       setError(errorText(t, err));
     } finally {
       setWorking(false);
@@ -401,11 +444,6 @@ export function BroadcastsPage({ client }: { client: Client }) {
         <section className="ops-block">
           <div className="broadcast-block-head">
             <h3>{form.id ? c.editTitle : c.composeTitle}</h3>
-            {form.id && (
-              <Button type="button" variant="secondary" disabled={working} onClick={() => { openForm(emptyForm()); setPreview(null); }}>
-                {c.newDraft}
-              </Button>
-            )}
           </div>
           <div className="broadcast-block-body">
             <form onSubmit={(e) => void saveDraft(e)}>
@@ -414,6 +452,7 @@ export function BroadcastsPage({ client }: { client: Client }) {
                   <label>
                     {c.titleVi} ({form.titleVi.length}/{BROADCAST_LIMITS.titleMax})
                     <input
+                      ref={titleInput}
                       name="titleVi"
                       required
                       maxLength={BROADCAST_LIMITS.titleMax}
@@ -530,8 +569,17 @@ export function BroadcastsPage({ client }: { client: Client }) {
       </div>
 
       <section className="ops-block">
-        <h3>{c.listTitle}</h3>
-        {(loading && !items.length) || (!loading && !items.length) ? (
+        <div className="broadcast-block-head">
+          <h3>{c.listTitle}</h3>
+          <Button type="button" variant="secondary" disabled={working} onClick={() => {
+            if (form.id) {
+              openForm(emptyForm());
+              setPreview(null);
+            }
+            titleInput.current?.focus();
+          }}>{c.newDraft}</Button>
+        </div>
+        {!items.length ? (
           <div className="broadcast-block-body">
             {loading && !items.length ? <p role="status">{t('loading')}</p> : null}
             {!loading && !items.length ? <p className="muted">{c.empty}</p> : null}
@@ -574,10 +622,15 @@ export function BroadcastsPage({ client }: { client: Client }) {
                     <Button type="button" variant="secondary" disabled={working} onClick={() => void openPreview(item.id)}>
                       {c.preview}
                     </Button>
+                    {client.deleteBroadcast && (
+                      <Button type="button" variant="secondary" disabled={working} onClick={() => setDeletingItem(item)}>
+                        {c.deleteDraft}
+                      </Button>
+                    )}
                   </>
                 )}
                 {(item.status === 'draft' || item.status === 'scheduled' || item.status === 'sending') && (
-                  <Button type="button" variant="secondary" disabled={working} onClick={() => void cancelItem(item.id)}>
+                  <Button type="button" variant="secondary" disabled={working} onClick={() => setCancellingItem(item)}>
                     {c.cancelCampaign}
                   </Button>
                 )}
@@ -646,6 +699,42 @@ export function BroadcastsPage({ client }: { client: Client }) {
           </form>
         </CaseDialog>
       )}
+
+      <CaseDialog open={deletingItem !== null} labelledBy={deleteDialogTitleId} closeLabel={c.cancel} closeDisabled={working} onClose={() => setDeletingItem(null)} className="release-confirm">
+        {deletingItem && (
+          <>
+            <h3 id={deleteDialogTitleId} className="broadcast-dialog-title">{c.deleteTitle}</h3>
+            <p><strong>{lang === 'vi' ? deletingItem.titleVi : deletingItem.titleEn}</strong></p>
+            <p className="muted">{c.deleteWarn}</p>
+            <div className="row gap content-actions">
+              <Button type="button" variant="secondary" disabled={working} onClick={() => setDeletingItem(null)}>
+                {c.cancel}
+              </Button>
+              <Button type="button" variant="danger" busy={working} onClick={() => void deleteItem(deletingItem.id)}>
+                {c.confirmDelete}
+              </Button>
+            </div>
+          </>
+        )}
+      </CaseDialog>
+
+      <CaseDialog open={cancellingItem !== null} labelledBy={cancelDialogTitleId} closeLabel={c.cancel} onClose={() => !working && setCancellingItem(null)} className="release-confirm">
+        {cancellingItem && (
+          <>
+            <h3 id={cancelDialogTitleId} className="broadcast-dialog-title">{c.cancelTitle}</h3>
+            <p><strong>{lang === 'vi' ? cancellingItem.titleVi : cancellingItem.titleEn}</strong></p>
+            <p className="muted">{c.cancelWarn}</p>
+            <div className="row gap content-actions">
+              <Button type="button" disabled={working} onClick={() => void cancelItem(cancellingItem.id)}>
+                {c.confirmCancelBtn}
+              </Button>
+              <Button type="button" variant="secondary" disabled={working} onClick={() => setCancellingItem(null)}>
+                {c.cancel}
+              </Button>
+            </div>
+          </>
+        )}
+      </CaseDialog>
     </div>
   );
 }

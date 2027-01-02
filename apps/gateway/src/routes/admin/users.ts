@@ -1,7 +1,7 @@
 import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { eq } from 'drizzle-orm';
-import { AdminErrorCode, AdminProfileNoticeRequestSchema, AdminProfileRemovalRequestSchema, AdminUserLockRequestSchema, AdminUsersQuerySchema, SignedUrlSchema, type AdminUserDetail } from '@vietlearning/contracts/api';
+import { AdminErrorCode, AdminProfileNoticeRequestSchema, AdminProfileRemovalRequestSchema, AdminUserCreateResultSchema, AdminUserCreateSchema, AdminUserDeleteSchema, AdminUserLockRequestSchema, AdminUsersQuerySchema, SignedUrlSchema, type AdminUserDetail } from '@vietlearning/contracts/api';
 import type { RouteDeps } from '../../app.js';
 import { schema } from '../../db/client.js';
 import { decodeCursor } from '../../lib/cursor.js';
@@ -9,7 +9,15 @@ import { parseOr400, respond } from '../../lib/validate.js';
 import { GatewayError } from '../../pipeline/RequestPipeline.js';
 import { AuditLog } from '../../services/audit/audit.js';
 import { forgetAccessSessions } from '../../services/auth/accessSession.js';
-import { withAdminAudit, type Tx } from '../../services/admin/audit.js';
+import { insertAdminAudit, withAdminAudit, type Tx } from '../../services/admin/audit.js';
+import { lockStaffWrites } from '../../services/admin/accounts.js';
+import type { AdminAlerts } from '../../services/admin/alerts.js';
+import type { AdminCrypto } from '../../services/admin/crypto.js';
+import { createPasswordUser, uniqueViolation } from '../../services/auth/accounts.js';
+import { deleteAccountNow } from '../../services/auth/deleteAccountNow.js';
+import { hashPassword, isWeakLearnerPassword } from '../../services/auth/password.js';
+import { RateCounters } from '../../services/auth/rateCounter.js';
+import { formatRecoveryCode, newRecoveryCode } from '../../services/auth/tokens.js';
 import { signedBlobBaseUrl, type BlobUrlSigner } from '../../services/admin/signedUrl.js';
 import { listUsers, loadUserDetail, lockUser, resetDisplayName, resetHandle, unlockUser, type LockChange } from '../../services/admin/users.js';
 import { addProfileNotice } from '../../services/account/profileNotices.js';
@@ -17,9 +25,10 @@ import { deleteAvatar, findAvatar } from '../../services/blob/avatar.js';
 import { enforceRestrictionNow, invalidateAfterLift } from '../../services/chat/restrictions.js';
 import { invalidateChatEligibility } from '../../services/social/eligibility.js';
 import type { Guard } from './feedback.js';
+import { createOwnerProof, ownerSessionError, PROOF_STATUS } from './ownerProof.js';
 
 const IdParams = z.object({ id: z.guid() });
-type UserAction = 'user.view' | 'user.lock' | 'user.unlock' | 'user.avatar_view' | 'user.avatar_remove' | 'user.name_reset' | 'user.handle_reset' | 'user.profile_notice';
+type UserAction = 'user.view' | 'user.lock' | 'user.unlock' | 'user.avatar_view' | 'user.avatar_remove' | 'user.name_reset' | 'user.handle_reset' | 'user.profile_notice' | 'user.create' | 'user.delete';
 const notFound = () => new GatewayError(404, 'not_found', 'Không có tài khoản này');
 /** Không có gì đổi: rollback => không có dòng nhật ký thừa */
 class NoChange extends Error {}
@@ -28,10 +37,21 @@ class NoChange extends Error {}
  * S4.2 — `/admin/v1/users`: tìm, xem, khóa, mở khóa tài khoản NGƯỜI HỌC. Vai trò Hỗ trợ chỉ tìm và xem; khóa và mở khóa chỉ owner. Xem chi tiết, khóa và mở khóa ghi
  * `admin_audit_log` trong cùng transaction. Gỡ ảnh đại diện, đặt lại tên hiển thị: chỉ owner, cũng ghi nhật ký; lý do khóa nằm ở tài khoản, không chép vào nhật ký (nhật ký giữ 2 năm, kể cả sau khi xóa tài khoản).
  */
-export const adminUserRoutes: FastifyPluginAsync<RouteDeps & { guard: Guard; signer: BlobUrlSigner | null }> = async (server, { db, clock, audit, pipeline, guard, blob, signer, config }) => {
-  const entry = (req: FastifyRequest, action: UserAction, targetId: string) => {
+export const adminUserRoutes: FastifyPluginAsync<RouteDeps & { guard: Guard; signer: BlobUrlSigner | null; adminCrypto: AdminCrypto; adminAlerts: AdminAlerts }> = async (server, { db, clock, audit, pipeline, guard, blob, signer, config, bus, adminCrypto, adminAlerts }) => {
+  const actorOf = (req: FastifyRequest) => {
     const ctx = AuditLog.context(req);
-    return { actorUserId: req.admin!.userId, actorKind: 'user' as const, action, targetType: 'user', targetId, ipHash: ctx.ip ? audit.hashIp(ctx.ip) : null, userAgent: ctx.userAgent ?? null };
+    return { actorUserId: req.admin!.userId, actorKind: 'user' as const, ipHash: ctx.ip ? audit.hashIp(ctx.ip) : null, userAgent: ctx.userAgent ?? null };
+  };
+  const entry = (req: FastifyRequest, action: UserAction, targetId: string) =>
+    ({ ...actorOf(req), action, targetType: 'user', targetId });
+  const { confirmOwner, finishProofError } = createOwnerProof({
+    adminCrypto, counters: new RateCounters(config.AUTH_OTP_PEPPER ?? ''), audit, adminAlerts, actorOf,
+    stage: 'learner_delete_totp', rateLimitPath: '/admin/v1/users'
+  });
+  const assertOwnerMayWrite = async (tx: Tx, req: FastifyRequest) => {
+    await lockStaffWrites(tx);
+    const error = await ownerSessionError(tx, req, clock());
+    if (error) throw new GatewayError(PROOF_STATUS[error], error);
   };
   const lockRow = async (tx: Tx, id: string) => (await tx.select({ id: schema.users.id }).from(schema.users).where(eq(schema.users.id, id)).for('update')).length > 0;
   /** Trả false khi tài khoản đã ở đúng trạng thái (idempotent) */
@@ -68,6 +88,54 @@ export const adminUserRoutes: FastifyPluginAsync<RouteDeps & { guard: Guard; sig
     const cursor = q.cursor ? decodeCursor(q.cursor) : null;
     if (q.cursor && !cursor) return reply.status(400).send({ error: 'invalid_request', message: 'cursor không hợp lệ' });
     return listUsers(await db.get(), q, cursor, clock());
+  });
+
+  server.post('/users', { preHandler: guard('owner') }, async (req, reply) => {
+    const body = parseOr400(AdminUserCreateSchema, req.body, reply);
+    if (!body) return reply;
+    const { username, password } = body;
+    if (isWeakLearnerPassword(password, username)) return reply.status(400).send({ error: 'weak_password' });
+    const passwordHash = await hashPassword(password);
+    const backupCode = newRecoveryCode();
+    let id: string;
+    try {
+      id = await (await db.get()).transaction(async (tx) => {
+        const created = await createPasswordUser(tx, username, passwordHash, backupCode, clock());
+        if (!created) throw new GatewayError(409, 'username_taken');
+        await assertOwnerMayWrite(tx, req);
+        await insertAdminAudit(tx, entry(req, 'user.create', created));
+        return created;
+      });
+    } catch (err) {
+      if (uniqueViolation(err)?.constraint === 'identities_provider_subject_uq') {
+        return reply.status(409).send({ error: 'username_taken' });
+      }
+      throw err;
+    }
+    return reply.status(201).send(respond(AdminUserCreateResultSchema, { id, backupCode: formatRecoveryCode(backupCode) }));
+  });
+
+  server.delete('/users/:id', { preHandler: guard('owner') }, async (req, reply) => {
+    const p = parseOr400(IdParams, req.params, reply);
+    if (!p) return reply;
+    const body = parseOr400(AdminUserDeleteSchema, req.body, reply);
+    if (!body) return reply;
+    const proof = await (await db.get()).transaction(async (tx) => {
+      await lockStaffWrites(tx);
+      return confirmOwner(tx, req, body.code, clock());
+    });
+    if (proof) {
+      finishProofError(req, proof);
+      return reply.status(PROOF_STATUS[proof.error]).send({ error: proof.error });
+    }
+    const erased = await deleteAccountNow(server, { db, blob, pipeline, bus }, p.id, clock(), {
+      onErased: async (tx) => {
+        await assertOwnerMayWrite(tx, req);
+        await insertAdminAudit(tx, entry(req, 'user.delete', p.id));
+      }
+    });
+    if (!erased) throw notFound();
+    return reply.status(204).send();
   });
 
   server.get('/users/:id', { preHandler: guard('support') }, async (req, reply) => {
