@@ -141,13 +141,13 @@ export function PrivateEventControls({ event, canReview, isOwner = false, client
       )}
     </div>)}
     {canDelete && (
-      <CaseDialog open={confirmDelete} labelledBy={deleteTitleId} closeLabel={c.cancelDeleteDraft} onClose={() => !working && setConfirmDelete(false)}>
+      <CaseDialog open={confirmDelete} labelledBy={deleteTitleId} closeLabel={c.cancelDeleteDraft} closeDisabled={working} onClose={() => setConfirmDelete(false)} className="release-confirm">
         <h3 id={deleteTitleId}>{c.deleteDraftTitle}</h3>
         <p><strong>{event.title}</strong></p>
         <p className="muted">{c.deleteDraftHint}</p>
         <div className="row gap content-actions">
-          <Button type="button" disabled={working} onClick={handleDelete}>{c.confirmDeleteDraft}</Button>
           <Button type="button" variant="secondary" disabled={working} onClick={() => setConfirmDelete(false)}>{c.cancelDeleteDraft}</Button>
+          <Button type="button" variant="danger" busy={working} onClick={handleDelete}>{c.confirmDeleteDraft}</Button>
         </div>
       </CaseDialog>
     )}

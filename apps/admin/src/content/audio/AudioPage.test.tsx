@@ -143,7 +143,7 @@ it('hàng chờ nghe duyệt: reviewer xóa được bản canDelete=true, khôn
   expect(within(rowLock).queryByRole('button', { name: 'Xóa' })).toBeNull();
   fireEvent.click(within(rowDel).getByRole('button', { name: 'Xóa' }));
   const dialog = screen.getByRole('dialog', { name: 'Xóa bản ghi âm thanh này?' });
-  fireEvent.click(within(dialog).getByRole('button', { name: 'Xác nhận xóa' }));
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Xóa bản ghi âm thanh' }));
   await waitFor(() => expect(del).toHaveBeenCalledWith('del-1'));
   expect(await screen.findByText('Đã xóa bản ghi âm thanh.')).toBeTruthy();
 });

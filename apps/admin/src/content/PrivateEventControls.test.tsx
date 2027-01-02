@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import type { AdminManagedEvent } from '@vietlearning/contracts/api/private-event';
 import { I18nProvider } from '../i18n';
@@ -88,8 +88,9 @@ it('xóa bản nháp sự kiện có hộp xác nhận; ẩn nút xóa ở trạ
   const { client, event } = view({ state: 'draft', mine: true });
   fireEvent.click(screen.getByRole('button', { name: 'Xóa bản nháp' }));
   expect(client.deletePrivateEvent).not.toHaveBeenCalled();
-  expect(screen.getByText('Xóa bản nháp sự kiện?')).toBeTruthy();
-  fireEvent.click(screen.getByRole('button', { name: 'Xác nhận xóa' }));
+  const dialog = screen.getByRole('dialog', { name: 'Xóa bản nháp sự kiện?' });
+  expect(within(dialog).getByText('Xóa bản nháp sự kiện?')).toBeTruthy();
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Xóa bản nháp sự kiện' }));
   await waitFor(() => expect(client.deletePrivateEvent).toHaveBeenCalledWith(event.id));
 });
 

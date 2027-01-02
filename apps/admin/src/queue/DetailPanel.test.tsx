@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { AdminClient } from '@vietlearning/api-client/admin';
 import type { AdminFeedbackDetail } from '@vietlearning/contracts/api';
 import { I18nProvider } from '../i18n.js';
@@ -57,10 +57,11 @@ it('chỉ owner thấy nút xóa góp ý và xác nhận trước khi gọi API'
   );
   fireEvent.click(await screen.findByRole('button', { name: 'Xóa góp ý' }));
   expect(client.deleteFeedback).not.toHaveBeenCalled();
-  expect(screen.getByText('Xóa góp ý này?')).toBeTruthy();
-  expect(screen.getByText('Sẽ dọn 1 tệp đính kèm.')).toBeTruthy();
+  const dialog = screen.getByRole('dialog', { name: 'Xóa góp ý?' });
+  expect(within(dialog).getByText('Xóa góp ý?')).toBeTruthy();
+  expect(within(dialog).getByText('Sẽ dọn 1 tệp đính kèm.')).toBeTruthy();
 
-  fireEvent.click(screen.getByRole('button', { name: 'Xác nhận xóa' }));
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Xóa góp ý' }));
   await waitFor(() => expect(client.deleteFeedback).toHaveBeenCalledWith(detail.id));
   await waitFor(() => expect(onDeleted).toHaveBeenCalledWith(detail.id));
 });

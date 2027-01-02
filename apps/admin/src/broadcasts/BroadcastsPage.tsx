@@ -71,7 +71,7 @@ const COPY = {
     deleteDraft: 'Xóa bản nháp',
     deleteTitle: 'Xóa bản nháp thông báo?',
     deleteWarn: 'Bản nháp thông báo này sẽ bị xóa vĩnh viễn và không thể hoàn tác.',
-    confirmDelete: 'Xác nhận xóa',
+    confirmDelete: 'Xóa bản nháp',
     deletedDone: 'Đã xóa bản nháp thông báo.',
     hideInbox: 'Ẩn khỏi hộp thư',
     showInbox: 'Hiện lại',
@@ -153,7 +153,7 @@ const COPY = {
     deleteDraft: 'Delete draft',
     deleteTitle: 'Delete broadcast draft?',
     deleteWarn: 'This broadcast draft will be permanently deleted and cannot be undone.',
-    confirmDelete: 'Confirm delete',
+    confirmDelete: 'Delete draft',
     deletedDone: 'Broadcast draft deleted.',
     hideInbox: 'Hide from inbox',
     showInbox: 'Show again',
@@ -226,6 +226,7 @@ export function BroadcastsPage({ client }: { client: Client }) {
   const [working, setWorking] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const titleInput = useRef<HTMLInputElement>(null);
   const [form, setForm] = useState<DraftForm>(emptyForm);
   const [savedForm, setSavedForm] = useState<DraftForm>(emptyForm);
   const content = (value: DraftForm) => JSON.stringify([value.titleVi, value.bodyVi, value.titleEn, value.bodyEn, value.targetPath, value.localeFilter]);
@@ -443,11 +444,6 @@ export function BroadcastsPage({ client }: { client: Client }) {
         <section className="ops-block">
           <div className="broadcast-block-head">
             <h3>{form.id ? c.editTitle : c.composeTitle}</h3>
-            {form.id && (
-              <Button type="button" variant="secondary" disabled={working} onClick={() => { openForm(emptyForm()); setPreview(null); }}>
-                {c.newDraft}
-              </Button>
-            )}
           </div>
           <div className="broadcast-block-body">
             <form onSubmit={(e) => void saveDraft(e)}>
@@ -456,6 +452,7 @@ export function BroadcastsPage({ client }: { client: Client }) {
                   <label>
                     {c.titleVi} ({form.titleVi.length}/{BROADCAST_LIMITS.titleMax})
                     <input
+                      ref={titleInput}
                       name="titleVi"
                       required
                       maxLength={BROADCAST_LIMITS.titleMax}
@@ -572,8 +569,17 @@ export function BroadcastsPage({ client }: { client: Client }) {
       </div>
 
       <section className="ops-block">
-        <h3>{c.listTitle}</h3>
-        {(loading && !items.length) || (!loading && !items.length) ? (
+        <div className="broadcast-block-head">
+          <h3>{c.listTitle}</h3>
+          <Button type="button" variant="secondary" disabled={working} onClick={() => {
+            if (form.id) {
+              openForm(emptyForm());
+              setPreview(null);
+            }
+            titleInput.current?.focus();
+          }}>{c.newDraft}</Button>
+        </div>
+        {!items.length ? (
           <div className="broadcast-block-body">
             {loading && !items.length ? <p role="status">{t('loading')}</p> : null}
             {!loading && !items.length ? <p className="muted">{c.empty}</p> : null}
@@ -694,18 +700,18 @@ export function BroadcastsPage({ client }: { client: Client }) {
         </CaseDialog>
       )}
 
-      <CaseDialog open={deletingItem !== null} labelledBy={deleteDialogTitleId} closeLabel={c.cancel} onClose={() => !working && setDeletingItem(null)} className="release-confirm">
+      <CaseDialog open={deletingItem !== null} labelledBy={deleteDialogTitleId} closeLabel={c.cancel} closeDisabled={working} onClose={() => setDeletingItem(null)} className="release-confirm">
         {deletingItem && (
           <>
             <h3 id={deleteDialogTitleId} className="broadcast-dialog-title">{c.deleteTitle}</h3>
             <p><strong>{lang === 'vi' ? deletingItem.titleVi : deletingItem.titleEn}</strong></p>
             <p className="muted">{c.deleteWarn}</p>
             <div className="row gap content-actions">
-              <Button type="button" disabled={working} onClick={() => void deleteItem(deletingItem.id)}>
-                {c.confirmDelete}
-              </Button>
               <Button type="button" variant="secondary" disabled={working} onClick={() => setDeletingItem(null)}>
                 {c.cancel}
+              </Button>
+              <Button type="button" variant="danger" busy={working} onClick={() => void deleteItem(deletingItem.id)}>
+                {c.confirmDelete}
               </Button>
             </div>
           </>

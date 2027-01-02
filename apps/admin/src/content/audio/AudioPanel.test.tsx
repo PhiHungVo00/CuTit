@@ -117,7 +117,7 @@ it('reviewer xóa bản tiếng chưa duyệt ngoài audio_map qua hộp xác nh
   expect(api.delete).not.toHaveBeenCalled();
 
   fireEvent.click(buttons[0]);
-  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Xác nhận xóa' }));
+  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Xóa bản ghi âm thanh' }));
   await waitFor(() => expect(api.delete).toHaveBeenCalledWith(deletable.id));
   expect(await screen.findByText('Đã xóa bản ghi âm thanh.')).toBeTruthy();
 });

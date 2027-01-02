@@ -275,13 +275,13 @@ function ReviewQueue({ api, mayReview }: { api: AudioApi; mayReview: boolean }) 
         {page.nextOffset !== null && <Button type="button" variant="secondary" disabled={busy} onClick={() => goTo(page.nextOffset)}>{copy.next}</Button>}
       </div>
     </>}
-    <CaseDialog open={Boolean(deleting)} onClose={() => !busy && setDeleting(undefined)} labelledBy={deleteTitleId} className="release-confirm">
+    <CaseDialog open={Boolean(deleting)} closeDisabled={busy} onClose={() => setDeleting(undefined)} labelledBy={deleteTitleId} className="release-confirm">
       <h2 id={deleteTitleId}>{t('audioDeleteTitle')}</h2>
       <p>{t('audioDeleteHint')}</p>
       {deleting && <p className="small muted"><strong lang="vi">{deleting.text}</strong> · {t(dialectLabels[deleting.dialect])}</p>}
       <div className="row gap content-actions">
         <Button type="button" variant="secondary" disabled={busy} onClick={() => setDeleting(undefined)}>{t('releaseCancel')}</Button>
-        <Button type="button" variant="danger" disabled={busy} onClick={() => void remove()}>{t('audioDeleteConfirm')}</Button>
+        <Button type="button" variant="danger" busy={busy} onClick={() => void remove()}>{t('audioDeleteConfirm')}</Button>
       </div>
     </CaseDialog>
   </>;

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { AdminRequestError, type AdminClient } from '@vietlearning/api-client/admin';
 import { CONTENT_JOB_CANCELLED_ERROR, type AdminContentJobItem } from '@vietlearning/contracts/api';
 import { I18nProvider } from '../i18n.js';
@@ -116,14 +116,15 @@ describe('JobsPage', () => {
     render(<I18nProvider initial="vi">
       <JobsPage client={{ contentJobs, cancelContentJob } as unknown as AdminClient} />
     </I18nProvider>);
-    fireEvent.click(await screen.findByRole('button', { name: 'Hủy' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Hủy việc nền' }));
     expect(cancelContentJob).not.toHaveBeenCalled();
-    expect(screen.getByText('Hủy việc nền đang chờ?')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Xác nhận hủy' }));
+    const dialog = screen.getByRole('dialog', { name: 'Hủy việc nền đang chờ?' });
+    expect(within(dialog).getByText('Hủy việc nền đang chờ?')).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Hủy việc nền' }));
     await waitFor(() => expect(cancelContentJob).toHaveBeenCalledWith(queued.id));
     expect(await screen.findByText('Đã hủy việc nền đang chờ.')).toBeTruthy();
     expect(screen.getByText('Đã hủy')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Hủy' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Hủy việc nền' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Chạy lại' })).toBeNull();
   });
 });

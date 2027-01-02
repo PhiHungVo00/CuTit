@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { AdminClient } from '@vietlearning/api-client/admin';
 import type { StaffRoleValue } from '@vietlearning/contracts/api';
 import { I18nProvider, useI18n } from '../i18n.js';
@@ -59,12 +59,13 @@ describe('UsersPage', () => {
     const api = view();
     await open();
     await click('Xóa tài khoản người học');
-    expect(screen.getByText(/Tài khoản Mai và dữ liệu liên quan/)).toBeTruthy();
-    expect((screen.getByRole('button', { name: 'Xóa vĩnh viễn' }) as HTMLButtonElement).disabled).toBe(true);
+    const dialog = screen.getByRole('dialog', { name: 'Xóa tài khoản người học?' });
+    expect(within(dialog).getByText(/Tài khoản Mai và dữ liệu liên quan/)).toBeTruthy();
+    expect((within(dialog).getByRole('button', { name: 'Xóa tài khoản vĩnh viễn' }) as HTMLButtonElement).disabled).toBe(true);
     expect(api.deleteUser).not.toHaveBeenCalled();
     api.users.mockResolvedValue({ items: [], nextCursor: null });
-    fireEvent.change(screen.getByLabelText('Mã 6 số từ ứng dụng xác thực'), { target: { value: '012345' } });
-    await click('Xóa vĩnh viễn');
+    fireEvent.change(within(dialog).getByLabelText('Mã 6 số từ ứng dụng xác thực'), { target: { value: '012345' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Xóa tài khoản vĩnh viễn' }));
     expect(await screen.findByText('Đã xóa tài khoản người học.')).toBeTruthy();
     expect(api.deleteUser).toHaveBeenCalledWith(ID, '012345');
     expect(screen.queryByRole('heading', { name: 'Mai' })).toBeNull();

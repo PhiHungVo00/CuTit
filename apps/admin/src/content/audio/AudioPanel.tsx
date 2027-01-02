@@ -266,13 +266,13 @@ export function AudioPanel({ api, roles, text, initialDialect = 'north', onChang
         {working === 'synthesize' ? t('audioSynthesizing') : t('audioSynthesize')}
       </Button>
     </div>}
-    <CaseDialog open={Boolean(deletingEntry)} onClose={() => working === undefined && setDeletingEntry(undefined)} labelledBy={deleteTitleId} className="release-confirm">
+    <CaseDialog open={Boolean(deletingEntry)} closeDisabled={working !== undefined} onClose={() => setDeletingEntry(undefined)} labelledBy={deleteTitleId} className="release-confirm">
       <h2 id={deleteTitleId}>{t('audioDeleteTitle')}</h2>
       <p>{t('audioDeleteHint')}</p>
       {deletingEntry && <p className="small muted"><strong lang="vi">{deletingEntry.text}</strong> · {t(dialectLabels[deletingEntry.dialect])} · {t(statusLabels[deletingEntry.status])}</p>}
       <div className="row gap content-actions">
         <Button type="button" variant="secondary" disabled={working !== undefined} onClick={() => setDeletingEntry(undefined)}>{t('releaseCancel')}</Button>
-        <Button type="button" variant="danger" disabled={working !== undefined} onClick={() => void remove()}>{t('audioDeleteConfirm')}</Button>
+        <Button type="button" variant="danger" busy={working !== undefined} onClick={() => void remove()}>{t('audioDeleteConfirm')}</Button>
       </div>
     </CaseDialog>
   </fieldset>;

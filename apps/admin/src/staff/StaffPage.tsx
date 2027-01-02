@@ -262,7 +262,7 @@ export function StaffPage({ client }: { client: AdminStaffClient }) {
           })}
         </ul>
       )}
-      <CaseDialog open={Boolean(deleteTarget)} labelledBy={deleteTitleId} closeLabel={copy.cancel} onClose={() => !busy && setDeleteTarget(undefined)}>
+      <CaseDialog open={Boolean(deleteTarget)} labelledBy={deleteTitleId} closeLabel={copy.cancel} closeDisabled={busy} onClose={() => setDeleteTarget(undefined)} className="release-confirm">
         {deleteTarget && (
           <form onSubmit={(event) => void submitDelete(event)} autoComplete="off">
             <fieldset disabled={busy} className="staff-fields">
@@ -285,8 +285,8 @@ export function StaffPage({ client }: { client: AdminStaffClient }) {
               </label>
               {deleteFailure && <p role="alert" className="error">{staffError(copy, deleteFailure.error, 'saveError')}</p>}
               <div className="row gap">
-                <Button type="submit">{busy ? copy.saving : copy.deleteConfirm}</Button>
                 <Button type="button" variant="secondary" onClick={() => setDeleteTarget(undefined)}>{copy.cancel}</Button>
+                <Button type="submit" variant="danger" busy={busy}>{copy.deleteConfirm}</Button>
               </div>
             </fieldset>
           </form>

@@ -50,15 +50,23 @@ export function ChatGroupsPage({ client }: { client: AdminClient }) {
       <h2 id="chat-groups-title">{t('navTabChatGroups')}</h2>
       {loading ? <p role="status" className="muted">{t('loading')}</p> : null}
       {error ? <p role="alert" className="error">{errorText(t, error)}</p> : null}
-      {!groups.length && !loading && !error ? <p className="muted">{t('chatGroupsEmpty')}</p> : null}
+      {!groups.length && !loading && !error && !nextCursor ? (
+        <div className="content-empty">
+          <p><strong>{t('chatGroupsEmpty')}</strong></p>
+          <p className="muted">{t('chatGroupsEmptyHint')}</p>
+          <Button variant="secondary" onClick={() => void load()}>{t('refreshList')}</Button>
+        </div>
+      ) : null}
       <ul className="timeline">
         {groups.map((group) => (
-          <li key={group.id}>
-            <strong>{group.title ?? t('chatGroupNoTitle')}</strong>
-            <p className="muted small">{t('chatGroupMembers', { n: group.memberCount })}</p>
+          <li key={group.id} className="row between">
+            <div>
+              <strong>{group.title ?? t('chatGroupNoTitle')}</strong>
+              <p className="muted small">{t('chatGroupMembers', { n: group.memberCount })}</p>
+            </div>
             <div className="row gap">
               <Button variant="secondary" onClick={() => setAction({ kind: 'rename', group })}>{t('chatGroupRename')}</Button>
-              <Button variant="danger" onClick={() => setAction({ kind: 'delete', group })}>{t('chatGroupDelete')}</Button>
+              <Button variant="secondary" onClick={() => setAction({ kind: 'delete', group })}>{t('chatGroupDelete')}</Button>
             </div>
           </li>
         ))}

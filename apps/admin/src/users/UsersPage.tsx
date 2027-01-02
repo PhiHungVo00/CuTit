@@ -92,6 +92,16 @@ export function UsersPage({ client, roles }: { client: AdminClient; roles: reado
     void load(null);
   }, [load]);
 
+  const filtered = Boolean(q || status || kind || chatRestricted);
+  const resetFilters = () => {
+    setInput('');
+    setQ('');
+    setStatus('');
+    setKind('');
+    setChatRestricted('');
+    setTooShort(false);
+  };
+
   const search = (e: FormEvent) => {
     e.preventDefault();
     const next = input.trim();
@@ -112,8 +122,10 @@ export function UsersPage({ client, roles }: { client: AdminClient; roles: reado
     <div className="split">
       <section aria-labelledby="users-h" className="ops-panel list">
         <h2 id="users-h" className="sr-only">{t('usersTitle')}</h2>
-        {can.lockUsers(roles) ? (
-          <Button variant="secondary" onClick={() => setCreating(true)}>{t('userCreate')}</Button>
+        {can.lockUsers(roles) && (loading || failed || items.length > 0 || filtered) ? (
+          <header className="ops-panel-actions">
+            <Button onClick={() => setCreating(true)}>{t('userCreate')}</Button>
+          </header>
         ) : null}
         {deleted ? <p role="status">{t('userDeleted')}</p> : null}
         <form className="users-search" role="search" onSubmit={search} noValidate>
@@ -174,7 +186,16 @@ export function UsersPage({ client, roles }: { client: AdminClient; roles: reado
             {failed.text} <button type="button" className="linklike" onClick={() => void load(failed.after)}>{t('retry')}</button>
           </div>
         ) : null}
-        {!loading && !failed && items.length === 0 ? <p className="muted">{t('usersEmpty')}</p> : null}
+        {!loading && !failed && items.length === 0 ? (
+          <div className="content-empty">
+            <p><strong>{t(filtered ? 'usersEmpty' : 'usersNoAccounts')}</strong></p>
+            {filtered
+              ? <Button variant="secondary" onClick={resetFilters}>{t('usersResetFilters')}</Button>
+              : can.lockUsers(roles)
+                ? <Button onClick={() => setCreating(true)}>{t('userCreate')}</Button>
+                : <Button variant="secondary" onClick={() => void load(null)}>{t('refreshList')}</Button>}
+          </div>
+        ) : null}
         {loading ? <p role="status" className="muted">{t('loading')}</p> : null}
         {cursor && !loading && !failed ? <Button variant="secondary" onClick={() => void load(cursor)}>{t('loadMore')}</Button> : null}
       </section>
@@ -402,8 +423,9 @@ function UserDetail({ client, id, roles, onUpdated, onDeleting, onDeleted }: {
               <Button variant="secondary" onClick={() => go('confirmDelete')}>{t('userDelete')}</Button>
             </div>
           ) : step === 'confirmDelete' ? (
-            <form className="users-confirm" aria-labelledby="user-delete-h" onSubmit={(event) => void deleteAccount(event)}>
-              <h3 id="user-delete-h">{t('userDelete')}</h3>
+            <CaseDialog open labelledBy="user-delete-h" onClose={() => go('view')} closeDisabled={busy} className="release-confirm">
+            <form className="users-confirm" onSubmit={(event) => void deleteAccount(event)}>
+              <h2 id="user-delete-h">{t('userDeleteTitle')}</h2>
               <p>{t('userDeleteBody', { name })}</p>
               <label>
                 {t('userDeleteTotp')}
@@ -412,10 +434,11 @@ function UserDetail({ client, id, roles, onUpdated, onDeleting, onDeleted }: {
               </label>
               {actionError ? <p role="alert" className="error">{actionError}</p> : null}
               <p className="row gap">
-                <Button type="submit" variant="danger" disabled={busy || code.length !== 6}>{t('userDeleteConfirm')}</Button>
                 <Button type="button" variant="secondary" disabled={busy} onClick={() => go('view')}>{t('userCancelBtn')}</Button>
+                <Button type="submit" variant="danger" busy={busy} disabled={code.length !== 6}>{t('userDeleteConfirm')}</Button>
               </p>
             </form>
+            </CaseDialog>
           ) : step === 'reason' ? (
             <form className="users-confirm" onSubmit={toConfirm} noValidate>
               <label htmlFor="user-reason">{t('userLockReasonLabel')}</label>

@@ -142,14 +142,15 @@ export function DetailPanel({ client, id, roles, onUpdated, onDeleted }: {
         </div>
       ) : null}
       {allowDelete ? (
-        <CaseDialog open={confirmDelete} labelledBy={deleteTitleId} closeLabel={t('feedbackDeleteCancel')} onClose={() => !deleting && setConfirmDelete(false)}>
+        <CaseDialog open={confirmDelete} labelledBy={deleteTitleId} closeLabel={t('feedbackDeleteCancel')} closeDisabled={deleting} onClose={() => setConfirmDelete(false)} className="release-confirm">
           <h3 id={deleteTitleId}>{t('feedbackDeleteTitle')}</h3>
+          <p><strong>{t('feedbackDeleteTarget', { id: detail.id.slice(0, 8) })}</strong></p>
           <p className="muted">{t('feedbackDeleteHint')}</p>
           {liveFiles > 0 ? <p>{t('feedbackDeleteFiles', { n: liveFiles })}</p> : null}
           {deleteError ? <p role="alert" className="error">{deleteError}</p> : null}
           <div className="row gap content-actions">
-            <Button type="button" disabled={deleting} onClick={() => void handleDelete()}>{t('feedbackDeleteConfirm')}</Button>
             <Button type="button" variant="secondary" disabled={deleting} onClick={() => setConfirmDelete(false)}>{t('feedbackDeleteCancel')}</Button>
+            <Button type="button" variant="danger" busy={deleting} onClick={() => void handleDelete()}>{t('feedbackDeleteConfirm')}</Button>
           </div>
         </CaseDialog>
       ) : null}

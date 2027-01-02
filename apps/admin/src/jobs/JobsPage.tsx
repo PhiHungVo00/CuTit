@@ -23,9 +23,9 @@ const retryCopy = {
     queued: 'Đã xếp lượt chạy lại vào hàng chờ.', unsupported: 'Máy chủ chưa hỗ trợ.',
     conflict: 'Việc này đã được chạy lại hoặc không còn ở trạng thái lỗi.',
     mismatch: 'Hãy chọn tệp cùng định dạng với việc bị lỗi.', gone: 'Không tìm thấy việc nền.',
-    cancel: 'Hủy', cancelTitle: 'Hủy việc nền đang chờ?',
+    cancel: 'Hủy việc nền', cancelTitle: 'Hủy việc nền đang chờ?',
     cancelHint: 'Việc này sẽ dừng xử lý và được giữ trong lịch sử với trạng thái Đã hủy. Thao tác không thể hoàn tác.',
-    cancelConfirm: 'Xác nhận hủy', cancelClose: 'Đóng',
+    cancelConfirm: 'Hủy việc nền', cancelClose: 'Đóng',
     cancelledDone: 'Đã hủy việc nền đang chờ.', cancelledStatus: 'Đã hủy',
     notCancellable: 'Việc này không còn ở trạng thái đang chờ nên không thể hủy.'
   },
@@ -34,9 +34,9 @@ const retryCopy = {
     queued: 'The retry has been queued.', unsupported: 'The server does not support this yet.',
     conflict: 'This job has already been retried or is no longer failed.',
     mismatch: 'Select a file in the same format as the failed job.', gone: 'The job was not found.',
-    cancel: 'Cancel', cancelTitle: 'Cancel queued job?',
+    cancel: 'Cancel job', cancelTitle: 'Cancel queued job?',
     cancelHint: 'This job will stop waiting and remain in history as Cancelled. This cannot be undone.',
-    cancelConfirm: 'Confirm cancel', cancelClose: 'Close',
+    cancelConfirm: 'Cancel job', cancelClose: 'Close',
     cancelledDone: 'Queued job cancelled.', cancelledStatus: 'Cancelled',
     notCancellable: 'This job is no longer queued and cannot be cancelled.'
   }
@@ -257,7 +257,7 @@ export function JobsPage({ client }: { client: AdminClient }) {
       ) : null}
       {loading ? <p role="status" className="muted">{t('loading')}</p> : null}
       {cursor && !loading && !failed ? <Button variant="secondary" onClick={() => void load(cursor)}>{t('loadMore')}</Button> : null}
-      <CaseDialog open={cancelTarget !== null} labelledBy={cancelTitleId} closeLabel={copy.cancelClose} onClose={() => !cancelling && setCancelTarget(null)}>
+      <CaseDialog open={cancelTarget !== null} labelledBy={cancelTitleId} closeLabel={copy.cancelClose} closeDisabled={cancelling} onClose={() => setCancelTarget(null)} className="release-confirm">
         {cancelTarget && (
           <>
             <h3 id={cancelTitleId}>{copy.cancelTitle}</h3>
@@ -267,8 +267,8 @@ export function JobsPage({ client }: { client: AdminClient }) {
             </p>
             <p className="muted">{copy.cancelHint}</p>
             <div className="row gap content-actions">
-              <Button type="button" disabled={cancelling} onClick={() => void confirmCancelJob()}>{copy.cancelConfirm}</Button>
               <Button type="button" variant="secondary" disabled={cancelling} onClick={() => setCancelTarget(null)}>{copy.cancelClose}</Button>
+              <Button type="button" variant="danger" busy={cancelling} onClick={() => void confirmCancelJob()}>{copy.cancelConfirm}</Button>
             </div>
           </>
         )}

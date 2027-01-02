@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { StaffPage } from './StaffPage';
 
@@ -58,11 +58,12 @@ it('shows delete only for non-self non-owner staff and requires TOTP inside conf
 
   fireEvent.click(screen.getByRole('button', { name: 'Xóa nv.ho.tro' }));
   expect(client.remove).not.toHaveBeenCalled();
-  expect(screen.getByText('Xóa tài khoản nhân viên?')).toBeTruthy();
+  const dialog = screen.getByRole('dialog', { name: 'Xóa tài khoản nhân viên?' });
+  expect(within(dialog).getByText('Xóa tài khoản nhân viên?')).toBeTruthy();
 
-  const code = screen.getByLabelText(/^Mã TOTP 6 số của bạn/) as HTMLInputElement;
+  const code = within(dialog).getByLabelText(/^Mã TOTP 6 số của bạn/) as HTMLInputElement;
   fireEvent.change(code, { target: { value: '654321' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Xác nhận xóa' }));
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Xóa tài khoản nhân viên' }));
 
   await waitFor(() => expect(client.remove).toHaveBeenCalledWith(staffMember.id, { code: '654321' }));
   expect(await screen.findByText('Đã xóa tài khoản nhân viên.')).toBeTruthy();

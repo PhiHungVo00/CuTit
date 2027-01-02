@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { Button } from '@vietlearning/ui';
 import type { AdminClient } from '@vietlearning/api-client/admin';
 import type { AdminChatReportDetail, ChatReportQueueItem, ChatReportSnapshotItem, StaffRoleValue } from '@vietlearning/contracts/api';
@@ -202,6 +202,7 @@ function ReportDetail({ client, id, canAct, onChanged }: { client: AdminClient; 
 function DeleteReportedMessage({ client, detail }: { client: AdminClient; detail: AdminChatReportDetail }) {
   const { t } = useI18n();
   const [confirming, setConfirming] = useState(false);
+  const titleId = useId();
   const [deleted, setDeleted] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>();
@@ -225,18 +226,17 @@ function DeleteReportedMessage({ client, detail }: { client: AdminClient; detail
   if (!detail.canDeleteMessage) return null;
   return (
     <div className="status-form">
-      {confirming ? (
-        <div role="alertdialog" aria-label={t('chatDeleteMessageTitle')}>
+      <Button variant="secondary" onClick={() => setConfirming(true)}>{t('chatDeleteMessage')}</Button>
+      <CaseDialog open={confirming} labelledBy={titleId} onClose={() => setConfirming(false)} closeDisabled={busy} className="release-confirm">
+          <h2 id={titleId}>{t('chatDeleteMessageTitle')}</h2>
+          <p><strong>{t('chatDeleteMessageTarget', { id: detail.id.slice(0, 8) })}</strong></p>
           <p>{t('chatDeleteMessageBody')}</p>
           {error ? <p className="error" role="alert">{errorText(t, error)}</p> : null}
           <div className="row gap">
             <Button variant="secondary" disabled={busy} onClick={() => setConfirming(false)}>{t('chatModerationCancel')}</Button>
             <Button variant="danger" busy={busy} onClick={() => void remove()}>{t('chatDeleteMessage')}</Button>
           </div>
-        </div>
-      ) : (
-        <Button variant="danger" onClick={() => setConfirming(true)}>{t('chatDeleteMessage')}</Button>
-      )}
+      </CaseDialog>
     </div>
   );
 }
