@@ -233,6 +233,53 @@ async function audioGrowth(page, pid) {
   throw new SmokeError(`RTP nhận chưa tăng ở cả hai phía (web +${webDelta} B, Android +${androidDelta} B).`);
 }
 
+async function androidHangupPoint(browser, png) {
+  const page = await browser.newPage();
+  try {
+    return await page.evaluate(async (src) => {
+      const screenshot = new Image();
+      screenshot.src = src;
+      await screenshot.decode();
+      const { naturalWidth: width, naturalHeight: height } = screenshot;
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      const context = canvas.getContext('2d');
+      context.drawImage(screenshot, 0, 0);
+      const top = Math.floor(height * 0.7);
+      const { data } = context.getImageData(0, top, width, height - top);
+
+      const tolerance = 8;
+      let matches = 0;
+      let left = width;
+      let right = -1;
+      let firstRow = height;
+      let lastRow = -1;
+      for (let y = top; y < height; y += 1) {
+        for (let x = 0; x < width; x += 1) {
+          const offset = ((y - top) * width + x) * 4;
+          if (Math.abs(data[offset] - 0xd8) > tolerance ||
+              Math.abs(data[offset + 1] - 0x45) > tolerance ||
+              Math.abs(data[offset + 2] - 0x3b) > tolerance) continue;
+          matches += 1;
+          left = Math.min(left, x);
+          right = Math.max(right, x);
+          firstRow = Math.min(firstRow, y);
+          lastRow = Math.max(lastRow, y);
+        }
+      }
+      if (matches < width ** 2 * 0.005) return null;
+      const boxWidth = right - left + 1;
+      const boxHeight = lastRow - firstRow + 1;
+      if (Math.max(boxWidth, boxHeight) > 1.25 * Math.min(boxWidth, boxHeight) ||
+          matches < boxWidth * boxHeight * 0.5) return null;
+      return { x: Math.round((left + right) / 2), y: Math.round((firstRow + lastRow) / 2) };
+    }, `data:image/png;base64,${png.toString('base64')}`);
+  } finally {
+    await page.close();
+  }
+}
+
 let browser;
 let preview;
 let buildDir;
@@ -347,25 +394,45 @@ try {
   await invitation.getByRole('button', { name: 'Trả lời' }).click();
   await page.getByRole('button', { name: 'Vào cuộc gọi' }).click();
 
-  phase = 'Đo RTP nhận hai chiều và chụp ảnh cuộc gọi';
+  phase = 'Đo RTP nhận hai chiều';
   let result;
   let mediaFailure;
   try { result = await audioGrowth(page, pid); } catch (error) { mediaFailure = error; }
 
   // Hai màn gọi chỉ chứa tài khoản thử. Không chụp màn đăng nhập hay dump logcat.
+  phase = 'Chụp ảnh cuộc gọi trên Android và web';
   const screenshots = join(temp, 'cutit-rn-screenshots');
   await mkdir(screenshots, { recursive: true });
-  const captures = await Promise.allSettled([
+  const [androidCapture, webCapture] = await Promise.allSettled([
     (async () => {
-      check(androidNode('call-hangup', 'Kết thúc cuộc gọi'), 'Android đã rời màn gọi.');
+      const windows = adb('shell', 'dumpsys', 'window').toString();
+      const focus = windows.match(/^\s*mCurrentFocus=([^\r\n]*)/m)?.[1];
+      check(focus?.includes(`${app}/`), 'Android đã rời màn gọi.');
       const png = adb('exec-out', 'screencap', '-p');
       check(png.subarray(0, 8).equals(Buffer.from('89504e470d0a1a0a', 'hex')), 'Ảnh Android không hợp lệ.');
       await writeFile(join(screenshots, 'call-smoke-android.png'), png);
+      return png;
     })(),
     page.screenshot({ path: join(screenshots, 'call-smoke-web.png'), timeout: 8_000 }),
   ]);
-  if (mediaFailure) throw mediaFailure;
-  check(captures.every(({ status }) => status === 'fulfilled'), 'Không chụp đủ ảnh cuộc gọi Android và web.');
+  if (mediaFailure) {
+    phase = 'Đo RTP nhận hai chiều';
+    throw mediaFailure;
+  }
+  if (androidCapture.status === 'rejected' && androidCapture.reason instanceof SmokeError) throw androidCapture.reason;
+  check(androidCapture.status === 'fulfilled' && webCapture.status === 'fulfilled', 'Không chụp đủ ảnh cuộc gọi Android và web.');
+
+  // Đồng hồ cập nhật mỗi giây nên UIAutomator không đợi được màn hình ổn định khi đang gọi.
+  phase = 'Tìm nút kết thúc cuộc gọi trong ảnh Android';
+  const hangup = await androidHangupPoint(browser, androidCapture.value);
+  check(hangup, 'Android đã rời màn gọi.');
+
+  phase = 'Kết thúc cuộc gọi trên Android';
+  adb('shell', 'input', 'tap', String(hangup.x), String(hangup.y));
+  await waitFor(() => {
+    const nodes = androidNodes();
+    return androidNode('call-status', '', nodes) && !androidNode('call-hangup', '', nodes);
+  }, 'Android chưa kết thúc cuộc gọi sau khi bấm nút đỏ.');
   console.log(`PASS — RTP audio nhận tăng Android +${result.androidDelta} B và web +${result.webDelta} B.`);
 } catch (error) {
   // In lỗi do script tạo, không in stderr, HTML, SDP, khóa, token hay payload Gateway.
