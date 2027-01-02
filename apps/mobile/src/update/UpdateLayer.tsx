@@ -2,6 +2,7 @@ import { useSyncExternalStore, type ReactNode } from 'react';
 import { SafeAreaInsetsContext, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ForcedUpdate } from './ForcedUpdate';
 import { engine } from './start';
+import { UpdateModalOpen } from './updateModal';
 import { ForcedOfflineBanner, UpdatePrompt } from './UpdatePrompt';
 
 function deferAnd(close: () => void) {
@@ -57,7 +58,7 @@ export function UpdateLayer({ children }: { children?: ReactNode }) {
   return (
     <SafeAreaInsetsContext.Provider value={showOfflineBanner ? { ...insets, top: 0 } : insets}>
       {showOfflineBanner ? <ForcedOfflineBanner topInset={insets.top} /> : null}
-      {children}
+      <UpdateModalOpen.Provider value={modal !== null}>{children}</UpdateModalOpen.Provider>
       {modal}
     </SafeAreaInsetsContext.Provider>
   );

@@ -28,7 +28,13 @@ jest.mock('../src/i18n', () => ({
 }));
 jest.mock('../src/more/deviceSettings', () => ({ useReduceMotion: () => true }));
 jest.mock('../src/ui/CuIcon', () => ({ CuIcon: 'CuIcon' }));
-jest.mock('../src/update/UpdateDialog', () => ({ UpdateDialog: 'UpdateDialog', UpdateAction: 'UpdateAction' }));
+jest.mock('../src/update/UpdateDialog', () => {
+  const { createElement } = require('react');
+  return {
+    UpdateDialog: ({ description, actions, ...props }: any) => createElement('UpdateDialog', props, description, actions),
+    UpdateAction: ({ label, run }: any) => createElement('UpdateAction', { accessibilityLabel: label, onPress: run }),
+  };
+});
 jest.mock('../src/auth/session', () => ({
   onAccountLocked: (listener: () => void) => { mockLocked.add(listener); return () => mockLocked.delete(listener); },
   session: {
@@ -48,7 +54,7 @@ const button = (label: string) => tree!.root.findAll(node => node.props.accessib
 
 function Shell({ path = '/' }: { path?: string }) {
   const { notice, clear } = useAccountNotice();
-  return <AccountNotice notice={notice} clear={clear} path={path} open={open} topInset={24} />;
+  return <AccountNotice notice={notice} clear={clear} path={path} open={open} />;
 }
 
 beforeEach(() => { mockStore.clear(); mockBlocked = null; open.mockClear(); mockSystemAlert.mockClear(); });

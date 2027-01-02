@@ -11,6 +11,8 @@ const TEXT = {
     rate: 'Bạn gửi hơi nhanh. Chờ vài giây rồi thử lại nhé.',
     network: 'Không kết nối được máy chủ',
     unauthorized: 'Phiên đăng nhập chưa sẵn sàng. Thử lại nhé.',
+    signInRequired:
+      'Bạn cần đăng nhập lại để trò chuyện tiếp (mở Hồ sơ, chọn Đăng nhập).',
     updateRequired: 'Cần cập nhật ứng dụng để tiếp tục trò chuyện.',
     rejected: 'Cu Tít không xử lý được tin này. Hãy thử nội dung khác.',
     generic: 'Có lỗi xảy ra. Vui lòng thử lại.',
@@ -23,6 +25,8 @@ const TEXT = {
     rate: 'You’re sending a bit fast. Wait a few seconds and try again.',
     network: 'Can’t reach the server',
     unauthorized: 'Your session isn’t ready yet. Please try again.',
+    signInRequired:
+      'Please sign in again to keep chatting (open Profile, choose Sign in).',
     updateRequired: 'Please update the app to keep chatting.',
     rejected: 'Cu Tít couldn’t handle that message. Try something else.',
     generic: 'Something went wrong. Please try again.',
@@ -50,7 +54,11 @@ export function chatFailure(error: unknown): { text: string; retry: boolean } {
     if (kind === 'quota') return { text: s.rate, retry: true };
     if (kind === 'offline' || kind === 'timeout')
       return { text: s.network, retry: true };
-    if (kind === 'unauthorized') return { text: s.unauthorized, retry: true };
+    if (kind === 'unauthorized') {
+      if (code === 'account_merged' || code === 'signed_out')
+        return { text: s.signInRequired, retry: false };
+      return { text: s.unauthorized, retry: true };
+    }
     if (kind === 'update-required')
       return { text: s.updateRequired, retry: false };
     if (
