@@ -1,6 +1,8 @@
-# Tự động xét và dựng ứng viên RN Android đã ký theo trạng thái phiên bản trên main.
-# - TUYỆT ĐỐI không gọi phat-hanh-rn.yml, không đặt da_thu_cai_de_may_that, không tạo Release/tag/PR.
+# Tự động xét, dựng ứng viên RN Android đã ký và gọi phat-hanh-rn.yml ở đường tự động khi vars.PHAT_HANH_BAT == 'true'.
+# - KHÔNG đặt da_thu_cai_de_may_that; đường tự động ghi rõ "Chưa thử trên máy thật" ở Release/summary/PR biên nhận.
 # - Chỉ job dung-ung-vien được cấp actions: write để dispatch 3 cổng kiểm thử + mobile-rn-release.yml.
+# - Job tu-dang gọi workflow_call phat-hanh-rn.yml (cần actions: read, contents: write, và secrets: inherit để job
+#   trong environment phat-hanh truy cập secret tùy chọn RN_BIEN_NHAN_APP_KEY).
 name: Chuẩn bị phát hành RN Android
 
 on:
@@ -41,6 +43,7 @@ jobs:
       version: ${{ steps.xet.outputs.version }}
       build: ${{ steps.xet.outputs.build }}
       source_sha: ${{ steps.xet.outputs.source_sha }}
+      candidate_run_id: ${{ steps.xet.outputs.candidate_run_id }}
     steps:
       - name: Tải mã nguồn
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -84,6 +87,10 @@ jobs:
       actions: write
     runs-on: ubuntu-24.04
     timeout-minutes: 240
+    outputs:
+      ket_qua: ${{ steps.dung.outputs.ket_qua }}
+      candidate_run_id: ${{ steps.dung.outputs.candidate_run_id }}
+      verified: ${{ steps.verify.outputs.verified }}
     steps:
       - name: Tải mã nguồn đúng commit cần dựng
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -117,6 +124,7 @@ jobs:
             --poll-sec 30
 
       - name: Kiểm chỉ đọc lượt dựng ứng viên bằng rn-release-gate
+        id: verify
         if: steps.dung.outputs.ket_qua == 'done'
         env:
           CANDIDATE_RUN_ID: ${{ steps.dung.outputs.candidate_run_id }}
@@ -137,3 +145,33 @@ jobs:
             --repo "$REPO" \
             --out "$RUNNER_TEMP/dung-result.json" \
             --github-summary "$GITHUB_STEP_SUMMARY"
+          echo "verified=true" >> "$GITHUB_OUTPUT"
+
+  tu-dang:
+    name: Tự phát hành RN Android (chưa thử máy thật)
+    needs: [xet, dung-ung-vien]
+    if: >-
+      !cancelled() &&
+      github.repository == 'PhiHungVo00/CuTit' &&
+      github.ref == 'refs/heads/main' &&
+      vars.PHAT_HANH_BAT == 'true' &&
+      needs.xet.result == 'success' &&
+      (
+        (needs.xet.outputs.ket_qua == 'dung' &&
+         needs.dung-ung-vien.result == 'success' &&
+         needs.dung-ung-vien.outputs.ket_qua == 'done' &&
+         needs.dung-ung-vien.outputs.verified == 'true' &&
+         needs.dung-ung-vien.outputs.candidate_run_id != '') ||
+        (needs.xet.outputs.ket_qua == 'skip' &&
+         needs.dung-ung-vien.result == 'skipped' &&
+         needs.xet.outputs.candidate_run_id != '')
+      )
+    permissions:
+      actions: read
+      contents: write
+    uses: ./.github/workflows/phat-hanh-rn.yml
+    with:
+      candidate_run_id: ${{ needs.dung-ung-vien.outputs.candidate_run_id || needs.xet.outputs.candidate_run_id }}
+      tu_dong: true
+    # Cần secrets: inherit để job phat-hanh (trong environment phat-hanh) đọc secret tùy chọn RN_BIEN_NHAN_APP_KEY.
+    secrets: inherit

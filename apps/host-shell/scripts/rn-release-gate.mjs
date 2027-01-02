@@ -1,5 +1,6 @@
 /**
- * Cổng kiểm và chuẩn bị biên nhận phát hành React Native Android cho workflow `phat-hanh-rn.yml`.
+ * Cổng kiểm và chuẩn bị biên nhận phát hành React Native Android cho workflow `phat-hanh-rn.yml`
+ * (dùng chung cho đường bấm tay `workflow_dispatch` và đường tự động `workflow_call` với `tu_dong=true`).
  * Không đọc keystore, không ký APK, không in bí mật. Chỉ kiểm tra artifact ứng viên đã ký và dữ liệu công khai.
  * Dùng lại `versionToBuild` (version.mjs), `validateReleasePair` và `verifyImmutableRelease` (release-plan.mjs).
  */
@@ -317,26 +318,36 @@ export function evaluateExistingRelease(rnReceipt, releases) {
   return { state: 'immutable_match', release };
 }
 
+/** Tạo nội dung mô tả PR biên nhận (dùng chung cho link `quick_pull=1` và bước mở PR bằng GitHub App). */
+export function buildReceiptPrBody({ version, sha256, bytes, sourceCommit, tuDong = false }) {
+  const lines = [
+    `Cập nhật biên nhận \`apps/landing/rn-release.json\` cho bản React Native Android **${version}**.`,
+    '',
+    `- Release bất biến: \`rn-v${version}\``,
+    `- Source commit: \`${sourceCommit}\``,
+    `- APK SHA-256: \`${sha256}\``,
+    `- Kích thước: ${bytes} byte`,
+    '- Giữ nguyên `apps/landing/legacy-apk-release.json`.'
+  ];
+  if (tuDong) {
+    lines.push(
+      '- **Chưa thử trên máy thật** (phát hành tự động sau khi đủ cổng CI, giả lập, fixture và kiểm chữ ký).',
+      '',
+      'Chờ CI `verify` xanh rồi gộp (tự gộp qua GitHub App nếu đã cấu hình; `main` vẫn bắt buộc `verify` xanh).'
+    );
+  } else {
+    lines.push('', 'Chờ CI `verify` xanh rồi chủ dự án duyệt gộp. Không tự gộp.');
+  }
+  return lines.join('\n');
+}
+
 /** Tạo link mở PR 1 cú nhấp (`quick_pull=1`) kèm tiêu đề và mô tả. */
-export function buildComparePrUrl({ repo = REPO, branch, version, sha256, bytes, sourceCommit }) {
+export function buildComparePrUrl({ repo = REPO, branch, version, sha256, bytes, sourceCommit, tuDong = false }) {
   const encodedBranch = branch.split('/').map(encodeURIComponent).join('/');
   const url = new URL(`https://github.com/${repo}/compare/main...${encodedBranch}`);
   url.searchParams.set('quick_pull', '1');
   url.searchParams.set('title', `Phát hành RN Android ${version}`);
-  url.searchParams.set(
-    'body',
-    [
-      `Cập nhật biên nhận \`apps/landing/rn-release.json\` cho bản React Native Android **${version}**.`,
-      '',
-      `- Release bất biến: \`rn-v${version}\``,
-      `- Source commit: \`${sourceCommit}\``,
-      `- APK SHA-256: \`${sha256}\``,
-      `- Kích thước: ${bytes} byte`,
-      '- Giữ nguyên `apps/landing/legacy-apk-release.json`.',
-      '',
-      'Chờ CI `verify` xanh rồi chủ dự án duyệt gộp. Không tự gộp.'
-    ].join('\n')
-  );
+  url.searchParams.set('body', buildReceiptPrBody({ version, sha256, bytes, sourceCommit, tuDong }));
   return url.toString();
 }
 
@@ -374,6 +385,7 @@ if (import.meta.main) {
       'expected-sha': { type: 'string' },
       'expected-bytes': { type: 'string' },
       branch: { type: 'string' },
+      'tu-dong': { type: 'boolean', default: false },
       rn: { type: 'string' },
       legacy: { type: 'string' }
     }
@@ -437,7 +449,18 @@ if (import.meta.main) {
       version: r.version,
       sha256: r.sha256,
       bytes: r.bytes,
-      sourceCommit: r.sourceCommit
+      sourceCommit: r.sourceCommit,
+      tuDong: a['tu-dong']
+    }));
+  } else if (cmd === 'pr-body') {
+    if (!a.receipt) throw new Error('Cần --receipt.');
+    const r = JSON.parse(readFileSync(a.receipt, 'utf8'));
+    console.log(buildReceiptPrBody({
+      version: r.version,
+      sha256: r.sha256,
+      bytes: r.bytes,
+      sourceCommit: r.sourceCommit,
+      tuDong: a['tu-dong']
     }));
   } else if (cmd === 'verify-pair') {
     if (!a.rn || !a.legacy) throw new Error('Cần --rn và --legacy.');
@@ -446,6 +469,6 @@ if (import.meta.main) {
     validateReleasePair(rn, legacy);
     console.log(`Cặp biên nhận hợp lệ: RN ${rn.version} + legacy ${legacy.version}.`);
   } else {
-    throw new Error('Lệnh không hợp lệ. Dùng: verify-run | verify-apk | check-existing-release | verify-local-artifact | compare-url | verify-pair');
+    throw new Error('Lệnh không hợp lệ. Dùng: verify-run | verify-apk | check-existing-release | verify-local-artifact | compare-url | pr-body | verify-pair');
   }
 }

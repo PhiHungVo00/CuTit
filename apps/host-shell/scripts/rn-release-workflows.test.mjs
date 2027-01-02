@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
-const readWorkflow = (name) => readFileSync(new URL(`../../../.github/workflows/${name}`, import.meta.url), 'utf8');
+const readWorkflow = (name) => readFileSync(new URL(`../../../.github/workflows/${name}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 
 /** Tách mọi khối `run:` (một dòng và khối `|`) để kiểm không nội suy `${{ ... }}` trực tiếp. */
 function extractRunBlocks(yaml) {
@@ -42,27 +42,55 @@ function assertAllActionsPinnedBySha(yaml, name) {
   }
 }
 
-test('phat-hanh-rn.yml: cấu trúc an toàn, ghim SHA, không nội suy vào run:, Release bất biến, không tự mở/gộp PR', () => {
+test('phat-hanh-rn.yml: cấu trúc an toàn, hỗ trợ đường tay và workflow_call tự động, ghim SHA, Release bất biến', () => {
   const yml = readWorkflow('phat-hanh-rn.yml');
   assertAllActionsPinnedBySha(yml, 'phat-hanh-rn.yml');
+  // Job phat-hanh không được dựa vào success() ngầm (bị skip khi workflow gọi có job skip).
+  assert.match(yml, /needs: kiem\n(\s*#.*\n)?\s*if: >-\n\s*!cancelled\(\) &&/);
 
   const runBlocks = extractRunBlocks(yml);
-  assert.ok(runBlocks.length >= 6);
+  assert.ok(runBlocks.length >= 7);
   for (const block of runBlocks) {
     assert.ok(!block.includes('${{'), `Không được nội suy \${{}} trong run:\n${block}`);
   }
 
-  // Chỉ chạy thủ công workflow_dispatch trên main
+  // Hỗ trợ workflow_dispatch (tay) và workflow_call (tự động), cấm trigger khác.
   assert.match(yml, /^\s*workflow_dispatch:\s*$/m);
+  assert.match(yml, /^\s*workflow_call:\s*$/m);
   for (const forbidden of [/^\s*push:/m, /^\s*pull_request:/m, /^\s*workflow_run:/m, /^\s*schedule:/m]) {
     assert.doesNotMatch(yml, forbidden);
   }
-  assert.match(yml, /candidate_run_id:/);
-  assert.match(yml, /da_thu_cai_de_may_that:/);
-  assert.match(yml, /type:\s*boolean/);
-  assert.match(yml, /default:\s*false/);
+  // Không dựa vào github.event_name vì trong workflow_call nó là event của caller.
+  assert.doesNotMatch(yml, /github\.event_name/);
+
+  const dispatchIdx = yml.indexOf('\n  workflow_dispatch:\n');
+  const callIdx = yml.indexOf('\n  workflow_call:\n');
+  const onEndIdx = yml.indexOf('\npermissions:');
+  assert.ok(dispatchIdx > 0 && callIdx > dispatchIdx && onEndIdx > callIdx);
+  const dispatchBlock = yml.slice(dispatchIdx, callIdx);
+  const callBlock = yml.slice(callIdx, onEndIdx);
+
+  // Đường tay giữ nguyên form cũ: không có tu_dong, bắt buộc da_thu_cai_de_may_that mặc định false.
+  assert.match(dispatchBlock, /candidate_run_id:/);
+  assert.match(dispatchBlock, /da_thu_cai_de_may_that:/);
+  assert.match(dispatchBlock, /type:\s*boolean/);
+  assert.match(dispatchBlock, /default:\s*false/);
+  assert.doesNotMatch(dispatchBlock, /tu_dong:/);
+
+  // Đường tự động: candidate_run_id bắt buộc (string), tu_dong (boolean default false), không có da_thu_cai_de_may_that.
+  assert.match(callBlock, /candidate_run_id:/);
+  assert.match(callBlock, /required:\s*true/);
+  assert.match(callBlock, /type:\s*string/);
+  assert.match(callBlock, /tu_dong:/);
+  assert.match(callBlock, /type:\s*boolean/);
+  assert.doesNotMatch(callBlock, /da_thu_cai_de_may_that:/);
+
+  // Giữ concurrency riêng không trùng chuan-bi-phat-hanh-rn để tránh deadlock khi gọi lồng.
+  assert.match(yml, /group:\s*phat-hanh-rn\s*$/m);
+  assert.match(yml, /cancel-in-progress:\s*false/);
+
   assert.match(yml, /github\.ref == 'refs\/heads\/main'/);
-  assert.match(yml, /inputs\.da_thu_cai_de_may_that == true/);
+  assert.match(yml, /\(inputs\.tu_dong == true \|\| inputs\.da_thu_cai_de_may_that == true\)/);
 
   // Phân quyền tối thiểu
   assert.match(yml, /^permissions:\s*\{\s*\}\s*$/m);
@@ -75,6 +103,8 @@ test('phat-hanh-rn.yml: cấu trúc an toàn, ghim SHA, không nội suy vào ru
   assert.match(kiemBlock, /actions:\s*read/);
   assert.match(kiemBlock, /contents:\s*read/);
   assert.doesNotMatch(kiemBlock, /:\s*write\b/);
+  // Phép kiểm shell vẫn chặn đường tay thiếu xác nhận da_thu_cai_de_may_that.
+  assert.match(kiemBlock, /\[ "\$TU_DONG" != "true" \] && \[ "\$DA_THU" != "true" \]/);
   assert.match(kiemBlock, /apksigner/);
   assert.match(kiemBlock, /aapt2/);
   assert.match(kiemBlock, /git merge-base --is-ancestor/);
@@ -87,13 +117,30 @@ test('phat-hanh-rn.yml: cấu trúc an toàn, ghim SHA, không nội suy vào ru
   assert.match(phatBlock, /gh release edit "\$TAG" --draft=false/);
   assert.match(phatBlock, /phat-hanh\/rn-v\$VERSION/);
   assert.match(phatBlock, /compare-url/);
+  assert.match(phatBlock, /pr-body/);
   assert.match(phatBlock, /GITHUB_STEP_SUMMARY/);
 
-  // Cấm tự tạo/duyệt/gộp PR, cấm khóa ký, cấm force push, cấm ghi đè legacy receipt
+  // Đường tự động ghi rõ "Chưa thử trên máy thật", đường tay giữ câu chữ cũ.
+  assert.match(phatBlock, /Chưa thử trên máy thật/);
+  assert.match(phatBlock, /ứng viên đã kiểm và xác nhận cài đè trên máy thật/);
+  assert.match(phatBlock, /Bản mới đã ở GitHub Release nhưng trang tải và thông báo cập nhật CHƯA đổi cho tới khi PR biên nhận được gộp/);
+  assert.match(phatBlock, /::warning::/);
+
+  // Bước mở PR biên nhận tùy chọn bằng GitHub App (chỉ đường tự động, ghim SHA v3.5.0, client-id, quyền tối thiểu).
+  assert.match(phatBlock, /uses:\s*actions\/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3\.5\.0/);
+  assert.match(phatBlock, /vars\.RN_BIEN_NHAN_CLIENT_ID != ''/);
+  assert.match(phatBlock, /client-id:\s*\$\{\{\s*vars\.RN_BIEN_NHAN_CLIENT_ID\s*\}\}/);
+  assert.match(phatBlock, /private-key:\s*\$\{\{\s*secrets\.RN_BIEN_NHAN_APP_KEY\s*\}\}/);
+  assert.match(phatBlock, /permission-contents:\s*write/);
+  assert.match(phatBlock, /permission-pull-requests:\s*write/);
+  assert.match(phatBlock, /GH_TOKEN:\s*\$\{\{\s*steps\.app-token\.outputs\.token\s*\}\}/);
+  assert.match(phatBlock, /gh pr merge "\$PR_NUMBER" --repo "\$REPO" --auto --merge/);
+  assert.match(phatBlock, /inputs\.tu_dong == true &&\s+steps\.branch\.outputs\.needs_pr == 'true' &&\s+vars\.RN_BIEN_NHAN_CLIENT_ID != ''/);
+
+  // Cấm tự gộp qua API auto_merge, cấm PAT, cấm khóa ký, cấm force push, cấm ghi đè legacy receipt
   for (const forbidden of [
-    /gh pr create/,
-    /gh pr merge/,
     /auto_merge/,
+    /GH_PAT|GITHUB_PAT|secrets\.PAT/,
     /ANDROID_KEYSTORE/,
     /git push.*--force/,
     /git push.*-f\b/,

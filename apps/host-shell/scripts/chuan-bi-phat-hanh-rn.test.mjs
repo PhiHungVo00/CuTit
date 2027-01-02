@@ -108,7 +108,16 @@ function makeFakeGh(state) {
       const tagMatch = /^repos\/[^/]+\/[^/]+\/git\/matching-refs\/tags\/(.+)$/.exec(apiPath);
       if (tagMatch) {
         const tag = decodeURIComponent(tagMatch[1]);
-        return (state.tags ?? []).filter((t) => t === tag).map((t) => ({ ref: `refs/tags/${t}` }));
+        return (state.tags ?? [])
+          .filter((t) => (typeof t === 'string' ? t === tag : t.name === tag))
+          .map((t) => (typeof t === 'string' ? { ref: `refs/tags/${t}` } : { ref: `refs/tags/${t.name}`, object: t.object }));
+      }
+
+      const tagObjMatch = /^repos\/[^/]+\/[^/]+\/git\/tags\/([0-9a-f]{40})$/.exec(apiPath);
+      if (tagObjMatch) {
+        const obj = state.tagObjects?.[tagObjMatch[1]];
+        if (!obj) throw new Error(`missing tag object ${tagObjMatch[1]}`);
+        return obj;
       }
 
       throw new Error(`unexpected apiJson: ${apiPath}`);
@@ -207,32 +216,119 @@ test('evaluatePlan: xét theo trạng thái — kiểm đầy đủ điều ki�
     nowMs: NOW_MS
   }).action, 'skip');
 
-  // Đã có Release (hoặc draft/tag) -> bỏ qua
+  // Release draft -> báo đỏ, không tự xóa.
   assert.equal(findExistingReleaseOrTag({ gh: makeFakeGh({ releases: [{ tag_name: 'rn-v1.2.0', draft: true }] }), version: '1.2.0' }).kind, 'draft-release');
-  assert.equal(evaluatePlan({
+  assert.throws(() => evaluatePlan({
+    eventName: 'workflow_dispatch',
+    sourceSha: SHA_1,
+    declaredRaw: { version: '1.2.0' },
+    liveRaw: baseLive,
+    gh: makeFakeGh({ releases: [{ tag_name: 'rn-v1.2.0', draft: true }] }),
+    nowMs: NOW_MS
+  }), /draft.*không tự xóa/i);
+
+  // Chỉ có tag (thiếu Release, không có ứng viên hoặc lệch commit) -> báo đỏ, không tự xóa.
+  assert.throws(() => evaluatePlan({
     eventName: 'workflow_dispatch',
     sourceSha: SHA_1,
     declaredRaw: { version: '1.2.0' },
     liveRaw: baseLive,
     gh: makeFakeGh({ tags: ['rn-v1.2.0'] }),
     nowMs: NOW_MS
-  }).action, 'skip');
+  }), /tag.*không tự xóa/i);
 
-  // Đã có artifact rn-signed-candidate-1.2.0 chưa hết hạn từ mobile-rn-release success -> bỏ qua
+  // Đã có artifact rn-signed-candidate-1.2.0 chưa hết hạn từ mobile-rn-release success -> bỏ qua dựng nhưng xuất candidateRunId để tự đăng lại.
   const okRelRun = makeRun({ id: 500, file: RELEASE_WORKFLOW_FILE, event: 'workflow_dispatch', sha: SHA_1 });
   const ghWithCand = makeFakeGh({
     runs: [okRelRun],
     artifacts: [{ id: 9, name: 'rn-signed-candidate-1.2.0', expired: false, workflow_run: { id: 500 } }]
   });
   assert.equal(findExistingCandidateArtifact({ gh: ghWithCand, version: '1.2.0', nowMs: NOW_MS }).runId, '500');
-  assert.equal(evaluatePlan({
+  const reusePlan = evaluatePlan({
     eventName: 'workflow_run',
     sourceSha: SHA_1,
     declaredRaw: { version: '1.2.0' },
     liveRaw: baseLive,
     gh: ghWithCand,
     nowMs: NOW_MS
-  }).action, 'skip');
+  });
+  assert.equal(reusePlan.action, 'skip');
+  assert.equal(reusePlan.candidateRunId, '500');
+
+  // Chỉ có tag lệch commit với ứng viên -> báo đỏ, không tự xóa.
+  assert.throws(() => evaluatePlan({
+    eventName: 'workflow_run',
+    sourceSha: SHA_1,
+    declaredRaw: { version: '1.2.0' },
+    liveRaw: baseLive,
+    gh: makeFakeGh({
+      tags: [{ name: 'rn-v1.2.0', object: { type: 'commit', sha: SHA_2 } }],
+      runs: [okRelRun],
+      artifacts: [{ id: 9, name: 'rn-signed-candidate-1.2.0', expired: false, workflow_run: { id: 500 } }]
+    }),
+    nowMs: NOW_MS
+  }), /lệch commit.*không tự xóa/i);
+
+  // Chỉ có tag khớp commit với ứng viên (lightweight hoặc annotated) -> skip kèm candidateRunId để hoàn tất Release.
+  const tagMatchPlan = evaluatePlan({
+    eventName: 'workflow_run',
+    sourceSha: SHA_1,
+    declaredRaw: { version: '1.2.0' },
+    liveRaw: baseLive,
+    gh: makeFakeGh({
+      tags: [{ name: 'rn-v1.2.0', object: { type: 'tag', sha: SHA_2 } }],
+      tagObjects: { [SHA_2]: { object: { type: 'commit', sha: SHA_1 } } },
+      runs: [okRelRun],
+      artifacts: [{ id: 9, name: 'rn-signed-candidate-1.2.0', expired: false, workflow_run: { id: 500 } }]
+    }),
+    nowMs: NOW_MS
+  });
+  assert.equal(tagMatchPlan.action, 'skip');
+  assert.equal(tagMatchPlan.candidateRunId, '500');
+
+  // Đã có Release (không draft) mà rn-release.json trên main chưa cập nhật và còn ứng viên -> xuất candidateRunId để phat-hanh-rn hoàn tất biên nhận.
+  const relWithoutReceiptPlan = evaluatePlan({
+    eventName: 'workflow_run',
+    sourceSha: SHA_1,
+    declaredRaw: { version: '1.2.0' },
+    liveRaw: baseLive,
+    gh: makeFakeGh({
+      releases: [{ tag_name: 'rn-v1.2.0', draft: false }],
+      runs: [okRelRun],
+      artifacts: [{ id: 9, name: 'rn-signed-candidate-1.2.0', expired: false, workflow_run: { id: 500 } }]
+    }),
+    nowMs: NOW_MS
+  });
+  assert.equal(relWithoutReceiptPlan.action, 'skip');
+  assert.equal(relWithoutReceiptPlan.candidateRunId, '500');
+
+  // Đã có Release (không draft) nhưng KHÔNG còn ứng viên -> skip không xuất candidateRunId.
+  const relNoCandPlan = evaluatePlan({
+    eventName: 'workflow_run',
+    sourceSha: SHA_1,
+    declaredRaw: { version: '1.2.0' },
+    liveRaw: baseLive,
+    gh: makeFakeGh({ releases: [{ tag_name: 'rn-v1.2.0', draft: false }] }),
+    nowMs: NOW_MS
+  });
+  assert.equal(relNoCandPlan.action, 'skip');
+  assert.equal(relNoCandPlan.candidateRunId, undefined);
+
+  // Ứng viên khác phiên bản khai báo không được dùng lại.
+  const wrongVerPlan = evaluatePlan({
+    eventName: 'workflow_run',
+    sourceSha: SHA_1,
+    declaredRaw: { version: '1.2.0' },
+    liveRaw: baseLive,
+    gh: makeFakeGh({
+      mainSha: SHA_1,
+      runs: [okRelRun],
+      artifacts: [{ id: 9, name: 'rn-signed-candidate-1.3.0', expired: false, workflow_run: { id: 500 } }]
+    }),
+    nowMs: NOW_MS
+  });
+  assert.equal(wrongVerPlan.action, 'dung');
+  assert.equal(wrongVerPlan.candidateRunId, undefined);
 
   // main đã đi khỏi SHA -> cho_lai (kết thúc xanh kèm cảnh báo, không còn dấu rn-cho-lai)
   const movedPlan = evaluatePlan({
@@ -391,7 +487,7 @@ test('createGhClient: gọi gh không qua shell và phân trang đúng', () => {
   assert.deepEqual(calls[1].args, ['workflow', 'run', 'mobile-rn-migration.yml', '--repo', REPO, '--ref', 'main', '-f', `source_commit=${SHA_1}`]);
 });
 
-test('formatCandidateSummary và workflow tĩnh tuân thủ quyền tối thiểu, SHA 40 ký tự và không gọi phat-hanh-rn', () => {
+test('formatCandidateSummary và workflow tĩnh tuân thủ quyền tối thiểu, SHA 40 ký tự, công tắc PHAT_HANH_BAT và gọi lồng an toàn', () => {
   const md = formatCandidateSummary({
     repo: REPO,
     candidateRunId: '123456',
@@ -403,13 +499,18 @@ test('formatCandidateSummary và workflow tĩnh tuân thủ quyền tối thiể
   assert.match(md, /123456/);
   assert.match(md, /rn-signed-candidate-1\.2\.0/);
   assert.match(md, /Phát hành RN Android/);
+  assert.match(md, /PHAT_HANH_BAT/);
+  assert.match(md, /Chưa thử trên máy thật/);
   assert.match(md, /da_thu_cai_de_may_that/);
+  assert.doesNotMatch(md, /BẮT BUỘC làm trước khi phát hành/);
 
   const wf = readFileSync(new URL('../../../.github/workflows/chuan-bi-phat-hanh-rn.yml', import.meta.url), 'utf8');
-  // Mọi uses: phải ghim SHA 40 ký tự.
+  // Mọi uses: ngoài workflow cục bộ phat-hanh-rn.yml phải ghim SHA 40 ký tự.
   for (const m of wf.matchAll(/^\s*(?:-\s*)?uses:\s*(\S+)/gm)) {
+    if (m[1] === './.github/workflows/phat-hanh-rn.yml') continue;
     assert.match(m[1], /@[0-9a-f]{40}$/, `Action chưa ghim SHA 40 ký tự: ${m[1]}`);
   }
+  assert.match(wf, /uses:\s*\.\/\.github\/workflows\/phat-hanh-rn\.yml/);
   // Không nội suy ${{ }} trong run:.
   const lines = wf.split(/\r?\n/);
   let inRun = false;
@@ -432,11 +533,34 @@ test('formatCandidateSummary và workflow tĩnh tuân thủ quyền tối thiể
       }
     }
   }
-  // Không bao giờ chạy phat-hanh-rn.yml hay đặt cờ da_thu_cai_de_may_that=true.
+  // Không bao giờ gọi workflow run thủ công hay đặt cờ da_thu_cai_de_may_that=true.
   assert.doesNotMatch(wf, /workflow\s+run\s+phat-hanh-rn\.yml/);
   assert.doesNotMatch(wf, /da_thu_cai_de_may_that\s*[:=]\s*true/);
+  assert.doesNotMatch(wf, /da_thu_cai_de_may_that:/);
   assert.match(wf, /cancel-in-progress:\s*false/);
   assert.match(wf, /actions:\s*write/);
+
+  // Job tu-dang chỉ chạy khi bật PHAT_HANH_BAT == 'true', dùng !cancelled(), truyền tu_dong: true, đủ quyền và secrets: inherit.
+  const tuDangIdx = wf.indexOf('\n  tu-dang:\n');
+  assert.ok(tuDangIdx > 0, 'Thiếu job tu-dang trong chuan-bi-phat-hanh-rn.yml');
+  const tuDangBlock = wf.slice(tuDangIdx);
+  assert.match(tuDangBlock, /needs:\s*\[xet,\s*dung-ung-vien\]/);
+  assert.match(tuDangBlock, /!cancelled\(\)/);
+  assert.match(tuDangBlock, /vars\.PHAT_HANH_BAT == 'true'/);
+  assert.match(tuDangBlock, /needs\.xet\.result == 'success'/);
+  assert.match(tuDangBlock, /needs\.xet\.outputs\.ket_qua == 'dung'/);
+  assert.match(tuDangBlock, /needs\.dung-ung-vien\.result == 'success'/);
+  assert.match(tuDangBlock, /needs\.dung-ung-vien\.outputs\.ket_qua == 'done'/);
+  assert.match(tuDangBlock, /needs\.dung-ung-vien\.outputs\.verified == 'true'/);
+  assert.match(tuDangBlock, /needs\.xet\.outputs\.ket_qua == 'skip'/);
+  assert.match(tuDangBlock, /needs\.dung-ung-vien\.result == 'skipped'/);
+  assert.match(tuDangBlock, /needs\.xet\.outputs\.candidate_run_id != ''/);
+  assert.match(tuDangBlock, /actions:\s*read/);
+  assert.match(tuDangBlock, /contents:\s*write/);
+  assert.doesNotMatch(tuDangBlock, /actions:\s*write/);
+  assert.match(tuDangBlock, /tu_dong:\s*true/);
+  assert.match(tuDangBlock, /secrets:\s*inherit/);
+
   // Đã bỏ hẳn xét theo diff và dấu chờ thử lại rn-cho-lai.
   assert.doesNotMatch(wf, /rn-cho-lai/);
   assert.doesNotMatch(wf, /changed-files/);

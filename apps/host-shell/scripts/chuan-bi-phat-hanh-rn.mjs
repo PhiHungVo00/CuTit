@@ -1,6 +1,9 @@
 /**
- * Tự động xét và dựng ứng viên APK React Native Android đã ký cho workflow `chuan-bi-phat-hanh-rn.yml`.
- * - Không gọi `phat-hanh-rn.yml`, không đặt `da_thu_cai_de_may_that`, không tạo Release/tag/PR.
+ * Tự động xét, dựng ứng viên APK React Native Android đã ký và xuất dữ liệu cho bước tự phát hành
+ * trong workflow `chuan-bi-phat-hanh-rn.yml`.
+ * - Không tự đặt `da_thu_cai_de_may_that`, không tự tạo Release/tag/PR trong script này.
+ * - Khi có đủ ứng viên (dựng mới hoặc dùng lại đúng phiên bản) và `vars.PHAT_HANH_BAT == 'true'`,
+ *   workflow sẽ gọi `phat-hanh-rn.yml` ở đường tự động (`tu_dong: true`, ghi rõ chưa thử trên máy thật).
  * - Không đọc khóa ký, không in bí mật; chỉ gọi `gh` API/workflow_dispatch với quyền tối thiểu.
  * - Nếu `main` đã đi sang commit khác trước khi dựng xong: kết thúc xanh kèm cảnh báo; lượt CI xanh kế tiếp trên SHA mới sẽ tự thử lại.
  * - Cổng kiểm đỏ thật trên đúng SHA `main` thì ném lỗi để workflow đỏ, không thử lại trên cùng SHA (lượt CI xanh kế tiếp trên SHA mới sẽ thử lại cho tới khi có ứng viên).
@@ -227,15 +230,29 @@ export function findExistingReleaseOrTag({ gh, repo = REPO, version }) {
   const tag = releaseTagName(version);
   const releases = gh.apiPaginatedArray(`repos/${repo}/releases?per_page=100`);
   if (!Array.isArray(releases)) throw new Error('Không đọc được danh sách GitHub Release.');
-  const release = releases.find((r) => r?.tag_name === tag);
+  const matches = releases.filter((r) => r?.tag_name === tag);
+  if (matches.length > 1) {
+    throw new Error(`Có nhiều hơn một GitHub Release mang tag ${tag}.`);
+  }
+  const release = matches[0];
   if (release) {
     return { kind: release.draft ? 'draft-release' : 'release', tag };
   }
 
   const refs = gh.apiJson(`repos/${repo}/git/matching-refs/tags/${encodeURIComponent(tag)}`);
   if (!Array.isArray(refs)) throw new Error('Không đọc được danh sách git tag.');
-  if (refs.some((ref) => ref?.ref === `refs/tags/${tag}`)) {
-    return { kind: 'tag', tag };
+  const tagRef = refs.find((ref) => ref?.ref === `refs/tags/${tag}`);
+  if (tagRef) {
+    let targetSha = null;
+    if (tagRef.object?.type === 'commit' && HEX40.test(tagRef.object.sha ?? '')) {
+      targetSha = tagRef.object.sha;
+    } else if (tagRef.object?.type === 'tag' && HEX40.test(tagRef.object.sha ?? '')) {
+      const tagObj = gh.apiJson(`repos/${repo}/git/tags/${tagRef.object.sha}`);
+      if (tagObj?.object?.type === 'commit' && HEX40.test(tagObj.object.sha ?? '')) {
+        targetSha = tagObj.object.sha;
+      }
+    }
+    return { kind: 'tag', tag, targetSha };
   }
   return null;
 }
@@ -251,7 +268,9 @@ export function findExistingCandidateArtifact({ gh, repo = REPO, version, nowMs 
     `repos/${repo}/actions/artifacts?name=${encodeURIComponent(name)}&per_page=100`,
     'artifacts'
   );
-  const active = items.filter((a) => isArtifactActive(a, name, nowMs));
+  const active = items
+    .filter((a) => isArtifactActive(a, name, nowMs))
+    .sort((a, b) => b.id - a.id);
   const checkedRuns = new Set();
   for (const artifact of active) {
     const runId = artifact.workflow_run?.id;
@@ -310,12 +329,46 @@ export function evaluatePlan({
 
   const existingRelease = findExistingReleaseOrTag({ gh, repo, version: declared.version });
   if (existingRelease) {
+    if (existingRelease.kind === 'draft-release') {
+      throw new Error(`Release ${existingRelease.tag} đang ở trạng thái draft; dừng để xử lý thủ công, không tự xóa.`);
+    }
+
+    const existingCandidate = findExistingCandidateArtifact({ gh, repo, version: declared.version, nowMs });
+
+    if (existingRelease.kind === 'tag') {
+      if (!existingCandidate) {
+        throw new Error(`Đã tồn tại tag ${existingRelease.tag} nhưng chưa có Release và không còn artifact ứng viên còn hạn; dừng để kiểm tra, không tự xóa.`);
+      }
+      if (!existingRelease.targetSha || existingRelease.targetSha !== existingCandidate.headSha) {
+        throw new Error(`Tag ${existingRelease.tag} lệch commit (${existingRelease.targetSha ?? 'không xác định'} != ${existingCandidate.headSha}); dừng để kiểm tra, không tự xóa.`);
+      }
+      return {
+        action: 'skip',
+        version: declared.version,
+        build: declared.build,
+        sourceSha,
+        candidateRunId: existingCandidate.runId,
+        reason: `Tag ${existingRelease.tag} khớp ứng viên ${existingCandidate.artifactName} (run ${existingCandidate.runId}); bỏ qua dựng và chuyển sang bước hoàn tất phát hành.`
+      };
+    }
+
+    if (existingCandidate) {
+      return {
+        action: 'skip',
+        version: declared.version,
+        build: declared.build,
+        sourceSha,
+        candidateRunId: existingCandidate.runId,
+        reason: `Đã có Release ${existingRelease.tag} (không draft) nhưng biên nhận trên main chưa cập nhật; dùng lại ứng viên (run ${existingCandidate.runId}) để kiểm immutable_match và hoàn tất biên nhận.`
+      };
+    }
+
     return {
       action: 'skip',
       version: declared.version,
       build: declared.build,
       sourceSha,
-      reason: `Đã tồn tại ${existingRelease.kind} ${existingRelease.tag}.`
+      reason: `Đã tồn tại ${existingRelease.kind} ${existingRelease.tag} nhưng không còn artifact ứng viên còn hạn để tự hoàn tất biên nhận.`
     };
   }
 
@@ -689,12 +742,11 @@ export function formatCandidateSummary({ repo = REPO, candidateRunId, version, b
     `- **Artifact đã ký:** \`${artifactName}\``,
     `- **Source commit:** \`${sourceSha}\``,
     '',
-    '#### Việc người thật BẮT BUỘC làm trước khi phát hành',
-    `1. Tải artifact \`${artifactName}\` từ lượt chạy ở trên về máy thử.`,
-    '2. Cài đè lên bản đang dùng trên máy Android thật (`adb install -r`, **không** gỡ app) và kiểm dữ liệu cũ, đăng nhập, các luồng chính còn nguyên.',
-    `3. Sau khi đạt, mở workflow **Phát hành RN Android** (\`phat-hanh-rn.yml\`) trên nhánh \`main\`, nhập \`candidate_run_id\` = \`${safeId}\` và đánh dấu \`da_thu_cai_de_may_that\` = \`true\`.`,
+    '#### Bước phát hành tiếp theo',
+    `- Khi biến repo \`PHAT_HANH_BAT\` = \`true\`, job \`tu-dang\` sẽ tự động gọi **Phát hành RN Android** (\`phat-hanh-rn.yml\`) ở đường tự động (**Chưa thử trên máy thật**, không đặt \`da_thu_cai_de_may_that\`).`,
+    `- Nếu \`PHAT_HANH_BAT\` đang tắt, có thể tải artifact \`${artifactName}\`, thử cài đè trên máy Android thật (\`adb install -r\`, **không** gỡ app), rồi bấm tay **Phát hành RN Android** (\`phat-hanh-rn.yml\`) trên \`main\` với \`candidate_run_id\` = \`${safeId}\` và \`da_thu_cai_de_may_that\` = \`true\`.`,
     '',
-    '_Workflow này không gọi `phat-hanh-rn.yml`, không đặt cờ xác nhận máy thật và không tạo Release/tag/PR._'
+    '_Script dựng ứng viên không đặt cờ xác nhận máy thật; mọi cổng verify-run, chữ ký, ABI, tổ tiên main và Release bất biến vẫn chạy ở `phat-hanh-rn.yml`._'
   ].join('\n') + '\n';
 }
 
@@ -762,7 +814,8 @@ if (import.meta.main) {
       ket_qua: plan.action,
       version: plan.version,
       build: plan.build,
-      source_sha: plan.sourceSha
+      source_sha: plan.sourceSha,
+      candidate_run_id: plan.candidateRunId ?? ''
     });
   } else if (cmd === 'dung') {
     if (!a['source-sha'] || !a.version) {

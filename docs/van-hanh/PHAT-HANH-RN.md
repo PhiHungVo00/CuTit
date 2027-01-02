@@ -1,6 +1,6 @@
 # Ứng viên APK React Native nâng cấp app Android cũ
 
-> Chưa phải quy trình tự đăng. Không chạy ký/chuyển nút tải cho tới khi chủ dự án cho phép đúng bước. Không lưu khóa, mã hay dữ liệu người học trong repo/log/artifact.
+> Đã hỗ trợ tự đăng APK React Native từ `chuan-bi-phat-hanh-rn.yml` sang `phat-hanh-rn.yml` khi bật biến repo `PHAT_HANH_BAT=true` (chủ dự án chốt "từ nay tự đăng luôn", 02/01/2027). Đường tự động ghi rõ **Chưa thử trên máy thật**; đường bấm tay vẫn giữ bắt buộc xác nhận cài đè trên máy thật. Không lưu khóa, mã hay dữ liệu người học trong repo/log/artifact.
 
 ## 1. Giữ dữ liệu và định danh
 
@@ -30,14 +30,16 @@
 
 ## 5. Nút phát hành và tự kiểm trên GitHub Actions
 
-Phần đuôi sau khi đã có ứng viên đã ký (`mobile-rn-release.yml`) và **người thật đã thử cài đè giữ dữ liệu** được gom thành hai workflow:
+Phần đuôi sau khi đã có ứng viên đã ký (`mobile-rn-release.yml`) được gom thành hai workflow:
 
-1. **Nút phát hành — `.github/workflows/phat-hanh-rn.yml` (`Phát hành RN Android`)**
-   - Chỉ bấm tay (`workflow_dispatch`) trên nhánh `main`, với hai đầu vào: `candidate_run_id` (ID lượt chạy `mobile-rn-release.yml` thành công trên `main`, chỉ chữ số) và `da_thu_cai_de_may_that` (bắt buộc chọn `true`).
-   - **Cổng người thật:** việc thử cài đè trên máy Android thật, giữ dữ liệu và kiểm các luồng chính vẫn do người thật thực hiện và xác nhận trước khi bấm nút. Không có tự động hóa nào thay bước này.
+1. **Phát hành RN Android — `.github/workflows/phat-hanh-rn.yml`**
+   - Hỗ trợ **hai đường**, phân biệt bằng đầu vào `tu_dong` (không dựa vào `github.event_name`, vì trong `workflow_call` giá trị đó là sự kiện của workflow gọi):
+     - **Đường bấm tay (`workflow_dispatch` trên `main`):** giữ nguyên hai đầu vào `candidate_run_id` (chỉ chữ số) và `da_thu_cai_de_may_that` (bắt buộc chọn `true` cả ở `if` job `kiem` lẫn phép kiểm shell). Không có trường `tu_dong`. Câu chữ Release, tóm tắt job và nội dung PR giữ nguyên như cũ.
+     - **Đường tự động (`workflow_call` từ `chuan-bi-phat-hanh-rn.yml`):** nhận `candidate_run_id` (string, bắt buộc) và `tu_dong: true` (boolean, mặc định `false`); không nhận/không đặt `da_thu_cai_de_may_that`. Ghi rõ **Chưa thử trên máy thật** trong ghi chú GitHub Release, `GITHUB_STEP_SUMMARY` và nội dung PR biên nhận. Không thêm trường mới vào `apps/landing/rn-release.json`.
    - **Job `kiem`** (chỉ đọc: `actions: read`, `contents: read`): xác minh run thuộc `mobile-rn-release.yml` của repo này (`workflow_dispatch`, `main`, `success`), tải artifact `rn-signed-candidate-<version>`, đối chiếu `rn-candidate.json` với APK bằng `apksigner` và `aapt2` (SHA-256, số byte, `applicationId`, công thức `versionCode`, hai ABI `arm64-v8a` + `x86_64`, vân tay chứng chỉ cố định), kiểm `sourceCommit` là tổ tiên của `main`, kiểm số build cao hơn cả `apk` và `rn` trên `https://becutit.me/apk/app-versions.json` (cho phép chạy lại/tiếp tục nếu cùng phiên bản đã phát hành với đúng SHA-256).
-   - **Job `phat-hanh`** (`environment: phat-hanh`, chỉ quyền `contents: write`): tạo GitHub Release bất biến `rn-v<version>` theo đúng quy trình `draft → tải đúng APK đã kiểm → phát hành` (nếu đã tồn tại, bất biến và khớp SHA-256 thì tiếp tục; khác thì dừng), sinh `apps/landing/rn-release.json` đúng schema (giữ nguyên `apps/landing/legacy-apk-release.json`), đẩy nhánh `phat-hanh/rn-v<version>` chỉ chứa thay đổi đó, rồi ghi link mở PR một cú nhấp (`quick_pull=1`) vào phần tóm tắt job.
-   - Repo không cho `GITHUB_TOKEN` tự tạo hoặc duyệt PR; chủ dự án bấm link mở PR để chạy CI `verify`, xanh thì duyệt gộp (không tự gộp).
+   - **Job `phat-hanh`** (`environment: phat-hanh`, chỉ quyền `contents: write`): tạo GitHub Release bất biến `rn-v<version>` theo đúng quy trình `draft → tải đúng APK đã kiểm → phát hành` (nếu đã tồn tại, bất biến và khớp SHA-256 thì bỏ qua tạo Release để tiếp tục; khác thì dừng), sinh `apps/landing/rn-release.json` đúng schema (giữ nguyên `apps/landing/legacy-apk-release.json`), đẩy nhánh `phat-hanh/rn-v<version>` chỉ chứa thay đổi đó (nếu nhánh đã có đúng biên nhận thì không đẩy đè), rồi ghi link mở PR một cú nhấp (`quick_pull=1`) vào phần tóm tắt job.
+   - **Mở PR biên nhận (tùy chọn cho đường tự động):** repo không cho `GITHUB_TOKEN` tạo PR và sự kiện do `GITHUB_TOKEN` tạo không kích hoạt CI. Khi chưa cấu hình GitHub App, workflow giữ link mở PR thủ công, in `::warning::` và cảnh báo rõ trong tóm tắt: *"Bản mới đã ở GitHub Release nhưng trang tải và thông báo cập nhật CHƯA đổi cho tới khi PR biên nhận được gộp"*. Khi đã cấu hình App (xem mục 7 bên dưới), bước tùy chọn tạo token ngắn hạn qua `actions/create-github-app-token` (ghim SHA v3.5.0), mở PR nếu chưa có từ `phat-hanh/rn-v<version>` vào `main` và bật `gh pr merge --auto --merge` (CI `verify` vẫn bắt buộc trước khi gộp).
+   - `concurrency` riêng `group: phat-hanh-rn`, `cancel-in-progress: false` (khác nhóm `chuan-bi-phat-hanh-rn` để tránh deadlock khi gọi lồng).
 
 2. **Tự kiểm sau phát hành — `.github/workflows/kiem-phat-hanh-rn.yml` (`Kiểm phát hành RN`)**
    - Tự chạy sau khi workflow `Phát hành` hoàn tất thành công trên `main` (hoặc bấm tay `workflow_dispatch`), chỉ đọc (`contents: read`), không dùng secret.
@@ -45,19 +47,47 @@ Phần đuôi sau khi đã có ứng viên đã ký (`mobile-rn-release.yml`) v�
 
 Mã kiểm tra nằm trong `apps/host-shell/scripts/rn-release-gate.mjs` và `apps/host-shell/scripts/kiem-phat-hanh-rn.mjs`, kèm unit test và test tĩnh workflow (`*.test.mjs`) chạy tự động cùng `pnpm --filter @vietlearning/host-shell test`.
 
-## 6. Tự dựng ứng viên đã ký khi nâng số phiên bản RN
+## 6. Tự dựng ứng viên đã ký và tự phát hành khi nâng số phiên bản RN
 
 Chỗ duy nhất để khai báo phiên bản RN muốn dựng ứng viên là **`apps/mobile/rn-version.json`** (dạng `{"version":"x.y.z"}`). Hiện tệp đặt `{"version":"1.1.0"}` đúng bằng `apps/landing/rn-release.json` để chưa kích hoạt lượt dựng nào.
 
 Workflow **`.github/workflows/chuan-bi-phat-hanh-rn.yml` (`Chuẩn bị phát hành RN Android`)**:
 
-- **Kích hoạt (xét theo trạng thái):** tự chạy sau khi `CI` hoàn tất `success` (`push`, `main`, đúng repo), hoặc bấm tay (`workflow_dispatch`, chỉ `main`). Không xét diff `HEAD^1` và không dùng artifact chờ thử lại (tránh mất lượt nâng phiên bản khi `ci.yml` hủy lượt cũ trên `main`). Mỗi lượt chỉ xét trạng thái hiện tại: nếu phiên bản khai báo cao hơn `apps/landing/rn-release.json`, chưa có release/tag và chưa có ứng viên còn hạn thì dựng.
-- **Điều kiện bỏ qua (kết thúc xanh, ghi rõ lý do):** phiên bản khai báo không cao hơn `apps/landing/rn-release.json`; đã có GitHub Release (kể cả draft) hoặc tag `rn-v<version>`; đã có artifact `rn-signed-candidate-<version>` chưa hết hạn từ lượt `mobile-rn-release.yml` thành công trên `main`. Phiên bản sai dạng `x.y.z` thì báo đỏ ngay.
-- **Quyền và luồng dựng:**
-  - Job `xet` chỉ đọc (`contents: read`, `actions: read`).
-  - Job `dung-ung-vien` là job duy nhất có `actions: write`, tự kiểm `ci.yml` (`push`, `verify`) và dispatch không trùng 3 cổng `workflow_dispatch` trên `main` (`mobile-rn-apk.yml`, `mobile-rn-ios.yml`, và `mobile-rn-migration.yml` kèm `source_commit=<SHA>`). Chờ đủ cổng xanh đúng SHA/job/bước bắt buộc rồi mới dispatch `mobile-rn-release.yml` (`source_commit=<SHA>`, `release_version`, `confirm_candidate=true`) và chờ hoàn tất.
-  - Sau khi xong, chạy kiểm chỉ đọc `node apps/host-shell/scripts/rn-release-gate.mjs verify-run`, rồi ghi `candidate_run_id` và hướng dẫn việc người thật phải làm vào `GITHUB_STEP_SUMMARY`.
-- **An toàn khi `main` di chuyển hoặc cổng đỏ:** nếu `main` đã đi khỏi SHA đang dựng trước khi xong, workflow kết thúc xanh kèm `::warning::` để lượt `CI` xanh kế tiếp trên SHA mới tự thử lại. Cổng kiểm đỏ thật trên đúng SHA `main` thì lượt đó đỏ, không thử lại trên cùng SHA, nhưng lượt `CI` xanh kế tiếp trên SHA mới sẽ thử lại cho tới khi có ứng viên. Workflow dùng `concurrency` riêng với `cancel-in-progress: false`.
-- **Ranh giới cổng người thật:** workflow **không** gọi `phat-hanh-rn.yml`, **không** đặt `da_thu_cai_de_may_that`, **không** tạo Release/tag/PR. Sau khi có `candidate_run_id`, người thật tải artifact `rn-signed-candidate-<version>`, thử cài đè trên máy Android thật giữ nguyên dữ liệu, rồi mới bấm tay **Phát hành RN Android** với ID đó.
+- **Kích hoạt (xét theo trạng thái):** tự chạy sau khi `CI` hoàn tất `success` (`push`, `main`, đúng repo), hoặc bấm tay (`workflow_dispatch`, chỉ `main`). Không xét diff `HEAD^1` và không dùng artifact chờ thử lại (tránh mất lượt nâng phiên bản khi `ci.yml` hủy lượt cũ trên `main`).
+- **Xử lý trạng thái và khôi phục lượt đăng dở:**
+  - Phiên bản sai dạng `x.y.z` thì báo đỏ ngay.
+  - Phiên bản khai báo không cao hơn `apps/landing/rn-release.json`: bỏ qua (không dựng, không đăng).
+  - Release `rn-v<version>` đang ở trạng thái **draft**: báo đỏ, không tự xóa.
+  - Chỉ có git tag `rn-v<version>` mà chưa có Release: nếu không còn ứng viên hoặc tag lệch commit với ứng viên thì báo đỏ (không tự xóa); nếu tag trỏ đúng commit của ứng viên còn hạn thì bỏ qua dựng và xuất `candidate_run_id` để hoàn tất phát hành.
+  - Đã có Release `rn-v<version>` (không draft) nhưng `apps/landing/rn-release.json` trên `main` chưa cập nhật: nếu còn artifact ứng viên `rn-signed-candidate-<version>` còn hạn thì bỏ qua dựng và xuất `candidate_run_id` để `phat-hanh-rn.yml` kiểm `immutable_match` và hoàn tất nhánh biên nhận/PR; nếu hết hạn không còn ứng viên thì bỏ qua không đăng.
+  - Chưa có Release/tag nhưng đã có artifact `rn-signed-candidate-<version>` chưa hết hạn từ lượt `mobile-rn-release.yml` thành công trên `main`: bỏ qua dựng và xuất `candidate_run_id` để tự đăng lại (khôi phục khi lượt đăng trước hỏng).
+  - Chưa có Release/tag/ứng viên: dựng ứng viên mới nếu `main` vẫn ở đúng `source_sha` (khác SHA thì `cho_lai` xanh kèm cảnh báo).
+- **Quyền và luồng chạy:**
+  - Job `xet` chỉ đọc (`contents: read`, `actions: read`), xuất `ket_qua`, `version`, `build`, `source_sha`, `candidate_run_id`.
+  - Job `dung-ung-vien` là job duy nhất có `actions: write`, tự kiểm `ci.yml` (`push`, `verify`) và dispatch không trùng 3 cổng `workflow_dispatch` trên `main` (`mobile-rn-apk.yml`, `mobile-rn-ios.yml`, và `mobile-rn-migration.yml` kèm `source_commit=<SHA>`). Chờ đủ cổng xanh đúng SHA/job/bước bắt buộc rồi mới dispatch `mobile-rn-release.yml` (`source_commit=<SHA>`, `release_version`, `confirm_candidate=true`), chờ hoàn tất và kiểm chỉ đọc bằng `rn-release-gate.mjs verify-run` (xuất `verified=true`).
+  - Job `tu-dang` dùng `!cancelled()`, chỉ chạy khi **`vars.PHAT_HANH_BAT == 'true'`** và đủ một trong hai nhánh: (a) `dung-ung-vien` thành công với `ket_qua == 'done'`, `verified == 'true'` và `candidate_run_id` khác rỗng; (b) `xet` trả `skip` kèm `candidate_run_id` khác rỗng (`dung-ung-vien` bị `skipped`). Gọi `uses: ./.github/workflows/phat-hanh-rn.yml` với `tu_dong: true`, quyền `actions: read`, `contents: write`, `secrets: inherit` (để job trong `environment: phat-hanh` đọc secret tùy chọn `RN_BIEN_NHAN_APP_KEY`). Không truyền hay đặt `da_thu_cai_de_may_that`.
+- **An toàn khi `main` di chuyển hoặc cổng đỏ:** nếu `main` đã đi khỏi SHA đang dựng trước khi xong, workflow kết thúc xanh kèm `::warning::` và job `tu-dang` không chạy; lượt `CI` xanh kế tiếp trên SHA mới sẽ tự thử lại. Cổng kiểm đỏ thật trên đúng SHA `main` thì lượt đó đỏ, không thử lại trên cùng SHA. Workflow dùng `concurrency` riêng `group: chuan-bi-phat-hanh-rn`, `cancel-in-progress: false`.
+- **Công tắc tắt:** đặt biến repo `PHAT_HANH_BAT` khác `true` (hoặc xóa biến) để tạm dừng tự đăng mà không cần sửa code; khi đó có thể bấm tay **Phát hành RN Android** như cũ.
 
 Mã xử lý và test giả lập (không mạng): `apps/host-shell/scripts/chuan-bi-phat-hanh-rn.mjs` và `apps/host-shell/scripts/chuan-bi-phat-hanh-rn.test.mjs`.
+
+## 7. Cấu hình tùy chọn GitHub App để tự mở PR biên nhận
+
+Do `GITHUB_TOKEN` không được tạo PR và sự kiện của nó không kích hoạt CI, đường tự động có bước tùy chọn dùng GitHub App để mở PR từ nhánh `phat-hanh/rn-v<version>` vào `main` và bật tự gộp khi CI `verify` xanh (không nới `ci.yml`, `phat-hanh.yml` hay khóa `main`, không dùng PAT):
+
+1. **Tạo GitHub App riêng** (Settings → Developer settings → GitHub Apps → New GitHub App):
+   - Tắt Webhook (không cần server nhận webhook).
+   - Quyền Repository tối thiểu: **Contents: Read and write** và **Pull requests: Read and write** (không cấp Administration, Workflows, Actions hay Secrets).
+   - Tạo một Private key (`.pem`), lưu tạm an toàn rồi xóa bản trên máy sau khi nạp secret.
+   - **Only install on this account → Only select repositories → chọn duy nhất `PhiHungVo00/CuTit`.**
+2. **Đặt biến và secret đúng chỗ:**
+   - **Biến repo (Actions variables):** `RN_BIEN_NHAN_CLIENT_ID` = **Client ID** của GitHub App (dạng `Iv...`; `actions/create-github-app-token` v3.1+ đã đánh dấu `app-id` là deprecated và khuyến nghị `client-id`).
+   - **Secret trong environment `phat-hanh`:** `RN_BIEN_NHAN_APP_KEY` = toàn bộ nội dung private key `.pem`.
+3. **Cách workflow dùng token:**
+   - Chỉ tạo token khi `inputs.tu_dong == true`, có nhánh biên nhận cần mở PR (`needs_pr == 'true'`) và `vars.RN_BIEN_NHAN_CLIENT_ID != ''`.
+   - Hành động `actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0` không truyền `owner`/`repositories` nên mặc định chỉ cấp token cho repo hiện tại, và hạ quyền rõ bằng `permission-contents: write`, `permission-pull-requests: write`.
+   - Token chỉ dùng trong bước gọi `gh pr create` (nếu chưa có PR mở) và `gh pr merge --auto --merge`. PR do App mở sẽ kích hoạt CI `verify`; `main` chỉ gộp khi `verify` xanh.
+4. **Rủi ro và cách giảm thiểu:**
+   - Nếu lộ private key của App, kẻ tấn công có quyền ghi nội dung nhánh và mở/gộp PR trên repo `CuTit` (vẫn chịu ràng buộc branch protection của `main` nếu không được phép bypass). Vì vậy **không** cấp quyền bypass khóa `main`, **không** cấp quyền `workflows`, chỉ cài trên đúng một repo, giữ secret trong environment `phat-hanh`, và xoay/thu hồi key ngay nếu nghi lộ.
+   - `chuan-bi-phat-hanh-rn.yml` dùng `secrets: inherit` ở job gọi `tu-dang` để job `phat-hanh` bên trong `environment: phat-hanh` truy cập được `RN_BIEN_NHAN_APP_KEY`; nếu muốn giảm phạm vi hơn nữa, chỉ nên giữ các secret không nhạy cảm hoặc secret dành riêng cho `phat-hanh` trong environment đó.
+   - Nếu chưa cài App (hoặc xóa biến `RN_BIEN_NHAN_CLIENT_ID`), bước tạo token và mở PR bị bỏ qua an toàn; Release vẫn tạo nhưng trang tải và thông báo cập nhật chưa đổi cho tới khi người thật bấm link mở PR và duyệt gộp.

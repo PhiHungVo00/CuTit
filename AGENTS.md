@@ -134,8 +134,8 @@ Repo công khai nên máy Actions tiêu chuẩn không tính phí; lượt model
 |---|---|
 | Build, test, ranh giới, dung lượng, e2e | CI của PR (`ci.yml`), không chạy cả bộ trên máy |
 | Phát hành web, trang giới thiệu, quản trị, APK | tự chạy sau CI xanh của `main` (`phat-hanh.yml`) |
-| Dựng ứng viên APK React Native đã ký | nâng `version` trong `apps/mobile/rn-version.json` rồi gộp (`chuan-bi-phat-hanh-rn.yml` tự chạy 3 cổng và ký) |
-| Phát hành APK React Native và kiểm sau phát hành | bấm tay `phat-hanh-rn.yml` trên `main` (sau khi người thật thử cài đè); tự kiểm sau `Phát hành` bằng `kiem-phat-hanh-rn.yml` |
+| Dựng ứng viên và tự đăng APK React Native | nâng `version` trong `apps/mobile/rn-version.json` rồi gộp (`chuan-bi-phat-hanh-rn.yml` dựng đủ 3 cổng, ký và tự gọi `phat-hanh-rn.yml` nếu `vars.PHAT_HANH_BAT == 'true'`, ghi rõ chưa thử máy thật) |
+| Phát hành tay APK React Native và kiểm sau phát hành | bấm tay `phat-hanh-rn.yml` trên `main` (vẫn bắt buộc `da_thu_cai_de_may_that=true`, dùng khi tắt tự đăng hoặc muốn xác nhận tay); tự kiểm sau `Phát hành` bằng `kiem-phat-hanh-rn.yml` |
 | Kiểm máy chủ thử sau khi cập nhật hoặc phát kho bài | `kiem-may-chu-thu.yml` |
 | Cập nhật máy chủ thử | tự chạy sau CI xanh của `main` khi mã máy chủ đổi (`cap-nhat-may-chu-thu.yml`, vẫn bấm tay được), không làm tay; migration hỏng thì không tự lùi |
 | Phát kho bài đóng sẵn lên máy chủ thử | tự chạy sau khi máy chủ thử cập nhật (`phat-kho-bai.yml`: `thu`, chỉ `ghi` khi có thay đổi); vẫn bấm tay được (`thu` rồi `ghi <base_version> <plan_hash>`) |

@@ -1,8 +1,12 @@
-# Nút phát hành APK React Native Android (chỉ bấm tay trên main sau khi NGƯỜI THẬT đã thử cài đè giữ dữ liệu).
-# Không ký APK, không đọc keystore, không tự tạo/duyệt/gộp PR, không đụng legacy-apk-release.json.
+# Phát hành APK React Native Android (hai đường):
+#   - Bấm tay (`workflow_dispatch` trên `main`): giữ nguyên bắt buộc `da_thu_cai_de_may_that=true`.
+#   - Tự động (`workflow_call` từ `chuan-bi-phat-hanh-rn.yml` với `tu_dong=true`): ghi rõ "Chưa thử trên máy thật", không đặt `da_thu_cai_de_may_that`.
+# Không ký APK, không đọc keystore, không đụng legacy-apk-release.json.
 #   kiem      — chỉ đọc (actions: read, contents: read): xác minh run nguồn, chữ ký, aapt2, SHA-256, tổ tiên main, phiên bản live.
 #   phat-hanh — environment phat-hanh (contents: write): tạo Release bất biến (draft → tải APK → phát hành),
-#               đẩy nhánh phat-hanh/rn-v<version> chỉ sửa apps/landing/rn-release.json, in link mở PR 1 cú nhấp.
+#               đẩy nhánh phat-hanh/rn-v<version> chỉ sửa apps/landing/rn-release.json, in link mở PR 1 cú nhấp;
+#               riêng đường tự động, nếu đã cấu hình GitHub App (vars.RN_BIEN_NHAN_CLIENT_ID + secrets.RN_BIEN_NHAN_APP_KEY)
+#               thì mở PR biên nhận và bật tự gộp khi CI verify xanh.
 name: Phát hành RN Android
 
 on:
@@ -15,6 +19,17 @@ on:
       da_thu_cai_de_may_that:
         description: 'Xác nhận đã thử cài đè trên máy Android thật và giữ nguyên dữ liệu (bắt buộc chọn)'
         required: true
+        type: boolean
+        default: false
+  workflow_call:
+    inputs:
+      candidate_run_id:
+        description: 'ID lượt chạy mobile-rn-release.yml thành công trên main (chỉ chữ số)'
+        required: true
+        type: string
+      tu_dong:
+        description: 'Đường tự động từ chuan-bi-phat-hanh-rn.yml (chưa thử trên máy thật)'
+        required: false
         type: boolean
         default: false
 
@@ -32,10 +47,11 @@ env:
 jobs:
   kiem:
     name: Kiểm ứng viên đã ký
+    # Phân biệt đường tay/tự động bằng inputs.tu_dong (không dùng tên sự kiện vì trong workflow_call nó thuộc workflow gọi).
     if: >-
       github.ref == 'refs/heads/main' &&
       github.repository == 'PhiHungVo00/CuTit' &&
-      inputs.da_thu_cai_de_may_that == true
+      (inputs.tu_dong == true || inputs.da_thu_cai_de_may_that == true)
     permissions:
       actions: read
       contents: read
@@ -66,6 +82,7 @@ jobs:
         env:
           CANDIDATE_RUN_ID: ${{ inputs.candidate_run_id }}
           DA_THU: ${{ inputs.da_thu_cai_de_may_that }}
+          TU_DONG: ${{ inputs.tu_dong }}
           REF_NAME: ${{ github.ref }}
           REPO: ${{ github.repository }}
           GH_TOKEN: ${{ github.token }}
@@ -75,7 +92,7 @@ jobs:
             echo "::error::Chỉ được chạy trên nhánh main." >&2
             exit 1
           fi
-          if [ "$DA_THU" != "true" ]; then
+          if [ "$TU_DONG" != "true" ] && [ "$DA_THU" != "true" ]; then
             echo "::error::Cần xác nhận đã thử cài đè trên máy Android thật (da_thu_cai_de_may_that=true)." >&2
             exit 1
           fi
@@ -174,7 +191,9 @@ jobs:
   phat-hanh:
     name: Tạo Release bất biến và đẩy nhánh biên nhận
     needs: kiem
+    # !cancelled(): đường tự động có thể đi sau job bị skip ở workflow gọi (dùng lại ứng viên), success() ngầm sẽ bỏ qua job này.
     if: >-
+      !cancelled() &&
       github.ref == 'refs/heads/main' &&
       github.repository == 'PhiHungVo00/CuTit' &&
       needs.kiem.result == 'success'
@@ -228,6 +247,7 @@ jobs:
           SOURCE_COMMIT: ${{ needs.kiem.outputs.source_commit }}
           EXPECTED_SHA: ${{ needs.kiem.outputs.sha256 }}
           EXPECTED_BYTES: ${{ needs.kiem.outputs.bytes }}
+          TU_DONG: ${{ inputs.tu_dong }}
           REPO: ${{ github.repository }}
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -253,7 +273,12 @@ jobs:
             fi
             NOTES="$RUNNER_TEMP/release-notes.md"
             {
-              printf 'Bản React Native Android **%s** (ứng viên đã kiểm và xác nhận cài đè trên máy thật).\n\n' "$VERSION"
+              if [ "$TU_DONG" = "true" ]; then
+                printf 'Bản React Native Android **%s** (tự động phát hành sau khi đủ cổng CI, giả lập, fixture và kiểm chữ ký).\n\n' "$VERSION"
+                printf '> **Chưa thử trên máy thật.**\n\n'
+              else
+                printf 'Bản React Native Android **%s** (ứng viên đã kiểm và xác nhận cài đè trên máy thật).\n\n' "$VERSION"
+              fi
               printf -- '- Source commit: `%s`\n' "$SOURCE_COMMIT"
               printf -- '- APK SHA-256: `%s`\n' "$EXPECTED_SHA"
               printf -- '- Kích thước: %s byte\n' "$EXPECTED_BYTES"
@@ -276,11 +301,14 @@ jobs:
           fi
 
       - name: Cập nhật rn-release.json, đẩy nhánh và ghi link mở PR
+        id: branch
         env:
           VERSION: ${{ needs.kiem.outputs.version }}
           SOURCE_COMMIT: ${{ needs.kiem.outputs.source_commit }}
           EXPECTED_SHA: ${{ needs.kiem.outputs.sha256 }}
           EXPECTED_BYTES: ${{ needs.kiem.outputs.bytes }}
+          TU_DONG: ${{ inputs.tu_dong }}
+          APP_CONFIGURED: ${{ vars.RN_BIEN_NHAN_CLIENT_ID != '' }}
           REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
@@ -297,10 +325,14 @@ jobs:
             --legacy apps/landing/legacy-apk-release.json
 
           if git ls-files --error-unmatch -- "$TARGET" >/dev/null 2>&1 && git diff --quiet -- "$TARGET"; then
+            printf 'needs_pr=false\nbranch=%s\n' "$BRANCH" >> "$GITHUB_OUTPUT"
             {
               echo "### Phát hành RN Android \`$VERSION\`"
               echo ""
               echo "- Release bất biến: \`https://github.com/$REPO/releases/tag/rn-v$VERSION\`"
+              if [ "$TU_DONG" = "true" ]; then
+                echo "- **Chưa thử trên máy thật.**"
+              fi
               echo "- \`$TARGET\` trên \`main\` đã khớp sẵn biên nhận này; không cần đẩy nhánh hoặc mở PR mới."
             } >> "$GITHUB_STEP_SUMMARY"
             exit 0
@@ -332,10 +364,19 @@ jobs:
             git push origin "HEAD:refs/heads/$BRANCH"
           fi
 
-          COMPARE_URL=$(node apps/host-shell/scripts/rn-release-gate.mjs compare-url \
-            --repo "$REPO" \
-            --branch "$BRANCH" \
-            --receipt "$TARGET")
+          if [ "$TU_DONG" = "true" ]; then
+            COMPARE_URL=$(node apps/host-shell/scripts/rn-release-gate.mjs compare-url \
+              --tu-dong \
+              --repo "$REPO" \
+              --branch "$BRANCH" \
+              --receipt "$TARGET")
+          else
+            COMPARE_URL=$(node apps/host-shell/scripts/rn-release-gate.mjs compare-url \
+              --repo "$REPO" \
+              --branch "$BRANCH" \
+              --receipt "$TARGET")
+          fi
+          printf 'needs_pr=true\nbranch=%s\n' "$BRANCH" >> "$GITHUB_OUTPUT"
           {
             echo "### Phát hành RN Android \`$VERSION\`"
             echo ""
@@ -343,8 +384,78 @@ jobs:
             echo "- Nhánh biên nhận: \`$BRANCH\` (chỉ đổi \`$TARGET\`, giữ nguyên \`apps/landing/legacy-apk-release.json\`)"
             echo "- APK SHA-256: \`$EXPECTED_SHA\` ($EXPECTED_BYTES byte)"
             echo "- Source commit: \`$SOURCE_COMMIT\`"
+            if [ "$TU_DONG" = "true" ]; then
+              echo "- **Chưa thử trên máy thật** (phát hành tự động sau khi đủ cổng CI, giả lập, fixture và kiểm chữ ký)."
+              echo ""
+              if [ "$APP_CONFIGURED" != "true" ]; then
+                echo "> ⚠️ **Cảnh báo:** Bản mới đã ở GitHub Release nhưng trang tải và thông báo cập nhật CHƯA đổi cho tới khi PR biên nhận được gộp."
+                echo ""
+                echo "👉 [Mở PR một cú nhấp để kích hoạt CI và chờ duyệt gộp]($COMPARE_URL)"
+              else
+                echo "Đang mở PR biên nhận tự động qua GitHub App (link dự phòng: [mở PR]($COMPARE_URL))."
+              fi
+            else
+              echo ""
+              echo "👉 [Mở PR một cú nhấp để kích hoạt CI và chờ duyệt gộp]($COMPARE_URL)"
+              echo ""
+              echo "_Repo không cho phép GITHUB_TOKEN tự tạo hoặc duyệt PR; không tự gộp._"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$TU_DONG" = "true" ] && [ "$APP_CONFIGURED" != "true" ]; then
+            echo "::warning::Bản mới đã ở GitHub Release nhưng trang tải và thông báo cập nhật CHƯA đổi cho tới khi PR biên nhận được gộp."
+          fi
+
+      - name: Tạo token GitHub App để mở PR biên nhận (tùy chọn, đường tự động)
+        id: app-token
+        if: >-
+          inputs.tu_dong == true &&
+          steps.branch.outputs.needs_pr == 'true' &&
+          vars.RN_BIEN_NHAN_CLIENT_ID != ''
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          # v3 khuyến nghị client-id thay cho app-id đã bị đánh dấu deprecated.
+          client-id: ${{ vars.RN_BIEN_NHAN_CLIENT_ID }}
+          private-key: ${{ secrets.RN_BIEN_NHAN_APP_KEY }}
+          # Không đặt owner/repositories: mặc định v3 chỉ cấp quyền cho repo hiện tại.
+          permission-contents: write
+          permission-pull-requests: write
+
+      - name: Mở PR biên nhận và bật tự gộp khi CI verify xanh (đường tự động)
+        if: >-
+          inputs.tu_dong == true &&
+          steps.branch.outputs.needs_pr == 'true' &&
+          vars.RN_BIEN_NHAN_CLIENT_ID != '' &&
+          steps.app-token.outputs.token != ''
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          REPO: ${{ github.repository }}
+          VERSION: ${{ needs.kiem.outputs.version }}
+          BRANCH: ${{ steps.branch.outputs.branch }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] || [[ "$BRANCH" != "phat-hanh/rn-v$VERSION" ]]; then
+            echo "::error::Phiên bản hoặc tên nhánh biên nhận không hợp lệ." >&2
+            exit 1
+          fi
+          RECEIPT="$RUNNER_TEMP/verified/rn-release.json"
+          BODY_FILE="$RUNNER_TEMP/pr-body.md"
+          node apps/host-shell/scripts/rn-release-gate.mjs pr-body \
+            --tu-dong \
+            --receipt "$RECEIPT" > "$BODY_FILE"
+          PR_NUMBER=$(gh pr list --repo "$REPO" --base main --head "$BRANCH" --state open --json number --jq '.[0].number // empty')
+          if [ -z "$PR_NUMBER" ]; then
+            gh pr create --repo "$REPO" --base main --head "$BRANCH" \
+              --title "Phát hành RN Android $VERSION" \
+              --body-file "$BODY_FILE"
+            PR_NUMBER=$(gh pr list --repo "$REPO" --base main --head "$BRANCH" --state open --json number --jq '.[0].number // empty')
+          fi
+          if [[ ! "$PR_NUMBER" =~ ^[1-9][0-9]*$ ]]; then
+            echo "::error::Không xác định được số PR biên nhận cho nhánh $BRANCH." >&2
+            exit 1
+          fi
+          gh pr merge "$PR_NUMBER" --repo "$REPO" --auto --merge
+          PR_URL=$(gh pr view "$PR_NUMBER" --repo "$REPO" --json url --jq '.url')
+          {
             echo ""
-            echo "👉 [Mở PR một cú nhấp để kích hoạt CI và chờ duyệt gộp]($COMPARE_URL)"
-            echo ""
-            echo "_Repo không cho phép GITHUB_TOKEN tự tạo hoặc duyệt PR; không tự gộp._"
+            echo "- PR biên nhận: $PR_URL (đã bật tự gộp khi CI \`verify\` xanh; **Chưa thử trên máy thật.**)"
           } >> "$GITHUB_STEP_SUMMARY"
