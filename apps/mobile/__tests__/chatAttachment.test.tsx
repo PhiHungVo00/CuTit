@@ -72,6 +72,7 @@ jest.mock('../src/friends/SocialRoutes', () => ({
 jest.mock('react-native', () => ({
   Alert: { alert: jest.fn() },
   Image: 'Image',
+  Modal: 'Modal',
   NativeModules: {
     CuTitSecureStorage: { gatewayUrl: 'https://gw.test', debugBuild: false },
     get CuTitPlayback() {
@@ -83,6 +84,10 @@ jest.mock('react-native', () => ({
   StyleSheet: { create: <T extends object>(styles: T): T => styles },
   Text: 'Text',
   View: 'View',
+}));
+
+jest.mock('react-native-safe-area-context', () => ({
+  useSafeAreaInsets: () => ({ top: 10, right: 0, bottom: 20, left: 0 }),
 }));
 
 const { ChatAttachment } = require('../src/friends/ChatAttachment') as typeof import('../src/friends/ChatAttachment');
@@ -145,6 +150,27 @@ async function mountVoice(durationMs = 12_000, waveformData?: number[]) {
   });
   await flushMicrotasks();
 }
+
+async function mountImage(width = 640, height = 480) {
+  await act(async () => {
+    renderer = create(
+      <ChatAttachment
+        attachment={{
+          id: 'img-1',
+          media: 'image',
+          width,
+          height,
+        }}
+      />,
+    );
+  });
+  await flushMicrotasks();
+}
+
+const thumbImage = () =>
+  renderer!.root
+    .findByProps({ testID: 'attachment-image-press' })
+    .findByType('Image' as never);
 
 beforeEach(() => {
   jest.useFakeTimers();
@@ -471,4 +497,107 @@ test('does not let a late pause resolve release audio focus after a quick resume
   });
   await flushMicrotasks();
   expect(isAudioBusy()).toBe(true);
+});
+
+test('tapping an image opens a full-screen Modal viewer and closes via button, backdrop, and Android Back', async () => {
+  mockAttachmentUrl.mockResolvedValueOnce({ url: 'https://cdn.test/img-1.jpg' });
+  await mountImage();
+
+  expect(renderer!.root.findAllByType('Modal' as never)).toHaveLength(0);
+  const openBtn = renderer!.root.findByProps({ testID: 'attachment-image-press' });
+  expect(openBtn.props.accessibilityRole).toBe('button');
+  expect(openBtn.props.accessibilityLabel).toBe('media.imageAlt');
+
+  await act(async () => {
+    openBtn.props.onPress();
+  });
+
+  const modal = renderer!.root.findByType('Modal' as never);
+  expect(modal.props.transparent).toBe(true);
+  expect(modal.props.visible).toBe(true);
+  expect(modal.props.statusBarTranslucent).toBe(true);
+  expect(modal.props.navigationBarTranslucent).toBe(true);
+
+  const overlay = renderer!.root.findByProps({ testID: 'image-viewer-modal' });
+  expect(overlay.props.accessibilityViewIsModal).toBe(true);
+  const overlayStyle = Object.assign({}, ...overlay.props.style.filter(Boolean));
+  expect(overlayStyle.backgroundColor).toBe('rgba(0, 0, 0, 0.92)');
+  expect(overlayStyle.paddingTop).toBe(74);
+  expect(overlayStyle.paddingBottom).toBe(44);
+
+  const fullImage = renderer!.root.findByProps({ testID: 'image-viewer-image' });
+  expect(fullImage.props.resizeMode).toBe('contain');
+  expect(fullImage.props.source).toEqual({ uri: 'https://cdn.test/img-1.jpg' });
+
+  const closeBtn = renderer!.root.findByProps({ testID: 'image-viewer-close' });
+  expect(closeBtn.props.accessibilityRole).toBe('button');
+  expect(closeBtn.props.accessibilityLabel).toBe('media.close');
+  const closeStyle = Object.assign({}, ...closeBtn.props.style({ pressed: false }).filter(Boolean));
+  expect(closeStyle.width).toBeGreaterThanOrEqual(44);
+  expect(closeStyle.height).toBeGreaterThanOrEqual(44);
+  expect(closeStyle.top).toBe(22);
+  expect(closeStyle.right).toBe(12);
+
+  // Close via close button
+  await act(async () => {
+    closeBtn.props.onPress();
+  });
+  expect(renderer!.root.findAllByType('Modal' as never)).toHaveLength(0);
+
+  // Close via backdrop tap
+  await act(async () => {
+    openBtn.props.onPress();
+  });
+  await act(async () => {
+    renderer!.root.findByProps({ testID: 'image-viewer-backdrop' }).props.onPress();
+  });
+  expect(renderer!.root.findAllByType('Modal' as never)).toHaveLength(0);
+
+  // Close via Android hardware Back
+  await act(async () => {
+    openBtn.props.onPress();
+  });
+  await act(async () => {
+    renderer!.root.findByType('Modal' as never).props.onRequestClose();
+  });
+  expect(renderer!.root.findAllByType('Modal' as never)).toHaveLength(0);
+});
+
+test('image viewer reflects refreshed signed URL and closes when retry fails', async () => {
+  const firstExpiry = new Date(Date.now() + 25_000).toISOString();
+  mockAttachmentUrl
+    .mockResolvedValueOnce({ url: 'https://cdn.test/img-old.jpg', expiresAt: firstExpiry })
+    .mockResolvedValueOnce({ url: 'https://cdn.test/img-new.jpg' })
+    .mockResolvedValueOnce({ url: 'https://cdn.test/img-retry.jpg' });
+
+  await mountImage();
+  await act(async () => {
+    renderer!.root.findByProps({ testID: 'attachment-image-press' }).props.onPress();
+  });
+  expect(renderer!.root.findByProps({ testID: 'image-viewer-image' }).props.source).toEqual({
+    uri: 'https://cdn.test/img-old.jpg',
+  });
+
+  // Signed URL refreshes while viewer is open
+  await advance(5_000);
+  expect(mockAttachmentUrl).toHaveBeenCalledTimes(2);
+  expect(renderer!.root.findByProps({ testID: 'image-viewer-image' }).props.source).toEqual({
+    uri: 'https://cdn.test/img-new.jpg',
+  });
+
+  // First load error retries once; second error closes viewer and shows retry UI
+  await act(async () => {
+    thumbImage().props.onError();
+  });
+  await flushMicrotasks();
+  expect(mockAttachmentUrl).toHaveBeenCalledTimes(3);
+  expect(renderer!.root.findAllByType('Modal' as never)).toHaveLength(1);
+
+  await act(async () => {
+    thumbImage().props.onError();
+  });
+  await flushMicrotasks();
+  expect(renderer!.root.findAllByType('Modal' as never)).toHaveLength(0);
+  expect(allText()).toContain('media.loadFail');
+  expect(renderer!.root.findByType('DetailButton' as never).props.label).toBe('retry');
 });
