@@ -13,23 +13,37 @@ export function introToneSiblings(id: string): string[] {
   return [...new Set(siblings)];
 }
 
-/** Mảnh đã học trước lần ghép đầu tiên, kèm mảnh đích. */
-export function introPieceIds({ id, onset, rime }: Syllable): { onsets: string[]; rimes: string[] } {
-  const { targets, assemblies } = getIntroOrder();
+/** Mảnh đã học trước lần ghép trong bài hiện tại; khi ôn ngoài bài dùng lần ghép đầu tiên
+ *  mà trước đó đã dạy ít nhất một chữ phụ âm (nếu không có thì dùng lần ghép đầu).
+ *  Khi chưa dạy chữ phụ âm nào ở một lần ghép, lấy thêm âm đầu từ các tiếng đã dạy trước đó. */
+export function introPieceIds({ id, onset, rime }: Syllable, lessonId?: string): { onsets: string[]; rimes: string[] } {
+  const { targets, assemblies, reviewAssemblies, lessonAssemblies, taughtSyllableOnsets } = getIntroOrder();
   const rimeKind = rime.startsWith('l') ? 'letter' : 'rime';
-  const limit = assemblies.get(id) ?? Math.max(
+  const lessonLimit = lessonId === undefined ? undefined : lessonAssemblies.get(`${lessonId}:${id}`);
+  const firstAssembly = assemblies.get(id);
+  const limit = lessonLimit ?? reviewAssemblies.get(id) ?? firstAssembly ?? Math.max(
     targets.get(`letter:${onset}`)?.position ?? -Infinity,
     targets.get(`${rimeKind}:${rime}`)?.position ?? -Infinity,
   );
   const learned = (kind: 'letter' | 'rime', piece: string) => (targets.get(`${kind}:${piece}`)?.position ?? Infinity) < limit;
+  const letters = getLetters();
+  const hasTaughtConsonant = letters.some((letter) => letter.kind !== 'vowel' && learned('letter', letter.id));
+  const useTaughtSyllableOnsets = !hasTaughtConsonant && (lessonLimit !== undefined || firstAssembly !== undefined);
+  const distractorOnsets = useTaughtSyllableOnsets
+    ? letters
+      .filter((letter) => letter.kind !== 'vowel' && letter.id !== onset && (taughtSyllableOnsets.get(letter.id) ?? Infinity) < limit)
+      .map((letter) => letter.id)
+    : letters
+      .filter((letter) => letter.kind !== 'vowel' && letter.id !== onset && learned('letter', letter.id))
+      .map((letter) => letter.id);
 
   return {
     onsets: [
-      ...getLetters().filter((letter) => letter.kind !== 'vowel' && letter.id !== onset && learned('letter', letter.id)).map((letter) => letter.id),
+      ...distractorOnsets,
       ...(onset === null ? [] : [onset]),
     ],
     rimes: [
-      ...getLetters().filter((letter) => letter.kind === 'vowel' && letter.id !== rime && learned('letter', letter.id)).map((letter) => letter.id),
+      ...letters.filter((letter) => letter.kind === 'vowel' && letter.id !== rime && learned('letter', letter.id)).map((letter) => letter.id),
       ...getRimes().filter((entry) => entry.id !== rime && learned('rime', entry.id)).map((entry) => entry.id),
       rime,
     ],

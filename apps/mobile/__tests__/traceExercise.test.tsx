@@ -369,22 +369,18 @@ describe('trace parity, assemble dialect filtering, and lessonMinBuilds', () => 
 
   it('enforces lessonMinBuilds with setRuntimeAppBuild', () => {
     expect(RN_APP_BUILD).toBe(1_000_060);
-    expect(lessonSupported('u0al7')).toBe(true);
+    const vowelLessons = getCourse().units[0].lessons;
+    expect(vowelLessons.every(({ id }) => lessonSupported(id))).toBe(true);
     expect(lessonSupported('u0bl6')).toBe(true);
     expect(lessonSupported('u0cl11')).toBe(true);
     expect(lessonSupported('u0cl12')).toBe(true);
 
     setRuntimeAppBuild(1_000_059);
-    expect(lessonSupported('u0al7')).toBe(false);
+    expect(vowelLessons.every(({ id }) => !lessonSupported(id))).toBe(true);
     expect(lessonSupported('u0bl6')).toBe(false);
     expect(lessonSupported('u0cl11')).toBe(false);
     expect(lessonSupported('u0cl12')).toBe(false);
-    expect(lessonSupported('u0al6')).toBe(true);
     expect(lessonSupported('u0dl14')).toBe(true);
-
-    const allBeforeTrace: Record<string, true> = {
-      u0al1: true, u0al2: true, u0al3: true, u0al4: true, u0al5: true, u0al6: true,
-    };
-    expect(nextLessonAfter(allBeforeTrace)?.id).toBe('u0bl1');
+    expect(nextLessonAfter({})?.id).toBe('u0bl1');
   });
 });

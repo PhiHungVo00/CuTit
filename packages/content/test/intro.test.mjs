@@ -30,6 +30,53 @@ test('u0a đã duyệt đứng đầu khóa, có bài mẫu nguyên âm với tr
   assert.deepEqual(images.map(({ altVi }) => altVi), ['Con cá', 'Con bò']);
 });
 
+test('mỗi nguyên âm được tô sau nghe chọn, mỗi tiếng được dạy trước khi ghép', () => {
+  const { lessons } = getCourse().units[0];
+  assert.deepEqual(lessons.map(({ exercises }) => exercises.length), [14, 6, 10, 8, 10, 6, 12]);
+  const expectedSyllables = [['y4', 'y1'], [], ['y12', 'y6'], ['y23'], ['y18', 'y13'], []];
+  const expectedLessonOnsets = {
+    y4: ['l14'],
+    y1: ['l14', 'l2'],
+    y12: ['l2', 'l14', 'l22'],
+    y6: ['l2', 'l14', 'l22', 'l16'],
+    y23: ['l2', 'l14', 'l16', 'l22', 'l34'],
+    y18: ['l2', 'l14', 'l16', 'l22', 'l34', 'l29'],
+    y13: ['l2', 'l14', 'l16', 'l22', 'l29', 'l34', 'l23'],
+  };
+  const expectedReviewOnsets = {
+    y4: ['l2', 'l15', 'l14'],
+    y1: ['l14', 'l2'],
+    y12: ['l2', 'l14', 'l22'],
+    y6: ['l2', 'l14', 'l22', 'l16'],
+    y23: ['l2', 'l14', 'l16', 'l22', 'l34'],
+    y18: ['l2', 'l14', 'l15', 'l16', 'l17', 'l18', 'l19', 'l20', 'l21', 'l22', 'l23', 'l24', 'l25', 'l26', 'l27', 'l28', 'l30', 'l29'],
+    y13: ['l2', 'l14', 'l15', 'l16', 'l17', 'l18', 'l19', 'l20', 'l21', 'l22', 'l24', 'l23'],
+  };
+  for (const [index, { id: lessonId, exercises }] of lessons.slice(0, 6).entries()) {
+    const assemblies = [];
+    for (const [position, ref] of exercises.entries()) {
+      if (ref.type === 'listenPick') {
+        assert.deepEqual(exercises[position + 1], { type: 'trace', glyph: findLetter(ref.target.id).glyph });
+      }
+      if (ref.type === 'assemble') {
+        assemblies.push(ref.syllable);
+        const syllable = findSyllable(ref.syllable);
+        assert.ok(exercises.slice(0, position).some(({ type, target }) =>
+          type === 'teach' && target.kind === 'syllable' && target.id === syllable.id), ref.syllable);
+        assert.deepEqual(introPieceIds(syllable, lessonId).onsets, expectedLessonOnsets[ref.syllable], `${lessonId}:${ref.syllable}`);
+        // Ôn ngoài bài dùng lần ghép đầu sau khi đã dạy chữ phụ âm (y4/y18/y13 ở u0c), hoặc lần ghép đầu ở u0a.
+        assert.deepEqual(introPieceIds(syllable).onsets, expectedReviewOnsets[ref.syllable], `review:${ref.syllable}`);
+      }
+    }
+    assert.deepEqual(assemblies, expectedSyllables[index]);
+  }
+  assert.deepEqual(lessons[0].exercises.filter(({ type }) => type === 'tone' || type === 'assemble'), [
+    { type: 'tone', tone: 'sac', word: 'cá' }, { type: 'assemble', syllable: 'y4' },
+    { type: 'tone', tone: 'huyen', word: 'bò' }, { type: 'assemble', syllable: 'y1' },
+  ]);
+  assert.deepEqual(lessons[6].exercises, [...'aăâeêiyoôơuư'].map((glyph) => ({ type: 'trace', glyph })));
+});
+
 test('chữ đầu tiên vẫn có đủ nhiễu để thành câu nhiều lựa chọn', () => {
   const [pool] = introChoicePools({ kind: 'letter', id: 'l1' });
   assert.ok(pool.length >= 2);
@@ -104,6 +151,28 @@ test('tiếng không âm đầu vẫn có phụ âm đã học khi lấy mốc t
   });
 });
 
+test('khi chưa dạy chữ phụ âm nào, ghép trong bài chỉ lấy âm đầu từ tiếng đã teach trước đó', () => {
+  const syllables = [
+    { id: 'y4', text: 'cá', onset: 'l14', rime: 'l1', tone: 'sac' },
+    { id: 'y1', text: 'bò', onset: 'l2', rime: 'l3', tone: 'huyen' },
+    { id: 'y6', text: 'dê', onset: 'l16', rime: 'l7', tone: 'ngang' },
+    { id: 'y12', text: 'mẹ', onset: 'l22', rime: 'l6', tone: 'nang' },
+  ];
+  const unit = unitWith('u0a', [
+    teach('letter', 'l1'),
+    teach('syllable', 'y4'),
+    { type: 'pickImage', target: { kind: 'syllable', id: 'y6' } },
+    teach('letter', 'l3'),
+    teach('syllable', 'y1'),
+    { type: 'assemble', syllable: 'y1' },
+    teach('syllable', 'y12'),
+  ]);
+  withCourse([unit], () => {
+    assert.deepEqual(introPieceIds(syllables[1], 'u0al1').onsets, ['l14', 'l2']);
+    assert.deepEqual(introPieceIds(syllables[1]).onsets, ['l14', 'l2']);
+  }, { syllables });
+});
+
 test('tiếng cùng bộ dấu thanh không lọt vào nhiễu nhìn tranh cá', () => {
   const ca = findSyllable('y4');
   const syllables = [...getSyllables().slice(0, 4),
@@ -141,7 +210,7 @@ test('chữ cùng âm trả mã theo nhóm cách viết', () => {
   assert.deepEqual(introSpellingTwins('l2'), []);
 });
 
-test('u0a giữ nguyên các mục đã duyệt', () => {
+test('u0a chỉ dùng chữ, tiếng và tranh đã duyệt', () => {
   const unit = getCourse().units.find(({ id }) => id === 'u0a');
   assert.ok(unit);
   const usedLetters = new Set();
@@ -178,6 +247,7 @@ test('u0a giữ nguyên các mục đã duyệt', () => {
   };
 
   for (const ref of [...unit.lessons.flatMap(({ exercises }) => exercises), ...unit.testOut]) {
+    if (ref.type === 'assemble') needSyllable(ref.syllable);
     if (!('target' in ref)) continue;
     if (ref.target.kind === 'letter') needLetter(ref.target.id);
     else if (ref.target.kind === 'syllable') {
@@ -190,12 +260,12 @@ test('u0a giữ nguyên các mục đã duyệt', () => {
     else if (ref.target.kind === 'rime') needRime(ref.target.id);
   }
 
-  assert.deepEqual(usedSyllables, new Set(['y1', 'y2', 'y3', 'y4']));
-  assert.deepEqual(usedMedia, new Set(['m1', 'm2']));
+  assert.deepEqual(usedSyllables, new Set(['y1', 'y2', 'y3', 'y4', 'y6', 'y12', 'y13', 'y18', 'y23']));
+  assert.deepEqual(usedMedia, new Set(['m1', 'm2', 'm3', 'm9', 'm10', 'm15', 'm20']));
   assert.deepEqual(usedRimes, new Set());
-  for (const [entries, used] of [[getLetters().filter(({ id }) => Number(id.slice(1)) <= 14), usedLetters], [getSyllables().slice(0, 4), usedSyllables]]) {
-    assert.deepEqual(new Set(entries.filter(({ reviewed }) => reviewed).map(({ id }) => id)), used);
-  }
+  assert.deepEqual(usedLetters, new Set([
+    ...Array.from({ length: 14 }, (_, i) => `l${i + 1}`), 'l16', 'l22', 'l23', 'l29', 'l34',
+  ]));
 });
 
 test('mọi tranh đã duyệt có tệp nguồn đúng băm và dưới 40 kB', async () => {

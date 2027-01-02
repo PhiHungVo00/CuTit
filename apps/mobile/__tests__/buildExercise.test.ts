@@ -80,7 +80,14 @@ describe('buildItem – every lesson & testOut across all 3 dialects', () => {
       const problems: string[] = [];
       for (const { unitId, lessonId, ref } of allEntries) {
         for (const seed of SEEDS) {
-          const item = buildItem(ref, seed, 4, dialect);
+          const item = buildItem(
+            ref,
+            seed,
+            4,
+            dialect,
+            undefined,
+            lessonId.startsWith('testOut:') ? undefined : lessonId,
+          );
           if (item.key !== refKey(ref)) {
             problems.push(`${dialect} ${unitId}/${lessonId}: key mismatch ${item.key} !== ${refKey(ref)}`);
           }
@@ -109,9 +116,18 @@ describe('buildItem – every lesson & testOut across all 3 dialects', () => {
               }
             }
           } else if (item.kind === 'assemble') {
+            const early = unitId === 'u0a';
+            const syllable = ref.type === 'assemble' ? ref.syllable : undefined;
+            const onsetCount =
+              early && syllable === 'y4' ? 1 : early && syllable === 'y1' ? 2 : 3;
+            const rimeCount =
+              early && syllable === 'y4' ? 1 : early && syllable === 'y1' ? 2 : 3;
             if (
-              new Set(item.onsets).size !== 3 ||
-              new Set(item.rimes).size !== 3 ||
+              item.onsets.length !== onsetCount ||
+              new Set(item.onsets).size !== onsetCount ||
+              item.rimes.length !== rimeCount ||
+              new Set(item.rimes).size !== rimeCount ||
+              item.tones.length !== 3 ||
               new Set(item.tones).size !== 3 ||
               !item.onsets.includes(item.onset ?? '') ||
               !item.rimes.includes(item.rime) ||

@@ -56,7 +56,11 @@ it.each(regions)('kiểm mọi câu chọn và ghép Nhập môn theo giọng %s
   try {
     const keys = introAudioKeys(dialect);
     const syllables = new Map(getSyllables().map(entry => [entry.id, entry]));
-    for (const ref of introUnits.flatMap(introRefs)) {
+    const entries = introUnits.flatMap(unit => [
+      ...unit.lessons.flatMap(lesson => lesson.exercises.map(ref => ({ ref, unitId: unit.id, lessonId: lesson.id }))),
+      ...unit.testOut.map(ref => ({ ref, unitId: unit.id, lessonId: undefined })),
+    ]);
+    for (const { ref, unitId, lessonId } of entries) {
       if (ref.type === 'listenPick' || ref.type === 'pickImage') {
         const kind = ref.target.kind;
         if (kind === 'word') throw new Error('Cần câu chọn chữ, tiếng hoặc vần');
@@ -77,20 +81,24 @@ it.each(regions)('kiểm mọi câu chọn và ghép Nhập môn theo giọng %s
         }
       } else if (ref.type === 'assemble') {
         const syllable = syllables.get(ref.syllable)!;
-        const available = introPieceIds(syllable);
+        const available = introPieceIds(syllable, lessonId);
         const onset = syllable.onset ?? '';
         const glyph = findLetter(onset)?.glyph;
         const group = spellingGroups.map(group => group.split(' ')).find(group => glyph && group.includes(glyph));
         const twins = available.onsets.filter(id => id !== onset && group?.includes(findLetter(id)!.glyph));
         for (let seed = 1; seed <= 10; seed++) {
-          const item = buildItem(ref, seed);
+          const item = buildItem(ref, seed, undefined, lessonId);
           if (item.kind !== 'assemble') throw new Error('Cần bài ghép tiếng');
-          const label = `${item.key} (${syllable.text}), seed ${seed}`;
+          const label = `${lessonId ?? unitId} ${item.key} (${syllable.text}), seed ${seed}`;
           const { onsets, rimes, tones } = item.pieces;
-          for (const [pieces, answer] of [[onsets, onset], [rimes, syllable.rime], [tones, syllable.tone]] as const) {
-            if (new Set(pieces).size !== 3) loi.push(`${label}: ba mảnh không khác nhau`);
+          const early = unitId === 'u0a';
+          const onsetCount = early && ref.syllable === 'y4' ? 1 : early && ref.syllable === 'y1' ? 2 : 3;
+          const rimeCount = early && ref.syllable === 'y4' ? 1 : early && ref.syllable === 'y1' ? 2 : 3;
+          for (const [pieces, answer, count] of [[onsets, onset, onsetCount], [rimes, syllable.rime, rimeCount], [tones, syllable.tone, 3]] as const) {
+            if (pieces.length !== count || new Set(pieces).size !== count) loi.push(`${label}: cần ${count} mảnh khác nhau`);
             if (pieces.filter(piece => piece === answer).length !== 1) loi.push(`${label}: mảnh ${answer} không xuất hiện đúng một lần`);
           }
+          if (!onsets.every(id => (onset === '' && id === '') || available.onsets.includes(id))) loi.push(`${label}: mảnh âm đầu ngoài danh sách đã học`);
           if (!rimes.every(rime => available.rimes.includes(rime))) loi.push(`${label}: thiếu mảnh vần đã học`);
           if (twins.length && !onsets.some(id => twins.includes(id))) loi.push(`${label}: thiếu mảnh âm đầu đồng âm`);
         }

@@ -74,7 +74,42 @@ export async function skipIntroForRegularPath(page: Page) {
   });
 }
 
-/** Bài a và o có câu nghe tối giản và câu tranh có thể chuyển sang nghe khi thiếu tệp. */
+export async function traceIntroLetter(page: Page, glyph: string) {
+  const board = page.getByRole('application', { name: new RegExp(`^Khung tô ${glyph},`) });
+  await expect(board).toBeVisible();
+  await board.scrollIntoViewIfNeeded();
+  const strokes = Number(await board.getAttribute('data-stroke-count'));
+  expect(strokes).toBeGreaterThan(0);
+  for (let index = 0; index < strokes; index++) {
+    const points = await board.locator('path.trace-ghost').nth(index).evaluate((element: SVGPathElement) => {
+      const matrix = element.getScreenCTM()!;
+      const length = element.getTotalLength();
+      return Array.from({ length: 21 }, (_, point) => {
+        const { x, y } = element.getPointAtLength(length * point / 20).matrixTransform(matrix);
+        return { x, y };
+      });
+    });
+    await page.mouse.move(points[0].x, points[0].y);
+    await page.mouse.down();
+    for (const { x, y } of points.slice(1)) await page.mouse.move(x, y);
+    await page.mouse.up();
+    await expect(board).toHaveAttribute('data-stroke-index', String(index + 1));
+  }
+  await page.getByRole('button', { name: VI.teachNext, exact: true }).click();
+}
+
+export async function assembleIntroWord(page: Page, vowel: string, word: string) {
+  const [onset, tone] = word === 'cá' ? ['c', 'thanh sắc'] : ['b', 'thanh huyền'];
+  for (const [group, piece] of [['Âm đầu', onset], ['Vần', vowel], ['Dấu thanh', tone]]) {
+    await page.getByRole('radiogroup', { name: group, exact: true }).getByRole('radio', { name: piece, exact: true }).click();
+  }
+  await page.getByRole('button', { name: VI.check, exact: true }).click();
+  await expect(page.locator('.assemble .feedback')).toContainText(word);
+  await expect(page.locator('.assemble .feedback')).not.toHaveClass(/wrong/);
+  await page.getByRole('button', { name: VI.next, exact: true }).click();
+}
+
+/** Bài a và o có cả nghe, tô và ghép; câu tranh có thể chuyển sang nghe khi thiếu tệp. */
 export async function solveFirstIntroLesson(page: Page) {
   const summary = page.getByRole('heading', { level: 1, name: VI.summary });
   const pending = page.getByRole('heading', { level: 1, name: VI.pending });
@@ -88,14 +123,16 @@ export async function solveFirstIntroLesson(page: Page) {
       await option.click();
       await expect(option).toHaveAttribute('data-result', 'right');
       await page.getByRole('button', { name: VI.next, exact: true }).click();
+      if (answer === vowel) await traceIntroLetter(page, vowel);
     }
     // Câu nói đầu tiên: bấm “không nói được”; câu nói sau đó tự để dành (hoặc tự bỏ khi đã tắt Bài nói).
     if (vowel === 'a') {
       const skip = page.getByRole('button', { name: VI.skipSpeak });
-      const next = page.getByRole('button', { name: VI.teachNext, exact: true });
+      const next = page.getByRole('radiogroup', { name: 'Âm đầu', exact: true });
       await expect(skip.or(next)).toBeVisible();
       if (await skip.isVisible()) await skip.click();
     }
+    await assembleIntroWord(page, vowel, word);
   }
   await expect(summary.or(pending)).toBeVisible();
   if (await pending.isVisible()) await turnOffSpeaking(page, VI);

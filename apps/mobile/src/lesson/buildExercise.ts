@@ -401,14 +401,14 @@ function buildIntroChoice(
   };
 }
 
-function assemblePieces(syl: Syllable, r: () => number, dialect: Dialect) {
+function assemblePieces(syl: Syllable, r: () => number, dialect: Dialect, lessonId?: string) {
   const choose = <T,>(ans: T, pool: readonly T[], preferred: readonly T[] = []): T[] => {
     const distractors = shuffle(pool.filter(piece => piece !== ans), r);
     const first = distractors.findIndex(piece => preferred.includes(piece));
     if (first >= 2) distractors.unshift(...distractors.splice(first, 1));
     return shuffle([ans, ...distractors.slice(0, 2)], r);
   };
-  const { onsets, rimes } = introPieceIds(syl);
+  const { onsets, rimes } = introPieceIds(syl, lessonId);
   const onset = syl.onset ?? '';
   const tonePool: ToneId[] = ['ngang', 'huyen', 'sac', 'hoi', 'nga', 'nang'];
   // Người học chỉ nghe: bỏ mảnh mà giọng miền này đọc giống đáp án. c/k/q, g/gh, ng/ngh giữ lại vì vần quyết định cách viết.
@@ -469,6 +469,7 @@ export function buildItem(
   choices = 4,
   dialect: Dialect = 'north',
   lang: UiLanguage = getUiLanguage(),
+  lessonId?: string,
 ): ExerciseItem {
   const r = rng(seed);
   const en = lang === 'en';
@@ -637,7 +638,7 @@ export function buildItem(
     case 'assemble': {
       const syl = findSyllable(ref.syllable);
       if (!syl) throw new Error(`Không có tiếng ${ref.syllable}`);
-      const pieces = assemblePieces(syl, r, dialect);
+      const pieces = assemblePieces(syl, r, dialect, lessonId);
       return {
         kind: 'assemble',
         key,

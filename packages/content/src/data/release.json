@@ -1,8 +1,14 @@
 {
   "version": 0,
-  "publishedAt": "2026-12-26T09:30:21.950Z",
-  "contentHash": "d146f5f0adc83710eb7f7e8cb24f21f0f99c606d53d9d25017a1546cb7faeb3e",
+  "publishedAt": "2027-01-02T06:58:41.889Z",
+  "contentHash": "370132efe2e15d92156bd6fa6343c52d805cd46935e7772bc7b62da276f3365c",
   "lessonMinBuilds": {
+    "u0al1": 1000060,
+    "u0al2": 1000060,
+    "u0al3": 1000060,
+    "u0al4": 1000060,
+    "u0al5": 1000060,
+    "u0al6": 1000060,
     "u0al7": 1000060,
     "u0bl6": 1000060,
     "u0cl11": 1000060,
