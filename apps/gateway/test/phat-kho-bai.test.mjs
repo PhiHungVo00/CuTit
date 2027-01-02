@@ -2,7 +2,7 @@ import test, { afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -761,6 +761,24 @@ test('workflow phat-kho-bai.yml: chỉ chạy tay trên main, cùng khóa/cloudf
   assert.ok(yml.split(/[\s"'()]+/).some((word) => word === 'https://api-thu.becutit.me/v1/content/manifest'));
   assert.doesNotMatch(yml, /\bssh\s+-v/);
   assert.doesNotMatch(yml, /\bset\s+-x\b/);
+});
+
+test('workflow .github/workflows/*.yml: mọi dòng không rỗng ở cột 0 là khóa cấp cao nhất hoặc chú thích', () => {
+  const dir = join(repoRoot, '.github/workflows');
+  const files = readdirSync(dir).filter((f) => f.endsWith('.yml')).sort();
+  assert.ok(files.length > 0, 'không tìm thấy tệp workflow nào');
+  const bad = [];
+  for (const file of files) {
+    const lines = readFileSync(join(dir, file), 'utf8').split(/\r?\n/);
+    for (let i = 0; i < lines.length; i += 1) {
+      const line = lines[i];
+      if (line.length === 0 || /^[ \t]/.test(line)) continue;
+      if (!/^(?:#|[A-Za-z_][A-Za-z0-9_-]*:(?:\s|$))/.test(line)) {
+        bad.push(`${file}:${i + 1}: ${line}`);
+      }
+    }
+  }
+  assert.deepEqual(bad, [], `Có dòng bắt đầu ở cột 0 không phải khóa cấp cao nhất hay chú thích:\n${bad.join('\n')}`);
 });
 
 function createKhoBaiScriptFixture(t, { blobProvider = 'fs', withTool = true, createBlobDir = true } = {}) {
