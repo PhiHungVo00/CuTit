@@ -38,16 +38,18 @@ const without = <T,>(all: Record<string, T>, id: string) => {
 };
 
 /**
- * Màn Thêm bạn hiện cả hai mục dạng hàng. Tab Bạn bè hiện riêng từng mục (`only`), gợi ý là dải thẻ lướt ngang: hỏi điều
- * kiện trước, lỗi thì ẩn vì tab còn nội dung khác. Hai mục luôn tách khối, chữ trên nút khác nhau, để không ai bấm nhầm
- * mời cả loạt khi đang trả lời lời mời. `revision` đổi thì tải lại (vừa có bạn mới ở chỗ khác trên màn).
+ * Lời mời đến + Những người bạn có thể biết. Màn Thêm bạn hiện cả hai mục dạng hàng (và nhận thẻ tìm bạn qua `children`,
+ * đặt giữa lời mời và gợi ý). Tab Bạn bè hiện riêng từng mục (`only`): lời mời dạng hàng ở trên, gợi ý là dải thẻ lướt ngang;
+ * ở đó hỏi điều kiện trước, lỗi hay không có gì thì ẩn vì tab còn nội dung khác. Hai mục luôn tách khối, chữ trên nút khác nhau,
+ * để không ai bấm nhầm mời cả loạt khi đang trả lời lời mời. `revision` đổi thì tải lại (vừa có bạn mới ở chỗ khác trên màn).
  */
-export function FriendDiscovery({ only, revision = 0, onFriendsChanged, onMessage }: {
+export function FriendDiscovery({ only, revision = 0, onFriendsChanged, onMessage, children }: {
   only?: 'requests' | 'suggestions';
   revision?: number;
   onFriendsChanged?: () => void;
   /** Có thì sau khi chấp nhận hiện nút Nhắn tin */
   onMessage?: (friendshipId: string) => void;
+  children?: ReactNode;
 }) {
   const t = friendDiscoveryMessages.useT();
   const [requests, setRequests] = useState<FriendRequest[] | null>(null);
@@ -56,9 +58,13 @@ export function FriendDiscovery({ only, revision = 0, onFriendsChanged, onMessag
   const [attempt, setAttempt] = useState(0);
   const [marks, setMarks] = useState<Record<string, Mark>>({});
   const [all, setAll] = useState(false);
-  const [error, setError] = useState('');
+  const [reqError, setReqError] = useState('');
+  const [suggError, setSuggError] = useState('');
   const running = useRef(new Set<string>());
+  const requestIdsRef = useRef(new Set<string>());
   const lifetime = useRef<AbortController | null>(null);
+  const setSectionError = (section: 'requests' | 'suggestions', text: string) =>
+    (section === 'requests' ? setReqError : setSuggError)(text);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -66,10 +72,6 @@ export function FriendDiscovery({ only, revision = 0, onFriendsChanged, onMessag
     lifetime.current = controller;
     running.current.clear();
     setFailed(false);
-    setRequests(null);
-    setPeople(null);
-    setMarks({});
-    setError('');
     const load = async () => {
       if (only) {
         const me = await social.getSocialMe(signal);
@@ -78,7 +80,23 @@ export function FriendDiscovery({ only, revision = 0, onFriendsChanged, onMessag
       if (signal.aborted) return;
       if (only !== 'suggestions') {
         social.listFriendRequests(signal).then(
-          result => { if (!signal.aborted) setRequests(result.requests); },
+          result => {
+            if (signal.aborted) return;
+            const nextIds = new Set(result.requests.map(r => r.id));
+            setMarks(prev => {
+              let changed = false;
+              const next = { ...prev };
+              for (const id of Object.keys(next)) {
+                if (requestIdsRef.current.has(id) || nextIds.has(id)) {
+                  delete next[id];
+                  changed = true;
+                }
+              }
+              return changed ? next : prev;
+            });
+            requestIdsRef.current = nextIds;
+            setRequests(result.requests);
+          },
           () => { if (!signal.aborted) setFailed(true); },
         );
       }
@@ -86,13 +104,20 @@ export function FriendDiscovery({ only, revision = 0, onFriendsChanged, onMessag
       if (only !== 'requests') {
         social.listFriendSuggestions(signal).then(
           result => { if (!signal.aborted) setPeople(result.suggestions); },
-          () => { if (!signal.aborted) setPeople([]); },
+          () => { if (!signal.aborted) setPeople(list => list ?? []); },
         );
       }
     };
     load().catch(() => {});
     const off = session.onUserChange(() => {
       controller.abort();
+      requestIdsRef.current.clear();
+      setRequests(null);
+      setPeople(null);
+      setMarks({});
+      setAll(false);
+      setReqError('');
+      setSuggError('');
       setAttempt(n => n + 1);
     });
     return () => {
@@ -102,14 +127,14 @@ export function FriendDiscovery({ only, revision = 0, onFriendsChanged, onMessag
   }, [attempt, only, revision]);
 
   /** Khóa riêng từng người: chạm hai lần chỉ gửi một, còn người khác vẫn bấm được. Lỗi thì trả nút về như trước. */
-  const act = async (id: string, work: (signal: AbortSignal) => Promise<Mark | 'remove' | null>) => {
+  const act = async (section: 'requests' | 'suggestions', id: string, work: (signal: AbortSignal) => Promise<Mark | 'remove' | null>) => {
     const signal = lifetime.current?.signal;
     if (!signal || running.current.has(id)) return;
     running.current.add(id);
     const before = marks[id];
     const mark = (next?: Mark | null) => setMarks(m => (next ? { ...m, [id]: next } : without(m, id)));
     mark({ is: 'busy' });
-    setError('');
+    setSectionError(section, '');
     const remove = () => {
       setPeople(list => list && list.filter(p => p.id !== id));
       setRequests(list => list && list.filter(r => r.id !== id));
@@ -128,15 +153,15 @@ export function FriendDiscovery({ only, revision = 0, onFriendsChanged, onMessag
       const known = err instanceof GatewayRequestError ? err : undefined;
       if (known?.code === 'suggestion_gone' || known?.code === 'request_not_found') {
         remove();
-        setError(t('err.gone'));
-      } else if (known?.code === 'request_limit') setError(t('err.request_limit'));
-      else setError(t(known?.kind === 'offline' || known?.kind === 'timeout' ? 'err.offline' : 'err.other'));
+        setSectionError(section, t('err.gone'));
+      } else if (known?.code === 'request_limit') setSectionError(section, t('err.request_limit'));
+      else setSectionError(section, t(known?.kind === 'offline' || known?.kind === 'timeout' ? 'err.offline' : 'err.other'));
     } finally {
       if (!signal.aborted) running.current.delete(id);
     }
   };
 
-  const invite = (p: FriendSuggestion) => act(p.id, async signal => {
+  const invite = (p: FriendSuggestion) => act('suggestions', p.id, async signal => {
     const { status, requestId } = await social.inviteSuggestion(p.id, signal);
     return status === 'accepted' ? { is: 'accepted' } : { is: 'invited', id: requestId };
   });
@@ -154,21 +179,29 @@ export function FriendDiscovery({ only, revision = 0, onFriendsChanged, onMessag
                 stacked={strip}
                 label={t('cancel')}
                 name={p.displayName}
-                onPress={() => void act(p.id, async signal => (await social.cancelFriendRequest(mark.id!, signal), null))}
+                onPress={() => void act('suggestions', p.id, async signal => (await social.cancelFriendRequest(mark.id!, signal), null))}
               />
             ) : null}
           </>
         ) : (
           <>
             <RowButton main stacked={strip} label={t(mark ? 'working' : 'invite')} name={p.displayName} disabled={!!mark} onPress={() => void invite(p)} />
-            <RowButton
-              stacked={strip}
-              label={t('remove')}
-              spoken={t('dismiss', { name: p.displayName })}
-              name={p.displayName}
-              disabled={!!mark}
-              onPress={() => void act(p.id, async signal => (await social.dismissSuggestion(p.id, signal), 'remove'))}
-            />
+            {strip ? (
+              <RowButton
+                stacked
+                label={t('remove')}
+                spoken={t('dismiss', { name: p.displayName })}
+                name={p.displayName}
+                disabled={!!mark}
+                onPress={() => void act('suggestions', p.id, async signal => (await social.dismissSuggestion(p.id, signal), 'remove'))}
+              />
+            ) : (
+              <IconCloseButton
+                label={t('dismiss', { name: p.displayName })}
+                disabled={!!mark}
+                onPress={() => void act('suggestions', p.id, async signal => (await social.dismissSuggestion(p.id, signal), 'remove'))}
+              />
+            )}
           </>
         )}
       </Person>
@@ -177,19 +210,12 @@ export function FriendDiscovery({ only, revision = 0, onFriendsChanged, onMessag
 
   return (
     <>
-      {failed && !only ? (
-        <SettingPaper>
-          <Text accessibilityRole="alert" style={styles.error}>{t('failed')}</Text>
-          <QuietButton fullWidth label={t('retry')} onPress={() => setAttempt(n => n + 1)} />
-        </SettingPaper>
-      ) : null}
-      {error ? (
-        <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.error}>{error}</Text>
-      ) : null}
-      {!only && requests?.length === 0 && people?.length === 0 ? <Text style={styles.note}>{t('none')}</Text> : null}
       {requests?.length ? (
         <SettingPaper>
           <Text testID="friend-requests-title" accessibilityRole="header" style={styles.title}>{t('requests', { n: requests.length })}</Text>
+          {reqError ? (
+            <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.error}>{reqError}</Text>
+          ) : null}
           {requests.map(r => {
             const mark = marks[r.id];
             const name = r.from.displayName;
@@ -207,13 +233,12 @@ export function FriendDiscovery({ only, revision = 0, onFriendsChanged, onMessag
                       label={t('accept')}
                       name={name}
                       disabled={mark?.is === 'busy'}
-                      onPress={() => void act(r.id, async signal => ({ is: 'accepted', id: (await social.acceptFriendRequest(r.id, signal)).id }))}
+                      onPress={() => void act('requests', r.id, async signal => ({ is: 'accepted', id: (await social.acceptFriendRequest(r.id, signal)).id }))}
                     />
-                    <RowButton
-                      label={t('decline')}
-                      name={name}
+                    <IconCloseButton
+                      label={`${t('decline')} ${name}`}
                       disabled={mark?.is === 'busy'}
-                      onPress={() => void act(r.id, async signal => (await social.declineFriendRequest(r.id, signal), 'remove'))}
+                      onPress={() => void act('requests', r.id, async signal => (await social.declineFriendRequest(r.id, signal), 'remove'))}
                     />
                   </>
                 )}
@@ -221,10 +246,23 @@ export function FriendDiscovery({ only, revision = 0, onFriendsChanged, onMessag
             );
           })}
         </SettingPaper>
+      ) : reqError ? (
+        <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.error}>{reqError}</Text>
       ) : null}
+      {children}
+      {failed && !only ? (
+        <SettingPaper>
+          <Text accessibilityRole="alert" style={styles.error}>{t('failed')}</Text>
+          <QuietButton fullWidth label={t('retry')} onPress={() => setAttempt(n => n + 1)} />
+        </SettingPaper>
+      ) : null}
+      {!only && requests?.length === 0 && people?.length === 0 ? <Text style={styles.note}>{t('none')}</Text> : null}
       {people?.length ? (
         <SettingPaper>
           <Text testID="friend-suggestions-title" accessibilityRole="header" style={styles.title}>{t('suggestions')}</Text>
+          {suggError ? (
+            <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.error}>{suggError}</Text>
+          ) : null}
           {strip ? (
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.track}>{suggested}</ScrollView>
           ) : suggested}
@@ -232,12 +270,14 @@ export function FriendDiscovery({ only, revision = 0, onFriendsChanged, onMessag
             <QuietButton fullWidth label={t('more', { n: people.length - shown!.length })} onPress={() => setAll(true)} />
           ) : null}
         </SettingPaper>
+      ) : suggError ? (
+        <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.error}>{suggError}</Text>
       ) : null}
     </>
   );
 }
 
-/** Một người: ảnh to, tên, lý do quen, hai nút cạnh nhau bên dưới. `card` = thẻ đứng trong dải lướt ngang. */
+/** Một người: một hàng [ảnh 44px][tên + lý do][nút]. Hẹp thì xuống dòng. `card` = thẻ đứng trong dải lướt ngang. */
 function Person({ kind, id, name, note, card = false, children }: { kind: 'request' | 'suggestion'; id: string; name: string; note: string; card?: boolean; children: ReactNode }) {
   if (card) {
     return (
@@ -251,12 +291,12 @@ function Person({ kind, id, name, note, card = false, children }: { kind: 'reque
   }
   return (
     <View style={styles.row}>
-      <FriendAvatar kind={kind} id={id} name={name} px={60} />
+      <FriendAvatar kind={kind} id={id} name={name} px={44} />
       <View style={styles.copy}>
         <Text style={styles.name}>{name}</Text>
         <Text style={styles.note}>{note}</Text>
-        <View style={styles.actions}>{children}</View>
       </View>
+      <View style={styles.rowActions}>{children}</View>
     </View>
   );
 }
@@ -270,15 +310,30 @@ function RowButton({ label, spoken, name, main = false, stacked = false, disable
       accessibilityState={{ disabled }}
       disabled={disabled}
       onPress={onPress}
-      style={({ pressed }) => [styles.rowButton, !stacked && styles.half, main && styles.main, disabled && styles.dimmed, pressed && styles.pressed]}
+      style={({ pressed }) => [styles.rowButton, !stacked && styles.compactButton, main && styles.main, disabled && styles.dimmed, pressed && styles.pressed]}
     >
       <Text style={styles.rowButtonText}>{label}</Text>
     </Pressable>
   );
 }
 
+function IconCloseButton({ label, disabled = false, onPress }: { label: string; disabled?: boolean; onPress: () => void }) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled }}
+      disabled={disabled}
+      onPress={onPress}
+      style={({ pressed }) => [styles.iconButton, disabled && styles.dimmed, pressed && !disabled && styles.pressed]}
+    >
+      <Text style={styles.iconGlyph} accessible={false}>✕</Text>
+    </Pressable>
+  );
+}
+
 /** Công tắc riêng tư cạnh chính tính năng. Gateway cũ chưa trả `suggestible` thì không hiện. */
-export function SuggestMeSwitch({ initial }: { initial: boolean | undefined }) {
+export function SuggestMeSwitch({ initial, bare = false, last = true }: { initial: boolean | undefined; bare?: boolean; last?: boolean }) {
   const t = friendDiscoveryMessages.useT();
   const [on, setOn] = useState(initial);
   const [busy, setBusy] = useState(false);
@@ -303,8 +358,8 @@ export function SuggestMeSwitch({ initial }: { initial: boolean | undefined }) {
     }
     if (alive.current) setBusy(false);
   };
-  return (
-    <SettingPaper>
+  const inner = (
+    <>
       <SettingSwitchRow
         testID="suggest-me-switch"
         icon="lock"
@@ -312,12 +367,13 @@ export function SuggestMeSwitch({ initial }: { initial: boolean | undefined }) {
         hint={t('allowHint')}
         checked={on}
         disabled={busy}
-        last
+        last={last}
         onChange={next => void change(next)}
       />
       {failed ? <Text accessibilityRole="alert" style={styles.error}>{t('allowFailed')}</Text> : null}
-    </SettingPaper>
+    </>
   );
+  return bare ? <View>{inner}</View> : <SettingPaper>{inner}</SettingPaper>;
 }
 
 /**
@@ -355,13 +411,15 @@ const styles = StyleSheet.create({
   },
   row: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 12,
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    columnGap: 10,
+    rowGap: 8,
     paddingVertical: 4,
   },
   copy: {
     flex: 1,
-    minWidth: 0,
+    minWidth: 110,
   },
   track: {
     gap: 10,
@@ -401,21 +459,22 @@ const styles = StyleSheet.create({
     lineHeight: 22,
     color: theme.colors.inkSoft,
   },
-  actions: {
+  rowActions: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     alignItems: 'center',
+    justifyContent: 'flex-end',
     gap: 8,
-    marginTop: 6,
+    marginLeft: 'auto',
+    flexShrink: 1,
   },
   stackedActions: {
     alignSelf: 'stretch',
     gap: 8,
     marginTop: 6,
   },
-  half: {
-    flexGrow: 1,
-    flexBasis: 84,
+  compactButton: {
+    paddingHorizontal: 12,
   },
   rowButton: {
     alignItems: 'center',
@@ -427,6 +486,23 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: theme.colors.line,
     backgroundColor: theme.colors.surface,
+  },
+  iconButton: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    borderWidth: 1,
+    borderColor: theme.colors.line,
+    backgroundColor: theme.colors.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
+  iconGlyph: {
+    fontSize: 16,
+    lineHeight: 20,
+    color: theme.colors.inkMuted,
+    includeFontPadding: false,
   },
   main: {
     backgroundColor: theme.colors.surface2,

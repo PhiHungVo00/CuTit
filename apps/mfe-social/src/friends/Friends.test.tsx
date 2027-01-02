@@ -101,9 +101,15 @@ describe('Tìm bạn bằng handle', () => {
     expect((await screen.findByRole('status')).textContent).toContain('Hai bạn đã là bạn rồi');
   });
 
-  it('hiện tên bạn bè của mình để gửi cho người khác', async () => {
+  it('hiện tên bạn bè của mình để gửi cho người khác; nhãn ô tìm chỉ cho trình đọc màn hình; giải thích link rút gọn', async () => {
     find();
-    expect(await screen.findByText(`Tên bạn bè của bạn: ${eligibleMe.handle}`)).toBeTruthy();
+    const mine = await screen.findByText(`Tên bạn bè của bạn: ${eligibleMe.handle}`);
+    expect(mine).toBeTruthy();
+    expect(screen.getByLabelText('Tìm bạn').previousElementSibling?.className).toContain('sr-only');
+    expect(screen.getByText('Link dùng một lần, trong 48 giờ.')).toBeTruthy();
+    const copy = screen.getByRole('button', { name: 'Chép' });
+    expect(parseInt(copy.style.minHeight, 10)).toBeGreaterThanOrEqual(44);
+    expect(copy.getAttribute('style')).toMatch(/border:\s*0/);
   });
 
   it.each([['ABCD-2345'], ['https://app.becutit.me/moi/ABCD2345']])('một ô nhận cả mã mời: %s ⇒ không tự nhận, bấm mới kết bạn', async (typed) => {
@@ -157,18 +163,25 @@ describe('Tìm bạn bằng handle', () => {
 });
 
 describe('Tìm bạn một ô', () => {
-  it('khối tìm nằm trên lời mời/gợi ý; Enter khi đang tìm không tự gửi lời mời', async () => {
+  it('lời mời ở trên cùng, rồi ô tìm, rồi gợi ý, cuối cùng quyền riêng tư; Enter khi đang tìm không tự gửi lời mời', async () => {
     const create = vi.fn();
     const accept = vi.fn();
     find({
+      me: async () => ({ ...eligibleMe, settings: { ...eligibleMe.settings, suggestible: true } }) as never,
       createFriendRequest: create,
       acceptInvite: accept,
       listFriendRequests: async () => ({ requests: [{ id: ids.c1, from: { displayName: 'Hoa' }, createdAt: '2026-12-29T09:00:00.000Z' }] }),
+      listFriendSuggestions: async () => ({ suggestions: [{ id: String(2).padStart(32, '0'), displayName: 'Bình', mutualFriends: 1, sharedGroup: null }] }),
       searchPeople: async () => ({ results: [found(1, { displayName: 'An', mutualFriends: 1, mutualNames: ['Mai'], sharedGroup: 'Lớp tối' })] })
     });
     const box = await screen.findByLabelText('Tìm bạn');
     const reqHeading = await screen.findByRole('heading', { name: /Lời mời kết bạn/ });
-    expect(box.compareDocumentPosition(reqHeading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const suggHeading = await screen.findByRole('heading', { name: 'Những người bạn có thể biết' });
+    const privacy = screen.getByText('Ai tìm được mình?');
+    expect(reqHeading.compareDocumentPosition(box) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(box.compareDocumentPosition(suggHeading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(suggHeading.compareDocumentPosition(privacy) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect((privacy.closest('details') as HTMLDetailsElement).open).toBe(false);
     expect(screen.queryByRole('button', { name: 'Kết bạn' })).toBeNull();
     fireEvent.change(box, { target: { value: 'an' } });
     fireEvent.submit(box.closest('form')!);
@@ -244,7 +257,12 @@ describe('Tìm bạn một ô', () => {
     expect(row('Minh Bạn').getByRole('link', { name: 'Nhắn tin' }).getAttribute('href')).toBe(`/tin-nhan/ban-be/${ids.f1}`);
 
     expect(row('Minh Đã Gửi').getByRole('status').textContent).toBe('Đã gửi lời mời');
-    fireEvent.click(row('Minh Đã Gửi').getByRole('button', { name: 'Hủy lời mời' }));
+    const cancelBtn = row('Minh Đã Gửi').getByRole('button', { name: 'Hủy lời mời' });
+    expect(cancelBtn.textContent).toBe('Hủy lời mời');
+    expect(cancelBtn.className).toContain('quiet');
+    expect(parseInt(cancelBtn.style.minHeight, 10)).toBeGreaterThanOrEqual(44);
+    expect(row('Minh Đã Gửi').getByRole('heading', { name: 'Minh Đã Gửi' }).closest('li')!.querySelector('.avatar')!.getAttribute('style')).toContain('width: 44px');
+    fireEvent.click(cancelBtn);
     expect(await row('Minh Đã Gửi').findByRole('button', { name: 'Kết bạn' })).toBeTruthy();
     expect(cancelFriendRequest).toHaveBeenCalledWith(ids.c1);
 
@@ -270,9 +288,15 @@ describe('Tìm bạn một ô', () => {
     await waitFor(() => expect(create).toHaveBeenCalledWith('lan_anh'));
   });
 
-  it('công tắc Cho người khác tìm mình theo tên: đọc khi mở, lỗi đổi trả về cũ, lỗi đọc thì ẩn', async () => {
+  it('công tắc Cho người khác tìm mình theo tên: nằm trong hàng gập Ai tìm được mình? (mặc định đóng), lỗi đổi trả về cũ, lỗi đọc thì ẩn', async () => {
     const setFindableByName = vi.fn().mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('mạng'));
     find({ getSearchSetting: async () => ({ findableByName: true }), setFindableByName });
+    const summary = await screen.findByText('Ai tìm được mình?');
+    const details = summary.closest('details') as HTMLDetailsElement;
+    await waitFor(() => expect(details.style.display).not.toBe('none'));
+    expect(details.open).toBe(false);
+    expect(summary.tagName).toBe('SUMMARY');
+    details.open = true;
     const sw = (await screen.findByRole('switch', { name: 'Cho người khác tìm mình theo tên' })) as HTMLInputElement;
     expect(sw.checked).toBe(true);
     fireEvent.click(sw);
@@ -283,10 +307,13 @@ describe('Tìm bạn một ô', () => {
     expect((await screen.findByRole('alert')).textContent).toContain('Chưa lưu được');
     expect(sw.checked).toBe(false);
     cleanup();
-    find({ getSearchSetting: async () => Promise.reject({ status: 404 }) });
+    const getSearchSetting = vi.fn(async () => Promise.reject({ status: 404 }));
+    find({ getSearchSetting });
     await screen.findByLabelText('Tìm bạn');
+    await waitFor(() => expect(getSearchSetting).toHaveBeenCalled());
     await Promise.resolve();
     expect(screen.queryByRole('switch', { name: 'Cho người khác tìm mình theo tên' })).toBeNull();
+    expect((screen.getByText('Ai tìm được mình?').closest('details') as HTMLDetailsElement).style.display).toBe('none');
   });
 });
 

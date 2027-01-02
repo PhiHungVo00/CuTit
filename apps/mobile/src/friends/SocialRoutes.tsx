@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { AppState, Image, StyleSheet, Text, View, type ImageSourcePropType } from 'react-native';
+import { AppState, Image, Pressable, StyleSheet, Text, View, type ImageSourcePropType } from 'react-native';
 import { GatewayRequestError } from '@vietlearning/api-client';
 import { createSocialRest } from '@vietlearning/api-client/social';
 import { HandleSchema } from '@vietlearning/contracts/api/account';
@@ -20,6 +20,7 @@ import { DetailPage } from '../more/DetailParts';
 import { MockHeroArt, PrimaryButton, QuietButton, SettingPaper, WebField } from '../more/WebControls';
 import type { SubRouteProps } from '../more';
 import { theme } from '../theme';
+import { CuIcon } from '../ui/CuIcon';
 import { dayKey, friendsApi } from './friendsApi';
 import { FriendDiscovery, SuggestMeSwitch } from './FriendDiscovery';
 import { FindableByNameSwitch, SearchResults } from './FriendSearch';
@@ -406,6 +407,9 @@ function FindFriendPage({ onBack, open }: SocialProps) {
   const seqRef = useRef(0);
   const [me, setMe] = useState<Me>();
   const [copied, setCopied] = useState(false);
+  const [privacyOpen, setPrivacyOpen] = useState(false);
+  const [findableAvailable, setFindableAvailable] = useState<boolean | null>(null);
+  const hidePrivacy = me?.settings.suggestible === undefined && findableAvailable !== true;
   const [revision, setRevision] = useState(0);
   const [busy, setBusy] = useState<'find' | 'link' | null>(null);
   const [msg, setMsg] = useState<{ tone: 'info' | 'error'; text: string } | null>(null);
@@ -554,8 +558,11 @@ function FindFriendPage({ onBack, open }: SocialProps) {
       headerRight={<Image source={maiArt} style={styles.findHeaderArt} resizeMode="contain" accessible={false} />}
       onBack={onBack}
     >
-      <SettingPaper>
-        <Text style={styles.label}>{t('find.label')}</Text>
+      <FriendDiscovery
+        revision={revision}
+        onMessage={me && me.chatAvailable !== false ? id => open(`/tin-nhan/ban-be/${id}`) : undefined}
+      >
+        <SettingPaper>
         <WebField
           testID="find-friend-input"
           accessibilityLabel={t('find.label')}
@@ -620,23 +627,47 @@ function FindFriendPage({ onBack, open }: SocialProps) {
         {me?.handle ? (
           <View style={styles.mineRow}>
             <Text selectable style={[styles.note, styles.mineText]}>{t('find.mine', { handle: me.handle })}</Text>
-            <QuietButton
+            <Pressable
               testID="find-copy-handle"
-              label={t(copied ? 'find.copied' : 'find.copy')}
+              accessibilityRole="button"
+              accessibilityLabel={t(copied ? 'find.copied' : 'find.copy')}
               onPress={() => {
                 copySensitive(me.handle!);
                 setCopied(true);
               }}
-            />
+              style={({ pressed }) => [styles.textAction, pressed && styles.textActionPressed]}
+            >
+              <Text style={styles.textActionLabel}>{t(copied ? 'find.copied' : 'find.copy')}</Text>
+            </Pressable>
           </View>
         ) : null}
       </SettingPaper>
-      <FriendDiscovery
-        revision={revision}
-        onMessage={me && me.chatAvailable !== false ? id => open(`/tin-nhan/ban-be/${id}`) : undefined}
-      />
-      {me ? <SuggestMeSwitch initial={me.settings.suggestible} /> : null}
-      <FindableByNameSwitch />
+      </FriendDiscovery>
+      <SettingPaper style={[styles.privacyCard, hidePrivacy && styles.hidden]}>
+        <Pressable
+          testID="find-privacy-toggle"
+          accessibilityRole="button"
+          accessibilityLabel={t('find.privacyToggle')}
+          accessibilityState={{ expanded: privacyOpen }}
+          onPress={() => setPrivacyOpen(v => !v)}
+          style={({ pressed }) => [styles.privacyToggle, pressed && styles.textActionPressed]}
+        >
+          <Text style={styles.privacyToggleText}>{t('find.privacyToggle')}</Text>
+          <View style={[styles.privacyChevron, privacyOpen && styles.privacyChevronOpen]} accessible={false}>
+            <CuIcon id="chevron-down" size={18} color={theme.colors.inkMuted} />
+          </View>
+        </Pressable>
+        <View style={[styles.privacyBody, !privacyOpen && styles.hidden]}>
+          {me ? (
+            <SuggestMeSwitch
+              bare
+              last={findableAvailable !== true}
+              initial={me.settings.suggestible}
+            />
+          ) : null}
+          <FindableByNameSwitch bare last onAvailable={setFindableAvailable} />
+        </View>
+      </SettingPaper>
     </DetailPage>
   );
 }
@@ -806,13 +837,64 @@ const styles = StyleSheet.create({
   },
   mineRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    columnGap: 4,
+    rowGap: 0,
+  },
+  mineText: {
+    flexShrink: 1,
+    minWidth: 0,
+  },
+  textAction: {
+    minHeight: 44,
+    paddingHorizontal: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: theme.radius.sm,
+  },
+  textActionPressed: {
+    backgroundColor: theme.colors.surface2,
+  },
+  textActionLabel: {
+    fontFamily: theme.fonts.bodyBold,
+    fontSize: 13,
+    lineHeight: 18,
+    color: theme.colors.accentText,
+    includeFontPadding: false,
+  },
+  privacyCard: {
+    paddingVertical: 8,
+    gap: 0,
+  },
+  privacyToggle: {
+    minHeight: 44,
+    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 8,
+    paddingHorizontal: 4,
+    borderRadius: theme.radius.sm,
   },
-  mineText: {
-    flex: 1,
-    minWidth: 0,
+  privacyToggleText: {
+    fontFamily: theme.fonts.display,
+    fontSize: 16,
+    lineHeight: 20,
+    color: theme.colors.ink,
+    includeFontPadding: false,
+    flexShrink: 1,
+  },
+  privacyChevron: {
+    flexShrink: 0,
+  },
+  privacyChevronOpen: {
+    transform: [{ rotate: '180deg' }],
+  },
+  privacyBody: {
+    paddingTop: 4,
+  },
+  hidden: {
+    display: 'none',
   },
   findTitle: {
     fontFamily: theme.fonts.display,
