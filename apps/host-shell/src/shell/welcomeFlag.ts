@@ -5,27 +5,22 @@
  */
 export const WELCOME_KEY = 'becutit.welcome';
 export const TOUR_KEY = 'becutit.learner-tour';
-export type LearnerIntro = 'welcome' | 'tour' | 'replay';
+const FIRST_OPEN_KEY = 'becutit.first-open';
+export type LearnerIntro = 'welcome' | 'replay';
 
-/** Bộ nhớ bị chặn => coi như đã thấy (không nhớ được lựa chọn thì đừng hiện lại mỗi lần mở) */
-export function welcomeSeen(): boolean {
-  return seen(WELCOME_KEY);
+/** Gọi một lần khi mở tài liệu, trước khi ghi gì: máy chưa có khóa becutit.* nào là lần mở đầu. */
+export function claimFirstGuidance(): boolean {
+  try {
+    const first = !Object.keys(localStorage).some(key => key.startsWith('becutit.'));
+    localStorage.setItem(FIRST_OPEN_KEY, '1');
+    return first;
+  } catch {
+    return false;
+  }
 }
 
 export function tourKey(id: string): string {
   return id === 'hoc' ? TOUR_KEY : `becutit.tour.${id}`;
-}
-
-export function tourSeen(id = 'hoc'): boolean {
-  return seen(tourKey(id));
-}
-
-function seen(key: string): boolean {
-  try {
-    return globalThis.localStorage?.getItem(key) === '1';
-  } catch {
-    return true;
-  }
 }
 
 export function markWelcomeSeen(): void {

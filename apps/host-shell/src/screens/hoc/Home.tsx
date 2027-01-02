@@ -1,10 +1,10 @@
-import { Suspense, useCallback, useState } from 'react';
-import { Link, useLocation } from 'react-router-dom';
+import { Suspense, useCallback, useEffect, useState } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { cefrLabel, useLearner } from '@vietlearning/state';
 import { useT } from '../../i18n';
 import { useDeferredWidget } from '../../components/useDeferredWidget';
 import { HOME } from '../../routes';
-import { tourSeen, welcomeSeen, type LearnerIntro } from '../../shell/welcomeFlag';
+import type { LearnerIntro } from '../../shell/welcomeFlag';
 
 /**
  * Lộ trình (nút “Học tiếp”, ôn hôm nay, bản đồ unit) nằm trong chunk lazy của mfe-path để bundle đầu
@@ -30,20 +30,27 @@ function PathSkeleton() {
   );
 }
 
-export function Home({ painted = false, bubbleReady = false, online = true }: { painted?: boolean; bubbleReady?: boolean; online?: boolean }) {
+export function Home({ painted = false, bubbleReady = false, online = true, autoGuidance = false, replayRequested = false }: {
+  painted?: boolean; bubbleReady?: boolean; online?: boolean; autoGuidance?: boolean; replayRequested?: boolean;
+}) {
   const t = useT();
   const profile = useLearner((s) => s.profile);
-  const { pathname, state } = useLocation();
-  const [intro, setIntro] = useState<LearnerIntro | null>(() => {
-    if (state?.learnerTour === true) return 'replay';
-    if (!profile.onboarded && !welcomeSeen()) return 'welcome';
-    return pathname === '/' && !tourSeen() ? 'tour' : null;
-  });
+  const { pathname, search, hash, state } = useLocation();
+  const navigate = useNavigate();
+  const [intro, setIntro] = useState<LearnerIntro | null>(() => autoGuidance && !profile.onboarded ? 'welcome' : null);
+  const [showBubbleIntro, setShowBubbleIntro] = useState(false);
+  useEffect(() => {
+    if (!replayRequested) return;
+    setIntro('replay');
+    const { learnerTour: _replay, ...rest } = state;
+    navigate(pathname + search + hash, { replace: true, state: rest });
+  }, [hash, navigate, pathname, replayRequested, search, state]);
   const closeIntro = useCallback(() => setIntro(null), []);
+  const activeIntro = intro === 'welcome' && !autoGuidance ? null : intro;
   // Màn chào khách mới chờ lần vẽ đầu; xem lại hướng dẫn (replay, do người dùng bấm) mở ngay
-  const showIntro = intro === 'replay' || (intro === 'welcome' && painted) || (intro === 'tour' && bubbleReady);
+  const showIntro = activeIntro === 'replay' || (activeIntro === 'welcome' && painted);
   const { Component: Welcome, failed } = useDeferredWidget(loadWelcome, showIntro, online);
-  const showBubble = bubbleReady && pathname === '/' && (!intro || failed);
+  const showBubble = bubbleReady && pathname === '/' && (!activeIntro || failed);
   const { Component: CuTitBubble } = useDeferredWidget(loadBubble, showBubble, online);
   return (
     <div className="cu cu-screen">
@@ -63,8 +70,9 @@ export function Home({ painted = false, bubbleReady = false, online = true }: { 
         <Suspense fallback={<PathSkeleton />}>
           <PathHome />
         </Suspense>
-        {intro && Welcome && <Welcome onClose={closeIntro} intro={intro} online={online} />}
-        {showBubble && CuTitBubble && <CuTitBubble />}
+        {activeIntro && Welcome && <Welcome key={activeIntro} onClose={closeIntro} intro={activeIntro} online={online}
+          onStartTour={() => setShowBubbleIntro(true)} />}
+        {showBubble && CuTitBubble && <CuTitBubble allowIntro={autoGuidance && showBubbleIntro} />}
       </div>
     </div>
   );

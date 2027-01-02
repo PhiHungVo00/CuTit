@@ -5,7 +5,7 @@ import { deviceSettingsStore, learnerStore, setDeviceSettings } from '@vietlearn
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import CuTitBubble from './CuTitBubble';
 
-const show = () => render(<MemoryRouter><CuTitBubble /></MemoryRouter>);
+const show = (allowIntro = false) => render(<MemoryRouter><CuTitBubble allowIntro={allowIntro} /></MemoryRouter>);
 
 beforeEach(() => {
   vi.setSystemTime(new Date(2026, 11, 18, 23, 55));
@@ -45,9 +45,10 @@ describe('Bong bóng Cu Tít', () => {
 
   it('nhường phần giới thiệu cả lượt mở app, kể cả khi quay lại Học', () => {
     setDeviceSettings({ seenBubbleIntro: false });
-    const intro = show();
+    const intro = show(true);
     expect(screen.getByRole('dialog', { name: /Cu Tít ở đây/ })).toBeTruthy();
     expect(screen.queryByRole('status')).toBeNull();
+    expect(deviceSettingsStore.getState().seenBubbleIntro).toBe(true);
     fireEvent.click(screen.getByRole('button', { name: 'Đã hiểu' }));
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(screen.queryByRole('status')).toBeNull();

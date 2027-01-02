@@ -15,6 +15,9 @@ import { configureGateway } from '@vietlearning/api-client/config';
 import { startAudioOnFirstGesture, startAudioWhenIdle } from './audio/lazyAudio';
 import { detectChannel } from './update/channel';
 import { reportError } from './monitoring/reportError';
+import { claimFirstGuidance } from './shell/welcomeFlag';
+
+const firstGuidance = claimFirstGuidance();
 
 // Tài khoản khách + đồng bộ: chunk lười, chỉ tải khi cần token hoặc sau lần vẽ đầu
 const account = () => import('./account/bootstrap');
@@ -83,7 +86,7 @@ void readyToRender.then(() => {
       <ThemeProvider>
         {/* Giữ hành vi v6: tắt startTransition để fallback Suspense hiện ngay khi tải chunk lười */}
         <BrowserRouter useTransitions={false}>
-          <App />
+          <App firstGuidance={firstGuidance} />
         </BrowserRouter>
       </ThemeProvider>
     </StrictMode>
