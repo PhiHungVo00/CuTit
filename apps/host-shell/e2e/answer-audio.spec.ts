@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { VI } from './lesson-helpers';
+import { traceIntroLetter, VI } from './lesson-helpers';
 
 type SoundWindow = Window & { answerSounds?: string[] };
 
@@ -30,6 +30,7 @@ test('ngoại tuyến: chọn đúng và sai đều phát đúng một tiếng t
   await choices.getByRole('button', { name: 'a', exact: true }).click();
   await expect.poll(heard).toEqual(['dung']);
   await press(VI.next);
+  await traceIntroLetter(page, 'a');
   await press(VI.teachNext);
   await choices.getByRole('button').filter({ hasNotText: 'cá' }).first().click();
   await expect.poll(heard).toEqual(['dung', 'sai']);

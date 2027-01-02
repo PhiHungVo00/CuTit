@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { VI } from './lesson-helpers';
+import { traceIntroLetter, VI } from './lesson-helpers';
 
 for (const mode of ['normal', 'app', 'os'] as const) {
   test(`đúng/sai (${mode}): phản hồi riêng, vẫn đọc và đi tiếp được ngay`, async ({ page }) => {
@@ -20,6 +20,7 @@ for (const mode of ['normal', 'app', 'os'] as const) {
     await expect(actor).toHaveCSS('animation-name', mode === 'normal' ? 'cu-cheer' : 'none');
     await expect(feedback.locator('.answer-cue i')).toHaveCSS('animation-name', mode === 'normal' ? 'cu-win' : 'none');
     await press(VI.next);
+    await traceIntroLetter(page, 'a');
     await press(VI.teachNext);
     await choices.getByRole('button').filter({ hasNotText: 'cá' }).first().click();
     await expect(actor).toHaveAccessibleName(/động viên/);

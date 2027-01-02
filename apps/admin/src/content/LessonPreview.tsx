@@ -90,7 +90,7 @@ export function LessonPreview({ api, lesson, unit, onClose }: {
     for (const [id, blob] of data.media) urls.set(id, URL.createObjectURL(blob));
     const clearMedia = registerPreviewMedia(titleId, urls);
     setItems(lesson.exercises.map((ref, index) => {
-      try { return buildItem(ref, index + 1); }
+      try { return buildItem(ref, index + 1, undefined, lesson.id); }
       catch { return null; }
     }));
     return () => {
@@ -100,7 +100,7 @@ export function LessonPreview({ api, lesson, unit, onClose }: {
       setContentSource(previous);
       learnerStore.getState().setPreferences({ uiLanguage });
     };
-  }, [data, lang, lesson.exercises, titleId]);
+  }, [data, lang, lesson.exercises, lesson.id, titleId]);
 
   const item = items?.[index];
   const next = () => {

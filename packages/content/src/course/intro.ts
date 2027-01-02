@@ -46,6 +46,7 @@ interface IntroOrder {
   revision: number;
   targets: Map<string, { position: number; lessonId: string }>;
   assemblies: Map<string, number>;
+  reviewAssemblies: Map<string, number>;
   lessonAssemblies: Map<string, number>;
   taughtSyllableOnsets: Map<string, number>;
 }
@@ -58,9 +59,11 @@ export function getIntroOrder(): IntroOrder {
 
   const targets: IntroOrder['targets'] = new Map();
   const assemblies: IntroOrder['assemblies'] = new Map();
+  const reviewAssemblies: IntroOrder['reviewAssemblies'] = new Map();
   const lessonAssemblies: IntroOrder['lessonAssemblies'] = new Map();
   const taughtSyllableOnsets: IntroOrder['taughtSyllableOnsets'] = new Map();
   let position = 0;
+  let seenConsonant = false;
   for (const unit of getCourse().units) {
     for (const lesson of unit.lessons) {
       for (const ref of lesson.exercises) {
@@ -69,6 +72,9 @@ export function getIntroOrder(): IntroOrder {
           const key = `${lesson.id}:${ref.syllable}`;
           if (!lessonAssemblies.has(key)) lessonAssemblies.set(key, position);
           if (!assemblies.has(ref.syllable)) assemblies.set(ref.syllable, position);
+          if (seenConsonant && !reviewAssemblies.has(ref.syllable)) {
+            reviewAssemblies.set(ref.syllable, position);
+          }
         }
         if (ref.type === 'teach' && ref.target.kind === 'syllable') {
           const onset = findSyllable(ref.target.id)?.onset;
@@ -77,11 +83,15 @@ export function getIntroOrder(): IntroOrder {
         if ('target' in ref && ref.target.kind !== 'word') {
           const key = `${ref.target.kind}:${ref.target.id}`;
           if (!targets.has(key)) targets.set(key, { position, lessonId: lesson.id });
+          if (ref.target.kind === 'letter') {
+            const letter = findLetter(ref.target.id);
+            if (letter && letter.kind !== 'vowel') seenConsonant = true;
+          }
         }
       }
     }
   }
-  introOrder = { revision, targets, assemblies, lessonAssemblies, taughtSyllableOnsets };
+  introOrder = { revision, targets, assemblies, reviewAssemblies, lessonAssemblies, taughtSyllableOnsets };
   return introOrder;
 }
 

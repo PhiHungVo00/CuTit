@@ -13,20 +13,23 @@ export function introToneSiblings(id: string): string[] {
   return [...new Set(siblings)];
 }
 
-/** Mảnh đã học trước lần ghép trong bài hiện tại, hoặc lần ghép đầu khi ôn ngoài bài.
- *  Khi ghép trong bài mà chưa dạy chữ phụ âm nào, lấy thêm âm đầu từ các tiếng đã dạy trước đó. */
+/** Mảnh đã học trước lần ghép trong bài hiện tại; khi ôn ngoài bài dùng lần ghép đầu tiên
+ *  mà trước đó đã dạy ít nhất một chữ phụ âm (nếu không có thì dùng lần ghép đầu).
+ *  Khi chưa dạy chữ phụ âm nào ở một lần ghép, lấy thêm âm đầu từ các tiếng đã dạy trước đó. */
 export function introPieceIds({ id, onset, rime }: Syllable, lessonId?: string): { onsets: string[]; rimes: string[] } {
-  const { targets, assemblies, lessonAssemblies, taughtSyllableOnsets } = getIntroOrder();
+  const { targets, assemblies, reviewAssemblies, lessonAssemblies, taughtSyllableOnsets } = getIntroOrder();
   const rimeKind = rime.startsWith('l') ? 'letter' : 'rime';
   const lessonLimit = lessonId === undefined ? undefined : lessonAssemblies.get(`${lessonId}:${id}`);
-  const limit = lessonLimit ?? assemblies.get(id) ?? Math.max(
+  const firstAssembly = assemblies.get(id);
+  const limit = lessonLimit ?? reviewAssemblies.get(id) ?? firstAssembly ?? Math.max(
     targets.get(`letter:${onset}`)?.position ?? -Infinity,
     targets.get(`${rimeKind}:${rime}`)?.position ?? -Infinity,
   );
   const learned = (kind: 'letter' | 'rime', piece: string) => (targets.get(`${kind}:${piece}`)?.position ?? Infinity) < limit;
   const letters = getLetters();
   const hasTaughtConsonant = letters.some((letter) => letter.kind !== 'vowel' && learned('letter', letter.id));
-  const distractorOnsets = !hasTaughtConsonant && lessonLimit !== undefined
+  const useTaughtSyllableOnsets = !hasTaughtConsonant && (lessonLimit !== undefined || firstAssembly !== undefined);
+  const distractorOnsets = useTaughtSyllableOnsets
     ? letters
       .filter((letter) => letter.kind !== 'vowel' && letter.id !== onset && (taughtSyllableOnsets.get(letter.id) ?? Infinity) < limit)
       .map((letter) => letter.id)

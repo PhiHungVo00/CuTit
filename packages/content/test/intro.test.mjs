@@ -43,6 +43,15 @@ test('mỗi nguyên âm được tô sau nghe chọn, mỗi tiếng được d�
     y18: ['l2', 'l14', 'l16', 'l22', 'l34', 'l29'],
     y13: ['l2', 'l14', 'l16', 'l22', 'l29', 'l34', 'l23'],
   };
+  const expectedReviewOnsets = {
+    y4: ['l2', 'l15', 'l14'],
+    y1: ['l14', 'l2'],
+    y12: ['l2', 'l14', 'l22'],
+    y6: ['l2', 'l14', 'l22', 'l16'],
+    y23: ['l2', 'l14', 'l16', 'l22', 'l34'],
+    y18: ['l2', 'l14', 'l15', 'l16', 'l17', 'l18', 'l19', 'l20', 'l21', 'l22', 'l23', 'l24', 'l25', 'l26', 'l27', 'l28', 'l30', 'l29'],
+    y13: ['l2', 'l14', 'l15', 'l16', 'l17', 'l18', 'l19', 'l20', 'l21', 'l22', 'l24', 'l23'],
+  };
   for (const [index, { id: lessonId, exercises }] of lessons.slice(0, 6).entries()) {
     const assemblies = [];
     for (const [position, ref] of exercises.entries()) {
@@ -55,8 +64,8 @@ test('mỗi nguyên âm được tô sau nghe chọn, mỗi tiếng được d�
         assert.ok(exercises.slice(0, position).some(({ type, target }) =>
           type === 'teach' && target.kind === 'syllable' && target.id === syllable.id), ref.syllable);
         assert.deepEqual(introPieceIds(syllable, lessonId).onsets, expectedLessonOnsets[ref.syllable], `${lessonId}:${ref.syllable}`);
-        // Ôn ngoài bài giữ nguyên hành vi cũ (chỉ âm đầu đáp án).
-        assert.deepEqual(introPieceIds(syllable).onsets, [syllable.onset], `review:${ref.syllable}`);
+        // Ôn ngoài bài dùng lần ghép đầu sau khi đã dạy chữ phụ âm (y4/y18/y13 ở u0c), hoặc lần ghép đầu ở u0a.
+        assert.deepEqual(introPieceIds(syllable).onsets, expectedReviewOnsets[ref.syllable], `review:${ref.syllable}`);
       }
     }
     assert.deepEqual(assemblies, expectedSyllables[index]);
@@ -160,7 +169,7 @@ test('khi chưa dạy chữ phụ âm nào, ghép trong bài chỉ lấy âm đ�
   ]);
   withCourse([unit], () => {
     assert.deepEqual(introPieceIds(syllables[1], 'u0al1').onsets, ['l14', 'l2']);
-    assert.deepEqual(introPieceIds(syllables[1]).onsets, ['l2']);
+    assert.deepEqual(introPieceIds(syllables[1]).onsets, ['l14', 'l2']);
   }, { syllables });
 });
 
