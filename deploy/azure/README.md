@@ -125,7 +125,7 @@ sudo install -m 0755 -o root -g root update.sh /opt/becutit/update.sh
 ```
 
 Cách chạy:
-- **Tự động (mặc định):** workflow **Cập nhật máy chủ thử** (`.github/workflows/cap-nhat-may-chu-thu.yml`) tự chạy sau khi **CI** xanh trên nhánh `main` (chỉ với sự kiện `push` từ chính repo) nếu có thay đổi trong mã máy chủ (`apps/gateway`, các gói `@vietlearning/*` phụ thuộc bắc cầu, tệp cấu hình gốc monorepo hoặc `deploy/azure`) so với deployment thành công gần nhất của environment `may-chu-thu` (nếu chưa có thì so `HEAD^1`). Nếu `main` đã có commit mới hơn, lượt cũ tự bỏ qua.
+- **Tự động (mặc định):** workflow **Cập nhật máy chủ thử** (`.github/workflows/cap-nhat-may-chu-thu.yml`) tự chạy sau khi **CI** xanh trên nhánh `main` (chỉ với sự kiện `push` từ chính repo) nếu có thay đổi trong mã máy chủ (`apps/gateway`, các gói `@vietlearning/*` phụ thuộc bắc cầu, tệp cấu hình gốc monorepo hoặc `deploy/azure`) so với deployment thành công gần nhất của environment `may-chu-thu` (nếu chưa có thì so `HEAD^1`). Các tệp không đưa lên máy chủ (`apps/gateway/test`, `packages/*/test`, `*.test.*`, mọi tệp `*.md` và chính `deploy/azure/xet-trien-khai.sh`) được bỏ qua khi xét thay đổi. Nếu `main` đã có commit mới hơn, lượt cũ tự bỏ qua.
 - **Bấm tay (vẫn hoạt động):** vào GitHub → tab **Actions** → chọn **Cập nhật máy chủ thử** → **Run workflow**, giữ nhánh **`main`** rồi xác nhận (luôn chạy bất kể diff).
 - Nếu environment `may-chu-thu` bật duyệt tay, duyệt job `trien-khai`.
 - **Tạm dừng tự cập nhật:** vào GitHub → tab **Actions** → chọn **Cập nhật máy chủ thử** → nút **`...`** → **Disable workflow**.

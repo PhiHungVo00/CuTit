@@ -34,6 +34,16 @@ DIFF_PATHS=(
   deploy/azure
 )
 
+# Loại trừ các tệp không bao giờ đóng gói/đưa lên máy chủ để tránh triển khai lại vô ích:
+# thư mục test, tệp kiểm thử *.test.*, mọi tệp tài liệu *.md và chính script này (chỉ chạy trong CI).
+DIFF_EXCLUDES=(
+  ':(exclude)apps/gateway/test'
+  ':(exclude,glob)packages/*/test/**'
+  ':(exclude,glob)**/*.test.*'
+  ':(exclude,glob)**/*.md'
+  ':(exclude)deploy/azure/xet-trien-khai.sh'
+)
+
 write_output() {
   local value="$1"
   local summary="$2"
@@ -172,7 +182,7 @@ if ! git cat-file -e "${BASE}^{commit}" 2>/dev/null; then
   exit 0
 fi
 
-CHANGED="$(git diff --name-only "$BASE" HEAD -- "${DIFF_PATHS[@]}")"
+CHANGED="$(git diff --name-only "$BASE" HEAD -- "${DIFF_PATHS[@]}" "${DIFF_EXCLUDES[@]}")"
 if [ -n "$CHANGED" ]; then
   COUNT="$(printf '%s\n' "$CHANGED" | wc -l | tr -d '[:space:]')"
   write_output "true" "Cập nhật: có ${COUNT} tệp máy chủ thay đổi từ ${BASE:0:8} (${BASE_SOURCE}) tới ${HEAD_SHA:0:8}."

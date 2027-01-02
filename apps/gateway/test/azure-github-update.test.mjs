@@ -1123,3 +1123,67 @@ test('xet-trien-khai.sh: chưa có deployment thì so HEAD^1; bỏ qua deploymen
   const rApiErr = f.runXet({ headSha: c4, extraEnv: { STUB_GH_FAIL: '1' } });
   assert.notEqual(rApiErr.status, 0);
 });
+
+test('xet-trien-khai.sh: chỉ đổi test, README, *.test.*, *.md và chính xet-trien-khai.sh => false; kèm mã máy chủ => true', linux, (t) => {
+  const f = createXetFixture(t);
+  const base = f.commitFile('apps/gateway/src/a.ts', 'export const a = 1;\n', 'init');
+  f.pushMain();
+
+  const writeAndStage = (relPath, content) => {
+    const full = join(f.repo, relPath);
+    mkdirSync(join(full, '..'), { recursive: true });
+    writeFileSync(full, content);
+    f.git(f.repo, 'add', relPath);
+  };
+
+  // Một commit chỉ chạm thư mục test, tệp *.test.*, tệp *.md/README và chính xet-trien-khai.sh
+  writeAndStage('apps/gateway/test/helper.mjs', 'export const h = 1;\n');
+  writeAndStage('apps/gateway/test/sub/case.test.mjs', 'export const t = 1;\n');
+  writeAndStage('packages/shared/test/sm2.mjs', 'export const s = 1;\n');
+  writeAndStage('packages/shared/test/sub/edge.ts', 'export const e = 1;\n');
+  writeAndStage('apps/gateway/src/foo.test.ts', 'export const ft = 1;\n');
+  writeAndStage('packages/contracts/src/bar.test.js', 'export const bt = 1;\n');
+  writeAndStage('deploy/azure/README.md', '# readme\n');
+  writeAndStage('apps/gateway/README.md', '# gateway\n');
+  writeAndStage('deploy/azure/xet-trien-khai.sh', '#!/usr/bin/env bash\n# ci only\n');
+  f.git(f.repo, 'commit', '-m', 'tests, readme and xet script only');
+  const cIgnored = f.git(f.repo, 'rev-parse', 'HEAD');
+  f.pushMain();
+  f.setGhData({
+    deployments: [{ id: 301, sha: base }],
+    statuses: { 301: [{ state: 'success' }] },
+  });
+
+  const rIgnored = f.runXet({ headSha: cIgnored });
+  assert.equal(rIgnored.status, 0, rIgnored.stderr || rIgnored.stdout);
+  assert.equal(rIgnored.chay, 'false');
+  assert.ok(rIgnored.summary.trim().length > 0);
+
+  // Thư mục src/test (không phải packages/*/test) không bị loại trừ
+  const cNonExcluded = f.commitFile('packages/shared/src/test/helper.ts', 'export const real = 1;\n', 'non-excluded src/test');
+  f.pushMain();
+  f.setGhData({
+    deployments: [{ id: 302, sha: cIgnored }],
+    statuses: { 302: [{ state: 'success' }] },
+  });
+
+  const rNonExcluded = f.runXet({ headSha: cNonExcluded });
+  assert.equal(rNonExcluded.status, 0, rNonExcluded.stderr || rNonExcluded.stdout);
+  assert.equal(rNonExcluded.chay, 'true');
+
+  // Commit vừa chạm tệp loại trừ vừa chạm mã máy chủ vẫn phải => true
+  writeAndStage('apps/gateway/test/another.mjs', 'export const h = 2;\n');
+  writeAndStage('deploy/azure/README.md', '# readme 2\n');
+  writeAndStage('apps/gateway/src/a.ts', 'export const a = 2;\n');
+  f.git(f.repo, 'commit', '-m', 'mixed ignored and server change');
+  const cMixed = f.git(f.repo, 'rev-parse', 'HEAD');
+  f.pushMain();
+  f.setGhData({
+    deployments: [{ id: 303, sha: cNonExcluded }],
+    statuses: { 303: [{ state: 'success' }] },
+  });
+
+  const rMixed = f.runXet({ headSha: cMixed });
+  assert.equal(rMixed.status, 0, rMixed.stderr || rMixed.stdout);
+  assert.equal(rMixed.chay, 'true');
+});
