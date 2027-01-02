@@ -15,6 +15,8 @@ import { publish } from '../dist/services/content/publish.js';
 import { buildBundledLearnerEntries, seedFromBundled } from '../dist/services/content/seed.js';
 import { approveItem, entryHash, submitItem, updateItem } from '../dist/services/content/workflow.js';
 import { parsePhatKhoBaiArgs, runPhatKhoBai } from '../dist/tools/phat-kho-bai.js';
+import { NO_CHANGES_LINE, buildSshArgs, parseThuOutput, runTuPhatKhoBai } from '../../../deploy/azure/tu-phat-kho-bai.mjs';
+import { TARGET_JOB_NAME, runXetTuPhatKhoBai } from '../../../deploy/azure/xet-tu-phat-kho-bai.mjs';
 
 const { adminAccounts, contentEntries, contentReleases, contentAudio, adminAuditLog } = schema;
 const NOW = new Date('2027-01-02T10:00:00Z');
@@ -694,14 +696,28 @@ test('phat-kho-bai (ghi): kiểm sau commit thất bại thì trả mã thoát 3
   }
 });
 
-test('workflow phat-kho-bai.yml: chỉ chạy tay trên main, cùng khóa/cloudflared/SSH, không nội suy input vào run', () => {
+test('workflow phat-kho-bai.yml: giữ nút bấm tay thu/ghi, thêm workflow_run có job xét riêng không secret/concurrency và không nội suy vào run', () => {
   const yml = stripComments(read('.github/workflows/phat-kho-bai.yml'));
   const deployYml = stripComments(read('.github/workflows/cap-nhat-may-chu-thu.yml'));
+  const toolSrc = read('apps/gateway/src/tools/phat-kho-bai.ts');
+
+  // Khớp chuỗi thật trong công cụ apps/gateway/src/tools/phat-kho-bai.ts để tránh lệch về sau.
+  assert.ok(toolSrc.includes(`out('${NO_CHANGES_LINE}')`), 'công cụ đã đổi chuỗi không có thay đổi');
+  assert.ok(
+    toolSrc.includes('out(`OK: chạy thử đạt. Sẵn sàng phát hành bản ${baseVersion + 1} với: ghi ${baseVersion} ${planHash}`)'),
+    'công cụ đã đổi chuỗi sẵn sàng phát hành',
+  );
+  assert.ok(deployYml.includes(`name: Cập nhật máy chủ thử`), 'tên workflow triển khai đã đổi');
+  assert.ok(deployYml.includes(`name: ${TARGET_JOB_NAME}`), 'tên job kiểm sau triển khai đã đổi');
 
   const onMatch = yml.match(/^on:\r?\n([\s\S]*?)^permissions:/m);
   assert.ok(onMatch, 'thiếu khối on:');
   assert.match(onMatch[1], /\bworkflow_dispatch:/);
-  assert.doesNotMatch(onMatch[1], /\b(push|pull_request|workflow_run|schedule)\s*:/);
+  assert.match(onMatch[1], /\bworkflow_run:/);
+  assert.match(onMatch[1], /workflows:\s*\[Cập nhật máy chủ thử\]/);
+  assert.match(onMatch[1], /types:\s*\[completed\]/);
+  assert.match(onMatch[1], /branches:\s*\[main\]/);
+  assert.doesNotMatch(onMatch[1], /\b(push|pull_request|schedule)\s*:/);
   assert.match(onMatch[1], /mode:/);
   assert.match(onMatch[1], /type:\s*choice/);
   assert.match(onMatch[1], /options:\s*\[thu,\s*ghi\]/);
@@ -712,36 +728,86 @@ test('workflow phat-kho-bai.yml: chỉ chạy tay trên main, cùng khóa/cloudf
   assert.match(yml, /^permissions:\r?\n\s+contents:\s*read\b/m);
   assert.doesNotMatch(yml, /\bwrite\b/);
 
-  // Đúng một job
+  // Tách 3 job theo thứ tự
   const jobsPart = yml.split(/^jobs:\r?\n/m)[1];
   assert.ok(jobsPart, 'thiếu khối jobs:');
-  const topJobs = [...jobsPart.matchAll(/^  ([a-z0-9-]+):\r?\n/gm)].map((m) => m[1]);
-  assert.deepEqual(topJobs, ['phat-kho-bai']);
+  const jobMatches = [...jobsPart.matchAll(/^  ([a-z0-9-]+):\r?\n/gm)];
+  const topJobs = jobMatches.map((m) => m[1]);
+  assert.deepEqual(topJobs, ['xet-tu-dong', 'tu-phat-kho-bai', 'phat-kho-bai']);
 
-  assert.match(jobsPart, /github\.ref == 'refs\/heads\/main'/);
-  assert.match(jobsPart, /\benvironment:\s*may-chu-thu\b/);
-  assert.match(jobsPart, /concurrency:\r?\n\s+group:\s*cap-nhat-may-chu-thu\r?\n\s+cancel-in-progress:\s*false\b/);
+  const jobBlocks = {};
+  for (let i = 0; i < jobMatches.length; i += 1) {
+    const start = jobMatches[i].index;
+    const end = i + 1 < jobMatches.length ? jobMatches[i + 1].index : jobsPart.length;
+    jobBlocks[jobMatches[i][1]] = jobsPart.slice(start, end);
+  }
+
+  // Job xét tự động: quyền actions: read, KHÔNG secret, KHÔNG environment, KHÔNG concurrency group.
+  const xetBlock = jobBlocks['xet-tu-dong'];
+  assert.match(xetBlock, /github\.ref == 'refs\/heads\/main'/);
+  assert.match(xetBlock, /github\.event_name == 'workflow_run'/);
+  assert.match(xetBlock, /github\.event\.workflow_run\.conclusion == 'success'/);
+  assert.match(xetBlock, /github\.event\.workflow_run\.head_branch == 'main'/);
+  assert.match(xetBlock, /github\.event\.workflow_run\.head_repository\.full_name == github\.repository/);
+  assert.match(xetBlock, /permissions:\r?\n\s+contents:\s*read\r?\n\s+actions:\s*read\b/);
+  assert.doesNotMatch(xetBlock, /\benvironment:/);
+  assert.doesNotMatch(xetBlock, /\bconcurrency:/);
+  assert.doesNotMatch(xetBlock, /\bsecrets\./);
+  assert.ok(xetBlock.includes('node deploy/azure/xet-tu-phat-kho-bai.mjs'));
+
+  // Job tự phát kho bài: chỉ chạy khi xet-tu-dong trả chay == 'true', dùng chung environment/concurrency.
+  const autoBlock = jobBlocks['tu-phat-kho-bai'];
+  assert.match(autoBlock, /\bneeds:\s*xet-tu-dong\b/);
+  assert.match(autoBlock, /github\.ref == 'refs\/heads\/main'/);
+  assert.match(autoBlock, /github\.event_name == 'workflow_run'/);
+  assert.match(autoBlock, /needs\.xet-tu-dong\.result == 'success'/);
+  assert.match(autoBlock, /needs\.xet-tu-dong\.outputs\.chay == 'true'/);
+  assert.match(autoBlock, /\benvironment:\s*may-chu-thu\b/);
+  assert.match(autoBlock, /concurrency:\r?\n\s+group:\s*cap-nhat-may-chu-thu\r?\n\s+cancel-in-progress:\s*false\b/);
+  assert.doesNotMatch(autoBlock, /\bactions:\s*read\b/);
+  assert.ok(autoBlock.includes('node deploy/azure/tu-phat-kho-bai.mjs'));
+  assert.match(autoBlock, /if:\s*steps\.phat\.outputs\.da_ghi == 'true'/);
+  assert.ok(autoBlock.split(/[\s"'()]+/).some((word) => word === 'https://api-thu.becutit.me/v1/content/manifest'));
+
+  // Job bấm tay: chỉ chạy khi workflow_dispatch trên main, giữ nguyên cấu hình cũ.
+  const manualBlock = jobBlocks['phat-kho-bai'];
+  assert.match(manualBlock, /github\.ref == 'refs\/heads\/main'/);
+  assert.match(manualBlock, /github\.event_name == 'workflow_dispatch'/);
+  assert.match(manualBlock, /\benvironment:\s*may-chu-thu\b/);
+  assert.match(manualBlock, /concurrency:\r?\n\s+group:\s*cap-nhat-may-chu-thu\r?\n\s+cancel-in-progress:\s*false\b/);
+  assert.ok(manualBlock.includes('GITHUB_STEP_SUMMARY'));
+  // So khớp nguyên từ (không so chuỗi con) để CodeQL không báo nhầm kiểm URL.
+  assert.ok(manualBlock.split(/[\s"'()]+/).some((word) => word === 'https://api-thu.becutit.me/v1/content/manifest'));
 
   const secretRefs = [...yml.matchAll(/\bsecrets\.([A-Za-z0-9_]+)/g)].map((m) => m[1]);
-  assert.deepEqual(secretRefs, ['MAY_CHU_THU_SSH_KEY']);
+  assert.deepEqual(secretRefs, ['MAY_CHU_THU_SSH_KEY', 'MAY_CHU_THU_SSH_KEY']);
 
   // Không nội suy ${{ }} vào bất kỳ dòng run: nào (cả single-line lẫn block script).
-  const runBlocks = [...yml.matchAll(/^[ \t]+run:\s*(?:\|\r?\n([\s\S]*?)(?=^[ \t]{6}- |^[ \t]{4}\S|$)|([^\r\n]+))/gm)];
-  assert.ok(runBlocks.length >= 3, 'thiếu các bước run:');
+  const runBlocks = [...yml.matchAll(/^[ \t]+run:\s*(?:\|\r?\n([\s\S]*?)(?=^[ \t]{6}- |^[ \t]{2,4}\S|$)|([^\r\n]+))/gm)];
+  assert.ok(runBlocks.length >= 6, 'thiếu các bước run:');
   for (const m of runBlocks) {
     const script = m[1] ?? m[2] ?? '';
     assert.doesNotMatch(script, /\$\{\{/, `không được nội suy biểu thức GitHub trực tiếp vào run: ${script.slice(0, 80)}`);
   }
 
-  // Cùng SHA checkout và phiên bản cloudflared như cap-nhat-may-chu-thu.yml
+  // Cùng SHA checkout/setup-node và phiên bản cloudflared như cap-nhat-may-chu-thu.yml
   const checkoutSha = deployYml.match(/actions\/checkout@([0-9a-f]{40})/)?.[1];
+  const setupNodeSha = deployYml.match(/actions\/setup-node@([0-9a-f]{40})/)?.[1];
   const cfVer = deployYml.match(/CLOUDFLARED_VERSION:\s*'([^']+)'/)?.[1];
   const cfSha = deployYml.match(/CLOUDFLARED_SHA256:\s*'([0-9a-f]{64})'/)?.[1];
-  assert.ok(checkoutSha && cfVer && cfSha);
+  assert.ok(checkoutSha && setupNodeSha && cfVer && cfSha);
   const usesList = [...yml.matchAll(/uses:\s*([^\s]+)/g)].map((m) => m[1]);
-  assert.deepEqual(usesList, [`actions/checkout@${checkoutSha}`]);
-  assert.ok(yml.includes(`CLOUDFLARED_VERSION: '${cfVer}'`));
-  assert.ok(yml.includes(`CLOUDFLARED_SHA256: '${cfSha}'`));
+  assert.deepEqual(usesList, [
+    `actions/checkout@${checkoutSha}`,
+    `actions/setup-node@${setupNodeSha}`,
+    `actions/checkout@${checkoutSha}`,
+    `actions/setup-node@${setupNodeSha}`,
+    `actions/checkout@${checkoutSha}`,
+  ]);
+  assert.ok(autoBlock.includes(`CLOUDFLARED_VERSION: '${cfVer}'`));
+  assert.ok(autoBlock.includes(`CLOUDFLARED_SHA256: '${cfSha}'`));
+  assert.ok(manualBlock.includes(`CLOUDFLARED_VERSION: '${cfVer}'`));
+  assert.ok(manualBlock.includes(`CLOUDFLARED_SHA256: '${cfSha}'`));
 
   for (const flag of [
     '-o StrictHostKeyChecking=yes',
@@ -754,11 +820,8 @@ test('workflow phat-kho-bai.yml: chỉ chạy tay trên main, cùng khóa/cloudf
     '-o ServerAliveInterval=15',
     'becutit-deploy@ssh.becutit.me',
   ]) {
-    assert.ok(yml.includes(flag), `thiếu tùy chọn SSH: ${flag}`);
+    assert.ok(manualBlock.includes(flag), `thiếu tùy chọn SSH ở job bấm tay: ${flag}`);
   }
-  assert.ok(yml.includes('GITHUB_STEP_SUMMARY'));
-  // So khớp nguyên từ (không so chuỗi con) để CodeQL không báo nhầm kiểm URL.
-  assert.ok(yml.split(/[\s"'()]+/).some((word) => word === 'https://api-thu.becutit.me/v1/content/manifest'));
   assert.doesNotMatch(yml, /\bssh\s+-v/);
   assert.doesNotMatch(yml, /\bset\s+-x\b/);
 });
@@ -979,4 +1042,491 @@ test('cap-nhat-tu-github.sh (kho-bai): mã 3 ở chế độ ghi vẫn khởi đ
   assert.equal(r3ThuRes.status, 1);
   assert.doesNotMatch(r3Thu.calls(), /systemctl start becutit-backup\.service/);
   assert.doesNotMatch(r3Thu.calls(), /systemctl restart becutit-gateway/);
+});
+
+function createCiEnvFixture(t) {
+  const dir = mkdtempSync(join(tmpdir(), 'tu-phat-kho-bai-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const outputFile = join(dir, 'github_output');
+  const summaryFile = join(dir, 'github_summary');
+  const knownHosts = join(dir, 'known_hosts');
+  writeFileSync(outputFile, '');
+  writeFileSync(summaryFile, '');
+  writeFileSync(knownHosts, 'becutit-thu ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIStub\n');
+  return {
+    dir,
+    outputFile,
+    summaryFile,
+    knownHosts,
+    readOutput: () => readFileSync(outputFile, 'utf8'),
+    readSummary: () => readFileSync(summaryFile, 'utf8'),
+  };
+}
+
+test('xet-tu-phat-kho-bai.mjs: chỉ trả chay=true khi đúng repo, nhánh main, conclusion=success và job kiểm sau triển khai thành công', (t) => {
+  const baseEnv = (fx, extra = {}) => ({
+    GITHUB_OUTPUT: fx.outputFile,
+    GITHUB_STEP_SUMMARY: fx.summaryFile,
+    GITHUB_REPOSITORY: 'owner/CuTit',
+    RUN_ID: '12345',
+    RUN_ATTEMPT: '2',
+    GH_TOKEN: 'ghs_stub_token',
+    HEAD_REPO: 'owner/CuTit',
+    HEAD_BRANCH: 'main',
+    RUN_CONCLUSION: 'success',
+    ...extra,
+  });
+
+  // Đủ điều kiện (kiểm phân trang nhiều trang và đúng tham số gh api).
+  const okFx = createCiEnvFixture(t);
+  let seenArgs = null;
+  const okRes = runXetTuPhatKhoBai(baseEnv(okFx), {
+    log: () => {},
+    errLog: () => {},
+    runGh: (args) => {
+      seenArgs = args;
+      return {
+        status: 0,
+        signal: null,
+        stdout: JSON.stringify([
+          { total_count: 2, jobs: [{ name: 'Xét có cần cập nhật', status: 'completed', conclusion: 'success' }] },
+          { total_count: 2, jobs: [{ name: TARGET_JOB_NAME, status: 'completed', conclusion: 'success' }] },
+        ]),
+        stderr: '',
+        error: null,
+      };
+    },
+  });
+  assert.equal(okRes.code, 0);
+  assert.equal(okRes.chay, true);
+  assert.equal(okFx.readOutput(), 'chay=true\n');
+  assert.deepEqual(seenArgs, [
+    'api',
+    '--paginate',
+    '--slurp',
+    'repos/owner/CuTit/actions/runs/12345/attempts/2/jobs?per_page=100',
+  ]);
+
+  // Các trường hợp bỏ qua an toàn (chay=false, mã 0).
+  for (const [label, extraEnv, pages, expectCallGh] of [
+    ['fork khác repo', { HEAD_REPO: 'fork/CuTit' }, [], false],
+    ['nhánh khác main', { HEAD_BRANCH: 'feat/test' }, [], false],
+    ['workflow thất bại', { RUN_CONCLUSION: 'failure' }, [], false],
+    [
+      'lượt bỏ qua triển khai (không có job kiểm)',
+      {},
+      [{ total_count: 1, jobs: [{ name: 'Xét có cần cập nhật', status: 'completed', conclusion: 'success' }] }],
+      true,
+    ],
+    [
+      'job kiểm bị skipped',
+      {},
+      [{ total_count: 1, jobs: [{ name: TARGET_JOB_NAME, status: 'completed', conclusion: 'skipped' }] }],
+      true,
+    ],
+    [
+      'job kiểm chưa xong',
+      {},
+      [{ total_count: 1, jobs: [{ name: TARGET_JOB_NAME, status: 'in_progress', conclusion: null }] }],
+      true,
+    ],
+  ]) {
+    const fx = createCiEnvFixture(t);
+    let called = false;
+    const res = runXetTuPhatKhoBai(baseEnv(fx, extraEnv), {
+      log: () => {},
+      errLog: () => {},
+      runGh: () => {
+        called = true;
+        return { status: 0, signal: null, stdout: JSON.stringify(pages), stderr: '', error: null };
+      },
+    });
+    assert.equal(res.code, 0, label);
+    assert.equal(res.chay, false, label);
+    assert.equal(fx.readOutput(), 'chay=false\n', label);
+    assert.equal(called, expectCallGh, label);
+  }
+
+  // Các trường hợp lỗi phải trả mã 1 (không bỏ qua âm thầm).
+  for (const [label, extraEnv, ghRes] of [
+    ['thiếu GITHUB_OUTPUT', { GITHUB_OUTPUT: '' }, null],
+    ['RUN_ID sai', { RUN_ID: '12a' }, null],
+    ['RUN_ATTEMPT sai', { RUN_ATTEMPT: '0' }, null],
+    ['thiếu GH_TOKEN', { GH_TOKEN: '' }, null],
+    ['gh thoát khác 0', {}, { status: 1, signal: null, stdout: '', stderr: 'boom', error: null }],
+    ['gh lỗi tiến trình', {}, { status: null, signal: null, stdout: '', stderr: '', error: Object.assign(new Error('ENOENT'), { code: 'ENOENT' }) }],
+    ['JSON hỏng', {}, { status: 0, signal: null, stdout: '{bad', stderr: '', error: null }],
+    ['mảng trang rỗng', {}, { status: 0, signal: null, stdout: '[]', stderr: '', error: null }],
+    ['thiếu jobs', {}, { status: 0, signal: null, stdout: '[{}]', stderr: '', error: null }],
+    [
+      'thiếu job so với total_count',
+      {},
+      { status: 0, signal: null, stdout: JSON.stringify([{ total_count: 2, jobs: [{ name: TARGET_JOB_NAME, status: 'completed', conclusion: 'success' }] }]), stderr: '', error: null },
+    ],
+    [
+      'trùng tên job kiểm',
+      {},
+      {
+        status: 0,
+        signal: null,
+        stdout: JSON.stringify([{
+          total_count: 2,
+          jobs: [
+            { name: TARGET_JOB_NAME, status: 'completed', conclusion: 'success' },
+            { name: TARGET_JOB_NAME, status: 'completed', conclusion: 'success' },
+          ],
+        }]),
+        stderr: '',
+        error: null,
+      },
+    ],
+  ]) {
+    const fx = createCiEnvFixture(t);
+    const res = runXetTuPhatKhoBai(baseEnv(fx, extraEnv), {
+      log: () => {},
+      errLog: () => {},
+      runGh: () => ghRes,
+    });
+    assert.equal(res.code, 1, label);
+    assert.equal(res.chay, null, label);
+  }
+});
+
+test('parseThuOutput: nhận diện nghiêm ngặt không đổi / sẵn sàng phát hành / mọi trường hợp bất thường', () => {
+  const noChangeOut = [
+    '==> Chạy phát kho bài (thu) bằng user becutit',
+    'Chế độ: CHẠY THỬ (thu - không ghi dữ liệu)',
+    'Phiên bản gốc: 18',
+    'Thay thế (seed): 0',
+    'Thêm mới (seed): 0',
+    'Bỏ qua: 1',
+    '  - [bỏ qua] app_page:home (needs_review)',
+    'Âm thanh mới thêm vào audioMap: 0',
+    NO_CHANGES_LINE,
+  ].join('\n');
+  assert.deepEqual(parseThuOutput(noChangeOut), { action: 'noop', reason: NO_CHANGES_LINE });
+
+  const readyOut = [
+    '==> Chạy phát kho bài (thu) bằng user becutit',
+    'Chế độ: CHẠY THỬ (thu - không ghi dữ liệu)',
+    'Phiên bản gốc: 18',
+    'planHash: 0123456789abcdef',
+    'Thay thế (seed): 1',
+    '  - [thay] word:w1 (rev 1 -> 2)',
+    'Thêm mới (seed): 0',
+    'Bỏ qua: 0',
+    'Âm thanh mới thêm vào audioMap: 1',
+    '  - [audio] u1-north | OK: chạy thử đạt. Sẵn sàng phát hành bản 99 với: ghi 98 fedcba9876543210 (content_audio)',
+    'OK: chạy thử đạt. Sẵn sàng phát hành bản 19 với: ghi 18 0123456789abcdef',
+  ].join('\n');
+  assert.deepEqual(parseThuOutput(readyOut), {
+    action: 'write',
+    baseVersion: '18',
+    newVersion: '19',
+    planHash: '0123456789abcdef',
+    header: 'kho-bai ghi 18 0123456789abcdef',
+  });
+
+  // Trường hợp chỉ thêm audioMap (nếu công cụ sau này hỗ trợ và in cùng dòng xác nhận).
+  const audioOnlyOut = [
+    'Chế độ: CHẠY THỬ (thu - không ghi dữ liệu)',
+    'Phiên bản gốc: 18',
+    'planHash: abcdef0123456789',
+    'Thay thế (seed): 0',
+    'Thêm mới (seed): 0',
+    'Âm thanh mới thêm vào audioMap: 2',
+    'OK: chạy thử đạt. Sẵn sàng phát hành bản 19 với: ghi 18 abcdef0123456789',
+  ].join('\n');
+  assert.equal(parseThuOutput(audioOnlyOut).action, 'write');
+  assert.equal(parseThuOutput(audioOnlyOut).header, 'kho-bai ghi 18 abcdef0123456789');
+
+  // Biên 9 chữ số -> 10 chữ số.
+  assert.equal(
+    parseThuOutput('OK: chạy thử đạt. Sẵn sàng phát hành bản 1000000000 với: ghi 999999999 0123456789abcdef').action,
+    'write',
+  );
+
+  // Mọi trường hợp lỗi / mơ hồ / mâu thuẫn / chèn thêm dòng.
+  for (const [label, bad] of [
+    ['không phải chuỗi', null],
+    ['rỗng', ''],
+    ['không nhận ra', 'OK: xong rồi'],
+    ['chỉ xuất hiện trong dòng audio', '  - [audio] u1-north | OK: chạy thử đạt. Sẵn sàng phát hành bản 2 với: ghi 1 0123456789abcdef (content_audio)'],
+    ['bản mới không bằng base+1', 'OK: chạy thử đạt. Sẵn sàng phát hành bản 20 với: ghi 18 0123456789abcdef'],
+    ['số 0 đầu', 'OK: chạy thử đạt. Sẵn sàng phát hành bản 02 với: ghi 01 0123456789abcdef'],
+    ['hex hoa', 'OK: chạy thử đạt. Sẵn sàng phát hành bản 19 với: ghi 18 0123456789ABCDEF'],
+    ['hex thiếu ký tự', 'OK: chạy thử đạt. Sẵn sàng phát hành bản 19 với: ghi 18 0123456789abcde'],
+    ['khoảng trắng đầu dòng', ' OK: chạy thử đạt. Sẵn sàng phát hành bản 19 với: ghi 18 0123456789abcdef'],
+    ['đuôi rác', 'OK: chạy thử đạt. Sẵn sàng phát hành bản 19 với: ghi 18 0123456789abcdef extra'],
+    ['CR lẫn giữa dòng', 'OK: chạy thử đạt. Sẵn sàng phát hành bản 19 với: ghi 18 0123456789abcdef\rgarbage'],
+    ['nhiều dòng OK', 'OK: chạy thử đạt. Sẵn sàng phát hành bản 19 với: ghi 18 0123456789abcdef\nOK: chạy thử đạt. Sẵn sàng phát hành bản 19 với: ghi 18 0123456789abcdef'],
+    ['nhiều dòng không đổi', `${NO_CHANGES_LINE}\n${NO_CHANGES_LINE}`],
+    ['mâu thuẫn cả hai', `${NO_CHANGES_LINE}\nOK: chạy thử đạt. Sẵn sàng phát hành bản 19 với: ghi 18 0123456789abcdef`],
+    ['planHash đi kèm không đổi', `planHash: 0123456789abcdef\n${NO_CHANGES_LINE}`],
+    ['planHash lệch', 'planHash: fedcba9876543210\nOK: chạy thử đạt. Sẵn sàng phát hành bản 19 với: ghi 18 0123456789abcdef'],
+    ['Phiên bản gốc lệch', 'Phiên bản gốc: 17\nOK: chạy thử đạt. Sẵn sàng phát hành bản 19 với: ghi 18 0123456789abcdef'],
+    ['dòng không đổi thiếu dấu chấm', 'Không có mục mới hoặc thay đổi cần phát hành'],
+    ['dòng gần khớp OK đi kèm không đổi', `${NO_CHANGES_LINE}\nOK: chạy thử đạt. Bản giả`],
+  ]) {
+    assert.equal(parseThuOutput(bad).action, 'error', `phải từ chối: ${label}`);
+  }
+});
+
+test('runTuPhatKhoBai: giả lập SSH cho không đổi, tự ghi, lỗi SSH, đầu ra lạ, dọn khóa tạm và không lộ secret', (t) => {
+  const secretValue = '-----BEGIN OPENSSH PRIVATE KEY-----\nSECRET_TEST_KEY_VALUE\n-----END OPENSSH PRIVATE KEY-----';
+
+  // Kiểm bộ tùy chọn SSH dùng lại giống đường bấm tay.
+  const argsCheck = buildSshArgs('/tmp/k', 'deploy/azure/known_hosts');
+  for (const expected of [
+    'StrictHostKeyChecking=yes',
+    'UserKnownHostsFile=deploy/azure/known_hosts',
+    'GlobalKnownHostsFile=/dev/null',
+    'HostKeyAlias=becutit-thu',
+    'IdentitiesOnly=yes',
+    'BatchMode=yes',
+    'ProxyCommand=cloudflared access ssh --hostname %h',
+    'ServerAliveInterval=15',
+    'becutit-deploy@ssh.becutit.me',
+  ]) {
+    assert.ok(argsCheck.includes(expected), `thiếu cờ SSH: ${expected}`);
+  }
+
+  // 1) Không có thay đổi -> chỉ gửi kho-bai thu, xanh và dừng, không gửi ghi.
+  const noopFx = createCiEnvFixture(t);
+  const noopCalls = [];
+  const noopLogs = [];
+  const noopRes = runTuPhatKhoBai(
+    {
+      RUNNER_TEMP: noopFx.dir,
+      GITHUB_OUTPUT: noopFx.outputFile,
+      GITHUB_STEP_SUMMARY: noopFx.summaryFile,
+      MAY_CHU_THU_SSH_KEY: secretValue,
+    },
+    {
+      knownHostsPath: noopFx.knownHosts,
+      installSignalHandlers: false,
+      log: (line) => noopLogs.push(line),
+      errLog: (line) => noopLogs.push(line),
+      runSsh: (args, input, childEnv) => {
+        assert.equal(childEnv.MAY_CHU_THU_SSH_KEY, undefined);
+        noopCalls.push({ args, input });
+        return {
+          status: 0,
+          signal: null,
+          stdout: `Phiên bản gốc: 18\n${NO_CHANGES_LINE}\n\`\`\`backtick-test\`\`\`\n`,
+          stderr: '',
+          error: null,
+        };
+      },
+    },
+  );
+  assert.equal(noopRes.code, 0);
+  assert.equal(noopRes.action, 'noop');
+  assert.deepEqual(noopCalls.map((c) => c.input), ['kho-bai thu\n']);
+  assert.equal(noopFx.readOutput(), 'da_ghi=false\n');
+  assert.ok(noopFx.readSummary().includes('````text'), 'phải nâng độ dài fence khi output có 3 backtick');
+  assert.ok(!noopLogs.join('\n').includes('SECRET_TEST_KEY_VALUE'));
+  assert.ok(!noopFx.readSummary().includes('SECRET_TEST_KEY_VALUE'));
+  assert.deepEqual(
+    readdirSync(noopFx.dir).filter((name) => name.startsWith('phat-kho-bai-')),
+    [],
+    'phải xóa thư mục khóa tạm sau khi chạy xong',
+  );
+
+  // 2) Đúng một dòng sẵn sàng -> gửi đúng kho-bai ghi <base> <hash16> và xuất base_version.
+  const writeFx = createCiEnvFixture(t);
+  const writeCalls = [];
+  const writeRes = runTuPhatKhoBai(
+    {
+      RUNNER_TEMP: writeFx.dir,
+      GITHUB_OUTPUT: writeFx.outputFile,
+      GITHUB_STEP_SUMMARY: writeFx.summaryFile,
+      MAY_CHU_THU_SSH_KEY: secretValue,
+    },
+    {
+      knownHostsPath: writeFx.knownHosts,
+      installSignalHandlers: false,
+      log: () => {},
+      errLog: () => {},
+      runSsh: (_args, input, childEnv) => {
+        assert.equal(childEnv.MAY_CHU_THU_SSH_KEY, undefined);
+        writeCalls.push(input);
+        if (writeCalls.length === 1) {
+          return {
+            status: 0,
+            signal: null,
+            stdout: 'Phiên bản gốc: 18\nplanHash: 0123456789abcdef\nOK: chạy thử đạt. Sẵn sàng phát hành bản 19 với: ghi 18 0123456789abcdef\n',
+            stderr: '',
+            error: null,
+          };
+        }
+        return { status: 0, signal: null, stdout: 'OK: đã phát hành kho bài bản 19.\n', stderr: '', error: null };
+      },
+    },
+  );
+  assert.equal(writeRes.code, 0);
+  assert.equal(writeRes.action, 'write');
+  assert.deepEqual(writeCalls, ['kho-bai thu\n', 'kho-bai ghi 18 0123456789abcdef\n']);
+  assert.equal(writeFx.readOutput(), 'da_ghi=true\nbase_version=18\n');
+  assert.deepEqual(readdirSync(writeFx.dir).filter((name) => name.startsWith('phat-kho-bai-')), []);
+
+  // 3) Bước thu lỗi SSH / nhiều dòng OK -> đỏ và tuyệt đối không gửi ghi.
+  for (const [label, thuRes] of [
+    ['ssh thoát 255', { status: 255, signal: null, stdout: '', stderr: 'conn failed', error: null }],
+    ['lỗi spawn', { status: null, signal: null, stdout: '', stderr: '', error: Object.assign(new Error('ENOENT'), { code: 'ENOENT' }) }],
+    [
+      'nhiều dòng OK',
+      {
+        status: 0,
+        signal: null,
+        stdout: 'OK: chạy thử đạt. Sẵn sàng phát hành bản 19 với: ghi 18 0123456789abcdef\nOK: chạy thử đạt. Sẵn sàng phát hành bản 19 với: ghi 18 0123456789abcdef\n',
+        stderr: '',
+        error: null,
+      },
+    ],
+    ['stdout không nhận ra', { status: 0, signal: null, stdout: 'xin chào\n', stderr: '', error: null }],
+  ]) {
+    const fx = createCiEnvFixture(t);
+    const calls = [];
+    const res = runTuPhatKhoBai(
+      {
+        RUNNER_TEMP: fx.dir,
+        GITHUB_OUTPUT: fx.outputFile,
+        GITHUB_STEP_SUMMARY: fx.summaryFile,
+        MAY_CHU_THU_SSH_KEY: secretValue,
+      },
+      {
+        knownHostsPath: fx.knownHosts,
+        installSignalHandlers: false,
+        log: () => {},
+        errLog: () => {},
+        runSsh: (_args, input) => {
+          calls.push(input);
+          return thuRes;
+        },
+      },
+    );
+    assert.equal(res.code, 1, label);
+    assert.deepEqual(calls, ['kho-bai thu\n'], `không được gửi ghi khi ${label}`);
+    assert.equal(fx.readOutput(), 'da_ghi=false\n', label);
+    assert.deepEqual(readdirSync(fx.dir).filter((name) => name.startsWith('phat-kho-bai-')), [], label);
+  }
+
+  // 4) Bước ghi thất bại (ví dụ mã 3 -> cap-nhat-tu-github.sh thoát 1) -> đỏ, da_ghi=false, giữ cảnh báo.
+  const ghiFailFx = createCiEnvFixture(t);
+  const ghiFailCalls = [];
+  const ghiFailRes = runTuPhatKhoBai(
+    {
+      RUNNER_TEMP: ghiFailFx.dir,
+      GITHUB_OUTPUT: ghiFailFx.outputFile,
+      GITHUB_STEP_SUMMARY: ghiFailFx.summaryFile,
+      MAY_CHU_THU_SSH_KEY: secretValue,
+    },
+    {
+      knownHostsPath: ghiFailFx.knownHosts,
+      installSignalHandlers: false,
+      log: () => {},
+      errLog: () => {},
+      runSsh: (_args, input) => {
+        ghiFailCalls.push(input);
+        if (ghiFailCalls.length === 1) {
+          return {
+            status: 0,
+            signal: null,
+            stdout: 'OK: chạy thử đạt. Sẵn sàng phát hành bản 19 với: ghi 18 0123456789abcdef\n',
+            stderr: '',
+            error: null,
+          };
+        }
+        return {
+          status: 1,
+          signal: null,
+          stdout: '',
+          stderr: '!! CẢNH BÁO: Nội dung ĐÃ được ghi vào DB (mã 3).\n',
+          error: null,
+        };
+      },
+    },
+  );
+  assert.equal(ghiFailRes.code, 1);
+  assert.deepEqual(ghiFailCalls, ['kho-bai thu\n', 'kho-bai ghi 18 0123456789abcdef\n']);
+  assert.equal(ghiFailFx.readOutput(), 'da_ghi=false\n');
+  assert.ok(ghiFailFx.readSummary().includes('mã 3'));
+
+  // 5) Thiếu khóa SSH hoặc thiếu known_hosts -> dừng sớm không gọi SSH.
+  const noKeyFx = createCiEnvFixture(t);
+  let calledNoKey = false;
+  const noKeyRes = runTuPhatKhoBai(
+    { RUNNER_TEMP: noKeyFx.dir, GITHUB_OUTPUT: noKeyFx.outputFile, MAY_CHU_THU_SSH_KEY: '   ' },
+    { knownHostsPath: noKeyFx.knownHosts, installSignalHandlers: false, errLog: () => {}, runSsh: () => { calledNoKey = true; } },
+  );
+  assert.equal(noKeyRes.code, 1);
+  assert.equal(calledNoKey, false);
+
+  const noHostsFx = createCiEnvFixture(t);
+  let calledNoHosts = false;
+  const noHostsRes = runTuPhatKhoBai(
+    { RUNNER_TEMP: noHostsFx.dir, GITHUB_OUTPUT: noHostsFx.outputFile, MAY_CHU_THU_SSH_KEY: secretValue },
+    { knownHostsPath: join(noHostsFx.dir, 'khong-co'), installSignalHandlers: false, errLog: () => {}, runSsh: () => { calledNoHosts = true; } },
+  );
+  assert.equal(noHostsRes.code, 1);
+  assert.equal(calledNoHosts, false);
+});
+
+test('tu-phat-kho-bai.mjs và xet-tu-phat-kho-bai.mjs: lỗi bất ngờ khi chạy tiến trình con phải thoát mã khác 0', (t) => {
+  const tuScript = join(repoRoot, 'deploy/azure/tu-phat-kho-bai.mjs');
+  const xetScript = join(repoRoot, 'deploy/azure/xet-tu-phat-kho-bai.mjs');
+  const safeBaseEnv = process.platform === 'win32' && process.env.SystemRoot
+    ? { PATH: '', SystemRoot: process.env.SystemRoot }
+    : { PATH: '' };
+
+  // 1) tu-phat-kho-bai.mjs: RUNNER_TEMP không tồn tại, khóa giả, cwd có deploy/azure/known_hosts
+  // -> qua kiểm khóa và known_hosts, sau đó mkdtempSync ném ENOENT thật; không mạng, không gọi ssh.
+  const tuFx = createCiEnvFixture(t);
+  const tuHostsDir = join(tuFx.dir, 'deploy', 'azure');
+  mkdirSync(tuHostsDir, { recursive: true });
+  writeFileSync(join(tuHostsDir, 'known_hosts'), 'becutit-thu ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIStub\n');
+  const missingTemp = join(tuFx.dir, 'khong-ton-tai', 'runner-temp');
+  const tuRes = spawnSync(process.execPath, [tuScript], {
+    cwd: tuFx.dir,
+    encoding: 'utf8',
+    timeout: 15_000,
+    env: {
+      ...safeBaseEnv,
+      RUNNER_TEMP: missingTemp,
+      GITHUB_OUTPUT: tuFx.outputFile,
+      GITHUB_STEP_SUMMARY: tuFx.summaryFile,
+      MAY_CHU_THU_SSH_KEY: 'fake-key-for-subprocess-error-test',
+    },
+  });
+  assert.equal(tuRes.error, undefined);
+  assert.equal(tuRes.signal, null);
+  assert.notEqual(tuRes.status, 0, `phải thoát mã khác 0 khi mkdtempSync ném lỗi (stdout=${tuRes.stdout}, stderr=${tuRes.stderr})`);
+  assert.match(tuRes.stderr, /ENOENT/);
+  assert.equal(tuFx.readOutput(), '');
+
+  // 2) xet-tu-phat-kho-bai.mjs: GITHUB_OUTPUT nằm trong thư mục không tồn tại, HEAD_REPO khác repo
+  // -> bỏ qua gọi gh (không mạng), sau đó appendFileSync ném ENOENT thật.
+  const xetFx = createCiEnvFixture(t);
+  const missingOutput = join(xetFx.dir, 'khong-ton-tai', 'github_output');
+  const xetRes = spawnSync(process.execPath, [xetScript], {
+    cwd: xetFx.dir,
+    encoding: 'utf8',
+    timeout: 15_000,
+    env: {
+      ...safeBaseEnv,
+      GITHUB_OUTPUT: missingOutput,
+      GITHUB_REPOSITORY: 'owner/CuTit',
+      RUN_ID: '12345',
+      RUN_ATTEMPT: '1',
+      GH_TOKEN: 'ghs_stub_token',
+      HEAD_REPO: 'fork/CuTit',
+      HEAD_BRANCH: 'main',
+      RUN_CONCLUSION: 'success',
+    },
+  });
+  assert.equal(xetRes.error, undefined);
+  assert.equal(xetRes.signal, null);
+  assert.notEqual(xetRes.status, 0, `phải thoát mã khác 0 khi appendFileSync ném lỗi (stdout=${xetRes.stdout}, stderr=${xetRes.stderr})`);
+  assert.match(xetRes.stderr, /ENOENT/);
 });

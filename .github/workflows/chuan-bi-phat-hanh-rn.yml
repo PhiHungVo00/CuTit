@@ -1,0 +1,139 @@
+# Tự động xét và dựng ứng viên RN Android đã ký theo trạng thái phiên bản trên main.
+# - TUYỆT ĐỐI không gọi phat-hanh-rn.yml, không đặt da_thu_cai_de_may_that, không tạo Release/tag/PR.
+# - Chỉ job dung-ung-vien được cấp actions: write để dispatch 3 cổng kiểm thử + mobile-rn-release.yml.
+name: Chuẩn bị phát hành RN Android
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: chuan-bi-phat-hanh-rn
+  cancel-in-progress: false
+
+env:
+  NODE_VERSION: '24'
+
+jobs:
+  xet:
+    name: Xét có cần dựng ứng viên RN
+    if: >-
+      github.repository == 'PhiHungVo00/CuTit' &&
+      github.ref == 'refs/heads/main' &&
+      ((github.event_name == 'workflow_dispatch') ||
+       (github.event_name == 'workflow_run' &&
+        github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.event == 'push' &&
+        github.event.workflow_run.head_branch == 'main' &&
+        github.event.workflow_run.head_repository.full_name == github.repository))
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      ket_qua: ${{ steps.xet.outputs.ket_qua }}
+      version: ${{ steps.xet.outputs.version }}
+      build: ${{ steps.xet.outputs.build }}
+      source_sha: ${{ steps.xet.outputs.source_sha }}
+    steps:
+      - name: Tải mã nguồn
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          persist-credentials: false
+
+      - name: Cài Node.js 24
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - name: Xét trạng thái phiên bản và điều kiện bỏ qua
+        id: xet
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          SOURCE_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+          REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          node apps/host-shell/scripts/chuan-bi-phat-hanh-rn.mjs xet \
+            --event "$EVENT_NAME" \
+            --source-sha "$SOURCE_SHA" \
+            --repo "$REPO" \
+            --version-file apps/mobile/rn-version.json \
+            --live-receipt apps/landing/rn-release.json \
+            --out "$RUNNER_TEMP/plan.json" \
+            --github-output "$GITHUB_OUTPUT" \
+            --github-summary "$GITHUB_STEP_SUMMARY"
+
+  dung-ung-vien:
+    name: Dispatch cổng kiểm thử và dựng ứng viên đã ký
+    needs: xet
+    if: >-
+      github.repository == 'PhiHungVo00/CuTit' &&
+      github.ref == 'refs/heads/main' &&
+      needs.xet.outputs.ket_qua == 'dung'
+    permissions:
+      contents: read
+      actions: write
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    steps:
+      - name: Tải mã nguồn đúng commit cần dựng
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ needs.xet.outputs.source_sha }}
+          persist-credentials: false
+
+      - name: Cài Node.js 24
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - name: Chạy đủ 3 cổng trên đúng SHA main rồi dựng ứng viên
+        id: dung
+        env:
+          SOURCE_SHA: ${{ needs.xet.outputs.source_sha }}
+          VERSION: ${{ needs.xet.outputs.version }}
+          REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          node apps/host-shell/scripts/chuan-bi-phat-hanh-rn.mjs dung \
+            --source-sha "$SOURCE_SHA" \
+            --version "$VERSION" \
+            --repo "$REPO" \
+            --out "$RUNNER_TEMP/dung-result.json" \
+            --github-output "$GITHUB_OUTPUT" \
+            --github-summary "$GITHUB_STEP_SUMMARY" \
+            --gate-timeout-min 120 \
+            --candidate-timeout-min 100 \
+            --poll-sec 30
+
+      - name: Kiểm chỉ đọc lượt dựng ứng viên bằng rn-release-gate
+        if: steps.dung.outputs.ket_qua == 'done'
+        env:
+          CANDIDATE_RUN_ID: ${{ steps.dung.outputs.candidate_run_id }}
+          SOURCE_SHA: ${{ needs.xet.outputs.source_sha }}
+          VERSION: ${{ steps.dung.outputs.version }}
+          REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          node apps/host-shell/scripts/rn-release-gate.mjs verify-run \
+            --run-id "$CANDIDATE_RUN_ID" \
+            --repo "$REPO" \
+            --out "$RUNNER_TEMP/run-info.json"
+          node apps/host-shell/scripts/chuan-bi-phat-hanh-rn.mjs summary \
+            --run-info "$RUNNER_TEMP/run-info.json" \
+            --source-sha "$SOURCE_SHA" \
+            --version "$VERSION" \
+            --repo "$REPO" \
+            --out "$RUNNER_TEMP/dung-result.json" \
+            --github-summary "$GITHUB_STEP_SUMMARY"
