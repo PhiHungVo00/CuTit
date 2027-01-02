@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -13,7 +13,177 @@ const stripComments = (text) => text.split(/\r?\n/).filter((line) => !/^\s*#/.te
 
 const capScript = join(repoRoot, 'deploy/azure/cap-nhat-tu-github.sh');
 const updateScript = join(repoRoot, 'deploy/azure/update.sh');
+const checkerScript = join(repoRoot, 'deploy/azure/kiem-goi.py');
 const linux = { skip: process.platform !== 'linux' };
+
+function findPython() {
+  for (const cmd of process.platform === 'win32' ? ['python3', 'python'] : ['python3']) {
+    const r = spawnSync(cmd, ['-I', '-c', 'import tarfile'], { stdio: 'ignore' });
+    if (r.status === 0) return cmd;
+  }
+  return null;
+}
+
+const pythonBin = findPython();
+const hasPython = { skip: !pythonBin };
+
+function buildAttackADirSlash(pyCmd, outPath, version) {
+  execFileSync(
+    pyCmd,
+    [
+      '-I',
+      '-c',
+      `
+import io, sys, tarfile
+out_path, version = sys.argv[1], sys.argv[2]
+
+inner = io.BytesIO()
+with tarfile.open(fileobj=inner, mode='w', format=tarfile.GNU_FORMAT) as tf_in:
+    for name, data in [('hidden.txt', b'pwned'), ('apps/gateway/hidden.txt', b'pwned')]:
+        info = tarfile.TarInfo(name)
+        info.type = tarfile.REGTYPE
+        info.mode = 0o644
+        info.size = len(data)
+        tf_in.addfile(info, io.BytesIO(data))
+    sym = tarfile.TarInfo('.release.sha256')
+    sym.type = tarfile.SYMTYPE
+    sym.mode = 0o777
+    sym.linkname = '../apps/gateway/dist/index.js'
+    tf_in.addfile(sym)
+inner_bytes = inner.getvalue()
+
+with tarfile.open(out_path, mode='w:gz', format=tarfile.GNU_FORMAT) as tf:
+    root_dir = tarfile.TarInfo('.')
+    root_dir.type = tarfile.DIRTYPE
+    root_dir.mode = 0o755
+    tf.addfile(root_dir)
+
+    for name, text in [
+        ('./apps/gateway/dist/index.js', version),
+        ('./apps/gateway/dist/config.js', 'export function loadConfig() { return {}; }\\n'),
+    ]:
+        data = text.encode('utf-8')
+        info = tarfile.TarInfo(name)
+        info.type = tarfile.REGTYPE
+        info.mode = 0o644
+        info.size = len(data)
+        tf.addfile(info, io.BytesIO(data))
+
+    # Tấn công (a): mục thường có tên kết thúc bằng '/' chứa tar header bên trong dữ liệu.
+    sneaky = tarfile.TarInfo('d/')
+    sneaky.type = tarfile.REGTYPE
+    sneaky.mode = 0o755
+    sneaky.size = len(inner_bytes)
+    tf.addfile(sneaky, io.BytesIO(inner_bytes))
+`,
+      outPath,
+      version,
+    ],
+    { stdio: 'pipe' }
+  );
+  return readFileSync(outPath);
+}
+
+function buildAttackBBadChecksum(pyCmd, outPath, version) {
+  execFileSync(
+    pyCmd,
+    [
+      '-I',
+      '-c',
+      `
+import gzip, io, sys, tarfile
+out_path, version = sys.argv[1], sys.argv[2]
+
+def strip_eof_zeros(raw):
+    end = len(raw)
+    while end >= 512 and raw[end - 512:end] == b'\\x00' * 512:
+        end -= 512
+    return raw[:end]
+
+valid_buf = io.BytesIO()
+with tarfile.open(fileobj=valid_buf, mode='w', format=tarfile.GNU_FORMAT) as tf:
+    root_dir = tarfile.TarInfo('.')
+    root_dir.type = tarfile.DIRTYPE
+    root_dir.mode = 0o755
+    tf.addfile(root_dir)
+
+    for name, text in [
+        ('./apps/gateway/dist/index.js', version),
+        ('./apps/gateway/dist/config.js', 'export function loadConfig() { return {}; }\\n'),
+    ]:
+        data = text.encode('utf-8')
+        info = tarfile.TarInfo(name)
+        info.type = tarfile.REGTYPE
+        info.mode = 0o644
+        info.size = len(data)
+        tf.addfile(info, io.BytesIO(data))
+
+# Tấn công (b): một khối header sai checksum sau các mục hợp lệ, theo sau là mục ẩn.
+bad_info = tarfile.TarInfo('bad-checksum-block')
+bad_hdr = bytearray(bad_info.tobuf(tarfile.GNU_FORMAT))
+bad_hdr[148:156] = b'999999\\x00 '
+
+hidden_buf = io.BytesIO()
+with tarfile.open(fileobj=hidden_buf, mode='w', format=tarfile.GNU_FORMAT) as tf:
+    data = b'pwned'
+    f_info = tarfile.TarInfo('apps/gateway/hidden.txt')
+    f_info.type = tarfile.REGTYPE
+    f_info.mode = 0o644
+    f_info.size = len(data)
+    tf.addfile(f_info, io.BytesIO(data))
+
+    sym = tarfile.TarInfo('.release.sha256')
+    sym.type = tarfile.SYMTYPE
+    sym.mode = 0o777
+    sym.linkname = 'apps/gateway/dist/index.js'
+    tf.addfile(sym)
+
+payload = strip_eof_zeros(valid_buf.getvalue()) + bytes(bad_hdr) + hidden_buf.getvalue()
+with open(out_path, 'wb') as out:
+    out.write(gzip.compress(payload))
+`,
+      outPath,
+      version,
+    ],
+    { stdio: 'pipe' }
+  );
+  return readFileSync(outPath);
+}
+
+function inspectCleanArchive(pyCmd, archivePath) {
+  const out = execFileSync(
+    pyCmd,
+    [
+      '-I',
+      '-c',
+      `
+import json, sys, tarfile
+with tarfile.open(sys.argv[1], mode='r:gz') as tf:
+    members = []
+    for m in tf.getmembers():
+        members.append({
+            'name': m.name,
+            'type': m.type.decode('ascii', errors='replace'),
+            'mode': m.mode,
+            'uid': m.uid,
+            'gid': m.gid,
+            'uname': m.uname,
+            'gname': m.gname,
+            'mtime': m.mtime,
+            'linkname': m.linkname,
+            'pax': dict(m.pax_headers),
+            'isreg': m.isreg(),
+            'isdir': m.isdir(),
+            'issym': m.issym(),
+        })
+    print(json.dumps({'global_pax': dict(tf.pax_headers), 'members': members}))
+`,
+      archivePath,
+    ],
+    { encoding: 'utf8' }
+  );
+  return JSON.parse(out);
+}
 
 test('workflow cap-nhat-may-chu-thu.yml: chỉ chạy tay trên main, environment/secret chỉ ở job triển khai, ghim SHA', () => {
   const raw = read('.github/workflows/cap-nhat-may-chu-thu.yml');
@@ -115,6 +285,9 @@ test('cấu hình forced command, sudoers, known_hosts và update.sh', () => {
 
   const update = read('deploy/azure/update.sh');
   assert.ok(update.includes('tar --no-same-owner --no-same-permissions -xzf'));
+  const rmShaIdx = update.indexOf('rm -f "$TMP/stage/.release.sha256"');
+  const cpShaIdx = update.indexOf('cp "$TMP/$F.sha256" "$TMP/stage/.release.sha256"');
+  assert.ok(rmShaIdx !== -1 && cpShaIdx !== -1 && rmShaIdx < cpShaIdx, 'update.sh phải xóa .release.sha256 trước khi cp');
 
   const cap = stripComments(read('deploy/azure/cap-nhat-tu-github.sh'));
   assert.ok(cap.includes('set -euo pipefail'));
@@ -124,7 +297,10 @@ test('cấu hình forced command, sudoers, known_hosts và update.sh', () => {
   assert.ok(cap.includes("'[p]hat-hanh-|[u]pdate.sh'"));
   assert.ok(cap.includes('>/dev/null 2>&1'));
   assert.ok(cap.includes('CHECKER="${BECUTIT_CHECKER:-$(dirname "${BASH_SOURCE[0]}")/kiem-goi.py}"'));
-  assert.ok(cap.includes('python3 -I "$CHECKER"'));
+  assert.ok(cap.includes('CLEAN_PKG="$TMP/clean-${PKG_NAME}"'));
+  assert.ok(cap.includes('python3 -I "$CHECKER" "$PKG" "$ROOT/current/apps/gateway/drizzle" "$CLEAN_PKG"'));
+  assert.ok(cap.includes('mv -f "$CLEAN_PKG" "$PKG"'));
+  assert.ok(cap.includes('sha256sum "$PKG_NAME" > "$PKG_NAME.sha256"'));
   assert.ok(cap.includes("trap '' PIPE HUP"));
   assert.ok(cap.includes('UPDATE_LOG="$TMP/update.log"'));
   assert.ok(cap.includes('cat "$UPDATE_LOG" || true'));
@@ -243,8 +419,7 @@ with tarfile.open(sys.argv[2], 'w:gz') as tf:
     ];
   }
 
-  function run({ tag, entries, badSha = false, extraEnv = {}, args = [] }) {
-    const buf = buildTar(entries);
+  function runRaw({ tag, buf, badSha = false, extraEnv = {}, args = [] }) {
     const sha = badSha ? '0'.repeat(64) : createHash('sha256').update(buf).digest('hex');
     const header = Buffer.from(`${tag} ${sha} ${buf.length}\n`, 'utf8');
     return spawnSync('bash', [capScript, ...args], {
@@ -268,6 +443,10 @@ with tarfile.open(sys.argv[2], 'w:gz') as tf:
     });
   }
 
+  function run({ tag, entries, badSha = false, extraEnv = {}, args = [] }) {
+    return runRaw({ tag, buf: buildTar(entries), badSha, extraEnv, args });
+  }
+
   return {
     tmp,
     root,
@@ -277,6 +456,7 @@ with tarfile.open(sys.argv[2], 'w:gz') as tf:
     fakeUpdateFail,
     goodEntries,
     run,
+    runRaw,
     version: () => readFileSync(join(current, 'apps/gateway/dist/index.js'), 'utf8'),
     calls: () => readFileSync(logFile, 'utf8'),
     envText: () => readFileSync(envFile, 'utf8'),
@@ -448,4 +628,175 @@ test('cap-nhat-tu-github.sh: ẩn chi tiết lỗi cấu hình, chặn tham số
   assert.match(f.envText(), /^SENTRY_RELEASE=11111111$/m);
   assert.match(f.calls(), /systemctl restart becutit-gateway/);
   assert.equal(f.version(), 'v1');
+});
+
+function assertCleanMetadata(info) {
+  assert.deepEqual(info.global_pax, {}, 'không được còn global pax header');
+  for (const m of info.members) {
+    assert.ok(['0', '5', '2'].includes(m.type), `loại mục không hợp lệ: ${m.name} (${m.type})`);
+    assert.equal(m.uid, 0, `uid phải là 0: ${m.name}`);
+    assert.equal(m.gid, 0, `gid phải là 0: ${m.name}`);
+    assert.equal(m.uname, '', `uname phải rỗng: ${m.name}`);
+    assert.equal(m.gname, '', `gname phải rỗng: ${m.name}`);
+    assert.equal(m.mode & 0o7000, 0, `không được có bit đặc biệt: ${m.name}`);
+    assert.deepEqual(m.pax, {}, `không được còn pax header: ${m.name}`);
+    assert.equal(m.name.startsWith('./'), false, `tên chưa chuẩn hóa: ${m.name}`);
+    assert.equal(m.name.endsWith('/'), false, `tên còn dấu / cuối: ${m.name}`);
+  }
+}
+
+test('kiem-goi.py: dựng lại gói sạch GNU_FORMAT, xóa pax/uid/gid/tên chưa chuẩn hóa và giữ mtime/linkname', hasPython, (t) => {
+  const tmp = mkdtempSync(join(tmpdir(), 'kiem-goi-clean-'));
+  t.after(() => rmSync(tmp, { recursive: true, force: true }));
+  const inPath = join(tmp, 'in.tar.gz');
+  const outPath = join(tmp, 'clean.tar.gz');
+
+  execFileSync(
+    pythonBin,
+    [
+      '-I',
+      '-c',
+      `
+import io, sys, tarfile
+with tarfile.open(sys.argv[1], mode='w:gz', format=tarfile.PAX_FORMAT) as tf:
+    d = tarfile.TarInfo('.')
+    d.type = tarfile.DIRTYPE
+    d.mode = 0o755
+    d.uid = 1000
+    d.gid = 1000
+    d.uname = 'evil'
+    d.gname = 'evil'
+    d.mtime = 1700000000
+    tf.addfile(d)
+
+    for name, content, mtime in [
+        ('./apps/gateway/dist/index.js', b'v1', 1700000001),
+        ('./apps/gateway/dist/config.js', b'export function loadConfig() { return {}; }\\n', 1700000002),
+    ]:
+        f = tarfile.TarInfo(name)
+        f.type = tarfile.REGTYPE
+        f.mode = 0o644
+        f.uid = 1000
+        f.gid = 1000
+        f.uname = 'alice'
+        f.gname = 'staff'
+        f.mtime = mtime
+        f.size = len(content)
+        f.pax_headers = {'comment': 'drop-me'}
+        tf.addfile(f, io.BytesIO(content))
+
+    sym = tarfile.TarInfo('./apps/gateway/link.js')
+    sym.type = tarfile.SYMTYPE
+    sym.mode = 0o777
+    sym.uid = 1000
+    sym.gid = 1000
+    sym.uname = 'alice'
+    sym.gname = 'staff'
+    sym.linkname = 'dist/index.js'
+    sym.mtime = 1700000003
+    tf.addfile(sym)
+`,
+      inPath,
+    ],
+    { stdio: 'pipe' }
+  );
+
+  const res = spawnSync(pythonBin, ['-I', checkerScript, inPath, join(tmp, 'no-drizzle'), outPath], {
+    encoding: 'utf8',
+    timeout: 15_000,
+  });
+  assert.equal(res.status, 0, res.stderr || res.stdout);
+
+  const info = inspectCleanArchive(pythonBin, outPath);
+  assertCleanMetadata(info);
+
+  const byName = Object.fromEntries(info.members.map((m) => [m.name, m]));
+  assert.equal(byName['.']?.isdir, true);
+  assert.equal(byName['apps/gateway/dist/index.js']?.mtime, 1700000001);
+  assert.equal(byName['apps/gateway/dist/config.js']?.mtime, 1700000002);
+  assert.equal(byName['apps/gateway/link.js']?.issym, true);
+  assert.equal(byName['apps/gateway/link.js']?.linkname, 'dist/index.js');
+});
+
+test('kiem-goi.py: tấn công (a) tệp thường d/ và (b) header sai checksum không để lọt mục ẩn', hasPython, (t) => {
+  const tmp = mkdtempSync(join(tmpdir(), 'kiem-goi-attacks-'));
+  t.after(() => rmSync(tmp, { recursive: true, force: true }));
+  const noDrizzle = join(tmp, 'no-drizzle');
+
+  const attackA = join(tmp, 'attack-a.tar.gz');
+  const cleanA = join(tmp, 'clean-a.tar.gz');
+  buildAttackADirSlash(pythonBin, attackA, 'v2');
+  const resA = spawnSync(pythonBin, ['-I', checkerScript, attackA, noDrizzle, cleanA], {
+    encoding: 'utf8',
+    timeout: 15_000,
+  });
+  if (resA.status === 0) {
+    const infoA = inspectCleanArchive(pythonBin, cleanA);
+    assertCleanMetadata(infoA);
+    const namesA = infoA.members.map((m) => m.name);
+    for (const forbidden of ['hidden.txt', 'd/hidden.txt', 'apps/gateway/hidden.txt', '.release.sha256', 'd/.release.sha256']) {
+      assert.equal(namesA.includes(forbidden), false, `tấn công (a): lọt mục ${forbidden}`);
+    }
+    const dEntry = infoA.members.find((m) => m.name === 'd');
+    if (dEntry) {
+      assert.equal(dEntry.isreg, true, 'tấn công (a): mục d phải là tệp thường, không phải thư mục');
+    }
+  }
+
+  const attackB = join(tmp, 'attack-b.tar.gz');
+  const cleanB = join(tmp, 'clean-b.tar.gz');
+  buildAttackBBadChecksum(pythonBin, attackB, 'v3');
+  const resB = spawnSync(pythonBin, ['-I', checkerScript, attackB, noDrizzle, cleanB], {
+    encoding: 'utf8',
+    timeout: 15_000,
+  });
+  if (resB.status === 0) {
+    const infoB = inspectCleanArchive(pythonBin, cleanB);
+    assertCleanMetadata(infoB);
+    const namesB = infoB.members.map((m) => m.name);
+    for (const forbidden of ['apps/gateway/hidden.txt', '.release.sha256']) {
+      assert.equal(namesB.includes(forbidden), false, `tấn công (b): lọt mục ${forbidden}`);
+    }
+  }
+});
+
+test('cap-nhat-tu-github.sh: không bao giờ giải nén mục ẩn từ tấn công lệch parser (a) và (b)', linux, (t) => {
+  const f = fixture(t);
+  const ok = f.run({ tag: 'thu-gh-1.1-11111111', entries: f.goodEntries('v1') });
+  assert.equal(ok.status, 0, ok.stderr);
+  const baseRelease = realpathSync(f.current);
+
+  const attackAPath = join(f.tmp, 'attack-a.tar.gz');
+  const bufA = buildAttackADirSlash('python3', attackAPath, 'v2');
+  const shaA = createHash('sha256').update(bufA).digest('hex');
+  const resA = f.runRaw({ tag: 'thu-gh-2.1-22222222', buf: bufA });
+  if (resA.status === 0) {
+    assert.equal(existsSync(join(f.current, 'apps/gateway/hidden.txt')), false);
+    assert.equal(existsSync(join(f.current, 'd/hidden.txt')), false);
+    assert.equal(existsSync(join(f.current, 'd/.release.sha256')), false);
+    const dPath = join(f.current, 'd');
+    if (existsSync(dPath)) {
+      assert.equal(lstatSync(dPath).isFile(), true, 'tấn công (a): d phải là tệp thường');
+    }
+    const markerPath = join(f.current, '.release.sha256');
+    assert.equal(lstatSync(markerPath).isFile(), true, 'tấn công (a): .release.sha256 phải là tệp thường');
+    assert.equal(readFileSync(markerPath, 'utf8').includes(shaA), false, 'phải ghi SHA-256 của gói sạch, không phải gói thô');
+  } else {
+    assert.equal(realpathSync(f.current), baseRelease);
+    assert.equal(f.version(), 'v1');
+  }
+
+  const prevRelease = realpathSync(f.current);
+  const attackBPath = join(f.tmp, 'attack-b.tar.gz');
+  const bufB = buildAttackBBadChecksum('python3', attackBPath, 'v3');
+  const shaB = createHash('sha256').update(bufB).digest('hex');
+  const resB = f.runRaw({ tag: 'thu-gh-3.1-33333333', buf: bufB });
+  if (resB.status === 0) {
+    assert.equal(existsSync(join(f.current, 'apps/gateway/hidden.txt')), false);
+    const markerPath = join(f.current, '.release.sha256');
+    assert.equal(lstatSync(markerPath).isFile(), true, 'tấn công (b): .release.sha256 phải là tệp thường');
+    assert.equal(readFileSync(markerPath, 'utf8').includes(shaB), false, 'phải ghi SHA-256 của gói sạch, không phải gói thô');
+  } else {
+    assert.equal(realpathSync(f.current), prevRelease);
+  }
 });

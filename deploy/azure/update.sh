@@ -66,6 +66,8 @@ else
   # --no-same-owner --no-same-permissions: tệp giải nén thuộc người chạy (root), không lấy uid hay bit quyền đặc biệt từ gói.
   tar --no-same-owner --no-same-permissions -xzf "$TMP/$F" -C "$TMP/stage" || rollback "giải nén lỗi"
   [ -f "$TMP/stage/apps/gateway/dist/index.js" ] || rollback "gói thiếu apps/gateway/dist/index.js"
+  # Phòng thủ chiều sâu: xóa trước để cp không bao giờ ghi qua symlink .release.sha256 sót lại.
+  rm -f "$TMP/stage/.release.sha256"
   cp "$TMP/$F.sha256" "$TMP/stage/.release.sha256"
   rm -rf "$NEW"; mv "$TMP/stage" "$NEW"
   set_current "$NEW"

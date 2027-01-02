@@ -18,6 +18,7 @@
 - Xóa tham chiếu cũ tới `.github/workflows/gateway-release.yml` trong `apps/gateway/scripts/pack-release.mjs` và `deploy/azure/README.md`.
 - Thêm hướng dẫn bấm nút, lưu ý rollback không hoàn tác DB và cách thu hồi khóa trong `deploy/azure/README.md`.
 - Thêm test tĩnh và test hành vi (Linux) trong `apps/gateway/test/azure-github-update.test.mjs`.
+- Vá lệch bộ phân tích tar giữa `kiem-goi.py` (Python `tarfile`) và GNU `tar` (mục thường tên `d/` giấu tar header trong dữ liệu, hoặc khối header sai checksum sau các mục hợp lệ): `kiem-goi.py` nhận thêm đối số thứ 3 để dựng lại gói sạch mới (`GNU_FORMAT`) từ `TarInfo` mới sau khi mọi kiểm tra đạt; `cap-nhat-tu-github.sh` thay gói nhận được bằng bản sạch và tính lại `.sha256` trước bước thử cấu hình/`update.sh`; `update.sh` thêm `rm -f "$TMP/stage/.release.sha256"` trước `cp`; thêm test hồi quy cho cả hai kiểu tấn công.
 
 ## Tệp thêm / sửa
 - `.github/workflows/dong-goi-gateway.yml` (sửa)

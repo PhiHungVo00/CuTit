@@ -113,13 +113,22 @@ if ! (cd "$PKG_DIR" && sha256sum -c "$PKG_NAME.sha256" >/dev/null 2>&1); then
 fi
 echo "OK: đã nhận và kiểm SHA-256 gói $TAG ($SIZE byte)."
 
-# 3. Kiểm tra tarball TRƯỚC KHI giải nén bằng kiem-goi.py (python3 -I).
+# 3. Kiểm tra tarball TRƯỚC KHI giải nén bằng kiem-goi.py (python3 -I) và dựng lại gói sạch.
+# Chỉ một trình phân tích (Python tarfile) quyết định nội dung được giải nén; cả bước thử cấu hình
+# lẫn update.sh đều chỉ nhận bản gói sạch cùng mã SHA-256 tính lại từ byte sạch.
 # 4. Sau khi qua bước kiểm, in danh sách migration mới / bị thiếu (đã làm sạch tên tệp).
 if [ ! -f "$CHECKER" ] || [ -L "$CHECKER" ]; then
   echo "!! Không thấy bộ kiểm gói $CHECKER hoặc là symlink." >&2
   exit 1
 fi
-python3 -I "$CHECKER" "$PKG" "$ROOT/current/apps/gateway/drizzle"
+CLEAN_PKG="$TMP/clean-${PKG_NAME}"
+python3 -I "$CHECKER" "$PKG" "$ROOT/current/apps/gateway/drizzle" "$CLEAN_PKG"
+if [ ! -s "$CLEAN_PKG" ] || [ -L "$CLEAN_PKG" ]; then
+  echo "!! Không tạo được gói sạch hợp lệ." >&2
+  exit 1
+fi
+mv -f "$CLEAN_PKG" "$PKG"
+(cd "$PKG_DIR" && sha256sum "$PKG_NAME" > "$PKG_NAME.sha256")
 
 # 5. Kiểm thử cấu hình bằng user becutit (không bao giờ chạy mã gói bằng root).
 # Ẩn toàn bộ stdout/stderr để tránh lộ giá trị cấu hình/bí mật ra log công khai.

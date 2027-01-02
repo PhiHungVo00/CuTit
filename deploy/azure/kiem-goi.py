@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
 """Kiểm tra an toàn gói Gateway (.tar.gz) trước khi giải nén và liệt kê thay đổi migration.
 
+Tùy chọn xuất thêm gói sạch được dựng lại hoàn toàn từ đối tượng TarInfo mới
+(định dạng GNU_FORMAT) để chỉ một trình phân tích duy nhất quyết định nội dung giải nén.
+
 Cách dùng:
-    python3 -I kiem-goi.py <package.tar.gz> <current drizzle dir>
+    python3 -I kiem-goi.py <package.tar.gz> <current drizzle dir> [clean.tar.gz]
 """
 from collections import deque
 import os
@@ -10,6 +13,11 @@ import posixpath
 import re
 import sys
 import tarfile
+
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+if hasattr(sys.stderr, "reconfigure"):
+    sys.stderr.reconfigure(encoding="utf-8", errors="replace")
 
 MAX_SYMLINK_HOPS = 40
 RESERVED_ROOT_FILES = frozenset({".release.sha256"})
@@ -59,17 +67,51 @@ def resolve_symlink(sym_norm, target, symlinks):
         cur_parts = next_parts
 
 
+def build_clean_info(member, norm):
+    """Tạo đối tượng TarInfo mới sạch, không sao chép pax header hay byte thô."""
+    info = tarfile.TarInfo(norm)
+    info.mode = member.mode & 0o777
+    info.uid = 0
+    info.gid = 0
+    info.uname = ""
+    info.gname = ""
+    info.mtime = member.mtime
+    if member.isdir():
+        info.type = tarfile.DIRTYPE
+        info.size = 0
+    elif member.issym():
+        info.type = tarfile.SYMTYPE
+        info.linkname = member.linkname
+        info.size = 0
+    elif member.isreg():
+        if member.size < 0:
+            fail("kích thước tệp thường không hợp lệ")
+        # Đưa mọi loại tệp thường (kể cả sparse) về REGTYPE thuần.
+        info.type = tarfile.REGTYPE
+        info.size = member.size
+    else:
+        fail("chứa loại mục không được phép (chỉ cho phép tệp thường, thư mục, symlink)")
+    return info
+
+
 def main():
-    if len(sys.argv) != 3:
-        sys.stderr.write("!! Dùng: python3 -I kiem-goi.py <package.tar.gz> <current drizzle dir>\n")
+    if len(sys.argv) not in (3, 4):
+        sys.stderr.write(
+            "!! Dùng: python3 -I kiem-goi.py <package.tar.gz> <current drizzle dir> [clean.tar.gz]\n"
+        )
         sys.exit(2)
 
     pkg_path, cur_drizzle_dir = sys.argv[1], sys.argv[2]
+    clean_path = sys.argv[3] if len(sys.argv) == 4 else None
+
+    if clean_path is not None and os.path.abspath(clean_path) == os.path.abspath(pkg_path):
+        fail("đường dẫn gói sạch không được trùng với gói đầu vào")
 
     regular_files = set()
     symlinks = {}
     non_symlinks = set()
     entries = []
+    validated = []
 
     try:
         with tarfile.open(pkg_path, mode="r:gz") as tf:
@@ -91,6 +133,8 @@ def main():
                     fail(f"chứa mục dành riêng {norm}")
                 if not (member.isreg() or member.isdir() or member.issym()):
                     fail("chứa loại mục không được phép (chỉ cho phép tệp thường, thư mục, symlink)")
+                if norm == "." and not member.isdir():
+                    fail("thư mục gốc phải là thư mục")
                 if member.issym():
                     if norm == ".":
                         fail("thư mục gốc không được là symlink")
@@ -111,24 +155,51 @@ def main():
                     if member.isreg():
                         regular_files.add(norm)
                 entries.append(norm)
+                validated.append((member, norm))
+
+            for norm in entries:
+                if norm == ".":
+                    continue
+                parts = norm.split("/")
+                for i in range(1, len(parts)):
+                    anc = "/".join(parts[:i])
+                    if anc in symlinks:
+                        fail("chứa mục nằm dưới một symlink")
+
+            for norm, target in symlinks.items():
+                resolve_symlink(norm, target, symlinks)
+
+            for req in REQUIRED_FILES:
+                if req not in regular_files:
+                    fail(f"thiếu tệp bắt buộc {req}")
+
+            # Chỉ ghi gói sạch SAU KHI toàn bộ kiểm tra đã đạt.
+            if clean_path is not None:
+                try:
+                    with tarfile.open(clean_path, mode="w:gz", format=tarfile.GNU_FORMAT) as tf_out:
+                        for member, norm in validated:
+                            info = build_clean_info(member, norm)
+                            if member.isreg():
+                                src = tf.extractfile(member)
+                                if src is None:
+                                    raise tarfile.TarError("không đọc được nội dung tệp thường trong gói")
+                                with src:
+                                    tf_out.addfile(info, src)
+                            else:
+                                tf_out.addfile(info)
+                except (tarfile.TarError, OSError, EOFError):
+                    try:
+                        os.unlink(clean_path)
+                    except OSError:
+                        pass
+                    fail("không ghi được gói sạch")
     except (tarfile.TarError, OSError, EOFError):
+        if clean_path is not None:
+            try:
+                os.unlink(clean_path)
+            except OSError:
+                pass
         fail("không đọc được tệp tar.gz")
-
-    for norm in entries:
-        if norm == ".":
-            continue
-        parts = norm.split("/")
-        for i in range(1, len(parts)):
-            anc = "/".join(parts[:i])
-            if anc in symlinks:
-                fail("chứa mục nằm dưới một symlink")
-
-    for norm, target in symlinks.items():
-        resolve_symlink(norm, target, symlinks)
-
-    for req in REQUIRED_FILES:
-        if req not in regular_files:
-            fail(f"thiếu tệp bắt buộc {req}")
 
     prefix = "apps/gateway/drizzle/"
     pkg_migrations = set()
