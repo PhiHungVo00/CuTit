@@ -368,7 +368,7 @@ describe('trace parity, assemble dialect filtering, and lessonMinBuilds', () => 
   });
 
   it('enforces lessonMinBuilds with setRuntimeAppBuild', () => {
-    expect(RN_APP_BUILD).toBe(1_000_060);
+    expect(RN_APP_BUILD).toBe(1_001_001);
     const vowelLessons = getCourse().units[0].lessons;
     expect(vowelLessons.every(({ id }) => lessonSupported(id))).toBe(true);
     expect(lessonSupported('u0bl6')).toBe(true);

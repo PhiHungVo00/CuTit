@@ -29,7 +29,7 @@ import {
   type Point,
   type StrokeMetrics,
 } from '../../../../packages/exercises/src/trace/checkStroke';
-import strokesData from '../../../../packages/exercises/src/trace/strokes.json';
+import { resolveTraceTarget } from '../../../../packages/exercises/src/trace/resolveTrace';
 import { useUiLanguage } from '../i18n';
 import { exerciseMessages, traceMessages } from '../i18n/lesson';
 import { useReduceMotion } from '../more/deviceSettings';
@@ -39,14 +39,9 @@ import {
   type ExerciseItem,
   type ExerciseResult,
 } from './buildExercise';
-import type { ToneId } from './contentData';
+import { findLetter, type ToneId } from './contentData';
 
 type TraceItem = Extract<ExerciseItem, { kind: 'trace' }>;
-
-interface GlyphData {
-  width: number;
-  strokes: string[];
-}
 
 export type TracePoint = Point;
 export type { StrokeMetrics };
@@ -58,7 +53,6 @@ export interface TraceView {
   box: number;
 }
 
-const STROKES = strokesData as Record<string, GlyphData>;
 const TONE_KEYS = new Set<string>(['huyen', 'sac', 'hoi', 'nga', 'nang']);
 
 // Hệ tọa độ vở ô li: giống hệt `TraceExercise.tsx` trên web.
@@ -171,7 +165,7 @@ export function TraceExerciseView({
   const language = useUiLanguage();
   const reduceMotion = useReduceMotion();
 
-  const data = STROKES[item.glyph];
+  const { data, label } = resolveTraceTarget(item.glyph, findLetter);
   const strokes = useMemo(() => (data?.strokes ?? []).map(measureStroke), [data]);
   const total = strokes.length;
   const view = useMemo(() => viewOf(strokes), [strokes]);
@@ -198,7 +192,7 @@ export function TraceExerciseView({
   const activeStroke = !allDone && !demoPlaying ? strokes[activeIndex] : undefined;
   const glyphLabel = TONE_KEYS.has(item.glyph)
     ? toneName(item.glyph as ToneId, language)
-    : item.glyph;
+    : label;
 
   const stateRef = useRef({
     activeIndex,

@@ -1,7 +1,7 @@
 import { isTraceLetter, type ExerciseRef, type Lesson } from './schema.js';
 
-/** Tăng nếu bản phát hành 1.1.0 đã đóng gói trước khi tích hợp tính năng. */
-export const CUSTOM_TRACE_MIN_APP_BUILD = 1_001_000;
+/** Bản app 1.1.0 (1_001_000) đã phát hành trước khi hỗ trợ nét tô mới; bản >= 1.1.1 (1_001_001) mới hiện bài này. */
+export const CUSTOM_TRACE_MIN_APP_BUILD = 1_001_001;
 
 /**
  * Bản app tối thiểu để chạy từng dạng bài (giá trị = `versionToBuild` của bản app đầu tiên hỗ trợ dạng đó,

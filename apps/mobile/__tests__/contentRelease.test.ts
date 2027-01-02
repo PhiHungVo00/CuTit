@@ -3,7 +3,7 @@
 import { createHash } from 'node:crypto';
 import { request } from 'node:http';
 import { getRoleplayScenarios } from '../../../packages/content/src/scenarios/scenarios';
-import { findLesson, findWord, lessonSupported, testOutSupported } from '../src/lesson/contentData';
+import { findLesson, findWord, lessonSupported, RN_APP_BUILD, testOutSupported } from '../src/lesson/contentData';
 import { getCourseUnits } from '../src/shell/courseData';
 import { applyContent, createIdleContentApply, getContentVersion } from '../src/content/source';
 import { createContentSync } from '../src/content/sync';
@@ -37,7 +37,7 @@ function fixture(version: number, word = 'Tiếng Việt', badUnit = false, futu
   return {
     manifest: {
       version, publishedAt: '2026-12-27T00:00:00.000Z',
-      shared: { hash: shared }, units: { u7: { hash, order: 0, lessons: { u7l1: 1_000_061 }, testOut: 1_000_061 } },
+      shared: { hash: shared }, units: { u7: { hash, order: 0, lessons: { u7l1: RN_APP_BUILD + 1 }, testOut: RN_APP_BUILD + 1 } },
     },
     packs,
   };

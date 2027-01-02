@@ -1,8 +1,8 @@
 import tonesData from '../../../../packages/content/src/data/tones.json';
 import { setRuntimeAppBuild } from '../../../../packages/content/src/source';
 
-/** Build đầu tiên hỗ trợ tô chữ, theo cùng thang `versionToBuild` với web. */
-export const RN_APP_BUILD = 1_000_060;
+/** Build tối thiểu theo thang `versionToBuild` với web: 1.1.0 (1_001_000) chưa hỗ trợ nét tô mới, >= 1.1.1 (1_001_001) có hỗ trợ. */
+export const RN_APP_BUILD = 1_001_001;
 setRuntimeAppBuild(RN_APP_BUILD);
 
 export {

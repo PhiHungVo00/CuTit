@@ -83,3 +83,34 @@ Phiên chỉ đọc và sửa tệp (không chạy lệnh; người giao việc 
 - Lỗi tìm được và đã sửa: xem trước bài có dạng xưng hô hoặc phương ngữ hỏng cả bài khi mục chưa nạp hoặc còn nháp trong kho quản trị (nay dùng bản đóng gói).
 - Sau khi sửa: test admin 230 đạt; Playwright admin 30 đạt, 12 bỏ qua (hai tệp trên tự bỏ qua khi không đặt biến).
 - Chưa làm: app React Native vẽ nét mới; `TraceExerciseView.tsx` đang do PR nháp #561 giữ.
+
+## App React Native vẽ nét tô mới và nâng bản tối thiểu (phiên agy CLI, Gemini Helium High), 02/01/2027
+
+Phiên chỉ đọc và sửa tệp (không chạy lệnh; không đụng `apps/admin`, bài “a và o”, `packages/content/src/data`, migration; chưa commit).
+
+### Đã sửa
+
+- **Dùng chung hàm giải mã nét tô giữa web và RN:**
+  - Thêm `packages/exercises/src/trace/resolveTrace.ts` (`resolveTraceTarget(target, findLetter)`, chỉ import `strokes.json` nên RN dùng thẳng được không cần alias `@vietlearning/content`).
+  - `packages/exercises/src/trace/traceModel.ts` gọi lại `resolveTraceTarget(target, findLetter)`.
+  - `apps/mobile/src/lesson/TraceExerciseView.tsx` *(trùng PR nháp #561 — sửa tối thiểu 5 chỗ cục bộ)*: đổi từ đọc `strokes.json` sang `resolveTraceTarget(item.glyph, findLetter)` và dùng `label` cho nhãn trợ năng (`answer` vẫn giữ `item.glyph` như web). `buildExercise.ts` và `ExerciseViews.tsx` không cần sửa (kiểu `TraceGlyph` đã alias `TraceTarget`, `parseRefKey` giữ `l<số>`, `SessionRunner` gọi thẳng `TraceExerciseView`).
+- **Số bản tối thiểu và lọc bài cho RN + web:**
+  - `packages/contracts/src/course/minAppBuild.ts`: nâng `CUSTOM_TRACE_MIN_APP_BUILD` từ `1_001_000` lên `1_001_001` vì app 1.1.0 (`1001000`) đã phát hành khi chưa vẽ được nét mới.
+  - `apps/mobile/src/lesson/contentData.ts`: nâng `RN_APP_BUILD` từ `1_000_060` lên `1_001_001` (RN lọc bài bằng hằng `RN_APP_BUILD` qua `setRuntimeAppBuild`, không dùng `getNativeAppBuild()` để bản debug `versionCode=1` không ẩn hết bài tô; bản RN 1.1.0 đã phát hành giữ `1_000_060` trong bundle nên tự ẩn bài/kiểm tra vượt có nét mới; bản RN phát hành kế tiếp phải dựng với `rnReleaseVersion >= 1.1.1`).
+  - `apps/host-shell/package.json`: nâng `version` từ `1.0.60` lên `1.1.1` để `VITE_APP_BUILD` lúc build production web (và `release-plan.mjs` trong `phat-hanh.yml` lấy `max(pkg, live+1)`) đạt `>= 1_001_001`, không bị ẩn bài có nét mới (dev web `runtimeBuild = 0` vốn luôn thấy).
+- **Kiểm tra gói nội dung, bài ôn và kiểm tra vượt chương:**
+  - `apps/mobile/src/content/release.ts` dùng `SharedPackSchema`, `UnitPackSchema`, `LessonSchema`, `UnitSchema`, `ExerciseRefSchema` từ `packages/contracts/src/course/*`; `LetterSchema` đã có `traceGuide` và `TraceTargetSchema` đã nhận `l<số>`, nên `assembleRelease` giữ nguyên `traceGuide` và tham chiếu nét mới.
+  - `TestOutScreen.tsx` / `courseData.ts` lọc bằng `testOutSupported(unit.id)` và bỏ qua thẻ `trace` khi đếm số câu chấm điểm; bài ôn (`ReviewScreen`) không lưu thẻ `trace` vào `mistakes`/SRS vì `isCard` trả `true`.
+- **Kiểm thử:**
+  - Thêm `apps/mobile/__tests__/customTrace.test.tsx` (kiểm `CUSTOM_TRACE_MIN_APP_BUILD`, `RN_APP_BUILD`, `resolveTraceTarget`, vẽ/chấm nét mới trên `TraceExerciseView`, chữ thiếu `traceGuide`, đồng bộ gói giữ `traceGuide` và lọc bài/`testOut` theo `1_001_000` / `1_001_001` / `0`).
+  - `apps/mobile/__tests__/traceExercise.test.tsx` *(trùng PR nháp #561 — sửa 1 dòng)*: `expect(RN_APP_BUILD).toBe(1_001_001)`.
+  - `apps/mobile/__tests__/contentRelease.test.ts`: dùng `RN_APP_BUILD + 1` thay cho hằng cứng `1_000_061`.
+
+### Tệp trùng PR nháp #561
+
+- Đã sửa tối thiểu: `apps/mobile/src/lesson/TraceExerciseView.tsx`, `apps/mobile/__tests__/traceExercise.test.tsx`.
+- Không sửa: `apps/mobile/src/lesson/buildExercise.ts`, `apps/mobile/src/lesson/ExerciseViews.tsx`.
+
+### Chưa kiểm
+
+- Chưa chạy `pnpm build`, `pnpm lint:boundaries`, `pnpm test`, Jest của `apps/mobile` hay `tsc --noEmit` trong phiên này (chỉ đọc/sửa tệp; chờ người giao việc chạy kiểm).
