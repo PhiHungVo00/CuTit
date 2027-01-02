@@ -92,11 +92,13 @@ it.each(regions)('kiểm mọi câu chọn và ghép Nhập môn theo giọng %s
           const label = `${lessonId ?? unitId} ${item.key} (${syllable.text}), seed ${seed}`;
           const { onsets, rimes, tones } = item.pieces;
           const early = unitId === 'u0a';
+          const onsetCount = early && ref.syllable === 'y4' ? 1 : early && ref.syllable === 'y1' ? 2 : 3;
           const rimeCount = early && ref.syllable === 'y4' ? 1 : early && ref.syllable === 'y1' ? 2 : 3;
-          for (const [pieces, answer, count] of [[onsets, onset, early ? 1 : 3], [rimes, syllable.rime, rimeCount], [tones, syllable.tone, 3]] as const) {
+          for (const [pieces, answer, count] of [[onsets, onset, onsetCount], [rimes, syllable.rime, rimeCount], [tones, syllable.tone, 3]] as const) {
             if (pieces.length !== count || new Set(pieces).size !== count) loi.push(`${label}: cần ${count} mảnh khác nhau`);
             if (pieces.filter(piece => piece === answer).length !== 1) loi.push(`${label}: mảnh ${answer} không xuất hiện đúng một lần`);
           }
+          if (!onsets.every(id => (onset === '' && id === '') || available.onsets.includes(id))) loi.push(`${label}: mảnh âm đầu ngoài danh sách đã học`);
           if (!rimes.every(rime => available.rimes.includes(rime))) loi.push(`${label}: thiếu mảnh vần đã học`);
           if (twins.length && !onsets.some(id => twins.includes(id))) loi.push(`${label}: thiếu mảnh âm đầu đồng âm`);
         }

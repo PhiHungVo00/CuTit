@@ -47,6 +47,7 @@ interface IntroOrder {
   targets: Map<string, { position: number; lessonId: string }>;
   assemblies: Map<string, number>;
   lessonAssemblies: Map<string, number>;
+  taughtSyllableOnsets: Map<string, number>;
 }
 
 let introOrder: IntroOrder | undefined;
@@ -58,6 +59,7 @@ export function getIntroOrder(): IntroOrder {
   const targets: IntroOrder['targets'] = new Map();
   const assemblies: IntroOrder['assemblies'] = new Map();
   const lessonAssemblies: IntroOrder['lessonAssemblies'] = new Map();
+  const taughtSyllableOnsets: IntroOrder['taughtSyllableOnsets'] = new Map();
   let position = 0;
   for (const unit of getCourse().units) {
     for (const lesson of unit.lessons) {
@@ -68,6 +70,10 @@ export function getIntroOrder(): IntroOrder {
           if (!lessonAssemblies.has(key)) lessonAssemblies.set(key, position);
           if (!assemblies.has(ref.syllable)) assemblies.set(ref.syllable, position);
         }
+        if (ref.type === 'teach' && ref.target.kind === 'syllable') {
+          const onset = findSyllable(ref.target.id)?.onset;
+          if (onset && !taughtSyllableOnsets.has(onset)) taughtSyllableOnsets.set(onset, position);
+        }
         if ('target' in ref && ref.target.kind !== 'word') {
           const key = `${ref.target.kind}:${ref.target.id}`;
           if (!targets.has(key)) targets.set(key, { position, lessonId: lesson.id });
@@ -75,7 +81,7 @@ export function getIntroOrder(): IntroOrder {
       }
     }
   }
-  introOrder = { revision, targets, assemblies, lessonAssemblies };
+  introOrder = { revision, targets, assemblies, lessonAssemblies, taughtSyllableOnsets };
   return introOrder;
 }
 

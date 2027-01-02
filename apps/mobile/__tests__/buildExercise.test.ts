@@ -118,7 +118,8 @@ describe('buildItem – every lesson & testOut across all 3 dialects', () => {
           } else if (item.kind === 'assemble') {
             const early = unitId === 'u0a';
             const syllable = ref.type === 'assemble' ? ref.syllable : undefined;
-            const onsetCount = early ? 1 : 3;
+            const onsetCount =
+              early && syllable === 'y4' ? 1 : early && syllable === 'y1' ? 2 : 3;
             const rimeCount =
               early && syllable === 'y4' ? 1 : early && syllable === 'y1' ? 2 : 3;
             if (

@@ -6,7 +6,7 @@ Phiên Codex trên nhánh `claude/project-thread-dozavf`. Issue #656 đã nhận
 
 - `packages/content/src/data/course/unit-0a.json` thêm 12 thẻ tô và 7 câu ghép. Bài đầu theo hai lượt a → cá và o → bò, mỗi lượt học chữ, nghe chọn, tô chữ, học tiếng, chọn tranh, luyện thanh rồi ghép tiếng. Các tiếng thêm vào những bài sau là mẹ (y12), dê (y6), ví (y23), tô (y18), nơ (y13), đều có thẻ dạy trước câu ghép. ă, â, y, u, ư chưa có tiếng mẫu trong `syllables.json` nên mỗi chữ chỉ thêm thẻ tô.
 - Giữ bảy ID bài, bài ôn tô chữ `u0al7` và đề vượt 8 câu. Số mục theo thứ tự là 14, 6, 10, 8, 10, 6, 12. Bài đầu có 8 câu được tính trên lộ trình, cùng 4 thẻ dạy và 2 thẻ tô.
-- `packages/content/src/course/intro*.ts`, `packages/exercises/src/build.ts`, và bộ chạy bài web/RN dùng vị trí ghép trong bài hiện tại để lấy nhiễu. Âm đầu, vần lấy từ những mảnh đã học trước vị trí đó, luôn kèm đáp án. Dấu thanh lấy trong sáu thanh và loại nhiễu đồng âm theo miền. Ở `u0a` mỗi câu chỉ có một âm đầu, câu cá có một vần, câu bò có hai vần. Khi cá, nơ, tô gặp lại trong `u0c`, bộ chạy dùng vị trí của bài Phụ âm để giữ các lựa chọn đã học. Ôn ngoài bài dùng mốc lần ghép đầu.
+- `packages/content/src/course/intro*.ts`, `packages/exercises/src/build.ts`, và bộ chạy bài web/RN dùng vị trí ghép trong bài hiện tại để lấy nhiễu. Âm đầu, vần lấy từ những mảnh đã học trước vị trí đó, luôn kèm đáp án. Dấu thanh lấy trong sáu thanh và loại nhiễu đồng âm theo miền. Ở `u0a` (cập nhật sau ở mục bên dưới), câu cá có một âm đầu và một vần, câu bò có hai âm đầu và hai vần, các câu sau có ba âm đầu và ba vần. Khi cá, nơ, tô gặp lại trong `u0c`, bộ chạy dùng vị trí của bài Phụ âm để giữ các lựa chọn đã học. Ôn ngoài bài dùng mốc lần ghép đầu.
 - `packages/content/src/data/release.json` được sinh bằng `node tools/content/snapshot.mjs --from-bundled` sau khi ép TypeScript phát lại JSON. Snapshot có version 0, mã nội dung bắt đầu `370132efe2e1`, và đặt build tối thiểu 1000060 cho cả bảy bài Nguyên âm.
 
 ## Tiến độ, bản cũ và kho phát hành
@@ -31,5 +31,11 @@ Phiên Codex trên nhánh `claude/project-thread-dozavf`. Issue #656 đã nhận
 
 ## Còn chờ chủ dự án
 
-- Câu ghép ở chương Nguyên âm chỉ có một lựa chọn âm đầu (`c` hoặc `b`) vì chưa học phụ âm nào khác; câu `cá` cũng chỉ một vần. Dấu thanh có ba lựa chọn.
 - Chưa phát hành kho bài.
+
+## Cập nhật âm đầu nhiễu cho chương Nguyên âm (PR 657)
+
+- `packages/content/src/course/intro.ts` thêm bản đồ `taughtSyllableOnsets` ghi vị trí sớm nhất mà mỗi âm đầu xuất hiện qua thẻ `teach` kiểu `syllable`. Trong `packages/content/src/course/introPieces.ts`, khi ghép trong bài (`lessonId` có mốc trong `lessonAssemblies`) mà chưa có chữ phụ âm nào được dạy trước vị trí ghép, hàm lấy thêm âm đầu nhiễu từ các tiếng đã `teach` trước đó (không thêm âm đầu chưa gặp). Ôn ngoài bài (`lessonId` rỗng) và các chương từ `u0c` trở đi giữ nguyên hành vi cũ.
+- Web (`packages/exercises/src/build.ts`) và RN (`apps/mobile/src/lesson/buildExercise.ts`) đều gọi chung `introPieceIds`; cập nhật test giữ chính xác số mảnh (`y4`: 1, `y1`: 2, `y12`/`y6`/`y23`/`y18`/`y13`: 3) trong `packages/content/test/intro.test.mjs`, `packages/exercises/src/buildIntro.test.ts`, và `apps/mobile/__tests__/buildExercise.test.ts`.
+- So sánh trước/sau bằng script tạm (đã xóa) trên 9.810 tổ hợp (165 câu ghép trong bài + 24 câu `testOut` + 138 tiếng ôn ngoài bài, 3 miền, seed 1–10): **0 khác biệt** ở `u0c` trở đi, `testOut` và ôn ngoài bài. Riêng `u0a`: `cá` có 1 âm đầu (`c`), `bò` có 2 (`c`, `b`), `mẹ`/`dê`/`ví`/`tô`/`nơ` đều có 3 lựa chọn ở cả ba miền (giọng Trung/Nam tự lọc `d` đồng âm với `v`).
+- Kiểm tra: `@vietlearning/content` build đạt, test 82/82 đạt; `@vietlearning/exercises` `vitest run` 27/27 tệp (274/274 ca) đạt. Chưa chạy test `apps/mobile` vì worktree thiếu phụ thuộc RN.

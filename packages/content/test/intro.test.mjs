@@ -34,7 +34,16 @@ test('mỗi nguyên âm được tô sau nghe chọn, mỗi tiếng được d�
   const { lessons } = getCourse().units[0];
   assert.deepEqual(lessons.map(({ exercises }) => exercises.length), [14, 6, 10, 8, 10, 6, 12]);
   const expectedSyllables = [['y4', 'y1'], [], ['y12', 'y6'], ['y23'], ['y18', 'y13'], []];
-  for (const [index, { exercises }] of lessons.slice(0, 6).entries()) {
+  const expectedLessonOnsets = {
+    y4: ['l14'],
+    y1: ['l14', 'l2'],
+    y12: ['l2', 'l14', 'l22'],
+    y6: ['l2', 'l14', 'l22', 'l16'],
+    y23: ['l2', 'l14', 'l16', 'l22', 'l34'],
+    y18: ['l2', 'l14', 'l16', 'l22', 'l34', 'l29'],
+    y13: ['l2', 'l14', 'l16', 'l22', 'l29', 'l34', 'l23'],
+  };
+  for (const [index, { id: lessonId, exercises }] of lessons.slice(0, 6).entries()) {
     const assemblies = [];
     for (const [position, ref] of exercises.entries()) {
       if (ref.type === 'listenPick') {
@@ -45,7 +54,9 @@ test('mỗi nguyên âm được tô sau nghe chọn, mỗi tiếng được d�
         const syllable = findSyllable(ref.syllable);
         assert.ok(exercises.slice(0, position).some(({ type, target }) =>
           type === 'teach' && target.kind === 'syllable' && target.id === syllable.id), ref.syllable);
-        assert.deepEqual(introPieceIds(syllable).onsets, [syllable.onset]);
+        assert.deepEqual(introPieceIds(syllable, lessonId).onsets, expectedLessonOnsets[ref.syllable], `${lessonId}:${ref.syllable}`);
+        // Ôn ngoài bài giữ nguyên hành vi cũ (chỉ âm đầu đáp án).
+        assert.deepEqual(introPieceIds(syllable).onsets, [syllable.onset], `review:${ref.syllable}`);
       }
     }
     assert.deepEqual(assemblies, expectedSyllables[index]);
@@ -129,6 +140,28 @@ test('tiếng không âm đầu vẫn có phụ âm đã học khi lấy mốc t
   withCourse([unit], () => {
     assert.deepEqual(introPieceIds(syllable), { onsets: ['l14'], rimes: ['l3'] });
   });
+});
+
+test('khi chưa dạy chữ phụ âm nào, ghép trong bài chỉ lấy âm đầu từ tiếng đã teach trước đó', () => {
+  const syllables = [
+    { id: 'y4', text: 'cá', onset: 'l14', rime: 'l1', tone: 'sac' },
+    { id: 'y1', text: 'bò', onset: 'l2', rime: 'l3', tone: 'huyen' },
+    { id: 'y6', text: 'dê', onset: 'l16', rime: 'l7', tone: 'ngang' },
+    { id: 'y12', text: 'mẹ', onset: 'l22', rime: 'l6', tone: 'nang' },
+  ];
+  const unit = unitWith('u0a', [
+    teach('letter', 'l1'),
+    teach('syllable', 'y4'),
+    { type: 'pickImage', target: { kind: 'syllable', id: 'y6' } },
+    teach('letter', 'l3'),
+    teach('syllable', 'y1'),
+    { type: 'assemble', syllable: 'y1' },
+    teach('syllable', 'y12'),
+  ]);
+  withCourse([unit], () => {
+    assert.deepEqual(introPieceIds(syllables[1], 'u0al1').onsets, ['l14', 'l2']);
+    assert.deepEqual(introPieceIds(syllables[1]).onsets, ['l2']);
+  }, { syllables });
 });
 
 test('tiếng cùng bộ dấu thanh không lọt vào nhiễu nhìn tranh cá', () => {
