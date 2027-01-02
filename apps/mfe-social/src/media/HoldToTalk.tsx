@@ -1,11 +1,99 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 import { useT } from '../i18n';
+import { MicIcon } from '../chat/icons';
 import { computeWaveform as defaultWaveform } from './waveform';
 import { createVoiceRecorder, RecorderError, type VoiceRecorder, type VoiceResult } from './voiceRecorder';
 
 /** Vuốt lên quá ngưỡng này (px) thì thả tay sẽ HỦY */
 const CANCEL_DRAG = 60;
 const fmt = (ms: number) => `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`;
+const WAVE_BASE = [10, 18, 13, 26, 20, 12, 29, 22, 14, 24, 31, 17, 11, 25, 19, 15, 28, 21, 13, 22, 16, 11, 20, 14];
+
+const recCardStyle: CSSProperties = {
+  order: -1,
+  flexBasis: '100%',
+  width: '100%',
+  borderRadius: 17,
+  background: 'var(--ct-danger-soft)',
+  padding: '10px 12px',
+  color: 'var(--ct-danger-ink)',
+  marginBottom: 2
+};
+const recTopStyle: CSSProperties = {
+  display: 'flex',
+  justifyContent: 'space-between',
+  alignItems: 'center',
+  gap: 8,
+  fontWeight: 600,
+  fontSize: 14
+};
+const recLabelStyle: CSSProperties = {
+  display: 'flex',
+  alignItems: 'center',
+  gap: 8
+};
+const recDotStyle: CSSProperties = {
+  width: 9,
+  height: 9,
+  borderRadius: '50%',
+  flex: '0 0 9px',
+  background: 'var(--ct-danger)',
+  boxShadow: '0 0 0 3px color-mix(in srgb, var(--ct-danger) 15%, transparent)'
+};
+const recWaveStyle: CSSProperties = {
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'space-between',
+  gap: 2,
+  height: 33,
+  marginTop: 4,
+  color: 'var(--ct-danger)'
+};
+const recActionsStyle: CSSProperties = {
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'space-between',
+  gap: 8,
+  marginTop: 8
+};
+const recCancelBtnStyle: CSSProperties = {
+  flex: 1,
+  minHeight: 44,
+  borderRadius: 12,
+  border: '1px solid var(--ct-line)',
+  background: 'var(--ct-surface)',
+  color: 'var(--ct-danger-ink)',
+  fontWeight: 600,
+  fontSize: 14,
+  padding: '0 15px'
+};
+const recSendBtnStyle: CSSProperties = {
+  flex: 1,
+  minHeight: 44,
+  borderRadius: 12,
+  border: 0,
+  boxShadow: 'none',
+  background: 'var(--ct-accent)',
+  color: 'var(--ct-accent-ink)',
+  fontWeight: 600,
+  fontSize: 14,
+  padding: '0 15px'
+};
+const micBtnStyle = (recording: boolean, cancelling: boolean): CSSProperties => ({
+  touchAction: 'none',
+  userSelect: 'none',
+  width: 44,
+  height: 44,
+  flex: '0 0 44px',
+  borderRadius: '50%',
+  border: 0,
+  boxShadow: 'none',
+  padding: 0,
+  display: 'inline-grid',
+  placeItems: 'center',
+  background: recording ? (cancelling ? 'var(--ct-line)' : 'var(--ct-danger)') : 'var(--ct-surface-2)',
+  color: recording ? (cancelling ? 'var(--ct-ink)' : 'var(--ct-accent-ink)') : 'var(--ct-accent)'
+});
 
 type Notice = { kind: 'error'; code: 'denied' | 'no_mic' | 'unsupported' | 'failed' } | { kind: 'short' } | null;
 
@@ -124,13 +212,53 @@ export function HoldToTalk({ onSend, createRecorder = createVoiceRecorder, compu
   };
 
   const hint = cancelling ? t('media.releaseToCancel') : t('media.releaseToSend');
+  const tick = Math.floor(elapsed / 250);
   return (
     <div className="ht">
+      {recording && (
+        <div role="status" style={recCardStyle}>
+          <div style={recTopStyle}>
+            <span style={recLabelStyle}>
+              <span aria-hidden="true" style={recDotStyle} />
+              <span>{t('media.recordingLabel')}</span>
+            </span>
+            <span style={{ fontVariantNumeric: 'tabular-nums' }}>{fmt(elapsed)}</span>
+          </div>
+          <div data-waveform aria-hidden="true" style={recWaveStyle}>
+            {WAVE_BASE.map((base, i) => {
+              const h = cancelling ? 8 : Math.max(8, Math.min(31, WAVE_BASE[(i + tick) % WAVE_BASE.length] ?? base));
+              return (
+                <i
+                  key={i}
+                  style={{
+                    display: 'block',
+                    flex: 1,
+                    maxWidth: 4,
+                    height: h,
+                    borderRadius: 8,
+                    background: 'currentColor',
+                    opacity: cancelling ? 0.35 : 0.85
+                  }}
+                />
+              );
+            })}
+          </div>
+          <div style={recActionsStyle}>
+            <button type="button" style={recCancelBtnStyle} onClick={() => void end(false)}>
+              {t('media.cancelRecord')}
+            </button>
+            <button type="button" style={recSendBtnStyle} onClick={() => void end(true)}>
+              {t('chat.send')}
+            </button>
+          </div>
+          <p style={{ margin: '8px 0 0', textAlign: 'center', fontSize: 12, color: 'var(--ct-ink-muted)' }}>{hint}</p>
+        </div>
+      )}
       <button
         type="button"
         aria-pressed={recording}
         aria-describedby="media-kb-hint"
-        style={{ touchAction: 'none', userSelect: 'none' }}
+        style={micBtnStyle(recording, cancelling)}
         className={recording && !cancelling ? 'cta icon-btn' : 'quiet icon-btn'}
         onPointerDown={(e) => {
           if (e.button !== undefined && e.button > 0) return;
@@ -150,18 +278,12 @@ export function HoldToTalk({ onSend, createRecorder = createVoiceRecorder, compu
         onKeyDown={onKeyDown}
         onKeyUp={(e) => e.key === ' ' && e.preventDefault()}
       >
-        <span aria-hidden="true">🎤</span>
+        <MicIcon />
         <span className="sr-only">{t('media.hold')}</span>
       </button>
       <span id="media-kb-hint" className="sr-only">
         {t('media.kbHint')}
       </span>
-      {recording && (
-        <p role="status" className="m-0 text-center text-sm text-ink">
-          <span aria-hidden="true">{t('media.recording', { time: fmt(elapsed) })} · </span>
-          {hint}
-        </p>
-      )}
       {notice?.kind === 'short' && (
         <p role="status" className="m-0 text-center text-sm text-ink-soft">
           {t('media.tooShort')}

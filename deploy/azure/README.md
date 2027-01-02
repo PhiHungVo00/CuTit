@@ -11,6 +11,8 @@ Repo công khai: **không** ghi bí mật vào đâu trong repo. Tên miền c�
 | `update.sh <tag>` | Tải Release, kiểm SHA-256, đổi `current`, restart, chờ `/healthz`; hỏng thì quay về bản cũ |
 | `cap-nhat-tu-github.sh` | Lệnh SSH bắt buộc (forced command) cho nút cập nhật từ GitHub Actions; gọi `kiem-goi.py` kiểm gói và migration, thử cấu hình bằng user `becutit`, sao lưu rồi mới gọi `update.sh` |
 | `xet-trien-khai.sh` | Script do job `xet` của GitHub Actions gọi để quyết định có cần cập nhật máy chủ thử hay không |
+| `xet-tu-phat-kho-bai.mjs` | Script do job `xet-tu-dong` của `phat-kho-bai.yml` gọi để kiểm qua GitHub API rằng job `Kiểm tra máy chủ sau triển khai` của lượt `Cập nhật máy chủ thử` vừa xong đã thành công |
+| `tu-phat-kho-bai.mjs` | Script do job `tu-phat-kho-bai` của `phat-kho-bai.yml` gọi để chạy `kho-bai thu`, phân tích nghiêm ngặt đầu ra rồi tự chạy `kho-bai ghi` nếu sẵn sàng |
 | `kiem-goi.py` | Bộ kiểm an toàn tarball (chạy với `python3 -I`) và liệt kê thay đổi migration trước khi giải nén |
 | `cai-khoa-github.sh <pubkey>` | Chạy một lần bằng `sudo`: tạo user `becutit-deploy`, khóa `authorized_keys`, cài `cap-nhat-tu-github.sh`, `kiem-goi.py` và luật sudoers |
 | `known_hosts` | Khóa công khai của máy chủ thử dùng cho bước SSH trong GitHub Actions (`HostKeyAlias=becutit-thu`) |
@@ -146,6 +148,36 @@ sudo userdel becutit-deploy
 sudo rm -rf /var/lib/becutit-deploy
 ```
 Sau đó xóa secret `MAY_CHU_THU_SSH_KEY` trong GitHub (environment `may-chu-thu`).
+
+## Tự động và nút bấm phát kho bài đóng sẵn lên máy chủ thử
+
+Workflow **Phát kho bài đóng sẵn (máy chủ thử)** (`.github/workflows/phat-kho-bai.yml`) dùng chung khóa SSH, `known_hosts`, luật sudoers và forced command `/opt/becutit/cap-nhat-tu-github.sh` — **không** cấp thêm quyền mới.
+
+Cài lại forced command một lần trên máy chủ thử để nhận thêm nhánh `kho-bai` (từ thư mục chứa script đã cập nhật):
+
+```bash
+sudo bash cai-khoa-github.sh <tệp khóa công khai>
+```
+
+(Hoặc chỉ chép đè script khi khóa/sudoers không đổi: `sudo install -m 0755 -o root -g root cap-nhat-tu-github.sh /opt/becutit/cap-nhat-tu-github.sh`.)
+
+Cách dùng:
+- **Tự động (mặc định):** sau khi workflow **Cập nhật máy chủ thử** hoàn thành thành công trên nhánh `main` (đúng repo), job **`xet-tu-dong`** (không secret, không environment, không nằm trong `concurrency` group; chỉ có quyền `contents: read` và `actions: read`) gọi `deploy/azure/xet-tu-phat-kho-bai.mjs` để kiểm qua GitHub API rằng job **`Kiểm tra máy chủ sau triển khai`** của đúng lượt/attempt đó đạt `completed/success`. Lượt bị bỏ qua triển khai sẽ **không** xếp hàng vào `cap-nhat-may-chu-thu`. Khi đủ điều kiện, job **`tu-phat-kho-bai`** (cùng `environment: may-chu-thu` và `concurrency: cap-nhat-may-chu-thu`) chạy `deploy/azure/tu-phat-kho-bai.mjs` trong một job duy nhất:
+  1. Gửi `kho-bai thu` qua SSH.
+  2. Nếu đúng một dòng `Không có mục mới hoặc thay đổi cần phát hành.` thì báo xanh và dừng (không ghi).
+  3. Nếu đúng một dòng khớp neo đầu-cuối `OK: chạy thử đạt. Sẵn sàng phát hành bản <N> với: ghi <base> <hash16>` (kèm `N = base + 1` và khớp `planHash`/`Phiên bản gốc` nếu có) thì gửi đúng `kho-bai ghi <base> <hash16>`, rồi kiểm manifest công khai `https://api-thu.becutit.me/v1/content/manifest` đạt bản `base + 1`.
+  4. Mọi trường hợp khác (SSH hỏng, mã thoát khác 0, đầu ra không nhận ra, nhiều dòng, mâu thuẫn) đều dừng đỏ và **không** ghi.
+- **Bấm tay (giữ nguyên):**
+  1. Vào GitHub → tab **Actions** → **Phát kho bài đóng sẵn (máy chủ thử)** → **Run workflow**, giữ nhánh **`main`**.
+  2. Chạy chế độ **`thu`** trước (mặc định). Công cụ `dist/tools/phat-kho-bai.js` chạy bằng user `becutit` dưới sandbox chỉ đọc (`ProtectSystem=strict`, không `ReadWritePaths`), khóa `content_releases` + `content_entries`, rollback toàn bộ transaction và không ghi DB hay kho tệp.
+  3. Mở **Summary** của lượt chạy để kiểm `base_version`, `planHash`, danh sách mục thay thế/thêm mới/bỏ qua và âm thanh thêm mới.
+  4. Chạy lại workflow với **`mode = ghi`**, điền đúng **`base_version`** và **`plan_hash`** vừa kiểm. Script trên máy chủ tự chạy `becutit-backup.service` trước khi ghi, cấp `ReadWritePaths` chỉ khi `BLOB_PROVIDER=fs`, ghi bản phát hành + `admin_audit_log` (`actorKind = 'cli'`), khởi động lại `becutit-gateway` để nạp bản mới vào bộ nhớ RAM rồi kiểm `/healthz`. Sau đó workflow kiểm manifest công khai tại `https://api-thu.becutit.me/v1/content/manifest`.
+
+Quy tắc an toàn:
+- Từ chối nếu bản Gateway đang chạy thiếu `dist/tools/phat-kho-bai.js`, nếu có tiến trình cập nhật/phát hành khác đang chạy, hoặc nếu DB đang lệch so với bản phát hành mới nhất (có nội dung đã duyệt chưa phát hành).
+- Chỉ thay mục khóa học (`CONTENT_KINDS`) có bản mới nhất là `approved`, `origin = 'seed'` và chưa có bản nào có `editedBy` khác null; bỏ qua mục do quản trị/AI sửa (`non_seed_origin`, `admin_edited`) hoặc có bản nháp mới hơn. Không bao giờ tự thêm hay thay nội dung người học (`LEARNER_CONTENT_KINDS`, kể cả `app_page`): khác bản đóng sẵn hoặc chưa có trong DB thì ghi nhận bỏ qua với lý do `needs_review`. Không bao giờ xóa hay ngừng dùng mục nào.
+- Nếu công cụ trả mã thoát `3` (đã commit nhưng kiểm sau commit thất bại) ở chế độ `ghi`, script trên máy chủ vẫn khởi động lại `becutit-gateway` và kiểm `/healthz`, rồi thoát `1` kèm cảnh báo rằng nội dung **ĐÃ** được ghi vào DB.
+- Giữ nguyên mọi cặp khóa/giá trị cũ trong `audioMap`; thiếu âm thanh cho văn bản mới thì hủy và liệt kê nhóm + văn bản.
 
 ## Kiểm mức dùng Neon
 `main` đã xử lý việc vòng quét cuộc gọi 5 giây giữ Neon thức (#147). `CALL_SWEEP_EVERY_MS` vẫn là 5.000 ms khi bật chat, nhưng vòng lặp gọi `calls.sweepIfNeeded()`. Lần đầu kiểm tra để phục hồi trạng thái sau restart. Khi không còn cuộc gọi mở, hàm trả về trước khi mở DB. Một cuộc gọi mới bật lại cờ. [Vòng lặp trong app.ts](../../apps/gateway/src/app.ts#L382) · [Điều kiện trong calls.ts](../../apps/gateway/src/services/calls/calls.ts#L484)

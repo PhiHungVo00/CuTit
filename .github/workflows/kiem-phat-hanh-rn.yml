@@ -1,0 +1,47 @@
+# Kiểm tra sau phát hành React Native Android (chỉ đọc, không secret, không ghi repo).
+# Chạy tự động sau khi workflow "Phát hành" xanh trên main, hoặc bấm tay khi cần kiểm lại.
+# Chờ timer đồng bộ phiên bản trên máy chủ (5 phút) + cache TTL Gateway (1 phút) trước khi báo lỗi.
+name: Kiểm phát hành RN
+
+on:
+  workflow_run:
+    workflows: [Phát hành]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: kiem-phat-hanh-rn
+  cancel-in-progress: false
+
+env:
+  NODE_VERSION: '24'
+  LANDING_SITE_ORIGIN: https://becutit.me
+  GATEWAY_URL: https://api-thu.becutit.me
+
+jobs:
+  kiem:
+    name: Đối chiếu bản công khai với rn-release.json
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.head_branch == 'main' &&
+       github.event.workflow_run.head_repository.full_name == github.repository)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Tải mã nguồn main
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Cài Node.js 24
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - name: Kiểm app-versions.json, trang /tai-apk, Gateway và APK RN
+        run: node apps/host-shell/scripts/kiem-phat-hanh-rn.mjs

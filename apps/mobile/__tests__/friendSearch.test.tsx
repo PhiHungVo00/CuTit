@@ -223,12 +223,14 @@ describe('Một ô tìm bạn (PR 615)', () => {
     });
     await mount(<SocialRoutes route="/ban-be/tim" onBack={jest.fn()} open={open} />);
 
-    // Kiểm tra thứ tự: (1) một FriendDiscovery không có only/layout/quiet bọc thẻ tìm bạn -> (2) hàng gập quyền riêng tư (mặc định đóng)
-    expect(tree!.root.findAllByType('SettingPaper' as never).length).toBeGreaterThanOrEqual(2);
+    // Kiểm tra thứ tự đã duyệt: (1) ô tìm & kết quả -> (2) thẻ Gửi link mời -> (3) nhập mã/dán link + tên & chép -> (4) Ai tìm được mình (mặc định đóng) -> (5) FriendDiscovery
+    expect(tree!.root.findAllByType('SettingPaper' as never).length).toBeGreaterThanOrEqual(1);
     expect(byId('find-friend-input')[0]!.props.accessibilityLabel).toBe('Tìm bạn');
     expect(byId('find-friend-input')[0]!.props.placeholder).toBe('Gõ tên, @tên, mã mời hoặc dán link');
     expect(allText()).not.toContain('Tìm bạn');
     expect(allText()).toContain('Link dùng một lần, trong 48 giờ.');
+    expect(byId('find-send-link')).toHaveLength(1);
+    expect(byId('find-enter-code-row')).toHaveLength(1);
     expect(byId('find-copy-handle')[0]!.type).toBe('Pressable');
     expect(byId('find-copy-handle')[0]!.props.accessibilityLabel).toBe('Chép');
     expect(byId('find-friend-hint')).toHaveLength(0);
@@ -237,16 +239,21 @@ describe('Một ô tìm bạn (PR 615)', () => {
     const children = tree!.root.findByType('DetailPage' as never).props.children;
     const flat = React.Children.toArray(children) as React.ReactElement[];
     expect(tree!.root.findAllByType('FriendDiscovery' as never)).toHaveLength(1);
-    const discoveryIdx = flat.findIndex(c => c.type === 'FriendDiscovery');
     const privacyIdx = flat.findIndex(c => c.type === 'SettingPaper');
-    expect(discoveryIdx).toBe(0);
-    expect(privacyIdx).toBe(1);
-    const discoveryProps = flat[discoveryIdx]!.props as { only?: string; layout?: string; quiet?: boolean; children?: React.ReactNode };
+    const discoveryIdx = flat.findIndex(c => c.type === 'FriendDiscovery');
+    expect(privacyIdx).toBeGreaterThan(0);
+    expect(discoveryIdx).toBeGreaterThan(privacyIdx);
+    const discoveryProps = flat[discoveryIdx]!.props as { only?: string; layout?: string; quiet?: boolean };
     expect(discoveryProps.only).toBeUndefined();
     expect(discoveryProps.layout).toBeUndefined();
     expect(discoveryProps.quiet).toBeUndefined();
-    const discoveryChildren = React.Children.toArray(discoveryProps.children) as React.ReactElement[];
-    expect(discoveryChildren.some(c => c.type === 'SettingPaper')).toBe(true);
+
+    await act(async () => {
+      byId('find-enter-code-row')[0]!.props.onPress();
+      await flush();
+    });
+    expect(allText()).toContain('Dán mã mời hoặc đường link vào ô tìm ở trên rồi bấm Kết bạn.');
+
     expect(byId('find-privacy-toggle')[0]!.props.accessibilityState).toEqual({ expanded: false });
     expect(byId('findable-by-name-switch')).toHaveLength(1);
     expect(hasDisplayNone(privacyBodyOf().props.style)).toBe(true);

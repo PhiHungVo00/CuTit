@@ -208,47 +208,116 @@ export function FriendDiscovery({ only, revision = 0, onFriendsChanged, onMessag
     );
   });
 
-  return (
-    <>
-      {requests?.length ? (
-        <SettingPaper>
-          <Text testID="friend-requests-title" accessibilityRole="header" style={styles.title}>{t('requests', { n: requests.length })}</Text>
-          {reqError ? (
-            <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.error}>{reqError}</Text>
-          ) : null}
-          {requests.map(r => {
-            const mark = marks[r.id];
-            const name = r.from.displayName;
-            return (
-              <Person key={r.id} kind="request" id={r.id} name={name} note={why(t, r) || t('wants')}>
-                {mark?.is === 'accepted' ? (
-                  <>
-                    <Text accessibilityLiveRegion="polite" style={styles.note}>{t('accepted')}</Text>
-                    {onMessage && mark.id ? <RowButton main label={t('message')} name={name} onPress={() => onMessage(mark.id!)} /> : null}
-                  </>
-                ) : (
-                  <>
-                    <RowButton
-                      main
-                      label={t('accept')}
-                      name={name}
-                      disabled={mark?.is === 'busy'}
-                      onPress={() => void act('requests', r.id, async signal => ({ is: 'accepted', id: (await social.acceptFriendRequest(r.id, signal)).id }))}
-                    />
-                    <IconCloseButton
-                      label={`${t('decline')} ${name}`}
-                      disabled={mark?.is === 'busy'}
-                      onPress={() => void act('requests', r.id, async signal => (await social.declineFriendRequest(r.id, signal), 'remove'))}
-                    />
-                  </>
-                )}
-              </Person>
-            );
-          })}
-        </SettingPaper>
-      ) : reqError ? (
+  const requestSection = requests?.length ? (
+    <View style={only === 'requests' ? styles.section : styles.paperCard}>
+      <View style={styles.sectionTitleRow}>
+        <Text testID="friend-requests-title" accessibilityRole="header" style={styles.title}>{t('requestsTitle')}</Text>
+        <View style={styles.countBadge} accessible={false}>
+          <Text style={styles.countText}>{requests.length}</Text>
+        </View>
+      </View>
+      {reqError ? (
         <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.error}>{reqError}</Text>
       ) : null}
+      {requests.map(r => {
+        const mark = marks[r.id];
+        const name = r.from.displayName;
+        if (only === 'requests') {
+          return (
+            <View key={r.id} style={styles.requestCard}>
+              <FriendAvatar kind="request" id={r.id} name={name} px={44} />
+              <View style={styles.requestBody}>
+                <Text style={styles.name}>{name}</Text>
+                <Text style={styles.note}>{why(t, r) || t('wants')}</Text>
+                <View style={styles.requestActions}>
+                  {mark?.is === 'accepted' ? (
+                    <>
+                      <Text accessibilityLiveRegion="polite" style={[styles.note, styles.requestStatus]}>{t('accepted')}</Text>
+                      {onMessage && mark.id ? <RowButton main flex label={t('message')} name={name} onPress={() => onMessage(mark.id!)} /> : null}
+                    </>
+                  ) : (
+                    <>
+                      <RowButton
+                        main
+                        flex
+                        label={t('accept')}
+                        name={name}
+                        disabled={mark?.is === 'busy'}
+                        onPress={() => void act('requests', r.id, async signal => ({ is: 'accepted', id: (await social.acceptFriendRequest(r.id, signal)).id }))}
+                      />
+                      <RowButton
+                        flex
+                        label={t('decline')}
+                        name={name}
+                        disabled={mark?.is === 'busy'}
+                        onPress={() => void act('requests', r.id, async signal => (await social.declineFriendRequest(r.id, signal), 'remove'))}
+                      />
+                    </>
+                  )}
+                </View>
+              </View>
+            </View>
+          );
+        }
+        return (
+          <Person key={r.id} kind="request" id={r.id} name={name} note={why(t, r) || t('wants')}>
+            {mark?.is === 'accepted' ? (
+              <>
+                <Text accessibilityLiveRegion="polite" style={styles.note}>{t('accepted')}</Text>
+                {onMessage && mark.id ? <RowButton main label={t('message')} name={name} onPress={() => onMessage(mark.id!)} /> : null}
+              </>
+            ) : (
+              <>
+                <RowButton
+                  main
+                  label={t('accept')}
+                  name={name}
+                  disabled={mark?.is === 'busy'}
+                  onPress={() => void act('requests', r.id, async signal => ({ is: 'accepted', id: (await social.acceptFriendRequest(r.id, signal)).id }))}
+                />
+                <IconCloseButton
+                  label={`${t('decline')} ${name}`}
+                  disabled={mark?.is === 'busy'}
+                  onPress={() => void act('requests', r.id, async signal => (await social.declineFriendRequest(r.id, signal), 'remove'))}
+                />
+              </>
+            )}
+          </Person>
+        );
+      })}
+    </View>
+  ) : reqError ? (
+    <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.error}>{reqError}</Text>
+  ) : null;
+
+  const suggestionsBody = people?.length ? (
+    strip ? (
+      <View style={styles.section}>
+        <Text testID="friend-suggestions-title" accessibilityRole="header" style={styles.title}>{t('suggestions')}</Text>
+        {suggError ? (
+          <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.error}>{suggError}</Text>
+        ) : null}
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.track}>{suggested}</ScrollView>
+      </View>
+    ) : (
+      <SettingPaper>
+        <Text testID="friend-suggestions-title" accessibilityRole="header" style={styles.title}>{t('suggestions')}</Text>
+        {suggError ? (
+          <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.error}>{suggError}</Text>
+        ) : null}
+        {suggested}
+        {people.length > shown!.length ? (
+          <QuietButton fullWidth label={t('more', { n: people.length - shown!.length })} onPress={() => setAll(true)} />
+        ) : null}
+      </SettingPaper>
+    )
+  ) : suggError ? (
+    <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.error}>{suggError}</Text>
+  ) : null;
+
+  return (
+    <>
+      {requestSection}
       {children}
       {failed && !only ? (
         <SettingPaper>
@@ -257,22 +326,7 @@ export function FriendDiscovery({ only, revision = 0, onFriendsChanged, onMessag
         </SettingPaper>
       ) : null}
       {!only && requests?.length === 0 && people?.length === 0 ? <Text style={styles.note}>{t('none')}</Text> : null}
-      {people?.length ? (
-        <SettingPaper>
-          <Text testID="friend-suggestions-title" accessibilityRole="header" style={styles.title}>{t('suggestions')}</Text>
-          {suggError ? (
-            <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.error}>{suggError}</Text>
-          ) : null}
-          {strip ? (
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.track}>{suggested}</ScrollView>
-          ) : suggested}
-          {!strip && people.length > shown!.length ? (
-            <QuietButton fullWidth label={t('more', { n: people.length - shown!.length })} onPress={() => setAll(true)} />
-          ) : null}
-        </SettingPaper>
-      ) : suggError ? (
-        <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.error}>{suggError}</Text>
-      ) : null}
+      {suggestionsBody}
     </>
   );
 }
@@ -302,7 +356,7 @@ function Person({ kind, id, name, note, card = false, children }: { kind: 'reque
 }
 
 /** `main` = nút nên bấm của hàng: nền xanh nhạt, không phải nút đậm thứ hai của màn. Trình đọc màn hình nghe cả tên người. */
-function RowButton({ label, spoken, name, main = false, stacked = false, disabled = false, onPress }: { label: string; spoken?: string; name: string; main?: boolean; stacked?: boolean; disabled?: boolean; onPress: () => void }) {
+function RowButton({ label, spoken, name, main = false, stacked = false, flex = false, disabled = false, onPress }: { label: string; spoken?: string; name: string; main?: boolean; stacked?: boolean; flex?: boolean; disabled?: boolean; onPress: () => void }) {
   return (
     <Pressable
       accessibilityRole="button"
@@ -310,9 +364,9 @@ function RowButton({ label, spoken, name, main = false, stacked = false, disable
       accessibilityState={{ disabled }}
       disabled={disabled}
       onPress={onPress}
-      style={({ pressed }) => [styles.rowButton, !stacked && styles.compactButton, main && styles.main, disabled && styles.dimmed, pressed && styles.pressed]}
+      style={({ pressed }) => [styles.rowButton, !stacked && styles.compactButton, flex && styles.flexButton, main && styles.main, disabled && styles.dimmed, pressed && styles.pressed]}
     >
-      <Text style={styles.rowButtonText}>{label}</Text>
+      <Text style={[styles.rowButtonText, main && styles.mainText]}>{label}</Text>
     </Pressable>
   );
 }
@@ -403,11 +457,71 @@ export function ChatSetup({ onOpen }: { onOpen?: () => void }) {
 }
 
 const styles = StyleSheet.create({
+  section: {
+    borderTopWidth: 1,
+    borderTopColor: theme.colors.line,
+    paddingTop: 12,
+    gap: 8,
+  },
+  paperCard: {
+    backgroundColor: theme.colors.surface,
+    borderWidth: 1,
+    borderColor: theme.colors.line,
+    borderRadius: theme.radius.lg,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    gap: 14,
+  },
+  sectionTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  countBadge: {
+    minWidth: 23,
+    paddingHorizontal: 6,
+    paddingVertical: 1,
+    borderRadius: 999,
+    backgroundColor: theme.colors.surface2,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  countText: {
+    fontFamily: theme.fonts.bodyBold,
+    fontSize: 12,
+    color: theme.colors.accent,
+    includeFontPadding: false,
+  },
+  requestCard: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    backgroundColor: theme.colors.surface,
+    borderWidth: 1,
+    borderColor: theme.colors.line,
+    borderRadius: 17,
+  },
+  requestBody: {
+    flex: 1,
+    minWidth: 0,
+    gap: 2,
+  },
+  requestActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 8,
+  },
+  requestStatus: {
+    flexShrink: 1,
+  },
   title: {
     fontFamily: theme.fonts.display,
-    fontSize: 20,
-    lineHeight: 24,
-    color: theme.colors.ink,
+    fontSize: 19,
+    lineHeight: 23,
+    color: theme.colors.heading,
   },
   row: {
     flexDirection: 'row',
@@ -476,6 +590,9 @@ const styles = StyleSheet.create({
   compactButton: {
     paddingHorizontal: 12,
   },
+  flexButton: {
+    flex: 1,
+  },
   rowButton: {
     alignItems: 'center',
     justifyContent: 'center',
@@ -507,6 +624,9 @@ const styles = StyleSheet.create({
   main: {
     backgroundColor: theme.colors.surface2,
     borderColor: theme.colors.accent,
+  },
+  mainText: {
+    color: theme.colors.accentText,
   },
   rowButtonText: {
     fontFamily: theme.fonts.display,

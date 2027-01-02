@@ -78,6 +78,7 @@ export const { useT, t: tMsg } = defineMessages(
     'safety.reportGroup': 'Báo cáo nhóm',
     'safety.reportCall': 'Báo cáo cuộc gọi',
     'safety.cancel': 'Thôi',
+    'safety.close': 'Đóng',
     // tìm bạn, lời mời
     'find.title': 'Thêm bạn',
     // mã mời
@@ -116,6 +117,8 @@ export const { useT, t: tMsg } = defineMessages(
     'media.imageAlt': 'Ảnh đã gửi',
     'media.hold': 'Giữ để nói',
     'media.recording': 'Đang ghi âm… {time}',
+    'media.recordingLabel': 'Đang ghi âm',
+    'media.cancelRecord': 'Hủy',
     'media.releaseToSend': 'Thả để gửi, vuốt lên để hủy',
     'media.releaseToCancel': 'Thả để hủy',
     'media.tooShort': 'Giữ lâu hơn để ghi âm.',
@@ -202,6 +205,7 @@ export const { useT, t: tMsg } = defineMessages(
     'safety.reportGroup': 'Report group',
     'safety.reportCall': 'Report call',
     'safety.cancel': 'Cancel',
+    'safety.close': 'Close',
     'find.title': 'Add a friend',
     'invite.title': 'Add a friend with a code',
     'invite.err.other': 'Could not do that. Please try again.',
@@ -236,6 +240,8 @@ export const { useT, t: tMsg } = defineMessages(
     'media.imageAlt': 'Sent photo',
     'media.hold': 'Hold to talk',
     'media.recording': 'Recording… {time}',
+    'media.recordingLabel': 'Recording',
+    'media.cancelRecord': 'Cancel',
     'media.releaseToSend': 'Release to send, swipe up to cancel',
     'media.releaseToCancel': 'Release to cancel',
     'media.tooShort': 'Hold longer to record.',

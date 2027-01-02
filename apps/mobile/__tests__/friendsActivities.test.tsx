@@ -649,7 +649,8 @@ describe('FriendsPanel gating', () => {
       await flush();
       expect(count).toHaveBeenLastCalledWith(9);
       let text = collectText(renderer);
-      expect(text).toContain('Bạn bè · 9');
+      expect(text).toContain('Bạn của bạn 9');
+      expect(renderer.root.findByProps({ testID: 'friends-title' }).props.children).toBe('Bạn của bạn');
       expect(text).toContain('Tú');
       expect(text).not.toContain('Bình');
       expect(text).not.toContain('Hủy kết bạn');

@@ -217,15 +217,44 @@ describe('Cuộc trò chuyện', () => {
     expect(await screen.findByText('Hãy gửi lời chào đầu tiên!')).toBeTruthy();
   });
 
-  it('chặn người này: hỏi xác nhận rồi gọi blockUser và về danh sách', async () => {
+  it('chặn người này: bảng trượt từ dưới lên có biểu tượng, Chặn màu đỏ, nút đóng, vẫn giữ bước xác nhận', async () => {
     const block = vi.fn(async () => undefined);
     show(ok({ blockUser: block }));
     fireEvent.click(await screen.findByRole('button', { name: 'Chặn hoặc báo cáo' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Chặn người này' }));
+    const dlg = await screen.findByRole('dialog');
+    expect(dlg.getAttribute('aria-modal')).toBe('true');
+    expect(within(dlg).getByRole('button', { name: 'Đóng' })).toBeTruthy();
+    const blockBtn = within(dlg).getByRole('button', { name: 'Chặn người này' });
+    expect(blockBtn.style.color).toContain('danger');
+    expect(blockBtn.querySelector('svg')).toBeTruthy();
+    fireEvent.click(blockBtn);
     expect(screen.getByText(/Chặn Minh\?/)).toBeTruthy();
+    expect(block).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Có, chặn' }));
     await waitFor(() => expect(block).toHaveBeenCalledWith(ids.u2));
     expect(await screen.findByText('DANH SÁCH')).toBeTruthy();
+  });
+
+  it('thanh soạn tin: nút kẹp giấy mở thẳng hộp chọn ảnh; bong bóng mình và bạn khác màu, khác bên', async () => {
+    show(ok({ listMessages: async () => ({ messages: [msg(1, { mine: false }), msg(2, { mine: true, sender: undefined })], hasMore: false }) }));
+    await screen.findByText('tin 1');
+    const items = screen.getAllByRole('listitem');
+    expect(items[0]!.getAttribute('data-side')).toBe('peer');
+    expect(items[1]!.getAttribute('data-side')).toBe('mine');
+    const peerBubble = items[0]!.querySelector('[data-bubble="peer"]') as HTMLElement;
+    const mineBubble = items[1]!.querySelector('[data-bubble="mine"]') as HTMLElement;
+    expect(peerBubble.style.background).not.toBe(mineBubble.style.background);
+
+    const attachBtn = screen.getByRole('button', { name: 'Gửi ảnh' });
+    expect(attachBtn.hasAttribute('aria-expanded')).toBe(false);
+    const imgInput = screen.getByLabelText('Chọn ảnh') as HTMLInputElement;
+    expect(imgInput.accept).toBe('image/*');
+    expect(screen.queryByLabelText('Chọn tệp')).toBeNull();
+    const clickSpy = vi.spyOn(imgInput, 'click');
+    fireEvent.click(attachBtn);
+    expect(clickSpy).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('button', { name: 'Ảnh' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Tệp' })).toBeNull();
   });
 
   it('báo cáo: phải chọn lý do; gửi đúng thân và chỉ báo "đã gửi"', async () => {

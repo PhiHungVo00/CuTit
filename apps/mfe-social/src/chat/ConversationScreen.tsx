@@ -10,6 +10,7 @@ import { useConnState } from '../state/useSocial';
 import { Gate, StatusScreen } from '../privacy/Gate';
 import { iconBtn, secondaryBtn } from '../ui';
 import '@vietlearning/ui/cu-social.css';
+import { BackIcon, InfoIcon, MoreIcon, PhoneIcon, VideoIcon } from './icons';
 import { Composer } from './Composer';
 import { ConnectionBar } from './ConnectionBar';
 import { MessageBubble, PendingBubble } from './MessageBubble';
@@ -129,26 +130,34 @@ function Conversation_({ client, cid }: { client: SocialClient; cid: string }) {
   const lastMine = [...c.messages].reverse().find((m) => m.mine && !m.deleted);
   return (
     <div className="cu cu-screen chat-screen cu-social" data-zone="friends">
-      <header className="inset-head chat-head">
-        <button type="button" aria-label={t('back')} className={iconBtn} onClick={() => navigate('/tin-nhan')}>
-          <span aria-hidden="true">←</span>
+      <header
+        className="inset-head chat-head"
+        style={{
+          background: 'var(--ct-surface)',
+          borderBottom: '1px solid var(--ct-line)',
+          padding: 'calc(10px + env(safe-area-inset-top)) 12px 10px',
+          gap: 8
+        }}
+      >
+        <button type="button" aria-label={t('back')} className={iconBtn} style={{ border: 0, background: 'transparent', color: 'var(--ct-accent)' }} onClick={() => navigate('/tin-nhan')}>
+          <BackIcon />
         </button>
-        <Avatar userId={meta?.peer?.id} name={title} cls="avatar" fallback={<img src={isGroup ? CU_CAST.wave : CU_CAST.mai} alt="" width={40} height={40} />} />
+        <Avatar userId={meta?.peer?.id} name={title} cls="avatar" fallback={<img src={isGroup ? CU_CAST.wave : CU_CAST.mai} alt="" width={36} height={36} />} />
         <h1>{title}</h1>
-        <button type="button" aria-label={t('chat.callVoice')} className={iconBtn} onClick={() => call(false)}>
-          <span aria-hidden="true">📞</span>
+        <button type="button" aria-label={t('chat.callVoice')} className={iconBtn} style={{ border: 0, background: 'var(--ct-surface-2)', color: 'var(--ct-accent)' }} onClick={() => call(false)}>
+          <PhoneIcon />
         </button>
-        <button type="button" aria-label={t('chat.callVideo')} className={iconBtn} onClick={() => call(true)}>
-          <span aria-hidden="true">🎥</span>
+        <button type="button" aria-label={t('chat.callVideo')} className={iconBtn} style={{ border: 0, background: 'var(--ct-surface-2)', color: 'var(--ct-accent)' }} onClick={() => call(true)}>
+          <VideoIcon />
         </button>
         {isGroup && (
-          <button type="button" aria-label={t('group.info')} className={iconBtn} onClick={() => setInfo(true)}>
-            <span aria-hidden="true">ⓘ</span>
+          <button type="button" aria-label={t('group.info')} className={iconBtn} style={{ border: 0, background: 'var(--ct-surface-2)', color: 'var(--ct-accent)' }} onClick={() => setInfo(true)}>
+            <InfoIcon />
           </button>
         )}
         {meta?.kind === 'dm' && meta.peer && (
-          <button type="button" aria-label={t('safety.menu')} aria-expanded={safety} className={iconBtn} onClick={() => setSafety((s) => !s)}>
-            <span aria-hidden="true">⋯</span>
+          <button type="button" aria-label={t('safety.menu')} aria-expanded={safety} className={iconBtn} style={{ border: 0, background: 'var(--ct-surface-2)', color: 'var(--ct-accent)' }} onClick={() => setSafety((s) => !s)}>
+            <MoreIcon />
           </button>
         )}
       </header>
@@ -156,19 +165,17 @@ function Conversation_({ client, cid }: { client: SocialClient; cid: string }) {
         <ConnectionBar state={conn} />
       </div>
       {safety && meta?.peer && (
-        <div className="chat-strip">
-          <Suspense fallback={<p role="status" className="note">{t('loading')}</p>}>
-            <BlockReport
-              client={client}
-              cid={cid}
-              peer={meta.peer}
-              onClose={() => setSafety(false)}
-              onBlocked={() => navigate('/tin-nhan')}
-            />
-          </Suspense>
-        </div>
+        <Suspense fallback={<p role="status" className="note" style={{ padding: '8px 12px', margin: 0 }}>{t('loading')}</p>}>
+          <BlockReport
+            client={client}
+            cid={cid}
+            peer={meta.peer}
+            onClose={() => setSafety(false)}
+            onBlocked={() => navigate('/tin-nhan')}
+          />
+        </Suspense>
       )}
-      <div ref={box} onScroll={onScroll} className="chat-scroll">
+      <div ref={box} onScroll={onScroll} className="chat-scroll" style={{ padding: '16px 16px 10px' }}>
         {c.hasMore && (
           <button type="button" className={secondaryBtn} onClick={() => void c.loadOlder()}>
             {t('chat.loadOlder')}
@@ -177,7 +184,7 @@ function Conversation_({ client, cid }: { client: SocialClient; cid: string }) {
         {empty ? (
           <EmptyState mood="ngu" cast="mai" size={120} title={t('chat.empty')} />
         ) : (
-          <ul aria-label={t('chat.msgCount')} className="chat-list">
+          <ul aria-label={t('chat.msgCount')} className="chat-list" style={{ gap: 12 }}>
             {c.messages.map((m) => (
               <Fragment key={m.id}>
                 <MessageBubble m={m} names={names} getAttachmentUrl={client.rest.getAttachmentUrl} onRecall={(id) => void c.recall(id).catch(() => undefined)} onRestore={(id) => void c.restore(id).catch(() => undefined)} />

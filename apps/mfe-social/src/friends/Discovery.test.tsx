@@ -146,6 +146,7 @@ describe('Lời mời đến', () => {
     window.addEventListener(FRIENDS_CHANGED_EVENT, changed);
     show({ respondFriendRequest: respond, listFriendRequests: async () => ({ requests: [request(ids.c1, 'Minh'), request(ids.c2, 'Lan')] }) });
     await screen.findByRole('heading', { name: 'Minh' });
+    expect(row('Minh').getByRole('button', { name: 'Xóa' }).textContent).toBe('Xóa');
     fireEvent.click(row('Minh').getByRole('button', { name: 'Chấp nhận' }));
     expect((await row('Minh').findByRole('status')).textContent).toBe('Đã là bạn');
     expect(row('Minh').getByRole('link', { name: 'Nhắn tin' }).getAttribute('href')).toBe(`/tin-nhan/ban-be/${ids.c2}`);

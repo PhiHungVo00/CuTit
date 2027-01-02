@@ -68,10 +68,12 @@ function VoiceBubble({
   url,
   durationMs = 0,
   waveform = [],
+  mine = false,
 }: {
   url: string;
   durationMs?: number;
   waveform?: number[];
+  mine?: boolean;
 }) {
   const t = socialFullMessages.useT();
   const [playing, setPlaying] = useState(false);
@@ -335,7 +337,15 @@ function VoiceBubble({
   const nowSec = Math.round(Math.min(pos, totalDurationMs) / 1000);
 
   return (
-    <View style={styles.voiceWrap}>
+    <View
+      testID="voice-bubble-container"
+      style={[
+        styles.voiceWrap,
+        styles.mediaBubble,
+        mine ? styles.bubbleMine : styles.bubbleTheirs,
+        styles.voiceBubble,
+      ]}
+    >
       <View style={styles.voiceRow}>
         <Pressable
           testID="voice-bubble-toggle"
@@ -386,14 +396,14 @@ function VoiceBubble({
         >
           <View style={styles.waveformBars} pointerEvents="none">
             {bars.map((v, i) => {
-              const pct = Math.max(8, Math.min(100, (v / 255) * 100));
+              const pct = Math.max(12, Math.min(100, (v / 255) * 100));
               const active = i / bars.length <= frac;
               return (
                 <View
                   key={i}
                   style={[
                     styles.bar,
-                    { height: `${pct}%`, opacity: active ? 1 : 0.4 },
+                    { height: `${pct}%`, opacity: active ? 0.94 : 0.33 },
                   ]}
                 />
               );
@@ -474,7 +484,13 @@ function ImageViewerModal({ uri, onClose }: { uri: string; onClose: () => void }
  * Ảnh / tin thoại trong tin nhắn: tự làm mới URL ký trước khi hết hạn 20 giây;
  * ảnh lỗi tải (URL hết hạn) thì xin URL mới đúng một lần trước khi hiện nút thử lại.
  */
-export function ChatAttachment({ attachment }: { attachment: Attachment }) {
+export function ChatAttachment({
+  attachment,
+  mine = false,
+}: {
+  attachment: Attachment;
+  mine?: boolean;
+}) {
   const t = socialFullMessages.useT();
   const { id, media, width = 240, height = 180, durationMs, waveform } = attachment;
   const [signed, setSigned] = useState<Signed | null>(null);
@@ -534,7 +550,14 @@ export function ChatAttachment({ attachment }: { attachment: Attachment }) {
 
   if (failed && !signed) {
     return (
-      <View accessibilityRole="alert" style={styles.errorBox}>
+      <View
+        accessibilityRole="alert"
+        style={[
+          styles.errorBox,
+          styles.mediaBubble,
+          mine ? styles.bubbleMine : styles.bubbleTheirs,
+        ]}
+      >
         <DetailText>{t('media.loadFail')}</DetailText>
         <DetailButton label={busy ? t('loading') : t('retry')} disabled={busy} onPress={() => void load()} />
       </View>
@@ -547,9 +570,11 @@ export function ChatAttachment({ attachment }: { attachment: Attachment }) {
         testID="attachment-loading"
         style={[
           styles.placeholder,
+          styles.mediaBubble,
+          mine ? styles.bubbleMine : styles.bubbleTheirs,
           isImage
             ? { width: Math.min(220, width), aspectRatio: width / height }
-            : { width: 200, height: 44 },
+            : { width: 230, height: 54 },
         ]}
       />
     );
@@ -558,32 +583,41 @@ export function ChatAttachment({ attachment }: { attachment: Attachment }) {
   if (isImage) {
     return (
       <>
-        <Pressable
-          testID="attachment-image-press"
-          accessibilityRole="button"
-          accessibilityLabel={t('media.imageAlt')}
-          onPress={() => setViewerOpen(true)}
+        <View
+          testID="attachment-image-bubble"
+          style={[
+            styles.mediaBubble,
+            styles.picBubble,
+            mine ? styles.bubbleMine : styles.bubbleTheirs,
+          ]}
         >
-          <Image
+          <Pressable
+            testID="attachment-image-press"
+            accessibilityRole="button"
             accessibilityLabel={t('media.imageAlt')}
-            source={{ uri: signed.url }}
-            style={{ width: Math.min(220, width), aspectRatio: width / height, borderRadius: 12 }}
-            resizeMode="contain"
-            onLoad={() => {
-              imgRetried.current = false;
-            }}
-            onError={() => {
-              if (imgRetried.current) {
-                setFailed(true);
-                setSigned(null);
-                setViewerOpen(false);
-                return;
-              }
-              imgRetried.current = true;
-              void load();
-            }}
-          />
-        </Pressable>
+            onPress={() => setViewerOpen(true)}
+          >
+            <Image
+              accessibilityLabel={t('media.imageAlt')}
+              source={{ uri: signed.url }}
+              style={{ width: Math.min(210, width), aspectRatio: width / height, borderRadius: 11 }}
+              resizeMode="contain"
+              onLoad={() => {
+                imgRetried.current = false;
+              }}
+              onError={() => {
+                if (imgRetried.current) {
+                  setFailed(true);
+                  setSigned(null);
+                  setViewerOpen(false);
+                  return;
+                }
+                imgRetried.current = true;
+                void load();
+              }}
+            />
+          </Pressable>
+        </View>
         {viewerOpen ? (
           <ImageViewerModal uri={signed.url} onClose={() => setViewerOpen(false)} />
         ) : null}
@@ -591,16 +625,37 @@ export function ChatAttachment({ attachment }: { attachment: Attachment }) {
     );
   }
 
-  return <VoiceBubble url={signed.url} durationMs={durationMs} waveform={waveform} />;
+  return <VoiceBubble url={signed.url} durationMs={durationMs} waveform={waveform} mine={mine} />;
 }
 
 const styles = StyleSheet.create({
+  mediaBubble: {
+    borderRadius: 16,
+    overflow: 'hidden',
+  },
+  bubbleTheirs: {
+    backgroundColor: theme.colors.zoneFriends,
+    borderBottomLeftRadius: 5,
+  },
+  bubbleMine: {
+    backgroundColor: theme.colors.zoneTrail,
+    borderBottomRightRadius: 5,
+  },
+  picBubble: {
+    padding: 5,
+  },
+  voiceBubble: {
+    paddingVertical: 5,
+    paddingLeft: 6,
+    paddingRight: 11,
+  },
   voiceWrap: { gap: 4 },
   voiceRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-    minWidth: 200,
+    gap: 9,
+    minWidth: 208,
+    maxWidth: 244,
   },
   playBtn: {
     width: 44,
@@ -628,25 +683,24 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     height: 32,
-    gap: 1.5,
+    gap: 2,
   },
   bar: {
-    width: 3,
-    flexShrink: 1,
-    borderRadius: 99,
-    backgroundColor: theme.colors.ink,
+    flex: 1,
+    maxWidth: 4,
+    borderRadius: 8,
+    backgroundColor: theme.colors.accent,
   },
   duration: {
     fontFamily: theme.fonts.bodyBold,
-    fontSize: 13,
+    fontSize: 11.5,
     fontVariant: ['tabular-nums'],
     color: theme.colors.inkSoft,
     flexShrink: 0,
   },
-  errorBox: { gap: 6, alignItems: 'flex-start' },
+  errorBox: { gap: 6, alignItems: 'flex-start', paddingHorizontal: 13, paddingVertical: 9 },
   placeholder: {
-    borderRadius: 12,
-    backgroundColor: theme.colors.surface2,
+    opacity: 0.75,
   },
   viewerOverlay: {
     flex: 1,

@@ -1,0 +1,350 @@
+# Nút phát hành APK React Native Android (chỉ bấm tay trên main sau khi NGƯỜI THẬT đã thử cài đè giữ dữ liệu).
+# Không ký APK, không đọc keystore, không tự tạo/duyệt/gộp PR, không đụng legacy-apk-release.json.
+#   kiem      — chỉ đọc (actions: read, contents: read): xác minh run nguồn, chữ ký, aapt2, SHA-256, tổ tiên main, phiên bản live.
+#   phat-hanh — environment phat-hanh (contents: write): tạo Release bất biến (draft → tải APK → phát hành),
+#               đẩy nhánh phat-hanh/rn-v<version> chỉ sửa apps/landing/rn-release.json, in link mở PR 1 cú nhấp.
+name: Phát hành RN Android
+
+on:
+  workflow_dispatch:
+    inputs:
+      candidate_run_id:
+        description: 'ID lượt chạy mobile-rn-release.yml thành công trên main (chỉ chữ số)'
+        required: true
+        type: string
+      da_thu_cai_de_may_that:
+        description: 'Xác nhận đã thử cài đè trên máy Android thật và giữ nguyên dữ liệu (bắt buộc chọn)'
+        required: true
+        type: boolean
+        default: false
+
+permissions: {}
+
+concurrency:
+  group: phat-hanh-rn
+  cancel-in-progress: false
+
+env:
+  NODE_VERSION: '24'
+  BECUTIT_BUILD_TOOLS: '35.0.0'
+  LANDING_SITE_ORIGIN: https://becutit.me
+
+jobs:
+  kiem:
+    name: Kiểm ứng viên đã ký
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      github.repository == 'PhiHungVo00/CuTit' &&
+      inputs.da_thu_cai_de_may_that == true
+    permissions:
+      actions: read
+      contents: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    outputs:
+      version: ${{ steps.apk.outputs.version }}
+      build: ${{ steps.apk.outputs.build }}
+      sha256: ${{ steps.apk.outputs.sha256 }}
+      bytes: ${{ steps.apk.outputs.bytes }}
+      source_commit: ${{ steps.apk.outputs.source_commit }}
+      resume: ${{ steps.apk.outputs.resume }}
+      verified_artifact: ${{ steps.apk.outputs.verified_artifact }}
+    steps:
+      - name: Tải mã nguồn main (đủ lịch sử để kiểm tổ tiên)
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Cài Node.js 24
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - name: Xác nhận điều kiện đầu vào và lượt chạy nguồn
+        id: run
+        env:
+          CANDIDATE_RUN_ID: ${{ inputs.candidate_run_id }}
+          DA_THU: ${{ inputs.da_thu_cai_de_may_that }}
+          REF_NAME: ${{ github.ref }}
+          REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if [ "$REF_NAME" != "refs/heads/main" ]; then
+            echo "::error::Chỉ được chạy trên nhánh main." >&2
+            exit 1
+          fi
+          if [ "$DA_THU" != "true" ]; then
+            echo "::error::Cần xác nhận đã thử cài đè trên máy Android thật (da_thu_cai_de_may_that=true)." >&2
+            exit 1
+          fi
+          if [[ ! "$CANDIDATE_RUN_ID" =~ ^[1-9][0-9]*$ ]]; then
+            echo "::error::candidate_run_id chỉ được chứa chữ số." >&2
+            exit 1
+          fi
+          node apps/host-shell/scripts/rn-release-gate.mjs verify-run \
+            --run-id "$CANDIDATE_RUN_ID" \
+            --repo "$REPO" \
+            --out "$RUNNER_TEMP/run-info.json"
+          VERSION=$(node -e 'const fs=require("node:fs"); const r=JSON.parse(fs.readFileSync(process.argv[1],"utf8")); process.stdout.write(r.version);' "$RUNNER_TEMP/run-info.json")
+          ARTIFACT=$(node -e 'const fs=require("node:fs"); const r=JSON.parse(fs.readFileSync(process.argv[1],"utf8")); process.stdout.write(r.artifactName);' "$RUNNER_TEMP/run-info.json")
+          RUN_ID=$(node -e 'const fs=require("node:fs"); const r=JSON.parse(fs.readFileSync(process.argv[1],"utf8")); process.stdout.write(r.runId);' "$RUNNER_TEMP/run-info.json")
+          printf 'version=%s\nartifact_name=%s\nrun_id=%s\n' "$VERSION" "$ARTIFACT" "$RUN_ID" >> "$GITHUB_OUTPUT"
+
+      - name: Tải artifact ứng viên đã ký
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.run.outputs.run_id }}
+          name: ${{ steps.run.outputs.artifact_name }}
+          path: ${{ runner.temp }}/candidate
+
+      - name: Đảm bảo Android Build Tools (apksigner, aapt2)
+        run: |
+          set -euo pipefail
+          BT="$ANDROID_HOME/build-tools/$BECUTIT_BUILD_TOOLS"
+          if [ ! -f "$BT/lib/apksigner.jar" ] || [ ! -x "$BT/aapt2" ]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "build-tools;$BECUTIT_BUILD_TOOLS" > /dev/null
+          fi
+          test -f "$BT/lib/apksigner.jar"
+          test -x "$BT/aapt2"
+
+      - name: Kiểm APK, chữ ký, ABI, tổ tiên main và phiên bản công khai
+        id: apk
+        env:
+          VERSION: ${{ steps.run.outputs.version }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            echo "::error::Phiên bản trích từ artifact không hợp lệ." >&2
+            exit 1
+          fi
+          curl -fsS --retry 3 -H 'Cache-Control: no-cache' "$LANDING_SITE_ORIGIN/apk/app-versions.json" -o "$RUNNER_TEMP/live.json"
+          CODE=$(curl -sS --retry 3 -H 'Cache-Control: no-cache' -o "$RUNNER_TEMP/live-rn.json" -w '%{http_code}' "$LANDING_SITE_ORIGIN/apk/rn-release.json")
+          if [ "$CODE" = "404" ]; then
+            rm -f "$RUNNER_TEMP/live-rn.json"
+          elif [ "$CODE" != "200" ]; then
+            echo "::error::Không đọc được rn-release.json công khai (HTTP $CODE)." >&2
+            exit 1
+          fi
+          mkdir -p "$RUNNER_TEMP/verified"
+          node apps/host-shell/scripts/rn-release-gate.mjs verify-apk \
+            --dir "$RUNNER_TEMP/candidate" \
+            --version "$VERSION" \
+            --live "$RUNNER_TEMP/live.json" \
+            --live-rn "$RUNNER_TEMP/live-rn.json" \
+            --out-receipt "$RUNNER_TEMP/verified/rn-release.json" \
+            --out-meta "$RUNNER_TEMP/meta.json"
+          SOURCE_COMMIT=$(node -e 'const fs=require("node:fs"); const m=JSON.parse(fs.readFileSync(process.argv[1],"utf8")); process.stdout.write(m.sourceCommit);' "$RUNNER_TEMP/meta.json")
+          if [[ ! "$SOURCE_COMMIT" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::sourceCommit trong rn-candidate.json không hợp lệ." >&2
+            exit 1
+          fi
+          git cat-file -e "${SOURCE_COMMIT}^{commit}"
+          git merge-base --is-ancestor "$SOURCE_COMMIT" origin/main
+          node apps/host-shell/scripts/rn-release-gate.mjs verify-pair \
+            --rn "$RUNNER_TEMP/verified/rn-release.json" \
+            --legacy apps/landing/legacy-apk-release.json
+          cp "$RUNNER_TEMP/candidate/becutit-rn-$VERSION.apk" "$RUNNER_TEMP/verified/becutit-rn-$VERSION.apk"
+          BUILD=$(node -e 'const fs=require("node:fs"); const m=JSON.parse(fs.readFileSync(process.argv[1],"utf8")); process.stdout.write(String(m.build));' "$RUNNER_TEMP/meta.json")
+          SHA256=$(node -e 'const fs=require("node:fs"); const m=JSON.parse(fs.readFileSync(process.argv[1],"utf8")); process.stdout.write(m.sha256);' "$RUNNER_TEMP/meta.json")
+          BYTES=$(node -e 'const fs=require("node:fs"); const m=JSON.parse(fs.readFileSync(process.argv[1],"utf8")); process.stdout.write(String(m.bytes));' "$RUNNER_TEMP/meta.json")
+          RESUME=$(node -e 'const fs=require("node:fs"); const m=JSON.parse(fs.readFileSync(process.argv[1],"utf8")); process.stdout.write(String(m.resume));' "$RUNNER_TEMP/meta.json")
+          {
+            printf 'version=%s\n' "$VERSION"
+            printf 'build=%s\n' "$BUILD"
+            printf 'sha256=%s\n' "$SHA256"
+            printf 'bytes=%s\n' "$BYTES"
+            printf 'source_commit=%s\n' "$SOURCE_COMMIT"
+            printf 'resume=%s\n' "$RESUME"
+            printf 'verified_artifact=rn-verified-%s\n' "$VERSION"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Lưu artifact đã kiểm để job phát hành dùng lại
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: ${{ steps.apk.outputs.verified_artifact }}
+          path: |
+            ${{ runner.temp }}/verified/becutit-rn-${{ steps.apk.outputs.version }}.apk
+            ${{ runner.temp }}/verified/rn-release.json
+          if-no-files-found: error
+          retention-days: 1
+
+  phat-hanh:
+    name: Tạo Release bất biến và đẩy nhánh biên nhận
+    needs: kiem
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      github.repository == 'PhiHungVo00/CuTit' &&
+      needs.kiem.result == 'success'
+    environment: phat-hanh
+    permissions:
+      contents: write
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Tải mã nguồn main
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          persist-credentials: true
+
+      - name: Cài Node.js 24
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - name: Tải artifact đã kiểm từ job kiem
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: ${{ needs.kiem.outputs.verified_artifact }}
+          path: ${{ runner.temp }}/verified
+
+      - name: Kiểm lại SHA-256 và kích thước artifact cục bộ
+        env:
+          VERSION: ${{ needs.kiem.outputs.version }}
+          EXPECTED_SHA: ${{ needs.kiem.outputs.sha256 }}
+          EXPECTED_BYTES: ${{ needs.kiem.outputs.bytes }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            echo "::error::Phiên bản không hợp lệ." >&2
+            exit 1
+          fi
+          if [[ ! "$EXPECTED_SHA" =~ ^[0-9a-f]{64}$ ]] || [[ ! "$EXPECTED_BYTES" =~ ^[1-9][0-9]*$ ]]; then
+            echo "::error::SHA-256 hoặc bytes từ job kiem không hợp lệ." >&2
+            exit 1
+          fi
+          node apps/host-shell/scripts/rn-release-gate.mjs verify-local-artifact \
+            --apk "$RUNNER_TEMP/verified/becutit-rn-$VERSION.apk" \
+            --receipt "$RUNNER_TEMP/verified/rn-release.json" \
+            --expected-sha "$EXPECTED_SHA" \
+            --expected-bytes "$EXPECTED_BYTES"
+
+      - name: Tạo Release bất biến (draft → tải APK → phát hành) hoặc tiếp tục nếu đã khớp
+        env:
+          VERSION: ${{ needs.kiem.outputs.version }}
+          SOURCE_COMMIT: ${{ needs.kiem.outputs.source_commit }}
+          EXPECTED_SHA: ${{ needs.kiem.outputs.sha256 }}
+          EXPECTED_BYTES: ${{ needs.kiem.outputs.bytes }}
+          REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] || [[ ! "$SOURCE_COMMIT" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::Đầu vào phiên bản hoặc sourceCommit không hợp lệ." >&2
+            exit 1
+          fi
+          TAG="rn-v$VERSION"
+          APK="$RUNNER_TEMP/verified/becutit-rn-$VERSION.apk"
+          RECEIPT="$RUNNER_TEMP/verified/rn-release.json"
+          gh api --paginate --slurp "repos/$REPO/releases?per_page=100" > "$RUNNER_TEMP/releases.json"
+          STATE=$(node apps/host-shell/scripts/rn-release-gate.mjs check-existing-release \
+            --receipt "$RECEIPT" \
+            --releases "$RUNNER_TEMP/releases.json")
+          if [ "$STATE" = "immutable_match" ]; then
+            echo "Release $TAG đã tồn tại, bất biến và khớp SHA-256 — tiếp tục bước nhánh biên nhận."
+          elif [ "$STATE" = "missing" ]; then
+            EXISTING_TAG=$(git ls-remote --tags origin "refs/tags/$TAG" "refs/tags/$TAG^{}" | tail -n 1 | cut -f1)
+            if [ -n "$EXISTING_TAG" ] && [ "$EXISTING_TAG" != "$SOURCE_COMMIT" ]; then
+              echo "::error::Tag $TAG đã tồn tại nhưng trỏ commit khác $SOURCE_COMMIT." >&2
+              exit 1
+            fi
+            NOTES="$RUNNER_TEMP/release-notes.md"
+            {
+              printf 'Bản React Native Android **%s** (ứng viên đã kiểm và xác nhận cài đè trên máy thật).\n\n' "$VERSION"
+              printf -- '- Source commit: `%s`\n' "$SOURCE_COMMIT"
+              printf -- '- APK SHA-256: `%s`\n' "$EXPECTED_SHA"
+              printf -- '- Kích thước: %s byte\n' "$EXPECTED_BYTES"
+            } > "$NOTES"
+            # Immutable releases bắt buộc tạo draft → tải asset → mới phát hành.
+            gh release create "$TAG" --draft \
+              --title "Bé Cu Tít RN $VERSION" \
+              --notes-file "$NOTES" \
+              --target "$SOURCE_COMMIT" \
+              --repo "$REPO"
+            gh release upload "$TAG" "$APK" --repo "$REPO"
+            gh release edit "$TAG" --draft=false --prerelease=false --repo "$REPO"
+            gh api "repos/$REPO/releases/tags/$TAG" > "$RUNNER_TEMP/release-one.json"
+            node -e 'const fs=require("node:fs"); const r=JSON.parse(fs.readFileSync(process.argv[1],"utf8")); fs.writeFileSync(process.argv[2], JSON.stringify([r]));' \
+              "$RUNNER_TEMP/release-one.json" "$RUNNER_TEMP/release-check.json"
+            test "$(node apps/host-shell/scripts/rn-release-gate.mjs check-existing-release --receipt "$RECEIPT" --releases "$RUNNER_TEMP/release-check.json")" = "immutable_match"
+          else
+            echo "::error::Trạng thái Release không hợp lệ: $STATE" >&2
+            exit 1
+          fi
+
+      - name: Cập nhật rn-release.json, đẩy nhánh và ghi link mở PR
+        env:
+          VERSION: ${{ needs.kiem.outputs.version }}
+          SOURCE_COMMIT: ${{ needs.kiem.outputs.source_commit }}
+          EXPECTED_SHA: ${{ needs.kiem.outputs.sha256 }}
+          EXPECTED_BYTES: ${{ needs.kiem.outputs.bytes }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            echo "::error::Phiên bản không hợp lệ." >&2
+            exit 1
+          fi
+          BRANCH="phat-hanh/rn-v$VERSION"
+          RECEIPT="$RUNNER_TEMP/verified/rn-release.json"
+          TARGET="apps/landing/rn-release.json"
+          cp "$RECEIPT" "$TARGET"
+          node apps/host-shell/scripts/rn-release-gate.mjs verify-pair \
+            --rn "$TARGET" \
+            --legacy apps/landing/legacy-apk-release.json
+
+          if git ls-files --error-unmatch -- "$TARGET" >/dev/null 2>&1 && git diff --quiet -- "$TARGET"; then
+            {
+              echo "### Phát hành RN Android \`$VERSION\`"
+              echo ""
+              echo "- Release bất biến: \`https://github.com/$REPO/releases/tag/rn-v$VERSION\`"
+              echo "- \`$TARGET\` trên \`main\` đã khớp sẵn biên nhận này; không cần đẩy nhánh hoặc mở PR mới."
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          REMOTE_REF=$(git ls-remote --heads origin "refs/heads/$BRANCH" | cut -f1)
+          if [ -n "$REMOTE_REF" ]; then
+            git fetch origin "refs/heads/$BRANCH"
+            git show FETCH_HEAD:"$TARGET" > "$RUNNER_TEMP/remote-rn-release.json"
+            cmp -s "$TARGET" "$RUNNER_TEMP/remote-rn-release.json"
+            BASE_SHA=$(git merge-base origin/main FETCH_HEAD)
+            CHANGED=$(git diff --name-only "$BASE_SHA" FETCH_HEAD)
+            if [ "$CHANGED" != "$TARGET" ]; then
+              echo "::error::Nhánh $BRANCH đã tồn tại nhưng thay đổi tệp khác ngoài $TARGET." >&2
+              exit 1
+            fi
+            echo "Nhánh $BRANCH đã tồn tại với đúng biên nhận $TARGET — không đẩy đè."
+          else
+            git checkout -B "$BRANCH"
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add -- "$TARGET"
+            STAGED=$(git diff --cached --name-only)
+            if [ "$STAGED" != "$TARGET" ]; then
+              echo "::error::Chỉ được commit duy nhất $TARGET (thực tế: $STAGED)." >&2
+              exit 1
+            fi
+            git commit -m "chore(release): phát hành RN Android $VERSION"
+            git push origin "HEAD:refs/heads/$BRANCH"
+          fi
+
+          COMPARE_URL=$(node apps/host-shell/scripts/rn-release-gate.mjs compare-url \
+            --repo "$REPO" \
+            --branch "$BRANCH" \
+            --receipt "$TARGET")
+          {
+            echo "### Phát hành RN Android \`$VERSION\`"
+            echo ""
+            echo "- Release bất biến: https://github.com/$REPO/releases/tag/rn-v$VERSION"
+            echo "- Nhánh biên nhận: \`$BRANCH\` (chỉ đổi \`$TARGET\`, giữ nguyên \`apps/landing/legacy-apk-release.json\`)"
+            echo "- APK SHA-256: \`$EXPECTED_SHA\` ($EXPECTED_BYTES byte)"
+            echo "- Source commit: \`$SOURCE_COMMIT\`"
+            echo ""
+            echo "👉 [Mở PR một cú nhấp để kích hoạt CI và chờ duyệt gộp]($COMPARE_URL)"
+            echo ""
+            echo "_Repo không cho phép GITHUB_TOKEN tự tạo hoặc duyệt PR; không tự gộp._"
+          } >> "$GITHUB_STEP_SUMMARY"

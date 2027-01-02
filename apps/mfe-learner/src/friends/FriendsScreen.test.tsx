@@ -74,6 +74,7 @@ describe('FriendsScreen', () => {
     await waitFor(() => expect(screen.queryByRole('img', { name: 'Bé Cu Tít đang chào bạn' })).toBeNull());
     expect(screen.queryByRole('link', { name: 'Tin nhắn' })?.getAttribute('href')).toBe(messagingEnabled ? '/tin-nhan' : undefined);
     expect(screen.getByRole('link', { name: 'Thêm bạn' }).className).toContain('cta');
+    expect(screen.getByRole('searchbox', { name: 'Tìm trong bạn bè' })).toBeTruthy();
     const message = screen.queryByRole('link', { name: 'Nhắn tin với Tom' });
     expect(message?.getAttribute('href')).toBe(messagingEnabled ? `/tin-nhan/ban-be/${friend.id}` : undefined);
   });

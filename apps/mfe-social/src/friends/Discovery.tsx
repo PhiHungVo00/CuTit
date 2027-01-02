@@ -8,6 +8,7 @@ import type { SocialClient, SocialMe } from '../client/types';
 import { errCode, isOffline } from '../client/errors';
 import { Notice } from '../ui';
 import { useT } from './discoveryI18n';
+import { actionGroup, cancelTextBtn, formatMutualWhy, metaStyle, primaryRowBtn, rowStyle } from './shared';
 
 /**
  * Danh sách bạn vừa đổi. Bên phát ghi tên mình vào `detail` để không tự tải lại (hàng "Đã là bạn" còn đứng đó).
@@ -22,15 +23,6 @@ const FIRST = 5;
 const STRIP = 10;
 /** `id` = lời mời vừa gửi (để hủy) hoặc quan hệ bạn vừa có (để nhắn tin) */
 type Mark = { is: 'busy' | 'invited' | 'accepted'; id?: string };
-type T = ReturnType<typeof useT>;
-
-/** Vì sao người này hiện ra. Nêu tên bạn chung để người xem nhận ra ngay, như cách người ta giới thiệu ngoài đời. */
-function why(t: T, p: { mutualFriends?: number; mutualNames?: string[]; sharedGroup?: string | null }): string {
-  const n = p.mutualFriends ?? 0;
-  const [a, b] = p.mutualNames ?? [];
-  const mutual = !n ? '' : !a ? t(n === 1 ? 'mutualOne' : 'mutual', { n }) : n === 1 ? t('mutualName', { a }) : n === 2 && b ? t('mutualTwo', { a, b }) : t('mutualMore', { a, n: n - 1 });
-  return [mutual, p.sharedGroup && t('group', { title: p.sharedGroup })].filter(Boolean).join(' · ');
-}
 
 /**
  * Lời mời đến + Những người bạn có thể biết. Màn Thêm bạn hiện cả hai dạng hàng. Tab Bạn bè hiện riêng từng mục (`only`):
@@ -178,29 +170,40 @@ export function FriendDiscovery({ client, only, chat: chatReady = false, childre
     <>
       {requests?.length ? (
         <section className="card friend-list" aria-labelledby="friend-requests-title">
-          <h2 id="friend-requests-title" className="m-0">{t('requests', { n: requests.length })}</h2>
+          <h2 id="friend-requests-title" className="m-0" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <span>{t('requests')}</span>{' '}
+            <span style={countPillStyle}>{requests.length}</span>
+          </h2>
           {reqError && <Notice tone="error">{reqError}</Notice>}
           <ul className="rows m-0 list-none p-0">
             {requests.map((r) => {
               const mark = marks[r.id];
+              const note = formatMutualWhy(t, r) || t('wants');
               return (
-                <Person key={r.id} client={client} kind="request" id={r.id} name={r.from.displayName} note={why(t, r) || t('wants')}>
-                  {mark?.is === 'accepted' ? (
-                    <>
-                      <span role="status" className="caption">{t('accepted')}</span>
-                      {chat && mark.id && <Link to={`/tin-nhan/ban-be/${mark.id}`} className="quiet" style={primaryRowBtn}>{t('message')}</Link>}
-                    </>
-                  ) : (
-                    <>
-                      <button type="button" className="quiet" style={primaryRowBtn} aria-describedby={`p-${r.id}`} disabled={mark?.is === 'busy'} onClick={() => void answer(r, true)}>
-                        {t('accept')}
-                      </button>
-                      <button type="button" className="quiet" style={closeIconBtn} aria-label={t('decline')} title={t('decline')} aria-describedby={`p-${r.id}`} disabled={mark?.is === 'busy'} onClick={() => void answer(r, false)}>
-                        <span aria-hidden="true">✕</span>
-                      </button>
-                    </>
-                  )}
-                </Person>
+                <li key={r.id} style={requestCardStyle}>
+                  <Photo client={client} kind="request" id={r.id} name={r.from.displayName} px={44} />
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <h3 id={`p-${r.id}`} style={{ margin: 0, font: '800 17px/1.15 var(--display)', overflowWrap: 'anywhere' }}>{r.from.displayName}</h3>
+                    <p className="caption m-0" style={{ marginTop: 2 }}>{note}</p>
+                    <div style={requestActionsStyle}>
+                      {mark?.is === 'accepted' ? (
+                        <>
+                          <span role="status" className="caption" style={{ alignSelf: 'center' }}>{t('accepted')}</span>
+                          {chat && mark.id && <Link to={`/tin-nhan/ban-be/${mark.id}`} className="quiet" style={{ ...primaryRowBtn, flex: 1 }}>{t('message')}</Link>}
+                        </>
+                      ) : (
+                        <>
+                          <button type="button" className="quiet" style={{ ...primaryRowBtn, flex: 1 }} aria-describedby={`p-${r.id}`} disabled={mark?.is === 'busy'} onClick={() => void answer(r, true)}>
+                            {t('accept')}
+                          </button>
+                          <button type="button" className="quiet" style={{ ...declineBtnStyle, flex: 1 }} aria-describedby={`p-${r.id}`} disabled={mark?.is === 'busy'} onClick={() => void answer(r, false)}>
+                            {t('decline')}
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                </li>
               );
             })}
           </ul>
@@ -226,7 +229,7 @@ export function FriendDiscovery({ client, only, chat: chatReady = false, childre
             {shown!.map((p) => {
               const mark = marks[p.id];
               return (
-                <Person key={p.id} client={client} kind="suggestion" id={p.id} name={p.displayName} note={why(t, p)} card={strip}>
+                <Person key={p.id} client={client} kind="suggestion" id={p.id} name={p.displayName} note={formatMutualWhy(t, p)} card={strip}>
                   {mark && mark.is !== 'busy' ? (
                     <>
                       <span role="status" className="caption">{t(mark.is)}</span>
@@ -273,12 +276,11 @@ export function FriendDiscovery({ client, only, chat: chatReady = false, childre
 const side: CSSProperties = { flex: '1 1 84px', minHeight: 44, padding: '6px 8px', gap: 6 };
 /** Nút nên bấm của một hàng/thẻ: nền xanh nhạt, không phải nút đậm thứ hai của màn */
 const main: CSSProperties = { ...side, background: 'var(--moss)', borderColor: 'var(--green)' };
-const rowStyle: CSSProperties = { flexWrap: 'wrap', alignItems: 'center', gap: 10 };
-const metaStyle: CSSProperties = { flex: '1 1 120px', minWidth: 0, overflowWrap: 'anywhere' };
-const actionGroup: CSSProperties = { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, flex: '0 0 auto', marginLeft: 'auto' };
-const primaryRowBtn: CSSProperties = { minHeight: 44, padding: '6px 12px', background: 'var(--moss)', borderColor: 'var(--green)', whiteSpace: 'nowrap' };
-const cancelTextBtn: CSSProperties = { minHeight: 44, padding: '6px 12px', whiteSpace: 'nowrap' };
 const closeIconBtn: CSSProperties = { width: 44, height: 44, minHeight: 44, flex: '0 0 44px', padding: 0, borderRadius: '50%' };
+const countPillStyle: CSSProperties = { borderRadius: 999, background: 'var(--ct-surface-2)', color: 'var(--ct-accent)', fontSize: 12, fontWeight: 600, minWidth: 23, padding: '1px 6px', textAlign: 'center', lineHeight: 1.4 };
+const requestCardStyle: CSSProperties = { display: 'flex', alignItems: 'flex-start', gap: 12, padding: '10px 12px', background: 'var(--ct-surface)', border: '1px solid var(--ct-line)', borderRadius: 17 };
+const requestActionsStyle: CSSProperties = { display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 8 };
+const declineBtnStyle: CSSProperties = { minHeight: 44, padding: '6px 12px', whiteSpace: 'nowrap', background: 'var(--ct-surface)', borderColor: 'var(--ct-line)', color: 'var(--ct-ink-soft)' };
 const track: CSSProperties = { display: 'flex', gap: 10, minWidth: 0, margin: 0, padding: '0 0 4px', overflowX: 'auto', scrollSnapType: 'x proximity' };
 const tile: CSSProperties = {
   flex: '0 0 150px', display: 'grid', gridTemplateRows: 'auto auto 1fr auto', justifyItems: 'center', alignContent: 'start', gap: 4,

@@ -27,18 +27,36 @@ jest.mock('react-native', () => ({
   ScrollView: 'ScrollView',
   StyleSheet: { create: (s: object) => s },
   Text: 'Text',
+  TextInput: 'TextInput',
   View: 'View',
 }));
-jest.mock('../src/i18n', () => ({ useUiLanguage: () => mockLanguage }));
+jest.mock('../src/i18n', () => {
+  const format = (template: string, vars?: Record<string, string | number>) =>
+    vars ? template.replace(/\{(\w+)\}/g, (m, k: string) => (k in vars ? String(vars[k]) : m)) : template;
+  return {
+    useUiLanguage: () => mockLanguage,
+    defineMessages: (vi: Record<string, string>, en: Record<string, string>) => {
+      const lookup = (lang: string, key: string, vars?: Record<string, string | number>) =>
+        format((lang === 'en' ? en : vi)[key] ?? vi[key] ?? key, vars);
+      return {
+        useT: () => (key: string, vars?: Record<string, string | number>) => lookup(mockLanguage, key, vars),
+        t: (key: string, vars?: Record<string, string | number>) => lookup(mockLanguage, key, vars),
+        in: lookup,
+      };
+    },
+  };
+});
 jest.mock('../src/i18n/messages', () => ({
   shellMessages: { useT: () => (key: string) => key },
   settingsMessages: { useT: () => (key: string) => key },
 }));
+jest.mock('react-native-svg', () => ({ __esModule: true, default: 'Svg', Circle: 'Circle', G: 'G', Line: 'Line', Path: 'Path', Rect: 'Rect' }));
 jest.mock('../src/ui/CuIcon', () => ({ CuIcon: 'CuIcon' }));
 jest.mock('../src/more/MoreParts', () => ({ MoreIcon: 'MoreIcon' }));
 jest.mock('../src/friends/FriendParts', () => ({ AddFriendIcon: 'AddFriendIcon', LetterNoteIcon: 'LetterNoteIcon' }));
 jest.mock('../src/friends/FriendsPanel', () => ({ FriendsPanel: 'FriendsPanel' }));
 jest.mock('../src/friends/FriendDiscovery', () => ({ ChatSetup: 'ChatSetup', FriendDiscovery: 'FriendDiscovery' }));
+jest.mock('../src/friends/ConversationParts', () => ({ ChatActionIcon: 'ChatActionIcon' }));
 jest.mock('../src/friends/SocialRoutes', () => ({ useSocialChatAvailable: () => true }));
 jest.mock('../src/friends/friendsApi', () => ({ loadFriendActivityFlags: jest.fn(async () => ({})) }));
 jest.mock('../src/push/nativePush', () => ({
