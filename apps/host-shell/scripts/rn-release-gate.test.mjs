@@ -67,8 +67,8 @@ const okApksigner = [
 ].join('\n');
 
 const okBadging = [
-  `package: name='${PACKAGE}' versionCode='1002000' versionName='1.2.0'`,
-  "sdkVersion:'24'",
+  `package: name='${PACKAGE}' versionCode='1002000' versionName='1.2.0' platformBuildVersionName='16' platformBuildVersionCode='36' compileSdkVersion='36' compileSdkVersionCodename='16'`,
+  "minSdkVersion:'24'",
   "targetSdkVersion:'36'",
   "native-code: 'arm64-v8a' 'x86_64'"
 ].join('\n');
@@ -145,12 +145,18 @@ test('verifyApksignerOutput: bắt buộc đúng 1 signer v2 khớp vân tay c�
 });
 
 test('verifyAapt2Badging: kiểm ID, build, version, SDK, không debuggable, đủ 2 ABI', () => {
+  // aapt2 (build-tools 35.0.0) dùng minSdkVersion, còn aapt cũ dùng sdkVersion.
   assert.deepEqual(verifyAapt2Badging(okBadging, '1.2.0'), { build: 1002000, abis: ['arm64-v8a', 'x86_64'] });
+  const legacyBadging = okBadging.replace("minSdkVersion:'24'", "sdkVersion:'24'");
+  assert.deepEqual(verifyAapt2Badging(legacyBadging, '1.2.0'), { build: 1002000, abis: ['arm64-v8a', 'x86_64'] });
   for (const bad of [
     okBadging.replace(PACKAGE, PACKAGE + '.rn'),
     okBadging.replace('1002000', '1001000'),
     okBadging.replace('1.2.0', '1.1.0'),
-    okBadging.replace("sdkVersion:'24'", "sdkVersion:'23'"),
+    okBadging.replace("minSdkVersion:'24'", "minSdkVersion:'23'"),
+    legacyBadging.replace("sdkVersion:'24'", "sdkVersion:'23'"),
+    okBadging + "\nsdkVersion:'23'",
+    okBadging.replace("minSdkVersion:'24'\n", ''),
     okBadging.replace("targetSdkVersion:'36'", "targetSdkVersion:'35'"),
     okBadging + '\napplication-debuggable',
     okBadging.replace("'x86_64'", ''),

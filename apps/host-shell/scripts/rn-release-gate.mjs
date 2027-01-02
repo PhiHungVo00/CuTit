@@ -115,7 +115,9 @@ export function verifyAapt2Badging(output, version) {
   if (!pkg || pkg[1] !== PACKAGE || pkg[2] !== String(build) || pkg[3] !== version) {
     throw new Error('Sai applicationId, versionCode hoặc versionName trong APK.');
   }
-  if (!/^sdkVersion:'24'\r?$/m.test(output) || !/^targetSdkVersion:'36'\r?$/m.test(output)) {
+  // aapt2 (build-tools 35+) in `minSdkVersion:'24'`, còn aapt cũ in `sdkVersion:'24'`.
+  const minSdks = [...output.matchAll(/^(?:minSdkVersion|sdkVersion):'([^']*)'\r?$/gm)];
+  if (minSdks.length === 0 || !minSdks.every((m) => m[1] === '24') || !/^targetSdkVersion:'36'\r?$/m.test(output)) {
     throw new Error('minSdkVersion hoặc targetSdkVersion của APK RN không đúng (cần 24 và 36).');
   }
   if (/^application-debuggable\b/m.test(output)) {
