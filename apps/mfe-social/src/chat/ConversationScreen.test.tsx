@@ -116,7 +116,9 @@ describe('Cuộc trò chuyện', () => {
   });
 
   it('nối lại WebSocket ⇒ bù tin bị lỡ; thanh "Đang kết nối…" khi đang nối lại', async () => {
-    const list = vi.fn(async (_c: string, q?: { afterSeq?: number }) => (q?.afterSeq ? { messages: [msg(2)], hasMore: false } : { messages: [msg(1)], hasMore: false }));
+    const list = vi.fn()
+      .mockResolvedValueOnce({ messages: [msg(1)], hasMore: false })
+      .mockResolvedValue({ messages: [msg(1), msg(2)], hasMore: false });
     const f = ok({ listMessages: list }, { state: 'reconnecting' });
     show(f);
     await screen.findByText('tin 1');
@@ -124,6 +126,29 @@ describe('Cuộc trò chuyện', () => {
     act(() => f.setState('online'));
     await screen.findByText('tin 2');
     expect(screen.queryByText('Đang kết nối…')).toBeNull();
+  });
+
+  it('nối lại sau khi quản trị xóa: tải lại seq cũ và bỏ trang cũ đang tải', async () => {
+    const condemned = msg(2, { mine: true });
+    const removed = msg(2, { mine: true, moderated: true, deleted: true, body: undefined });
+    let completeOldPage!: (page: { messages: ReturnType<typeof msg>[]; hasMore: boolean }) => void;
+    const list = vi.fn<SocialRest['listMessages']>(async (_cid, query) => {
+      if (query?.beforeSeq) return new Promise((resolve) => { completeOldPage = resolve; });
+      return { messages: [condemned], hasMore: true };
+    }).mockResolvedValueOnce({ messages: [condemned], hasMore: true });
+    const f = ok({ listMessages: list });
+    show(f);
+    await screen.findByText('tin 2');
+    fireEvent.click(screen.getByRole('button', { name: 'Xem tin cũ hơn' }));
+    await waitFor(() => expect(completeOldPage).toBeTypeOf('function'));
+    vi.mocked(list).mockResolvedValueOnce({ messages: [removed], hasMore: false });
+    act(() => f.setState('reconnecting'));
+    act(() => f.setState('online'));
+    expect(await screen.findByText('Tin nhắn đã bị quản trị xóa')).toBeTruthy();
+    await act(async () => completeOldPage({ messages: [msg(1)], hasMore: false }));
+    expect(screen.queryByText('tin 1')).toBeNull();
+    expect(screen.queryByText('tin 2')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Hoàn tác' })).toBeNull();
   });
 
   it('thu hồi tin của mình ⇒ hiện "đã thu hồi" + Hoàn tác; hoàn tác gọi restore', async () => {

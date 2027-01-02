@@ -14,7 +14,9 @@ const sortSeq = (l: Message[]) => [...l].sort((a, b) => a.seq - b.seq);
 /** Gộp theo `id`; bản mới thay bản cũ (thu hồi/hoàn tác/đã chặn đổi nội dung cùng id). */
 const merge = (cur: Message[], incoming: Message[]): Message[] => {
   const map = new Map(cur.map((m) => [m.id, m]));
-  for (const m of incoming) map.set(m.id, m);
+  for (const m of incoming) {
+    if (!map.get(m.id)?.moderated || m.moderated) map.set(m.id, m);
+  }
   return sortSeq([...map.values()]);
 };
 
@@ -34,16 +36,21 @@ export function useConversation(client: SocialClient, cid: string) {
   const msgs = useRef<Message[]>([]);
   msgs.current = messages;
   const gap = useRef<Promise<void> | null>(null);
+  const historyRevision = useRef(0);
+  const moderated = useRef(new Map<string, Message>());
+  const withModeration = (rows: Message[]) => rows.map((message) => moderated.current.get(message.id) ?? message);
 
   const lastSeq = () => msgs.current.reduce((a, m) => Math.max(a, m.seq), 0);
 
   const fill = useCallback(async () => {
+    const revision = historyRevision.current;
     // bù tới khi hết (mỗi trang tối đa pageMax)
     for (let i = 0; i < 20; i++) {
       const after = lastSeq();
       const page = await client.rest.listMessages(cid, { afterSeq: after });
+      if (historyRevision.current !== revision) return;
       if (page.messages.length) {
-        msgs.current = merge(msgs.current, page.messages);
+        msgs.current = merge(msgs.current, withModeration(page.messages));
         setMessages(msgs.current);
       }
       if (!page.hasMore) break;
@@ -51,25 +58,37 @@ export function useConversation(client: SocialClient, cid: string) {
   }, [client, cid]);
 
   const resync = useCallback(() => {
-    if (!gap.current) gap.current = fill().catch(() => undefined).finally(() => void (gap.current = null));
+    if (!gap.current) {
+      const task = fill().catch(() => undefined).finally(() => {
+        if (gap.current === task) gap.current = null;
+      });
+      gap.current = task;
+    }
     return gap.current;
   }, [fill]);
 
   useEffect(() => {
     let alive = true;
+    let receivedHistory = false;
+    let needsCatchup = false;
+    const revision = ++historyRevision.current;
+    gap.current = null;
+    moderated.current.clear();
     msgs.current = [];
     setMessages([]);
     setStatus('loading');
     client.rest.listMessages(cid, {}).then(
       (page) => {
-        if (!alive) return;
-        msgs.current = merge(msgs.current, page.messages);
+        if (!alive || historyRevision.current !== revision) return;
+        receivedHistory = true;
+        msgs.current = merge(msgs.current, withModeration(page.messages));
         setMessages(msgs.current);
         setHasMore(page.hasMore);
         setStatus('ready');
+        if (needsCatchup) void resync();
       },
       (e) => {
-        if (!alive) return;
+        if (!alive || historyRevision.current !== revision) return;
         setErrState({ offline: isOffline(e), unavailable: isUnavailable(e) });
         setStatus('error');
       }
@@ -77,7 +96,7 @@ export function useConversation(client: SocialClient, cid: string) {
     client.realtime.connect();
     const off = client.realtime.on((f) => {
       if (f.t === 'msg' && f.message.cid === cid) {
-        const m = f.message;
+        const m = moderated.current.get(f.message.id) ?? f.message;
         const last = lastSeq();
         if (msgs.current.some((x) => x.id === m.id)) return; // trùng
         if (m.seq > last + 1 && last > 0) void resync(); // nhảy cách: bù đủ rồi mới áp theo thứ tự
@@ -89,17 +108,33 @@ export function useConversation(client: SocialClient, cid: string) {
         msgs.current = msgs.current.map((m) => (m.id === f.messageId ? { ...m, deleted: true, body: undefined, attachment: undefined } : m));
         setMessages(msgs.current);
       } else if (f.t === 'restore' && f.message.cid === cid) {
+        if (f.message.moderated) {
+          moderated.current.set(f.message.id, f.message);
+          if (!msgs.current.some((message) => message.id === f.message.id)) return;
+        }
         msgs.current = merge(msgs.current, [f.message]);
         setMessages(msgs.current);
+      } else if (f.t === 'member' && f.cid === cid && f.change === 'removed') {
+        historyRevision.current++;
+        setReload((n) => n + 1);
       }
     });
     let prev = client.realtime.state;
     const offState = client.realtime.onState((s) => {
-      if (s === 'online' && prev !== 'online') void resync();
+      if (s === 'online' && prev !== 'online') {
+        if (receivedHistory) {
+          // afterSeq không cập nhật những tin cùng seq đã bị xóa lúc mất kết nối.
+          historyRevision.current++;
+          setReload((n) => n + 1);
+        } else {
+          needsCatchup = true;
+        }
+      }
       prev = s;
     });
     return () => {
       alive = false;
+      historyRevision.current++;
       off();
       offState();
     };
@@ -165,7 +200,7 @@ export function useConversation(client: SocialClient, cid: string) {
       const seq = msgs.current.find((m) => m.id === id)?.seq;
       if (seq) {
         const page = await client.rest.listMessages(cid, { afterSeq: seq - 1 > 0 ? seq - 1 : undefined, limit: 1 });
-        msgs.current = merge(msgs.current, page.messages.filter((m) => m.id === id));
+        msgs.current = merge(msgs.current, withModeration(page.messages.filter((m) => m.id === id)));
         setMessages(msgs.current);
       }
     },
@@ -173,10 +208,12 @@ export function useConversation(client: SocialClient, cid: string) {
   );
 
   const loadOlder = useCallback(async () => {
+    const revision = historyRevision.current;
     const first = msgs.current[0]?.seq;
     if (!first) return;
     const page = await client.rest.listMessages(cid, { beforeSeq: first });
-    msgs.current = merge(msgs.current, page.messages);
+    if (historyRevision.current !== revision) return;
+    msgs.current = merge(msgs.current, withModeration(page.messages));
     setMessages(msgs.current);
     setHasMore(page.hasMore);
   }, [client, cid]);

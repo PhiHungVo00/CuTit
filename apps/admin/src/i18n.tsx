@@ -8,8 +8,10 @@ import { runtimeSettingsEn, runtimeSettingsVi } from './settings/runtimeMessages
  */
 import { createContext, useContext, useMemo, useState, type ReactNode } from 'react';
 import { moderationMessages } from './moderationMessages.js';
+import { learnerLifecycleMessages } from './users/lifecycleMessages.js';
 
 const vi = {
+  ...learnerLifecycleMessages.vi,
   ...moderationMessages.vi,
   ...runtimeSettingsVi,
   ...appVersionRnVi,
@@ -1038,6 +1040,7 @@ const vi = {
 type Key = keyof typeof vi;
 
 const en: Record<Key, string> = {
+  ...learnerLifecycleMessages.en,
   ...runtimeSettingsEn,
   ...appVersionRnEn,
   ...appClientsEn,

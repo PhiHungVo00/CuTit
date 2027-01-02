@@ -75,7 +75,7 @@ export const friendsRoutes: FastifyPluginAsync<RouteDeps> = async (server, { set
     reply.header('Cache-Control', 'private, no-store');
     const { userId, d } = await guard(req);
     if (!parseOr400(FriendsQuerySchema, req.query, reply)) return reply;
-    return respond(FriendsResponseSchema, await listFriends(d, userId, todayOf(req)));
+    return respond(FriendsResponseSchema, await listFriends(d, userId, todayOf(req), clock(), (await settings.read()).effective.MAX_FRIENDS));
   });
 
   server.put('/friends/profile', { preHandler: requireChatNotPaused }, async (req, reply) => {
@@ -87,7 +87,7 @@ export const friendsRoutes: FastifyPluginAsync<RouteDeps> = async (server, { set
 
   server.post('/friends/invite', { config: inviteLimit, preHandler: requireChatNotPaused }, async (req) => {
     const { userId, d } = await guard(req);
-    const invite = await createInvite(d, userId);
+    const invite = await createInvite(d, userId, clock(), (await settings.read()).effective.INVITE_TTL_HOURS);
     audit.record('friends.invite_created', { outcome: 'success', userId, ctx: AuditLog.context(req) });
     return respond(FriendInviteResponseSchema, invite);
   });
@@ -98,7 +98,7 @@ export const friendsRoutes: FastifyPluginAsync<RouteDeps> = async (server, { set
     if (!body) return reply;
     const ctx = AuditLog.context(req);
     try {
-      const quest = await acceptInvite(d, userId, body.code, todayOf(req));
+      const quest = await acceptInvite(d, userId, body.code, todayOf(req), clock(), (await settings.read()).effective.MAX_FRIENDS);
       audit.record('friends.invite_accepted', { outcome: 'success', userId, ctx });
       return respond(FriendQuestSchema, quest);
     } catch (err) {
@@ -156,7 +156,7 @@ export const friendsRoutes: FastifyPluginAsync<RouteDeps> = async (server, { set
     if (!body) return reply;
     const ctx = AuditLog.context(req);
     try {
-      const out = await createFriendRequest(d, userId, body.handle, { now: clock(), counters });
+      const out = await createFriendRequest(d, userId, body.handle, { now: clock(), counters, limits: (await settings.read()).effective });
       audit.record('friends.request_sent', { outcome: 'success', userId, ctx });
       return respond(FriendRequestCreateResponseSchema, out);
     } catch (err) {
@@ -185,7 +185,7 @@ export const friendsRoutes: FastifyPluginAsync<RouteDeps> = async (server, { set
     const params = parseOr400(FriendRequestIdParamsSchema, req.params, reply);
     if (!params) return reply;
     await requireChatEligible(d, userId, clock());
-    const out = await respondRequest(d, userId, params.id, 'accept', clock());
+    const out = await respondRequest(d, userId, params.id, 'accept', clock(), (await settings.read()).effective.MAX_FRIENDS);
     audit.record('friends.request_accepted', { outcome: 'success', userId, ctx: AuditLog.context(req) });
     const quest = await friendQuest(d, userId, (out as { friendshipId: string }).friendshipId, todayOf(req));
     return respond(FriendQuestSchema, quest!);
@@ -221,7 +221,7 @@ export const friendsRoutes: FastifyPluginAsync<RouteDeps> = async (server, { set
     await requireChatEligible(d, userId, clock());
     const ctx = AuditLog.context(req);
     try {
-      const out = await inviteSuggestion(d, userId, params.id, suggestKey, { now: clock(), counters });
+      const out = await inviteSuggestion(d, userId, params.id, suggestKey, { now: clock(), counters, limits: (await settings.read()).effective });
       audit.record('friends.request_sent', { outcome: 'success', userId, ctx });
       return respond(FriendRequestCreateResponseSchema, out);
     } catch (err) {
@@ -245,7 +245,7 @@ export const friendsRoutes: FastifyPluginAsync<RouteDeps> = async (server, { set
     if (!params) return reply;
     const body = parseOr400(FriendQuestActiveRequestSchema, req.body, reply);
     if (!body) return reply;
-    return respond(FriendQuestSchema, await setQuestActive(d, userId, params.id, body.questActive, todayOf(req)));
+    return respond(FriendQuestSchema, await setQuestActive(d, userId, params.id, body.questActive, todayOf(req), (await settings.read()).effective.MAX_FRIENDS));
   });
 
   server.put('/chat/blocks/:userId', async (req, reply) => {

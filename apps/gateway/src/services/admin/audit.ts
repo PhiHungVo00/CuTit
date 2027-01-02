@@ -111,7 +111,11 @@ export async function listAdminAudit(db: Db, limit = AUDIT_PAGE_DEFAULT, beforeI
  * Tra theo lô tên đăng nhập người làm (`admin_accounts`) và nhãn ngắn đối tượng (khi có).
  * Không bao giờ đọc email, nội dung góp ý, báo cáo chat hay tên tệp nhập gốc.
  */
-export async function enrichAdminAuditRows<T extends { id: number; actorUserId: string | null; targetType: string; targetId: string | null }>(
+function showsLearnerName(action: string): boolean {
+  return action !== 'user.create' && action !== 'user.delete';
+}
+
+export async function enrichAdminAuditRows<T extends { id: number; actorUserId: string | null; action: string; targetType: string; targetId: string | null }>(
   db: Db,
   rows: T[]
 ): Promise<Array<T & { actorUsername: string | null; targetName: string | null }>> {
@@ -127,7 +131,7 @@ export async function enrichAdminAuditRows<T extends { id: number; actorUserId: 
     if (r.actorUserId && UUID_RE.test(r.actorUserId)) adminIds.add(r.actorUserId);
     if (!r.targetId) continue;
     if (r.targetType === 'admin_account' && UUID_RE.test(r.targetId)) adminIds.add(r.targetId);
-    else if (r.targetType === 'user' && UUID_RE.test(r.targetId)) userIds.add(r.targetId);
+    else if (r.targetType === 'user' && showsLearnerName(r.action) && UUID_RE.test(r.targetId)) userIds.add(r.targetId);
     else if (r.targetType === 'private_event' && UUID_RE.test(r.targetId)) eventIds.add(r.targetId);
     else if (r.targetType === 'push_broadcast' && UUID_RE.test(r.targetId)) broadcastIds.add(r.targetId);
     else if (r.targetType === 'content_audio' && UUID_RE.test(r.targetId)) audioIds.add(r.targetId);
@@ -198,7 +202,7 @@ export async function enrichAdminAuditRows<T extends { id: number; actorUserId: 
     let targetName: string | null = null;
     if (r.targetId) {
       if (r.targetType === 'admin_account') targetName = adminMap.get(r.targetId) ?? null;
-      else if (r.targetType === 'user') targetName = userNameMap.get(r.targetId) ?? null;
+      else if (r.targetType === 'user' && showsLearnerName(r.action)) targetName = userNameMap.get(r.targetId) ?? null;
       else if (r.targetType === 'private_event') targetName = eventMap.get(r.targetId) ?? null;
       else if (r.targetType === 'push_broadcast') targetName = broadcastMap.get(r.targetId) ?? null;
       else if (r.targetType === 'content_audio') targetName = audioMap.get(r.targetId) ?? null;

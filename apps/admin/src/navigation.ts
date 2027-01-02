@@ -10,7 +10,7 @@ export type TabId =
   | 'viec-can-lam' | 'so-lieu'
   | 'soan' | 'duyet' | 'phat-hanh'
   | 'gop-y' | 'bao-cao'
-  | 'tai-khoan' | 'thong-bao' | 'su-kien'
+  | 'tai-khoan' | 'nhom-chat' | 'thong-bao' | 'su-kien'
   | 'tinh-nang' | 'bao-tri' | 'nhan-vien' | 'lich-su';
 
 export type SubId =
@@ -117,6 +117,7 @@ export function buildNavTree(roles: readonly StaffRoleValue[], hasPrivateEvents:
     learnerTabs.push({ id: 'tai-khoan', icon: 'users', label: t('navTabAccounts'), subs: [] });
   }
   if (isOwner) {
+    learnerTabs.push({ id: 'nhom-chat', icon: 'chat', label: t('navTabChatGroups'), subs: [] });
     learnerTabs.push({ id: 'thong-bao', icon: 'megaphone', label: t('navTabBroadcasts'), subs: [] });
   }
   if (hasPrivateEvents && mayEdit) {

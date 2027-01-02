@@ -38,6 +38,23 @@ const open = async (client: AdminClient) => {
 };
 
 describe('ChatReportPage', () => {
+  it('chỉ xóa tin đích sau khi xác nhận và tiếp tục hiển thị bản chụp', async () => {
+    const { client } = fakeClient();
+    client.chatReport = async () => detail({ canDeleteMessage: true }) as Awaited<ReturnType<AdminClient['chatReport']>>;
+    client.chatDeleteReportedMessage = vi.fn(async () => ({ deleted: true }));
+    await open(client);
+    fireEvent.click(screen.getByRole('button', { name: 'Xóa tin bị báo cáo' }));
+    expect(screen.getByRole('alertdialog').textContent).toContain('Bản chụp trong báo cáo');
+    expect(client.chatDeleteReportedMessage).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Hủy' }));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Xóa tin bị báo cáo' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Xóa tin bị báo cáo' }));
+    await screen.findByText('Tin đã được xóa khỏi cuộc trò chuyện.');
+    expect(client.chatDeleteReportedMessage).toHaveBeenCalledWith(ID);
+    expect(screen.getByText('<b>xấu</b>')).toBeTruthy();
+  });
+
   it('hiện snapshot dạng văn bản thuần (không dựng HTML), tệp chỉ xin URL khi bấm Xem', async () => {
     const { client, chatFileUrl } = fakeClient();
     await open(client);

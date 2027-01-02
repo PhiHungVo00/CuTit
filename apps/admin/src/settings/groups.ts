@@ -27,7 +27,7 @@ export type FeatureTabDef = {
 
 /**
  * Cây 4 thẻ lọc khớp đặc tả docs/superpowers/specs/2027-01-01-quan-tri-gon-menu.md:
- * 30 công tắc (29 + passwordRegistration) và 23 hạn mức — không bỏ sót khóa nào.
+ * Các công tắc và hạn mức được đặt cạnh tính năng tương ứng.
  */
 export const FEATURE_TABS: readonly FeatureTabDef[] = [
   {
@@ -66,7 +66,7 @@ export const FEATURE_TABS: readonly FeatureTabDef[] = [
       {
         id: 'vision',
         parent: 'vision',
-        limits: ['GLOBAL_MAX_VISION_PER_DAY'],
+        limits: ['GLOBAL_MAX_VISION_PER_DAY', 'MAX_VISION_PER_DAY'],
         children: ['visionCamera', 'visionChatImage'],
       },
       {
@@ -88,6 +88,27 @@ export const FEATURE_TABS: readonly FeatureTabDef[] = [
           'CHAT_RATE_LIMIT_PER_MINUTE',
           'FRIEND_INVITE_RATE_LIMIT_PER_MINUTE',
           'GROUP_SOFT_CAP',
+          'CHAT_BODY_MAX',
+          'CHAT_PER_CONV_PER_10S',
+          'CHAT_PER_USER_PER_MIN',
+          'CHAT_PER_USER_PER_DAY',
+          'CHAT_PAGE_MAX',
+          'CHAT_GROUPS_PER_DAY',
+          'CHAT_GROUP_TITLE_MAX',
+          'CHAT_REPORTS_PER_DAY',
+          'CHAT_REPORT_NOTE_MAX',
+          'MAX_FRIENDS',
+          'INVITE_TTL_HOURS',
+          'FRIEND_SEARCHES_PER_DAY',
+          'CHAT_FRIEND_REQUESTS_PER_DAY',
+          'CHAT_BAD_HANDLE_LOOKUPS_PER_HOUR',
+          'CHAT_IMAGES_PER_DAY',
+          'CHAT_IMAGE_BYTES',
+          'CHAT_IMAGE_MAX_EDGE',
+          'CHAT_VOICE_PER_DAY',
+          'CHAT_VOICE_BYTES',
+          'CHAT_VOICE_MS',
+          'CHAT_WAVEFORM_MAX',
         ],
         children: [
           'chatImages',
@@ -137,7 +158,7 @@ export const FEATURE_TABS: readonly FeatureTabDef[] = [
         id: 'account',
         titleKey: 'settingsGroupAccount',
         children: ['googleSignIn', 'passwordRegistration'],
-        limits: ['AUTH_RATE_LIMIT_PER_MINUTE', 'FEEDBACK_IP_PER_HOUR'],
+        limits: ['AUTH_RATE_LIMIT_PER_MINUTE', 'FEEDBACK_IP_PER_HOUR', 'FEEDBACK_PER_DAY'],
       },
       {
         id: 'mail',

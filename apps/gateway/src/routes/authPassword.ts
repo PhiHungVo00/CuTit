@@ -23,6 +23,8 @@ import { GatewayError } from '../pipeline/RequestPipeline.js';
 import { AuditLog } from '../services/audit/audit.js';
 import { accessSession, forgetAccessSessions, liveFamily } from '../services/auth/accessSession.js';
 import {
+  addPasswordIdentity,
+  createPasswordUser,
   findPasswordAccount,
   findRecoveryTarget,
   isUsernameReserved,
@@ -204,12 +206,11 @@ export const passwordAuthRoutes: FastifyPluginAsync<RouteDeps> = async (server, 
           id = user.id;
           oldRecoveryHash = user.recoveryCodeHash;
         } else {
-          const [created] = await tx.insert(schema.users).values({ isGuest: false }).returning({ id: schema.users.id });
-          id = created.id;
+          const created = await createPasswordUser(tx, username, passwordHash, backupCode, now);
+          if (!created) throw new GatewayError(409, 'username_taken');
+          return created;
         }
-        if (await isUsernameReserved(tx as unknown as Db, username, now)) throw new GatewayError(409, 'username_taken');
-        await tx.insert(schema.identities).values({ userId: id, provider: 'password', subject: username, display: username, lastUsedAt: now });
-        await tx.insert(schema.passwordCredentials).values({ userId: id, passwordHash, backupCodeHash: sha256(backupCode), updatedAt: now });
+        if (!(await addPasswordIdentity(tx, id, username, passwordHash, backupCode, now))) throw new GatewayError(409, 'username_taken');
         if (bearer) {
           // Nâng cấp khách giữ nguyên users.id; mã khôi phục (nằm nguyên văn trên máy, tự dùng) bị tắt và vào bia mộ
           // 'upgraded' giữ mãi (expires_at NULL) => máy khác còn mã nhận account_upgraded thay vì tạo khách mới

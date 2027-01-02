@@ -185,6 +185,7 @@ function ReportDetail({ client, id, canAct, onChanged }: { client: AdminClient; 
       ) : (
         <p className="muted small">{t('chatNoSnapshot')}</p>
       )}
+      {canAct ? <DeleteReportedMessage client={client} detail={detail} /> : null}
       <ResolveForm
         client={client}
         detail={detail}
@@ -195,6 +196,48 @@ function ReportDetail({ client, id, canAct, onChanged }: { client: AdminClient; 
         }}
       />
     </article>
+  );
+}
+
+function DeleteReportedMessage({ client, detail }: { client: AdminClient; detail: AdminChatReportDetail }) {
+  const { t } = useI18n();
+  const [confirming, setConfirming] = useState(false);
+  const [deleted, setDeleted] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<unknown>();
+
+  async function remove() {
+    if (busy) return;
+    setBusy(true);
+    setError(undefined);
+    try {
+      await client.chatDeleteReportedMessage(detail.id);
+      setDeleted(true);
+      setConfirming(false);
+    } catch (e) {
+      setError(e);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (deleted) return <p role="status">{t('chatMessageDeleted')}</p>;
+  if (!detail.canDeleteMessage) return null;
+  return (
+    <div className="status-form">
+      {confirming ? (
+        <div role="alertdialog" aria-label={t('chatDeleteMessageTitle')}>
+          <p>{t('chatDeleteMessageBody')}</p>
+          {error ? <p className="error" role="alert">{errorText(t, error)}</p> : null}
+          <div className="row gap">
+            <Button variant="secondary" disabled={busy} onClick={() => setConfirming(false)}>{t('chatModerationCancel')}</Button>
+            <Button variant="danger" busy={busy} onClick={() => void remove()}>{t('chatDeleteMessage')}</Button>
+          </div>
+        </div>
+      ) : (
+        <Button variant="danger" onClick={() => setConfirming(true)}>{t('chatDeleteMessage')}</Button>
+      )}
+    </div>
   );
 }
 

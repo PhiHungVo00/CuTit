@@ -67,10 +67,10 @@ function newInviteCode(): string {
 }
 
 /** Tạo mã mới (thay mã cũ, mã cũ hết hiệu lực ngay) */
-export async function createInvite(db: Db, userId: string, now = new Date()): Promise<FriendInvite> {
+export async function createInvite(db: Db, userId: string, now = new Date(), ttlHours: number = INVITE_TTL_HOURS): Promise<FriendInvite> {
   if (!(await displayNameOf(db, userId))) throw new GatewayError(409, FriendErrorCode.nameRequired, 'Hãy đặt tên hiển thị trước');
   const code = newInviteCode();
-  const expiresAt = new Date(now.getTime() + INVITE_TTL_HOURS * 3600e3);
+  const expiresAt = new Date(now.getTime() + ttlHours * 3600e3);
   await db
     .insert(friendInvites)
     .values({ userId, code, expiresAt, createdAt: now })
@@ -96,11 +96,11 @@ async function activeQuestCount(tx: Tx, userId: string, excludeId?: string): Pro
  * Tạo quan hệ bạn bè (gọi SAU `lockUsers`). Cặp đã là bạn => trả quan hệ cũ (`created:false`).
  * `quest_active` = cả hai bên còn chỗ trong 5 nhiệm vụ tuần; bạn thứ 6+ vẫn là bạn nhưng không có nhiệm vụ.
  */
-export async function createFriendship(tx: Tx, x: string, y: string, now: Date): Promise<{ id: string; created: boolean }> {
+export async function createFriendship(tx: Tx, x: string, y: string, now: Date, maxFriends: number = MAX_FRIENDS): Promise<{ id: string; created: boolean }> {
   const [a, b] = pair(x, y);
   const [existing] = await tx.select({ id: friendships.id }).from(friendships).where(and(eq(friendships.userA, a), eq(friendships.userB, b)));
   if (existing) return { id: existing.id, created: false };
-  const questActive = (await activeQuestCount(tx, x)) < MAX_FRIENDS && (await activeQuestCount(tx, y)) < MAX_FRIENDS;
+  const questActive = (await activeQuestCount(tx, x)) < maxFriends && (await activeQuestCount(tx, y)) < maxFriends;
   const [f] = await tx
     .insert(friendships)
     .values({ userA: a, userB: b, goalMinutes: DEFAULT_QUEST_GOAL, createdAt: now, questActive })
@@ -112,7 +112,7 @@ export async function createFriendship(tx: Tx, x: string, y: string, now: Date):
  * Nhập mã: tất cả trong MỘT transaction. Mọi lỗi sau khi “giữ” mã đều ném GatewayError => rollback => mã còn nguyên.
  * Mã sai / hết hạn / đã dùng / của tài khoản không còn được phép: cùng một lỗi `invite_invalid`.
  */
-export async function acceptInvite(db: Db, userId: string, code: string, today: string, now = new Date()): Promise<FriendQuest> {
+export async function acceptInvite(db: Db, userId: string, code: string, today: string, now = new Date(), maxFriends: number = MAX_FRIENDS): Promise<FriendQuest> {
   if (!(await displayNameOf(db, userId))) throw new GatewayError(409, FriendErrorCode.nameRequired, 'Hãy đặt tên hiển thị trước');
   const friendshipId = await db.transaction(async (tx) => {
     const [inv] = await tx
@@ -126,7 +126,7 @@ export async function acceptInvite(db: Db, userId: string, code: string, today: 
     await lockUsers(tx, userId, inv.inviter);
     // Đang chặn nhau: cùng lỗi `invite_invalid` (không lộ ai đã chặn ai), mã còn nguyên vì rollback
     if (await isBlockedEitherWay(tx, userId, inv.inviter)) throw new GatewayError(404, FriendErrorCode.inviteInvalid, 'Mã mời không đúng hoặc đã hết hạn');
-    const f = await createFriendship(tx, userId, inv.inviter, now);
+    const f = await createFriendship(tx, userId, inv.inviter, now, maxFriends);
     if (!f.created) throw new GatewayError(409, FriendErrorCode.alreadyFriends, 'Hai bạn đã là bạn học');
     // Lời mời bằng tên còn chờ giữa hai người coi như xong, không để "Muốn kết bạn với bạn" nằm cạnh người đã là bạn
     await tx
@@ -223,7 +223,7 @@ async function withoutPendingDeletion(db: Db, userId: string, rows: FriendshipRo
   return rows.filter((f) => !hidden.has(f.userA === userId ? f.userB : f.userA));
 }
 
-export async function listFriends(db: Db, userId: string, today: string, now = new Date()): Promise<FriendsResponse> {
+export async function listFriends(db: Db, userId: string, today: string, now = new Date(), maxFriends: number = MAX_FRIENDS): Promise<FriendsResponse> {
   const [displayName, inv, rows, hasPair, sharedXp] = await Promise.all([
     displayNameOf(db, userId),
     db.select().from(friendInvites).where(and(eq(friendInvites.userId, userId), gt(friendInvites.expiresAt, now))),
@@ -238,7 +238,7 @@ export async function listFriends(db: Db, userId: string, today: string, now = n
     ...(sharedXp.length ? { verifiedXpShared: true as const } : {}),
     displayName,
     invite: inv[0] ? { code: formatInviteCode(inv[0].code), expiresAt: inv[0].expiresAt.toISOString() } : null,
-    maxFriends: MAX_FRIENDS,
+    maxFriends,
     friends: await Promise.all(visible.map((f) => questFor(db, userId, f, today)))
   };
 }
@@ -259,14 +259,14 @@ export async function removeFriend(db: Db, userId: string, friendshipId: string)
 }
 
 /** Bật/tắt nhiệm vụ tuần của một cặp. Bật khi một trong hai bên đã đủ 5 nhiệm vụ => `friend_limit`. */
-export async function setQuestActive(db: Db, userId: string, friendshipId: string, active: boolean, today: string): Promise<FriendQuest> {
+export async function setQuestActive(db: Db, userId: string, friendshipId: string, active: boolean, today: string, maxFriends: number = MAX_FRIENDS): Promise<FriendQuest> {
   const f = await db.transaction(async (tx) => {
     const [cur] = await tx.select().from(friendships).where(and(eq(friendships.id, friendshipId), mine(userId)));
     if (!cur) throw new GatewayError(404, FriendErrorCode.friendNotFound, 'Không tìm thấy bạn học');
     await lockUsers(tx, cur.userA, cur.userB);
     if (active && !cur.questActive) {
-      if ((await activeQuestCount(tx, cur.userA, cur.id)) >= MAX_FRIENDS || (await activeQuestCount(tx, cur.userB, cur.id)) >= MAX_FRIENDS) {
-        throw new GatewayError(409, FriendErrorCode.friendLimit, `Mỗi người tối đa ${MAX_FRIENDS} nhiệm vụ tuần cùng lúc`);
+      if ((await activeQuestCount(tx, cur.userA, cur.id)) >= maxFriends || (await activeQuestCount(tx, cur.userB, cur.id)) >= maxFriends) {
+        throw new GatewayError(409, FriendErrorCode.friendLimit, `Mỗi người tối đa ${maxFriends} nhiệm vụ tuần cùng lúc`);
       }
     }
     const [upd] = await tx.update(friendships).set({ questActive: active }).where(eq(friendships.id, cur.id)).returning();

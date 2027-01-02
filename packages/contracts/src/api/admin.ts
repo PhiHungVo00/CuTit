@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { IsoDateTimeSchema, UuidSchema } from './wire-formats.js';
-import { PASSWORD_MAX, USERNAME_MAX } from './account.js';
+import { AuthRegisterRequestSchema, PASSWORD_MAX, USERNAME_MAX } from './account.js';
 import {
   FEEDBACK_LIMITS,
   FeedbackContextSchema,
@@ -234,6 +234,7 @@ export const AdminChatReportDetailSchema = z.object({
   reportedUserIdShort: z.string().max(16).nullable(),
   reportedRestricted: z.boolean(),
   conversationKind: z.enum(['dm', 'group']).nullable(),
+  canDeleteMessage: z.boolean().optional(),
   /** chỉ ≤ 30 tin trong snapshot — KHÔNG có đường xem cuộc trò chuyện ngoài snapshot */
   snapshot: z.array(ChatReportSnapshotItemSchema).max(CHAT_LIMITS.snapshotMax)
 });
@@ -252,6 +253,23 @@ export type ChatReportResolveRequest = z.infer<typeof ChatReportResolveRequestSc
 
 /** `POST /admin/v1/chat/users/:userId/lift` (không thân): số khóa đã gỡ */
 export const ChatLiftResponseSchema = z.object({ lifted: z.number().int().min(0) });
+
+export const AdminUserCreateSchema = AuthRegisterRequestSchema.strict();
+export const AdminUserCreateResultSchema = z.object({ id: UuidSchema, backupCode: z.string() }).strict();
+export const AdminUserDeleteSchema = z.object({ code: TotpCodeSchema }).strict();
+
+export const AdminChatGroupsQuerySchema = z.object({
+  cursor: z.string().max(512).optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(30)
+}).strict();
+export const AdminChatGroupsSchema = z.object({
+  items: z.array(z.object({ id: UuidSchema, title: z.string().nullable(), memberCount: z.number().int().min(0) }).strict()),
+  nextCursor: z.string().nullable()
+}).strict();
+export const AdminChatGroupRenameSchema = z.object({
+  title: z.string().trim().min(1).max(CHAT_LIMITS.groupTitleMax)
+}).strict();
+export const AdminChatReportDeleteMessageResultSchema = z.object({ deleted: z.boolean() }).strict();
 
 // ---------- Số liệu vận hành ----------
 
@@ -275,7 +293,31 @@ const RuntimeLimitsSchema = z.object({
   LIVE_MAX_CALL_SECONDS: Count,
   LIVE_MAX_SECONDS_PER_DAY: Count
 }).strict();
+const PositiveLimit = z.number().int().min(1);
 const AdditionalRuntimeLimitsSchema = z.object({
+  MAX_VISION_PER_DAY: Count,
+  MAX_FRIENDS: PositiveLimit,
+  INVITE_TTL_HOURS: PositiveLimit,
+  FEEDBACK_PER_DAY: Count,
+  FRIEND_SEARCHES_PER_DAY: Count,
+  CHAT_BODY_MAX: PositiveLimit,
+  CHAT_PER_CONV_PER_10S: Count,
+  CHAT_PER_USER_PER_MIN: Count,
+  CHAT_PER_USER_PER_DAY: Count,
+  CHAT_IMAGES_PER_DAY: Count,
+  CHAT_VOICE_PER_DAY: Count,
+  CHAT_GROUPS_PER_DAY: Count,
+  CHAT_FRIEND_REQUESTS_PER_DAY: Count,
+  CHAT_BAD_HANDLE_LOOKUPS_PER_HOUR: Count,
+  CHAT_REPORTS_PER_DAY: Count,
+  CHAT_IMAGE_BYTES: PositiveLimit,
+  CHAT_IMAGE_MAX_EDGE: PositiveLimit,
+  CHAT_VOICE_BYTES: PositiveLimit,
+  CHAT_VOICE_MS: PositiveLimit,
+  CHAT_WAVEFORM_MAX: PositiveLimit,
+  CHAT_PAGE_MAX: PositiveLimit,
+  CHAT_GROUP_TITLE_MAX: PositiveLimit,
+  CHAT_REPORT_NOTE_MAX: PositiveLimit,
   LIVE_MAX_SESSIONS_PER_DAY: Count,
   MAX_CHAT_TURNS_PER_DAY: Count,
   MAX_LLM_TOKENS_PER_DAY: Count,
@@ -420,6 +462,29 @@ export const AdminSettingsUpdateSchema = z.object({
   liveVideo: Off.nullish(), friendVoiceCalls: Off.nullish(), friendVideoCalls: Off.nullish(),
   visionCamera: Off.nullish(), visionChatImage: Off.nullish(), friendSuggestions: Off.nullish(), friendSearch: Off.nullish(),
   passwordRegistration: Off.nullish(),
+  MAX_VISION_PER_DAY: Count.nullish(),
+  MAX_FRIENDS: PositiveLimit.nullish(),
+  INVITE_TTL_HOURS: PositiveLimit.nullish(),
+  FEEDBACK_PER_DAY: Count.nullish(),
+  FRIEND_SEARCHES_PER_DAY: Count.nullish(),
+  CHAT_BODY_MAX: PositiveLimit.nullish(),
+  CHAT_PER_CONV_PER_10S: Count.nullish(),
+  CHAT_PER_USER_PER_MIN: Count.nullish(),
+  CHAT_PER_USER_PER_DAY: Count.nullish(),
+  CHAT_IMAGES_PER_DAY: Count.nullish(),
+  CHAT_VOICE_PER_DAY: Count.nullish(),
+  CHAT_GROUPS_PER_DAY: Count.nullish(),
+  CHAT_FRIEND_REQUESTS_PER_DAY: Count.nullish(),
+  CHAT_BAD_HANDLE_LOOKUPS_PER_HOUR: Count.nullish(),
+  CHAT_REPORTS_PER_DAY: Count.nullish(),
+  CHAT_IMAGE_BYTES: PositiveLimit.nullish(),
+  CHAT_IMAGE_MAX_EDGE: PositiveLimit.nullish(),
+  CHAT_VOICE_BYTES: PositiveLimit.nullish(),
+  CHAT_VOICE_MS: PositiveLimit.nullish(),
+  CHAT_WAVEFORM_MAX: PositiveLimit.nullish(),
+  CHAT_PAGE_MAX: PositiveLimit.nullish(),
+  CHAT_GROUP_TITLE_MAX: PositiveLimit.nullish(),
+  CHAT_REPORT_NOTE_MAX: PositiveLimit.nullish(),
   LIVE_MAX_SESSIONS_PER_DAY: Count.nullish(),
   MAX_CHAT_TURNS_PER_DAY: Count.nullish(),
   MAX_LLM_TOKENS_PER_DAY: Count.nullish(),
@@ -645,6 +710,7 @@ export type AdminUserLockRequest = z.infer<typeof AdminUserLockRequestSchema>;
 // ---------- Nhật ký quản trị ----------
 
 export const AUDIT_ACTIONS = [
+  'user.create', 'user.delete', 'chat.group_rename', 'chat.group_delete', 'chat.message_delete',
   'auth.login',
   'auth.totp_enrolled',
   'auth.failed',

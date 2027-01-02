@@ -1,13 +1,14 @@
 import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
 import { z } from 'zod';
-import { AdminErrorCode, ChatLiftResponseSchema, ChatReportResolveRequestSchema, SignedUrlSchema } from '@vietlearning/contracts/api';
+import { AdminChatReportDeleteMessageResultSchema, AdminErrorCode, ChatLiftResponseSchema, ChatReportResolveRequestSchema, SignedUrlSchema } from '@vietlearning/contracts/api';
 import type { RouteDeps } from '../../app.js';
 import { parseOr400, respond } from '../../lib/validate.js';
 import { GatewayError } from '../../pipeline/RequestPipeline.js';
 import { AuditLog } from '../../services/audit/audit.js';
 import { withAdminAudit } from '../../services/admin/audit.js';
 import { signedBlobBaseUrl, type BlobUrlSigner } from '../../services/admin/signedUrl.js';
-import { evidenceFile, loadChatReportDetail, markReviewing, resolveReport } from '../../services/chat/reports.js';
+import { deleteReportedMessage, evidenceFile, loadChatReportDetail, markReviewing, resolveReport } from '../../services/chat/reports.js';
+import { bestEffort, loadMessageRow, publishMessageFrame } from '../../services/chat/messages.js';
 import { enforceRestrictionNow, invalidateAfterLift, liftRestrictions } from '../../services/chat/restrictions.js';
 import type { Guard } from './feedback.js';
 
@@ -22,7 +23,7 @@ const notFound = () => new GatewayError(404, 'not_found', 'Không có báo cáo 
  * hay tin bất kỳ. Mọi route qua requireAdmin('owner') (token app không dùng được). Xem chi tiết/tệp và mọi thao tác ghi nhật ký
  * `admin_audit_log` trong cùng transaction. Chưa có step-up (chờ 5b): hành động nhạy cảm chỉ cần phiên TOTP hiện tại.
  */
-export const adminChatReportRoutes: FastifyPluginAsync<RouteDeps & { guard: Guard; signer: BlobUrlSigner | null }> = async (server, { db, config, clock, audit, guard, signer }) => {
+export const adminChatReportRoutes: FastifyPluginAsync<RouteDeps & { guard: Guard; signer: BlobUrlSigner | null }> = async (server, { db, bus, config, clock, audit, guard, signer, settings }) => {
   const meta = (req: FastifyRequest) => {
     const ctx = AuditLog.context(req);
     return { ipHash: ctx.ip ? audit.hashIp(ctx.ip) : null, userAgent: ctx.userAgent ?? null };
@@ -62,11 +63,27 @@ export const adminChatReportRoutes: FastifyPluginAsync<RouteDeps & { guard: Guar
     return respond(SignedUrlSchema, { url: base + signed.url, expiresAt: signed.expiresAt });
   });
 
+  server.delete('/chat/reports/:id/message', { preHandler: guard('owner') }, async (req, reply) => {
+    const p = parseOr400(IdParams, req.params, reply);
+    if (!p) return reply;
+    const d = await db.get();
+    const messageId = await deleteReportedMessage(d, p.id, actor(req), clock());
+    if (messageId) await bestEffort(async () => {
+      const row = await loadMessageRow(d, messageId);
+      // Khung thay thế cùng seq giữ tương thích với cả client cũ.
+      if (row) await publishMessageFrame(d, bus, row, 'restore');
+    });
+    return respond(AdminChatReportDeleteMessageResultSchema, { deleted: Boolean(messageId) });
+  });
+
   server.post('/chat/reports/:id/resolve', { preHandler: guard('owner') }, async (req, reply) => {
     const p = parseOr400(IdParams, req.params, reply);
     if (!p) return reply;
     const body = parseOr400(ChatReportResolveRequestSchema, req.body, reply);
     if (!body) return reply;
+    if (body.note && body.note.length > (await settings.read()).effective.CHAT_REPORT_NOTE_MAX) {
+      return reply.status(400).send({ error: 'invalid_request' });
+    }
     const d = await db.get();
     const { restrictedUserId } = await resolveReport(d, actor(req), p.id, { action: body.action, note: body.note, until: body.until ? new Date(body.until) : null }, clock());
     // SAU commit: khóa có hiệu lực ngay ở REST/gọi (bỏ cache) và đóng mọi kết nối WS (4403)

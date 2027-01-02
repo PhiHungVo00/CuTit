@@ -24,6 +24,15 @@ export type ProofError = {
   alertTotpFailures?: boolean;
 };
 
+export async function ownerSessionError(tx: Tx, req: FastifyRequest, now: Date): Promise<ProofError['error'] | null> {
+  const { userId, sessionId } = req.admin!;
+  if (!(await getRoles(tx, userId)).includes('owner')) return AdminErrorCode.forbidden;
+  if (!(await accountUsable(tx, userId)) || !(await isSessionActive(tx, sessionId, userId, now))) {
+    return AdminErrorCode.sessionExpired;
+  }
+  return null;
+}
+
 export function createOwnerProof(deps: {
   adminCrypto: AdminCrypto;
   counters: RateCounters;
@@ -36,12 +45,10 @@ export function createOwnerProof(deps: {
   const { adminCrypto, counters, audit, adminAlerts, actorOf, stage, rateLimitPath } = deps;
 
   async function confirmOwner(tx: Tx, req: FastifyRequest, code: string, now: Date): Promise<ProofError | null> {
-    const { userId, sessionId } = req.admin!;
     // Kiểm lại bên trong khóa/giao dịch vì một thao tác khác có thể vừa thu quyền hoặc phiên.
-    if (!(await getRoles(tx, userId)).includes('owner')) return { error: AdminErrorCode.forbidden };
-    if (!(await accountUsable(tx, userId)) || !(await isSessionActive(tx, sessionId, userId, now))) {
-      return { error: AdminErrorCode.sessionExpired };
-    }
+    const error = await ownerSessionError(tx, req, now);
+    if (error) return { error };
+    const { userId } = req.admin!;
     const keys = [adminRateKeys.totpIp(req.ip), adminRateKeys.totpUser(userId)];
     let blocked = false;
     let justBlocked = false;

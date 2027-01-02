@@ -49,7 +49,8 @@ export const chatGroupRoutes: FastifyPluginAsync<ChatGroupDeps> = async (server,
     const p = parseOr400(ConversationIdParamsSchema, req.params, reply);
     const q = parseOr400(Page, req.query, reply);
     if (!p || !q) return reply;
-    return respond(GroupMembersResponseSchema, await listMembers(d, userId, p.id, q));
+    const { CHAT_PAGE_MAX } = (await settings.read()).effective;
+    return respond(GroupMembersResponseSchema, await listMembers(d, userId, p.id, { ...q, limit: Math.min(q.limit, CHAT_PAGE_MAX) }));
   });
 
   server.post('/chat/groups/:id/members', perRoute, async (req, reply) => {
@@ -93,7 +94,7 @@ export const chatGroupRoutes: FastifyPluginAsync<ChatGroupDeps> = async (server,
     const p = parseOr400(ConversationIdParamsSchema, req.params, reply);
     const body = parseOr400(GroupTitleRequestSchema, req.body, reply);
     if (!p || !body) return reply;
-    await setTitle(d, bus, userId, p.id, body.title, clock());
+    await setTitle(d, bus, userId, p.id, body.title, clock(), (await settings.read()).effective.CHAT_GROUP_TITLE_MAX);
     return reply.code(204).send();
   });
 
@@ -110,6 +111,7 @@ export const chatGroupRoutes: FastifyPluginAsync<ChatGroupDeps> = async (server,
     const p = parseOr400(ConversationIdParamsSchema, req.params, reply);
     const q = parseOr400(ReadersQuery, req.query, reply);
     if (!p || !q) return reply;
-    return respond(GroupReadersResponseSchema, await listReaders(d, userId, p.id, q.seq, { cursor: q.cursor, limit: q.limit }));
+    const { CHAT_PAGE_MAX } = (await settings.read()).effective;
+    return respond(GroupReadersResponseSchema, await listReaders(d, userId, p.id, q.seq, { cursor: q.cursor, limit: Math.min(q.limit, CHAT_PAGE_MAX) }));
   });
 };

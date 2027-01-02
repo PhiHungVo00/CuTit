@@ -32,6 +32,7 @@ export interface RequestEnv {
   now: Date;
   /** Bộ đếm dùng chung DB (auth_challenges) cho "tra cứu sai/giờ" */
   counters: RateCounters;
+  limits?: { CHAT_FRIEND_REQUESTS_PER_DAY: number; CHAT_BAD_HANDLE_LOOKUPS_PER_HOUR: number; MAX_FRIENDS: number };
 }
 
 const badLookupKey = (userId: string) => `friend-bad-lookup:${userId}`;
@@ -49,15 +50,15 @@ export async function createFriendRequest(db: Db, fromId: string, handle: string
   await requireChatEligible(db, fromId, now);
 
   const perDay = await counters.hit(db, dayKey(fromId), DAY_MS, now);
-  if (perDay > CHAT_LIMITS.friendRequestsPerDay) throw limited('Hôm nay bạn đã gửi quá nhiều lời mời');
+  if (perDay > (env.limits?.CHAT_FRIEND_REQUESTS_PER_DAY ?? CHAT_LIMITS.friendRequestsPerDay)) throw limited('Hôm nay bạn đã gửi quá nhiều lời mời');
   const lookups = await counters.hit(db, badLookupKey(fromId), HOUR_MS, now);
-  if (lookups > CHAT_LIMITS.badHandleLookupsPerHour) {
+  if (lookups > (env.limits?.CHAT_BAD_HANDLE_LOOKUPS_PER_HOUR ?? CHAT_LIMITS.badHandleLookupsPerHour)) {
     await counters.unhit(db, dayKey(fromId));
     throw limited('Bạn đã thử quá nhiều tên sai, hãy thử lại sau');
   }
 
   try {
-    const out = await sendTo(db, fromId, handle, now);
+    const out = await sendTo(db, fromId, handle, now, env.limits?.MAX_FRIENDS);
     await counters.unhit(db, badLookupKey(fromId)); // tra cứu đúng không tính là "sai"
     if (!out.created) await counters.unhit(db, dayKey(fromId)); // không có lời mời mới => không tốn hạn mức ngày
     return out.reply;
@@ -72,7 +73,7 @@ export async function createFriendRequest(db: Db, fromId: string, handle: string
 /** `requestId` chỉ có khi lời mời của MÌNH đang chờ: để hủy ngay sau khi bấm nhầm */
 type Sent = { created: boolean; reply: FriendRequestCreateResponse };
 
-async function sendTo(db: Db, fromId: string, handle: string, now: Date): Promise<Sent> {
+async function sendTo(db: Db, fromId: string, handle: string, now: Date, maxFriends?: number): Promise<Sent> {
   const [target] = await db
     .select({ id: socialProfiles.userId, discoverable: socialProfiles.discoverable })
     .from(socialProfiles)
@@ -82,14 +83,14 @@ async function sendTo(db: Db, fromId: string, handle: string, now: Date): Promis
   if (!(await chatEligibility(db, target.id, now)).ok) throw notFound();
   if (await isBlockedEitherWay(db, fromId, target.id)) throw notFound();
 
-  return sendToUser(db, fromId, target.id, now);
+  return sendToUser(db, fromId, target.id, now, maxFriends);
 }
 
 /**
  * Gửi lời mời cho một người ĐÃ qua mọi điều kiện (tên tìm được, hoặc gợi ý). Chặn và trùng lời mời vẫn kiểm lại trong khóa.
  * Dùng chung cho lời mời bằng tên và bằng gợi ý để hai đường không lệch luật nhau.
  */
-async function sendToUser(db: Db, fromId: string, toId: string, now: Date): Promise<Sent> {
+async function sendToUser(db: Db, fromId: string, toId: string, now: Date, maxFriends?: number): Promise<Sent> {
   return db.transaction(async (tx): Promise<Sent> => {
     // Khóa cặp theo thứ tự id: hai lời mời chéo A→B / B→A đồng thời không bỏ lỡ nhau; chặn đồng thời cũng xếp hàng
     await lockUsers(tx, fromId, toId);
@@ -102,7 +103,7 @@ async function sendToUser(db: Db, fromId: string, toId: string, now: Date): Prom
       .where(and(eq(friendRequests.fromUserId, toId), eq(friendRequests.toUserId, fromId), eq(friendRequests.status, 'pending')));
     if (reverse) {
       await tx.update(friendRequests).set({ status: 'accepted', resolvedAt: now }).where(eq(friendRequests.id, reverse.id));
-      await createFriendship(tx, fromId, toId, now);
+      await createFriendship(tx, fromId, toId, now, maxFriends);
       return { created: false, reply: { status: 'accepted' } };
     }
 
@@ -138,9 +139,9 @@ async function sendToUser(db: Db, fromId: string, toId: string, now: Date): Prom
 /** Mời một người lấy từ Gợi ý kết bạn. Cùng hạn mức 20 lời mời/ngày với đường nhập tên. */
 export async function createSuggestedRequest(db: Db, fromId: string, toId: string, env: RequestEnv): Promise<FriendRequestCreateResponse> {
   const { now, counters } = env;
-  if ((await counters.hit(db, dayKey(fromId), DAY_MS, now)) > CHAT_LIMITS.friendRequestsPerDay) throw limited('Hôm nay bạn đã gửi quá nhiều lời mời');
+  if ((await counters.hit(db, dayKey(fromId), DAY_MS, now)) > (env.limits?.CHAT_FRIEND_REQUESTS_PER_DAY ?? CHAT_LIMITS.friendRequestsPerDay)) throw limited('Hôm nay bạn đã gửi quá nhiều lời mời');
   try {
-    const out = await sendToUser(db, fromId, toId, now);
+    const out = await sendToUser(db, fromId, toId, now, env.limits?.MAX_FRIENDS);
     if (!out.created) await counters.unhit(db, dayKey(fromId));
     return out.reply;
   } catch (err) {
@@ -197,7 +198,8 @@ export async function respondRequest(
   userId: string,
   requestId: string,
   action: 'accept' | 'decline',
-  now: Date = new Date()
+  now: Date = new Date(),
+  maxFriends?: number
 ): Promise<{ friendshipId: string } | { declined: true }> {
   const [req] = await db
     .select({ from: friendRequests.fromUserId })
@@ -235,7 +237,7 @@ export async function respondRequest(
       .update(friendRequests)
       .set({ status: 'accepted', resolvedAt: now })
       .where(and(eq(friendRequests.fromUserId, userId), eq(friendRequests.toUserId, req.from), eq(friendRequests.status, 'pending')));
-    const f = await createFriendship(tx, userId, req.from, now);
+    const f = await createFriendship(tx, userId, req.from, now, maxFriends);
     return { friendshipId: f.id };
   });
 }

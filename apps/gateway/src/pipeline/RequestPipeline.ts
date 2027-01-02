@@ -80,6 +80,7 @@ const USER_LIMIT_KEYS: Partial<Record<Capability, AdminRuntimeLimitKey>> = {
   llm: 'MAX_LLM_TOKENS_PER_DAY',
   stt: 'MAX_STT_SECONDS_PER_DAY',
   tts: 'MAX_TTS_CHARS_PER_DAY',
+  vision: 'MAX_VISION_PER_DAY',
   live: 'LIVE_MAX_SECONDS_PER_DAY',
   live_session: 'LIVE_MAX_SESSIONS_PER_DAY'
 };
@@ -96,7 +97,7 @@ export class RequestPipeline {
       tts: config.MAX_TTS_CHARS_PER_DAY,
       stt: config.MAX_STT_SECONDS_PER_DAY,
       llm: config.MAX_LLM_TOKENS_PER_DAY,
-      vision: 200,
+      vision: config.MAX_VISION_PER_DAY,
       turn: config.MAX_CHAT_TURNS_PER_DAY,
       live: config.LIVE_MAX_SECONDS_PER_DAY,
       live_session: config.LIVE_MAX_SESSIONS_PER_DAY

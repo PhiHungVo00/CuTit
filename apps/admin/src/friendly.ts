@@ -6,10 +6,11 @@ const ACTIONS = new Set([
   'auth_login', 'auth_logout', 'auth_signin', 'auth_register', 'auth_failed', 'auth_failure_burst', 'auth_rate_limited', 'auth_totp_enrolled',
   'auth_backup_code_rotated', 'auth_password_changed', 'auth_password_reset', 'auth_account_merged', 'auth_email_code_sent', 'auth_email_code_failed',
   'auth_guest_created', 'auth_identity_linked', 'auth_recover', 'auth_refresh_reuse', 'chat_lift', 'chat_report_resolve', 'chat_report_view',
-  'chat_restrict', 'chat_user_blocked', 'feedback_status', 'feedback_view_file', 'feedback_delete', 'role_grant', 'role_revoke',
+  'chat_restrict', 'chat_user_blocked', 'chat_group_rename', 'chat_group_delete', 'chat_message_delete',
+  'feedback_status', 'feedback_view_file', 'feedback_delete', 'role_grant', 'role_revoke',
   'account_create', 'account_password', 'account_disable', 'account_enable', 'account_delete',
   'user_view', 'user_lock', 'user_unlock', 'user_avatar_view', 'user_avatar_remove', 'user_name_reset', 'user_profile_notice',
-  'user_handle_reset',
+  'user_handle_reset', 'user_create', 'user_delete',
   'totp_reset', 'content_create', 'content_update', 'content_submit', 'content_approve', 'content_reject', 'content_deprecate', 'content_delete', 'content_restore',
   'content_audio_upload', 'content_audio_approve', 'content_audio_reject', 'content_audio_synthesize', 'content_audio_delete',
   // thao tác cũ còn trong nhật ký sau khi bỏ máy tạo âm thanh
@@ -20,6 +21,7 @@ const ACTIONS = new Set([
   'settings_update'
 ]);
 const TARGETS = new Set(['private_event', 'push_broadcast', 'feedback', 'user', 'admin_account', 'chat_report', 'content_release', 'content_import', 'content_job', 'content_audio', 'runtime_settings']);
+TARGETS.add('chat_group');
 const ROLES = new Set(['owner', 'editor', 'reviewer', 'support']);
 const STATUSES = new Set(['received', 'in_progress', 'done']);
 const SCREENS = new Set(['luyen_tap', 'ban_be', 'ho_so', 'cai_dat', 'hoc']);

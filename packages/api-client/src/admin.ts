@@ -32,6 +32,10 @@ import {
 } from '@vietlearning/contracts/course';
 import {
   AdminChatReportDetailSchema,
+  AdminChatGroupsQuerySchema,
+  AdminChatGroupsSchema,
+  AdminChatGroupRenameSchema,
+  AdminChatReportDeleteMessageResultSchema,
   AdminEnrollResponseSchema,
   ChatReportQueueResponseSchema,
   CONTENT_TTS_MAX_PROVIDER_MS,
@@ -80,6 +84,7 @@ import {
   AdminSettingsSchema,
   ChatLiftResponseSchema,
   AdminUserDetailSchema,
+  AdminUserCreateResultSchema,
   AdminUsersResponseSchema,
   AdminContentJobCancelResultSchema,
   AdminContentJobsResponseSchema,
@@ -193,6 +198,10 @@ export interface AdminClient {
   /** Báo cáo chat (dự án 4, Task 17): chỉ snapshot, không duyệt hội thoại */
   chatQueue(q?: { status?: 'open' | 'reviewing' | 'actioned' | 'dismissed'; targetType?: 'message' | 'profile' | 'group' | 'call'; cursor?: string; limit?: number }): Promise<ChatReportQueueResponse>;
   chatReport(id: string): Promise<AdminChatReportDetail>;
+  chatGroups(q?: z.input<typeof AdminChatGroupsQuerySchema>): Promise<z.infer<typeof AdminChatGroupsSchema>>;
+  chatRenameGroup(id: string, body: z.input<typeof AdminChatGroupRenameSchema>): Promise<void>;
+  chatDeleteGroup(id: string): Promise<void>;
+  chatDeleteReportedMessage(id: string): Promise<z.infer<typeof AdminChatReportDeleteMessageResultSchema>>;
   chatResolve(id: string, body: ChatReportResolveRequest): Promise<AdminChatReportDetail>;
   chatFileUrl(id: string, fileId: string): Promise<SignedUrl>;
   metrics(): Promise<AdminMetrics>;
@@ -205,6 +214,8 @@ export interface AdminClient {
   chatLift(userId: string): Promise<{ lifted: number }>;
   users(query?: AdminUsersQuery): Promise<AdminUsersResponse>;
   user(id: string): Promise<AdminUserDetail>;
+  createUser(username: string, password: string): Promise<{ id: string; backupCode: string }>;
+  deleteUser(id: string, code: string): Promise<void>;
   lockUser(id: string, reason: string): Promise<AdminUserDetail>;
   unlockUser(id: string): Promise<AdminUserDetail>;
   userAvatarUrl(id: string): Promise<SignedUrl>;
@@ -435,6 +446,10 @@ export function createAdminClient(baseUrl: string, opts: AdminClientOptions = {}
     fileUrl: async (id, fileId) => checkedUrl(await authed(`/admin/v1/feedback/${encodeURIComponent(id)}/files/${encodeURIComponent(fileId)}/url`, 'GET', undefined, SignedUrlSchema)),
     chatQueue: (q = {}) => authed(`/admin/v1/queue${qs({ type: 'chat_report', status: q.status, targetType: q.targetType, cursor: q.cursor, limit: q.limit })}`, 'GET', undefined, ChatReportQueueResponseSchema),
     chatReport: (id) => authed(`/admin/v1/chat/reports/${encodeURIComponent(id)}`, 'GET', undefined, AdminChatReportDetailSchema),
+    chatGroups: (q = {}) => authed(`/admin/v1/chat/groups${qs(AdminChatGroupsQuerySchema.parse(q))}`, 'GET', undefined, AdminChatGroupsSchema),
+    chatRenameGroup: async (id, body) => { await authedResponse(`/admin/v1/chat/groups/${encodeURIComponent(id)}`, 'PATCH', AdminChatGroupRenameSchema.parse(body)); },
+    chatDeleteGroup: async (id) => { await authedResponse(`/admin/v1/chat/groups/${encodeURIComponent(id)}`, 'DELETE'); },
+    chatDeleteReportedMessage: (id) => authed(`/admin/v1/chat/reports/${encodeURIComponent(id)}/message`, 'DELETE', undefined, AdminChatReportDeleteMessageResultSchema),
     chatResolve: (id, body) => authed(`/admin/v1/chat/reports/${encodeURIComponent(id)}/resolve`, 'POST', body, AdminChatReportDetailSchema),
     chatFileUrl: async (id, fileId) => checkedUrl(await authed(`/admin/v1/chat/reports/${encodeURIComponent(id)}/files/${encodeURIComponent(fileId)}/url`, 'GET', undefined, SignedUrlSchema)),
     metrics: () => authed('/admin/v1/metrics', 'GET', undefined, AdminMetricsSchema),
@@ -446,6 +461,10 @@ export function createAdminClient(baseUrl: string, opts: AdminClientOptions = {}
     chatLift: (userId) => authed(`/admin/v1/chat/users/${encodeURIComponent(userId)}/lift`, 'POST', undefined, ChatLiftResponseSchema),
     users: (query = {}) => authed(`/admin/v1/users${qs(query)}`, 'GET', undefined, AdminUsersResponseSchema),
     user: (id) => authed(`/admin/v1/users/${encodeURIComponent(id)}`, 'GET', undefined, AdminUserDetailSchema),
+    createUser: (username, password) => authed('/admin/v1/users', 'POST', { username, password }, AdminUserCreateResultSchema),
+    async deleteUser(id, code) {
+      await authedResponse(`/admin/v1/users/${encodeURIComponent(id)}`, 'DELETE', { code });
+    },
     lockUser: (id, reason) => authed(`/admin/v1/users/${encodeURIComponent(id)}/lock`, 'POST', { reason }, AdminUserDetailSchema),
     unlockUser: (id) => authed(`/admin/v1/users/${encodeURIComponent(id)}/unlock`, 'POST', undefined, AdminUserDetailSchema),
     userAvatarUrl: async (id) => checkedUrl(await authed(`/admin/v1/users/${encodeURIComponent(id)}/avatar/url`, 'GET', undefined, SignedUrlSchema)),

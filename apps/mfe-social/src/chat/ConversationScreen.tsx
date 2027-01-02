@@ -45,12 +45,23 @@ function Conversation_({ client, cid }: { client: SocialClient; cid: string }) {
   // tên người kia (danh sách cuộc trò chuyện là nguồn duy nhất của tên/peer)
   useEffect(() => {
     let alive = true;
-    client.rest.listConversations().then(
-      (r) => alive && setMeta(r.conversations.find((x) => x.id === cid) ?? null),
-      () => undefined
-    );
+    let version = 0;
+    const load = () => {
+      const request = ++version;
+      void client.rest.listConversations().then(
+        (r) => alive && request === version && setMeta(r.conversations.find((x) => x.id === cid) ?? null),
+        () => undefined
+      );
+    };
+    load();
+    const off = client.realtime.on((frame) => {
+      if (frame.t === 'conv' && frame.cid === cid) load();
+    });
+    const offState = client.realtime.onState((state) => { if (state === 'online') load(); });
     return () => {
       alive = false;
+      off();
+      offState();
     };
   }, [client, cid]);
 

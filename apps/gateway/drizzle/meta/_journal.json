@@ -267,6 +267,13 @@
       "when": 1798625984568,
       "tag": "0037_find_by_name",
       "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1798904231902,
+      "tag": "0038_admin_moderated_chat_message",
+      "breakpoints": true
     }
   ]
 }

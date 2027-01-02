@@ -38,6 +38,7 @@ const MetricsPage = lazy(() => import('./metrics/MetricsPage.js').then((module) 
 const SettingsPage = lazy(() => import('./settings/SettingsPage.js').then((module) => ({ default: module.SettingsPage })));
 const UnitLessonPage = lazy(() => import('./content/UnitLessonPage.js').then((module) => ({ default: module.UnitLessonPage })));
 const UsersPage = lazy(() => import('./users/UsersPage.js').then((module) => ({ default: module.UsersPage })));
+const ChatGroupsPage = lazy(() => import('./chatreports/ChatGroupsPage.js').then((module) => ({ default: module.ChatGroupsPage })));
 const JobsPage = lazy(() => import('./jobs/JobsPage.js').then((module) => ({ default: module.JobsPage })));
 const PublishPage = lazy(() => import('./content/PublishPage.js').then((module) => ({ default: module.PublishPage })));
 const ImportPage = lazy(() => import('./content/import/ImportPage.js').then((module) => ({ default: module.ImportPage })));
@@ -65,6 +66,7 @@ function topicForRoute(route: AdminRoute): AdminGuideTopic {
     case 'phat-hanh': return 'release';
     case 'gop-y': return 'queue';
     case 'bao-cao': return 'chat';
+    case 'nhom-chat': return 'chat';
     case 'tai-khoan': return 'users';
     case 'thong-bao': return 'broadcasts';
     case 'su-kien': return 'events';
@@ -95,6 +97,7 @@ function tabDefaultTopic(tab: TabId): AdminGuideTopic {
     case 'phat-hanh': return 'release';
     case 'gop-y': return 'queue';
     case 'bao-cao': return 'chat';
+    case 'nhom-chat': return 'chat';
     case 'tai-khoan': return 'users';
     case 'thong-bao': return 'broadcasts';
     case 'su-kien': return 'events';
@@ -583,6 +586,7 @@ function AppInner({ handle }: { handle: SessionHandle }) {
                 cur.tab === 'phat-hanh' ? <PublishPage api={releases} canRollback={roles.includes('owner')} openItem={openReleaseItem} /> :
                 cur.tab === 'gop-y' && can.viewQueue(roles) ? <QueuePage client={client} roles={roles} /> :
                 cur.tab === 'bao-cao' && can.viewChatReports(roles) ? <ChatReportPage client={client} roles={roles} /> :
+                cur.tab === 'nhom-chat' && can.viewChatReports(roles) ? <ChatGroupsPage client={client} /> :
                 cur.tab === 'tai-khoan' && can.viewUsers(roles) ? <UsersPage client={client} roles={roles} /> :
                 cur.tab === 'thong-bao' && roles.includes('owner') ? <BroadcastsPage client={client} /> :
                 cur.tab === 'su-kien' && PrivateEventsPage ? <PrivateEventsPage client={client} canReview={mayReview} isOwner={roles.includes('owner')} /> :

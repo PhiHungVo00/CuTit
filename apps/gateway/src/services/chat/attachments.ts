@@ -142,6 +142,15 @@ export interface AttachmentDeps {
   blob: BlobStore;
   meter: ChatBlobMeter;
   capBytes: number;
+  limits?: {
+    CHAT_IMAGE_BYTES: number;
+    CHAT_VOICE_BYTES: number;
+    CHAT_IMAGES_PER_DAY: number;
+    CHAT_VOICE_PER_DAY: number;
+    CHAT_VOICE_MS: number;
+    CHAT_WAVEFORM_MAX: number;
+    CHAT_IMAGE_MAX_EDGE: number;
+  };
   /** cảnh báo ≥ 80% dung lượng (route ghi vào log; trang quản trị sẽ đọc `chatBlobUsage`) */
   onWarning?: (u: ChatBlobUsage) => void;
 }
@@ -164,7 +173,7 @@ export interface SaveArgs {
  * đặt chỗ trần dung lượng từng chunk) → chốt dòng DB. Mọi lỗi sau khi bắt đầu ghi đều dọn tệp.
  */
 export async function saveAttachment(deps: AttachmentDeps, a: SaveArgs): Promise<{ attachmentId: string; key: string }> {
-  const { db, blob, meter } = deps;
+  const { db, blob, meter, limits } = deps;
   const kind = sniffAttachment(a.first);
   if (!kind) throw invalid('Chỉ nhận ảnh WebP/JPEG/PNG và giọng nói WebM/Ogg/MP4');
   const { media } = kind;
@@ -174,14 +183,18 @@ export async function saveAttachment(deps: AttachmentDeps, a: SaveArgs): Promise
   const waveform = media === 'voice' ? a.meta.waveform : undefined;
   const width = media === 'image' ? a.meta.width : undefined;
   const height = media === 'image' ? a.meta.height : undefined;
-  if (durationMs !== undefined && (!Number.isInteger(durationMs) || durationMs < 0 || durationMs > CHAT_LIMITS.voiceMs)) throw invalid('Giọng nói tối đa 120 giây');
-  if (waveform && (waveform.length > CHAT_LIMITS.waveformMax || waveform.some((n) => !Number.isInteger(n) || n < 0 || n > 255))) throw invalid('Sóng âm không hợp lệ');
-  for (const d of [width, height]) if (d !== undefined && (!Number.isInteger(d) || d < 1 || d > CHAT_LIMITS.imageMaxEdge)) throw invalid('Kích thước ảnh không hợp lệ');
+  const voiceMs = limits?.CHAT_VOICE_MS ?? CHAT_LIMITS.voiceMs;
+  const waveformMax = limits?.CHAT_WAVEFORM_MAX ?? CHAT_LIMITS.waveformMax;
+  const imageMaxEdge = limits?.CHAT_IMAGE_MAX_EDGE ?? CHAT_LIMITS.imageMaxEdge;
+  if (durationMs !== undefined && (!Number.isInteger(durationMs) || durationMs < 0 || durationMs > voiceMs)) throw invalid(`Giọng nói tối đa ${voiceMs / 1000} giây`);
+  if (waveform && (waveform.length > waveformMax || waveform.some((n) => !Number.isInteger(n) || n < 0 || n > 255))) throw invalid('Sóng âm không hợp lệ');
+  for (const d of [width, height]) if (d !== undefined && (!Number.isInteger(d) || d < 1 || d > imageMaxEdge)) throw invalid('Kích thước ảnh không hợp lệ');
 
   // giới hạn/ngày (cửa sổ trượt 24 giờ): đã ghi DB + đang nhận dở trong tiến trình + vừa chốt trong lúc câu đếm đang chạy
   const since = new Date(a.now.getTime() - DAY_MS);
   const key = `chat/${a.conversationId}/${randomUUID()}.${kind.ext}`;
-  const perDay = perDayOf(media);
+  const perDay = (media === 'image' ? limits?.CHAT_IMAGES_PER_DAY : limits?.CHAT_VOICE_PER_DAY) ?? perDayOf(media);
+  const maxBytes = (media === 'image' ? limits?.CHAT_IMAGE_BYTES : limits?.CHAT_VOICE_BYTES) ?? maxBytesOf(media);
   const watch = meter.watch(a.userId, media);
   try {
     const rows = await db
@@ -220,9 +233,9 @@ export async function saveAttachment(deps: AttachmentDeps, a: SaveArgs): Promise
     }
     let bytes: number;
     try {
-      ({ bytes } = await blob.put(key, Readable.from(body()), { contentType: kind.contentType, maxBytes: maxBytesOf(media) }));
+      ({ bytes } = await blob.put(key, Readable.from(body()), { contentType: kind.contentType, maxBytes }));
     } catch (err) {
-      if (err instanceof BlobTooLargeError) throw new GatewayError(413, 'file_too_large', media === 'image' ? 'Ảnh quá lớn (tối đa 2 MB)' : 'Giọng nói quá lớn (tối đa 3 MB)');
+      if (err instanceof BlobTooLargeError) throw new GatewayError(413, 'file_too_large', 'Tệp quá lớn', { maxBytes });
       throw err;
     }
     // client ngắt giữa chừng nhưng luồng kết thúc "sạch": bỏ hết

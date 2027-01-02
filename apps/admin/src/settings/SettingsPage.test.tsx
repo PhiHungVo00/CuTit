@@ -100,7 +100,7 @@ function renderPage(settings: ReturnType<typeof vi.fn>, updateSettings = vi.fn()
 const openTab = (name: string) => fireEvent.click(screen.getByRole('tab', { name }));
 
 describe('SettingsPage', () => {
-  it('4 thẻ lọc chứa đủ mọi khóa công tắc (30) và hạn mức (23), không trùng lặp hay bỏ sót', () => {
+  it('4 thẻ lọc chứa đủ mọi khóa công tắc và hạn mức, không trùng lặp hay bỏ sót', () => {
     const features: string[] = [];
     const limits: string[] = [];
     for (const tab of FEATURE_TABS) {
@@ -114,6 +114,29 @@ describe('SettingsPage', () => {
     expect(new Set(limits).size).toBe(limits.length);
     expect([...features].sort()).toEqual([...AdminFeatureKeySchema.options].sort());
     expect([...limits].sort()).toEqual([...AdminRuntimeLimitKeySchema.options].sort());
+  });
+
+  it('hiện nhãn vi/en và lưu hạn mức 2F cho mỗi người học', async () => {
+    const original = base();
+    const settings = {
+      ...original,
+      ceilings: { ...original.ceilings, MAX_VISION_PER_DAY: 200 },
+      effective: { ...original.effective, MAX_VISION_PER_DAY: 200 }
+    };
+    const update = vi.fn(async () => ({
+      ...settings,
+      effective: { ...settings.effective, MAX_VISION_PER_DAY: 100 },
+      overrides: { MAX_VISION_PER_DAY: 100 }
+    }));
+    renderPage(vi.fn(async () => settings), update);
+    const vision = await screen.findByLabelText('Lượt nhận diện ảnh mỗi người/ngày');
+    fireEvent.change(vision, { target: { value: '100' } });
+    fireEvent.click(screen.getByText('đổi'));
+    expect((screen.getByLabelText('Vision requests per learner/day') as HTMLInputElement).value).toBe('100');
+    fireEvent.click(screen.getByText('đổi'));
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu 1 thay đổi' }));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Xác nhận lưu' }));
+    await waitFor(() => expect(update).toHaveBeenCalledWith({ MAX_VISION_PER_DAY: 100 }));
   });
 
   it('đọc phản hồi Gateway cũ và ẩn các mục Gateway chưa hỗ trợ (kể cả passwordRegistration)', async () => {

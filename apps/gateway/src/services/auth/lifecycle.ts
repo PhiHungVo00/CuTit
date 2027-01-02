@@ -131,7 +131,10 @@ const retryable = (err: unknown): boolean => ['40P01', '40001'].includes(dbError
  * xóa; xóa nội dung chat + chuyển chủ nhóm (Dự án 4); bia mộ + xóa user. Tệp xóa khỏi kho SAU commit (lỗi => còn
  * `blob_deletions`, job thử lại). `blob` bỏ trống => chỉ xếp hàng xóa. Idempotent.
  */
-export async function eraseAccount(db: Db, blob: BlobStore | undefined, userId: string, now: Date, opts: { onlyIfDue?: boolean } = {}): Promise<EraseResult> {
+export async function eraseAccount(db: Db, blob: BlobStore | undefined, userId: string, now: Date, opts: {
+  onlyIfDue?: boolean;
+  onErased?: (tx: Tx) => Promise<void>;
+} = {}): Promise<EraseResult> {
   const run = () =>
     db.transaction(async (tx) => {
       const none = { erased: false, keys: [] as string[], groups: [] as ErasedGroup[] };
@@ -147,6 +150,7 @@ export async function eraseAccount(db: Db, blob: BlobStore | undefined, userId: 
       await stageBlobDeletions(tx, avatars, 'account_deleted');
       const chat = await purgeUserChatTx(tx, userId, now);
       const erased = await hardDeleteUserTx(tx, userId, now);
+      if (erased) await opts.onErased?.(tx);
       return { erased, keys: [...feedbackKeys, ...avatars, ...chat.keys], groups: chat.groups };
     });
   let out: Awaited<ReturnType<typeof run>>;

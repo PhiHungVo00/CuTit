@@ -5,7 +5,7 @@ import { GatewayError } from '../../pipeline/RequestPipeline.js';
 import type { RealtimeBus } from '../realtime/RealtimeBus.js';
 import { activeMembers, assertDmReachable, blockersOf, dmPeerOf, getMembership, type Q } from './conversations.js';
 import type { ChatEligibilityFn } from './eligibility.js';
-import type { ChatLimiter } from './limits.js';
+import type { ChatLimiter, SendRateLimits } from './limits.js';
 import { claimAttachment } from './attachments.js';
 
 const { chatMessages, chatAttachments, conversations, conversationMembers, socialProfiles, userBlocks } = schema;
@@ -43,6 +43,7 @@ export function toMessage(r: MessageRow, viewerId: string, blockedSenders: Reado
   const mine = m.senderId === viewerId;
   const base = { id: m.id, cid: m.conversationId, seq: m.seq, kind: m.kind, createdAt: m.createdAt.toISOString(), mine };
   if (m.kind === 'system') return { ...base, system: m.systemEvent as Message['system'] };
+  if (m.deletedKind === 'moderated') return { ...base, deleted: true, moderated: true };
   // người gửi đã xóa tài khoản (sender_id NULL do FK) nhưng dòng còn nội dung: luôn che, không phụ thuộc job dọn
   if (!m.senderId) return { ...base, deleted: true };
   if (!mine && blockedSenders.has(m.senderId)) return { ...base, blocked: true };
@@ -129,6 +130,7 @@ export interface SendArgs {
   /** cổng điều kiện của NGƯỜI KIA (1-1). Bỏ trống = chỉ kiểm bạn bè + chặn */
   peerGate?: ChatEligibilityFn;
   limiter?: ChatLimiter;
+  limits?: SendRateLimits & { CHAT_BODY_MAX: number };
   now?: Date;
 }
 
@@ -157,8 +159,9 @@ export async function sendMessage(db: Db, bus: RealtimeBus, args: SendArgs): Pro
   const body = args.body ?? '';
   if (kind === 'text') {
     // NUL ( ) làm Postgres từ chối cột text → phải chặn ở đây (400), không để lọt thành 500
-    if (args.attachmentId || body.trim().length === 0 || body.length > CHAT_LIMITS.bodyMax || body.includes(' ')) {
-      throw new GatewayError(400, 'invalid_request', `Tin phải từ 1 đến ${CHAT_LIMITS.bodyMax} ký tự`);
+    const bodyMax = args.limits?.CHAT_BODY_MAX ?? CHAT_LIMITS.bodyMax;
+    if (args.attachmentId || body.trim().length === 0 || body.length > bodyMax || body.includes(' ')) {
+      throw new GatewayError(400, 'invalid_request', `Tin phải từ 1 đến ${bodyMax} ký tự`);
     }
   } else if (!args.attachmentId || args.body !== undefined) {
     throw new GatewayError(400, ChatErrorCode.attachmentInvalid, 'Tin ảnh/giọng nói cần attachmentId và không kèm chữ');
@@ -190,7 +193,7 @@ export async function sendMessage(db: Db, bus: RealtimeBus, args: SendArgs): Pro
       }
       // kiểm tệp TRƯỚC giới hạn tốc độ: tệp sai không đốt lượt gửi
       if (kind !== 'text') await claimAttachment(tx, { id: args.attachmentId!, userId, conversationId, kind, now });
-      out.release = args.limiter?.enforceChatLimits(userId, conversationId, now, kind === 'text' ? body : undefined);
+      out.release = args.limiter?.enforceChatLimits(userId, conversationId, now, kind === 'text' ? body : undefined, args.limits);
       const [seqRow] = await tx
         .update(conversations)
         .set({ lastSeq: sql`${conversations.lastSeq} + 1`, lastMessageAt: sql`greatest(coalesce(${conversations.lastMessageAt}, ${now.toISOString()}::timestamptz), ${now.toISOString()}::timestamptz)` })
