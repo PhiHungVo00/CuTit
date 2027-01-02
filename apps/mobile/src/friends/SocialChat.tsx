@@ -1387,58 +1387,66 @@ function ConversationSession({ cid, onBack, open, owner, ownerError, retryOwner 
             <CuIcon id="people" size={18} />
           </View>
         ) : conversation?.peer?.id ? (
-          <FriendAvatar kind="user" id={conversation.peer.id} name={title} px={36} />
+          <FriendAvatar kind="user" id={conversation.peer.id} name={title} px={32} />
         ) : (
           <AvatarCircle name={title} />
         )}
-        <Text accessibilityRole="header" numberOfLines={1} style={chatStyles.headTitle}>
+        <Text
+          accessibilityRole="header"
+          numberOfLines={1}
+          adjustsFontSizeToFit={Array.from(title.normalize('NFC')).length <= 16}
+          minimumFontScale={2 / 3}
+          style={chatStyles.headTitle}
+        >
           {title}
         </Text>
-        {conversation && !blocked ? (
-          <>
+        <View style={chatStyles.headActions}>
+          {conversation && !blocked ? (
+            <>
+              <Pressable
+                testID="chat-call-voice"
+                accessibilityRole="button"
+                accessibilityLabel={t('chat.callVoice')}
+                onPress={() => open(`/goi/moi?cid=${cid}&video=0`)}
+                style={({ pressed }) => [chatStyles.headBtn, pressed && chatStyles.pressed]}
+              >
+                <ChatActionIcon name="phone" size={19} color={theme.colors.accent} />
+              </Pressable>
+              <Pressable
+                testID="chat-call-video"
+                accessibilityRole="button"
+                accessibilityLabel={t('chat.callVideo')}
+                onPress={() => open(`/goi/moi?cid=${cid}&video=1`)}
+                style={({ pressed }) => [chatStyles.headBtn, pressed && chatStyles.pressed]}
+              >
+                <ChatActionIcon name="video" size={20} color={theme.colors.accent} />
+              </Pressable>
+            </>
+          ) : null}
+          {isGroup ? (
             <Pressable
-              testID="chat-call-voice"
+              testID="chat-group-info"
               accessibilityRole="button"
-              accessibilityLabel={t('chat.callVoice')}
-              onPress={() => open(`/goi/moi?cid=${cid}&video=0`)}
+              accessibilityLabel={t('group.info')}
+              onPress={() => setInfo(true)}
               style={({ pressed }) => [chatStyles.headBtn, pressed && chatStyles.pressed]}
             >
-              <ChatActionIcon name="phone" size={19} color={theme.colors.accent} />
+              <ChatActionIcon name="info" size={20} color={theme.colors.accent} />
             </Pressable>
+          ) : null}
+          {conversation?.kind === 'dm' && conversation.peer ? (
             <Pressable
-              testID="chat-call-video"
+              testID="chat-safety-menu"
               accessibilityRole="button"
-              accessibilityLabel={t('chat.callVideo')}
-              onPress={() => open(`/goi/moi?cid=${cid}&video=1`)}
+              accessibilityLabel={t('safety.menu')}
+              accessibilityState={{ expanded: showSafety }}
+              onPress={() => setShowSafety(value => !value)}
               style={({ pressed }) => [chatStyles.headBtn, pressed && chatStyles.pressed]}
             >
-              <ChatActionIcon name="video" size={20} color={theme.colors.accent} />
+              <CuIcon id="dots" size={20} color={theme.colors.accent} />
             </Pressable>
-          </>
-        ) : null}
-        {isGroup ? (
-          <Pressable
-            testID="chat-group-info"
-            accessibilityRole="button"
-            accessibilityLabel={t('group.info')}
-            onPress={() => setInfo(true)}
-            style={({ pressed }) => [chatStyles.headBtn, pressed && chatStyles.pressed]}
-          >
-            <ChatActionIcon name="info" size={20} color={theme.colors.accent} />
-          </Pressable>
-        ) : null}
-        {conversation?.kind === 'dm' && conversation.peer ? (
-          <Pressable
-            testID="chat-safety-menu"
-            accessibilityRole="button"
-            accessibilityLabel={t('safety.menu')}
-            accessibilityState={{ expanded: showSafety }}
-            onPress={() => setShowSafety(value => !value)}
-            style={({ pressed }) => [chatStyles.headBtn, pressed && chatStyles.pressed]}
-          >
-            <CuIcon id="dots" size={20} color={theme.colors.accent} />
-          </Pressable>
-        ) : null}
+          ) : null}
+        </View>
       </View>
 
       {/* Dải trạng thái kết nối & an toàn */}
@@ -1978,8 +1986,8 @@ const chatStyles = StyleSheet.create({
   head: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-    paddingHorizontal: 12,
+    gap: 4,
+    paddingHorizontal: 4,
     paddingVertical: 10,
     backgroundColor: theme.colors.surface,
     borderBottomWidth: 1,
@@ -1993,6 +2001,11 @@ const chatStyles = StyleSheet.create({
     justifyContent: 'center',
     flexShrink: 0,
   },
+  headActions: {
+    flexDirection: 'row',
+    gap: 8,
+    flexShrink: 0,
+  },
   headBtn: {
     width: 44,
     height: 44,
@@ -2003,9 +2016,9 @@ const chatStyles = StyleSheet.create({
     flexShrink: 0,
   },
   headGroupAvatar: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+    width: 32,
+    height: 32,
+    borderRadius: 16,
     backgroundColor: theme.colors.zoneFriends,
     alignItems: 'center',
     justifyContent: 'center',
@@ -2015,8 +2028,8 @@ const chatStyles = StyleSheet.create({
     flex: 1,
     minWidth: 0,
     fontFamily: theme.fonts.display,
-    fontSize: 22,
-    lineHeight: 26,
+    fontSize: 18,
+    lineHeight: 24,
     includeFontPadding: false,
     color: theme.colors.heading,
   },

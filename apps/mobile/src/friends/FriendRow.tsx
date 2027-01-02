@@ -15,7 +15,8 @@ import {
 import { QUEST_GOAL_OPTIONS, type FriendQuest } from '@vietlearning/contracts/api';
 import { theme } from '../theme';
 import { CuIcon } from '../ui/CuIcon';
-import { BusyLabel, LetterNoteIcon } from './FriendParts';
+import { ChatActionIcon } from './ConversationParts';
+import { BusyLabel } from './FriendParts';
 import { FriendAvatar } from './FriendAvatar';
 import { friendsMessages } from '../i18n/social';
 
@@ -180,7 +181,7 @@ export function FriendRow({
             onPress={() => onMessage?.(friend.id)}
             style={({ pressed }) => [styles.iconBtn, pressed && styles.pressedSoft]}
           >
-            <LetterNoteIcon width={20} height={18} />
+            <ChatActionIcon name="message" color={theme.colors.accent} />
           </Pressable>
         ) : null}
         <Pressable

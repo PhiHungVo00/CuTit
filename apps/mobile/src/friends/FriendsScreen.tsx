@@ -13,7 +13,7 @@ import { MoreIcon } from '../more/MoreParts';
 import { theme } from '../theme';
 import { ChatActionIcon } from './ConversationParts';
 import { loadFriendActivityFlags, type FriendsApi } from './friendsApi';
-import { AddFriendIcon, LetterNoteIcon } from './FriendParts';
+import { AddFriendIcon } from './FriendParts';
 import { FriendsPanel } from './FriendsPanel';
 import { ChatSetup, FriendDiscovery } from './FriendDiscovery';
 import { type FriendActivityFlags } from './featureFlags';
@@ -116,7 +116,7 @@ export function FriendsScreen({
               onPress={onOpenMessages}
               style={({ pressed }) => [styles.iconBtn, pressed && styles.iconBtnPressed]}
             >
-              <LetterNoteIcon width={20} height={20} />
+              <ChatActionIcon name="message" color={theme.colors.accent} />
               {hasUnread ? <View testID="friends-unread-dot" style={styles.unreadDot} accessible={false} /> : null}
             </Pressable>
           ) : null}
