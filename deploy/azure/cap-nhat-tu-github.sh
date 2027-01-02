@@ -4,8 +4,11 @@
 # Người giữ khóa SSH chỉ được tin một phần: script tuyệt đối không cho chạy lệnh tùy ý hay leo quyền root.
 #
 # Giao thức stdin:
-#   Dòng 1: "<tag> <sha256 hex 64 ký tự> <kích thước byte 1..500000000>\n"
-#   Phần sau: đúng <kích thước> byte thô của tệp gateway-<tag>.tar.gz
+#   Nhánh gói cập nhật:
+#     Dòng 1: "<tag> <sha256 hex 64 ký tự> <kích thước byte 1..500000000>\n"
+#     Phần sau: đúng <kích thước> byte thô của tệp gateway-<tag>.tar.gz
+#   Nhánh phát kho bài đóng sẵn:
+#     Dòng 1: "kho-bai thu\n" hoặc "kho-bai ghi <1-9 chữ số> <16 ký tự hex thường>\n"
 #
 # Lưu ý sản xuất: sudo bật env_reset nên mọi biến môi trường BECUTIT_* bên dưới bị xóa khi chạy thật
 # qua `sudo -n`. Các biến ghi đè này CHỈ phục vụ kiểm thử tự động trong thư mục tạm.
@@ -77,6 +80,102 @@ fi
 if [ "${#HEADER}" -ge 255 ]; then
   echo "!! Dòng tiêu đề quá dài." >&2
   exit 1
+fi
+KHO_BAI_RE='^kho-bai (thu|ghi ([1-9][0-9]{0,8}) ([0-9a-f]{16}))$'
+if [[ "$HEADER" =~ $KHO_BAI_RE ]]; then
+  KB_SUB="${BASH_REMATCH[1]}"
+  KB_BASE="${BASH_REMATCH[2]:-}"
+  KB_HASH="${BASH_REMATCH[3]:-}"
+  if [ "$KB_SUB" = "thu" ]; then
+    KB_MODE="thu"
+    KB_ARGS=("thu")
+  else
+    KB_MODE="ghi"
+    KB_ARGS=("ghi" "$KB_BASE" "$KB_HASH")
+  fi
+
+  TOOL="$ROOT/current/apps/gateway/dist/tools/phat-kho-bai.js"
+  if [ ! -f "$TOOL" ] || [ -L "$TOOL" ]; then
+    echo "!! Bản Gateway hiện tại thiếu công cụ phát kho bài ($TOOL). Hãy cập nhật Gateway trước." >&2
+    exit 1
+  fi
+  if [ ! -f "$ENV_FILE" ] || [ -L "$ENV_FILE" ]; then
+    echo "!! Tệp cấu hình $ENV_FILE không tồn tại hoặc là symlink." >&2
+    exit 1
+  fi
+
+  READ_WRITE_PROPS=()
+  if [ "$KB_MODE" = "ghi" ]; then
+    # Đọc riêng BLOB_PROVIDER và BLOB_DIR mà không eval hay in nội dung gateway.env.
+    BLOB_PROV="$(awk -F= '/^BLOB_PROVIDER=/{v=substr($0, index($0,"=")+1)} END{print v}' "$ENV_FILE" | tr -d '\r"' | tr -d "'" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
+    BLOB_PROV="${BLOB_PROV:-fs}"
+    if [ "$BLOB_PROV" = "fs" ]; then
+      CFG_BLOB_DIR="$(awk -F= '/^BLOB_DIR=/{v=substr($0, index($0,"=")+1)} END{print v}' "$ENV_FILE" | tr -d '\r"' | tr -d "'" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
+      CFG_BLOB_DIR="${CFG_BLOB_DIR:-/var/lib/becutit/blobs}"
+      if [[ ! "$CFG_BLOB_DIR" =~ ^/[A-Za-z0-9._/-]+$ ]] || [[ "$CFG_BLOB_DIR" == *..* ]]; then
+        echo "!! BLOB_DIR không hợp lệ cho ReadWritePaths." >&2
+        exit 1
+      fi
+      if [ ! -d "$CFG_BLOB_DIR" ]; then
+        echo "!! Thư mục kho tệp $CFG_BLOB_DIR không tồn tại." >&2
+        exit 1
+      fi
+      READ_WRITE_PROPS=(-p "ReadWritePaths=$CFG_BLOB_DIR")
+    fi
+
+    echo "==> Chạy sao lưu trước khi phát kho bài ($BACKUP_SERVICE)"
+    if ! "$SYSTEMCTL_BIN" start "$BACKUP_SERVICE" 9>&-; then
+      echo "!! Lỗi: sao lưu ($BACKUP_SERVICE) thất bại; dừng phát kho bài." >&2
+      exit 1
+    fi
+    echo "OK: đã sao lưu."
+    trap '' PIPE HUP
+  fi
+
+  echo "==> Chạy phát kho bài ($KB_MODE) bằng user $APP_USER"
+  if ! "$SYSTEMD_RUN_BIN" \
+    --pipe --wait -q \
+    -p "User=$APP_USER" \
+    -p "Group=$APP_GROUP" \
+    -p "EnvironmentFile=$ENV_FILE" \
+    -p "WorkingDirectory=$ROOT/current/apps/gateway" \
+    -p ProtectSystem=strict \
+    "${READ_WRITE_PROPS[@]}" \
+    -p ProtectHome=true \
+    -p PrivateTmp=true \
+    -p NoNewPrivileges=true \
+    "$NODE_BIN" "$TOOL" "${KB_ARGS[@]}" 9>&-; then
+    echo "!! Phát kho bài ($KB_MODE) thất bại." >&2
+    exit 1
+  fi
+
+  if [ "$KB_MODE" = "ghi" ]; then
+    printf '%s\n' "==> Khởi động lại $GATEWAY_SERVICE để nạp bản kho bài mới vào bộ nhớ" || true
+    if ! "$SYSTEMCTL_BIN" restart "$GATEWAY_SERVICE" 9>&-; then
+      printf '%s\n' "!! CẢNH BÁO: Kho bài ĐÃ ghi xong, nhưng không khởi động lại được $GATEWAY_SERVICE." >&2 || true
+      exit 1
+    fi
+    CFG_PORT="$(awk -F= '/^PORT=/{v=substr($0, index($0,"=")+1)} END{print v}' "$ENV_FILE" | tr -d '\r" ' | tr -d "'")"
+    if [[ ! "$CFG_PORT" =~ ^[1-9][0-9]{0,4}$ ]]; then
+      CFG_PORT="4000"
+    fi
+    KB_HEALTH_URL="${BECUTIT_HEALTH_URL:-http://127.0.0.1:${CFG_PORT}/healthz}"
+    KB_WAIT_SEC="${BECUTIT_HEALTH_WAIT_SEC:-60}"
+    KB_OK=0
+    for ((i = 0; i < KB_WAIT_SEC; i++)); do
+      if curl -fsS "$KB_HEALTH_URL" >/dev/null 2>&1; then
+        KB_OK=1
+        break
+      fi
+      sleep 1
+    done
+    if [ "$KB_OK" != 1 ]; then
+      printf '%s\n' "!! CẢNH BÁO: Kho bài ĐÃ ghi xong, nhưng $GATEWAY_SERVICE không lên /healthz trong ${KB_WAIT_SEC}s." >&2 || true
+      exit 1
+    fi
+    printf '%s\n' "OK: $GATEWAY_SERVICE đã chạy lại và nạp bản kho bài mới." || true
+  fi
+  exit 0
 fi
 HEADER_RE='^(thu-gh-[0-9]+\.[0-9]+-([0-9a-f]{8})) ([0-9a-f]{64}) ([0-9]{1,9})$'
 if [[ ! "$HEADER" =~ $HEADER_RE ]]; then

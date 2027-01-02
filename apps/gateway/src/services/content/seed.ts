@@ -26,26 +26,38 @@ export interface SeedResult {
 
 const BATCH = 200;
 
-/** Nạp bản gốc vào kho soạn, kể cả DB đã có khóa học. Giữ bản đã có; báo lỗi nếu mã bị loại khác chiếm. */
-export async function seedLearnerContent(db: Db, now = new Date()): Promise<number> {
-  const rows = [
-    ...ROLEPLAY_SCENARIOS.map((item) => ({ kind: 'roleplay_scenario', doc: RoleplayScenarioSchema.parse({ ...item, reviewed: false }) })),
-    ...CULTURE_CARDS.map((item) => ({ kind: 'culture_card', doc: CultureCardSchema.parse({ ...item, reviewed: false }) })),
-    ...HONORIFIC_PAIRS_20.map((item) => ({ kind: 'honorific_pair', doc: HonorificPairSchema.parse({ ...item, reviewed: false }) })),
-    ...DIALECT_DICTIONARY.map((item) => ({ kind: 'dialect_entry', doc: DialectEntrySchema.parse({ ...item, reviewed: false }) })),
-    ...PLACEMENT_QUESTIONS.map((item) => ({ kind: 'placement_question', doc: PlacementBankQuestionSchema.parse({ ...item, reviewed: false }) })),
-    ...TONE_SETS.map((item) => ({ kind: 'tone_set', doc: ToneSetFieldsSchema.parse({ ...item, reviewed: false }) })),
-    ...BUNDLED_PITCH_REFERENCES.map((item) => ({ kind: 'pitch_reference', doc: PitchReferenceSchema.parse({ ...item, reviewed: false }) })),
+export interface BundledSeedEntry {
+  kind: AuthoringContentKind;
+  id: string;
+  doc: unknown;
+}
+
+/** Dựng danh sách mục nội dung người học đóng sẵn đúng định dạng như `seedLearnerContent`. */
+export function buildBundledLearnerEntries(reviewed = false): BundledSeedEntry[] {
+  const raw = [
+    ...ROLEPLAY_SCENARIOS.map((item) => ({ kind: 'roleplay_scenario' as const, doc: RoleplayScenarioSchema.parse({ ...item, reviewed }) })),
+    ...CULTURE_CARDS.map((item) => ({ kind: 'culture_card' as const, doc: CultureCardSchema.parse({ ...item, reviewed }) })),
+    ...HONORIFIC_PAIRS_20.map((item) => ({ kind: 'honorific_pair' as const, doc: HonorificPairSchema.parse({ ...item, reviewed }) })),
+    ...DIALECT_DICTIONARY.map((item) => ({ kind: 'dialect_entry' as const, doc: DialectEntrySchema.parse({ ...item, reviewed }) })),
+    ...PLACEMENT_QUESTIONS.map((item) => ({ kind: 'placement_question' as const, doc: PlacementBankQuestionSchema.parse({ ...item, reviewed }) })),
+    ...TONE_SETS.map((item) => ({ kind: 'tone_set' as const, doc: ToneSetFieldsSchema.parse({ ...item, reviewed }) })),
+    ...BUNDLED_PITCH_REFERENCES.map((item) => ({ kind: 'pitch_reference' as const, doc: PitchReferenceSchema.parse({ ...item, reviewed }) })),
     ...APP_PAGES.map((item) => ({
-      kind: 'app_page',
+      kind: 'app_page' as const,
       doc: AppPageSchema.parse({
         ...item,
         ...(isGuardedAppPage(item.id) ? { baseHash: appPageBaseHash(item) } : {}),
-        reviewed: false,
+        reviewed,
       }),
     })),
-  ].map(({ kind, doc }) => ({
-    id: doc.id, kind, doc, rev: 1, status: 'draft' as const, origin: 'seed' as const, editedAt: now,
+  ];
+  return raw.map(({ kind, doc }) => ({ kind, id: doc.id, doc }));
+}
+
+/** Nạp bản gốc vào kho soạn, kể cả DB đã có khóa học. Giữ bản đã có; báo lỗi nếu mã bị loại khác chiếm. */
+export async function seedLearnerContent(db: Db, now = new Date()): Promise<number> {
+  const rows = buildBundledLearnerEntries(false).map(({ kind, id, doc }) => ({
+    id, kind, doc, rev: 1, status: 'draft' as const, origin: 'seed' as const, editedAt: now,
   }));
   if (!rows.length) return 0;
   const byId = new Map(rows.map((row) => [row.id, row]));
