@@ -1,15 +1,16 @@
 import { randomUUID } from 'node:crypto';
 import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
 import {
-  AdminEventCancelResultSchema, AdminEventSchema, AdminEventsSchema, AdminManagedEventsSchema, EventCancelSchema, EventDraftSchema,
+  AdminEventCancelResultSchema, AdminEventDeleteResultSchema, AdminEventSchema, AdminEventsSchema, AdminManagedEventsSchema, EventCancelSchema, EventDraftSchema,
   EventDraftUpdateSchema, EventId, EventRejectSchema, EventReviewSchema
 } from '@vietlearning/contracts/api/private-event';
 import type { RouteDeps } from '../../app.js';
 import { parseOr400, respond } from '../../lib/validate.js';
 import { AuditLog } from '../../services/audit/audit.js';
 import { withAdminAudit } from '../../services/admin/audit.js';
+import { hasRole } from '../../services/admin/roles.js';
 import {
-  advanceEvent, cancelEvent, draftEvent, EVENT_REJECTION_AUDIT, eventsEnabled, managedStaffEvents,
+  advanceEvent, cancelEvent, deleteEventDraft, draftEvent, EVENT_REJECTION_AUDIT, eventsEnabled, managedStaffEvents,
   rejectEvent, staffEvents, updateEventDraft
 } from '../../services/social/privateEvents.js';
 import type { Guard } from './feedback.js';
@@ -42,9 +43,17 @@ export const adminEventRoutes: FastifyPluginAsync<Deps> = async (server, { confi
     if (!params) return reply;
     const body = parseOr400(EventDraftUpdateSchema, req.body, reply);
     if (!body) return reply;
-    const row = await withAdminAudit(await db.get(), { ...actor(req), action: 'content.update', targetId: params.id },
+    const row = await withAdminAudit(await db.get(), { ...actor(req), action: 'event.update', targetId: params.id },
       (tx) => updateEventDraft(tx, params.id, req.admin!.userId, body, clock));
     return respond(AdminEventSchema, row);
+  });
+  server.delete('/private-events/:id', { preHandler: edit }, async (req, reply) => {
+    const params = parseOr400(EventId, req.params, reply);
+    if (!params) return reply;
+    const isOwner = hasRole(req.admin!.roles, 'owner');
+    const row = await withAdminAudit(await db.get(), { ...actor(req), action: 'event.delete', targetId: params.id },
+      (tx) => deleteEventDraft(tx, params.id, req.admin!.userId, isOwner, clock));
+    return respond(AdminEventDeleteResultSchema, row);
   });
   server.post('/private-events/:id/reject', { preHandler: review }, async (req, reply) => {
     const params = parseOr400(EventId, req.params, reply);

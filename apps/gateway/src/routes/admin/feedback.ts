@@ -3,6 +3,7 @@ import { and, count, desc, eq, inArray, ne, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import {
   AdminErrorCode,
+  AdminFeedbackDeleteResultSchema,
   AdminFeedbackDetailSchema,
   AdminStatusRequestSchema,
   QUEUE_PAGE,
@@ -21,6 +22,7 @@ import { withAdminAudit, type Tx } from '../../services/admin/audit.js';
 import { hasRole } from '../../services/admin/roles.js';
 import { signedBlobBaseUrl, type BlobUrlSigner } from '../../services/admin/signedUrl.js';
 import { listChatReportQueue } from '../../services/chat/reports.js';
+import { drainBlobDeletions, stageBlobDeletions } from '../../services/feedback/purge.js';
 import { FeedbackStatusSchema, ReportStatusSchema } from '@vietlearning/contracts/api';
 
 const { feedbackReports: reports, feedbackFiles: files, feedbackEvents: events, users } = schema;
@@ -84,7 +86,7 @@ async function loadDetail(db: Db | Tx, id: string): Promise<AdminFeedbackDetail 
  * Hàng chờ góp ý cho chủ app và vai trò Hỗ trợ (owner luôn qua). Mọi route qua `requireAdmin('support')` (đọc vai trò từ DB mỗi lần). Thao tác ghi (đổi trạng thái,
  * xem tệp) ghi nhật ký quản trị TRONG cùng transaction. `signer` null (thiếu ADMIN_BLOB_URL_SECRET) => cấp URL tệp trả 503.
  */
-export const adminFeedbackRoutes: FastifyPluginAsync<RouteDeps & { guard: Guard; signer: BlobUrlSigner | null }> = async (server, { db, config, clock, audit, guard, signer }) => {
+export const adminFeedbackRoutes: FastifyPluginAsync<RouteDeps & { guard: Guard; signer: BlobUrlSigner | null }> = async (server, { db, config, clock, audit, blob, guard, signer }) => {
   const meta = (req: FastifyRequest) => {
     const ctx = AuditLog.context(req);
     return { ipHash: ctx.ip ? audit.hashIp(ctx.ip) : null, userAgent: ctx.userAgent ?? null };
@@ -226,5 +228,37 @@ export const adminFeedbackRoutes: FastifyPluginAsync<RouteDeps & { guard: Guard;
     // Gốc URL: PUBLIC_BASE_URL (sau proxy) hoặc chính Host của yêu cầu. Chữ ký không buộc gốc, nên Host giả chỉ ảnh hưởng người gọi
     const base = signedBlobBaseUrl(config.PUBLIC_BASE_URL, req.protocol, req.headers.host);
     return respond(SignedUrlSchema, { url: base + signed.url, expiresAt: signed.expiresAt });
+  });
+
+  server.delete('/feedback/:id', { preHandler: guard('owner') }, async (req, reply) => {
+    const p = parseOr400(IdParams, req.params, reply);
+    if (!p) return reply;
+    const d = await db.get();
+    const entry = {
+      actorUserId: req.admin!.userId,
+      actorKind: 'user' as const,
+      action: 'feedback.delete' as const,
+      targetType: 'feedback',
+      targetId: p.id,
+      meta: {} as Record<string, unknown>,
+      ...meta(req)
+    };
+    // Đọc khóa tệp và ghi vào blob_deletions TRONG cùng transaction xóa góp ý (chống mồ côi khi lỗi/crash).
+    const keys = await withAdminAudit(d, entry, async (tx) => {
+      const [cur] = await tx.select().from(reports).where(eq(reports.id, p.id)).for('update');
+      if (!cur) throw notFound();
+      const fileRows = await tx
+        .select({ blobKey: files.blobKey, purgedAt: files.purgedAt })
+        .from(files)
+        .where(eq(files.feedbackId, p.id));
+      const toDelete = fileRows.filter((f) => !f.purgedAt).map((f) => f.blobKey);
+      await stageBlobDeletions(tx, toDelete, 'admin_deleted');
+      await tx.delete(reports).where(eq(reports.id, p.id));
+      // Không lưu nội dung góp ý, khóa tệp hay UUID đầy đủ của người học vào nhật ký.
+      Object.assign(entry.meta, { kind: cur.kind, status: cur.status, fileCount: fileRows.length, filesQueued: toDelete.length });
+      return toDelete;
+    });
+    await drainBlobDeletions(d, blob, keys);
+    return respond(AdminFeedbackDeleteResultSchema, { id: p.id, deleted: true, filesQueued: keys.length });
   });
 };

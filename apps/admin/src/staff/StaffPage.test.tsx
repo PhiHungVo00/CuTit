@@ -6,7 +6,8 @@ it('opens an empty add form with a one-time code field and submits the new staff
   const client = {
     list: vi.fn().mockResolvedValue({ items: [] }),
     create: vi.fn().mockRejectedValue({ code: 'totp_invalid' }),
-    update: vi.fn()
+    update: vi.fn(),
+    remove: vi.fn()
   };
   render(<StaffPage client={client} />);
   await screen.findByText('Chưa có tài khoản nhân viên.');
@@ -34,4 +35,35 @@ it('opens an empty add form with a one-time code field and submits the new staff
   fireEvent.click(screen.getByRole('button', { name: 'Thêm nhân viên' }));
   expect((screen.getByLabelText('Tên đăng nhập') as HTMLInputElement).value).toBe('');
   expect((screen.getByLabelText(/^Mã TOTP 6 số của bạn/) as HTMLInputElement).value).toBe('');
+});
+
+it('shows delete only for non-self non-owner staff and requires TOTP inside confirmation dialog', async () => {
+  const self = { id: 'self-id', username: 'owner.me', email: null, roles: ['owner' as const], disabled: false, totpConfirmed: true, isSelf: true };
+  const otherOwner = { id: 'owner-2', username: 'owner.two', email: null, roles: ['owner' as const], disabled: false, totpConfirmed: true, isSelf: false };
+  const staffMember = { id: 'staff-1', username: 'nv.ho.tro', email: null, roles: ['support' as const], disabled: false, totpConfirmed: false, isSelf: false };
+  const client = {
+    list: vi.fn()
+      .mockResolvedValueOnce({ items: [self, otherOwner, staffMember] })
+      .mockResolvedValueOnce({ items: [self, otherOwner] }),
+    create: vi.fn(),
+    update: vi.fn(),
+    remove: vi.fn().mockResolvedValue({ id: staffMember.id, deleted: true })
+  };
+
+  render(<StaffPage client={client} />);
+  await screen.findByText('nv.ho.tro');
+
+  expect(screen.queryByRole('button', { name: 'Xóa owner.me' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Xóa owner.two' })).toBeNull();
+
+  fireEvent.click(screen.getByRole('button', { name: 'Xóa nv.ho.tro' }));
+  expect(client.remove).not.toHaveBeenCalled();
+  expect(screen.getByText('Xóa tài khoản nhân viên?')).toBeTruthy();
+
+  const code = screen.getByLabelText(/^Mã TOTP 6 số của bạn/) as HTMLInputElement;
+  fireEvent.change(code, { target: { value: '654321' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Xác nhận xóa' }));
+
+  await waitFor(() => expect(client.remove).toHaveBeenCalledWith(staffMember.id, { code: '654321' }));
+  expect(await screen.findByText('Đã xóa tài khoản nhân viên.')).toBeTruthy();
 });

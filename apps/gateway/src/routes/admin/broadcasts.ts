@@ -1,6 +1,7 @@
 import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
 import {
   BroadcastConfirmSchema,
+  BroadcastDeleteResultSchema,
   BroadcastDraftCreateSchema,
   BroadcastDraftUpdateSchema,
   BroadcastIdParamsSchema,
@@ -21,6 +22,7 @@ import {
   cancelBroadcast,
   confirmBroadcastTx,
   createBroadcastDraft,
+  deleteBroadcastDraft,
   getBroadcastStats,
   listBroadcasts,
   previewBroadcast,
@@ -189,6 +191,22 @@ export const adminBroadcastRoutes: FastifyPluginAsync<Deps> = async (server, dep
       (tx) => cancelBroadcast(tx, params.id, clock())
     );
     return respond(BroadcastItemSchema, item);
+  });
+
+  server.delete('/broadcasts/:id', owner, async (req, reply) => {
+    const params = parseOr400(BroadcastIdParamsSchema, req.params, reply);
+    if (!params) return reply;
+    const entry = {
+      ...actorOf(req, params.id),
+      action: 'broadcast.delete' as const,
+      meta: {} as Record<string, unknown>
+    };
+    const deleted = await withAdminAudit(await db.get(), entry, async (tx) => {
+      const res = await deleteBroadcastDraft(tx, params.id);
+      Object.assign(entry.meta, res.meta);
+      return res.result;
+    });
+    return respond(BroadcastDeleteResultSchema, deleted);
   });
 
   server.post('/broadcasts/:id/visibility', owner, async (req, reply) => {

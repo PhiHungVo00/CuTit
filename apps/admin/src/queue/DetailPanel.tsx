@@ -1,20 +1,30 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { Button } from '@vietlearning/ui';
 import type { AdminClient } from '@vietlearning/api-client/admin';
 import { FEEDBACK_LIMITS, type AdminFeedbackDetail, type FeedbackStatus, type StaffRoleValue } from '@vietlearning/contracts/api';
 import { useI18n } from '../i18n.js';
 import { appChannelLabel } from '../appClients.js';
 import { localeLabel, platformLabel, screenLabel } from '../friendly.js';
-import { OpsGlyph } from '../ops.js';
+import { CaseDialog, OpsGlyph } from '../ops.js';
 import { can, errorText } from '../session.js';
 
 const STATUSES: FeedbackStatus[] = ['received', 'in_progress', 'done'];
 
 /** Chi tiết một góp ý: nội dung (văn bản thuần), bối cảnh, tệp đính kèm (URL ký), lịch sử, đổi trạng thái + lời nhắn. */
-export function DetailPanel({ client, id, roles, onUpdated }: { client: AdminClient; id: string; roles: readonly StaffRoleValue[]; onUpdated: (d: AdminFeedbackDetail) => void }) {
+export function DetailPanel({ client, id, roles, onUpdated, onDeleted }: {
+  client: AdminClient;
+  id: string;
+  roles: readonly StaffRoleValue[];
+  onUpdated: (d: AdminFeedbackDetail) => void;
+  onDeleted?: (id: string) => void;
+}) {
   const { t } = useI18n();
+  const deleteTitleId = useId();
   const [detail, setDetail] = useState<AdminFeedbackDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
   // đổi ngôn ngữ không được kích hoạt tải lại chi tiết (và càng không xin lại URL tệp: mỗi lần xin ghi một dòng nhật ký)
   const tRef = useRef(t);
   tRef.current = t;
@@ -39,6 +49,23 @@ export function DetailPanel({ client, id, roles, onUpdated }: { client: AdminCli
       </div>
     );
   if (!detail) return <p role="status" className="muted">{t('loading')}</p>;
+
+  const allowDelete = can.deleteFeedback(roles) && Boolean(client.deleteFeedback);
+  const liveFiles = detail.files.filter((f) => !f.purged).length;
+  async function handleDelete() {
+    if (!allowDelete || deleting) return;
+    setDeleting(true);
+    setDeleteError(null);
+    try {
+      await client.deleteFeedback(detail!.id);
+      setConfirmDelete(false);
+      onDeleted?.(detail!.id);
+    } catch (e) {
+      setDeleteError(errorText(tRef.current, e));
+    } finally {
+      setDeleting(false);
+    }
+  }
 
   const ctx = detail.context;
   return (
@@ -107,6 +134,25 @@ export function DetailPanel({ client, id, roles, onUpdated }: { client: AdminCli
       ) : null}
 
       <StatusForm key={detail.id} client={client} detail={detail} canChange={can.changeStatus(roles)} onSaved={(d) => (setDetail(d), onUpdated(d))} />
+      {allowDelete ? (
+        <div className="row gap content-actions">
+          <Button type="button" variant="secondary" disabled={deleting} onClick={() => { setDeleteError(null); setConfirmDelete(true); }}>
+            {t('feedbackDeleteBtn')}
+          </Button>
+        </div>
+      ) : null}
+      {allowDelete ? (
+        <CaseDialog open={confirmDelete} labelledBy={deleteTitleId} closeLabel={t('feedbackDeleteCancel')} onClose={() => !deleting && setConfirmDelete(false)}>
+          <h3 id={deleteTitleId}>{t('feedbackDeleteTitle')}</h3>
+          <p className="muted">{t('feedbackDeleteHint')}</p>
+          {liveFiles > 0 ? <p>{t('feedbackDeleteFiles', { n: liveFiles })}</p> : null}
+          {deleteError ? <p role="alert" className="error">{deleteError}</p> : null}
+          <div className="row gap content-actions">
+            <Button type="button" disabled={deleting} onClick={() => void handleDelete()}>{t('feedbackDeleteConfirm')}</Button>
+            <Button type="button" variant="secondary" disabled={deleting} onClick={() => setConfirmDelete(false)}>{t('feedbackDeleteCancel')}</Button>
+          </div>
+        </CaseDialog>
+      ) : null}
     </article>
   );
 }

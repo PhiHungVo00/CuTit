@@ -33,6 +33,7 @@ export const can = {
   manageSettings: isOwner,
   viewQueue: isOwnerOrSupport,
   changeStatus: isOwnerOrSupport,
+  deleteFeedback: isOwner,
   viewFiles: isOwnerOrSupport,
   viewUsers: isOwnerOrSupport,
   viewChatReports: isOwner,

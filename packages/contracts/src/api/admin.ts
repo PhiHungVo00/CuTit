@@ -564,6 +564,14 @@ export const SignedUrlSchema = z.object({ url: z.string().min(1), expiresAt: Iso
 export type SignedUrl = z.infer<typeof SignedUrlSchema>;
 export const SIGNED_URL_TTL_SECONDS = 300;
 
+/** `DELETE /admin/v1/feedback/:id` (chỉ owner) — xóa góp ý kèm lịch sử và đưa tệp đính kèm vào hàng dọn */
+export const AdminFeedbackDeleteResultSchema = z.object({
+  id: UuidSchema,
+  deleted: z.literal(true),
+  filesQueued: z.number().int().min(0)
+}).strict();
+export type AdminFeedbackDeleteResult = z.infer<typeof AdminFeedbackDeleteResultSchema>;
+
 // ---------- Tài khoản người học (S4.2) ----------
 
 export const USER_LOCK_REASON = { min: 3, max: 500 } as const;
@@ -642,6 +650,7 @@ export const AUDIT_ACTIONS = [
   'auth.failed',
   'feedback.status',
   'feedback.view_file',
+  'feedback.delete',
   'chat.report_view',
   'chat.report_resolve',
   'chat.restrict',
@@ -654,6 +663,7 @@ export const AUDIT_ACTIONS = [
   'account.password',
   'account.disable',
   'account.enable',
+  'account.delete',
   // Tài khoản người học (S4.2)
   'user.view',
   'user.lock',
@@ -675,8 +685,9 @@ export const AUDIT_ACTIONS = [
   'content.import.queue',
   'content.import.retry',
   'content.import.accept',
-  'event.create', 'event.submit', 'event.approve', 'event.publish', 'event.cancel',
-  'broadcast.create', 'broadcast.update', 'broadcast.preview', 'broadcast.send_now', 'broadcast.schedule', 'broadcast.cancel', 'broadcast.hide', 'broadcast.unhide',
+  'content.job_cancel',
+  'event.create', 'event.update', 'event.submit', 'event.approve', 'event.reject', 'event.publish', 'event.cancel', 'event.delete',
+  'broadcast.create', 'broadcast.update', 'broadcast.preview', 'broadcast.send_now', 'broadcast.schedule', 'broadcast.cancel', 'broadcast.hide', 'broadcast.unhide', 'broadcast.delete',
   'content.publish',
   'content.rollback',
   'content.audio_upload',
@@ -740,6 +751,16 @@ export const ContentJobKindSchema = z.enum(['import', 'tts']);
 export const ContentJobStatusSchema = z.enum(['queued', 'running', 'ready', 'failed', 'accepted']);
 export const ContentJobFormatSchema = z.enum(['json', 'csv', 'xlsx', 'zip', 'docx', 'pdf', 'txt']);
 export const CONTENT_JOB_ERROR_MAX = 160;
+/** Đánh dấu việc nền đã bị chủ app hủy khi còn `queued` (giữ lịch sử mà không cần migration CHECK status mới). */
+export const CONTENT_JOB_CANCELLED_ERROR = 'cancelled_by_admin';
+
+export const AdminContentJobCancelResultSchema = z.object({
+  id: UuidSchema,
+  status: z.literal('failed'),
+  error: z.literal(CONTENT_JOB_CANCELLED_ERROR),
+  updatedAt: IsoDate
+}).strict();
+export type AdminContentJobCancelResult = z.infer<typeof AdminContentJobCancelResultSchema>;
 
 export const AdminContentJobsQuerySchema = z
   .object({

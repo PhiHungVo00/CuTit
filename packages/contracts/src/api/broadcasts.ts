@@ -124,6 +124,9 @@ export type BroadcastConfirm = z.infer<typeof BroadcastConfirmSchema>;
 export const BroadcastVisibilitySchema = z.object({ hidden: z.boolean() }).strict();
 export type BroadcastVisibility = z.infer<typeof BroadcastVisibilitySchema>;
 
+export const BroadcastDeleteResultSchema = z.object({ id: Uuid, deleted: z.literal(true) }).strict();
+export type BroadcastDeleteResult = z.infer<typeof BroadcastDeleteResultSchema>;
+
 export const BroadcastItemSchema = z
   .object({
     id: Uuid,

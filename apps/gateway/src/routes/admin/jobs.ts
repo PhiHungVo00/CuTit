@@ -4,8 +4,10 @@ import { extname } from 'node:path';
 import { and, count, desc, eq, gt, inArray, sql } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
 import {
+  AdminContentJobCancelResultSchema,
   AdminContentJobsQuerySchema,
   AdminContentJobsResponseSchema,
+  CONTENT_JOB_CANCELLED_ERROR,
   CONTENT_JOB_ERROR_MAX,
   ContentJobFormatSchema
 } from '@vietlearning/contracts/api';
@@ -29,10 +31,10 @@ import type { Guard } from './feedback.js';
 const jobs = schema.contentJobs;
 const retryAction = 'content.import.retry';
 const retried = sql<boolean>`coalesce(${jobs.payload} ? 'retryJobId', false)`;
-const retryFields = { kind: jobs.kind, status: jobs.status, format: sql<string | null>`${jobs.payload}->>'format'`, retried };
-function ensureRetryable(original: { kind: string; status: string; format: string | null; retried: boolean } | undefined, format: string) {
+const retryFields = { kind: jobs.kind, status: jobs.status, error: jobs.error, format: sql<string | null>`${jobs.payload}->>'format'`, retried };
+function ensureRetryable(original: { kind: string; status: string; error: string | null; format: string | null; retried: boolean } | undefined, format: string) {
   if (!original) throw new BlobError(404, 'job_not_found', 'Không tìm thấy việc nền');
-  if (original.kind !== 'import' || original.status !== 'failed' || original.retried) {
+  if (original.kind !== 'import' || original.status !== 'failed' || original.retried || original.error === CONTENT_JOB_CANCELLED_ERROR) {
     throw new BlobError(409, 'job_not_retryable', 'Việc nền không thể chạy lại');
   }
   if (format !== original.format) throw new BlobError(415, 'retry_format_mismatch', 'Cần tệp cùng định dạng');
@@ -102,6 +104,66 @@ export const adminJobsRoutes: FastifyPluginAsync<RouteDeps & { guard: Guard; upl
       }),
       nextCursor: rows.length > q.limit && last ? encodeCursor(last.createdAtText, last.id) : null
     });
+  });
+
+  server.post('/jobs/:jobId/cancel', { preHandler: guard('owner') }, async (req, reply) => {
+    const params = parseOr400(ContentImportJobIdSchema, req.params, reply);
+    if (!params) return reply;
+    const actor = req.admin!.userId;
+    const d = await db.get();
+    try {
+      const cancelled = await d.transaction(async (tx) => {
+        const [existing] = await tx.select().from(jobs).where(eq(jobs.id, params.jobId)).for('update');
+        if (!existing) throw new BlobError(404, 'job_not_found', 'Không tìm thấy việc nền');
+        if (existing.status !== 'queued') throw new BlobError(409, 'job_not_cancellable', 'Chỉ hủy được việc nền đang chờ');
+        const now = clock();
+        const [updated] = await tx
+          .update(jobs)
+          .set({
+            status: 'failed',
+            error: CONTENT_JOB_CANCELLED_ERROR,
+            lockedBy: null,
+            lockedUntil: null,
+            updatedAt: now
+          })
+          .where(and(eq(jobs.id, params.jobId), eq(jobs.status, 'queued')))
+          .returning({ id: jobs.id, updatedAt: jobs.updatedAt });
+        if (!updated) throw new BlobError(409, 'job_not_cancellable', 'Chỉ hủy được việc nền đang chờ');
+        const format = existing.kind === 'import'
+          ? ContentJobFormatSchema.safeParse((existing.payload as { format?: unknown } | null)?.format)
+          : null;
+        const context = AuditLog.context(req);
+        await insertAdminAudit(tx, {
+          actorUserId: actor,
+          actorKind: 'user',
+          action: 'content.job_cancel',
+          targetType: 'content_job',
+          targetId: params.jobId,
+          meta: { kind: existing.kind, ...(format?.success ? { format: format.data } : {}) },
+          ipHash: context.ip ? audit.hashIp(context.ip) : null,
+          userAgent: context.userAgent
+        });
+        return {
+          id: updated.id,
+          updatedAt: updated.updatedAt.toISOString(),
+          importFormat: format?.success ? format.data : null
+        };
+      });
+      if (cancelled.importFormat) {
+        await blob.delete(importBlobKey(params.jobId, cancelled.importFormat)).catch(() => {
+          req.log.warn({ jobId: params.jobId }, 'content import cancelled source cleanup failed');
+        });
+      }
+      return respond(AdminContentJobCancelResultSchema, {
+        id: cancelled.id,
+        status: 'failed',
+        error: CONTENT_JOB_CANCELLED_ERROR,
+        updatedAt: cancelled.updatedAt
+      });
+    } catch (error) {
+      if (error instanceof BlobError) return reply.status(error.statusCode).send({ error: error.code });
+      throw error;
+    }
   });
 
   server.post('/jobs/:jobId/retry', { preHandler: guard('owner') }, async (req, reply) => {

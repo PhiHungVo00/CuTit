@@ -1,12 +1,14 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { Button } from '@vietlearning/ui';
 import { AdminRequestError, type AdminClient } from '@vietlearning/api-client/admin';
 import {
+  CONTENT_JOB_CANCELLED_ERROR,
   ContentJobKindSchema,
   ContentJobStatusSchema,
   type AdminContentJobItem
 } from '@vietlearning/contracts/api';
 import { useI18n } from '../i18n.js';
+import { CaseDialog } from '../ops.js';
 import { errorText } from '../session.js';
 
 type Kind = AdminContentJobItem['kind'];
@@ -20,19 +22,30 @@ const retryCopy = {
     action: 'Thao tác', retry: 'Chạy lại', file: 'Chọn lại tệp nguồn cùng định dạng',
     queued: 'Đã xếp lượt chạy lại vào hàng chờ.', unsupported: 'Máy chủ chưa hỗ trợ.',
     conflict: 'Việc này đã được chạy lại hoặc không còn ở trạng thái lỗi.',
-    mismatch: 'Hãy chọn tệp cùng định dạng với việc bị lỗi.', gone: 'Không tìm thấy việc nền.'
+    mismatch: 'Hãy chọn tệp cùng định dạng với việc bị lỗi.', gone: 'Không tìm thấy việc nền.',
+    cancel: 'Hủy', cancelTitle: 'Hủy việc nền đang chờ?',
+    cancelHint: 'Việc này sẽ dừng xử lý và được giữ trong lịch sử với trạng thái Đã hủy. Thao tác không thể hoàn tác.',
+    cancelConfirm: 'Xác nhận hủy', cancelClose: 'Đóng',
+    cancelledDone: 'Đã hủy việc nền đang chờ.', cancelledStatus: 'Đã hủy',
+    notCancellable: 'Việc này không còn ở trạng thái đang chờ nên không thể hủy.'
   },
   en: {
     action: 'Action', retry: 'Retry job', file: 'Select the source file in the same format',
     queued: 'The retry has been queued.', unsupported: 'The server does not support this yet.',
     conflict: 'This job has already been retried or is no longer failed.',
-    mismatch: 'Select a file in the same format as the failed job.', gone: 'The job was not found.'
+    mismatch: 'Select a file in the same format as the failed job.', gone: 'The job was not found.',
+    cancel: 'Cancel', cancelTitle: 'Cancel queued job?',
+    cancelHint: 'This job will stop waiting and remain in history as Cancelled. This cannot be undone.',
+    cancelConfirm: 'Confirm cancel', cancelClose: 'Close',
+    cancelledDone: 'Queued job cancelled.', cancelledStatus: 'Cancelled',
+    notCancellable: 'This job is no longer queued and cannot be cancelled.'
   }
 };
 
 export function JobsPage({ client }: { client: AdminClient }) {
   const { lang, t } = useI18n();
   const copy = retryCopy[lang];
+  const cancelTitleId = useId();
   const [kind, setKind] = useState<Kind | ''>('');
   const [status, setStatus] = useState<Status | ''>('');
   const [items, setItems] = useState<AdminContentJobItem[]>([]);
@@ -40,6 +53,8 @@ export function JobsPage({ client }: { client: AdminClient }) {
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState<{ text: string; after: string | null } | null>(null);
   const [retrying, setRetrying] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
+  const [cancelTarget, setCancelTarget] = useState<AdminContentJobItem | null>(null);
   const [retryNotice, setRetryNotice] = useState<{ success: boolean; text: string } | null>(null);
   const [retryUnsupported, setRetryUnsupported] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -114,7 +129,35 @@ export function JobsPage({ client }: { client: AdminClient }) {
     }
   }
 
+  async function confirmCancelJob() {
+    const job = cancelTarget;
+    if (!job || !client.cancelContentJob || cancelling) return;
+    setCancelling(true);
+    setRetryNotice(null);
+    try {
+      const res = await client.cancelContentJob(job.id);
+      setItems((old) => old.map((item) => item.id === job.id
+        ? { ...item, status: res.status, error: res.error, updatedAt: res.updatedAt }
+        : item));
+      setCancelTarget(null);
+      setRetryNotice({ success: true, text: copy.cancelledDone });
+    } catch (e) {
+      let message = errorText(tRef.current, e);
+      if (e instanceof AdminRequestError) {
+        if (e.code === 'job_not_found') message = copy.gone;
+        else if (e.code === 'job_not_cancellable') message = copy.notCancellable;
+        else if (e.status === 404) message = copy.unsupported;
+      }
+      setCancelTarget(null);
+      setRetryNotice({ success: false, text: message });
+    } finally {
+      setCancelling(false);
+    }
+  }
+
   const hasRetry = Boolean(client.retryContentJob);
+  const hasCancel = Boolean(client.cancelContentJob);
+  const hasActionCol = hasRetry || hasCancel;
   return (
     <section aria-labelledby="jobs-h" className="ops-panel">
       <h2 id="jobs-h" className="sr-only">{t('jobsTitle')}</h2>
@@ -160,20 +203,22 @@ export function JobsPage({ client }: { client: AdminClient }) {
                 <th scope="col">{t('jobsColError')}</th>
                 <th scope="col">{t('jobsColTime')}</th>
                 <th scope="col">{t('jobsColActor')}</th>
-                {hasRetry && <th scope="col">{copy.action}</th>}
+                {hasActionCol && <th scope="col">{copy.action}</th>}
               </tr>
             </thead>
             <tbody>
-              {items.map((job) => (
+              {items.map((job) => {
+                const isCancelled = job.status === 'failed' && job.error === CONTENT_JOB_CANCELLED_ERROR;
+                return (
                 <tr key={job.id}>
                   <td>
                     <span>{t(`jobKind_${job.kind}`)}</span>
                     {job.format ? <> <span className="badge">{job.format.toUpperCase()}</span></> : null}
                   </td>
                   <td>
-                    <span className={statusChip(job.status)}>{t(`jobStatus_${job.status}`)}</span>
+                    <span className={statusChip(job.status)}>{isCancelled ? copy.cancelledStatus : t(`jobStatus_${job.status}`)}</span>
                   </td>
-                  <td className="excerpt">{job.error ?? '—'}</td>
+                  <td className="excerpt">{isCancelled ? '—' : (job.error ?? '—')}</td>
                   <td className="small">
                     <div><time dateTime={job.createdAt}>{new Date(job.createdAt).toLocaleString()}</time></div>
                     {job.updatedAt !== job.createdAt ? (
@@ -183,9 +228,9 @@ export function JobsPage({ client }: { client: AdminClient }) {
                     ) : null}
                   </td>
                   <td className="small muted">{job.createdByShort ?? '—'}</td>
-                  {hasRetry && (
+                  {hasActionCol && (
                     <td>
-                      {job.status === 'failed' && job.kind === 'import' && job.format && !job.retried && (
+                      {hasRetry && job.status === 'failed' && job.kind === 'import' && job.format && !job.retried && !isCancelled && (
                         <button type="button" className="linklike" title={copy.file} disabled={retrying || retryUnsupported} onClick={() => {
                           selectedJob.current = job;
                           if (fileInput.current) {
@@ -194,10 +239,16 @@ export function JobsPage({ client }: { client: AdminClient }) {
                           }
                         }}>{copy.retry}</button>
                       )}
+                      {hasCancel && job.status === 'queued' && (
+                        <button type="button" className="linklike" disabled={cancelling} onClick={() => setCancelTarget(job)}>
+                          {copy.cancel}
+                        </button>
+                      )}
                     </td>
                   )}
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
         </div>
@@ -206,6 +257,22 @@ export function JobsPage({ client }: { client: AdminClient }) {
       ) : null}
       {loading ? <p role="status" className="muted">{t('loading')}</p> : null}
       {cursor && !loading && !failed ? <Button variant="secondary" onClick={() => void load(cursor)}>{t('loadMore')}</Button> : null}
+      <CaseDialog open={cancelTarget !== null} labelledBy={cancelTitleId} closeLabel={copy.cancelClose} onClose={() => !cancelling && setCancelTarget(null)}>
+        {cancelTarget && (
+          <>
+            <h3 id={cancelTitleId}>{copy.cancelTitle}</h3>
+            <p>
+              <strong>{t(`jobKind_${cancelTarget.kind}`)}</strong>
+              {cancelTarget.format ? <> <span className="badge">{cancelTarget.format.toUpperCase()}</span></> : null}
+            </p>
+            <p className="muted">{copy.cancelHint}</p>
+            <div className="row gap content-actions">
+              <Button type="button" disabled={cancelling} onClick={() => void confirmCancelJob()}>{copy.cancelConfirm}</Button>
+              <Button type="button" variant="secondary" disabled={cancelling} onClick={() => setCancelTarget(null)}>{copy.cancelClose}</Button>
+            </div>
+          </>
+        )}
+      </CaseDialog>
     </section>
   );
 }

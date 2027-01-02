@@ -585,7 +585,7 @@ function AppInner({ handle }: { handle: SessionHandle }) {
                 cur.tab === 'bao-cao' && can.viewChatReports(roles) ? <ChatReportPage client={client} roles={roles} /> :
                 cur.tab === 'tai-khoan' && can.viewUsers(roles) ? <UsersPage client={client} roles={roles} /> :
                 cur.tab === 'thong-bao' && roles.includes('owner') ? <BroadcastsPage client={client} /> :
-                cur.tab === 'su-kien' && PrivateEventsPage ? <PrivateEventsPage client={client} canReview={mayReview} /> :
+                cur.tab === 'su-kien' && PrivateEventsPage ? <PrivateEventsPage client={client} canReview={mayReview} isOwner={roles.includes('owner')} /> :
                 cur.tab === 'tinh-nang' && can.manageSettings(roles) ? <SettingsPage client={client} section="features" /> :
                 cur.tab === 'bao-tri' && can.manageSettings(roles) ? <SettingsPage client={client} section="maintenance" /> :
                 cur.tab === 'nhan-vien' && roles.includes('owner') ? <StaffPage client={client.staff} /> :

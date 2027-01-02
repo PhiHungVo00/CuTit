@@ -12,12 +12,12 @@
  */
 import type { ZodType, z } from 'zod';
 import {
-  AdminEventCancelResultSchema, AdminEventSchema, AdminEventsSchema, AdminManagedEventsSchema, type AdminEvent,
-  type AdminEventCancelResult, type AdminManagedEvents, type EventCancel, type EventDraft, type EventDraftUpdate, type EventReject, type EventTransition
+  AdminEventCancelResultSchema, AdminEventDeleteResultSchema, AdminEventSchema, AdminEventsSchema, AdminManagedEventsSchema, type AdminEvent,
+  type AdminEventCancelResult, type AdminEventDeleteResult, type AdminManagedEvents, type EventCancel, type EventDraft, type EventDraftUpdate, type EventReject, type EventTransition
 } from '@vietlearning/contracts/api/private-event';
 import {
-  BroadcastItemSchema, BroadcastListResponseSchema, BroadcastPreviewResponseSchema, BroadcastStatsSchema,
-  type BroadcastConfirm, type BroadcastDraftCreate, type BroadcastDraftUpdate, type BroadcastItem,
+  BroadcastDeleteResultSchema, BroadcastItemSchema, BroadcastListResponseSchema, BroadcastPreviewResponseSchema, BroadcastStatsSchema,
+  type BroadcastConfirm, type BroadcastDeleteResult, type BroadcastDraftCreate, type BroadcastDraftUpdate, type BroadcastItem,
   type BroadcastListResponse, type BroadcastPreviewResponse, type BroadcastStats, type BroadcastVisibility
 } from '@vietlearning/contracts/api/broadcasts';
 import { AdminStatsSchema, type AdminStats } from '@vietlearning/contracts/api/adminStats';
@@ -71,6 +71,7 @@ import {
   type ContentItemsQuerySchema,
   type ContentUpdateRequestSchema,
   AdminLoginResponseSchema,
+  AdminFeedbackDeleteResultSchema,
   AdminFeedbackDetailSchema,
   AdminSessionInfoSchema,
   AdminSessionSchema,
@@ -80,15 +81,18 @@ import {
   ChatLiftResponseSchema,
   AdminUserDetailSchema,
   AdminUsersResponseSchema,
+  AdminContentJobCancelResultSchema,
   AdminContentJobsResponseSchema,
   AdminHealthProbeSchema,
   AuditListResponseSchema,
   QueueResponseSchema,
   SignedUrlSchema,
   type AdminAuditQuery,
+  type AdminContentJobCancelResult,
   type AdminContentJobsQuery,
   type AdminContentJobsResponse,
   type AdminChatReportDetail,
+  type AdminFeedbackDeleteResult,
   type AdminFeedbackDetail,
   type ChatReportQueueResponse,
   type ChatReportResolveRequest,
@@ -183,6 +187,7 @@ export interface AdminClient {
   queue(q?: Partial<Omit<QueueQuery, 'type'>>): Promise<QueueResponse>;
   detail(id: string): Promise<AdminFeedbackDetail>;
   setStatus(id: string, body: AdminStatusRequest): Promise<AdminFeedbackDetail>;
+  deleteFeedback(id: string): Promise<AdminFeedbackDeleteResult>;
   /** URL ký 5 phút cho một tệp; chỉ nhận http(s) (không bao giờ trả `javascript:`/`data:`) */
   fileUrl(id: string, fileId: string): Promise<SignedUrl>;
   /** Báo cáo chat (dự án 4, Task 17): chỉ snapshot, không duyệt hội thoại */
@@ -211,6 +216,7 @@ export interface AdminClient {
   audit(q?: AdminAuditQuery): Promise<AuditListResponse>;
   contentJobs(q?: AdminContentJobsQuery): Promise<AdminContentJobsResponse>;
   retryContentJob(jobId: string, file: File): Promise<{ jobId: string }>;
+  cancelContentJob(jobId: string): Promise<AdminContentJobCancelResult>;
   contentItems(q?: Partial<z.input<typeof ContentItemsQuerySchema>>): Promise<z.infer<typeof ContentItemsResponseSchema>>;
   contentDetail(id: string): Promise<z.infer<typeof ContentItemDetailSchema>>;
   contentCreate(body: z.infer<typeof ContentCreateRequestSchema>): Promise<z.infer<typeof ContentItemDetailSchema>>;
@@ -239,6 +245,7 @@ export interface AdminClient {
   updatePrivateEventDraft(id: string, body: EventDraftUpdate): Promise<AdminEvent>;
   rejectPrivateEvent(id: string, body: EventReject): Promise<AdminEvent>;
   cancelPrivateEvent(id: string, body: EventCancel): Promise<AdminEventCancelResult>;
+  deletePrivateEvent(id: string): Promise<AdminEventDeleteResult>;
   broadcasts(): Promise<BroadcastListResponse>;
   broadcastStats(): Promise<BroadcastStats>;
   createBroadcast(body: BroadcastDraftCreate): Promise<BroadcastItem>;
@@ -246,6 +253,7 @@ export interface AdminClient {
   previewBroadcast(id: string): Promise<BroadcastPreviewResponse>;
   confirmBroadcast(id: string, body: BroadcastConfirm): Promise<BroadcastItem>;
   cancelBroadcast(id: string): Promise<BroadcastItem>;
+  deleteBroadcast(id: string): Promise<BroadcastDeleteResult>;
   setBroadcastVisibility(id: string, body: BroadcastVisibility): Promise<BroadcastItem>;
   contentReleasePreview(): Promise<ReleasePreview>;
   contentReleaseHistory(): Promise<ReleaseHistory>;
@@ -423,6 +431,7 @@ export function createAdminClient(baseUrl: string, opts: AdminClientOptions = {}
     queue: (q = {}) => authed(`/admin/v1/queue${qs({ type: 'feedback', status: q.status, kind: q.kind, cursor: q.cursor, limit: q.limit })}`, 'GET', undefined, QueueResponseSchema),
     detail: (id) => authed(`/admin/v1/feedback/${encodeURIComponent(id)}`, 'GET', undefined, AdminFeedbackDetailSchema),
     setStatus: (id, body) => authed(`/admin/v1/feedback/${encodeURIComponent(id)}/status`, 'POST', body, AdminFeedbackDetailSchema),
+    deleteFeedback: (id) => authed(`/admin/v1/feedback/${encodeURIComponent(id)}`, 'DELETE', undefined, AdminFeedbackDeleteResultSchema),
     fileUrl: async (id, fileId) => checkedUrl(await authed(`/admin/v1/feedback/${encodeURIComponent(id)}/files/${encodeURIComponent(fileId)}/url`, 'GET', undefined, SignedUrlSchema)),
     chatQueue: (q = {}) => authed(`/admin/v1/queue${qs({ type: 'chat_report', status: q.status, targetType: q.targetType, cursor: q.cursor, limit: q.limit })}`, 'GET', undefined, ChatReportQueueResponseSchema),
     chatReport: (id) => authed(`/admin/v1/chat/reports/${encodeURIComponent(id)}`, 'GET', undefined, AdminChatReportDetailSchema),
@@ -451,6 +460,7 @@ export function createAdminClient(baseUrl: string, opts: AdminClientOptions = {}
       body.set('file', file);
       return authed(`/admin/v1/jobs/${encodeURIComponent(jobId)}/retry`, 'POST', body, ContentImportJobIdSchema);
     },
+    cancelContentJob: (jobId) => authed(`/admin/v1/jobs/${encodeURIComponent(jobId)}/cancel`, 'POST', undefined, AdminContentJobCancelResultSchema),
     contentItems: (q = {}) => authed(`/admin/v1/content/items${qs(q)}`, 'GET', undefined, ContentItemsResponseSchema),
     contentDetail: (id) => authed(`/admin/v1/content/items/${encodeURIComponent(id)}`, 'GET', undefined, ContentItemDetailSchema),
     contentCreate: (body) => authed('/admin/v1/content/items', 'POST', body, ContentItemDetailSchema),
@@ -512,6 +522,8 @@ export function createAdminClient(baseUrl: string, opts: AdminClientOptions = {}
       authed(`/admin/v1/private-events/${encodeURIComponent(id)}/reject`, 'POST', body, AdminEventSchema),
     cancelPrivateEvent: (id, body) =>
       authed(`/admin/v1/private-events/${encodeURIComponent(id)}/cancel`, 'POST', body, AdminEventCancelResultSchema),
+    deletePrivateEvent: (id) =>
+      authed(`/admin/v1/private-events/${encodeURIComponent(id)}`, 'DELETE', undefined, AdminEventDeleteResultSchema),
     broadcasts: () => authed('/admin/v1/broadcasts', 'GET', undefined, BroadcastListResponseSchema),
     broadcastStats: () => authed('/admin/v1/broadcasts/stats', 'GET', undefined, BroadcastStatsSchema),
     createBroadcast: (body) => authed('/admin/v1/broadcasts', 'POST', body, BroadcastItemSchema),
@@ -519,6 +531,7 @@ export function createAdminClient(baseUrl: string, opts: AdminClientOptions = {}
     previewBroadcast: (id) => authed(`/admin/v1/broadcasts/${encodeURIComponent(id)}/preview`, 'POST', undefined, BroadcastPreviewResponseSchema),
     confirmBroadcast: (id, body) => authed(`/admin/v1/broadcasts/${encodeURIComponent(id)}/confirm`, 'POST', body, BroadcastItemSchema),
     cancelBroadcast: (id) => authed(`/admin/v1/broadcasts/${encodeURIComponent(id)}/cancel`, 'POST', undefined, BroadcastItemSchema),
+    deleteBroadcast: (id) => authed(`/admin/v1/broadcasts/${encodeURIComponent(id)}`, 'DELETE', undefined, BroadcastDeleteResultSchema),
     setBroadcastVisibility: (id, body) =>
       authed(`/admin/v1/broadcasts/${encodeURIComponent(id)}/visibility`, 'POST', body, BroadcastItemSchema),
     contentReleasePreview: () => authed('/admin/v1/content/release/preview', 'GET', undefined, ReleasePreviewSchema),

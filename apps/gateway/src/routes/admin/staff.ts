@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
 import {
-  AdminStaffCreateResultSchema, AdminStaffCreateSchema, AdminStaffIdSchema,
+  AdminStaffCreateResultSchema, AdminStaffCreateSchema, AdminStaffDeleteResultSchema, AdminStaffDeleteSchema, AdminStaffIdSchema,
   AdminStaffListSchema, AdminStaffUpdateResultSchema, AdminStaffUpdateSchema
 } from '@vietlearning/contracts/api/admin-staff';
 import { AdminErrorCode } from '@vietlearning/contracts/api';
@@ -10,7 +10,7 @@ import { parseOr400, respond } from '../../lib/validate.js';
 import type { Guard } from './feedback.js';
 import { AuditLog } from '../../services/audit/audit.js';
 import {
-  adminAccountById, adminPasswordProblem, changeStaffAccount, createStaffAccount, listStaffAccounts,
+  adminAccountById, adminPasswordProblem, changeStaffAccount, createStaffAccount, deleteStaffAccount, listStaffAccounts,
   lockStaffWrites, StaffChangeError
 } from '../../services/admin/accounts.js';
 import { insertAdminAudit } from '../../services/admin/audit.js';
@@ -128,6 +128,30 @@ export const adminStaffRoutes: FastifyPluginAsync<StaffDeps> = async (server, de
         if (input.action === 'set-password') adminAlerts.notify('password_changed', id);
       }
       return respond(AdminStaffUpdateResultSchema, payload);
+    } catch (error) {
+      if (!(error instanceof StaffChangeError)) throw error;
+      const status = error.code === 'staff_not_found' ? 404 : error.code === 'staff_owner_cli_only' ? 403 : 409;
+      return reply.status(status).send({ error: error.code });
+    }
+  });
+
+  server.delete<{ Params: { id: string } }>('/staff/:id', owner, async (req, reply) => {
+    const id = parseOr400(AdminStaffIdSchema, req.params.id, reply);
+    const input = id && parseOr400(AdminStaffDeleteSchema, req.body, reply);
+    if (!id || !input) return reply;
+    try {
+      const result = await (await db.get()).transaction(async (tx) => {
+        await lockStaffWrites(tx);
+        const now = clock();
+        const proof = await confirmOwner(tx, req, input.code, now);
+        if (proof) return { error: proof.error, status: proofStatus[proof.error], proof };
+        return { deleted: await deleteStaffAccount(tx, { actor: actorOf(req), now }, id) };
+      });
+      if ('error' in result) {
+        if ('proof' in result && result.proof) finishProofError(req, result.proof);
+        return reply.status(result.status!).send({ error: result.error });
+      }
+      return respond(AdminStaffDeleteResultSchema, result.deleted);
     } catch (error) {
       if (!(error instanceof StaffChangeError)) throw error;
       const status = error.code === 'staff_not_found' ? 404 : error.code === 'staff_owner_cli_only' ? 403 : 409;
