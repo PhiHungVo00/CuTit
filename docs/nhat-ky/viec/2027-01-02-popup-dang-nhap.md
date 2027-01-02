@@ -26,3 +26,10 @@
 - Chưa chạy được lệnh shell (`jest`, `tsc --noEmit`, `eslint`) do phiên hiện tại bị chặn quyền chạy `run_command` (yêu cầu chỉ sửa tệp).
 - Chưa rà soát toàn bộ repo bằng `git grep` xem còn chỗ nào ngoài `apps/mobile/App.tsx` gọi `useAccountNotice().banner` hoặc truyền `topInset` vào `AccountNotice` hay không.
 - Chưa kiểm thử hiển thị thực tế và nút Back trên máy thật / trình giả lập Android & iOS (đặc biệt độ dài tiêu đề/mô tả và chuyển ngôn ngữ vi/en).
+
+## Đã kiểm thêm (cùng ngày)
+- `tsc`, toàn bộ Jest (975 đạt, 5 bỏ qua), eslint không lỗi.
+- Ảnh pop-up chụp trên điện thoại thật bằng bản thử debug ép trạng thái "đã gộp" (không phải trạng thái thật từ máy chủ). Câu báo lỗi chat mới mới chỉ kiểm bằng test.
+
+## Máy chủ thử (phát hành RN 1.1.0)
+- Chủ dự án cho phép chép `tools/van-hanh/dong-bo-phien-ban.mjs` từ `main` lên `/opt/becutit/van-hanh/`; bản cũ giữ là `.bak-20270102`. Sau đó `/v1/app/version` trả 1.1.0 cho `rn` và `apk`; nút Kiểm tra cập nhật trên 1.1.0 báo bản mới nhất.
