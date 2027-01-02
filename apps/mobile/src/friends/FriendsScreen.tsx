@@ -5,11 +5,13 @@
  * `packages/ui/src/cu/cu-social.css`) và ảnh mẫu `_ref/web-02-ban-be.png`.
  */
 import { useEffect, useState } from 'react';
-import { AppState, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { AppState, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { settingsMessages } from '../i18n/messages';
+import { friendsMessages } from '../i18n/social';
 import { tourTarget, useTourScroll } from '../shell/tourTargets';
 import { MoreIcon } from '../more/MoreParts';
 import { theme } from '../theme';
+import { ChatActionIcon } from './ConversationParts';
 import { loadFriendActivityFlags, type FriendsApi } from './friendsApi';
 import { AddFriendIcon, LetterNoteIcon } from './FriendParts';
 import { FriendsPanel } from './FriendsPanel';
@@ -42,11 +44,13 @@ export function FriendsScreen({
   onMessageFriend,
 }: FriendsScreenProps) {
   const t = settingsMessages.useT();
+  const tf = friendsMessages.useT();
   const tourScroll = useTourScroll(['friends-find', 'friends-inbox', 'friends-invite', 'friends-compete']);
   const available = useSocialChatAvailable(messagingEnabled === undefined);
   const canMessage = messagingEnabled ?? available === true;
   const actualUnread = useUnreadBadge('messages', canMessage && unread === undefined);
   const hasUnread = unread ?? actualUnread;
+  const [filter, setFilter] = useState('');
   /**
    * Vừa có bạn mới thì các mục KHÁC tải lại; mục vừa bấm giữ nguyên để hàng "Đã là bạn" còn đứng đó.
    * Mỗi số là số lần các mục khác báo cho mục đó.
@@ -97,39 +101,12 @@ export function FriendsScreen({
       showsVerticalScrollIndicator={false}
       keyboardShouldPersistTaps="handled"
     >
-      {/* Đầu trang (.app-head) vùng friends */}
-      <View style={styles.headShadow}>
-        <View style={styles.head}>
-          <View style={styles.eyebrowRow}>
-            <View style={styles.eyebrowMark} />
-            <Text style={styles.eyebrowText}>
-              {t('friendsEyebrow').toUpperCase()}
-            </Text>
-          </View>
-          <Text accessibilityRole="header" style={styles.title}>
-            {t('friendsScreenTitle')}
-          </Text>
-        </View>
-      </View>
-
-      {/* Thân trang (.panel.cu-social-panel) */}
-      <View style={styles.panel}>
-        <View style={styles.actions}>
-          <Pressable
-            ref={tourTarget('friends-find')}
-            testID="friends-find-btn"
-            accessibilityRole="button"
-            accessibilityLabel={t('rowAddFriend')}
-            onPress={onOpenFind}
-            style={({ pressed }) => [
-              lead ? styles.cta : styles.quietBtn,
-              styles.action,
-              pressed && (lead ? styles.ctaPressed : styles.quietBtnPressed),
-            ]}
-          >
-            <AddFriendIcon color={lead ? theme.colors.accentInk : theme.colors.ink} />
-            <Text style={[styles.quietBtnText, lead && styles.ctaText]}>{t('rowAddFriend')}</Text>
-          </Pressable>
+      {/* Tiêu đề gọn kèm nút tin nhắn và thêm bạn (.friend-top) */}
+      <View style={styles.topRow}>
+        <Text accessibilityRole="header" style={styles.title}>
+          {t('friendsScreenTitle')}
+        </Text>
+        <View style={styles.topActions}>
           {canMessage ? (
             <Pressable
               ref={tourTarget('friends-inbox')}
@@ -137,26 +114,72 @@ export function FriendsScreen({
               accessibilityRole="button"
               accessibilityLabel={hasUnread ? `${t('rowMessages')} — ${t('rowMessagesDot')}` : t('rowMessages')}
               onPress={onOpenMessages}
-              style={({ pressed }) => [styles.quietBtn, styles.action, pressed && styles.quietBtnPressed]}
+              style={({ pressed }) => [styles.iconBtn, pressed && styles.iconBtnPressed]}
             >
               <LetterNoteIcon width={20} height={20} />
-              <Text style={styles.quietBtnText}>{t('rowMessages')}</Text>
               {hasUnread ? <View testID="friends-unread-dot" style={styles.unreadDot} accessible={false} /> : null}
             </Pressable>
           ) : null}
           <Pressable
-            ref={tourTarget('friends-compete')}
-            testID="friends-compete-btn"
+            ref={tourTarget('friends-find')}
+            testID="friends-find-btn"
             accessibilityRole="button"
-            accessibilityLabel={t('rowCompete')}
-            onPress={onOpenCompete}
-            style={({ pressed }) => [styles.quietBtn, styles.action, pressed && styles.quietBtnPressed]}
+            accessibilityLabel={t('rowAddFriend')}
+            onPress={onOpenFind}
+            style={({ pressed }) => [
+              styles.iconBtn,
+              lead && styles.iconBtnPrimary,
+              pressed && (lead ? styles.iconBtnPrimaryPressed : styles.iconBtnPressed),
+            ]}
           >
-            <MoreIcon id="sparkle" size={20} />
-            <Text style={styles.quietBtnText}>{t('rowCompete')}</Text>
+            <AddFriendIcon color={lead ? theme.colors.accentInk : theme.colors.accent} />
           </Pressable>
         </View>
+      </View>
 
+      {/* Ô tìm bạn (.search) */}
+      <View style={styles.searchBox}>
+        <ChatActionIcon name="search" size={18} color={theme.colors.accent} />
+        <TextInput
+          testID="friends-filter"
+          accessibilityLabel={tf('filter')}
+          placeholder={tf('filter')}
+          placeholderTextColor={theme.colors.inkMuted}
+          value={filter}
+          onChangeText={setFilter}
+          autoCorrect={false}
+          returnKeyType="search"
+          style={styles.searchInput}
+        />
+        {filter ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={tf('cancel')}
+            onPress={() => setFilter('')}
+            style={styles.searchClear}
+          >
+            <ChatActionIcon name="close" size={16} color={theme.colors.inkMuted} />
+          </Pressable>
+        ) : null}
+      </View>
+
+      {/* Thi đua nhỏ (.quick) */}
+      <View style={styles.quickRow}>
+        <Pressable
+          ref={tourTarget('friends-compete')}
+          testID="friends-compete-btn"
+          accessibilityRole="button"
+          accessibilityLabel={t('rowCompete')}
+          onPress={onOpenCompete}
+          style={({ pressed }) => [styles.quickChip, pressed && styles.iconBtnPressed]}
+        >
+          <MoreIcon id="sparkle" size={18} />
+          <Text style={styles.quickChipText}>{t('rowCompete')}</Text>
+        </Pressable>
+      </View>
+
+      {/* Thân trang */}
+      <View style={styles.panel}>
         {api ? null : (
           <FriendDiscovery only="requests" revision={revisions.requests} onFriendsChanged={() => changedFrom('requests')} onMessage={canMessage ? onMessageFriend : undefined} />
         )}
@@ -166,6 +189,8 @@ export function FriendsScreen({
           messagingEnabled={canMessage}
           flags={flags ?? gatewayFlags}
           revision={revisions.panel}
+          filter={filter}
+          onFilterChange={setFilter}
           onFriendAdded={() => changedFrom('panel')}
           onCount={setFriends}
           suggestions={api ? null : (
@@ -187,126 +212,111 @@ const styles = StyleSheet.create({
     backgroundColor: theme.colors.canvas,
   },
   content: {
-    paddingHorizontal: 13,
-    paddingTop: 14,
+    paddingHorizontal: 16,
+    paddingTop: 16,
     paddingBottom: 20,
   },
-  // Đầu trang (.app-head) — theo số đo web-02-ban-be.png (÷ 2.625)
-  headShadow: {
-    backgroundColor: theme.colors.bookLayer,
-    borderRadius: theme.radius.lg,
-    paddingBottom: 2,
-    marginBottom: 14,
-  },
-  head: {
-    backgroundColor: theme.colors.zoneFriends,
-    borderWidth: 1,
-    borderColor: theme.colors.line,
-    borderLeftWidth: 3,
-    borderLeftColor: theme.colors.panelEdge,
-    borderRadius: theme.radius.lg,
-    minHeight: 76,
-    justifyContent: 'center',
-    paddingHorizontal: 9,
-    paddingVertical: 8,
-    gap: 7,
-  },
-  eyebrowRow: {
+  topRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    alignSelf: 'flex-start',
-    paddingHorizontal: 5,
-    paddingVertical: 3,
-    borderRadius: 8,
-  },
-  eyebrowMark: {
-    width: 6,
-    height: 6,
-    borderRadius: 2,
-    backgroundColor: theme.colors.headerInk,
-    transform: [{ rotate: '17deg' }],
-  },
-  eyebrowText: {
-    fontFamily: theme.fonts.bodyExtraBold,
-    fontSize: 8.5,
-    lineHeight: 11,
-    letterSpacing: 0.68,
-    color: theme.colors.headerInk,
-    includeFontPadding: false,
+    justifyContent: 'space-between',
+    gap: 8,
   },
   title: {
     fontFamily: theme.fonts.display,
-    fontSize: 27,
-    lineHeight: 28.5,
-    letterSpacing: -0.57,
-    color: theme.colors.ink,
+    fontSize: 32,
+    lineHeight: 38,
+    letterSpacing: -0.75,
+    color: theme.colors.heading,
     includeFontPadding: false,
   },
-  panel: {
-    gap: 13,
-  },
-  actions: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-  },
-  action: {
-    flexGrow: 1,
-    flexBasis: 130,
-    flexDirection: 'row',
-    gap: 8,
-  },
-  cta: {
+  topActions: {
     flexDirection: 'row',
     alignItems: 'center',
+    gap: 8,
+    flexShrink: 0,
+  },
+  iconBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: theme.colors.surface2,
+    alignItems: 'center',
     justifyContent: 'center',
-    minHeight: 48,
-    borderRadius: theme.radius.md,
-    borderWidth: 1,
-    borderColor: theme.colors.accent,
+  },
+  iconBtnPressed: {
+    opacity: 0.8,
+  },
+  iconBtnPrimary: {
     backgroundColor: theme.colors.accent,
-    boxShadow: `0 3px 0 ${theme.colors.btnEdge}`,
-    paddingHorizontal: 18,
-    paddingVertical: 10,
-    marginBottom: 3,
   },
-  ctaPressed: {
-    transform: [{ translateY: 2 }],
-    boxShadow: `0 1px 0 ${theme.colors.btnEdge}`,
-  },
-  ctaText: {
-    fontFamily: theme.fonts.display,
-    fontSize: 17,
-    lineHeight: 19.55,
-    color: theme.colors.accentInk,
-    includeFontPadding: false,
+  iconBtnPrimaryPressed: {
+    opacity: 0.88,
   },
   unreadDot: {
+    position: 'absolute',
+    top: 8,
+    right: 8,
     width: 9,
     height: 9,
     borderRadius: 4.5,
     backgroundColor: theme.colors.gold,
+    borderWidth: 1.5,
+    borderColor: theme.colors.surface2,
   },
-  quietBtn: {
+  searchBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 9,
     minHeight: 48,
-    borderRadius: theme.radius.md,
+    marginTop: 12,
+    paddingHorizontal: 13,
+    borderRadius: 15,
     borderWidth: 1,
     borderColor: theme.colors.line,
     backgroundColor: theme.colors.surface,
-    paddingHorizontal: 11,
-    paddingVertical: 7,
+  },
+  searchInput: {
+    flex: 1,
+    minWidth: 0,
+    minHeight: 44,
+    paddingVertical: 6,
+    fontFamily: theme.fonts.body,
+    fontSize: 15,
+    color: theme.colors.ink,
+  },
+  searchClear: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  quietBtnPressed: {
-    backgroundColor: theme.colors.surface2,
+  quickRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 9,
   },
-  quietBtnText: {
-    fontFamily: theme.fonts.display,
-    fontSize: 14,
-    lineHeight: 15.4,
+  quickChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    minHeight: 44,
+    paddingHorizontal: 13,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: theme.colors.line,
+    backgroundColor: theme.colors.surface,
+  },
+  quickChipText: {
+    fontFamily: theme.fonts.bodyBold,
+    fontSize: 12.5,
     color: theme.colors.ink,
     includeFontPadding: false,
+  },
+  panel: {
+    marginTop: 14,
+    gap: 14,
   },
 });

@@ -326,12 +326,33 @@ final class RnStartupTests: XCTestCase {
       return firstAttempt
     }
     if current.isEmpty { return true }
-    let canClear = secure
-      ? (isSecureMask(current) || expected.hasPrefix(current))
-      : current.count <= 64
-    guard canClear, current.count <= 128 else { return false }
-    field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: current.count))
-    return waitForFieldCommit { self.fieldText(field, labels: labels) == "" }
+    if secure {
+      let canClear = isSecureMask(current) || expected.hasPrefix(current)
+      guard canClear, current.count <= 128 else { return false }
+      field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: current.count))
+      return waitForFieldCommit { self.fieldText(field, labels: labels) == "" }
+    }
+    for round in 1...3 {
+      guard let current = fieldText(field, labels: labels) else {
+        print("RN QA auth clear round=\(round) valueReadable=false remainingLength=unavailable")
+        return false
+      }
+      if current.isEmpty {
+        print("RN QA auth clear round=\(round) valueReadable=true remainingLength=0")
+        return true
+      }
+      guard current.count <= 64 else {
+        print("RN QA auth clear round=\(round) valueReadable=true remainingLength=\(current.count)")
+        return false
+      }
+      field.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
+      field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: current.count))
+      let cleared = waitForFieldCommit(timeout: 4) { self.fieldText(field, labels: labels) == "" }
+      let remaining = cleared ? "" : fieldText(field, labels: labels)
+      print("RN QA auth clear round=\(round) valueReadable=\(remaining != nil) remainingLength=\(remaining.map { String($0.count) } ?? "unavailable")")
+      if cleared { return true }
+    }
+    return false
   }
 
   private func tapAndType(_ field: XCUIElement, _ text: String, fieldKind: String,

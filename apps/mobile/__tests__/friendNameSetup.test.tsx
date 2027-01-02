@@ -28,7 +28,9 @@ jest.mock('react-native-svg', () => ({
   __esModule: true,
   default: 'Svg',
   Circle: 'Circle',
+  G: 'G',
   Path: 'Path',
+  Rect: 'Rect',
 }));
 jest.mock('@vietlearning/api-client', () => ({
   GatewayRequestError: class GatewayRequestError extends Error {

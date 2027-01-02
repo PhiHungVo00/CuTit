@@ -601,3 +601,41 @@ test('image viewer reflects refreshed signed URL and closes when retry fails', a
   expect(allText()).toContain('media.loadFail');
   expect(renderer!.root.findByType('DetailButton' as never).props.label).toBe('retry');
 });
+
+test('wraps image and voice bubbles in distinct mine vs peer colors and tail corners', async () => {
+  const flatStyle = (style: unknown) =>
+    Object.assign({}, ...(Array.isArray(style) ? style : [style]).filter(Boolean));
+
+  mockAttachmentUrl.mockResolvedValue({ url: 'https://cdn.test/img-1.jpg' });
+  await act(async () => {
+    renderer = create(<ChatAttachment attachment={{ id: 'i1', media: 'image', width: 200, height: 120 }} mine={false} />);
+  });
+  await flushMicrotasks();
+  const peerImg = flatStyle(renderer!.root.findByProps({ testID: 'attachment-image-bubble' }).props.style);
+  expect(peerImg.backgroundColor).toBe('#e3eff5');
+  expect(peerImg.borderBottomLeftRadius).toBe(5);
+
+  await act(async () => {
+    renderer!.update(<ChatAttachment attachment={{ id: 'i2', media: 'image', width: 200, height: 120 }} mine />);
+  });
+  await flushMicrotasks();
+  const myImg = flatStyle(renderer!.root.findByProps({ testID: 'attachment-image-bubble' }).props.style);
+  expect(myImg.backgroundColor).toBe('#e6efe0');
+  expect(myImg.borderBottomRightRadius).toBe(5);
+
+  await act(async () => {
+    renderer!.update(<ChatAttachment attachment={{ id: 'v1', media: 'voice', durationMs: 4000 }} mine={false} />);
+  });
+  await flushMicrotasks();
+  const peerVoice = flatStyle(renderer!.root.findByProps({ testID: 'voice-bubble-container' }).props.style);
+  expect(peerVoice.backgroundColor).toBe('#e3eff5');
+  expect(peerVoice.borderBottomLeftRadius).toBe(5);
+
+  await act(async () => {
+    renderer!.update(<ChatAttachment attachment={{ id: 'v2', media: 'voice', durationMs: 4000 }} mine />);
+  });
+  await flushMicrotasks();
+  const myVoice = flatStyle(renderer!.root.findByProps({ testID: 'voice-bubble-container' }).props.style);
+  expect(myVoice.backgroundColor).toBe('#e6efe0');
+  expect(myVoice.borderBottomRightRadius).toBe(5);
+});
