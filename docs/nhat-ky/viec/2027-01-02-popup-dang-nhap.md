@@ -33,3 +33,4 @@
 
 ## Máy chủ thử (phát hành RN 1.1.0)
 - Chủ dự án cho phép chép `tools/van-hanh/dong-bo-phien-ban.mjs` từ `main` lên `/opt/becutit/van-hanh/`; bản cũ giữ là `.bak-20270102`. Sau đó `/v1/app/version` trả 1.1.0 cho `rn` và `apk`; nút Kiểm tra cập nhật trên 1.1.0 báo bản mới nhất.
+- Hộp tài khoản chờ màn chào và hộp cập nhật đóng rồi mới hiện (ảnh chụp đầu cho thấy hai hộp chồng nhau).

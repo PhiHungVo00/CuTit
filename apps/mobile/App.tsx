@@ -632,7 +632,7 @@ function AppContent() {
   };
 
   return <>
-    <AccountNotice notice={notice} clear={clearNotice} path={currentRoutePath} open={openRoute} />
+    <AccountNotice notice={notice} clear={clearNotice} path={currentRoutePath} open={openRoute} held={Boolean(welcome)} />
     <ScreenErrorBoundary resetKey={currentRoutePath} onReport={() => openRoute('/gop-y?loai=loi')}>
       <ScreenView render={renderScreen} />
     </ScreenErrorBoundary>

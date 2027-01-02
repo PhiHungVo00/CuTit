@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useContext, useEffect, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { StyleSheet, Text } from 'react-native';
 import { onAccountLocked, session } from '../auth/session';
 import { defineMessages } from '../i18n';
 import { theme } from '../theme';
 import { UpdateAction, UpdateDialog } from '../update/UpdateDialog';
+import { UpdateModalOpen } from '../update/updateModal';
 
 /** Cùng ý và cùng chữ với `apps/host-shell/src/notice/NoticeBanner.tsx`. */
 const messages = defineMessages(
@@ -105,15 +106,18 @@ export function useAccountNotice() {
   return { notice, clear };
 }
 
-export function AccountNotice({ notice, clear, path, open }: {
+export function AccountNotice({ notice, clear, path, open, held }: {
   notice: NoticeKey | null;
   clear: () => void;
   path: string;
   open: (route: string) => void;
+  /** Đang có hộp khác (màn chào) thì chờ. */
+  held?: boolean;
 }) {
   const t = messages.useT();
+  const updateOpen = useContext(UpdateModalOpen);
   const go = (route: string) => { clear(); open(route); };
-  if (!notice) return null;
+  if (!notice || held || updateOpen) return null;
   if (notice === 'accountLocked') {
     // Màn bị khóa đã nói điều này rồi
     if (path === '/tai-khoan-bi-khoa') return null;

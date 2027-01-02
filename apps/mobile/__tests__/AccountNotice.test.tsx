@@ -2,6 +2,7 @@ import ReactTestRenderer, { act } from 'react-test-renderer';
 import { Modal } from 'react-native';
 import { AccountNotice, useAccountNotice } from '../src/shell/AccountNotice';
 import { UpdateAction } from '../src/update/UpdateDialog';
+import { UpdateModalOpen } from '../src/update/updateModal';
 
 let mockLang: 'vi' | 'en' = 'vi';
 
@@ -241,4 +242,22 @@ test('useAccountNotice không còn trả về banner', async () => {
   act(() => {
     tree.unmount();
   });
+});
+
+test('chờ hộp cập nhật và màn chào đóng rồi mới hiện, không chồng', () => {
+  const view = (update: boolean, held: boolean) => (
+    <UpdateModalOpen.Provider value={update}>
+      <AccountNotice notice="mergedElsewhere" clear={jest.fn()} path="/" open={jest.fn()} held={held} />
+    </UpdateModalOpen.Provider>
+  );
+  let tree!: ReactTestRenderer.ReactTestRenderer;
+  act(() => {
+    tree = ReactTestRenderer.create(view(true, false));
+  });
+  expect(findDialog(tree)).toHaveLength(0);
+  act(() => tree.update(view(false, true)));
+  expect(findDialog(tree)).toHaveLength(0);
+  act(() => tree.update(view(false, false)));
+  expect(findDialog(tree)).toHaveLength(1);
+  act(() => tree.unmount());
 });
